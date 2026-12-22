@@ -74,6 +74,8 @@ interface SampleProps { s: ProfessionSample; busy: boolean; status: ReactNode; o
 // State scope: component-instance; the key in Sample starts it again when a saved label or a row changes.
 function SampleRows({ s, busy, status, onSave }: SampleProps) {
   const [marks, setMarks] = useState<Marks>({});
+  const [early, setEarly] = useState(false);  // "Save marks" was pressed before any row was marked: nothing is sent
+  const none = Object.keys(marks).length === 0;
   const name = ruleName(s.rule);
   const shown = (r: ProfessionSample["rows"][number]): Letter => marks[r.id] ?? LETTER[r.label] ?? "-";
   return (
@@ -92,8 +94,8 @@ function SampleRows({ s, busy, status, onSave }: SampleProps) {
           </li>
         );
       })}</ol>
-      <div className="buttons"><button type="button" aria-label={`Save marks: ${name}`} disabled={busy} onClick={() => onSave(marks)}>Save marks</button></div>
-      {status}
+      <div className="buttons"><button type="button" aria-label={`Save marks: ${name}`} disabled={busy} onClick={() => none ? setEarly(true) : onSave(marks)}>Save marks</button></div>
+      {early && none ? <p className="small" role="status">Mark at least one row first.</p> : status}
     </>
   );
 }

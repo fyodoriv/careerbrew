@@ -142,23 +142,42 @@ _WHO = re.compile(
     + r"|(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,60}\b(?:residents|citizens|candidates|applicants) only\b(?!\s*:?\s*(?:[$€£\d]|CAD|USD))",
     re.I,
 )
+_THEM = r"(?:candidates|applicants|residents|citizens|people|those|individuals|someone)"
+_LIVE = r"(?:who (?:are|is|live|reside)\s+)?(?:currently )?(?:based|located|living|residing|in|of)"
+# Weaker ways to say it. The words before them decide: a line about pay, moving help or a wish is no limit (`_ASIDE`).
+_WHO_ELSE = re.compile(
+    rf"(?:\blooking (?:for|to (?:speak|talk|connect) (?:to|with)|to hire)\s(?:\S+\s){{0,3}}?{_THEM}\s{_LIVE}\b"
+    rf"|\b{_THEM} to be (?:based|located|residing) in\b"
+    r"|\bonly (?:be )?(?:able to )?(?:consider|hire|accept|employ|recruit)\b"
+    rf"|\bonly {_THEM}\s{_LIVE}\b"
+    rf"|\b(?:restricted|limited) to\s(?:\S+\s){{0,2}}?{_THEM}\b)" + _TAIL + rf"|\b{_THEM}\s{_LIVE}\s[^.;\n]{{2,60}}?\sonly\b(?!\s*:?\s*(?:[$€£\d]|CAD|USD))",
+    re.I,
+)
+_ASIDE = re.compile(r"\b(?:pay|salary|compensation|range|benefits?|bonus|relocation|visas?|sponsorship|prefer\w*|ideal\w*|prioriti\w+)\b", re.I)
+# "must be on call for US customers", "must be in a US time zone": a duty or an hour, not a place to live.
+_NOT_A_PLACE = re.compile(r"\b(?:in|on|within)\s+(?:call\b|(?:(?!(?:for|to|during|and|with|by)\b)\S+\s+){0,5}(?:time[- ]?zones?|hours|meetings?|calls|shifts?)\b)[^,;]*", re.I)
+# A region the applicant must live in, when no country is named: "must be based in Europe".
+_REGION = re.compile(rf"\b(?:in|within|from|of)\s+(?:the\s+|mainland\s+|continental\s+)?(?:{_EUROPE}|{_NORTH_AMERICA}|(?i:apac|latam|latin america)\b)")
 _NOT_YOU = re.compile(r"\b(?:customers?|clients?|users?|partners?|vendors?|suppliers?|data|servers?|members)\s*$", re.I)  # "our customers must be based in the US"
 _ABOUT_PAY = re.compile(r"\b(?:pay|salary|compensation|range|benefits?)\b", re.I)
 _PURPOSE = re.compile(r"\bto (?:join|support|help|serve|collaborate|partner|work (?:with|closely))\b.*", re.I | re.S)  # "... to join our global team" says nothing about where you live
 _ANYWHERE = r"(?i:\bworldwide\b|\banywhere\b(?! in)|\bglobal (?:candidates|applicants|talent)\b)"
 
 
+_SENTENCE_END = re.compile(r"(?<!\bU\.S)\.\s|[;\n]")
+
+
 def who_can_apply(text: str, country: str) -> str:
     """The sentence that opens the job to other countries only, or "". A board label can say Canada while the text says US residents."""
     text, said = text or "", []
-    for m in _WHO.finditer(text):
-        words = m.group(0)
+    for m in (*_WHO.finditer(text), *(m for m in _WHO_ELSE.finditer(text) if not _ASIDE.search(_SENTENCE_END.split(text[max(0, m.start() - 120) : m.start()])[-1]))):
+        words = _NOT_A_PLACE.sub("", m.group(0))
         if _NOT_YOU.search(text[max(0, m.start() - 30) : m.start()]) or (words.lower().endswith(" only") and _ABOUT_PAY.search(words)):
             continue
         if words.rstrip().endswith(":") or text[m.end() : m.end() + 2].strip() == ":":
             words += text[m.end() : m.end() + 300]  # the places are the lines of a list
         said.append(_PURPOSE.sub("", words))
-    named = [s for s in said if countries_in(s)]
+    named = [s for s in said if countries_in(s) or _REGION.search(s)]
     here = any(country in countries_in(s) or re.search(f"{COUNTRIES[country][4]}|{_ANYWHERE}", s) for s in said)
     return "" if here or not named else " ".join(named[0].split())[:300]
 
@@ -216,30 +235,39 @@ _DEGREE = {
     level: re.compile(rf"(?:{words}){_PEOPLE}", re.I)
     for level, words in {
         PHD: r"\bph\.?\s?d\b\.?|\bdoctorate\b|\bdoctoral degree\b",
-        MASTER: r"\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|(?-i:\bMS\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b",
+        MASTER: r"(?<!scrum[ -])\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|(?<!scrum[ -])\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|(?-i:\bB[SA](?:\s?[/,]\s?(?:or )?|\s+or\s+)MS\b)|(?-i:\bMS\b)(?=\s*(?:[/,]?\s*(?:or )?(?:ph\.?\s?d|doctora|B[SA]\b)|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b",
         BACHELOR: r"\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b",
         DIPLOMA: r"\bhigh school\b(?! (?:and|to|through) (?:university|college))|\bsecondary school diploma\b|\bGED\b|\bassociate(?:[’']?s)? degree\b|\bcollege diploma\b",
     }.items()
 }
 _ANY_DEGREE = re.compile(r"\bdegree (?:in|or equivalent)\b", re.I)  # no level named: a bachelor's
 _SOFT = re.compile(
-    r"prefer(?!ably (?:in|with|from)\b)|recommend|\balternative (?:\w+ )?path\b|\bor experience\b|\boptional|nice[- ]to[- ]have|\bbonus\b|\ba plus\b|\bis plus\b|\bideal|\basset\b|\badvantage|desir|not (?:required|necessary)|\bno\b[^.]{0,20}\brequired|(?<!foreign )\bequivalent\b(?! (?:bachelor|master|ph\.?d|[bm]\.?\s?(?:s|a|sc)\b|(?:(?!experience|work)[\w.]+ ){0,2}(?:degree|field|discipline)\b))|\bcounts? (?:for|as|towards?)\b|\bor (?:related|relevant|comparable|similar)\b[^.]{0,30}\bexperience|\bin lieu\b",
+    r"prefer(?!ably (?:in|with|from)\b)|recommend|\balternative (?:\w+ )?path\b|\bor experience\b|\boptional|nice[- ]to[- ]have|\bbonus\b|\ba (?:(?:strong|big|huge|definite|major|real|great|significant|added|nice|distinct|large) )?plus\b|\bis plus\b|\bideal|\basset\b|\badvantage|desir|not (?:required|necessary)|\bno\b[^.]{0,20}\brequired|(?<!foreign )\bequivalent\b(?! (?:bachelor|master|ph\.?d|[bm]\.?\s?(?:s|a|sc)\b|(?:(?!experience|work)[\w.]+ ){0,2}(?:degree|field|discipline)\b))|\bcounts? (?:for|as|towards?)\b|\bor (?:related|relevant|comparable|similar)\b[^.]{0,30}\bexperience|\bin lieu\b"
+    # "We don't require a degree"
+    r"|\b(?:do(?:es)? not|do(?:es)?n[’']?t) (?:\w+ )?(?:require|need)\b(?=[^.;,]{0,60}\b(?:degree|diploma|bachelor|master|ph\.?\s?d))",
     re.I,
 )
 _MUST = re.compile(r"\b(?:is |are )?required\b|\bmust have\b", re.I)  # said in the line itself, this beats a soft heading
 _SOFT_WORDS = r"nice[- ]to[- ]haves?|bonus(?: points)?|preferred|desired|desirable|good to have|pluses|extra credit|even better|great if|ideal candidate also"
 # A heading that starts the optional part: it opens with a soft word, or says what makes a person stand out. No digit,
 # so "5 years of Python (Go preferred)" is not one.
-_SOFT_HEAD = re.compile(rf"\W*(?:(?:additional|other|some|our|your|examples of)\s+)?(?:{_SOFT_WORDS})\b\D*|\D*\b(?:{_SOFT_WORDS}|stand out|sets? you apart)\b\D*:|\D*\b(?:stand out|sets? you apart)\b\D*", re.I)
+_SOFT_HEAD = re.compile(
+    rf"\W*(?:(?:additional|other|some|our|your|examples of)\s+)?(?:{_SOFT_WORDS})\b\D*|\D*\b(?:{_SOFT_WORDS}|stand out|sets? you apart|plus|ideally|(?:may|might) also have|love to see)\b\D*:|\D*\b(?:stand out|sets? you apart)\b\D*", re.I
+)
 _PART = r"requirements?|qualifications?|skills?|experience|education|knowledge|abilities|background|responsibilities"
 _HEAD = re.compile(
     rf":\s*$|^(?:(?:minimum|basic|key|required|core|technical|essential|your|the|our)\s+)*(?:{_PART})(?:\s*(?:,|&|/|and)\s*(?:{_PART}))*\s*$"
     r"|^(?:benefits|compensation|about\b.*|what (?:you|we)\b.*|who (?:you|we) are|logistics|you (?:have|bring|will)\b.*|must[- ]haves?)\s*$",
     re.I,
 )
+# Help with a degree is a benefit, not a requirement. Under "Benefits" more words say so; the heading alone does not, because some boards put every line under it.
+_DEGREE_HELP = re.compile(r"\b(?:tuition|reimburse\w*|scholarships?)\b", re.I)
+_BENEFITS = re.compile(r"(?:our |the )?(?:benefits|perks)\b.{0,30}", re.I)
+_SUPPORT = re.compile(r"\b(?:support|help|assistance|fund(?:ing|ed)?|sponsor\w*|pursu\w+|cover\w*)\b", re.I)
 # The full stop of "Ph.D." or "M.Sc." ends a sentence only before a word that starts one.
 _CLAUSE = re.compile(
-    r";(?!\s*or\b)|(?<=[a-z)]\.)(?<!\.[a-z]\.)(?<!\. [a-z]\.)(?<!\.sc\.)\s+(?=(?-i:[^a-z]))|(?<=\.)\s+(?=(?-i:An?|The|We|You|Our|This|It)\s)|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced)[^,;.]*(?:prefer|plus|bonus|ideal|asset))",
+    r";(?!\s*or\b)|(?<=[a-z)]\.)(?<!\.[a-z]\.)(?<!\. [a-z]\.)(?<!\.sc\.)\s+(?=(?-i:[^a-z]))|(?<=\.)\s+(?=(?-i:An?|The|We|You|Our|This|It)\s)|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced|m\.?s\b)[^,;.]*(?:prefer|plus|bonus|ideal|asset))"
+    r"|,?\s+but\s+(?=[^.;]{0,60}\b(?:degree|diploma|bachelor|master|ph\.?\s?d))",  # "No PhD required, but a bachelor's degree is"
     re.I,
 )
 
@@ -276,14 +304,14 @@ def education(text: str) -> dict[str, Any]:
     heading, soft_part = "", False
     for line in (ln.strip(" \t•*-–·") for ln in re.sub(r"https?://\S+", "", text or "").splitlines()):
         named = any(rx.search(line) for rx in (_ANY_DEGREE, *_DEGREE.values()))
-        if len(line) <= 70 and not named:
-            soft = bool(_SOFT_HEAD.fullmatch(line))
-            if soft or _HEAD.search(line):
+        if not named and len(line) <= 120:
+            soft = (len(line) <= 70 or line.endswith(":")) and bool(_SOFT_HEAD.fullmatch(line))
+            if soft or (len(line) <= 70 and _HEAD.search(line)):
                 heading, soft_part = line.rstrip(": "), soft
             continue
         for clause in _clauses(line) if named else ():
             levels = [level for level, rx in _DEGREE.items() if rx.search(clause)] or ([BACHELOR] if _ANY_DEGREE.search(clause) else [])
-            if not levels:
+            if not levels or _DEGREE_HELP.search(clause) or (_BENEFITS.fullmatch(heading) and _SUPPORT.search(clause)):
                 continue
             first = min(m.start() for rx in (_ANY_DEGREE, *(_DEGREE[level] for level in levels)) if (m := rx.search(clause)))
             quote = f"{heading}: {_around(line, clause, first)}" if heading else _around(line, clause, first)

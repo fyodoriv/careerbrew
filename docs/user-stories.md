@@ -2478,11 +2478,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a board that marks a hybrid job as remote, a repost, a job in another country, a job seeker's post or a posting that only mentions the profession, then none of them counts as an opening here, and one company counts once.
   - Given one job posted once per country, then it counts once, with the pay and the link of the version for the asked country.
   - Given a middle pay that moves by 5% or more without one employer, then the report names that employer and the middle without it, next to the number.
-  - Given a posting whose label says the asked country but whose text opens it to other countries only, then the report lists it as "ask first" with that sentence; the count is a range whose low end leaves it out and whose high end counts it; when I mark it wrong, it counts as open.
+  - Given a posting whose label says the asked country but whose text opens it to other countries, or to a region without it, then the report lists it as "ask first" with that sentence; the count is a range whose low end leaves it out and whose high end counts it; when I mark it wrong, it counts as open.
   - Given a source that cannot be read or a meaning with no opening, then the report names it; no opening found is never shown as a 0% chance. When every source fails, the check stops with an error, and the saved report and its labels stay as they were.
   - Given private values in my data folder, when the report is made, then no request holds one; the report is saved encrypted in the private data folder.
   - Given a corporate-role machine, when I run the command, then it refuses.
-  - Given the web app, when I open Job hunt, then I can ask the question, mark each sample row and read the same numbers as the report page; a save sends only the rows I marked, so it keeps marks made elsewhere.
+  - Given the web app, when I open Job hunt, then I can ask the question, mark each sample row and read the same numbers as the report page; a save sends only the rows I marked, so it keeps marks made elsewhere; a save with no mark sends nothing and asks for one.
 - **Metric**: wrong labels out of 30 for each keyword rule, saved with each report. **Target**: at most 3 of 30 on the first real run; the pivot line is 6 of 30 after one fix.
 - **Skill**: `skills/careerbrew-profession-switch` (it hands off to US-121)
 - **Web views**: Job hunt
