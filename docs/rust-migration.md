@@ -9573,3 +9573,15 @@ The answer has private terms redacted, which the Python view did not do.
 A damaged settings file, machine policy or plugin lock, a locked key, and a plugin entry with no version go to Python, which gives its own status and body.
 A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
 The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.
+
+### Indie confirmation reference check (#303, #355)
+
+**Hypothesis.** Rust can check the confirmation change from study-hours
+to indie-confirm-v24 without starting Python.
+**Measurement.** Run `cargo test --locked -p careerbrew-xtask --test indie_confirm`
+and compare the assertions with the original Python test on the same files.
+**Success.** All 281 names stay in order. Only the three indie actions
+change. The flag order and confirmation checks pass and one Python file goes.
+**Pivot.** Keep the Python check if any assertion is missing or the native
+test accepts a changed confirmation or misplaced flag.
+**Anchor.** [The confirmation change in #641](https://github.com/fyodoriv/careerbrew/pull/641) (2026).
