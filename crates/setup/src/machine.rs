@@ -700,20 +700,65 @@ pub fn readiness_rows(facts: &Value) -> Vec<Value> {
     rows
 }
 
-pub fn suggest() -> Result<Option<String>> {
-    for plugin in crate::plugins::installed()? {
-        let detect = value::get(&plugin.manifest, "detect")
-            .cloned()
-            .unwrap_or_else(|| json!({}));
-        if value::strings(value::get(&detect, "env"))
+/// Match a detector against the supplied environment and path facts.
+pub fn suggest_decision(
+    detect: &Value,
+    variable_set: impl Fn(&str) -> bool,
+    path_exists: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let matches = value::strings(detect.get("env"))
+        .iter()
+        .any(|name| variable_set(name))
+        || value::strings(detect.get("paths"))
             .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
-            || value::strings(value::get(&detect, "paths"))
-                .iter()
-                .any(|path| Path::new(path).exists())
-        {
-            return Ok(Some("corporate".into()));
+            .any(|path| path_exists(path));
+    matches.then(|| "corporate".into())
+}
+
+fn marker_path(path: &str) -> Result<PathBuf> {
+    // pathlib folds separators and single dots before expanding a home.
+    // Leave parent components to the filesystem so links keep their meaning.
+    let folded: PathBuf = Path::new(path)
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
+    if folded.as_os_str().is_empty() {
+        return Ok(PathBuf::from("."));
+    }
+    let unresolved = || SetupError::new("RuntimeError", "could not determine home directory");
+    let path = folded.to_str().ok_or_else(unresolved)?;
+    if !path.starts_with('~') {
+        return Ok(folded);
+    }
+    // On Unix Python treats an explicit empty HOME as the filesystem root.
+    // Only an absent HOME needs the current account's password database entry.
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .or_else(std::env::home_dir)
+        .ok_or_else(unresolved)?;
+    careerbrew_vault::keyfile::expand_user(path, &home).map_err(|_| unresolved())
+}
+
+pub fn suggest() -> Result<Option<String>> {
+    let plugins = crate::plugins::installed()?;
+    let mut detects = plugins
+        .iter()
+        .filter_map(|plugin| plugin.manifest.get("detect"));
+    // Python expands all paths before it considers an environment match.
+    // Propagate an unknown account so machine.show can decline the whole command.
+    let mut existing = BTreeSet::new();
+    for detect in detects.clone() {
+        for path in value::strings(detect.get("paths")) {
+            if marker_path(&path)?.exists() {
+                existing.insert(path);
+            }
         }
     }
-    Ok(None)
+    Ok(detects.find_map(|detect| {
+        suggest_decision(
+            detect,
+            |name| std::env::var_os(name).is_some_and(|value| !value.is_empty()),
+            |path| existing.contains(path),
+        )
+    }))
 }

@@ -1720,8 +1720,7 @@ fn prepare_replan(
     level: &str,
     record: &Ladder,
 ) -> Option<LadderPivot> {
-    use careerbrew_career::{promo, when};
-    use careerbrew_setup::value::from_canon;
+    use careerbrew_career::promo;
 
     if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off")
         || ![ladder, level].iter().all(|id| {
@@ -1773,6 +1772,32 @@ fn prepare_replan(
     {
         return None;
     }
+    let assessment = assessed(ctx, files, ladder, level, record, &Default::default())?;
+    let gaps = promo::gaps(&assessment);
+    let top = gaps.first().map_or("none", |gap| &gap.id);
+    Some(LadderPivot {
+        action: format!("promotion case re-assessed; top gap now {top}; today's plan rebuilt"),
+        replan: Some(PromotionReplan {
+            assessment,
+            path,
+            plan,
+        }),
+    })
+}
+
+/// `promo.assess` over evidence and a ladder whose shapes Python reads the
+/// same way; `words` are the long-term goal words. None refuses.
+fn assessed(
+    ctx: &Ctx,
+    files: &Files,
+    ladder: &str,
+    level: &str,
+    record: &Ladder,
+    words: &std::collections::BTreeSet<String>,
+) -> Option<careerbrew_career::promo::Assessment> {
+    use careerbrew_career::{promo, when};
+    use careerbrew_setup::value::from_canon;
+
     let mut evidence = Vec::new();
     for item in files.jsonl("work/evidence.jsonl")? {
         if !plain_map(&item)
@@ -1792,8 +1817,7 @@ fn prepare_replan(
     }
     let data = document_ladder(record, level)?;
     let at = super::rust18::py_now(ctx)?;
-    let assessment =
-        promo::assess_inputs(ladder, level, &at, &data, &evidence, &Default::default());
+    let assessment = promo::assess_inputs(ladder, level, &at, &data, &evidence, words);
     if !assessment.overall.is_finite()
         || assessment.rows.iter().any(|row| {
             !row.priority.is_finite()
@@ -1803,16 +1827,343 @@ fn prepare_replan(
     {
         return None;
     }
-    let gaps = promo::gaps(&assessment);
-    let top = gaps.first().map_or("none", |gap| &gap.id);
-    Some(LadderPivot {
-        action: format!("promotion case re-assessed; top gap now {top}; today's plan rebuilt"),
-        replan: Some(PromotionReplan {
-            assessment,
-            path,
-            plan,
-        }),
+    Some(assessment)
+}
+
+/// The goal words of `goals.load()["long_term"]`. None for a goals file
+/// that Python could fail on or read another way.
+fn goal_words(files: &Files) -> Option<std::collections::BTreeSet<String>> {
+    let data = files.yaml("goals.yaml")?;
+    if !falsy(&data) {
+        let maps = |value: Option<&Canon>, ok: &dyn Fn(&Canon) -> bool| match value {
+            None => true,
+            Some(Canon::List(items)) => items.iter().all(|item| plain_map(item) && ok(item)),
+            Some(_) => false,
+        };
+        let texts = |goal: &Canon| matches!(get(goal, "text"), None | Some(Canon::Str(_)));
+        let dated =
+            |goal: &Canon| matches!(get(goal, "date"), None | Some(Canon::Null | Canon::Str(_)));
+        if !plain_map(&data)
+            || !maps(get(&data, "long_term"), &texts)
+            || !maps(
+                get(&data, "queue").filter(|q| !matches!(q, Canon::Null)),
+                &dated,
+            )
+            || get(&data, "upcoming").is_some_and(|goal| !falsy(goal))
+        {
+            return None;
+        }
+    }
+    careerbrew_career::promo::long_term_words().ok()
+}
+
+/// `work promo` for a known ladder and level with no plugin installed
+/// (`cli.cmd_work_promo`): the document, its metrics row, the chart page
+/// and the printed lines. Every input and output is checked before the
+/// model is asked for the summary. None leaves the run to the caller.
+pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_career::{promo, py};
+    use careerbrew_reports::charts::{Fmt, Report};
+
+    let started = std::time::Instant::now();
+    if !ctx.root.is_absolute()
+        || !same_knowledge()
+        || ctx.team_defaults_present()
+        || !super::machine_facts::plugins()?.is_empty()
+    {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let files = Files {
+        root: ctx.root.clone(),
+        vault: &vault,
+    };
+    let settings = files.yaml("settings.yaml")?;
+    let settings = if falsy(&settings) {
+        Canon::Map(Vec::new())
+    } else {
+        settings
+    };
+    if !plain_map(&settings) {
+        return None;
+    }
+    let pick = |flag: &str, key: &str, default: &str| -> Option<String> {
+        if let Some(text) = args.text(flag).filter(|t| !t.is_empty()) {
+            return Some(text.to_owned());
+        }
+        match get(&settings, key) {
+            None => Some(default.to_owned()),
+            Some(Canon::Str(text)) => Some(text.clone()),
+            Some(_) => None,
+        }
+    };
+    let ladder = pick("ladder", "ladder", "generic-swe")?;
+    let level = pick("level", "target_level", "senior")?;
+    let link = match get(&settings, "pro_data_url") {
+        None => "",
+        Some(Canon::Str(url)) => url,
+        Some(_) => return None,
+    };
+    let plain_id = |id: &str| {
+        !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    };
+    if !plain_id(&ladder) || !plain_id(&level) {
+        return None;
+    }
+    let ladders = ladder_hashes(&files)?;
+    let record = ladders
+        .records
+        .get(&ladder)
+        .filter(|record| record.levels.contains(&level))?;
+    let document = ctx.root.join(format!("out/promo-{ladder}-{level}.md"));
+    let chart = ctx.root.join(format!("out/promo-{ladder}-{level}.html"));
+    if !ordinary_output(&ctx.root.join("out"), true)
+        || !["metrics.jsonl", ".metrics.jsonl.lock", "logs/events.jsonl"]
+            .iter()
+            .all(|path| ordinary_output(&ctx.root.join(path), false))
+        || !ordinary_output(&document, false)
+        || !ordinary_output(&chart, false)
+    {
+        return None;
+    }
+    files.jsonl("metrics.jsonl")?;
+    let words = goal_words(&files)?;
+    let terms = super::machine_facts::terms_for(ctx, &[])?;
+    let assessment = assessed(ctx, &files, &ladder, &level, record, &words)?;
+    // Every refusal comes before this line: once the model is asked, a
+    // refusal would make Python ask it again.
+    let (summary, route) = match promo_summary(&assessment)? {
+        Ok(summary) => summary,
+        // Python crashes here: a traceback, exit 1 and a `cli.error` row.
+        Err(class) => {
+            promo_error_event(ctx, &class);
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("error: the model gave no usable summary ({class})\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
+    };
+
+    let text = promo::render_doc_with(&assessment, &summary, &route);
+    let mut rep = Report::new(
+        &format!("Promotion case: {level}"),
+        &format!("Ladder {ladder} · coverage of the bar per competency"),
+    );
+    rep.kpis(&[
+        ("overall coverage".into(), py::percent(assessment.overall)),
+        ("gaps".into(), promo::gaps(&assessment).len().to_string()),
+    ]);
+    let rows: Vec<(String, f64)> = assessment
+        .rows
+        .iter()
+        .map(|row| (row.name.clone(), row.coverage))
+        .collect();
+    rep.bars("Coverage by competency", &rows, 1.0, Fmt::Percent0);
+    if !link.is_empty() {
+        rep.link(
+            "Maintained ladders and interview loops: join the Pro data waitlist",
+            link,
+        );
+    }
+    let said = |line: String| {
+        careerbrew_policy::outputs::redact(&line, &terms)
+            + "
+"
+    };
+    let mut stdout = said(format!(
+        "overall coverage {} for {level} on {ladder}",
+        py::percent(assessment.overall)
+    ));
+    for warning in &assessment.warnings {
+        stdout.push_str(&said(format!("warning: {warning}")));
+    }
+    stdout.push_str(&said(format!(
+        "doc: {}
+chart: {}",
+        document.display(),
+        chart.display()
+    )));
+    let mut code = 0;
+    if args.flag("show") {
+        // With no plugin no policy allows it: only the owner's terminal does.
+        if ctx.terminal() {
+            stdout.push_str(&said(text.clone()));
+        } else {
+            code = 3;
+            stdout.push_str(&said(
+                "refusing --show: stdout is not a terminal and no plugin policy allows agents to read business data".into(),
+            ));
+        }
+    }
+
+    let store = vault.store();
+    let write = || -> std::result::Result<(), (std::io::Error, PathBuf)> {
+        use careerbrew_vault::atomic::StoreError;
+        let out = ctx.root.join("out");
+        std::fs::create_dir_all(&out).map_err(|e| (e, out.clone()))?;
+        std::fs::write(&document, &text).map_err(|e| (e, document.clone()))?;
+        promo::record_coverage(&store, &ctx.root, &assessment).map_err(|error| {
+            let error = match error {
+                StoreError::Io(error) => error,
+                _ => std::io::Error::other("metrics row refused"),
+            };
+            (error, ctx.root.join("metrics.jsonl"))
+        })?;
+        super::rust28c::emit(
+            ctx,
+            "work.promo",
+            &[
+                ("coverage", super::rust28c::F::Float(assessment.overall)),
+                ("status", super::rust28c::F::S("ok")),
+            ],
+        );
+        std::fs::write(&chart, rep.html()).map_err(|e| (e, chart.clone()))
+    };
+    // The model was asked: a failure here must not send the run to Python.
+    // `cli.main` logs it as `cli.error`, with no `cli.run` row.
+    let mut stderr = String::new();
+    match write() {
+        Ok(()) => promo_run_event(ctx, started, code),
+        Err((error, path)) => {
+            let (class, exit) = write_failure(error.kind());
+            promo_error_event(ctx, class);
+            code = exit;
+            if exit == 2 {
+                stdout = said(format!("error: {}", python_os_error(&error, &path)));
+            } else {
+                // Python prints a traceback here.
+                stdout.clear();
+                stderr = format!("error: could not write the promotion case ({class})\n");
+            }
+        }
+    }
+    Some(Outcome {
+        stdout,
+        stderr,
+        code,
+        emit_event: false,
     })
+}
+
+/// `cli.main`'s run row, with `saves` (time_saved.COMMAND_ACTION).
+fn promo_run_event(ctx: &Ctx, started: std::time::Instant, code: i32) {
+    use super::rust28c::F;
+    super::rust28c::emit(
+        ctx,
+        "cli.run",
+        &[
+            ("command", F::S("work.promo")),
+            (
+                "ms",
+                F::I(i64::try_from(started.elapsed().as_millis()).unwrap_or(0)),
+            ),
+            ("saves", F::S("promo_doc")),
+            ("status", F::S(if code == 0 { "ok" } else { "fail" })),
+            ("via", F::S(ctx.env.caps.via)),
+        ],
+    );
+}
+
+/// The base ladders are read from the checkout this binary was built from.
+/// A checkout named in `CAREERBREW_NATIVE_REPO` is served when its
+/// `knowledge` folder is that same folder.
+fn same_knowledge() -> bool {
+    let Some(repo) = std::env::var_os("CAREERBREW_NATIVE_REPO") else {
+        return true;
+    };
+    let named = Path::new(&repo).join("knowledge").canonicalize();
+    matches!((named, knowledge().canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// The class and exit code of a failed write: `cli.main` catches the first
+/// two and exits 2; any other `OSError` is a crash, exit 1.
+fn write_failure(kind: std::io::ErrorKind) -> (&'static str, i32) {
+    use std::io::ErrorKind as Kind;
+    match kind {
+        Kind::PermissionDenied => ("permissionerror", 2),
+        Kind::NotFound => ("filenotfounderror", 2),
+        Kind::IsADirectory => ("isadirectoryerror", 1),
+        Kind::NotADirectory => ("notadirectoryerror", 1),
+        _ => ("oserror", 1),
+    }
+}
+
+/// `str(exc)` of an `OSError` with a file name.
+fn python_os_error(error: &std::io::Error, path: &Path) -> String {
+    let code = error.raw_os_error().unwrap_or_default();
+    let shown = error.to_string();
+    let reason = shown.split(" (os error ").next().unwrap_or(&shown);
+    let path = careerbrew_voice::py_repr_str(&path.display().to_string());
+    format!("[Errno {code}] {reason}: {path}")
+}
+
+/// `cli.main`'s row for a run that ended in an exception.
+fn promo_error_event(ctx: &Ctx, class: &str) {
+    use super::rust28c::F;
+    super::rust28c::emit(
+        ctx,
+        "cli.error",
+        &[
+            ("command", F::S("work.promo")),
+            ("error", F::S(class)),
+            ("via", F::S(ctx.env.caps.via)),
+        ],
+    );
+}
+
+/// The HTTP transport, noting whether a model was asked and how it failed.
+#[derive(Default)]
+struct Asked {
+    asked: bool,
+    failed: Option<&'static str>,
+}
+
+impl careerbrew_voice::models::Transport for Asked {
+    fn call(
+        &mut self,
+        payload: &serde_json::Value,
+        url: &str,
+    ) -> std::result::Result<serde_json::Value, careerbrew_voice::models::TransportError> {
+        self.asked = true;
+        let reply = careerbrew_voice::models::HttpTransport.call(payload, url);
+        self.failed = reply.as_ref().err().map(|error| error.class());
+        reply
+    }
+}
+
+/// The `write_doc` summary: the business model route, else the fixed text.
+/// None refuses, and only before a model is asked. Err holds the class of
+/// the exception Python raises on the reply.
+fn promo_summary(
+    a: &careerbrew_career::promo::Assessment,
+) -> Option<std::result::Result<(String, String), String>> {
+    let fixed = careerbrew_career::promo::fallback_summary(a);
+    let prompt = careerbrew_career::promo::summary_prompt(a)?;
+    careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
+    careerbrew_voice::models::allowed_routes("business").ok()?;
+    let mut transport = Asked::default();
+    let reply =
+        careerbrew_voice::models::complete(&prompt, "business", &|| fixed.clone(), &mut transport);
+    match reply {
+        Ok((serde_json::Value::String(text), route)) => Some(Ok((text, route))),
+        // `summary.strip()` on a reply that is not text.
+        // No privacy refusal can follow a failed route here: business uses
+        // private routes only, and `assert_clean` runs on the others.
+        Ok(_) => Some(Err("attributeerror".into())),
+        Err(_) if !transport.asked => None,
+        Err(_) => Some(Err(transport
+            .failed
+            .unwrap_or("OSError")
+            .to_ascii_lowercase())),
+    }
 }
 
 /// `{cid: _h(...)}` over `interview.companies()` with no plugin.

@@ -165,7 +165,7 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             (base, LOOPBACK)
         }
     };
-    let key = read_key(ctx);
+    let key = read_key(ctx)?;
     // Python's pattern also takes a key with one line break at its end.
     if key.ends_with('\n') {
         return None;
@@ -197,19 +197,23 @@ fn loopback(raw: &str) -> Option<String> {
 
 /// `telemetry.read_key`: the variable when it is set (empty means no key),
 /// else the Keychain entry. Empty when neither gives one.
-fn read_key(ctx: &Ctx) -> String {
+fn read_key(ctx: &Ctx) -> Option<String> {
     if let Some(value) = std::env::var_os("CAREERBREW_POSTHOG_PERSONAL_KEY") {
-        return value.into_string().unwrap_or_default();
+        return Some(value.into_string().unwrap_or_default());
     }
-    match careerbrew_sources::transport::secret("keychain:posthog_personal_key") {
-        Ok(value) => value,
-        Err(error) => {
-            if error.class == "MissingSecretError" {
-                emit(ctx, "secret.missing", &[("source_kind", quote("keychain"))]);
+    Some(
+        match careerbrew_sources::transport::secret("keychain:posthog_personal_key") {
+            Ok(value) => value,
+            // Python waits for a slow Keychain, so it reads this one.
+            Err(error) if error.class == "TimeoutError" => return None,
+            Err(error) => {
+                if error.class == "MissingSecretError" {
+                    emit(ctx, "secret.missing", &[("source_kind", quote("keychain"))]);
+                }
+                String::new()
             }
-            String::new()
-        }
-    }
+        },
+    )
 }
 
 /// The distinct installs that sent `cli.run` in the last `days` days.

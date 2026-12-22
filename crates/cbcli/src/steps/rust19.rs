@@ -27,6 +27,9 @@ use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_career::career_ops::plugin_tutor_knowledge;
+use careerbrew_career::stored::{j_write, pct, plain_path, printable, score_of, unique, J};
+use careerbrew_career::strategy::{self as strategy_core, Choice, TIERS};
 use careerbrew_teacher::interview::{
     self, ascii_fold, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps,
     map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs,
@@ -84,7 +87,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "jobs.log" => (jobs_log(args, ctx, &io)?, Said::One),
         "jobs.choose" => (jobs_choose(args, ctx, &io)?, Said::One),
-        "jobs.unchoose" => (jobs_unchoose(args, &io)?, Said::One),
+        "jobs.unchoose" => (jobs_unchoose(args, ctx, &io)?, Said::One),
         "prep.story" => (prep_story(args, ctx, &io)?, Said::One),
         // One `say` text, the whole guide with `--show`.
         "interview" if same_repo() => (interview(args, ctx, &io)?, Said::One),
@@ -146,17 +149,6 @@ impl Io<'_> {
     fn write_text(&self, path: &Path, text: &str) -> Option<()> {
         self.ctx.store().write_text(path, text).ok()
     }
-}
-
-/// True when `pathlib.Path` prints `path` unchanged (copied from
-/// `crate::routed`, which keeps it private).
-fn plain_path(path: &str) -> bool {
-    !(path.contains("//")
-        || path.contains("/./")
-        || path.starts_with("./")
-        || path.ends_with("/.")
-        || (path.len() > 1 && path.ends_with('/'))
-        || path == ".")
 }
 
 // ---------- jobs log ----------
@@ -227,233 +219,19 @@ fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
 
 // ---------- jobs choose, jobs unchoose ----------
 
-const COOLDOWN_DAYS: i64 = 365;
-const TIERS: &[&str] = &["dream", "target", "practice"];
-
-/// `career_ops.report_id`: the number without its padding (`007` is `7`),
-/// else the stripped text. None for text Python would strip, test or print
-/// another way (anything but printable ASCII without quotes or backslashes,
-/// so the `KeyError` text keeps its plain repr), or a number too long for
-/// `int()` to read.
-fn report_id(value: &str) -> Option<String> {
-    if !printable(value) || value.contains(['\'', '"', '\\']) {
-        return None;
-    }
-    let v = value.trim_matches(' ').trim_start_matches('#');
-    Some(digits_id(v)?.unwrap_or_else(|| v.to_owned()))
-}
-
-/// `str(int(v))` for ASCII digits (`Some(Some(..))`), `Some(None)` for
-/// other text, and None past Python's 4,300-digit `int()` limit.
-fn digits_id(v: &str) -> Option<Option<String>> {
-    if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
-        return Some(None);
-    }
-    if v.len() > 4000 {
-        return None;
-    }
-    let trimmed = v.trim_start_matches('0');
-    Some(Some(
-        if trimmed.is_empty() { "0" } else { trimmed }.to_owned(),
-    ))
-}
-
-/// Python's `\s` on the lines this port reads: other whitespace refuses
-/// the whole report folder first (`report_text`).
-fn ws(c: char) -> bool {
-    c == ' ' || c == '\t'
-}
-
-/// The company and role of one `_HEADS` pattern on one line, in the order Python's
-/// backtracking finds it: `^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+SEP\s+(.+?)\s*$`.
-/// A match can have an empty company after stripping whitespace.
-fn head_company(line: &[char], sep: &[&[char]]) -> Option<(String, String)> {
-    if line.first() != Some(&'#') {
-        return None;
-    }
-    let run = |from: usize| line[from..].iter().take_while(|c| ws(**c)).count();
-    let lead = run(1);
-    // `\s+` after `#`, greedy: the longest run first.
-    for j in (2..=1 + lead).rev() {
-        let mut starts = Vec::new();
-        // The optional prefix, tried first: only the full run of
-        // `[^:\n—–]` can be followed by `:`.
-        let m = line[j..]
-            .iter()
-            .take_while(|c| !matches!(c, ':' | '\n' | '—' | '–'))
-            .count();
-        if line.get(j + m) == Some(&':') {
-            let after = j + m + 1;
-            for w in (0..=run(after)).rev() {
-                starts.push(after + w);
-            }
-        }
-        starts.push(j);
-        for p in starts {
-            // `(.+?)` lazy: the shortest company first.
-            for q in p + 1..line.len() {
-                let r = run(q);
-                if r == 0 {
-                    continue;
-                }
-                let s = q + r;
-                for kind in sep {
-                    let end = s + kind.len();
-                    if line.get(s..end) == Some(*kind)
-                        && line.get(end).is_some_and(|c| ws(*c))
-                        && line.len() > end + 1
-                    {
-                        let company: String = line[p..q].iter().collect();
-                        let role: String = line[end..].iter().collect();
-                        return Some((
-                            company.trim_matches(ws).to_owned(),
-                            role.trim_matches(ws).to_owned(),
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
-/// `_heading(line) groups, stripped`: the first `_HEADS` kind that matches.
-fn heading(line: &[char]) -> Option<(String, String)> {
-    let kinds: [&[&[char]]; 3] = [&[&['—'], &['–']], &[&['-', '-']], &[&['-']]];
-    kinds.iter().find_map(|sep| head_company(line, sep))
-}
-
-/// True when Python's `str.splitlines`, `\s` and `strip` read `text` as this
-/// port does: no line break but `\n`, no control character but tab, and no
-/// whitespace outside ASCII space and tab.
-fn report_text(text: &str) -> bool {
-    text.chars().all(|c| {
-        c == '\n'
-            || c == '\t'
-            || c == ' '
-            || !(c.is_control() || c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-    })
-}
-
-struct ReportFile {
-    name: String,
-    id: String,
-    company: String,
-    title: String,
-    text: String,
-}
-
-/// The inputs of `career_ops.reports()`: every `reports/*.md` file named
-/// `{digits}-…` whose first 40 lines hold a heading with a company. None
-/// where Python would crash (a `*.md` entry that is no plain file, or a
-/// read error) or might read the file another way (not UTF-8, another line
-/// break or whitespace, a name outside ASCII or a `.MD` case variant).
-fn report_files(ctx: &Ctx) -> Option<Vec<ReportFile>> {
-    let folder = ctx.root.join("career-ops").join("reports");
-    let Ok(entries) = std::fs::read_dir(&folder) else {
-        // A missing folder globs nothing; another error stays Python.
-        return (!folder.exists() && !folder.is_symlink()).then(Vec::new);
-    };
-    let mut files = Vec::new();
-    let mut entries = entries.collect::<Result<Vec<_>, _>>().ok()?;
-    entries.sort_by_key(|entry| entry.file_name());
-    for entry in entries {
-        let name = entry.file_name().into_string().ok()?;
-        if !name.is_ascii() || name.chars().any(char::is_control) {
-            return None;
-        }
-        if !name.ends_with(".md") {
-            if name.to_ascii_lowercase().ends_with(".md") {
-                return None;
-            }
-            continue;
-        }
-        if !entry.file_type().ok()?.is_file() {
-            return None;
-        }
-        let text = String::from_utf8(std::fs::read(entry.path()).ok()?).ok()?;
-        if !report_text(&text) {
-            return None;
-        }
-        let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
-        if digits.is_empty() || !name[digits.len()..].starts_with('-') {
-            continue;
-        }
-        let id = digits_id(&digits)??;
-        let found = text.lines().take(40).find_map(|line| {
-            let chars: Vec<char> = line.chars().collect();
-            heading(&chars).filter(|(company, _)| !company.is_empty())
-        });
-        if let Some((company, title)) = found {
-            files.push(ReportFile {
-                name,
-                id,
-                company,
-                title,
-                text: text.lines().take(40).collect::<Vec<_>>().join("\n"),
-            });
-        }
-    }
-    Some(files)
-}
-
-/// `strategy.chosen()`: `store.read_json(path, {}) or {}`, as pairs.
-fn chosen(io: &Io) -> Option<(PathBuf, Pairs)> {
-    let path = io.sub(&["jobs", "chosen.json"])?;
-    let picks = pairs(io.read_json(&path)?)?;
-    unique(&picks).then_some((path, picks))
-}
-
 fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
     let tier = args.text("tier")?;
     if !TIERS.contains(&tier) {
         return None;
     }
-    let rid = report_id(posting)?;
-    let files = report_files(ctx)?;
-    let matching: Vec<_> = files.iter().filter(|file| file.id == rid).collect();
-    let Some(report) = matching.first() else {
+    let (path, picks) = match strategy_core::choose(&ctx.root, io.ctx, posting, tier)? {
         // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
-        return ok(
-            format!(
-                "unknown career-ops report {posting} (evaluate the job first: `careerbrew ops mode oferta`)\n"
-            ),
-            1,
-        );
+        Choice::Unknown(message) | Choice::Refused(message) => {
+            return ok(format!("{message}\n"), 1)
+        }
+        Choice::Picked(path, picks) => (path, picks),
     };
-    if matching.len() > 1 {
-        let names = matching
-            .iter()
-            .map(|file| file.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        return ok(
-            format!("reports {names} share number {rid}, so it cannot name one job; give one of them a free number, then choose again\n"),
-            1,
-        );
-    }
-    if strategy::report_score(report)?.is_none() {
-        return ok(
-            format!("report {rid} has no score yet, so it would never show in a tier; finish its evaluation first (`careerbrew ops mode oferta`)\n"),
-            1,
-        );
-    }
-    if strategy::used_this_season(ctx, io, &files, &report.company)? {
-        return ok(
-            format!("report {rid}: its company used its interview loop this season (a screen or later in the last {COOLDOWN_DAYS} days), so it would never show in a tier\n"),
-            1,
-        );
-    }
-    let (path, mut picks) = chosen(io)?;
-    let value = Canon::Str(tier.to_owned());
-    match picks
-        .iter_mut()
-        .find(|(key, _)| matches!(key, Canon::Str(k) if *k == rid))
-    {
-        Some((_, old)) => *old = value,
-        None => picks.push((Canon::Str(rid), value)),
-    }
     let count = picks.len();
     io.write_json(&path, &Canon::Map(picks))?;
     emit(ctx, "jobs.choose", &[("status", "ok"), ("tier", tier)]);
@@ -465,14 +243,9 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     )
 }
 
-fn jobs_unchoose(args: &Parsed, io: &Io) -> Option<Outcome> {
+fn jobs_unchoose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
-    let rid = report_id(posting)?;
-    let (path, picks) = chosen(io)?;
-    let kept: Pairs = picks
-        .into_iter()
-        .filter(|(key, _)| !matches!(key, Canon::Str(k) if *k == rid))
-        .collect();
+    let (path, kept) = strategy_core::unchoose(&ctx.root, io.ctx, posting)?;
     let count = kept.len();
     io.write_json(&path, &Canon::Map(kept))?;
     ok(format!("removed {posting}; {count} job(s) chosen\n"), 0)
@@ -620,17 +393,6 @@ fn missing_rounds(uncovered: &[String]) -> Vec<&'static str> {
         .collect()
 }
 
-/// `json.dumps(value, indent=2)` (insertion order, `ensure_ascii`).
-enum J {
-    Int(String),
-    Float(f64),
-    Str(String),
-    Bool(bool),
-    Null,
-    List(Vec<J>),
-    Map(Vec<(String, J)>),
-}
-
 /// A stored value as JSON, or None for one `json.dumps(default=list)` would
 /// write differently or fail on (a date, a float, a non-text key).
 fn j_of(value: &Canon) -> Option<J> {
@@ -651,48 +413,6 @@ fn j_of(value: &Canon) -> Option<J> {
         ),
         _ => return None,
     })
-}
-
-fn j_write(value: &J, level: usize, out: &mut String) -> Option<()> {
-    let pad = |level: usize| "  ".repeat(level);
-    match value {
-        J::Null => out.push_str("null"),
-        J::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        J::Int(n) => out.push_str(n),
-        J::Float(f) => out.push_str(&float_repr(*f)?),
-        J::Str(s) => crate::render::py_string(s, out),
-        J::List(items) if items.is_empty() => out.push_str("[]"),
-        J::Map(items) if items.is_empty() => out.push_str("{}"),
-        J::List(items) => {
-            out.push_str("[\n");
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(",\n");
-                }
-                out.push_str(&pad(level + 1));
-                j_write(item, level + 1, out)?;
-            }
-            out.push('\n');
-            out.push_str(&pad(level));
-            out.push(']');
-        }
-        J::Map(items) => {
-            out.push_str("{\n");
-            for (i, (key, item)) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(",\n");
-                }
-                out.push_str(&pad(level + 1));
-                crate::render::py_string(key, out);
-                out.push_str(": ");
-                j_write(item, level + 1, out)?;
-            }
-            out.push('\n');
-            out.push_str(&pad(level));
-            out.push('}');
-        }
-    }
-    Some(())
 }
 
 fn interview_patterns(args: &Parsed, io: &Io) -> Option<Outcome> {
@@ -880,12 +600,6 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 }
 
 // ---------- jobs interview-gaps ----------
-
-/// True for printable ASCII: Python's `strip` and `casefold` then act as
-/// trimming spaces and ASCII lowercase.
-fn printable(text: &str) -> bool {
-    text.bytes().all(|b| (b' '..=b'~').contains(&b))
-}
 
 fn jobs_interview_gaps(io: &Io) -> Option<Outcome> {
     let path = io.sub(&["jobs", "strategy.json"])?;
@@ -1344,14 +1058,6 @@ impl PrepItem {
     }
 }
 
-/// True when no key repeats (Python's dict holds each key once).
-fn unique(pairs: &[(Canon, Canon)]) -> bool {
-    pairs
-        .iter()
-        .enumerate()
-        .all(|(i, (key, _))| !pairs[..i].iter().any(|(have, _)| have == key))
-}
-
 /// `d[key] = value` on ordered text keys.
 fn set_answer(answers: &mut Vec<(String, bool)>, key: &str, value: bool) {
     match answers.iter_mut().find(|(have, _)| have == key) {
@@ -1381,42 +1087,6 @@ fn round3(k: usize, n: usize) -> Option<f64> {
     }
     let m = if 2 * r > n { q + 1 } else { q };
     Some(m as f64 / 1000.0)
-}
-
-/// `format(x, ".0%")` for a finite value in `0..1e9`: `x * 100` in binary,
-/// then rounded half to even on its exact value, as Python formats it.
-fn pct(x: f64) -> Option<String> {
-    if !x.is_finite() || !(0.0..1e9).contains(&x) {
-        return None;
-    }
-    let p = x * 100.0;
-    let floor = p.floor();
-    let rest = p - floor;
-    let n = if rest > 0.5 || (rest == 0.5 && floor % 2.0 != 0.0) {
-        floor + 1.0
-    } else {
-        floor
-    };
-    Some(format!("{}%", n as u64))
-}
-
-/// A stored score as a number: an int Python formats as a float, or a float.
-fn score_of(value: &Canon) -> Option<(f64, J)> {
-    match value {
-        Canon::Int(n) => {
-            let n: i64 = n.to_string().parse().ok()?;
-            if !(0..1_000_000).contains(&n) {
-                return None;
-            }
-            Some((n as f64, J::Int(n.to_string())))
-        }
-        Canon::Float(f) => {
-            pct(*f)?;
-            float_repr(*f)?;
-            Some((*f, J::Float(*f)))
-        }
-        _ => None,
-    }
 }
 
 /// True when no tutor file exists (`paths.sub` makes the folder, as Python
@@ -1576,32 +1246,6 @@ fn prep_slug(company: &str) -> String {
     } else {
         slug.to_owned()
     }
-}
-
-/// Guard the native tutor reader's permissive defaults for plugin items.
-/// Python needs both keys before it can calculate mastery.
-fn plugin_tutor_knowledge() -> Option<Vec<(String, PathBuf)>> {
-    let plugins = careerbrew_setup::redaction::installed()?;
-    let resources = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
-    for (_, path) in &resources {
-        if !matches!(
-            path.extension().and_then(|ext| ext.to_str()),
-            Some("yaml" | "yml")
-        ) {
-            continue;
-        }
-        let data = careerbrew_tutor::read_yaml_abs(path, serde_json::json!({})).ok()?;
-        if data.is_null() {
-            continue;
-        }
-        if let Some(items) = data.as_object()?.get("items") {
-            for item in items.as_array()? {
-                item.get("id")?.as_str()?;
-                item.get("topic")?.as_str()?;
-            }
-        }
-    }
-    Some(resources)
 }
 
 /// `prep check` without the terminal prompts (`--yes`, `--answers`, or a
@@ -1907,56 +1551,6 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Each line with the `_heading(line).group(1).strip()` Python 3.12
-    /// printed for it (None: no `_HEADS` kind matches).
-    #[test]
-    fn headings_read_the_company_python_reads() {
-        let cases: &[(&str, Option<&str>)] = &[
-            ("# Evaluation: Acme — Staff Engineer", Some("Acme")),
-            ("# Acme -- Staff", Some("Acme")),
-            ("# Acme - Staff - Platform", Some("Acme")),
-            ("# Acme — Staff Engineer - Platform", Some("Acme")),
-            ("#   — x", Some("")),
-            ("#    — x", Some("")),
-            ("# A:B — C", Some("B")),
-            ("# Evaluation: Acme—Role", None),
-            ("# Acme —  ", Some("Acme")),
-            ("# Acme —   ", Some("Acme")),
-            ("#Acme — Role", None),
-            ("# Evaluation: — Role x", Some("Evaluation:")),
-            ("# a: b: c — d", Some("b: c")),
-            ("# x:   — y", Some("")),
-            ("#\tAcme\t–\tRole", Some("Acme")),
-            ("# Acme Inc. -- Role -- Team", Some("Acme Inc.")),
-            ("## Acme — Role", None),
-            ("# Evaluation:  Acme  —  Role  ", Some("Acme")),
-            ("# :  — y", Some("")),
-            ("# Evaluation: Acme -  Role", Some("Acme")),
-        ];
-        for (line, want) in cases {
-            let chars: Vec<char> = line.chars().collect();
-            assert_eq!(heading(&chars).map(|h| h.0).as_deref(), *want, "{line:?}");
-        }
-    }
-
-    #[test]
-    fn report_ids_drop_padding_like_python() {
-        for (value, want) in [
-            (" 007 ", Some("7")),
-            ("#12", Some("12")),
-            ("000", Some("0")),
-            ("ab", Some("ab")),
-            (" #7", Some("7")),
-            ("", Some("")),
-            ("7'", None),
-            ("٣", None),
-        ] {
-            assert_eq!(report_id(value).as_deref(), want, "{value:?}");
-        }
-        assert!(report_text("# A — B\n\tx\n") && !report_text("# A — B\r\n"));
-        assert!(!report_text("a\u{a0}b") && !report_text("a\u{1c}b") && !report_text("a\u{2028}"));
-    }
 
     #[test]
     fn plain_words_are_only_the_unquoted_ones() {

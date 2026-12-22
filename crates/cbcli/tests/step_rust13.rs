@@ -1050,9 +1050,6 @@ fn work_promo_ladder_errors_match_python() {
 #[test]
 fn work_promo_refuses_what_it_cannot_repeat() {
     strict(NOW);
-    // A known ladder and level: the document's summary may come from a model.
-    let fresh = plain("promo-doc", &[]);
-    assert_same(&fresh, &["work", "promo"], false, "work.promo doc");
     // A ladder setting that is not text.
     let odd = prepare_setup(&Setup {
         id: "promo-odd",
