@@ -8682,6 +8682,42 @@ before using the refreshed records.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Replaying checkup, work, drafts and learning (#1236 package 1)
+
+**Hypothesis.** A fixed Git index and recorded negative controls let
+five more suites replay without Python. For sealed day files the comparison
+must still cover their contents after decryption.
+
+**Measurement.** Run the recorder twice from the same pinned tree.
+Compare the JSON bytes. Replay from a clean checkout and count live suites.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust28a_checkup step_rust29a step_rust28l step_rust10 step_rust12
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 50 existing tests pass, five fewer suites start Python,
+zero differences between recordings and zero runtime refusal changes.
+
+**Pivot.** Retain live comparison for any unstable record, lost control
+or need for Python during replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Setup for a command that still refuses runs once under the pinned
+recorder. The test stores its synthetic files and inputs separately
+from the expected CLI output. Replay rejects changed inputs. It restores
+sealed files with a fresh home key and keeps the eight deliberately
+different inputs as independent controls.
+
+The study project uses a fixed synthetic source. A product README change
+therefore cannot affect the expected learning results. The day fixture
+pins setup timestamps and resource samples before either CLI sees the
+home. It checks the contents of the decrypted files after each run.
+The plugin checks replace only the generated plugin name in paths and
+keep the policy and tamper tests.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
@@ -8855,3 +8891,47 @@ An unassessable ladder also refuses.
 - **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
 - **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Recorded startup and pairing suites (#1236 package 1)
+
+**Hypothesis.** Recording the startup flag matrix and the masked refresh
+observations lets the startup, day and pairing tests run without the
+Python console. The pairing fixture argument must stay out of the records.
+
+**Measurement.** Run the commands below in a clean checkout. Regenerate
+twice and compare the JSON. Verify the saved pairing arguments use a marker.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust29h step_rust29o step_rust28h step_rust08 step_rust29f
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 36 existing tests pass without Python. Five fewer
+suites start Python. Zero differences between repeated recordings. Zero
+pairing keys in recorded inputs or results.
+
+**Pivot.** Keep live comparison on any lost refusal, changed output,
+unstable byte, exposed key or need for a Python process in replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The startup suite records the flag matrix, including rollback. The day
+suites put synthetic shell tools first and run the sign-in probes with
+no Python on PATH. During recording the console launches the native
+binary with its own build root. This lets each side validate the source
+of a workflow description before the comparison replaces checkout paths.
+The test also checks the description text.
+
+Day setup records synthetic update and question files. The replay checks
+the command arguments before restoring them. It never saves the home key.
+A sealed day record must still be sealed. The comparison opens it with
+the test store and checks its contents after replacing temporary paths.
+
+The refresh suite ages the six offset-free cursors in UTC so that the
+child sees the same interval in every time zone. It keeps the loopback
+server, watcher lock and existing
+clock and usage masks. Record the notification case on macOS so the record
+includes the arguments to the simulated pop-up. Linux replay expects no
+pop-up. Pairing records contain argument markers. The native tests still
+check the written key and file mode.

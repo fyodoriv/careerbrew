@@ -9,6 +9,9 @@
 //! checkup scans this checkout with it, so the term must not sit in any
 //! tracked file.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -36,6 +39,10 @@ fn home_cli(
     files: &'static [(&'static str, &'static str)],
 ) -> Home {
     let mut h = prepare_setup(&Setup { id, cli, files });
+    // The synthetic plugin name must stay out of the checked-in file list.
+    h.aliases.push((name(), "<plugin>"));
+    oracle::checkup_fixture(&mut h);
+    fake_tools(&mut h, &[("true", "exit 0")]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -69,7 +76,7 @@ fn plugin_files(evidence: &str, extra: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// Installs a plugin with the Python CLI into the home, then keeps the
+/// Installs a plugin with the setup CLI into the home, then keeps the
 /// result as the snapshot every run restores.
 fn install(h: &Home, files: &[(String, String)], allow_exec: bool) {
     install_from(h, "plugin-src", files, allow_exec);
@@ -89,11 +96,31 @@ fn install_from(h: &Home, src: &str, files: &[(String, String)], allow_exec: boo
     if allow_exec {
         args.push("--allow-exec");
     }
-    let done = python(h, &args)
-        .env("CAREERBREW_NATIVE", "off")
-        .output()
-        .unwrap();
-    assert!(done.status.success(), "plugin add: {done:?}");
+    if src == "plugin-two" {
+        let lock = h.data.join("plugins.lock.json");
+        let saved = oracle::answer("policy/second-lock", || {
+            let done = oracle::setup_command(h, &args).output().unwrap();
+            assert!(done.status.success());
+            let text = std::fs::read_to_string(&lock).unwrap();
+            serde_json::json!(portable(text, &h.aliases))
+        });
+        if !oracle::recording() {
+            let text = saved
+                .as_str()
+                .unwrap()
+                .replace("<home>", h.home.to_str().unwrap())
+                .replace("<root>", h._dir.path().to_str().unwrap())
+                .replace("<plugin>", &name());
+            std::fs::write(lock, text).unwrap();
+            copy_tree(
+                &h.home.join(src),
+                &h.data.join("plugins").join(format!("{}-two", name())),
+            );
+        }
+    } else {
+        let done = oracle::setup_command(h, &args).output().unwrap();
+        assert!(done.status.success(), "plugin add: {done:?}");
+    }
     let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
     let live = h.home.parent().unwrap().to_path_buf();
     let snap = live.with_file_name("snap");

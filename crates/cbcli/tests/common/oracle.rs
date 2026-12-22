@@ -70,6 +70,22 @@ pub fn setup_command(home: &Home, args: &[&str]) -> Command {
     cmd
 }
 
+#[allow(dead_code)]
+pub fn checkup_fixture(h: &mut Home) {
+    common::synthetic_index(h);
+    // macOS probes sysctl even for a matching CPU. Exercise the same
+    // successful architecture check as Linux with a restricted tool path.
+    common::fake_tools(h, &[("sysctl", "echo 0")]);
+    let cpu = match std::env::consts::ARCH {
+        "aarch64" if cfg!(target_os = "macos") => "arm64",
+        arch => arch,
+    };
+    h.aliases.push((
+        format!("venv architecture {cpu} on {cpu} hardware"),
+        "venv architecture on matching hardware",
+    ));
+}
+
 pub fn prepare_setup(setup: &Setup) -> Home {
     // A clock pin without an offset takes the machine's zone. The answers
     // must not depend on where they were recorded.
