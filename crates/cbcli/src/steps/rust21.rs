@@ -1138,7 +1138,14 @@ fn teach_complete(
     vault: &careerbrew_vault::transfer::Context,
     terms: &[String],
 ) -> Option<Outcome> {
-    let refused = |message: &str| ok(say_text(&format!("error: {message}"), terms), 2);
+    let refused = |message: &str| {
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: say_text(&format!("error: {message}"), terms),
+            code: 2,
+            emit_event: true,
+        })
+    };
     let sid = args.text("step_id")?;
     let skip = args.flag("skip");
     let seconds = args.int("seconds")?;

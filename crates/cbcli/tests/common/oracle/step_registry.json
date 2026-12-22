@@ -1156,6 +1156,7 @@
                 "agent_notes": {
                   "approvals.request": "agents: read the owner's notes it prints (standing guidance from past decisions) and follow them; act only on approved",
                   "data.set": "agents: set profile name or employer when the owner supplies them; command arguments may appear in process listings and shell history, so never use it for secrets",
+                  "teach.complete": "agents: take the id from `teach next --json`; pass the learner's own answer and the time they spent; never answer for them; only the owner approves",
                   "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
                   "day.accept-all": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> only after the user says yes",
                   "day.check": "agents (/work): run before each stage and on each watch pass; run a step it set back for a retry again",

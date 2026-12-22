@@ -455,12 +455,12 @@ def watch_out(ex: dict[str, Any]) -> list[str]:
     return [pit[k] for k, _ in kinds.most_common() if pit.get(k)][:2]
 
 
-def complete(step: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+def complete(step: dict[str, Any], result: dict[str, Any], seconds: int | None = None) -> dict[str, Any]:
     """Record a finished step and return the teacher's message and the next step."""
     kind = step["kind"]
     # Wall clock, as in `_step`: the real seconds the owner spent on this step.
     started = datetime.fromisoformat(step["started"]) if step.get("started") else datetime.now(UTC)
-    seconds = max(0, int((datetime.now(UTC) - started).total_seconds()))
+    seconds = max(0, int((datetime.now(UTC) - started).total_seconds())) if seconds is None else seconds
     s = state()
     message, outcome = "", "done"
     if result.get("skip"):
@@ -599,8 +599,7 @@ def finish(sid: str, given: dict[str, Any], seconds: int, skip: bool = False) ->
     if sid != step_id(step):
         raise ValueError(f"{sid} is not the current step; it is {current}. Run `careerbrew teach next --json`.")
     result = _result_for(step, given, skip)
-    step["started"] = (datetime.now(UTC) - timedelta(seconds=seconds)).isoformat()
-    done = complete(step, result)
+    done = complete(step, result, seconds)
     done["next"]["id"] = step_id(done["next"])
     return done
 
