@@ -1234,7 +1234,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
 pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall).day;
-    let Some(saved) = daylog::save_today(ctx, wall, show, false)? else {
+    let Some((saved, ())) = daylog::save_today(ctx, wall, show, |_| Some(()))? else {
         return Some((String::new(), false));
     };
     let built = &saved.day;

@@ -264,3 +264,53 @@ fn a_refused_day_log_changes_nothing() {
         assert_eq!(folder(&root), before, "{name}");
     }
 }
+
+/// A refused `GET /api/daylog` hands over before the first write: the front
+/// then asks Python, which would log every event again.
+#[test]
+fn a_refused_api_daylog_changes_nothing() {
+    let settings = "timezone: America/New_York\n";
+    let lock = r#"{"plugins":{"sample":{"version":"1"}}}"#;
+    // (case, data files, sealed with the key then removed)
+    type Refusal<'a> = (&'a str, &'a [(&'a str, &'a str)], bool);
+    let cases: [Refusal; 3] = [
+        (
+            "a plugin without team settings",
+            &[
+                ("plugins.lock.json", lock),
+                ("plugins/sample/plugin.yaml", "name: sample\n"),
+            ],
+            false,
+        ),
+        (
+            "PM edits that cannot be read",
+            &[("day/pm-edits.jsonl", "{\"day\": 1\n")],
+            false,
+        ),
+        (
+            "sealed files with no key",
+            &[("work/tasks.yaml", "tasks: []\n")],
+            true,
+        ),
+    ];
+    for (name, extra, sealed) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let mut files = serde_json::Map::new();
+        files.insert("settings.yaml".into(), json!(settings));
+        for (file, text) in extra {
+            files.insert((*file).into(), json!(text));
+        }
+        let (root, _) = home_of(&json!({ "files": files, "sealed": sealed }), &base);
+        if sealed {
+            std::fs::remove_file(base.join("backup.key")).unwrap();
+        }
+        let before = folder(&root);
+        let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(64), "{name}");
+        assert!(out.stdout.is_empty(), "{name}");
+        assert_eq!(folder(&root), before, "{name}");
+    }
+}

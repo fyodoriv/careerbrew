@@ -1,9 +1,9 @@
 //! `GET /api/daylog` for the native web front (#1368): `server.daylog_view()`.
 //!
 //! The front runs this binary for it, because the planner loader lives here.
-//! None hands the request to Python. A refusal after the log is saved costs
-//! one more save of the same text there.
-use super::{daylog, emit, Ctx, F};
+//! None hands the request to Python, so every check runs before the first
+//! write: a refusal leaves the folder and the event log as they were.
+use super::{daylog, emit, Ctx, DayPlan, F};
 use crate::{events, registry::Registry, Env};
 use careerbrew_day::pm_report;
 use careerbrew_web::json::{self, J};
@@ -120,28 +120,18 @@ fn ordered(value: &Value, keys: &[&str]) -> Option<J> {
     })
 }
 
-/// The `work.ladder_grade` row of the grade `pm_report` made; an unknown
-/// ladder gives no grade and no row.
-fn grade_event(ctx: &Ctx, ladder: &Value) -> Option<()> {
+/// The counts of the `work.ladder_grade` row of the grade `pm_report` made:
+/// lines, none, strong. An unknown ladder gives no grade and no row.
+fn grade_counts(ladder: &Value) -> Option<Option<[i64; 3]>> {
     let Some(coverage) = ladder.get("coverage").and_then(Value::as_array) else {
-        return Some(());
+        return Some(None);
     };
     let count = |want: &str| {
         let rows = coverage.iter().filter(|row| row["coverage"] == want);
         i64::try_from(rows.count()).ok()
     };
-    let lines = ladder["lines"].as_array()?.len();
-    emit(
-        ctx,
-        "work.ladder_grade",
-        &[
-            ("lines", F::I(i64::try_from(lines).ok()?)),
-            ("none", F::I(count("none")?)),
-            ("status", F::S("ok")),
-            ("strong", F::I(count("strong")?)),
-        ],
-    );
-    Some(())
+    let lines = i64::try_from(ladder["lines"].as_array()?.len()).ok()?;
+    Some(Some([lines, count("none")?, count("strong")?]))
 }
 
 /// The response body of `GET /api/daylog`, as Python's handler writes it.
@@ -161,28 +151,69 @@ pub fn web_daylog() -> Option<String> {
     if ctx.team_defaults_present() {
         return None;
     }
-    let saved = daylog::save_today(&ctx, super::wall_now(&ctx)?, false, true)??;
-    let workday = |date| daylog::is_workday(&saved.work_days, date);
-    let settings = pm_report::Settings {
-        title: &saved.title,
-        via: saved.via,
-        to: &saved.to,
-        // `planner` accepts no Slack source: the source lists are empty.
-        slack_source: false,
-        // `settings` accepts these values only.
-        ladder: ("generic-swe", "senior"),
-    };
-    let pm = pm_report::report(&ctx.root, &saved.day, &settings, &[], &workday).ok()?;
-    grade_event(&ctx, &pm["ladder"])?;
+    // The inbox and the kept days are read first: the save changes neither,
+    // but for today's own log.
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let J::Obj(inbox) = careerbrew_web::day_views::inbox_get(&vault)? else {
         return None;
     };
-    let history = crate::steps::rust18::log_history(&ctx.root.join("day"))?;
+    let days = ctx.root.join("day");
+    let mut history = if days.try_exists().ok()? {
+        crate::steps::rust18::log_history(&days)?
+    } else {
+        Vec::new()
+    };
+    let wall = super::wall_now(&ctx)?;
+    let check = |saved: &daylog::Saved| {
+        let workday = |date| daylog::is_workday(&saved.work_days, date);
+        let settings = pm_report::Settings {
+            title: &saved.title,
+            via: saved.via,
+            to: &saved.to,
+            // `planner` accepts no Slack source: the source lists are empty.
+            slack_source: false,
+            // `settings` accepts these values only.
+            ladder: ("generic-swe", "senior"),
+        };
+        let pm = pm_report::draft(&ctx.root, &saved.day, &settings, &[], &workday).ok()?;
+        let grade = grade_counts(&pm.answer["ladder"])?;
+        let log = ordered(&saved.day, LOG_KEYS)?;
+        let J::Obj(report) = ordered(&pm.answer, PM_KEYS)? else {
+            return None;
+        };
+        // The first write of the run, and it leaves no event row.
+        pm.remember(&ctx.root).ok()?;
+        Some((pm, grade, log, report))
+    };
+    let (saved, (pm, grade, log, mut report)) = daylog::save_today(&ctx, wall, false, check)??;
+    // No refusal from here: Python would repeat the event rows.
+    let updated = pm.updated_at(&ctx.root).unwrap_or_default();
+    for (key, value) in &mut report {
+        if key == "updated_at" {
+            *value = json::s(updated.clone());
+        }
+    }
+    if let Some([lines, none, strong]) = grade {
+        emit(
+            &ctx,
+            "work.ladder_grade",
+            &[
+                ("lines", F::I(lines)),
+                ("none", F::I(none)),
+                ("status", F::S("ok")),
+                ("strong", F::I(strong)),
+            ],
+        );
+    }
+    history.push(DayPlan::new(wall).day.to_string());
+    history.sort();
+    history.dedup();
+    history.reverse();
+    history.truncate(60);
     let mut body = vec![
-        ("log".to_owned(), ordered(&saved.day, LOG_KEYS)?),
+        ("log".to_owned(), log),
         ("markdown".to_owned(), json::s(saved.text)),
-        ("pm".to_owned(), ordered(&pm, PM_KEYS)?),
+        ("pm".to_owned(), J::Obj(report)),
     ];
     body.extend(inbox);
     body.push((

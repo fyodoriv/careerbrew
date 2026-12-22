@@ -61,10 +61,15 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one
-/// is a failed save. `pm` also refuses a day the PM update cannot be built
-/// for, for the caller that builds it next.
+/// is a failed save. `check` runs on the built day before the first write of
+/// the log: None from it refuses, so a caller makes every later check there.
 /// `wall` is the one clock read of the run (`wall_now`).
-pub(super) fn save_today(ctx: &Ctx, wall: i64, show: bool, pm: bool) -> Option<Option<Saved>> {
+pub(super) fn save_today<T>(
+    ctx: &Ctx,
+    wall: i64,
+    show: bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
     // Only `--show` prints the log, and on a terminal Python prints all of it.
     let served = if ctx.terminal() {
         !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
@@ -149,33 +154,7 @@ pub(super) fn save_today(ctx: &Ctx, wall: i64, show: bool, pm: bool) -> Option<O
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;
-    if pm {
-        let workday = |date: NaiveDate| is_workday(&work_days, date);
-        careerbrew_day::pm_report::lines(root, &built, &[], &workday, false).ok()?;
-    }
-
-    // The writes and event rows, in Python's order: the week plan reads the
-    // calendar each day, then the focus build, then the log.
-    let calendar = &planner.inputs.calendar;
-    calendar_errors(ctx, calendar.errors.len(), usize::try_from(ahead + 1).ok()?);
-    let written = focus_writes(ctx, &store, &today, calendar, &parts).and_then(|()| {
-        store
-            .write_text_if_changed(&root.join(format!("day/log-{}.md", today.day)), &text)
-            .ok()
-    });
-    if written.is_none() {
-        return Some(None);
-    }
-    calendar_errors(ctx, calendar.errors.len(), week_reads(&planner, &today)?);
-    super::emit(
-        ctx,
-        "day.log",
-        &[
-            ("items", super::F::I(i64::try_from(done_count(&built)).ok()?)),
-            ("status", super::F::S("ok")),
-        ],
-    );
-    Some(Some(Saved {
+    let saved = Saved {
         day: built,
         text,
         work_days,
@@ -186,7 +165,30 @@ pub(super) fn save_today(ctx: &Ctx, wall: i64, show: bool, pm: bool) -> Option<O
         } else {
             cfg.email
         },
-    }))
+    };
+    let checked = check(&saved)?;
+    let reads = week_reads(&planner, &today)?;
+    let items = i64::try_from(done_count(&saved.day)).ok()?;
+
+    // The writes and event rows, in Python's order: the week plan reads the
+    // calendar each day, then the focus build, then the log.
+    let calendar = &planner.inputs.calendar;
+    calendar_errors(ctx, calendar.errors.len(), usize::try_from(ahead + 1).ok()?);
+    let written = focus_writes(ctx, &store, &today, calendar, &parts).and_then(|()| {
+        store
+            .write_text_if_changed(&root.join(format!("day/log-{}.md", today.day)), &saved.text)
+            .ok()
+    });
+    if written.is_none() {
+        return Some(None);
+    }
+    calendar_errors(ctx, calendar.errors.len(), reads);
+    super::emit(
+        ctx,
+        "day.log",
+        &[("items", super::F::I(items)), ("status", super::F::S("ok"))],
+    );
+    Some(Some((saved, checked)))
 }
 
 /// `calendar.is_workday` of the settings' days, Monday first.
