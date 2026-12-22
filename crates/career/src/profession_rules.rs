@@ -63,6 +63,7 @@ struct Patterns {
     province_name: Regex,
     segments: Regex,
     place_words: Regex,
+    letter: Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -96,6 +97,7 @@ fn patterns() -> &'static Patterns {
             province_name: re(&format!(r"(?i)\b(?:{PROVINCE_NAMES})\b")),
             segments: re(r"[;|·•\n]|\s/\s"),
             place_words: re(&words.join("|")),
+            letter: re(r"\w"),
         }
     })
 }
@@ -156,6 +158,40 @@ fn one_place(parts: &[&str]) -> BTreeSet<&'static str> {
     } else {
         coded
     }
+}
+
+fn python_letter(c: char) -> bool {
+    c == '_' || careerbrew_policy::text::is_alnum(c)
+}
+
+/// True for a character that only one of Python's and Rust's `\w` and `\b` reads
+/// as a letter, such as a combining mark.
+fn read_apart(c: char) -> bool {
+    !c.is_ascii() && python_letter(c) != patterns().letter.is_match(c.encode_utf8(&mut [0; 4]))
+}
+
+/// True when Python may find other words in a place text than Rust does.
+pub fn reads_apart(text: &str) -> bool {
+    text.chars().any(read_apart)
+}
+
+/// True when Python finds other place words in a title than Rust does.
+pub fn places_differ(title: &str) -> bool {
+    if !reads_apart(title) {
+        return false;
+    }
+    // The title as Python's boundaries see it.
+    let seen: String = title
+        .chars()
+        .map(|c| match read_apart(c) {
+            false => c,
+            true if python_letter(c) => '\u{298}',
+            true => '\u{fffd}',
+        })
+        .collect();
+    let words = &patterns().place_words;
+    let found = words.find_iter(title).map(|m| m.as_str());
+    !found.eq(words.find_iter(&seen).map(|m| m.as_str()))
 }
 
 /// Every country a location names, sorted.

@@ -188,7 +188,7 @@ fn row(value: &Canon) -> Option<Row> {
                 currency: string(p, "currency")?,
                 low: int_of(field(p, "low")?)?,
                 high: int_of(field(p, "high")?)?,
-                region: string(p, "region")?,
+                region: string(p, "region").filter(|t| !rules::reads_apart(t))?,
                 basis: string(p, "basis")?,
                 quote: string(p, "quote")?,
             })
@@ -201,9 +201,10 @@ fn row(value: &Canon) -> Option<Row> {
         key: company(&company_name)?,
         company: company_name,
         // A title Python casefolds another way would merge other jobs.
-        title: string(value, "title").filter(|t| folded(t).is_some())?,
+        title: string(value, "title")
+            .filter(|t| folded(t).is_some() && !rules::places_differ(t))?,
         url: string(value, "url")?,
-        location: string(value, "location")?,
+        location: string(value, "location").filter(|t| !rules::reads_apart(t))?,
         workplace: string(value, "workplace")?,
         posted: match field(value, "posted_ms")? {
             Canon::Null => 0.0,
@@ -300,6 +301,12 @@ fn report(value: Canon) -> Option<Report> {
         .collect::<Option<Vec<_>>>()?;
     let me = field(&value, "private")?.clone();
     pairs_of(&me)?;
+    // Python indexes both: a report without one is not an empty one.
+    field(&value, "rates")?;
+    let occupations = pairs_of(field(&value, "occupations")?)?;
+    if occupations.iter().any(|(_, o)| pairs_of(o).is_none()) {
+        return None;
+    }
     Some(Report {
         id: string(&value, "id")?,
         now_ms: now.timestamp_micros() as f64 / 1000.0,
@@ -1955,8 +1962,7 @@ pub enum Marked {
     /// A `ProfessionError`: the message of the 400, with nothing written.
     Refused(String),
     Saved {
-        /// None when the files cannot be read again after the write.
-        view: Option<Canon>,
+        view: Canon,
         rows: usize,
         meanings: usize,
         checked: usize,
@@ -2083,16 +2089,18 @@ pub fn mark_then(
     let path = folder.join(format!("{}.json", labeled.id));
     reports[target] = labeled;
     // The view must build before the write: nothing forwards after it.
-    view_of(me, latest(&reports).map(|i| &reports[i]))?;
+    let held = view_of(me, latest(&reports).map(|i| &reports[i]))?;
     // A failed write cannot forward, so Python reports a read-only folder.
     if std::fs::metadata(&folder).ok()?.permissions().readonly() {
         return None;
     }
     vault.store().write_json(&path, &written).ok()?;
     after_write();
+    // Python reads the files again, so a report saved meanwhile shows. The mark
+    // is saved: when Rust cannot read them, it answers from what it held.
+    let again = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| view(root, vault)));
     Some(Marked::Saved {
-        // Python reads the files again, so a report saved meanwhile shows.
-        view: view(root, vault),
+        view: again.ok().flatten().unwrap_or(held),
         rows,
         meanings,
         checked,

@@ -267,6 +267,23 @@ fn hands_over(now: &str, case: &Value) {
     samples["pay"][0].as_object_mut().unwrap().remove("label");
     let unlabelled = changed("samples", samples);
     let skills = "skills: 1\n".to_owned();
+    let without = |key: &str| {
+        let mut out = saved.clone();
+        out.as_object_mut().unwrap().remove(key);
+        out.to_string()
+    };
+    let first_row = |key: &str, value: Value| {
+        let mut rows = saved["rows"].clone();
+        rows[0][key] = value;
+        changed("rows", rows)
+    };
+    let pay = json!([{"currency": "CAD", "low": 1, "high": 2, "basis": "base",
+        "region": "United States\u{301}", "quote": "board pay field"}]);
+    let no_occupations = without("occupations");
+    let no_rates = without("rates");
+    let region = first_row("pay", pay);
+    let location = first_row("location", json!("Toronto, Canada\u{301}"));
+    let title = first_row("title", json!("AI Engineer Canada\u{301}"));
     // The name, the file to write, its text and whether the view forwards too.
     let damage = [
         ("a one-item label", report, one_item, false),
@@ -293,6 +310,11 @@ fn hands_over(now: &str, case: &Value) {
         ("a huge search setting", "jobs/search.json", setting, true),
         ("a sample row without a label", report, unlabelled, true),
         ("skills that are a number", "profile.yaml", skills, true),
+        ("no occupations", report, no_occupations, true),
+        ("no rates", report, no_rates, true),
+        ("a mark after a region", report, region, true),
+        ("a mark after a location", report, location, true),
+        ("a mark after a place in a title", report, title, true),
     ];
     for (name, file, text, view) in damage {
         let home = home(now, case);
@@ -323,7 +345,12 @@ fn hands_over(now: &str, case: &Value) {
     assert_eq!(response.status, 200);
 
     keeps_a_read_only_folder(now, case, &mark);
-    shows_a_report_saved_meanwhile(now, case, report, row);
+    let shown = answer_after_another_save(now, case, report, row, "Newer Sample");
+    assert!(shown.contains("zz-newer"), "the older report is shown");
+    // Rust cannot read a sharp s: it answers from the report it marked.
+    let held = answer_after_another_save(now, case, report, row, "Stra\u{df}e Sample");
+    assert!(!held.contains("zz-newer"), "{held}");
+    assert!(held.contains(str_of(&saved["id"])), "{held}");
 }
 
 /// A mark that cannot be written is Python's to report.
@@ -340,27 +367,31 @@ fn keeps_a_read_only_folder(now: &str, case: &Value, mark: &str) {
     assert_eq!(snapshot(&home), before, "a read-only folder");
 }
 
-/// The answer to a mark reads the files again, as Python does.
-fn shows_a_report_saved_meanwhile(now: &str, case: &Value, report: &str, row: &str) {
+/// The view after a mark, with a newer report saved between the write and
+/// the second read. `company` is in that report.
+fn answer_after_another_save(
+    now: &str,
+    case: &Value,
+    report: &str,
+    row: &str,
+    company: &str,
+) -> String {
     let home = home(now, case);
     let ctx = Context::from_env().unwrap();
     let mut newer: Value = serde_json::from_str(str_of(&case["files"][report])).unwrap();
     newer["id"] = json!("zz-newer");
     newer["at"] = json!("2027-01-01T00:00:00+00:00");
+    newer["rows"][0]["company"] = json!(company);
     let marks = BTreeMap::from([(row.to_owned(), "r".to_owned())]);
     let save = || {
         let path = home.data.join("jobs/profession/zz-newer.json");
         std::fs::write(path, newer.to_string()).unwrap();
     };
     let marked = profession::mark_then(&ctx.root, &ctx, "latest", "pay", &marks, save);
-    let Some(Marked::Saved {
-        view: Some(view), ..
-    }) = marked
-    else {
+    let Some(Marked::Saved { view, .. }) = marked else {
         panic!("the mark is not saved");
     };
-    let text = careerbrew_vault::json_yaml::json_write(&view).unwrap();
-    assert!(text.contains("zz-newer"), "the older report is shown");
+    careerbrew_vault::json_yaml::json_write(&view).unwrap()
 }
 
 /// One test: the process environment names the home.

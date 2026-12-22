@@ -75,8 +75,7 @@ pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
                 ],
             );
             // The report is written, so a value with no JSON form is an error.
-            let shown = view.as_ref().and_then(answer);
-            Some(shown.ok_or_else(|| (500, "server error: the mark is saved".to_owned())))
+            Some(answer(&view).ok_or_else(|| (500, "server error: the mark is saved".to_owned())))
         }
     }
 }
@@ -104,6 +103,8 @@ fn answer(value: &Canon) -> Option<J> {
         Canon::Bool(b) => J::Bool(*b),
         Canon::Int(n) => J::Num(n.to_string()),
         Canon::Float(f) if f.is_finite() => J::Num(careerbrew_career::py::float_repr(*f)),
+        // Python's `_finite` sends null.
+        Canon::Float(_) => J::Null,
         Canon::Str(s) => json::s(s.clone()),
         Canon::List(items) => J::List(items.iter().map(answer).collect::<Option<_>>()?),
         Canon::Map(items) => J::Obj(
