@@ -181,6 +181,10 @@ jobs:
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: scripts/component-oracle.sh replay
 
+      - name: Replay native web answers without Python
+        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        run: scripts/web-oracle.sh replay
+
       - name: Replay the xtask source guard without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: scripts/replay-source-guard.sh

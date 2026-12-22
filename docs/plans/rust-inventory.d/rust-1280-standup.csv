@@ -1,0 +1,3 @@
+crates/day/src/clock.rs,port,rust-18,Clock and settings reads the standup library and the CLI steps share
+crates/day/src/standup.rs,port,rust-18,Standup assembly for the CLI command and GET /api/standup
+crates/web/src/standup_view.rs,port,rust-18,Native GET /api/standup

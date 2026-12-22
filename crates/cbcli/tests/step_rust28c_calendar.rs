@@ -147,6 +147,38 @@ const OVERNIGHT: &[&str] = &[
     "DTSTART;TZID=America/Toronto:20270227T220000|DTEND;TZID=America/Toronto:20270228T060000|RRULE:FREQ=WEEKLY;COUNT=5|SUMMARY:Synthetic night shift",
 ];
 
+const TWO_ZONES: &[&str] = &[
+    "DTSTART;TZID=America/New_York:20261030T220000|DTEND:20261031T100000Z|RRULE:FREQ=DAILY|SUMMARY:Synthetic zones",
+];
+const DATE_EXDATE: &[&str] = &[
+    "DTSTART:20261123T100000Z|DTEND:20261123T110000Z|RRULE:FREQ=WEEKLY;COUNT=4|EXDATE;VALUE=DATE:20261130|SUMMARY:Synthetic skipped day",
+];
+const REVERSED: &[&str] =
+    &["DTSTART:20261130T110000Z|DTEND:20261130T100000Z|SUMMARY:Synthetic reversed"];
+/// An `UNTIL` date on a timed series: the recurrence crate refuses it.
+const UNTIL_DATE: &[&str] = &[
+    "DTSTART:20261116T100000Z|DTEND:20261116T110000Z|RRULE:FREQ=WEEKLY;UNTIL=20261130|SUMMARY:Synthetic ending",
+    "DTSTART:20261130T130000Z|DTEND:20261130T140000Z|SUMMARY:Synthetic kept",
+];
+/// More instances before today than the expansion returns. Python takes many
+/// minutes to expand it, so only the native binary runs it.
+const HOURLY: &[&str] = &[
+    "DTSTART:20150101T000000Z|DTEND:20150101T001000Z|RRULE:FREQ=HOURLY|SUMMARY:Synthetic hourly",
+];
+/// Mondays only: the next workday is a week away.
+const MONDAYS: (&str, &str) = (
+    "settings.yaml",
+    "run_pages: false\ntimezone: UTC\nwork_days: [0]\n",
+);
+
+/// The native binary alone hands over and saves no plan.
+fn refuses_natively(home: &Home, args: &[&str]) {
+    let seen = common::observe(home, args, &common::Side::Native);
+    assert_eq!(seen.code, Some(64), "{args:?}: {}", seen.stdout);
+    assert!(seen.stdout.is_empty() && seen.events.is_empty());
+    assert!(!seen.files.iter().any(|f| f.starts_with("day/plan-")));
+}
+
 /// The command hands over to Python and leaves nothing behind.
 fn refuses(
     id: &'static str,
@@ -259,10 +291,29 @@ fn local_calendar_files_match_python() {
         &[PLAIN, NO_DAYS, TASKS, CALENDARS],
         DAY,
     );
-    let seen = common::observe(&none, &["work", "focus"], &common::Side::Native);
-    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
-    assert!(seen.stdout.is_empty() && seen.events.is_empty());
-    assert!(!seen.files.iter().any(|f| f.starts_with("day/plan-")));
+    refuses_natively(&none, &["work", "focus"]);
+    for args in FORMS {
+        refuses_natively(&home("calendar-limit", BASE, HOURLY), args);
+    }
+
+    for (id, events) in [
+        ("calendar-two-zones", TWO_ZONES),
+        ("calendar-date-exdate", DATE_EXDATE),
+        ("calendar-reversed", REVERSED),
+        ("calendar-until-date", UNTIL_DATE),
+    ] {
+        for args in FORMS {
+            refuses(id, BASE, events, args);
+        }
+    }
+    // The next workday is 7 days away. A missing file counts each calendar read.
+    const WEEKLY: &[(&str, &str)] = &[PLAIN, MONDAYS, TASKS, MISSING];
+    assert!(assert_same(
+        &home("calendar-week-ahead", WEEKLY, DAY),
+        &["work", "focus"],
+        true,
+        "calendar-week-ahead"
+    ));
 
     const EVERY_DAY: &[(&str, &str)] = &[PLAIN, ZONE, TASKS, CALENDARS];
     strict("2027-03-14T00:30:00");

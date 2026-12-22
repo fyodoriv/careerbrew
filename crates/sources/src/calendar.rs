@@ -142,12 +142,20 @@ fn occurrences(
         None if all_day => start + Duration::days(1),
         None => start,
     };
+    // Python swaps reversed ends.
+    if end < start {
+        return Err(SourceError::value("event ends before it starts"));
+    }
     let length = end - start;
     let rule = property_text(event, "RRULE");
     let recurring = rule.is_some() || prop(event, "RECURRENCE-ID").is_some();
-    // A series keeps the wall-clock end across a clock change, as Python does,
-    // when both ends name one zone.
-    let wall = (rule.is_some() && start.timezone() == end.timezone())
+    // A series keeps the wall-clock end across a clock change, as Python does.
+    // Ends in two zones have no one wall clock.
+    if rule.is_some() && start.timezone() != end.timezone() {
+        return Err(SourceError::value("series ends in another time zone"));
+    }
+    let wall = rule
+        .is_some()
         .then(|| end.naive_local() - start.naive_local());
     let starts = match &rule {
         Some(rule) => {
@@ -161,7 +169,11 @@ fn occurrences(
                 .iter()
                 .filter(|property| property.name.as_str() == "EXDATE")
             {
-                for (excluded, _) in when(property, tz)? {
+                for (excluded, date) in when(property, tz)? {
+                    // Python drops the whole day for a date on a timed series.
+                    if date != all_day {
+                        return Err(SourceError::value("excluded date of another type"));
+                    }
                     set = set.exdate(excluded);
                 }
             }

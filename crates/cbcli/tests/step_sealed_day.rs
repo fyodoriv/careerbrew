@@ -63,7 +63,7 @@ const CASES: &[(&[&str], &str)] = &[
 /// The planner, and a second ask with a recheck, hand a seeded day to
 /// Python: those cases seed none.
 fn home(day_file: bool) -> Home {
-    let h =oracle::prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "sealed-day",
         cli: &[],
         files: &[(
@@ -154,16 +154,16 @@ fn review_cases() {
     apply(&h, &Change::Write(mark, "the sent update\n"));
     let sealed = fs::read(h._dir.path().join("snap/data").join(mark)).unwrap();
     oracle::compare_live(&h, &["day", "send"], false, "a sent mark");
-    // Python runs only while recording: a CI runner has none.
-    let python = oracle::recording().then_some(Side::Python);
-    for side in python.into_iter().chain([Side::Native]) {
-        common::observe(&h, &["day", "send"], &side);
-        assert_eq!(
-            fs::read(h.data.join(mark)).unwrap(),
-            sealed,
-            "the sent mark"
-        );
-    }
+    let send = ["day", "send"];
+    let unchanged = |side: &Side| {
+        common::observe(&h, &send, side);
+        fs::read(h.data.join(mark)).unwrap() == sealed
+    };
+    let python = oracle::answer("sent-mark", oracle::start(&h, &send), || {
+        unchanged(&Side::Python).into()
+    });
+    assert_eq!(python, true, "Python keeps the sent mark");
+    assert!(unchanged(&Side::Native), "the sent mark");
 
     // An abbreviated flag is Python's to read.
     assert_untouched(&home(false), &["day", "send", "--ye"], "a short flag");
@@ -361,12 +361,20 @@ fn unsupported_homes_are_left_alone() {
             }
             if never_reads(args, n) {
                 common::native_checkout(&mut h);
-                // Without the `<repo>` label the comparison never opens the cut
-                // file. The path stays masked: it is part of the signature.
-                if let Some(built) = h.aliases.last_mut() {
-                    built.1 = "<built>";
+                if matches!(changes, [Change::Cut(_)]) {
+                    // The bytes of a cut file are new in each run, so they
+                    // cannot sign the case. Without the alias the comparison
+                    // never opens the file.
+                    h.aliases.pop();
+                    let key = format!("cut-{n}-{}", args[1]);
+                    let want = oracle::answer(&key, serde_json::json!([NOW, args, file]), || {
+                        oracle::result(&common::observe(&h, args, &Side::Python))
+                    });
+                    let got = oracle::result(&common::observe(&h, args, &Side::Native));
+                    assert_eq!(got, want, "row {n}: {args:?}");
+                } else {
+                    oracle::assert_same(&h, args, true, file);
                 }
-                oracle::assert_same(&h, args, true, file);
             } else {
                 assert_untouched(&h, args, &format!("row {n}"));
             }
@@ -406,9 +414,8 @@ fn unsupported_homes_are_left_alone() {
         common::native_checkout(&mut h);
         std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
         apply(&h, &Change::Write(SETTINGS, PARIS));
-        // These need a clock in UTC.
-        let utc_only = matches!(args[2..].first(), Some(&"stamp") | Some(&"check-text"))
-            || args.contains(&"--date");
+        // This needs a clock in UTC.
+        let utc_only = args.contains(&"--date");
         // The commit tag of `day run` differs in a recording.
         if args != ["day", "run"] {
             oracle::assert_same(&h, args, !utc_only, "paris");
@@ -424,8 +431,11 @@ fn unsupported_homes_are_left_alone() {
             let mut h = home(false);
             std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
             apply(&h, &Change::Write(SETTINGS, PARIS));
-            // These read dates, not the work hours: they follow Python here too.
-            if matches!(args[1], "inbox" | "pm-grade" | "send") {
+            // These read dates or one instant, not the work hours: they follow
+            // Python here too.
+            if matches!(args[1], "inbox" | "pm-grade" | "send")
+                || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
+            {
                 common::native_checkout(&mut h);
                 oracle::assert_same(&h, args, true, now);
             } else {

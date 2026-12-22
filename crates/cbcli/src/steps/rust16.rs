@@ -259,10 +259,19 @@ fn stamp_form(text: &str) -> Option<bool> {
     if !(digits(&b[11..13]) && b[13] == b':' && digits(&b[14..16])) {
         return None;
     }
+    // Python refuses an impossible date or time, and overflows when a time
+    // on the first or last day moves to another offset.
+    let day = chrono::NaiveDate::parse_from_str(text.get(..10)?, "%Y-%m-%d").ok()?;
+    let first = chrono::NaiveDate::from_ymd_opt(1, 1, 1)?;
+    let last = chrono::NaiveDate::from_ymd_opt(9999, 12, 31)?;
+    let at_most = |from: usize, max: &[u8]| &b[from..from + 2] <= max;
+    if day <= first || day >= last || !at_most(11, b"23") || !at_most(14, b"59") {
+        return None;
+    }
     let mut rest = &b[16..];
     let mut seconds = false;
     if rest.first() == Some(&b':') {
-        if rest.len() < 3 || !digits(&rest[1..3]) {
+        if rest.len() < 3 || !digits(&rest[1..3]) || &rest[1..3] > b"59".as_slice() {
             return None;
         }
         rest = &rest[3..];
@@ -278,7 +287,11 @@ fn stamp_form(text: &str) -> Option<bool> {
         [] => Some(false),
         b"Z" if seconds => Some(true),
         [sign, h1, h2, b':', m1, m2]
-            if seconds && (*sign == b'+' || *sign == b'-') && digits(&[*h1, *h2, *m1, *m2]) =>
+            if seconds
+                && (*sign == b'+' || *sign == b'-')
+                && digits(&[*h1, *h2, *m1, *m2])
+                && [*h1, *h2] <= *b"23"
+                && [*m1, *m2] <= *b"59" =>
         {
             Some(true)
         }
@@ -321,6 +334,44 @@ pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
     Some(())
 }
 
+/// `settings.yaml` as Python `local_tz()` can read it: empty or a map, whose
+/// `timezone`, if set, names the zone the components use.
+pub(super) fn zone_settings(root: &Path) -> Option<Value> {
+    let settings: Value =
+        careerbrew_projects::read_yaml(root, "settings.yaml", Default::default()).ok()?;
+    if !(settings.is_null() || settings.is_object()) {
+        return None;
+    }
+    if let Some(zone) = settings.get("timezone").filter(|zone| !zone.is_null()) {
+        let name = zone.as_str()?;
+        if !name.is_empty() && careerbrew_tutor::local_zone(root).name() != name {
+            return None;
+        }
+    }
+    Some(settings)
+}
+
+/// Pins the components' clock to `calendar.now()` for a command that reads
+/// one instant: the local time and its offset, a clock-change day included.
+/// A pin with an offset stays. None for a pin that is not a time, or a
+/// `timezone` setting that names no zone.
+pub(crate) fn pin_local_clock(root: &Path) -> Option<()> {
+    zone_settings(root)?;
+    match std::env::var("CAREERBREW_NOW") {
+        Ok(pin) if !pin.is_empty() => {
+            if stamp_form(&pin)? {
+                return chrono::DateTime::parse_from_rfc3339(&pin).ok().map(|_| ());
+            }
+        }
+        Ok(_) | Err(std::env::VarError::NotPresent) => {}
+        Err(_) => return None,
+    }
+    let (now, _, _) = local_now(root)?;
+    std::env::set_var("CAREERBREW_NOW", now);
+    std::env::set_var("CAREERBREW_VERSION", crate::events::version());
+    Some(())
+}
+
 fn restore_now(pinned: Option<&str>) {
     match pinned {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
@@ -340,19 +391,7 @@ fn restore_now(pinned: Option<&str>) {
 /// change that the two sides could read differently. It also exports the
 /// package version the components stamp on their event rows.
 pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
-    let settings: Value =
-        careerbrew_projects::read_yaml(root, "settings.yaml", Default::default()).ok()?;
-    if !(settings.is_null() || settings.is_object()) {
-        return None;
-    }
-    if let Some(zone) = settings.get("timezone") {
-        if !zone.is_null() {
-            let name = zone.as_str()?;
-            if !name.is_empty() && careerbrew_tutor::local_zone(root).name() != name {
-                return None;
-            }
-        }
-    }
+    let settings = zone_settings(root)?;
     let pinned = std::env::var("CAREERBREW_NOW").ok();
     let aware = match &pinned {
         Some(text) => stamp_form(text)?,
