@@ -16,7 +16,8 @@
         "files": [],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "ae7f77e134ef7adab9a16eedd31756dd5c553283b7587cba1db63ff4fd85de2d"
     },
     "a_note_of_an_unknown_project_and_an_unpaired_export#1": {
       "args": [
@@ -33,7 +34,8 @@
         "files": [],
         "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4be621cbc6832278e3b81d7c612c6429ea2838f4b458551046ccd73932c9348b"
     },
     "a_note_of_an_unknown_project_and_an_unpaired_export#2": {
       "args": [
@@ -53,7 +55,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "8638298e294d4dcffb3f0a35bf2c148b29374f85cdc7e599ca0966496f55857b"
     },
     "a_note_of_an_unknown_project_and_an_unpaired_export#3": {
       "args": [
@@ -72,7 +75,8 @@
         ],
         "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4c6a502b0323dc99beac0e1a3655760c92d12b60653b2b1fd1298a86ae403108"
     },
     "a_note_of_an_unknown_project_and_an_unpaired_export#4": {
       "args": [
@@ -92,7 +96,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "4c59f500d92d48329fc31bbeff256403e7e4f5262f02eaacb5bc8ff06c4624ff"
     },
     "a_note_of_an_unknown_project_and_an_unpaired_export#5": {
       "args": [
@@ -111,7 +116,8 @@
         ],
         "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1fa3ad3f3db5e2faeb3a665c6de5e974d6ca0e9348515ee2d7979a74fcdaa922"
     },
     "a_note_of_an_unknown_project_and_an_unpaired_export#6": {
       "args": [
@@ -132,7 +138,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "6439f195167fac009f3f4ef115db59c3e34b4d90037b13b4bff5462e6e2d3fd3"
     },
     "a_note_of_an_unknown_project_and_an_unpaired_export#7": {
       "args": [
@@ -152,7 +159,8 @@
         ],
         "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c5376b34c946e1afdd21fb806f854dbbe785ef73fc1dc69a464e70549d6b4ade"
     },
     "an_unknown_card_and_a_public_one#0": {
       "args": [
@@ -1432,7 +1440,8 @@
         ],
         "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d3c744c9375a7fc8760e52077f9b7300504cdccbe688fb3afc380a4c295194fc"
     },
     "files_that_hold_no_proofs_or_lessons#1": {
       "args": [
@@ -1453,7 +1462,8 @@
         ],
         "stdout": "error: cannot read the proofs file (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "248d016fabb33b4a8491af4ffadac4ff545b36f490a64e0349545f90bfbef55c"
     },
     "files_that_hold_no_proofs_or_lessons#10": {
       "args": [
@@ -1475,7 +1485,8 @@
         ],
         "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "dbbbb33bc92eb684562ebfc0e95444030c1e30b8af81ca4ac1dfdc0018a03615"
     },
     "files_that_hold_no_proofs_or_lessons#11": {
       "args": [
@@ -1497,7 +1508,8 @@
         ],
         "stdout": "error: cannot read the proofs file (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "3e52feb123928aef2b266dd4b808d6d8ce8f7e483f04b7a08469b2c519b8286f"
     },
     "files_that_hold_no_proofs_or_lessons#12": {
       "args": [
@@ -1518,7 +1530,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "68bda7e3dd35aa61f3ceb6b93ad27dc07cda69126d6ec3585b8a6c6aff2b2210"
     },
     "files_that_hold_no_proofs_or_lessons#13": {
       "args": [
@@ -1539,7 +1552,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c077b4975d9dbb7f8d7a2a7f9b53f1c391f5968487207b5f349cd103f1189bf7"
     },
     "files_that_hold_no_proofs_or_lessons#14": {
       "args": [
@@ -1560,7 +1574,8 @@
         ],
         "stdout": ""
       },
-      "served": true
+      "served": true,
+      "start": "afcd83622870a0eed18c9fb88bdb3e61fc3156a6a48fc3bf527577479b6e73bc"
     },
     "files_that_hold_no_proofs_or_lessons#15": {
       "args": [
@@ -1583,7 +1598,8 @@
         ],
         "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "983da9a5346b4b28b989d17aead87d224c780c49dcc99145bb01367713e962ec"
     },
     "files_that_hold_no_proofs_or_lessons#16": {
       "args": [
@@ -1606,7 +1622,8 @@
         ],
         "stdout": "error: cannot read the proofs file (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7594e9e30351d73714adadb7d0b7916fb7a8641e4a5a4e97ad1b786f40111cd8"
     },
     "files_that_hold_no_proofs_or_lessons#17": {
       "args": [
@@ -1628,7 +1645,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4447ea518f9bcdf2e02ad8e3dec7ce5a0ad6f1fea37c27d679f3572b476b67e8"
     },
     "files_that_hold_no_proofs_or_lessons#18": {
       "args": [
@@ -1650,7 +1668,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "09d823a99cb5cb48e06f26ac24f859344925dc784a4a0b013bb357952d16190b"
     },
     "files_that_hold_no_proofs_or_lessons#19": {
       "args": [
@@ -1672,7 +1691,8 @@
         ],
         "stdout": ""
       },
-      "served": true
+      "served": true,
+      "start": "66571b5156a8b4bc11ef02b4a455ee9105840942e6e909c174396eb85a552a1f"
     },
     "files_that_hold_no_proofs_or_lessons#2": {
       "args": [
@@ -1692,7 +1712,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8697cffce3c3cfea949e95a2ba10b893d9b68399e22368c66b995bcde06ee1be"
     },
     "files_that_hold_no_proofs_or_lessons#3": {
       "args": [
@@ -1712,7 +1733,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "50580228840cd551b091974c1ffcc3ef3e51aee5ee7b6785c584c3275bce502d"
     },
     "files_that_hold_no_proofs_or_lessons#4": {
       "args": [
@@ -1732,7 +1754,8 @@
         ],
         "stdout": ""
       },
-      "served": true
+      "served": true,
+      "start": "83c4a1d212e5faa24526dcf519a69d48c33120e60a97c4bf45216492c0dcf311"
     },
     "files_that_hold_no_proofs_or_lessons#5": {
       "args": [
@@ -1754,7 +1777,8 @@
         ],
         "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e95d9d8aacdb566f7e290d8cafc06944397e1c6f8de09659f8d44de7f0b9e861"
     },
     "files_that_hold_no_proofs_or_lessons#6": {
       "args": [
@@ -1776,7 +1800,8 @@
         ],
         "stdout": "error: cannot read the proofs file (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e2266c482de7b9109738ad705de150edbe9d10fbb9366ad3e691a9e32f9aa999"
     },
     "files_that_hold_no_proofs_or_lessons#7": {
       "args": [
@@ -1797,7 +1822,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "6dfd1fc6d204b3604ce4fa330f6cd1eed40bffbe38bdd9a48de584e2803be13b"
     },
     "files_that_hold_no_proofs_or_lessons#8": {
       "args": [
@@ -1818,7 +1844,8 @@
         ],
         "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "3b85a738fb7b931929d95ea44decd480ab23e8d476d5c40fc85aeb149b9dd289"
     },
     "files_that_hold_no_proofs_or_lessons#9": {
       "args": [
@@ -1839,7 +1866,8 @@
         ],
         "stdout": ""
       },
-      "served": true
+      "served": true,
+      "start": "203026b2f3f4144276f287e3ce85675a6694b32faef458fb6176feb11013fb67"
     },
     "import_without_and_with_a_pairing_key#0": {
       "args": [
@@ -1966,7 +1994,8 @@
         ],
         "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c0603a0e4acee338a05f04efcc6346c0c970e2877a66f271c34844ce2459324d"
     },
     "input_that_is_not_json#1": {
       "args": [
@@ -1986,7 +2015,8 @@
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "29456b48489f2e0c9cde273d8fd4ccae8ea58d135bdaf3889ebc13d5fb0a03a1"
     },
     "input_that_is_not_json#10": {
       "args": [
@@ -2007,7 +2037,8 @@
         ],
         "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "695b5829b89c05d98429a3fdc4701e4c3068dd84f289b6587ab1c93637775645"
     },
     "input_that_is_not_json#11": {
       "args": [
@@ -2028,7 +2059,8 @@
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b0f12c9f84c2ea609be5ff5436e2699e1bc2c6e54e9bcb1b1f49c76d596453a5"
     },
     "input_that_is_not_json#12": {
       "args": [
@@ -2051,7 +2083,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "35457825ec379a8302799d3f77e714908f41afdb1f942fa0625442f1b11d735c"
     },
     "input_that_is_not_json#13": {
       "args": [
@@ -2076,7 +2109,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a0078ee10e45a86b0f222bc9c74a8fbc404f2934e2e51f1a0f909564f3a02817"
     },
     "input_that_is_not_json#14": {
       "args": [
@@ -2099,7 +2133,8 @@
         ],
         "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
       },
-      "served": true
+      "served": true,
+      "start": "65e0741012a6bf99b7e422e733ba4dbbf2271c76525378a6ddd7569be8dcb590"
     },
     "input_that_is_not_json#15": {
       "args": [
@@ -2121,7 +2156,8 @@
         ],
         "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8e725a253e288c170210d0c816ef4a5ec0b385dbca70a3a008ce8d4f28570dfb"
     },
     "input_that_is_not_json#16": {
       "args": [
@@ -2143,7 +2179,8 @@
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8399635769a71d3b8227a2fc5f77454c95844b288e76b13471a7490e6d5ab551"
     },
     "input_that_is_not_json#17": {
       "args": [
@@ -2167,7 +2204,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "71425b8dc467a3e9f0b7a5ad4f38c90891b79c5c3502d8f8a421a738f0700d94"
     },
     "input_that_is_not_json#18": {
       "args": [
@@ -2193,7 +2231,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7556d6cb4e0b29b42f3958c017e244d0c04dcba1139ba14af20479f7d0a71f77"
     },
     "input_that_is_not_json#19": {
       "args": [
@@ -2217,7 +2256,8 @@
         ],
         "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5cc071191a88ebfce4d723ea01565f065500541f153710cbaacfeadcbbb87ebe"
     },
     "input_that_is_not_json#2": {
       "args": [
@@ -2239,7 +2279,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2e08d48a69d94f93b8bb62b9619fa4cd57c9b93a1be5b502a7e36aeea266ac1a"
     },
     "input_that_is_not_json#3": {
       "args": [
@@ -2263,7 +2304,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1bff27eed77f6a6bd07a94e81e3457a4d766acb319f2b6306e2a38cb7cd8a3e2"
     },
     "input_that_is_not_json#4": {
       "args": [
@@ -2285,7 +2327,8 @@
         ],
         "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e1e95876ce06b85ca0d8ed39d8326dbab57d141f4682f386bae959b9693502af"
     },
     "input_that_is_not_json#5": {
       "args": [
@@ -2306,7 +2349,8 @@
         ],
         "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7e4d2eb4813bb6c87ecf407b328e67e21c534b0a7d57caa7c21779eb0764c1c8"
     },
     "input_that_is_not_json#6": {
       "args": [
@@ -2327,7 +2371,8 @@
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d15961acb8147b83f482ba57af657c259015fdcf7c0e8cd2f327c7293ad35886"
     },
     "input_that_is_not_json#7": {
       "args": [
@@ -2350,7 +2395,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4d2fd27051639e68bc486e6ecee6d821f51a0ff64566371d2c010d7b976ca6c6"
     },
     "input_that_is_not_json#8": {
       "args": [
@@ -2375,7 +2421,8 @@
         ],
         "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
       },
-      "served": true
+      "served": true,
+      "start": "0ce6c5d56761da4d39330966d120ca765c26d5a0c1bfce465dc92c34eb43f381"
     },
     "input_that_is_not_json#9": {
       "args": [
@@ -2398,7 +2445,8 @@
         ],
         "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f379187e3c0433e33d8837d5f0ffb7ab1d1e189db7691fee631cdc3e744b0b12"
     },
     "inputs_python_reads_differently_are_left_to_it#0": {
       "args": [
@@ -2420,7 +2468,8 @@
         ],
         "stdout": "error: [Errno 2] No such file or directory: '<root>/live/data/none.md'\n"
       },
-      "served": false
+      "served": false,
+      "start": "2215076ce4d1109ed18980dc5f877d9d86b54bcec3b314cb42fbffc416c8632f"
     },
     "learn_reads_a_time_without_a_zone#0": {
       "args": [

@@ -855,6 +855,28 @@
       "args": [
         "learn",
         "note",
+        "nobody",
+        "01-core.md"
+      ],
+      "label": "learn.note unknown project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true,
+      "start": "b355341acb7ffdc9be1d3e55dba817b3e28c33bac1b897ce17a5cfe77eb64c4a"
+    },
+    "learn_note_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "learn",
+        "note",
         "alpha",
         "01-core.md",
         "--set",
@@ -876,7 +898,7 @@
       "served": false,
       "start": "c48407b378134cb603ccc9f22b72cdca3851bfaaa6bde595b28c94747469c7f8"
     },
-    "learn_note_refuses_what_it_cannot_repeat#2": {
+    "learn_note_refuses_what_it_cannot_repeat#3": {
       "args": [
         "learn",
         "note",
@@ -898,7 +920,7 @@
       "served": false,
       "start": "a45eed7eeaba4a2b7dfcc456764490f326655dc866358a748e6532a89dff7599"
     },
-    "learn_note_refuses_what_it_cannot_repeat#3": {
+    "learn_note_refuses_what_it_cannot_repeat#4": {
       "args": [
         "learn",
         "note",
@@ -920,7 +942,7 @@
       "served": false,
       "start": "ff096b508466a7b203d236b16776e370fbc2f369437d7f39127014c44be7af53"
     },
-    "learn_note_refuses_what_it_cannot_repeat#4": {
+    "learn_note_refuses_what_it_cannot_repeat#5": {
       "args": [
         "learn",
         "note",
@@ -941,28 +963,6 @@
       },
       "served": false,
       "start": "3ea6deada311f752b020b15b5527aafcca1ae8e776cbe1e21ecf1c7882421869"
-    },
-    "learn_note_refuses_what_it_cannot_repeat#5": {
-      "args": [
-        "learn",
-        "note",
-        "nobody",
-        "01-core.md"
-      ],
-      "label": "learn.note refusal",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637"
-        ],
-        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
-      },
-      "served": false,
-      "start": "b355341acb7ffdc9be1d3e55dba817b3e28c33bac1b897ce17a5cfe77eb64c4a"
     },
     "learn_note_refuses_what_it_cannot_repeat#6": {
       "args": [

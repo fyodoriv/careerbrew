@@ -996,7 +996,7 @@
         ],
         "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
       },
-      "served": false,
+      "served": true,
       "start": "bb3cc0e9d1fd5c6c147660a9fc7b8a9a7dd1c8f9b19b63be5b7979297cd27d85"
     },
     "draft_fit_refuses_what_it_does_not_port#4": {
