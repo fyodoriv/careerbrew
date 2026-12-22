@@ -429,7 +429,12 @@ enum Ended {
 fn bounded(mut cmd: Command, limit: Duration) -> Option<Ended> {
     let mut child = cmd.spawn().ok()?;
     let until = Instant::now() + limit;
+    let mut said = false;
     while Instant::now() < until {
+        if !said && STOP.load(Ordering::SeqCst) {
+            said = true;
+            log("watcher: stopping once the running step ends");
+        }
         match child.try_wait() {
             Ok(Some(status)) => return Some(Ended::Status(status)),
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
@@ -581,6 +586,9 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
         let state = read_state(&store, root).ok_or(STATE)?;
         if get_pair(&state, "state") == Some(&key("off")) {
             break;
+        }
+        if get_pair(&state, "state") == Some(&key("paused")) {
+            log("watcher: paused");
         }
         if let Some(added) = turn(ctx, &store, interval, &lock) {
             every = next_wait(base, every, added);

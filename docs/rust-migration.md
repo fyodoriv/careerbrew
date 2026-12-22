@@ -3829,6 +3829,9 @@ A Python turn is stopped after 45 minutes. A stop signal waits for the turn to
 end, as in Python's loop, because a cut cycle could leave half of its writes.
 A control signals only the pid in `day/watch.loop.lock`, which the live loop
 keeps locked (#1498).
+`logs/watcher.log` says `watcher: paused` at each paused pass, and says when a
+stop is waiting for a running step.
+The census counts the watcher as native only after a whole cycle of its own.
 `day watch once`, the bare `careerbrew` start and the web app still start the
 Python loop. `tests/oracles/day_watch_loop.py` records the expected answers.
 2 of the 3 watcher rows are native; the signed-plugin home still starts

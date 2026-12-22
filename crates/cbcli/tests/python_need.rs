@@ -155,43 +155,69 @@ fn row(table: &mut String, command: &str, home: &str, reason: &str) -> usize {
 
 /// `day watch on`, then the loop's first turn: the loop runs on after the
 /// command returns, so its Python starts are read once that turn ended.
-/// The loop is stopped before the next home.
+/// The loop counts as native only after a whole cycle of its own, and is
+/// turned off before the next home.
 fn watcher(h: &common::Home, kind: &str) -> &'static str {
-    let on = ["day", "watch", "on", "--interval", "1"];
-    let reason = home::run(h, Command::new(common::BIN).args(on), "watcher", kind);
-    if reason != "ok" && reason != "python-exec" {
-        return reason;
-    }
     let status = || {
         let mut cmd = Command::new(common::BIN);
         common::base(&mut cmd, h);
         let out = cmd.args(["day", "watch", "status"]).output().unwrap();
         String::from_utf8(out.stdout).unwrap()
     };
+    let cycle = |text: &str| {
+        text.lines()
+            .find(|l| l.starts_with("last cycle: 2"))
+            .map(str::to_owned)
+    };
+    let before = cycle(&status());
+    let on = ["day", "watch", "on", "--interval", "1"];
+    let reason = home::run(h, Command::new(common::BIN).args(on), "watcher", kind);
+    if reason != "ok" && reason != "python-exec" {
+        return reason;
+    }
     let marker = std::path::Path::new(&h.path).join("attempt");
     let mut python = reason == "python-exec";
-    let mut text = String::new();
+    let mut ran = false;
     for _ in 0..300 {
+        let now = cycle(&status());
+        ran = now.is_some() && now != before;
         python |= marker.exists();
-        text = status();
-        if python || text.lines().any(|l| l.starts_with("last cycle: 2")) {
+        if python || ran {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    let pid: i32 = text
-        .split_once("pid: ")
-        .and_then(|(_, rest)| rest.split_whitespace().next())
-        .and_then(|pid| pid.parse().ok())
-        .expect("a running watcher");
-    // SAFETY: the pid is the watcher this home just started.
-    unsafe { libc::kill(pid, libc::SIGKILL) };
+    turn_off(h);
     let _ = fs::remove_file(marker);
+    assert!(python || ran, "{kind}: the watcher ran no cycle in 30 s");
     if python {
         "python-exec"
     } else {
         "ok"
     }
+}
+
+/// `day watch off` without its signal, which needs Python: save the state
+/// and wait for the loop to free its lock. No process id is signalled.
+fn turn_off(h: &common::Home) {
+    let day = h.data.join("day");
+    {
+        let state = fs::File::options()
+            .append(true)
+            .create(true)
+            .open(day.join("watch.state.lock"))
+            .unwrap();
+        state.lock().unwrap();
+        fs::write(day.join("watch.json"), r#"{"state": "off"}"#).unwrap();
+    }
+    let lock = fs::File::open(day.join("watch.lock")).unwrap();
+    for _ in 0..600 {
+        if lock.try_lock().is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("the watcher did not stop");
 }
 
 fn measure(cases: &Cases) -> String {

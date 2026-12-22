@@ -194,6 +194,22 @@ fn start(home: &Home, env: &[(&str, &str)]) -> Watcher {
     watcher
 }
 
+fn start_logged(home: &Home, log: &Path) -> Watcher {
+    let mut cmd = home.command(&["__day-watch"]);
+    cmd.stdout(fs::File::create(log).unwrap());
+    let watcher = Watcher(cmd.spawn().unwrap());
+    let pid = u64::from(watcher.0.id());
+    until("the watcher starts", || {
+        home.state()["pid"].as_u64() == Some(pid)
+    });
+    watcher
+}
+
+/// How many times the log has `line`.
+fn said(log: &Path, line: &str) -> usize {
+    fs::read_to_string(log).unwrap().matches(line).count()
+}
+
 #[test]
 fn work_hours_and_waits_are_pythons() {
     let record = record();
@@ -495,10 +511,13 @@ fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
 #[test]
 fn sigterm_during_a_python_turn_lets_the_turn_end() {
     let home = held();
-    let mut watcher = start(&home, &[]);
+    let log = home.dir.path().join("watcher.log");
+    let mut watcher = start_logged(&home, &log);
     until("the Python turn", || home.python_starts().len() == 1);
     watcher.signal("-TERM");
-    std::thread::sleep(Duration::from_millis(300));
+    until("the watcher hears the stop", || {
+        said(&log, "stopping once the running step ends") == 1
+    });
     assert!(watcher.0.try_wait().unwrap().is_none());
     fs::remove_file(home.dir.path().join("hold")).unwrap();
     until("the watcher stops", || {
@@ -512,10 +531,13 @@ fn sigterm_during_a_python_turn_lets_the_turn_end() {
 #[test]
 fn pause_and_off_take_effect_in_a_running_loop() {
     let home = Home::new();
-    let mut watcher = start(&home, &[]);
+    let log = home.dir.path().join("watcher.log");
+    let mut watcher = start_logged(&home, &log);
+    // A paused pass says so in the log.
     let wake = |watcher: &Watcher| {
+        let before = said(&log, "watcher: paused");
         watcher.signal("-USR1");
-        std::thread::sleep(Duration::from_millis(300));
+        until("a paused pass", || said(&log, "watcher: paused") > before);
     };
     until("the first cycle", || home.cycles() >= 1);
     home.set_state("paused");
@@ -660,4 +682,27 @@ fn a_check_that_prints_a_lot_does_not_hang() {
     fs::write(code.join("b.py"), "b = 2\n").unwrap();
     watcher.signal("-USR1");
     until("the reload", || home.state()["reloads"] == 1);
+}
+
+#[test]
+fn day_watch_on_hands_over_before_it_writes() {
+    for blocked in ["day/watch.loop.lock", "logs/watcher.log"] {
+        let home = Home::new();
+        let state = "{\"state\": \"off\"}";
+        home.write("day/watch.json", state);
+        fs::create_dir_all(home.data().join(blocked)).unwrap();
+        // This "Python" only counts its start.
+        fs::write(
+            home.dir.path().join("python"),
+            "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\n",
+        )
+        .unwrap();
+        let out = home.run(&["day", "watch", "on"]);
+        assert!(out.status.success(), "{blocked}: {out:?}");
+        let starts = home.python_starts();
+        assert_eq!(starts.len(), 1, "{blocked}: {starts:?}");
+        assert!(starts[0].contains("day watch on"), "{starts:?}");
+        let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+        assert_eq!(after, state, "{blocked}");
+    }
 }

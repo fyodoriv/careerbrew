@@ -862,19 +862,25 @@ fn start_loop(
 ) -> Option<String> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
+    // The log opens first: a log that cannot open refuses before the state
+    // is saved.
+    let log = if running {
+        None
+    } else {
+        let logs = root.join("logs");
+        std::fs::create_dir_all(&logs).ok()?;
+        let file = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(logs.join("watcher.log"))
+            .ok()?;
+        Some((file.try_clone().ok()?, file))
+    };
     let st = update_state(store, root, vec![("state", key("on"))])?;
-    if running {
+    let Some((err, log)) = log else {
         wake_watcher(root);
         return Some(state_word(&st));
-    }
-    let logs = root.join("logs");
-    std::fs::create_dir_all(&logs).ok()?;
-    let log = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(logs.join("watcher.log"))
-        .ok()?;
-    let err = log.try_clone().ok()?;
+    };
     cmd.stdin(Stdio::null()).stdout(log).stderr(err);
     // SAFETY: setsid is async-signal-safe; it runs in the child between fork
     // and exec, as Python's `start_new_session=True` does.

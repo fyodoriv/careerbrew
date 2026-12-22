@@ -1324,12 +1324,15 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
         day = Path(env["CAREERBREW_HOME"]) / "day"
         day.mkdir(parents=True, exist_ok=True)
         watcher = subprocess.Popen([sys.executable, "-B", "-c", _WATCHER, str(day / "watch.lock")], stdout=subprocess.PIPE, text=True) if running else None  # noqa: S603
+        # With a watcher, `watch.json` names another live process: only the loop file names the watcher (#1498).
+        stranger = subprocess.Popen([sys.executable, "-B", "-c", _WATCHER, str(tmp_path / side / "other.lock")], stdout=subprocess.PIPE, text=True) if running else None  # noqa: S603
         try:
-            if watcher:
+            if watcher and stranger:
                 assert watcher.stdout and watcher.stdout.readline() == "ready\n"
+                assert stranger.stdout and stranger.stdout.readline() == "ready\n"
             state: dict[str, object] = {"state": "paused", "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2}
             # With no watcher the file still names a pid, as after a hard kill (#1498).
-            _watch_state(env, state | {"pid": watcher.pid if watcher else 999_999_999})
+            _watch_state(env, state | {"pid": stranger.pid if stranger else 999_999_999})
             path = f"/api/watch/{action}"
             body = run([sys.executable, "-B", "-c", answer, path], env) if side == "python" else _teach_native(candidate, env, sent="{}", path=path)
             stored = _watch_state(env)
@@ -1344,8 +1347,11 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
                 except subprocess.TimeoutExpired:  # no signal came: stop it, then let the assert say so
                     watcher.kill()
                     got = watcher.communicate()[0].split()
-        if watcher:
-            stored = stored.replace(f'"pid": {watcher.pid}', '"pid": 0')
+            if stranger:
+                stranger.kill()
+                assert stranger.communicate(timeout=10)[0].split() == [], side
+        if stranger:
+            stored = stored.replace(f'"pid": {stranger.pid}', '"pid": 0')
         seen.append((body, re.sub(r'"paused_at": "[^"]*"', '"paused_at": "<now>"', stored), got))
     assert seen[1] == seen[0]
     assert seen[1][2] == signals
