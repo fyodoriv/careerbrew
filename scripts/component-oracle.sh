@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rust-tooling: Build only the exact-output component drivers and their parity test.
+# rust-tooling: Build only the selected component drivers and their parity test.
 set -euo pipefail
 pin=06dc61a5dc3d78192816f67ba9b383264dddf118
 scratch=$(mktemp -d)
@@ -17,10 +17,10 @@ case "$mode" in
         ;;
     *) echo "usage: $0 record|replay" >&2; exit 2 ;;
 esac
-steps=(05 06 07 08 09 10 11 13 14 15 17 23)
+steps=(05 06 07 08 09 10 11 13 14 15 16 17 18 20 21 22 23)
 spec=xtask/tests/fixtures/component-parity.json
 filters=(recorded_component)
-targets=()
+targets=(--bin exercise-fixture-runner)
 for n in "${steps[@]}"; do
     filters+=("rust_${n}_")
     targets+=(-p "$(jq -er --arg k "rust$n" '.[$k].package' "$spec")" --bin "$(jq -er --arg k "rust$n" '.[$k].bin' "$spec")")

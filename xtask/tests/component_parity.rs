@@ -630,7 +630,7 @@ const PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
 const RECORDED: &[&str] = &[
     "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11", "rust13", "rust14",
-    "rust15", "rust17", "rust23",
+    "rust15", "rust16", "rust17", "rust18", "rust20", "rust21", "rust22", "rust23",
 ];
 
 fn digest(text: &str) -> String {
@@ -638,14 +638,76 @@ fn digest(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-// These steps compare complete normalized reports byte for byte. File
-// markers and all individual value checks still run on the actual output.
+// File markers and individual checks still run on the actual output.
 fn observation(spec: &Value, args: &[&str], text: &str) -> Value {
     serde_json::json!({
         "start": digest(&serde_json::json!([spec, args]).to_string()),
         "code": 0,
         "stdout": digest(text)
     })
+}
+
+// Keep float positions in the report digest. Store only the typed float
+// leaves separately so the original tolerance test can compare them.
+fn split_floats(value: &mut Value, leaves: &mut Vec<Value>) {
+    if float_leaf(value).is_some() {
+        leaves.push(std::mem::replace(value, serde_json::json!({"float": null})));
+        return;
+    }
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(|item| split_floats(item, leaves)),
+        Value::Object(map) => map.values_mut().for_each(|item| split_floats(item, leaves)),
+        _ => {}
+    }
+}
+
+fn check_numbers(actual: &Value, expected: &Value, limits: &Value, step: &str) {
+    let limit = |key: &str| limits[key].as_f64().unwrap();
+    let mut floats = Vec::new();
+    let compared = same(
+        actual,
+        expected,
+        "report",
+        (limit("abs"), limit("rel")),
+        &mut floats,
+    );
+    assert_eq!(compared, Ok(()), "{step}: the reports differ");
+    assert!(
+        floats.len() as f64 >= limit("min"),
+        "{step}: only {} float leaves were compared",
+        floats.len()
+    );
+}
+
+type Writes = (BTreeMap<String, String>, Vec<String>);
+
+fn component_record(spec: &Value, args: &[&str], text: &str, writes: Option<&Writes>) -> Value {
+    let mut output = observation(spec, args, text);
+    if spec.get("floats").is_some() {
+        let mut report: Value = serde_json::from_str(text).unwrap();
+        report.sort_all_objects();
+        let mut leaves = Vec::new();
+        split_floats(&mut report, &mut leaves);
+        output["stdout"] = digest(&report.to_string()).into();
+        output["floats"] = Value::Array(leaves);
+    }
+    if let Some(files) = writes {
+        assert!(!files.1.is_empty(), "no write was logged");
+        output["writes"] = digest(&serde_json::to_string(files).unwrap()).into();
+    }
+    output
+}
+
+fn check_component(mut expected: Value, mut actual: Value, spec: &Value, step: &str) {
+    if let Some(limits) = spec.get("floats") {
+        check_numbers(
+            &actual["floats"].take(),
+            &expected["floats"].take(),
+            limits,
+            step,
+        );
+    }
+    compare_record(&expected, &actual, step);
 }
 
 fn compare_record(expected: &Value, actual: &Value, step: &str) {
@@ -675,6 +737,39 @@ fn recorded_component_rejects_drift() {
         observation(&spec, &["--all"], "b"),
     ] {
         assert!(std::panic::catch_unwind(|| compare_record(&expected, &fault, "planted")).is_err());
+    }
+}
+
+#[test]
+fn recorded_component_checks_float_positions_and_tolerance() {
+    let spec = serde_json::json!({"floats":{"abs":0.00001,"rel":0.000001,"min":1}});
+    let record = |text| component_record(&spec, &[], text, None);
+    let compare =
+        |text| check_component(record(r#"[{"float":"1"},0]"#), record(text), &spec, "plant");
+    compare(r#"[{"float":"1.000001"},0]"#);
+    for fault in [
+        r#"[{"float":"2"},0]"#,
+        r#"[0,{"float":"1"}]"#,
+        "[0,0]",
+        r#"[{"float":"1"},1]"#,
+    ] {
+        assert!(std::panic::catch_unwind(|| compare(fault)).is_err());
+    }
+}
+
+#[test]
+fn recorded_component_checks_files_and_write_order() {
+    let record = |content: &str, order: [&str; 2]| {
+        let files = BTreeMap::from([("file".to_owned(), content.to_owned())]);
+        let log = order.into_iter().map(str::to_owned).collect();
+        component_record(&Value::Null, &[], "{}", Some(&(files, log)))
+    };
+    let expected = record("a", ["first", "second"]);
+    for fault in [
+        record("b", ["first", "second"]),
+        record("a", ["second", "first"]),
+    ] {
+        assert!(std::panic::catch_unwind(|| compare_record(&expected, &fault, "plant")).is_err());
     }
 }
 
@@ -745,12 +840,7 @@ fn parity(step: &str) {
     // rust14 sets the Darwin platform hook on both engines and supplies a
     // fake notifier. Linux must record the same synthetic osascript call.
     if recorded {
-        for option in ["trees", "floats", "plants", "engines"] {
-            assert!(
-                spec.get(option).is_none(),
-                "{step} needs a live {option} comparison"
-            );
-        }
+        assert!(spec.get("engines").is_none(), "{step} needs both engines");
     }
     let engines = match entry.names("engines") {
         _ if replay => vec!["rust"],
@@ -863,53 +953,37 @@ fn parity(step: &str) {
     }
     entry.refusals(scratch.path());
     if replay {
+        let actual = component_record(spec, &args, &answers[0], trees.first());
+        check_component(component_answer(step), actual, spec, step);
         if let Some(used) = std::env::var_os("CB_COMPONENT_USED") {
             fs::write(PathBuf::from(used).join(step), []).unwrap();
         }
-        let expected = component_answer(step);
-        compare_record(&expected, &observation(spec, &args, &answers[0]), step);
-        return;
-    }
-    if engines.len() == 1 {
-        return;
-    }
-    if let Some(limits) = spec.get("floats") {
-        // The engines use different float widths: compare each float leaf by value.
-        let limit = |key: &str| limits[key].as_f64().unwrap();
-        let mut floats = Vec::new();
-        let compared = same(
-            &reports[1],
-            &reports[0],
-            "report",
-            (limit("abs"), limit("rel")),
-            &mut floats,
-        );
-        assert_eq!(compared, Ok(()), "{step}: the reports differ");
-        assert!(
-            floats.len() as f64 >= limit("min"),
-            "{step}: only {} float leaves were compared",
-            floats.len()
-        );
     } else {
-        assert!(
-            answers[0] == answers[1],
-            "{step}: the Python and Rust reports differ"
-        );
-    }
-    if entry.flag("trees") {
-        assert_eq!(trees[0].0, trees[1].0, "{step}: the files left differ");
-        assert_eq!(trees[0].1, trees[1].1, "{step}: the write logs differ");
-        assert!(!trees[0].1.is_empty(), "{step}: no write was logged");
-    }
-
-    if recorded {
-        let dir = reference.unwrap();
-        let output = observation(spec, &args, &answers[0]);
-        fs::write(
-            dir.join(format!("answers/{step}.json")),
-            serde_json::to_vec(&output).unwrap(),
-        )
-        .unwrap();
+        if engines.len() == 1 {
+            return;
+        }
+        if let Some(limits) = spec.get("floats") {
+            check_numbers(&reports[1], &reports[0], limits, step);
+        } else {
+            assert!(
+                answers[0] == answers[1],
+                "{step}: the Python and Rust reports differ"
+            );
+        }
+        if entry.flag("trees") {
+            assert_eq!(trees[0].0, trees[1].0, "{step}: the files left differ");
+            assert_eq!(trees[0].1, trees[1].1, "{step}: the write logs differ");
+            assert!(!trees[0].1.is_empty(), "{step}: no write was logged");
+        }
+        if recorded {
+            let dir = reference.unwrap();
+            let output = component_record(spec, &args, &answers[0], trees.first());
+            fs::write(
+                dir.join(format!("answers/{step}.json")),
+                serde_json::to_vec(&output).unwrap(),
+            )
+            .unwrap();
+        }
     }
     // A planted defect in the Rust component must change the answer of its case.
     let plants = spec.get("plants").and_then(Value::as_array);
@@ -923,10 +997,20 @@ fn parity(step: &str) {
             rows.iter().find(|row| row["id"] == case).unwrap()["result"].clone()
         };
         let honest = match plant["honest"].as_str().unwrap() {
-            // The answer the Python oracle gave in the full run above.
-            "python-all" => {
+            // During replay the full native report has already matched
+            // the saved Python answer. Verify the standalone case too
+            // while recording, before using its full-report equivalent.
+            mode @ ("python-all" | "python") => {
                 let rows = reports[0]["cases"].as_array().unwrap();
-                rows.iter().find(|row| row["id"] == case).unwrap()["result"].clone()
+                let result = &rows.iter().find(|row| row["id"] == case).unwrap()["result"];
+                if mode == "python" && !replay {
+                    assert_eq!(
+                        &answer("python", "honest", None),
+                        result,
+                        "{step}: standalone {case}"
+                    );
+                }
+                result.clone()
             }
             engine => answer(engine, "honest", None),
         };

@@ -51,10 +51,80 @@
       "start": "4e221c35a9885db557f6a861187e6b0f75e410944beb6835d40b5995cb8a4eb7",
       "stdout": "2e72f8d46e2d7982eb8033d1da8497ce2d1f56131818af7af16cf65cf86ea1d8"
     },
+    "rust16": {
+      "code": 0,
+      "start": "0ceb4c38d6322d124a5f2488e3ebb3876c5efe7d78d5c418d3091e00ce577498",
+      "stdout": "ef6dd2b689fe1ed361b58b5d330b9bc4e6dbeaf802d219eda089a25e9670b3b5"
+    },
     "rust17": {
       "code": 0,
       "start": "05df667e93b03ff035e7eac49d376c9fcfbec08779ef1e95e91dd1955bf1dac2",
       "stdout": "feacc8b1064353b1d745a6364e9aee7f53a744c95f7d66a20c9503488e6ecf2b"
+    },
+    "rust18": {
+      "code": 0,
+      "start": "f9f69ad34fdaecf401c2432e6237b781354e47337a5396b8324c9ed3401f6835",
+      "stdout": "9205a5a7c79fa7f03774ecab94434c93dadb9309254945e05e98a7a421d1cc99",
+      "writes": "2729d984fd17dbf6a445ad95aaa8fc462f57933edd599590e18b5f993b53029e"
+    },
+    "rust20": {
+      "code": 0,
+      "floats": [
+        {
+          "float": "2.1043313908464483"
+        },
+        {
+          "float": "10.971048263078135"
+        },
+        {
+          "float": "2.111214235785395"
+        },
+        {
+          "float": "2.3065"
+        },
+        {
+          "float": "2.111214235785395"
+        },
+        {
+          "float": "2.3065"
+        },
+        {
+          "float": "1.0"
+        },
+        {
+          "float": "1.0"
+        },
+        {
+          "float": "1.0"
+        },
+        {
+          "float": "8.2956"
+        },
+        {
+          "float": "1.0"
+        },
+        {
+          "float": "0.333"
+        },
+        {
+          "float": "1.0"
+        },
+        {
+          "float": "1.0"
+        }
+      ],
+      "start": "a6172953a9d3e4c3700f59c6a20b158ffc4461c94ede4a91710cdf09974430ed",
+      "stdout": "af3b3a12feaaf1b323ac5f67631858a45b04587d70d27d707a58b4dc41fe473b"
+    },
+    "rust21": {
+      "code": 0,
+      "start": "9599121a5cd821cb8f28fc3195e28af276babad557ebddcc7e4a67575665363a",
+      "stdout": "9663e2d4991532e82facd325885dd9bb4639a138e1498899a22b0db0e8f0ff5a"
+    },
+    "rust22": {
+      "code": 0,
+      "start": "e544163c477537752d40a936d7eef2dd78adc588eac4c6439b73ad8cb8a3b489",
+      "stdout": "d05acac95214d29098f589bee1f0e975d09936e537d0b18f74f49124d9fdd181"
     },
     "rust23": {
       "code": 0,

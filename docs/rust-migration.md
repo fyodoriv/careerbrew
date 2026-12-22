@@ -8818,7 +8818,7 @@ individual values and file markers at replay. The MCP case supplies a
 fixed server map on Linux and macOS. Both expect the same rows.
 
 Run `heavy-run scripts/component-oracle.sh record` to refresh rust-05
-through rust-11, rust-13 to rust-15, rust-17 and rust-23. Review every
+through rust-11, rust-13 to rust-18 and rust-20 to rust-23. Review every
 change to `components.json`. Replay in a
 checkout without `.venv`. The live baseline and timing commands still
 use the Python scripts.
@@ -8863,6 +8863,14 @@ or out-of-range number fails. The first 12 records stay unchanged.
 unchanged report cannot replay on both runs.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For rust-18 the record signs the sorted file tree and ordered write log.
+For rust-20 it signs the report with the float positions intact and keeps
+the typed values in order. Compare those with the original absolute and
+relative tolerances. Rust-16, rust-21 and rust-22 still run the faulty
+drivers. The standalone Python exercise result must match its full
+report during recording. Replay checks that full report before it
+compares the faulty result.
 
 ## Keep this page true
 
