@@ -8274,3 +8274,21 @@ existing publish step can create the tag or release.
 Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
+
+## Recorded YAML emitter comparisons (#303, #1236)
+
+**Hypothesis.** A digest for each Python output lets all 24,000 synthetic
+cases check the native YAML emitter without installing Python. One input
+digest binds the typed corpus and its order to the expected answers.
+
+**Measurement.** Run `heavy-run scripts/yaml-oracle.sh record` twice, once
+with `TZ=UTC` and once with `TZ=Asia/Tokyo`. Compare the files with `cmp`.
+Run `heavy-run scripts/yaml-oracle.sh replay` before environment setup.
+
+**Success.** Stable records, at least 90% of values emitted natively, zero
+output mismatches and one fewer Python file. Reject a planted wrong answer
+and a changed corpus. Keep both explicit refusal checks.
+
+**Pivot.** Keep the live oracle if any threshold fails or replay needs Python.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
