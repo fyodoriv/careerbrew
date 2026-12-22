@@ -9595,3 +9595,9 @@ A list with an entry, a plugin lock or an unknown setting goes to Python before 
 Each command reads only some of these files, so a change it never reads does not stop it.
 `day send --yes` stays in Python because it posts to Slack.
 A day file with questions also sends `day pm-grade` and `day send` to Python.
+
+#### Day render page in an initialized home (#1278)
+
+`day render` writes `runs.work_day`'s page natively through `careerbrew_day::page`, the writer `day plan` uses.
+With `run_pages` off it prints the same summary line from the same run.
+A report folder Python would read another way stays with Python, before any write.

@@ -57,7 +57,7 @@ day.question.close,init,native,handled
 day.question.list,init,native,handled
 day.question.recheck,init,native,handled
 day.question.stamp,init,python,exit-64
-day.render,init,python,exit-64
+day.render,init,native,handled
 day.reopen,init,native,handled
 day.results,init,native,handled
 day.run,init,native,handled
@@ -753,7 +753,7 @@ day.question.close,tty,python,exit-64
 day.question.list,tty,python,exit-64
 day.question.recheck,tty,python,exit-64
 day.question.stamp,tty,python,exit-64
-day.render,tty,python,exit-64
+day.render,tty,native,handled
 day.reopen,tty,native,handled
 day.results,tty,python,exit-64
 day.run,tty,python,exit-64

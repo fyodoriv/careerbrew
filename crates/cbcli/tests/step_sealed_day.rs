@@ -20,6 +20,7 @@ const CASES: &[(&[&str], &str)] = &[
         WORK,
     ),
     (&["day", "next"], PLAN),
+    (&["day", "render"], WORK),
     (&["day", "plan"], PLAN),
     (&["day", "plan", "--date", "2026-11-23"], PLAN),
     (&["day", "question", "add", "/careerbrew", "q"], WORK),
@@ -107,6 +108,7 @@ fn day_commands_match_python_in_an_init_home() {
     }
     later_page_matches_python();
     run_matches_python();
+    full_page_matches_python();
     unsupported_homes_are_left_alone();
 }
 
@@ -159,6 +161,26 @@ fn later_page_matches_python() {
     let row = r#"{"at":"","run":"day-plan","seq":"3"}"#;
     fs::write(snap.join(format!("{id}.json")), row).unwrap();
     assert_untouched(&h, &["day", "plan"], "an odd run summary");
+}
+
+/// Every row kind, a slow step, both ask kinds and more than 12 next
+/// actions: the page, its summary and the printed lines.
+fn full_page_matches_python() {
+    let h = home(true);
+    for (file, text) in [
+        (
+            WORK,
+            r#"{"day": "2026-11-20", "handled": {}, "rows": [{"step": "/careerbrew", "status": "done", "at": "2026-11-20T08:15:00+00:00", "seconds": 900, "summary": "synthetic <summary> & more", "link": "https://example.com/a"}, {"step": "/one", "status": "blocked", "needs_you": "approve the synthetic step", "next": "answer it", "seconds": 40}, {"step": "/two", "status": "failed", "error_class": "auth", "seconds": 3900}, {"step": "/three", "status": "failed"}, {"step": "/four", "status": "running", "needs_you": ""}, {"step": "/five", "status": "waiting", "retry": true}, {"step": "/six", "status": "waiting", "needs_you": "pick one"}], "questions": [{"id": "signin", "step": "/careerbrew", "text": "sign in", "createdAt": "2026-11-20T08:00:00+00:00"}, {"id": "q2", "step": "/one", "text": "which colour?", "options": ["red", "blue"], "pick": "red", "createdAt": "2026-11-19T08:00:00+00:00"}]}"#,
+        ),
+        (
+            "day/work-2026-11-19.json",
+            r#"{"day": "2026-11-19", "rows": [{"step": "/careerbrew", "status": "done", "seconds": 60}]}"#,
+        ),
+    ] {
+        apply(&h, &Change::Write(file, text));
+    }
+    apply(&h, &Change::Write(SETTINGS, "timezone: Etc/UTC\nwork_steps: [/one, /two, /three, /four, /five, /six, /seven, /eight, /nine, /ten, /eleven, /twelve, /thirteen]\n"));
+    oracle::assert_same(&h, &["day", "render"], true, "full page");
 }
 
 /// `day run` ends each step row with the commit of the checkout that holds
