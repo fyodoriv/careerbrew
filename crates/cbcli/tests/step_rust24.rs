@@ -984,7 +984,7 @@ fn the_project_watch_list_preserves_pages_links_and_other_sources() {
             added.stdout,
             list.stdout,
             list.events,
-            saved.replace(&undo[5], "<token>"),
+            mask_uuid(&saved, &undo[5]),
         )
     };
     let python = run(Side::Python);
@@ -1058,9 +1058,42 @@ fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
         assert_eq!(row["latest_update"]["kind"], "change");
         assert!(row["latest_update"].get("text").is_none());
     }
+    let inactive = ["work", "project", "list", "--status", "inactive", "--json"];
+    assert_refused_unwritten(&home, &inactive, "inactive projects");
+    let (seen, served) = compare_live(&home, &inactive, false, "inactive projects");
+    assert!(!served);
+    assert_eq!(seen.code, Some(0));
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["name"], "waiting");
     let all = ["work", "project", "list", "--all", "--json"];
     assert_refused_unwritten(&home, &all, "all projects");
     assert_refused_tty(&home, &["work", "project", "list", "--json"], "owner list");
+}
+
+#[test]
+fn populated_watch_list_defers_to_the_plugin_reader_on_a_pipe() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "watch-agent-reader",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:\n  demo:\n    sources: [{kind: repo, ref: sample/site}]\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "list", "--json"];
+    assert_refused_unwritten(&home, &args, "plugin watch list");
+    let (seen, served) = compare_live(&home, &args, false, "plugin watch list");
+    assert!(!served);
+    assert_eq!(seen.code, Some(0));
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["sources"][0]["reader"], "agent");
 }
 
 /// Negative controls: the comparison sees a real difference between two
