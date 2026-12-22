@@ -425,7 +425,7 @@ def test_a_corporate_machine_refuses_the_command(home, sources, capsys, monkeypa
 
 def test_catalog_adds_only_the_profession_report():
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
-    old = json.loads((fixtures / "actions-reference-questions-v23.json").read_text())
+    old = json.loads((fixtures / "actions-reference-study-hours.json").read_text())
     new = json.loads((fixtures / "actions-reference-profession-switch-v24.json").read_text())
     assert [a for a in new if a["name"] != "jobs.profession"] == old
     assert len(new) == len(old) + 1
