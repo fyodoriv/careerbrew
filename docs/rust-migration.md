@@ -4086,13 +4086,17 @@ and retirement reasons to history, and skips unchanged records.
 Unsupported field formats, redaction inputs, save and import still use
 Python.
 
-#### Job-switch skill checks (#303)
+#### Job-switch skill checks (#1511, #303)
 
 - **Hypothesis** — The Rust argument parser and the two evaluation files can check the study plan alongside the job-switch safety rules.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test switch_guidance` in hosted `native-cli`. Parse each documented command without executing it.
 - **Success** — Keep the 11 rules, three evidence checks, two sibling routes, all documented command forms and both evaluation copies. Retire one Python file.
 - **Pivot** — Keep the original test if one command cannot be checked or one required assertion is lost.
-- **Anchor** — [Job-switch and study-plan checks](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_job_switch_skills.py) (2026).
+- **Anchor** — The [study-plan instructions](../skills/careerbrew-study-plan/SKILL.md) at `49a1ad70b` (2026).
+
+The native test reads the study-plan examples up to the shared host
+instructions. It uses the shell argument splitter, the command registry
+and the static help pages. It runs no study or job command.
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
