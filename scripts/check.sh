@@ -117,6 +117,7 @@ step leaks scripts/leak-check.sh
 key="$content_key"
 step sources cargo xtask check-sources
 step handbook cargo xtask handbook
+step ai-coverage cargo xtask ai-coverage
 step stories cargo xtask check-stories
 if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/null; then
   # gitleaks reads commits, not files: key it by HEAD too, so every new commit is scanned.
@@ -212,7 +213,13 @@ if [ -f Cargo.toml ]; then
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
-      cli-nextest)
+      # Linux only: nextest runs the test files side by side (#1240).
+    xtask-nextest)
+      cargo build --workspace --bins &&
+        cargo nextest run -p careerbrew-xtask --no-fail-fast &&
+        cargo test --doc -p careerbrew-xtask
+      ;;
+    cli-nextest)
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
           cargo test --doc -p careerbrew-cli
         ;;

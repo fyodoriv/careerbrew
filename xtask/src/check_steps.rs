@@ -151,6 +151,9 @@ impl Gate {
         self.step("handbook", || {
             careerbrew_xtask::handbook::command(&[]) == ExitCode::SUCCESS
         })?;
+        self.step("ai-coverage", || {
+            careerbrew_xtask::ai_coverage::command(Path::new(".")) == ExitCode::SUCCESS
+        })?;
         self.step("stories", || {
             check_result(careerbrew_xtask::stories::check())
         })?;
@@ -383,6 +386,14 @@ fn rust_group(group: &str) -> bool {
         "xtask" => {
             run("cargo", &["build", "--workspace", "--bins"])
                 && run("cargo", &["test", "-p", "careerbrew-xtask"])
+        }
+        "xtask-nextest" => {
+            run("cargo", &["build", "--workspace", "--bins"])
+                && run(
+                    "cargo",
+                    &["nextest", "run", "-p", "careerbrew-xtask", "--no-fail-fast"],
+                )
+                && run("cargo", &["test", "--doc", "-p", "careerbrew-xtask"])
         }
         "cli-nextest" => {
             run(

@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 269 registered actions, 18 web views, 121 user stories, 34 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 270 registered actions, 18 web views, 122 user stories, 35 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -110,14 +110,14 @@ Today's plan uses the time left in the workday, including when you approve a goa
 <a name="job-scan"></a>
 ### Job discovery, reports and shortlist
 
-**Job search · Rank 5.** Job hunt, `careerbrew ops run scan`, `careerbrew jobs levels`, `careerbrew jobs choose`. [Workflow guide](career-ops.md).
+**Job search · Rank 5.** Job hunt, `careerbrew ops run scan`, `careerbrew jobs levels`, `careerbrew jobs market`, `careerbrew jobs choose`. [Workflow guide](career-ops.md). [Pay facts and cashcast](cashcast.md).
 
 **Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins. The `ops.install` result shows Git and npm diagnostics.
 
-- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
+- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `jobs.market`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
-- **Stories** — `US-48`, `US-126`, `US-128`
-- **Skills** — `careerbrew-job-hunt`, `careerbrew-career-ops`, `careerbrew-linkedin-search`
+- **Stories** — `US-48`, `US-126`, `US-128`, `US-132`
+- **Skills** — `careerbrew-job-hunt`, `careerbrew-career-ops`, `careerbrew-linkedin-search`, `careerbrew-job-market`
 
 <a name="promises"></a>
 ### Personal commitments
@@ -312,6 +312,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Actions** — `learn.list`, `learn.start`, `learn.note`, `learn.concepts`, `learn.next`, `learn.answer`, `learn.status`, `learn.replay.list`, `learn.replay.start`, `learn.replay.check`, `learn.replay.measure`, `learn.tour.add`, `learn.tour.approve`, `learn.tour.export`
 - **Stories** — `US-80`, `US-83`
 - **Skills** — `careerbrew-learn-project`
+- **Ready-made course** — the [AI engineering track](ai-engineering.md): cited concepts over open-source guides, with cards and drills.
 
 <a name="indie-run"></a>
 ### Income bets, independent day and review
@@ -461,7 +462,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="exercises"></a>
 ### Coding exercises
 
-**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md).
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
 
 **Setup (3/5)** — Language tools and exercise files.
 

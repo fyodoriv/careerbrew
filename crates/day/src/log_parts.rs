@@ -2,12 +2,12 @@
 //! `_written_at`, `_ladder`, `_meeting_notes`, `_refs` and
 //! `_evidence_links`. No state: each call reads its arguments and, where
 //! Python does, the data root.
-use crate::{field, strip, text, truthy, words};
+use crate::{field, py_str as shown, strip, truthy, value_error, words, Result};
 use careerbrew_career::py::Re;
 use careerbrew_career::{evidence, ladder_grade, py_str};
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -78,50 +78,89 @@ pub fn evidence_links() -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-/// A row's `ref`, or else its `id`.
-fn row_key(row: &Value) -> Option<&Value> {
-    field(row, "ref")
-        .filter(|value| truthy(Some(value)))
-        .or_else(|| field(row, "id"))
+/// The row as a map; Python raises when it is no object.
+fn entry(value: &Value) -> Result<&serde_json::Map<String, Value>> {
+    value
+        .as_object()
+        .ok_or_else(|| value_error("a row that is not an object"))
 }
 
 /// `_meeting_notes(rows)`: the goal and outcome of each meeting the owner
 /// led, by meeting id. `events` is the feed (`careerbrew_feed::feed::load`)
-/// and `originals` its original texts by event id.
+/// and `originals` its original texts by event id. An error means Python
+/// raises for this input, or an id is not text and Python must answer.
 pub fn meeting_notes(
     rows: &[Value],
     events: &[Value],
     originals: &BTreeMap<String, Value>,
-) -> BTreeMap<String, String> {
+) -> Result<BTreeMap<String, String>> {
     let standup = Re::new(r"\b(?:stand-?ups?|daily (?:sync|scrum|huddle))\b", true);
-    let ids = rows
-        .iter()
-        .filter(|row| {
-            text(field(row, "kind")) == "meeting"
-                && truthy(field(row, "led"))
-                && !truthy(field(row, "recurring"))
-                && !standup.search(&text(field(row, "title")))
-        })
-        .filter_map(row_key)
-        .collect::<Vec<_>>();
-    let mut summaries = BTreeMap::new();
-    for event in events {
-        let Some(thread) = field(event, "thread").filter(|t| ids.contains(t)) else {
-            continue;
-        };
-        if text(field(event, "kind")) != "meeting-notes" || truthy(field(event, "personal")) {
+    let mut ids = BTreeSet::new();
+    for row in rows {
+        let row = entry(row)?;
+        if row.get("kind").and_then(Value::as_str) != Some("meeting")
+            || !truthy(row.get("led"))
+            || truthy(row.get("recurring"))
+        {
             continue;
         }
-        let Some(fields) = originals
-            .get(&text(field(event, "id")))
-            .and_then(|row| field(row, "original"))
-        else {
+        let title = match row.get("title") {
+            Some(title) => {
+                shown(title).ok_or_else(|| value_error("a title only Python can print"))?
+            }
+            None => String::new(),
+        };
+        if standup.search(&title) {
+            continue;
+        }
+        let id = row
+            .get("ref")
+            .filter(|value| truthy(Some(value)))
+            .or_else(|| row.get("id"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| value_error("a meeting with no text id"))?;
+        ids.insert(id);
+    }
+    let mut summaries = BTreeMap::new();
+    if ids.is_empty() {
+        return Ok(summaries);
+    }
+    let mut matches = Vec::new();
+    for event in events {
+        let event = entry(event)?;
+        if event.get("kind").and_then(Value::as_str) != Some("meeting-notes")
+            || truthy(event.get("personal"))
+        {
+            continue;
+        }
+        match event.get("thread") {
+            Some(Value::String(thread)) if ids.contains(thread.as_str()) => {
+                matches.push((thread, event));
+            }
+            Some(Value::Array(_) | Value::Object(_)) => {
+                return Err(value_error("unhashable thread"));
+            }
+            _ => {}
+        }
+    }
+    for (thread, event) in matches {
+        let row = match event.get("id") {
+            Some(Value::String(id)) => originals.get(id),
+            Some(Value::Array(_) | Value::Object(_)) | None => {
+                return Err(value_error("an event with no usable id"));
+            }
+            Some(_) => None,
+        };
+        let Some(row) = row else {
+            continue;
+        };
+        let Some(fields) = entry(row)?.get("original").and_then(Value::as_object) else {
             continue;
         };
         let parts = ["goal", "outcome"]
             .iter()
             .filter_map(|key| {
-                let value = field(fields, key)?.as_str()?;
+                let value = fields.get(*key)?.as_str()?;
                 if strip(value).is_empty() {
                     return None;
                 }
@@ -131,8 +170,8 @@ pub fn meeting_notes(
             })
             .collect::<Vec<_>>();
         if !parts.is_empty() {
-            summaries.insert(text(Some(thread)), parts.join(", "));
+            summaries.insert(thread.clone(), parts.join(", "));
         }
     }
-    summaries
+    Ok(summaries)
 }

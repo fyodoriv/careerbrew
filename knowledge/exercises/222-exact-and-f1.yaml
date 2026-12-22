@@ -1,0 +1,69 @@
+id: exact-and-f1
+order: 222
+pattern: evals
+difficulty: medium
+title: Score answers against the right answers
+lesson: |
+  An eval is a test set for a model: inputs, expected answers and a score.
+  Exact match asks whether the answer is the same after small cleanups such as case and punctuation.
+  Token F1 gives partial credit for shared words.
+  Run evals before and after every prompt or model change.
+  The trap: a high F1 can hide a wrong answer, for example one missing the word "not", so read the failures.
+statement: |
+  Write `score_answers(predictions, references)`. Return `{"exact": e, "f1": f}`, the means over all references, rounded to 4 decimals.
+
+  Clean each text: lowercase it, remove every character that is not `a-z`, `0-9` or whitespace, then split on whitespace into words.
+
+  For pair `i` (a missing prediction counts as `""`):
+
+  - exact is 1 when the two word lists are equal, else 0.
+  - F1: `common` is the number of shared words counting repeats (like a multiset intersection). Precision is `common / predicted words`, recall is `common / reference words`, F1 is `2 * p * r / (p + r)`. If `common` is 0, F1 is 0. If **both** lists are empty, F1 is 1.
+
+  With no references both values are `0.0`.
+function: score_answers
+signature: 'def score_answers(predictions: list[str], references: list[str]) -> dict:'
+starter: |
+  def score_answers(predictions: list[str], references: list[str]) -> dict:
+      pass
+tests:
+- {args: [[The cat., a dog], [the cat, a big dog]], expected: {exact: 0.5, f1: 0.9}, note: 'pair 2: p=1,
+    r=2/3, F1=0.8'}
+- {args: [[], []], expected: {exact: 0.0, f1: 0.0}, note: empty eval set}
+- {args: [['', x], ['', '']], expected: {exact: 0.5, f1: 0.5}, note: both empty counts as right}
+- {args: [['yes'], ['yes', 'no']], expected: {exact: 0.5, f1: 0.5}, note: a missing prediction}
+- {args: [[no no no], ['no']], expected: {exact: 0.0, f1: 0.5}, note: repeats are counted once per reference
+    word}
+- {args: [[It is NOT safe!], [it is safe]], expected: {exact: 0.0, f1: 0.8571}, note: 'high F1, opposite
+    meaning'}
+hints:
+- collections.Counter(a) & collections.Counter(b) is the multiset intersection.
+- Handle the case of two empty lists before the F1 formula.
+- Loop over the references, not over the predictions.
+solution: |
+  import re
+  from collections import Counter
+
+
+  def score_answers(predictions: list[str], references: list[str]) -> dict:
+      def words(text: str) -> list:
+          return re.sub(r"[^a-z0-9\s]", "", text.lower()).split()
+
+      if not references:
+          return {"exact": 0.0, "f1": 0.0}
+      exact, f1 = 0, 0.0
+      for i, reference in enumerate(references):
+          want = words(reference)
+          got = words(predictions[i]) if i < len(predictions) else []
+          exact += got == want
+          common = sum((Counter(got) & Counter(want)).values())
+          if not got and not want:
+              f1 += 1
+          elif common:
+              p, r = common / len(got), common / len(want)
+              f1 += 2 * p * r / (p + r)
+      return {"exact": round(exact / len(references), 4), "f1": round(f1 / len(references), 4)}
+guides:
+- title: 'Inspect: a framework for model evals'
+  url: https://inspect.aisi.org.uk
+- title: 'Hamel Husain: AI evals FAQ'
+  url: https://hamel.dev/blog/posts/evals-faq/

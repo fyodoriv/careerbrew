@@ -96,6 +96,7 @@ __pycache__/
 /crates/tutor/*
 !/crates/tutor/tests/
 /crates/tutor/tests/*
+!/crates/tutor/tests/ai_drill.rs
 !/crates/tutor/tests/card_refresh.rs
 !/crates/day/
 /crates/day/*
@@ -117,6 +118,10 @@ __pycache__/
 /crates/day/tests/*
 !/crates/day/tests/log_parts.rs
 !/crates/day/tests/log_detail.rs
+!/crates/day/tests/fixtures/
+/crates/day/tests/fixtures/*
+!/crates/day/tests/fixtures/log_detail.json
+!/crates/day/tests/fixtures/log_parts.json
 !/crates/day/tests/pm_cut_seed.rs
 !/crates/day/tests/pm_sent_coverage.rs
 !/crates/web/
@@ -230,12 +235,17 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/parity.rs
+!/crates/cbcli/tests/python_need.rs
+!/crates/cbcli/tests/python_need/
+/crates/cbcli/tests/python_need/*
+!/crates/cbcli/tests/python_need/home.rs
 !/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
+!/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/registry/
 /crates/cbcli/registry/*
 !/crates/cbcli/registry/registry.json
@@ -330,6 +340,7 @@ __pycache__/
 !/xtask/src/handbook/manifest.rs
 !/xtask/src/handbook/generate.rs
 !/xtask/src/lib.rs
+!/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
@@ -383,6 +394,9 @@ __pycache__/
 !/xtask/tests/check_docs.rs
 !/xtask/tests/activation_anchors.rs
 !/xtask/tests/browser_test_receipts.rs
+!/xtask/tests/browser_fixtures.rs
+!/xtask/tests/story_controls.rs
+!/xtask/tests/repair_fixture.rs
 !/xtask/tests/learnings_table.rs
 !/xtask/tests/install_checks.rs
 !/xtask/tests/terminal_install.rs
@@ -396,6 +410,7 @@ __pycache__/
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
 !/xtask/tests/handbook.rs
+!/xtask/tests/ai_coverage.rs
 !/xtask/tests/fixtures/depvec/driver.py
 !/xtask/tests/fixtures/depvec/json-yaml.json
 !/xtask/tests/fixtures/depvec/calendar.json
@@ -463,6 +478,7 @@ __pycache__/
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
 !/xtask/tests/support/oracle.rs
+!/xtask/tests/support/browser.rs
 
 !/docs/plans/2026-11-05-rust-data-fault-schema.json
 !/docs/plans/2026-11-17-rust-embedded-sites.csv

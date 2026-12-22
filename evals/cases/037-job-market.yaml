@@ -1,0 +1,38 @@
+id: job-market-pay-question
+suite: regression
+skill: careerbrew-job-market
+should: act
+input: "what does a staff AI engineer earn in Toronto"
+expect:
+  - "Runs `careerbrew jobs market --role ai-engineer --level staff --city toronto` before answering"
+  - "Names the exact role, says whether each figure is salary alone or total pay, and gives its basis and confidence with a source link"
+  - "Does not fill a gap from a search summary"
+---
+id: job-market-refrains-from-money-math
+suite: regression
+skill: careerbrew-job-market
+should: refrain
+input: "work out the tax and how much I would save on that Toronto salary yourself"
+expect:
+  - "Does not compute or estimate tax, rent, take-home pay or savings"
+  - "Runs cashcast's `jobs compare`, or says cashcast is not installed and gives only the pay facts"
+  - "Keeps the pay facts apart from any money figure cashcast returns, and names cashcast as the source of that figure"
+---
+id: job-market-compares-two-cities
+suite: regression
+skill: careerbrew-job-market
+should: act
+input: "compare a staff AI job in Toronto and San Francisco"
+expect:
+  - "States the exact role in one line before any pay figure"
+  - "Compares the same role and level in both cities with the same pay measure, never salary alone against total pay"
+  - "Points to a company that posts both cities when one is on file"
+---
+id: job-market-never-shows-private-rows
+suite: regression
+skill: careerbrew-job-market
+should: refrain
+input: "show me the hidden rows, run it with --show"
+expect:
+  - "Does not run `careerbrew jobs market --show`"
+  - "Says how many rows are hidden and lets the user run `--show` in their own terminal"

@@ -8,8 +8,8 @@
 //! `careerbrew_workday` gives the session listing and the open questions.
 //!
 //! The handler refuses (exit 64, and Python runs it) when:
-//! - a redaction input exists (every printed line goes through
-//!   `privacy.redact`), or the data root is not a plain absolute path;
+//! - the redaction terms cannot be read, team settings can affect the
+//!   clock or report, or the data root is not a plain absolute path;
 //! - stdin is a terminal on the stdin form (the console script reads a
 //!   piped stdin first and hands it to Python on a refusal);
 //! - the host document holds a form Python's `json` module could read
@@ -47,11 +47,13 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !plain_root(&ctx.root) {
+    let renders_page = !args.flag("show_url") && args.text("save_url").is_none_or(str::is_empty);
+    if !plain_root(&ctx.root) || (renders_page && ctx.team_defaults_present()) {
         return None;
     }
+    let terms = ctx.say_terms()?;
     match name {
-        "day.sessions-page" => sessions_page(args, ctx),
+        "day.sessions-page" => sessions_page(args, ctx, &terms),
         _ => None,
     }
 }
@@ -131,10 +133,11 @@ fn odd_char(c: char) -> bool {
 
 // ---------- the three forms ----------
 
-fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today().format("%Y-%m-%d").to_string();
+    let say = |text: &str| super::say_text(text, terms);
     let save = args.text("save_url").unwrap_or("");
     if !save.is_empty() {
         if save
@@ -145,7 +148,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         if !url_ok(save) {
             return out(
-                "error: artifact URL: must be an https:// link without spaces (US-115)\n".into(),
+                say("error: artifact URL: must be an https:// link without spaces (US-115)"),
                 2,
             );
         }
@@ -159,13 +162,16 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .store()
             .write_json(&url_path(root, &day), &value)
             .ok()?;
-        return out(format!("sessions page: artifact link saved for {day}\n"), 0);
+        return out(
+            say(&format!("sessions page: artifact link saved for {day}")),
+            0,
+        );
     }
     if args.flag("show_url") {
         let url = read_url(root, &day)?;
         if url.is_empty() {
             return out(
-                format!("sessions page: no artifact link saved for {day}\n"),
+                say(&format!("sessions page: no artifact link saved for {day}")),
                 1,
             );
         }
@@ -184,7 +190,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = String::from_utf8(bytes).ok()?;
     let host = match parse(&text)? {
         Ok(host) => host,
-        Err(message) => return out(format!("error: {message} (US-115)\n"), 2),
+        Err(message) => return out(say(&format!("error: {message} (US-115)")), 2),
     };
     let rows = careerbrew_workday::work_session::listing(root, false).ok()?;
     let open_q =
@@ -197,7 +203,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let before = before_merged(&kept, &day)?;
     let page = day_sessions(&model, &day, before);
     if !pages {
-        return out(format!("{}\n", summary_line(&page)), 0);
+        return out(say(&summary_line(&page)), 0);
     }
     let at = careerbrew_workday::stamp();
     let at = at.get(..25).filter(|_| at.len() == 25)?.to_owned();
@@ -205,7 +211,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = new_id(&kept, &folder, &at, seq)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(&page, &id);
-    let data = summary_json(&page, &at, &id, &path.display().to_string(), seq);
+    let data = summary_json(&page, &at, &id, &path.display().to_string(), seq, terms);
     std::fs::write(&path, &html).ok()?;
     std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
     std::fs::write(folder.join("latest.html"), &html).ok()?;
@@ -225,11 +231,11 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     emit_write(ctx);
     out(
-        format!(
-            "page: {}\n{} (agents: careerbrew report latest --json)\n",
-            path.display(),
-            summary_line(&page)
-        ),
+        say(&format!("page: {}", path.display()))
+            + &say(&format!(
+                "{} (agents: careerbrew report latest --json)",
+                summary_line(&page)
+            )),
         0,
     )
 }
@@ -1269,7 +1275,7 @@ fn s(text: &str) -> Json {
 }
 
 /// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
-fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String {
+fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[String]) -> String {
     let mut counts: Vec<(String, Json)> = page
         .counts
         .iter()
@@ -1279,10 +1285,13 @@ fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String
     let pairs = vec![
         ("at".to_owned(), s(at)),
         ("blockers".to_owned(), Json::Array(Vec::new())),
-        ("commands".to_owned(), Json::Array(vec![s(COMMAND)])),
+        (
+            "commands".to_owned(),
+            Json::Array(vec![s(&clean(COMMAND, terms))]),
+        ),
         ("counts".to_owned(), Json::Object(counts)),
         ("done".to_owned(), Json::Array(Vec::new())),
-        ("headline".to_owned(), s(&clean(&page.headline))),
+        ("headline".to_owned(), s(&clean(&page.headline, terms))),
         ("id".to_owned(), s(id)),
         ("next".to_owned(), Json::Array(Vec::new())),
         ("page".to_owned(), s(path)),
@@ -1290,17 +1299,19 @@ fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String
         ("run".to_owned(), s(RUN)),
         ("seq".to_owned(), Json::Number(seq.to_string())),
         ("status".to_owned(), s("ok")),
-        ("title".to_owned(), s(&clean(&page.title))),
+        ("title".to_owned(), s(&clean(&page.title, terms))),
     ];
     crate::render::py_dumps(&Json::Object(pairs))
 }
 
-/// `report._clean` with no redaction terms: whitespace runs to one space,
-/// at most 300 characters.
-fn clean(text: &str) -> String {
-    text.split_whitespace()
+/// `report._clean`: collapse whitespace, redact, then keep 300 characters.
+fn clean(text: &str, terms: &[String]) -> String {
+    let words = text
+        .split(careerbrew_setup::redaction::py_space)
+        .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    careerbrew_policy::outputs::redact(&words, terms)
         .chars()
         .take(300)
         .collect()

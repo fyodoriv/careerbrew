@@ -1,0 +1,92 @@
+id: mask-private-data
+order: 236
+pattern: safety
+difficulty: medium
+title: Hide private data before it leaves your app
+lesson: |
+  Text sent to a model or written to a log can hold emails, phone numbers and card numbers.
+  Replace them with a label before the text leaves your app.
+  Card numbers have a check digit, tested with the Luhn rule. It screens out most other numbers, but about 1 in 10 random numbers passes.
+  Pattern matching misses some cases, so it is one layer and not a guarantee.
+  The trap: a sloppy pattern also hides order numbers, so test with look-alikes.
+statement: |
+  Write `mask(text)`. Return `{"text": str, "counts": {"email": n, "card": n, "phone": n}}`.
+  Apply these three steps in this order, each on the text left by the step before:
+
+  1. **Email** to `[EMAIL]`: the pattern `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`.
+  2. **Card** to `[CARD]`: look at digit groups joined by single spaces or hyphens. A group is an unbroken run of digits and is never split. Reading left to right, at each group take the longest stretch of whole groups that starts there, has 13 to 19 digits and passes the Luhn check; mask it and go on after it. If no stretch passes, move to the next group. So a card followed by a 3 digit CVV is still masked, and the CVV stays.
+  3. **Phone** to `[PHONE]`: `212-555-0123`, `212.555.0123`, `212 555 0123` or `(212) 555-0123`, each with an optional `+1 ` or `+1-` before it, and no digit right before or after. The separators are `-`, `.` or a space; one number may mix them, and the space after `)` is optional.
+
+  Luhn: from the rightmost digit, double every second digit; if a double is over 9 subtract 9; the sum of all digits must divide by 10.
+function: mask
+signature: 'def mask(text: str) -> dict:'
+starter: |
+  def mask(text: str) -> dict:
+      pass
+tests:
+- {args: [Mail ana@example.com or call 212-555-0123.], expected: {text: 'Mail [EMAIL] or call [PHONE].',
+    counts: {email: 1, card: 0, phone: 1}}}
+- {args: [''], expected: {text: '', counts: {email: 0, card: 0, phone: 0}}, note: empty text}
+- {args: ['Card 4111 1111 1111 1111, thanks'], expected: {text: 'Card [CARD], thanks', counts: {email: 0,
+      card: 1, phone: 0}}}
+- {args: ['4111 1111 1111 1111 123'], expected: {text: '[CARD] 123', counts: {email: 0, card: 1, phone: 0}}, note: a card
+    and its CVV}
+- {args: [Order 4111111111111112 shipped], expected: {text: Order 4111111111111112 shipped, counts: {
+      email: 0, card: 0, phone: 0}}, note: 'fails Luhn: an order number'}
+- {args: [(212) 555-0123 and +1 212.555.0123], expected: {text: '[PHONE] and [PHONE]', counts: {email: 0,
+      card: 0, phone: 2}}}
+- {args: [ID 12345 costs 1000.50 on 2026-10-05], expected: {text: ID 12345 costs 1000.50 on 2026-10-05,
+    counts: {email: 0, card: 0, phone: 0}}, note: look-alikes stay}
+- {args: [a.b+x@mail.co.uk;4242-4242-4242-4242], expected: {text: '[EMAIL];[CARD]', counts: {email: 1,
+      card: 1, phone: 0}}}
+hints:
+- re.sub accepts a function, which lets you return the match unchanged when Luhn fails.
+- Split a run of digits into groups with re.split, then try the longest stretch of groups first.
+- Use (?<!\d) and (?!\d) so a match does not start inside a longer number.
+solution: |
+  import re
+
+
+  def mask(text: str) -> dict:
+      counts = {"email": 0, "card": 0, "phone": 0}
+
+      def luhn(digits: str) -> bool:
+          total = 0
+          for i, char in enumerate(reversed(digits)):
+              n = int(char) * (2 if i % 2 else 1)
+              total += n - 9 if n > 9 else n
+          return total % 10 == 0
+
+      def mask_cards(match: re.Match) -> str:
+          parts = re.split(r"([ -])", match.group(0))  # digit groups sit at even places
+          out, i = [], 0
+          while i < len(parts):
+              for j in range(len(parts) - 1, i - 1, -2):
+                  digits = "".join(parts[i : j + 1 : 2])
+                  if 13 <= len(digits) <= 19 and luhn(digits):
+                      counts["card"] += 1
+                      out.append("[CARD]")
+                      break
+              else:
+                  j = i
+                  out.append(parts[i])
+              out += parts[j + 1 : j + 2]
+              i = j + 2
+          return "".join(out)
+
+      def put(kind: str, label: str):
+          def replace(match: re.Match) -> str:
+              counts[kind] += 1
+              return label
+
+          return replace
+
+      text = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", put("email", "[EMAIL]"), text)
+      text = re.sub(r"\d+(?:[ -]\d+)*", mask_cards, text)
+      text = re.sub(r"(?<!\d)(?:\+1[ -])?(?:\(\d{3}\) ?|\d{3}[-. ])\d{3}[-. ]\d{4}(?!\d)", put("phone", "[PHONE]"), text)
+      return {"text": text, "counts": counts}
+guides:
+- title: OWASP top 10 risks for LLM apps
+  url: https://genai.owasp.org/llm-top-10/
+- title: 'Microsoft AI Agents: trustworthy agents'
+  url: https://github.com/microsoft/ai-agents-for-beginners/tree/main/06-building-trustworthy-agents

@@ -218,11 +218,29 @@ def days_left(goal: dict[str, Any] | None = None, today: date | None = None) -> 
     return max(0, (date.fromisoformat(goal["date"]) - (today or calendar.now().date())).days)
 
 
+def teaches_ai(goal: dict[str, Any] | None) -> bool:
+    """The goal asks for AI engineering (a promotion goal has no exercises to teach)."""
+    from .tutor import exercises
+
+    return bool(goal) and goal.get("kind") != "promotion" and exercises.AI_TOPIC in (goal.get("topics") or [])
+
+
 def focus(goal: dict[str, Any] | None = None) -> dict[str, Any]:
     """What the goal means for study: exercise patterns, card topics, and the activities in order."""
     from .tutor import exercises
 
     goal = goal if goal is not None else load()["upcoming"]
+    out = _focus_by_kind(goal)
+    if teaches_ai(goal):  # the AI track first, then the classic patterns the kind picked
+        out["patterns"] = [*exercises.AI_PATTERNS, *out["patterns"]]
+        if "exercise" not in out["activities"]:
+            out["activities"] = ["exercise", *out["activities"]]
+    return out
+
+
+def _focus_by_kind(goal: dict[str, Any] | None) -> dict[str, Any]:
+    from .tutor import exercises
+
     all_patterns = list(exercises.PATTERNS)
     if not goal:
         return {"patterns": all_patterns, "card_topics": [], "activities": ["exercise", "cards", "lesson"], "why": "the default order (no upcoming goal yet)"}
@@ -279,7 +297,7 @@ def study_blocks(today: date | None = None) -> list[dict[str, Any]]:
     for a in acts:
         m = max(10, round(minutes * share[a] / total / 5) * 5)
         if a == "exercise":
-            todo = [e for e in exercises.load() if e["pattern"] in f["patterns"] and not exercises.status().get(e["id"], {}).get("solved")]
+            todo = [e for e in exercises.track_order(exercises.load(), f["patterns"]) if e["pattern"] in f["patterns"] and not exercises.status().get(e["id"], {}).get("solved")]
             per_day = max(1, -(-len(todo) // left)) if left else 2
             title = f"Coding: {min(per_day, max(1, m // 20))} exercise(s) in {todo[0]['pattern']}" if todo else "Coding: review solved exercises"
             blocks.append({"id": "goal:exercise", "title": title, "minutes": m, "goal": True, "reason": f.get("why", "")})

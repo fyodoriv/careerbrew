@@ -1,0 +1,62 @@
+id: bm25-score
+order: 217
+pattern: search and retrieval
+difficulty: medium
+title: Score documents by the words they share with a question
+lesson: |
+  BM25 is the classic keyword search score, and it still finds things embeddings miss, such as error codes and names.
+  A word counts more when it is rare across documents and when it repeats in one document, with smaller gains for each repeat.
+  Long documents are scaled down.
+  Many RAG apps run it next to vector search.
+  The trap: a word that is in every document tells you almost nothing.
+statement: |
+  Write `bm25_scores(query, docs, k1=1.5, b=0.75)`. `query` is a list of words and each document is a list of words.
+  Return one score per document, in input order, rounded to 4 decimals.
+
+  With `N` documents, `n` documents containing the word `t`, `f` the count of `t` in document `d`, and `avg` the mean document length:
+
+  - `idf(t) = ln((N - n + 0.5) / (n + 0.5) + 1)`
+  - `score(d) = sum over the different words t of the query: idf(t) * f * (k1 + 1) / (f + k1 * (1 - b + b * len(d) / avg))`
+
+  A query word that is not in `d` adds nothing. If every document is empty, all scores are `0.0`. No documents gives `[]`.
+function: bm25_scores
+signature: 'def bm25_scores(query: list[str], docs: list[list[str]], k1: float = 1.5, b: float = 0.75)
+  -> list[float]:'
+starter: |
+  def bm25_scores(query: list[str], docs: list[list[str]], k1: float = 1.5, b: float = 0.75) -> list[float]:
+      pass
+tests:
+- {args: [[cat], [[cat], [dog]]], expected: [0.6931, 0.0], note: 'N=2, n=1: idf = ln 2'}
+- {args: [[cat], []], expected: [], note: no documents}
+- {args: [[cat], [[], []]], expected: [0.0, 0.0], note: all documents are empty}
+- {args: [[cat, cat], [[cat], [dog]]], expected: [0.6931, 0.0], note: a repeated query word counts once}
+- {args: [[a], [[a, a], [b, b]]], expected: [0.9902, 0.0], note: a repeat adds less than double}
+- {args: [[a], [[a], [a, b, b]], 1.5, 0.0], expected: [0.1823, 0.1823], note: b = 0 ignores length}
+- {args: [[a], [[a], [a, b, b]]], expected: [0.2353, 0.1488], note: idf = ln 1.2; the longer document
+    scores lower}
+hints:
+- Count document frequency with a set per document.
+- Work out avg once; skip words with f = 0, which also avoids dividing by zero.
+- math.log is the natural logarithm.
+solution: |
+  import math
+
+
+  def bm25_scores(query: list[str], docs: list[list[str]], k1: float = 1.5, b: float = 0.75) -> list[float]:
+      total = len(docs)
+      avg = sum(len(d) for d in docs) / total if total else 0
+      words = dict.fromkeys(query)
+      holding = {t: sum(1 for d in docs if t in d) for t in words}
+      scores = []
+      for doc in docs:
+          score = 0.0
+          for t in words:
+              f = doc.count(t)
+              if f:
+                  idf = math.log((total - holding[t] + 0.5) / (holding[t] + 0.5) + 1)
+                  score += idf * f * (k1 + 1) / (f + k1 * (1 - b + b * len(doc) / avg))
+          scores.append(round(score, 4))
+      return scores
+guides:
+- title: 'Claude cookbook: contextual embeddings'
+  url: https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/contextual-embeddings

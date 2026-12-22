@@ -50,6 +50,44 @@ fn route302_cached_bands() {
 }
 
 #[test]
+fn profile_terms_apply_to_say_only() {
+    let h = setup(&[
+        (
+            "profile.yaml",
+            "sensitive: [checkout, installed, mapped, demo]\n",
+        ),
+        ("jobs/pay-bands.json", r#"{"demo":{"levels":[]}}"#),
+        ("checkout/package.json", "{}"),
+        ("checkout/modes/_onboarding.md", "demo"),
+    ]);
+    for args in [
+        &["ops", "coverage"][..],
+        &["ops", "coverage", "--json"],
+        &["ops", "mode", "onboarding"],
+        &["jobs", "levels", "--json"],
+    ] {
+        assert_same(&h, args, true, "ops with profile");
+    }
+}
+
+#[test]
+fn levels_redacts_each_python_say_call() {
+    // "bandsdemo" spans two calls. The break inside the family is in one call.
+    let h = setup(&[
+        ("profile.yaml", "sensitive: [bandsdemo, engineering]\n"),
+        (
+            "jobs/pay-bands.json",
+            r#"{"demo":{"location":"here","family":"engi\nneering","levels":[]}}"#,
+        ),
+    ]);
+    let (text, _) = compare_live(&h, &["jobs", "levels"], true, "levels text");
+    assert_eq!(
+        text.stdout,
+        "1 company with levels.fyi pay bands\ndemo (here, [REDACTED])\n"
+    );
+}
+
+#[test]
 fn route302_pinned_ops() {
     let h = setup(&[]);
     for args in [

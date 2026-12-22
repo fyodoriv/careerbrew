@@ -34,15 +34,28 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present()
+    if ctx.plugins_present()
         || read_map_yaml(&ctx.root.join("machine.yaml")).is_none()
         || careerbrew_setup::machine::role().ok()? == "corporate"
     {
         return None;
     }
+    let terms = ctx.say_terms()?;
     if name == "jobs.levels" {
-        return levels(args, ctx);
+        return levels(args, ctx, &terms);
     }
+    let result = dispatch(name, args, ctx, &terms)?;
+    if result.code == 2 {
+        return super::said(result, &terms, super::Said::One);
+    }
+    // Mode prints the path verbatim. The ops commands use print for JSON.
+    if name == "ops.mode" || args.flag("json") {
+        return Some(result);
+    }
+    super::said(result, &terms, super::Said::Lines)
+}
+
+fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !same_repo() {
         return None;
     }
@@ -177,7 +190,11 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if !mark()? {
                 return error("could not write the career-ops data marker");
             }
-            Some(out(format!("{}\nrun it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}\n",path.display(),data.display()),0))
+            let hint = format!("run it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}", data.display());
+            Some(out(
+                format!("{}\n{}", path.display(), super::say_text(&hint, terms)),
+                0,
+            ))
         }
         "ops.install" => {
             for (tool, package) in [("git", "git"), ("npm", "node")] {
@@ -380,7 +397,7 @@ fn coverage(
     Some(out(text, code))
 }
 
-fn levels(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !args.list("company").is_empty() {
         return None;
     }
@@ -398,21 +415,24 @@ fn levels(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     pairs.retain(|(_, v)| matches!(v, Canon::Map(_)));
     let bands = Canon::Map(pairs);
     if args.flag("json") {
-        return Some(out(format!("{}\n", json_write(&bands).ok()?), 0));
+        return Some(out(super::say_text(&json_write(&bands).ok()?, terms), 0));
     }
     let value = from_canon(&bands);
     let rows = value.as_object()?;
     let count = rows.len();
-    let mut text = format!(
-        "{count} compan{} with levels.fyi pay bands\n",
+    // cmd_jobs_levels calls say once per row, even with a newline inside a field.
+    let mut text = String::new();
+    let mut say = |row: &str| text.push_str(&super::say_text(row, terms));
+    say(&format!(
+        "{count} compan{} with levels.fyi pay bands",
         if count == 1 { "y" } else { "ies" }
-    );
+    ));
     let mut keys = rows.keys().collect::<Vec<_>>();
     keys.sort();
     for key in keys {
         let row = &rows[key];
-        text.push_str(&format!(
-            "{key} ({}, {})\n",
+        say(&format!(
+            "{key} ({}, {})",
             row["location"].as_str()?,
             row["family"].as_str()?
         ));
@@ -433,8 +453,8 @@ fn levels(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 v => v.as_str()?,
             };
             let label = format!("  {level} {name}");
-            text.push_str(&format!(
-                "{}: {pay} USD a year (median total pay)\n",
+            say(&format!(
+                "{}: {pay} USD a year (median total pay)",
                 label.trim_end()
             ));
         }

@@ -11,6 +11,7 @@ pub mod handoff;
 pub mod log_detail;
 pub mod log_parts;
 pub mod log_view;
+pub mod planner;
 pub mod pm_checks;
 pub mod pm_learn;
 pub mod pm_text;
@@ -20,6 +21,7 @@ pub mod results;
 pub mod synthetic;
 pub mod watch;
 
+use careerbrew_career::py;
 pub use careerbrew_feed::{FeedError as DayError, Result};
 use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
 use serde_json::Value;
@@ -33,13 +35,49 @@ pub fn field<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.as_object().and_then(|map| map.get(key))
 }
 
-/// Python `str(value or "")` for JSON scalars that are strings or missing.
+/// Python `str(value)` of a JSON value. None for an object with two or more
+/// keys: its key order is lost here, so the caller hands the input to Python.
+pub fn py_str(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        other => py_repr(other),
+    }
+}
+
+fn py_repr(value: &Value) -> Option<String> {
+    Some(match value {
+        Value::Null => "None".into(),
+        Value::Bool(true) => "True".into(),
+        Value::Bool(false) => "False".into(),
+        Value::Number(number) => {
+            let source = number.to_string();
+            match source.contains(['.', 'e', 'E']) {
+                true => py::float_repr(source.parse().ok()?),
+                false if source == "-0" => "0".into(),
+                false => source,
+            }
+        }
+        Value::String(text) => py::repr(text),
+        Value::Array(items) => {
+            let items = items.iter().map(py_repr).collect::<Option<Vec<_>>>()?;
+            format!("[{}]", items.join(", "))
+        }
+        Value::Object(items) if items.len() > 1 => return None,
+        Value::Object(items) => {
+            let pair = match items.iter().next() {
+                Some((key, item)) => format!("{}: {}", py::repr(key), py_repr(item)?),
+                None => String::new(),
+            };
+            format!("{{{pair}}}")
+        }
+    })
+}
+
+/// Python `str(value or "")`. An object with two or more keys prints as JSON.
 pub fn text(value: Option<&Value>) -> String {
     match value {
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Null) | None => String::new(),
-        Some(Value::Bool(false)) => String::new(),
-        Some(other) => other.to_string(),
+        Some(value) if truthy(Some(value)) => py_str(value).unwrap_or_else(|| value.to_string()),
+        _ => String::new(),
     }
 }
 

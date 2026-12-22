@@ -1,0 +1,60 @@
+id: find-json-in-reply
+order: 208
+pattern: calling a model
+difficulty: medium
+title: Pull the JSON object out of a chatty reply
+lesson: |
+  You ask a model for JSON, and it answers with extra words or a code fence around it.
+  Python's json.JSONDecoder has raw_decode, which reads one value from a given position and ignores the rest.
+  Try it at each opening brace until one works.
+  The trap: cutting at the first brace and the last brace breaks as soon as the reply holds two objects or a brace in text.
+  When the API can force valid JSON, use that, and keep this as the safety net.
+statement: |
+  Write `find_json(reply)`. Return the first JSON **object** in `reply` as a dict, or `None`.
+
+  - Look at every `{` from left to right. The first position where a complete, valid JSON object starts wins.
+  - Text before and after the object, including code fences, does not matter.
+  - A cut-off outer object does not parse. A complete object nested inside it can still be found by this rule.
+  - A JSON list or number outside an object is not a result.
+function: find_json
+signature: 'def find_json(reply: str) -> dict | None:'
+starter: |
+  def find_json(reply: str) -> dict | None:
+      pass
+tests:
+- {args: ['{"a": 1}'], expected: {a: 1}}
+- {args: [''], expected: null, note: empty reply}
+- {args: ['Sure! Here it is:
+
+      ```json
+
+      {"label": "spam", "score": 0.9}
+
+      ```
+
+      Anything else?'], expected: {label: spam, score: 0.9}, note: inside a code fence}
+- {args: ['Use {name} as the key. {"name": "Ada"}'], expected: {name: Ada}, note: a brace in normal text}
+- {args: ['{"first": {"x": 1}} and {"second": 2}'], expected: {first: {x: 1}}, note: two objects}
+- {args: ['I cannot help with that. [1, 2]'], expected: null, note: no object}
+- {args: ['{"text": "a } b", "n": [1, {"m": 2}]}'], expected: {text: 'a } b', n: [1, {m: 2}]}, note: braces
+    inside a string}
+- {args: ['{"items": [1, 2'], expected: null, note: cut off reply}
+hints:
+- json.JSONDecoder().raw_decode(text, i) returns (value, end) or raises ValueError.
+- Loop over the positions of every '{' and return the first success.
+- A value that starts with '{' is always a dict.
+solution: |
+  import json
+
+
+  def find_json(reply: str) -> dict | None:
+      decoder = json.JSONDecoder()
+      for i, char in enumerate(reply):
+          if char != "{":
+              continue
+          try:
+              value, _ = decoder.raw_decode(reply, i)
+          except ValueError:
+              continue
+          return value
+      return None
