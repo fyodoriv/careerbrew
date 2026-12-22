@@ -552,7 +552,6 @@ tests/unit/test_web_blocks.py,port,rust-27,Port each assertion/helper with its d
 tests/unit/test_web_grader.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_wizard.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_work.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_prior_session_selection.py,port,rust-27,Synthetic prior session classification controls
 tests/unit/test_workday.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/watch_gate_child.py,port,rust-27,Port the isolated watch resource measurement helper
 web/e2e/active-now.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
