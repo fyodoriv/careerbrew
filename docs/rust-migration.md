@@ -6474,6 +6474,21 @@ sets its tasks' estimates. A project with a source is refused (exit 64),
 because `day next` also reports stale sources. The day log and PM commands
 still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
 
+A `projects.yaml` that a person edited reads as Python reads it: a false
+`archived_at` is not an archive, the start text of `event_on` is used only on
+the event day, and a task that two projects link belongs to the first one in
+the file. A field of another type is refused. A start such as `09:00:00`, which
+Python cannot place on its day, makes `work focus` hand over.
+
+Study blocks (#1256): the same three commands read `goals.yaml`. The blocks of
+`goals::study_blocks` follow the prep gates, take the same free minutes, and
+`day next` says "Study now" while a kept block is still open. An interview goal
+that names a company is refused, because its loop lookup is not connected.
+Test: `crates/cbcli/tests/step_rust28c_study.rs`.
+
+Known difference: a goal `date` with no quotes in `goals.yaml` gives a plan in
+Rust and an error in Python.
+
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
 `day/cursors.json`, `day/notifications.json`, `day/web.json`,
