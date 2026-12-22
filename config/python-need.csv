@@ -190,7 +190,7 @@ telemetry.on,init,native,handled
 telemetry.record-install,init,native,handled
 telemetry.send,init,native,handled
 telemetry.status,init,python,exit-64
-telemetry.users,init,python,exit-64
+telemetry.users,init,native,handled
 time.baseline,init,native,handled
 web.rotate-token,init,native,handled
 work.agent.event,init,native,handled
@@ -538,7 +538,7 @@ telemetry.on,plugin,native,handled
 telemetry.record-install,plugin,native,handled
 telemetry.send,plugin,native,handled
 telemetry.status,plugin,python,exit-64
-telemetry.users,plugin,python,exit-64
+telemetry.users,plugin,native,handled
 time.baseline,plugin,native,handled
 web.rotate-token,plugin,native,handled
 work.agent.event,plugin,native,handled
@@ -886,7 +886,7 @@ telemetry.on,tty,native,handled
 telemetry.record-install,tty,native,handled
 telemetry.send,tty,native,handled
 telemetry.status,tty,python,exit-64
-telemetry.users,tty,python,exit-64
+telemetry.users,tty,native,handled
 time.baseline,tty,native,handled
 web.rotate-token,tty,native,handled
 work.agent.event,tty,native,handled
