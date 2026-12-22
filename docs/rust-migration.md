@@ -2771,7 +2771,10 @@ The new component check calls `work_session::open_cli` against an encrypted
 temporary home. It reads the session list after reuse and again after the
 two refusals. The command router still forwards opens for known projects
 to Python. The [US-107 CLI story](../tests/e2e/us-107-project-sessions.sh)
-keeps checking that path.
+checks that path before the session cap is reached. On hosted `e2e`, the
+second project must get exit 2, the ownership refusal and a suggestion to
+list sessions. The output must contain zero mentions of the first project.
+Keep the Python coverage if any of those conditions fails.
 
 ### rust-11: Port project imports, exact source links and memory sync
 
