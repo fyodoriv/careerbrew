@@ -9013,3 +9013,34 @@ clock and usage masks. Record the notification case on macOS so the record
 includes the arguments to the simulated pop-up. Linux replay expects no
 pop-up. Pairing records contain argument markers. The native tests still
 check the written key and file mode.
+
+## Recorded YAML emitter comparisons (#303, #1236)
+
+**Hypothesis.** A digest for each Python output lets all 24,000 synthetic
+cases check the native YAML emitter without installing Python. One input
+digest binds the typed corpus and its order to the expected answers.
+
+**Measurement.** Run `heavy-run scripts/yaml-oracle.sh record` twice, once
+with `TZ=UTC` and once with `TZ=Asia/Tokyo`. Compare the files with `cmp`.
+Run `heavy-run scripts/yaml-oracle.sh replay` before environment setup.
+
+**Success.** Stable records, at least 90% of values emitted natively, zero
+output mismatches and one fewer Python file. Reject a planted wrong answer
+and a changed corpus. Keep both explicit refusal checks.
+
+**Pivot.** Keep the live oracle if any threshold fails or replay needs Python.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Run `heavy-run scripts/yaml-oracle.sh replay` in a checkout without a
+virtual environment. The test binary runs with an empty executable path.
+Each seed file starts with the Python revision and the SHA-256 digest
+of the ordered typed input. Each subsequent line gives the digest of
+one complete UTF-8 YAML response, including its trailing newline. The
+reference covers refused values too, so new native support is checked
+on its first run.
+
+To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
+This reads the emitter and locked dependencies from the commit named
+in the script. Keep that revision and `PIN` in the Rust test in sync.
+Review the changed records and replay before committing them.
