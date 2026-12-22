@@ -1,3 +1,4 @@
 crates/cbcli/tests/common/oracle.rs,keep-native,rust-00,Record and replay Python CLI observations against the native step suites
 scripts/step-oracle.sh,keep-native,rust-00,Regenerate pinned synthetic cases or run opted-in Rust tests without Python
 scripts/oracle-suite.sh,keep-native,rust-00,Check that step and release replay consume all cases in nonempty test runs
+scripts/transport-repeat.sh,keep-native,rust-00,Repeat the Rust transport tests 50 times in a manual or nightly job; starts no Python
