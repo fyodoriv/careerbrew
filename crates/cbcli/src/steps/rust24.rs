@@ -500,7 +500,11 @@ pub(super) fn zone_safe(settings: &Pairs) -> bool {
 /// {}) or {}` as (name, record) pairs; None for any other shape or error.
 pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, Canon)>> {
     let top = read_map(store, &root.join("work").join("projects.yaml"))?;
-    let projects = match get(&top, "projects") {
+    project_pairs(&top)
+}
+
+fn project_pairs(top: &Pairs) -> Option<Vec<(String, Canon)>> {
+    let projects = match get(top, "projects") {
         None => return Some(Vec::new()),
         Some(value) if !truthy(value) => return Some(Vec::new()),
         Some(value) => plain_map(value)?,
@@ -888,7 +892,16 @@ enum SourceEdit<'a> {
 fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
     use super::rust28absorb::kind_ref;
     project_write(ctx, |store| {
-        let mut every = load_projects(store, &ctx.root)?;
+        // PyYAML mutates an aliased list in every project that shares it.
+        // Use the edit parser on the very bytes we plan to rewrite.
+        let path = ctx.root.join("work/projects.yaml");
+        let text = store.read_text(&path, Some(""), false).ok()??;
+        let doc = careerbrew_vault::json_yaml::settings_for_edit(&text).ok()?;
+        let mut every = if truthy(&doc) {
+            project_pairs(plain_map(&doc)?)?
+        } else {
+            Vec::new()
+        };
         if let Some(message) = unknown_text(&every, name)? {
             return Some(Change::Error(message));
         }
@@ -902,17 +915,17 @@ fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
                 let Canon::List(sources) = get_mut(record, "sources")? else {
                     return None;
                 };
-                let mut found = None;
+                let mut hits = Vec::new();
                 for (index, source) in sources.iter().enumerate() {
                     let (saved_kind, saved_ref) = kind_ref(source)?;
                     if saved_ref == *reference && kind.is_none_or(|k| k == saved_kind) {
-                        if found.is_some() {
-                            return Some(Change::Error("multiple sources share this ref; use work project source <name> <kind> --remove <ref>".into()));
-                        }
-                        found = Some(index);
+                        hits.push(index);
                     }
                 }
-                let Some(index) = found else {
+                if hits.len() > 1 {
+                    return Some(Change::Error("multiple sources share this ref; use work project source <name> <kind> --remove <ref>".into()));
+                }
+                let Some(index) = hits.pop() else {
                     return Some(Change::Error(
                         "no matching source; see work project show for the exact saved ref".into(),
                     ));
@@ -1111,10 +1124,8 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
         return None;
     }
     let first = plan(&store)?;
-    match &first {
-        Change::Error(message) if !printable(message) => return None,
-        Change::Save { .. } => store.prepare_write_key().ok()?,
-        Change::Error(_) => {}
+    if matches!(&first, Change::Error(message) if !printable(message)) {
+        return None;
     }
     let file = ctx.root.join("work").join("projects.yaml");
     let done = under_lock(ctx, || -> Option<Change> {
@@ -1123,7 +1134,22 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
             return None;
         }
         if let Change::Save { yaml, .. } = &again {
-            store.write_text(&file, yaml).ok()?;
+            // Only create a key under the lock. A trace receipt can fail
+            // after the atomic rename. Check the committed text under this
+            // same lock and never ask the launcher to repeat a write.
+            if store
+                .prepare_write_key()
+                .and_then(|()| store.write_text(&file, yaml))
+                .is_err()
+                && store
+                    .read_text(&file, None, false)
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    != Some(yaml.as_str())
+            {
+                return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
+            }
         }
         Some(again)
     })??;

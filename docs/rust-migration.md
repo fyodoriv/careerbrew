@@ -4758,6 +4758,11 @@ Evidence limits (not observable as a differential case):
 
 The Rust handler for `work project source --remove` matches the exact saved
 reference. It asks for a kind if that reference occurs more than once.
+Check the whole source list before reporting ambiguity. Leave shared YAML
+nodes to Python. The project lock must precede key creation. A failed trace
+after a committed removal must still return one usable undo command. If
+either guard changes a file or the launcher retries, keep the change out
+of the train. Hosted `step_rust24` exercises both failure paths.
 The printed undo command restores the saved row at its old index. A later
 removal replaces the token. Re-adding the source prevents an overwrite.
 The [CLI checks](../crates/cbcli/tests/step_rust24.rs) compare the saved
