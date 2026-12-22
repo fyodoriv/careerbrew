@@ -688,6 +688,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("daylog-day-kept", "daylog.day"),
             ("mistakes-empty", "mistakes"),
             ("goals-empty", "goals"),
+            ("teach-no-goal", "teach"),
             ("exercises-catalog", "exercises"),
             ("library-list", "library"),
             ("library-page-public", "library.page"),
