@@ -392,7 +392,7 @@ day.dismiss-all,plugin,native,handled
 day.end,plugin,python,exit-64
 day.handoff,plugin,native,handled
 day.history,plugin,python,exit-64
-day.inbox,plugin,python,exit-64
+day.inbox,plugin,native,handled
 day.log,plugin,python,exit-64
 day.loop,plugin,native,handled
 day.next,plugin,python,exit-64
@@ -400,11 +400,11 @@ day.plan,plugin,python,exit-64
 day.pm-grade,plugin,python,exit-64
 day.pm-sent,plugin,native,handled
 day.question.add,plugin,native,handled
-day.question.check-text,plugin,python,exit-64
+day.question.check-text,plugin,native,handled
 day.question.close,plugin,native,handled
 day.question.list,plugin,native,handled
 day.question.recheck,plugin,native,handled
-day.question.stamp,plugin,python,exit-64
+day.question.stamp,plugin,native,handled
 day.render,plugin,python,exit-64
 day.reopen,plugin,native,handled
 day.results,plugin,native,handled

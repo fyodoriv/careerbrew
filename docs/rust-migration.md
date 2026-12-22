@@ -9545,7 +9545,10 @@ case with business reading denied.
 
 The census counts a native answer to invalid input. Train H already
 handles missing sessions and handoff writes with a local clock. Against
-that baseline the remaining 35 improvements are all in the plugin home.
+that baseline 38 more commands run natively in the plugin home.
+The total needing Python falls from 102 to 64. The combination also
+handles `day inbox` with the initial files and the two local-clock
+question commands, `check-text` and `stamp`.
 
 The handlers read the plugin policy and redaction terms before writing.
 Python handles unreadable inputs and grants to read business text.
@@ -9609,10 +9612,11 @@ Accepting a project source only reads project records and the inbox.
 Bad defaults, a missing team file and an ambiguous selection must leave
 the notification and inbox files unchanged.
 
-Against the G2 baseline, the output checks pair each command with a control that changes only
-the plugin terms. They cover 35 newly native commands with visible
-output plus the unknown-plugin error from `day suggest`. The other
-newly native command, `day active`, returns only an exit status.
+The output checks pair each command with a control that changes only
+the plugin terms. They cover 37 newly native commands with visible
+output, the unknown-plugin error from `day suggest` and the missing
+session error from `work session handoff`. The other newly native
+command, `day active`, returns only an exit status.
 The test notifier gives the same backend name on both platforms.
 
 ### Stable replay input checks (#1248)
@@ -9622,6 +9626,11 @@ The test notifier gives the same backend name on both platforms.
 - **Success**: 0 changes to the signature for an unchanged fixture, 1 detected clock change and 0 changes to the saved start answers.
 - **Pivot**: For 1 unstable signature after pinning the fixture, inspect the other environment inputs before changing any comparison.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Pinning the process clock between reads reproduced both signatures
+from the failed Linux run. The control now gives its own child process
+a fixed time and zone. Advancing that time by one minute changes the
+signature. Restoring it restores the original signature.
 
 ## The focus build in the day library (#1256)
 ## The focus build in the day library (#1073)
