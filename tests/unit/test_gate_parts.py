@@ -477,6 +477,8 @@ def _run_of(event: str, *, draft: bool | None = None, part: str | None = None, h
     readiness = {"result": "success", "outputs": {"docs_only": "false", "web_only": "false"}} if event == "pull_request" else {"result": "skipped"}
     needs = {"readiness": readiness, "marker": {"outputs": {} if hit is None else {"hit": hit}}}
     started = {"quick"} if "quick" in jobs and _expr(jobs["quick"]["if"], github=github) else set()
+    if _expr(jobs["record-steps"]["if"], github=github, inputs=inputs):
+        started.add("record-steps")
     for name in ("linux", "linux-rust"):
         if not _expr(jobs[name]["if"], github=github, inputs=inputs, needs=needs):
             continue
@@ -506,12 +508,12 @@ def test_ready_for_review_starts_the_whole_gate():
     assert _run_of("pull_request", draft=False) == (set(HEAVY), "local-gate")
 
 
-@pytest.mark.parametrize("part", ["checks", "e2e", "native", "native-cli", "xtask"])
+@pytest.mark.parametrize("part", ["checks", "e2e", "native", "native-cli", "xtask", "record-steps"])
 def test_a_one_part_dispatch_runs_that_part_and_no_local_gate(part):
     expected = {"e2e-1", "e2e-2"} if part == "e2e" else {part}
     assert _run_of("workflow_dispatch", part=part) == (expected, None)
     on = yaml.safe_load(WORKFLOW.read_text())[True]
-    assert on["workflow_dispatch"]["inputs"]["part"]["options"] == ["all", "checks", "e2e", "native", "native-cli", "xtask"]
+    assert on["workflow_dispatch"]["inputs"]["part"]["options"] == ["all", "checks", "e2e", "native", "native-cli", "xtask", "record-steps"]
     part_job = yaml.safe_load((WORKFLOW.parent / "gate-part.yml").read_text())["jobs"]["part"]
     assert part_job["if"] == "inputs.selected"
 

@@ -1,4 +1,5 @@
 name: CI
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps' && 'Record step answers' || '' }}
 
 # The hosted copy of the local gate: `scripts/setup.sh`, then `scripts/check.sh`,
 # the same commands a contributor runs, split into parts that run in parallel
@@ -11,7 +12,7 @@ name: CI
 # Safety:
 # - No secrets are used. A fork pull request gets a read-only token.
 # - No `private/` data and no real `.env` exist on a runner. Tests use synthetic data.
-# - No artifact is uploaded: a trace or a log would be a public download.
+# - Only manual recording uploads changed synthetic step answers. Never upload logs or traces.
 # - The owner's private-pattern check cannot run here: its pattern file lives
 #   only on the owner's machine. The local pre-push hook stays the authority.
 # - Never change the trigger to `pull_request_target`.
@@ -30,8 +31,12 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, xtask]
+        options: [all, checks, e2e, native, native-cli, xtask, record-steps]
         default: all
+      suites:
+        description: Space-separated Cargo test names for record-steps (e.g. step_one_reader)
+        type: string
+        default: ""
       cold:
         description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
         type: boolean
@@ -52,6 +57,43 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
+  record-steps:
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      CAREERBREW_POSTHOG_KEY: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: Check for a process tracer
+        run: |
+          if ! command -v strace; then
+            sudo apt-get update -qq
+            sudo apt-get install -y strace
+          fi
+      - name: Record twice and replay the selected suites without Python
+        id: record
+        env:
+          STEP_SUITES: ${{ inputs.suites }}
+        run: scripts/step-oracle.sh hosted
+      - name: Upload changed answers only
+        if: steps.record.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: step-answers
+          path: ${{ runner.temp }}/step-answers/step_*.json
+          if-no-files-found: error
+          retention-days: 7
+
   readiness:
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/public-readiness.yml

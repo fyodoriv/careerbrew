@@ -4,14 +4,19 @@ New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-
 
 ## Recorded step comparisons (#1236 package 1, #303)
 
+**Record and replay step answers on hosted Linux only.** Follow
+[Adding a recorded suite](#adding-a-recorded-suite) for new tests and updates.
+Older measurement notes below describe the commands used at the time.
+Do not run those tests on the Mac.
+
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests
 check teaching, goals and drills in a checkout without Python. Preserve the
 served and refused cases, file checks, event rows and live console comparison
 during recording. The reference is `7a3aa98ffb12d28af038aab77113b62b2bfed486`.
 This train includes the registry flag check and the new teaching catalog.
 
-**Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
-compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
+**Measurement.** Use `part=record-steps` for two recordings and a byte
+comparison. The hosted `native-cli` part replays all suites before
 environment setup in a clean checkout. Count step test files that can start
 Python in their default run, including calls through the common harness.
 
@@ -60,10 +65,21 @@ from `common/oracle.rs`. Pin the clock with `strict`. For a fallback case
 call `assert_same` with `must_serve = false` and allow either outcome.
 Keep explicit refusal controls for cases without stable Python answers.
 Use only synthetic inputs. Keep keys, machine paths and real payloads out of
-the records. Run `heavy-run scripts/step-oracle.sh record step_rust21` from
-the root, replacing the example with one or more Cargo test names. Each
-name needs a matching Rust test that declares `mod oracle;`. With no
-names, `record` discovers those tests even if a JSON file is missing.
+the records. Push the branch with the test change. From that branch, run
+
+```sh
+gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=record-steps -f suites="step_rust21"
+```
+
+Supply one or more space-separated test names without `.rs`. Each name must
+match `^step_[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
+start without a JSON file. A blank list fails. See the
+[download and review steps](ci.md#record-step-answers-on-linux).
+
+Keep live Python tests in a separate file, as in `step_rust28e.rs` and
+`step_rust28e_salt.rs`. Put Python calls for recorded answers inside the
+callback to `oracle::answer`. The recorder replays each selected suite
+without Python and checks for interpreter launches before uploading.
 Replay requires exactly one JSON file per suite. It fails on a missing
 or extra file, an empty suite, zero passing tests or any unused answer.
 The script exports the pinned revision into scratch, then runs the current
@@ -82,9 +98,9 @@ When Python on main changes the reference behavior after the pin, update
 to the same reviewed full commit ID. Only that revision may record.
 Only add a previous full ID to `REPLAY_PINS` if a tracked suite still uses
 it and its Python behavior has not changed. Remove it when that suite moves.
-Run `heavy-run scripts/step-oracle.sh record <suite> ...` for every affected
-suite. Refresh all suites if the affected set is unclear or the file format
-changes. Review each changed answer and replay before committing.
+Name every affected suite in the hosted dispatch. If the affected set is
+unclear or the file format changes, dispatch all suites in named batches.
+Review each changed answer before committing.
 
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
@@ -109,7 +125,7 @@ sets on the locked folder. The generic snapshot does not sign ambient
 permissions or stdin. Ordinary commands get EOF. The piped cards test
 checks live native refusal directly. Terminal probes use their own harness.
 
-In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
+The hosted `native-cli` part runs `scripts/step-oracle.sh replay`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
@@ -9593,7 +9609,7 @@ Rust stops, names the plugin, and does not hand the command to Python.
 `careerbrew plugin` commands are still handed over, because they repair the plugin.
 
 The test replays the answers of `privacy.sensitive_terms()` and `privacy.redact` for the same made-up home.
-Record them again with `heavy-run scripts/step-oracle.sh record step_one_reader`.
+Refresh them with the [hosted recorder](#adding-a-recorded-suite) and `suites=step_one_reader`.
 The test also counts how often each source names one of the reader's inputs, and fails above the allowed count.
 An error names the input that failed and how to repair it, and holds no term.
 Python does not treat a Cyrillic look-alike letter as the Latin one, so Rust does not either.
@@ -10520,7 +10536,7 @@ or either command differs from Python.
 **Anchor.** [Python 3.11 graphlib scheduling](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.get_ready)
 (2022) describes when predecessors release a node.
 
-Run `scripts/step-oracle.sh record step_rust29o` to refresh the dispatch
+Use the hosted recorder with `suites=step_rust29o` to refresh the dispatch
 checks in `crates/cbcli/tests/common/dispatch.rs`. The native `day start`
 and `day run` accept one boolean `operatorTurn` or `operator_turn` field.
 Two spellings together still go to Python because declaration order can

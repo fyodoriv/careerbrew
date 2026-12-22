@@ -42,9 +42,16 @@ check_pair_controls() {
 
 mode=${1:-}
 case "$mode" in
+    hosted)
+        # A blank dispatch must never select the default (every suite).
+        [[ ${STEP_SUITES:-} != *$'\n'* ]] || { echo 'Use one line of suite names' >&2; exit 2; }
+        read -r -a requested <<< "${STEP_SUITES:-}"
+        (( ${#requested[@]} )) || { echo 'Name at least one step suite' >&2; exit 2; }
+        set -- "${requested[@]}"
+        ;;
     record) shift ;;
     replay) shift; [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; } ;;
-    *) echo "usage: $0 record [suite ...] | replay" >&2; exit 2 ;;
+    *) echo "usage: $0 hosted | record [suite ...] | replay" >&2; exit 2 ;;
 esac
 
 step_suites "$tests" > "$scratch/names" || { echo "cannot list recorded step tests" >&2; exit 1; }
@@ -54,11 +61,66 @@ if (( $# == 0 )); then
     while read -r suite; do suites+=("$suite"); done < "$scratch/names"
 fi
 for suite in "${suites[@]}"; do
-    if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]] || ! grep -Fxq "$suite" "$scratch/names"; then
+    if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]]; then
+        echo 'Invalid suite name. Expected ^step_[a-zA-Z0-9_]+$' >&2
+        exit 2
+    fi
+    if ! grep -Fxq "$suite" "$scratch/names"; then
         echo "missing oracle test for $suite" >&2
         exit 1
     fi
 done
+
+record_twice() {
+    local suite
+    mkdir "$scratch/first"
+    "$0" record "${suites[@]}"
+    for suite in "${suites[@]}"; do
+        cp "$fixtures/$suite.json" "$scratch/first/"
+    done
+    "$0" record "${suites[@]}"
+    for suite in "${suites[@]}"; do
+        cmp -s "$scratch/first/$suite.json" "$fixtures/$suite.json" || {
+            echo "$suite: the two recordings differ" >&2
+            exit 1
+        }
+        echo "$suite: two identical recordings"
+    done
+}
+
+stage_answers() {
+    local out="${RUNNER_TEMP:?}/step-answers" suite file changed=false
+    mkdir "$out"
+    for suite in "${suites[@]}"; do
+        file="$fixtures/$suite.json"
+        if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 && git diff --quiet HEAD -- "$file"; then
+            echo "$suite: unchanged"
+        else
+            echo "$suite: changed"
+            cp "$file" "$out/"
+            changed=true
+        fi
+    done
+    echo "changed=$changed" >> "${GITHUB_OUTPUT:?}"
+}
+
+# A test may construct a Python command inside an oracle callback. Reject
+# execution during replay, including absolute paths and ignored failures.
+without_python() {
+    local trace="$scratch/exec" status=0
+    if [[ $mode == hosted ]]; then
+        strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
+        [[ -s $trace ]] || return 1
+        if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?python([0-9]+(\.[0-9]+)*)?"' "$trace"; then
+            echo "$suite: live Python during replay. Move that test to a separate file." >&2
+            return 64
+        else
+            [[ $? == 1 ]] || return 1
+        fi
+        return "$status"
+    fi
+    "$@"
+}
 
 case "$mode" in
 record)
@@ -76,9 +138,18 @@ record)
         cp "$scratch/$fixtures/$suite.json" "$fixtures/"
     done
     ;;
-replay)
+replay|hosted)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
-    check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }
+    if [[ $mode == hosted ]]; then
+        # Prove the tracer sees an absolute path even if the parent ignores the result.
+        ln -s /bin/true "$scratch/python3.12"
+        control=0
+        without_python bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
+        [[ $control == 64 ]] || { echo 'Live Python replay control failed' >&2; exit 1; }
+        record_twice
+    else
+        check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }
+    fi
     if ! check_pair_controls || ! check_controls step "$scratch"; then
         echo "step replay controls failed" >&2
         exit 1
@@ -93,7 +164,7 @@ replay)
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
         : > "$used"
-        if ! env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
+        if ! without_python env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
             failed+=("$suite")
         elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
             echo "$suite has no tests, no cases or unused records, record again" >&2
@@ -101,5 +172,8 @@ replay)
         fi
     done
     (( ${#failed[@]} == 0 )) || { echo "failed suites: ${failed[*]}" >&2; exit 1; }
+    if [[ $mode == hosted ]]; then
+        stage_answers
+    fi
     ;;
 esac
