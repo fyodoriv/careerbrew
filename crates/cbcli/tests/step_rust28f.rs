@@ -196,7 +196,23 @@ fn metric_and_week_match_python() {
     let h = home("rust28f-week", &[ZONE, PLAIN, SETTINGS, HOURS, APPS]);
     every_metric(&h, "metric funnel");
     same(&h, &["jobs", "week", "--json"], "week json funnel");
-    refused(&h, &["jobs", "week"], "week run page");
+    same(&h, &["jobs", "week"], "week run page");
+    same(
+        &h,
+        &["jobs", "week"],
+        "a second week page in the same second",
+    );
+    let off = home(
+        "rust28f-week-off",
+        &[
+            PLAIN,
+            SETTINGS,
+            HOURS,
+            APPS,
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ],
+    );
+    same(&off, &["jobs", "week"], "week step lines");
     let offer = home("rust28f-offer", &[ZONE, PLAIN, SETTINGS, HOURS, OFFER]);
     every_metric(&offer, "metric offer");
     same(&offer, &["jobs", "week", "--json"], "week json offer");
@@ -205,6 +221,9 @@ fn metric_and_week_match_python() {
     same(&empty, &["jobs", "week", "--json"], "week json empty");
     let unset = home("rust28f-unset", &[ZONE, PLAIN, HOURS]);
     same(&unset, &["jobs", "week", "--json"], "week json unset start");
+    same(&unset, &["jobs", "week"], "week page unset start");
+    same(&offer, &["jobs", "week"], "week page offer");
+    same(&empty, &["jobs", "week"], "week page empty");
     same(
         &unset,
         &["jobs", "metric", "hours-total"],
@@ -231,6 +250,7 @@ fn long_searches_cross_the_pivot_lines() {
         ],
     );
     same(&h, &["jobs", "week", "--json"], "week json long");
+    same(&h, &["jobs", "week"], "week page with blockers");
     every_metric(&h, "metric long");
 }
 
@@ -249,7 +269,12 @@ fn plan_matches_python() {
         &["jobs", "plan", "--json", "--start", "2026-12-07"],
         "future plan start",
     );
-    refused(&h, &["jobs", "plan"], "plan run page");
+    same(&h, &["jobs", "plan"], "plan run page");
+    same(
+        &h,
+        &["jobs", "plan", "--start", "2026-11-23"],
+        "plan page restart",
+    );
     refused(
         &h,
         &["jobs", "plan", "--json", "--start", "nope"],
@@ -265,11 +290,25 @@ fn plan_matches_python() {
     );
     refused(&weighted, &["jobs", "plan", "--json"], "weighted plan");
     let fresh = home("rust28f-plan-fresh", &[ZONE, PLAIN]);
-    // Issue 764: with no start the plan is a preview that writes nothing, in Python.
-    refused(
+    // Issue 764: with no start the plan is a preview that saves nothing.
+    same(
         &fresh,
         &["jobs", "plan", "--json"],
         "plan json fresh preview",
+    );
+    same(&fresh, &["jobs", "plan"], "plan page fresh preview");
+    let off = home(
+        "rust28f-plan-off",
+        &[
+            PLAIN,
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        ],
+    );
+    same(&off, &["jobs", "plan"], "plan preview step lines");
+    same(
+        &off,
+        &["jobs", "plan", "--start", "2026-11-30"],
+        "plan step lines",
     );
     same(
         &fresh,
@@ -452,6 +491,8 @@ fn job_search_with_terms() {
         &["jobs", "metric", "hours-week"],
         &["jobs", "week", "--json"],
         &["jobs", "plan", "--json"],
+        &["jobs", "week"],
+        &["jobs", "plan"],
     ] {
         same(&h, args, "job search with profile terms");
     }
@@ -471,6 +512,8 @@ fn job_search_with_a_plugin() {
         &["jobs", "metric", "hours-total"],
         &["jobs", "week", "--json"],
         &["jobs", "plan", "--json"],
+        &["jobs", "week"],
+        &["jobs", "plan"],
     ] {
         same(&h, args, "job-search records with a plugin");
     }
