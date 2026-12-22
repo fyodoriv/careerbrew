@@ -278,3 +278,27 @@ fn pinned_web_sources_still_match() {
         assert!(!matches(&source), "accepted a changed {name}");
     }
 }
+
+/// The prior-session selector must neither open files nor print input data.
+#[test]
+fn prior_selection_has_no_direct_io_or_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("selector");
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("Cargo.toml"), "").unwrap();
+    let file = root.join("src/prior_selection.rs");
+    let source = include_str!("../../crates/sessions/src/prior_selection.rs");
+    fs::write(&file, source).unwrap();
+    let scan = || native(tmp.path(), "policy-no-io", &["selector"]);
+    let out = scan();
+    assert!(out.status.success(), "{out:?}");
+    fs::write(
+        file,
+        format!("{source}\nuse std::fs::File;\nfn leak() {{ println!(\"canary\"); }}\n"),
+    )
+    .unwrap();
+    let out = scan();
+    assert_eq!(out.status.code(), Some(1));
+    let findings = String::from_utf8(out.stdout).unwrap();
+    assert!(findings.contains("std::fs") && findings.contains("print macro"));
+}
