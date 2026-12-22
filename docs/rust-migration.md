@@ -670,7 +670,11 @@ Known gaps for `fsrs` (rejected meanings until a later PR covers them):
 vectors pin fuzzing off on both sides, and the Rust port needs its own fuzz
 with the same ranges; the crate computes in `f32` and py-fsrs in `f64`, so
 values agree to 2 decimals here but long histories can drift; the crate caps
-stability at 36,500 days and py-fsrs does not.
+stability at 36,500 days and py-fsrs does not. These gaps are the crate's: the
+shipped card and drill reviews (CLI and web) use the `f64` port of py-fsrs in
+`crates/tutor/src/fsrs.rs` instead (#1073). The crate stays in this vector set
+and in `crates/learn/src/cards.rs` (project decks), which only the
+`learn-component` harness reaches.
 
 **Set `runtime` (38 vectors):** `http-fixture-path` (the
 `connectors._fixture_path` key: netloc as written, path runs outside
@@ -4523,6 +4527,9 @@ with redaction inputs or unsupported YAML.
   - A Review interval gets a random fuzz, as in py-fsrs, so the byte cases
     cover the new, lapse, leech and refusal paths, which have none. A separate
     test checks a fuzzed interval against the ones py-fsrs gives.
+  - The `fsrs` crate computes in `f32`, so card difficulty differed from Python.
+    The CLI's `f64` port moved to `crates/tutor/src/fsrs.rs`, and both routes
+    use it.
   - A native POST that started a data write never forwards: a panic or a
     failure after it answers 500 (`careerbrew_vault::write_mark`, thread
     scope). `server::tests::a_card_review_never_runs_twice` plants the panic.

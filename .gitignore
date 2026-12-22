@@ -145,6 +145,7 @@ __pycache__/
 !/crates/vault/src/sync.rs
 !/crates/vault/src/transfer.rs
 !/crates/vault/src/synthetic_transfer.rs
+!/crates/vault/src/write_mark.rs
 !/crates/vault/src/bin/
 !/crates/depvec/
 /crates/depvec/*
