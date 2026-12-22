@@ -1,0 +1,92 @@
+# Real work that builds each AI engineering skill. Read by `careerbrew work growth` and `/work`.
+# words: whole words in a task title that mark it as work in that area (a task tag `ai-<area id>` wins). Keep them strict: a wrong match pushes ordinary work up the list.
+ramp: {start: 10, step: 10, max: 50}   # percent of work hours: the target in month 1, the rise each month, the ceiling
+# A word that is ordinary on its own: `only_with` needs one of these phrases in the same title, `never_with` drops it.
+only_with:
+  bedrock: [aws, amazon]
+  cost per answer: [llm, llms, model, models, ai]
+  embeddings: [text, vector, embedding model]
+  model call: [llm, ai]
+  model calls: [llm, ai]
+never_with:
+  gpt: [gpt partition, gpt partitions, partition gpt]
+areas:
+  - id: python
+    move: "Write the script that runs our AI feature's test cases in Python"
+    benefit: "Anyone on the team can check the answers again with one command"
+    first_step: "List 10 inputs we already have and save them in one file"
+    evidence: "A link to the script and to one run of it"
+    words: [eval script, evals script, llm script, script for evals, ai test cases, llm test cases]
+  - id: model-calls
+    move: "Give one model call a time limit, retries and a check on its output"
+    benefit: "A slow or broken model answer no longer breaks the page"
+    first_step: "Pick one model call. Write down what happens today when it is slow, fails or returns the wrong shape"
+    evidence: "Failed calls per day, before and after"
+    words: [llm, llms, llm call, llm calls, model call, model calls, llm api, llm timeout, llm retries, openai, anthropic, claude, gpt, gemini, llama, mistral, ollama, bedrock, amazon nova, azure ai, cohere, vertex ai, chat completions, language model, ai model, generative ai, genai, llm gateway, model inference, chat assistant, ai assistant, chatbot]
+  - id: context
+    move: "Move one prompt into version control, with a reason for each change"
+    benefit: "The team can see why an answer changed, and undo it"
+    first_step: "Copy the prompt into a file and open a pull request"
+    evidence: "The change history of the prompt file"
+    more:
+      - move: "Save an agent's state so it continues after a crash, and keep users apart"
+        benefit: "A long task does not start over, and no one sees another person's data"
+        first_step: "Write down what the agent must remember between two steps"
+        evidence: "A run that is stopped halfway and then finishes"
+    words: [llm prompt, llm prompts, system prompt, system prompts, llm prompt template, ai prompt, prompt engineering, prompt caching, llm context window, model context window, few shot examples, ai agent memory, llm agent memory, ai agent state, llm agent state]
+  - id: retrieval
+    move: "Measure how often our search finds the right document"
+    benefit: "We fix search where it fails, instead of guessing"
+    first_step: "Write 20 real questions and mark the right document for each"
+    evidence: "How often the right document is in the first 5 results"
+    words: [rag, rag pipeline, retrieval augmented, vector search, vector database, vector store, llamaindex, semantic search, embedding model, embeddings, reranker, reranking]
+  - id: evals
+    move: "Label 50 real answers with a teammate and compare the labels"
+    benefit: "The team agrees on what a good answer is, and can stop a bad release"
+    first_step: "Pick 10 answers, label them apart, then compare"
+    evidence: "How often the two sets of labels agree, and today's score"
+    words: [evals, eval set, llm eval, llm evaluation, llm judge, llm as judge, golden answers, label llm answers, hallucination, hallucinations]
+  - id: agents
+    move: "Give one internal task to an agent with two tools, a step limit and an approval step"
+    benefit: "A repeated task gets faster, and a person still approves the risky step"
+    first_step: "Write down the steps of the task and mark the risky one"
+    evidence: "Minutes saved per run, and how often a person said no"
+    more:
+      - move: "Build one MCP server for an internal tool, with permissions and an approval step"
+        benefit: "Any assistant can use the tool, and a person still approves changes"
+        first_step: "Pick one read-only action of the tool and write down who may call it"
+        evidence: "A link to the server and to one approved run"
+    words: [ai agent, ai agents, llm agent, llm agents, agentic, tool calling, function calling, langgraph, langchain, mcp server, agent loop, copilot]
+  - id: safety
+    move: "List the ways someone could trick our AI feature, and test each one"
+    benefit: "We find leaks before users do"
+    first_step: "Write 5 inputs that try to get private data or break the rules"
+    evidence: "How many tricks worked, before and after the fix"
+    words: [prompt injection, llm jailbreak, llm guardrails, ai safety]
+  - id: production
+    move: "Put cost per answer and the slowest answers on a dashboard"
+    benefit: "We see a cost jump or a slowdown the same day"
+    first_step: "Log the tokens and the time of one call"
+    evidence: "The dashboard link and one problem it caught"
+    more:
+      - move: "Put one gateway in front of our model calls, with a cost limit and a backup model"
+        benefit: "One place to cap the cost and to switch models when one fails"
+        first_step: "Send one model call through a single function and log it"
+        evidence: "The cost limit in the settings and one switch to the backup"
+      - move: "Run one agent on the cloud AI service we already pay for, with logs and a way back"
+        benefit: "We learn the service on real work, and can undo the change"
+        first_step: "Pick one small agent task and write down how to switch it off"
+        evidence: "The logs of one run and the steps to go back"
+    words: [llm cost, llm costs, llm token cost, llm token costs, llm latency, llm tracing, llm observability, cost per answer, ai powered, ai feature]
+  - id: models
+    move: "Compare two models on the same 50 cases and write down which one wins"
+    benefit: "We pay for the model we need, and can show why"
+    first_step: "Pick 10 cases and run both models on them"
+    evidence: "One page with quality, cost and speed"
+    words: [compare llms, llm comparison, llm benchmark, benchmark llms, local llm, llm fine tuning, fine tune the model, model fine tuning, finetuning]
+  - id: system-design
+    move: "Write the design for our next AI feature and ask an AI engineer to find its weak points"
+    benefit: "Problems come up on paper, not after launch"
+    first_step: "Write one page: goal, how answers are scored, data, limits, cost, what happens on failure"
+    evidence: "The design, and what changed after the review"
+    words: [ai feature design, design ai feature, ai system design, llm architecture, ai design doc]

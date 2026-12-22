@@ -5,12 +5,15 @@
 
 pub mod cli;
 pub mod focus;
+pub mod growth;
 pub mod priorities;
 pub mod project_priority;
 pub mod projects;
 pub mod promises;
 pub mod synthetic;
 pub mod team;
+pub mod views;
+pub mod zone;
 
 use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
 use serde_json::Value;

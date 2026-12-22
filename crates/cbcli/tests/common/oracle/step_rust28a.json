@@ -99,6 +99,46 @@
       ],
       "start": "04138fc683904101a81dbaf0da2e784def39ef629ed9967d6456f191a9dbafd6"
     },
+    "open_and_notify_open_write_the_first_token_as_python_does#0": {
+      "answer": {
+        "code": 0,
+        "created": "2026-11-20T10:00:00+00:00",
+        "events": [
+          "event\": \"web.token\";status\": \"first\";v\": \"0.1.0\";",
+          "command\": \"open\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "keys": [
+          "created",
+          "token"
+        ],
+        "links": [
+          "http://127.0.0.1:<port>/#/today&token=<token>"
+        ],
+        "mode": 420,
+        "stdout": "opened the web app in your browser: http://127.0.0.1:<port>/#/today\n"
+      },
+      "start": "2ede59d6221346d000089e9edbd884346efd12bb2cc4c0d9554d685cca0657d4"
+    },
+    "open_and_notify_open_write_the_first_token_as_python_does#1": {
+      "answer": {
+        "code": 0,
+        "created": "2026-11-20T10:00:00+00:00",
+        "events": [
+          "event\": \"web.token\";status\": \"first\";v\": \"0.1.0\";",
+          "command\": \"notify.open\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "keys": [
+          "created",
+          "token"
+        ],
+        "links": [
+          "http://127.0.0.1:<port>/#/notifications&token=<token>"
+        ],
+        "mode": 420,
+        "stdout": "opened the web app in your browser: #/notifications\n"
+      },
+      "start": "1e06938a4f26884d3615a2d7f9aaf01e868ae572bc744c7c574046c367f0d14a"
+    },
     "start": {
       "answer": {
         "args": [

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { About } from "./about";
 import { api, localStamp } from "./api";
-import type { Goal, Goals, Rating, Step, SubmitResult, Teach } from "./api";
+import type { Goal, Goals, GrowthReport, Rating, Step, SubmitResult, Teach } from "./api";
 import { explain, useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { useData } from "./useData";
@@ -322,6 +322,54 @@ export function GoalsView() {
   return <State q={q} label="your goals">{(d: Goals) => <GoalsForm data={d} reload={q.reload} />}</State>;
 }
 
+const KIND_LABELS: Record<string, string> = {
+  interview: "Prepare for an interview",
+  learn: "Learn a topic",
+  "job-search": "Run a job search",
+  promotion: "Get promoted",
+  custom: "Something else",
+  grow: "Grow into a skill at my current job",
+};
+
+const GROW_GOAL: Goal = { kind: "grow", title: "Grow into AI engineering", date: "", company: "", topics: ["ai engineering"], minutes_per_day: 30 };
+
+// US-133: the offer on a corporate machine with no grow goal, else the growth report. Saving stays the owner's click.
+function Growth({ report, corporate, fill }: { report: GrowthReport; corporate: boolean; fill: () => void }) {
+  const s = report.share;
+  if (report.error) {
+    return (
+      <Section title="Growing into AI engineering" block="growth">
+        <p className="muted small" role="alert">{report.error}</p>
+      </Section>
+    );
+  }
+  if (!report.goal || !s) {
+    return corporate ? (
+      <Section title="Growing into AI engineering" block="growth">
+        <p className="muted small">Set a growth goal, and your work priorities move toward AI engineering step by step.</p>
+        <button type="button" onClick={fill}>Fill in this goal</button>
+      </Section>
+    ) : null;
+  }
+  return (
+    <Section title="Growing into AI engineering" block="growth">
+      <p className="next-how"><strong>{s.now === null ? s.now_why : `${s.now}% AI work`}</strong></p>
+      <p className="muted small">Finished in the last 28 days. Target: {s.target}%. Open tasks: {s.open === null ? s.open_why : `${s.open}%`}.</p>
+      {report.tasks && report.tasks.length > 0 && (
+        <>
+          <h3>Top AI tasks</h3>
+          <ul className="list small">{report.tasks.map((t) => <li key={t.id}><span className="tag">{t.area}</span> {t.title ?? t.id}</li>)}</ul>
+        </>
+      )}
+      <h3>Next moves</h3>
+      <ul className="list small">{report.moves?.map((m) => <li key={m.area}><strong>{m.move}</strong>. {m.benefit} First step: {m.first_step}</li>)}</ul>
+      <details><summary>Areas</summary>
+        <ul className="list small">{report.areas?.map((a) => <li key={a.id}>{a.title}: {a.lesson ? "learned" : "not learned yet"}, {a.solved}/{a.exercises} exercises, {a.done_tasks} work tasks</li>)}</ul>
+      </details>
+    </Section>
+  );
+}
+
 function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
   const blank: Goal = { kind: "interview", title: "", date: "", company: "", topics: [], minutes_per_day: 90 };
   const [queue, setQueue] = useState<Goal[]>(data.queue);
@@ -351,6 +399,15 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
   };
   const act = useAct();
   const ltAct = useAct();
+  const overview = useData(api.overview);
+  const growth = useData(api.growth);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const fillGrowth = () => {
+    setG(GROW_GOAL);
+    setTopics(GROW_GOAL.topics?.join(", ") ?? "");
+    setEditing(-1);
+    setTimeout(() => titleInput.current?.focus()); // after the form is on screen
+  };
   const saveQueue = async (next: Goal[]) => {
     setMsg("");
     const r = await act.run(() => api.saveGoals({ queue: next }));
@@ -359,6 +416,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
     setCurrentId(r.upcoming?.id ?? null);
     setPlan(r.plan ?? null);
     setEditing(null);
+    growth.reload();
     setMsg("Saved. Today's schedule and the teacher now follow " + (r.upcoming ? `"${r.upcoming.title}"` : "your plan") + ".");
   };
   const submit = () => {
@@ -387,8 +445,8 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
         {editing !== null && (
           <form className="goal-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <h3>{editing >= 0 ? "Edit goal" : "New goal"}</h3>
-            <label className="field-block">What is it?<select aria-label="Goal kind" value={g.kind} onChange={(e) => setG({ ...g, kind: e.target.value })}>{data.kinds.map((k) => <option key={k} value={k}>{k}</option>)}</select></label>
-            <label className="field-block">Title<input aria-label="Goal title" value={g.title} onChange={(e) => setG({ ...g, title: e.target.value })} placeholder="e.g. Onsite at Datadog" /></label>
+            <label className="field-block">What is it?<select aria-label="Goal kind" value={g.kind} onChange={(e) => setG({ ...g, kind: e.target.value })}>{data.kinds.map((k) => <option key={k} value={k}>{KIND_LABELS[k] ?? k}</option>)}</select></label>
+            <label className="field-block">Title<input ref={titleInput} aria-label="Goal title" value={g.title} onChange={(e) => setG({ ...g, title: e.target.value })} placeholder="e.g. Onsite at Datadog" /></label>
             <label className="field-block">Date<input aria-label="Goal date" type="date" value={g.date ?? ""} onChange={(e) => setG({ ...g, date: e.target.value })} /></label>
             {g.kind === "interview" && <label className="field-block">Company<input aria-label="Company" value={g.company ?? ""} onChange={(e) => setG({ ...g, company: e.target.value })} /></label>}
             <label className="field-block">Topics (comma separated)<input aria-label="Topics" value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="e.g. graphs, system design" /></label>
@@ -404,15 +462,18 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
           </details>
         )}
       </Section>
-      <Section title="Long-term goals" block="long-term">
-        <ul className="rows">{lt.map((x, i) => <li key={x.text}><div className="row-head"><span>{x.text}{x.by ? <span className="muted small"> · by {x.by}</span> : null}</span><button type="button" disabled={ltAct.busy} onClick={() => void saveLt(lt.filter((_, j) => j !== i))}>Remove</button></div></li>)}</ul>
-        {lt.length === 0 && <Empty>Only you set these. Add the outcomes you are working toward.</Empty>}
-        <form className="search" onSubmit={(e) => { e.preventDefault(); if (newLt.trim()) void saveLt([...lt, { text: newLt.trim() }]).then((ok) => ok && setNewLt("")); }}>
-          <input aria-label="New long-term goal" value={newLt} onChange={(e) => setNewLt(e.target.value)} placeholder="e.g. Staff engineer by 2027" />
-          <button type="submit" disabled={ltAct.busy || !newLt.trim()}>Add</button>
-        </form>
-        <ActStatus act={ltAct} label="Saving…" />
-      </Section>
+      <div className="stack">
+        {growth.data && <Growth report={growth.data} corporate={overview.data?.role === "corporate"} fill={fillGrowth} />}
+        <Section title="Long-term goals" block="long-term">
+          <ul className="rows">{lt.map((x, i) => <li key={x.text}><div className="row-head"><span>{x.text}{x.by ? <span className="muted small"> · by {x.by}</span> : null}</span><button type="button" disabled={ltAct.busy} onClick={() => void saveLt(lt.filter((_, j) => j !== i))}>Remove</button></div></li>)}</ul>
+          {lt.length === 0 && <Empty>Only you set these. Add the outcomes you are working toward.</Empty>}
+          <form className="search" onSubmit={(e) => { e.preventDefault(); if (newLt.trim()) void saveLt([...lt, { text: newLt.trim() }]).then((ok) => ok && setNewLt("")); }}>
+            <input aria-label="New long-term goal" value={newLt} onChange={(e) => setNewLt(e.target.value)} placeholder="e.g. Staff engineer by 2027" />
+            <button type="submit" disabled={ltAct.busy || !newLt.trim()}>Add</button>
+          </form>
+          <ActStatus act={ltAct} label="Saving…" />
+        </Section>
+      </div>
     </div>
   );
 }

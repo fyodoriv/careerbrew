@@ -50,6 +50,8 @@ pub const EVENT_NAMES: &[&str] = &[
     "exercise.submit",
     "exercise.sync",
     "goals.update",
+    "growth.day",
+    "growth.idea",
     "indie.dashboard",
     "indie.decide",
     "indie.end",

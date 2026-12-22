@@ -1,0 +1,888 @@
+//! The growth report, ideas and evening counts of a `grow` goal (US-133).
+//! `work/growth.py` keeps only the ranking bonus.
+//!
+//! The report is `Canon`, so its keys stay in Python's order. [`Push`] is the
+//! ranking bonus every Rust ranking adds. The promotion bonus lives in the
+//! career crate, so [`report`] takes the ranked order from its caller.
+
+use crate::{field, float, priorities, python_round, read_jsonl, read_yaml, text, truthy};
+use crate::{ProjectError, Result};
+use careerbrew_vault::canon::Canon;
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+pub const SUGGEST: &str = "careerbrew goals set \"Grow into AI engineering\" --kind grow --topics \"ai engineering\" --minutes 30";
+const NOTHING_FINISHED: &str = "no task was finished in the last 28 days";
+const NOTHING_OPEN: &str = "no open task";
+const WINDOW_DAYS: i64 = 28;
+const AI_TOPIC: &str = "ai engineering";
+const DEFAULT_MINUTES: i64 = 90;
+const MAX_WAITING: usize = 3;
+const DAYS: &str = "growth/days.jsonl";
+// Python reads the same file at run time.
+const WORK: &str = include_str!("../../../knowledge/curricula/ai-engineering/work.yaml");
+
+fn work_file() -> Result<Value> {
+    let canon = careerbrew_vault::json_yaml::yaml_read(WORK)
+        .map_err(|_| ProjectError::value("invalid YAML"))?;
+    Ok(careerbrew_setup::value::from_canon(&canon))
+}
+
+fn ramp(work: &Value, key: &str) -> Result<i64> {
+    field(work, "ramp")
+        .and_then(|r| field(r, key))
+        .and_then(Value::as_i64)
+        .ok_or_else(|| ProjectError::value("work.yaml has no ramp"))
+}
+
+fn target(root: &Path, work: &Value, goal: &Value, day: NaiveDate) -> Result<i64> {
+    let since = text(field(goal, "set_at"));
+    let settings = read_yaml(root, "settings.yaml", json!({}))?;
+    // `growth_share_max` (10 to 100) moves the ceiling.
+    let max = match field(&settings, "growth_share_max").and_then(Value::as_i64) {
+        Some(set) if (10..=100).contains(&set) => set,
+        _ => ramp(work, "max")?,
+    };
+    Ok(max.min(ramp(work, "start")? + ramp(work, "step")? * months(&since, day)))
+}
+
+/// `growth.share_now`: the AI share of the work finished in the window.
+fn share_now<Z: TimeZone>(tasks: &[Value], work: &Value, day: NaiveDate, zone: Z) -> Option<i64>
+where
+    Z::Offset: std::fmt::Display,
+{
+    let rows = tasks
+        .iter()
+        .filter(|t| recent(t, day, &zone))
+        .map(|t| (area_of(t, work), hours(t)))
+        .collect::<Vec<_>>();
+    share(&rows)
+}
+
+/// `growth.push`: the bonus an open AI task gets while a `grow` goal exists.
+#[derive(Clone, Debug)]
+pub struct Push {
+    pub bonus: f64,
+    work: Value,
+}
+
+impl Push {
+    /// The AI area of a task with this title and these tags.
+    pub fn area(&self, title: &str, tags: &[String]) -> Option<String> {
+        area_of(&json!({"title": title, "competencies": tags}), &self.work)
+    }
+
+    /// The area of a task row.
+    pub fn area_of(&self, task: &Value) -> Option<String> {
+        area_of(task, &self.work)
+    }
+}
+
+/// None without a `grow` goal: every score stays as it was.
+pub fn push(root: &Path, day: NaiveDate) -> Result<Option<Push>> {
+    let Some(goal) = grow_goal(root)? else {
+        return Ok(None);
+    };
+    let work = work_file()?;
+    let tasks = priorities::load(root)?;
+    let amount = bonus(
+        share_now(&tasks, &work, day, crate::zone::local_zone(root)),
+        target(root, &work, &goal, day)?,
+    );
+    Ok(Some(Push {
+        bonus: amount,
+        work,
+    }))
+}
+
+/// While a goal pushes, an `ai-*` tag names an AI area, not a promotion
+/// dimension. Without a goal the tags stay as they are.
+pub fn ladder_tags(tags: impl IntoIterator<Item = String>, pushing: bool) -> Vec<String> {
+    tags.into_iter()
+        .filter(|tag| !(pushing && tag.starts_with("ai-")))
+        .collect()
+}
+
+/// A task due in 2 days or less stays above an AI task it ranked above with the
+/// goal off, whatever their sizes. `rows`: (id, goal-off score, score with the
+/// goal, due soon). Returns the scores in the same order.
+pub fn capped(rows: &[(&str, f64, f64, bool)]) -> Vec<f64> {
+    let mut order = (0..rows.len()).collect::<Vec<_>>();
+    order.sort_by(|&a, &b| {
+        rows[b]
+            .1
+            .total_cmp(&rows[a].1)
+            .then_with(|| rows[a].0.cmp(rows[b].0))
+    });
+    let mut out = rows.iter().map(|row| row.2).collect::<Vec<_>>();
+    let mut ceiling = f64::INFINITY;
+    for i in order {
+        let (_, reference, score, due) = rows[i];
+        if score > reference && ceiling.is_finite() {
+            out[i] = score.min(python_round(ceiling - 0.01, 2)).max(reference);
+        }
+        // A due task never drops below its goal-off score, even when the goal
+        // takes its `ai-*` tag.
+        if due {
+            out[i] = out[i].max(reference);
+            ceiling = ceiling.min(out[i]);
+        }
+    }
+    out
+}
+
+/// `growth.lane`: today's AI lesson minutes of a goal that teaches AI.
+fn lane(goal: &Value, studied: i64) -> Canon {
+    if !list(field(goal, "topics"))
+        .iter()
+        .any(|t| text(Some(t)) == AI_TOPIC)
+    {
+        return Canon::Null;
+    }
+    let minutes = field(goal, "minutes_per_day")
+        .and_then(Value::as_i64)
+        .filter(|m| *m != 0)
+        .unwrap_or(DEFAULT_MINUTES);
+    let left = (minutes - studied).max(0);
+    map(vec![
+        ("id", s("ai-lessons")),
+        ("title", s("AI lessons")),
+        ("minutes", int(minutes)),
+        ("minutes_left", int(left)),
+        ("state", s(if left > 0 { "open" } else { "done for today" })),
+        ("skill", s("skills/careerbrew-ai-lessons/SKILL.md")),
+        ("start", s("careerbrew teach next --json")),
+        ("finish", s("careerbrew teach complete <step-id>")),
+    ])
+}
+
+fn s(value: impl Into<String>) -> Canon {
+    Canon::Str(value.into())
+}
+
+fn int(value: i64) -> Canon {
+    Canon::Int(value.into())
+}
+
+fn map(pairs: Vec<(&str, Canon)>) -> Canon {
+    Canon::Map(pairs.into_iter().map(|(k, v)| (s(k), v)).collect())
+}
+
+/// A repo file of the AI engineering curriculum.
+fn curriculum(repo: &Path, name: &str) -> Result<Value> {
+    yaml_file(&repo.join("knowledge/curricula/ai-engineering").join(name))
+}
+
+fn yaml_file(path: &Path) -> Result<Value> {
+    let data = std::fs::read_to_string(path)?;
+    let canon = careerbrew_vault::json_yaml::yaml_read(&data)
+        .map_err(|_| ProjectError::value("invalid YAML"))?;
+    Ok(careerbrew_setup::value::from_canon(&canon))
+}
+
+fn list(value: Option<&Value>) -> Vec<Value> {
+    value.and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+/// ` word word `: lower-case words, so a phrase matches whole words only.
+fn words(value: &str) -> String {
+    let lower = value.to_lowercase();
+    let parts = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>();
+    format!(" {} ", parts.join(" "))
+}
+
+/// `growth.area_of`: the `ai-<area>` tag, else the longest phrase in the title.
+pub fn area_of(task: &Value, work: &Value) -> Option<String> {
+    let areas = list(field(work, "areas"));
+    for tag in list(field(task, "competencies")) {
+        let tag = text(Some(&tag));
+        if let Some(id) = tag.strip_prefix("ai-") {
+            if areas.iter().any(|a| text(field(a, "id")) == id) {
+                return Some(id.to_owned());
+            }
+        }
+    }
+    let title = words(&text(field(task, "title")));
+    // Some: the rule names this phrase, and whether the title holds one of its words.
+    let held = |rule: &str, phrase: &str| {
+        let listed = field(work, rule).and_then(|rules| field(rules, phrase))?;
+        Some(
+            list(Some(listed))
+                .iter()
+                .any(|w| title.contains(&words(&text(Some(w))))),
+        )
+    };
+    let (mut best, mut size) = (None, 0);
+    for area in &areas {
+        for phrase in list(field(area, "words")) {
+            let phrase = text(Some(&phrase));
+            let blocked = held("only_with", &phrase) == Some(false)
+                || held("never_with", &phrase) == Some(true);
+            if phrase.chars().count() > size && !blocked && title.contains(&words(&phrase)) {
+                best = Some(text(field(area, "id")));
+                size = phrase.chars().count();
+            }
+        }
+    }
+    best
+}
+
+/// The first `grow` goal in the queue.
+pub fn grow_goal(root: &Path) -> Result<Option<Value>> {
+    let data = read_yaml(root, "goals.yaml", json!({}))?;
+    Ok(list(field(&data, "queue"))
+        .into_iter()
+        .find(|goal| text(field(goal, "kind")) == "grow"))
+}
+
+fn months(since: &str, day: NaiveDate) -> i64 {
+    let head = since.chars().take(10).collect::<String>();
+    let Ok(start) = NaiveDate::parse_from_str(&head, "%Y-%m-%d") else {
+        return 0;
+    };
+    let whole = i64::from(day.year() - start.year()) * 12 + i64::from(day.month())
+        - i64::from(start.month())
+        - i64::from(day.day() < start.day());
+    whole.max(0)
+}
+
+fn hours(task: &Value) -> f64 {
+    field(task, "actual_h")
+        .and_then(float)
+        .filter(|h| h.is_finite() && (0.05..=200.0).contains(h))
+        .unwrap_or_else(|| priorities::estimate(task))
+}
+
+fn share(rows: &[(Option<String>, f64)]) -> Option<i64> {
+    let total = rows.iter().map(|(_, h)| h).sum::<f64>();
+    if total == 0.0 {
+        return None;
+    }
+    let ai = rows
+        .iter()
+        .filter(|(area, _)| area.is_some())
+        .map(|(_, h)| h)
+        .sum::<f64>();
+    Some(python_round(100.0 * ai / total, 0) as i64)
+}
+
+/// The day a task was finished in `zone`. A stamp without an offset is local.
+fn done_day<Z: TimeZone>(task: &Value, zone: &Z) -> String
+where
+    Z::Offset: std::fmt::Display,
+{
+    let at = text(field(task, "done_at"));
+    DateTime::parse_from_rfc3339(&at).map_or_else(
+        |_| at.chars().take(10).collect(),
+        |at| at.with_timezone(zone).format("%Y-%m-%d").to_string(),
+    )
+}
+
+fn recent<Z: TimeZone>(task: &Value, day: NaiveDate, zone: &Z) -> bool
+where
+    Z::Offset: std::fmt::Display,
+{
+    let done = done_day(task, zone);
+    let first = day - chrono::Duration::days(WINDOW_DAYS - 1);
+    text(field(task, "status")) == "done"
+        && first.format("%Y-%m-%d").to_string() <= done
+        && done <= day.format("%Y-%m-%d").to_string()
+}
+
+/// `growth.bonus`: 1.5 to 2.5, more while the share is further below target.
+pub fn bonus(now: Option<i64>, target: i64) -> f64 {
+    let gap = match now {
+        None => 1.0,
+        Some(now) => ((target - now) as f64 / target as f64).clamp(0.0, 1.0),
+    };
+    python_round(1.5 + gap, 2)
+}
+
+fn optional(value: Option<i64>) -> Canon {
+    value.map_or(Canon::Null, int)
+}
+
+/// `(solved exercise ids, confirmed lesson patterns)`.
+fn progress(root: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>)> {
+    let solved = read_jsonl(root, "tutor/exercise-attempts.jsonl")?
+        .iter()
+        .filter(|row| truthy(field(row, "correct")))
+        .map(|row| text(field(row, "exercise")))
+        .collect();
+    let context = crate::context()?;
+    let state =
+        context
+            .store()
+            .read_json(&root.join("teach/state.json"), Canon::Map(Vec::new()), true)?;
+    let state = careerbrew_setup::value::from_canon(&state);
+    let known = list(field(&state, "confirmed_patterns"))
+        .iter()
+        .map(|p| text(Some(p)))
+        .collect();
+    Ok((solved, known))
+}
+
+/// `(id, pattern)` of every exercise in the catalog.
+fn exercise_patterns(repo: &Path) -> Result<Vec<(String, String)>> {
+    let dir = std::env::var_os("CAREERBREW_EXERCISES")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| repo.join("knowledge/exercises"));
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir)?.flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "yaml") {
+            let exercise = yaml_file(&path)?;
+            out.push((
+                text(field(&exercise, "id")),
+                text(field(&exercise, "pattern")),
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// Open task ids in `priorities.rank` order; asked only when needed.
+pub type Ranked<'a> = &'a dyn Fn() -> Option<Vec<String>>;
+
+/// Today's minutes in the teacher log (`teacher.summary`), counted by the
+/// local day of `now`.
+fn studied(root: &Path, now: DateTime<FixedOffset>) -> Result<i64> {
+    let zone = crate::zone::local_zone(root);
+    let seconds = read_jsonl(root, "teach/steps.jsonl")?
+        .iter()
+        .filter(|row| {
+            DateTime::parse_from_rfc3339(&text(field(row, "at"))).is_ok_and(|at| {
+                at.with_timezone(&zone).date_naive() == now.with_timezone(&zone).date_naive()
+            })
+        })
+        .filter_map(|row| field(row, "seconds").and_then(float))
+        .map(|s| s.trunc() as i64)
+        .sum::<i64>();
+    Ok(seconds / 60)
+}
+
+/// `growth.weeks`: AI hours and all hours of the last 4 weeks, oldest first.
+fn weeks(root: &Path, day: NaiveDate) -> Result<Canon> {
+    let rows = read_jsonl(root, DAYS)?;
+    let mut out = Vec::new();
+    for back in [3, 2, 1, 0] {
+        let last = day - chrono::Duration::days(7 * back);
+        let first = (last - chrono::Duration::days(6))
+            .format("%Y-%m-%d")
+            .to_string();
+        let last = last.format("%Y-%m-%d").to_string();
+        let sum = |key: &str| {
+            let total = rows
+                .iter()
+                .filter(|r| {
+                    let at = text(field(r, "day"));
+                    first <= at && at <= last
+                })
+                .filter_map(|r| field(r, key).and_then(float))
+                .fold(0.0, |a, b| a + b);
+            Canon::Float(python_round(total, 2))
+        };
+        out.push(map(vec![("ai_h", sum("ai_h")), ("hours", sum("hours"))]));
+    }
+    Ok(Canon::List(out))
+}
+
+/// `growth.report(day)`, without task titles unless `show`. None: the ranking
+/// could not be read here.
+pub fn report(
+    root: &Path,
+    repo: &Path,
+    now: DateTime<FixedOffset>,
+    show: bool,
+    ranked: Ranked,
+) -> Result<Option<Canon>> {
+    let day = now.date_naive();
+    let Some(goal) = grow_goal(root)? else {
+        return Ok(Some(map(vec![
+            ("goal", Canon::Null),
+            ("suggest", s(SUGGEST)),
+            ("lane", Canon::Null),
+        ])));
+    };
+    let work = work_file()?;
+    let tasks = priorities::load(root)?;
+    let areas_of = tasks.iter().map(|t| area_of(t, &work)).collect::<Vec<_>>();
+    let waiting = tasks
+        .iter()
+        .zip(&areas_of)
+        .filter(|(t, _)| priorities::is_open(t))
+        .map(|(t, a)| (a.clone(), priorities::estimate(t)))
+        .collect::<Vec<_>>();
+    let Some(order) = ranked() else {
+        return Ok(None);
+    };
+    let place = |t: &Value| {
+        let id = text(field(t, "id"));
+        order.iter().position(|o| *o == id).unwrap_or(order.len())
+    };
+    let mut queue = tasks
+        .iter()
+        .zip(&areas_of)
+        // Only ids of the order given: a task added since it was made waits.
+        .filter(|(t, _)| priorities::is_open(t) && place(t) < order.len())
+        .collect::<Vec<_>>();
+    queue.sort_by_key(|(t, _)| place(t));
+    let task_row = |t: &Value, area: Option<&String>| {
+        let mut row = vec![("id", s(text(field(t, "id"))))];
+        if show {
+            row.push(("title", s(text(field(t, "title")))));
+        }
+        if let Some(area) = area {
+            row.push(("area", s(area.as_str())));
+        }
+        map(row)
+    };
+    let top = queue
+        .iter()
+        .filter(|(_, a)| a.is_some())
+        .take(3)
+        .map(|(t, a)| task_row(t, a.as_ref()))
+        .collect();
+    let in_order = queue
+        .iter()
+        .take(5)
+        .map(|(t, _)| task_row(t, None))
+        .collect();
+    let since = text(field(&goal, "set_at"));
+    let target = target(root, &work, &goal, day)?;
+    let zone = crate::zone::local_zone(root);
+    let (done_share, open) = (share_now(&tasks, &work, day, zone), share(&waiting));
+    let amount = bonus(done_share, target);
+    let (areas, state) = areas(root, repo, &tasks, &areas_of)?;
+    let why = format!(
+        "AI tasks rank {} points higher while your share is {} and the target is {target}%",
+        crate::python_g(amount),
+        done_share.map_or_else(|| "unknown".to_owned(), |n| format!("{n}%")),
+    );
+    let minutes = field(&goal, "minutes_per_day").and_then(Value::as_i64);
+    // The goal's title and topics are the owner's words: shown as task titles are.
+    let mut about = Vec::new();
+    if show {
+        let topics = list(field(&goal, "topics"))
+            .iter()
+            .map(|t| s(text(Some(t))))
+            .collect();
+        about.push(("title", s(text(field(&goal, "title")))));
+        about.push(("topics", Canon::List(topics)));
+    }
+    about.push(("minutes_per_day", optional(minutes)));
+    about.push(("set_at", s(since)));
+    Ok(Some(map(vec![
+        ("goal", map(about)),
+        (
+            "share",
+            map(vec![
+                ("now", optional(done_share)),
+                (
+                    "now_why",
+                    done_share.map_or_else(|| s(NOTHING_FINISHED), |_| Canon::Null),
+                ),
+                ("open", optional(open)),
+                (
+                    "open_why",
+                    open.map_or_else(|| s(NOTHING_OPEN), |_| Canon::Null),
+                ),
+                ("target", int(target)),
+            ]),
+        ),
+        ("tasks", Canon::List(top)),
+        ("order", Canon::List(in_order)),
+        ("idea", todays_idea(&tasks, &work, day, show)),
+        ("areas", Canon::List(areas)),
+        (
+            "moves",
+            Canon::List(moves(&state, &tasks, &work).iter().map(move_row).collect()),
+        ),
+        (
+            "push",
+            map(vec![("bonus", Canon::Float(amount)), ("why", s(why))]),
+        ),
+        ("lane", lane(&goal, studied(root, now)?)),
+        ("weeks", weeks(root, day)?),
+    ])))
+}
+
+/// The report's area rows, and `(area id, lesson confirmed, finished tasks)`.
+type Areas = (Vec<Canon>, Vec<(String, bool, usize)>);
+
+fn areas(root: &Path, repo: &Path, tasks: &[Value], areas_of: &[Option<String>]) -> Result<Areas> {
+    let (solved, known) = progress(root)?;
+    let exercises = exercise_patterns(repo)?;
+    let catalog = list(field(&curriculum(repo, "areas.yaml")?, "areas"));
+    let mut state = Vec::new();
+    let mut areas = Vec::new();
+    for area in &catalog {
+        let id = text(field(area, "id"));
+        let pattern = field(area, "pattern").and_then(Value::as_str);
+        let lesson = pattern.is_some_and(|p| known.contains(p));
+        let mine = exercises
+            .iter()
+            .filter(|(_, p)| pattern == Some(p.as_str()))
+            .collect::<Vec<_>>();
+        let done = tasks
+            .iter()
+            .zip(areas_of)
+            .filter(|(t, a)| {
+                text(field(t, "status")) == "done" && a.as_deref() == Some(id.as_str())
+            })
+            .count();
+        areas.push(map(vec![
+            ("id", s(id.clone())),
+            ("title", s(text(field(area, "title")))),
+            ("lesson", Canon::Bool(lesson)),
+            (
+                "solved",
+                int(mine.iter().filter(|(e, _)| solved.contains(e)).count() as i64),
+            ),
+            ("exercises", int(mine.len() as i64)),
+            ("done_tasks", int(done as i64)),
+        ]));
+        state.push((id, lesson, done));
+    }
+    Ok((areas, state))
+}
+
+fn move_row((id, area): &(String, Value)) -> Canon {
+    let mut row = vec![("area", s(id.clone()))];
+    for key in ["move", "benefit", "first_step", "evidence"] {
+        row.push((key, s(text(field(area, key)))));
+    }
+    map(row)
+}
+
+/// An area's moves, first one first: the area itself, then its `more`.
+fn offers(area: &Value) -> Vec<Value> {
+    std::iter::once(area.clone())
+        .chain(list(field(area, "more")))
+        .collect()
+}
+
+/// The tasks a growth idea added.
+fn ideas<'a>(tasks: &'a [Value], work: &Value) -> Vec<&'a Value> {
+    let titles = list(field(work, "areas"))
+        .iter()
+        .flat_map(offers)
+        .map(|offer| text(field(&offer, "move")))
+        .collect::<BTreeSet<_>>();
+    tasks
+        .iter()
+        .filter(|t| {
+            text(field(t, "source")) == "agent" && titles.contains(&text(field(t, "title")))
+        })
+        .collect()
+}
+
+fn proposed(task: &Value) -> bool {
+    text(field(task, "status")) == "proposed"
+}
+
+fn added_on(task: &Value, day: NaiveDate) -> bool {
+    text(field(task, "added_at")).starts_with(&day.format("%Y-%m-%d").to_string())
+}
+
+/// Today's real idea, or why there is none.
+fn todays_idea(tasks: &[Value], work: &Value, day: NaiveDate, show: bool) -> Canon {
+    let mine = ideas(tasks, work);
+    let Some(task) = mine.iter().find(|t| added_on(t, day)) else {
+        let waiting = mine.iter().filter(|t| proposed(t)).count();
+        let state = if waiting >= MAX_WAITING {
+            "three are waiting"
+        } else {
+            "none"
+        };
+        return map(vec![("state", s(state))]);
+    };
+    let state = if proposed(task) {
+        "proposed today"
+    } else {
+        "already proposed today"
+    };
+    let mut row = vec![("state", s(state)), ("id", s(text(field(task, "id"))))];
+    if show {
+        row.push(("title", s(text(field(task, "title")))));
+    }
+    if let Some(area) = area_of(task, work) {
+        row.push(("area", s(area)));
+    }
+    map(row)
+}
+
+/// The idea tasks that still wait for the owner, so a missing inbox entry can
+/// be put back.
+pub fn waiting_ideas(root: &Path) -> Result<Vec<Value>> {
+    if grow_goal(root)?.is_none() {
+        return Ok(Vec::new());
+    }
+    let (tasks, work) = (priorities::load(root)?, work_file()?);
+    Ok(ideas(&tasks, &work)
+        .into_iter()
+        .filter(|t| proposed(t))
+        .cloned()
+        .collect())
+}
+
+/// The proposed task of today's growth idea, without an id: at most one a day,
+/// none while 3 wait, none without a `grow` goal.
+pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Option<Value>> {
+    if grow_goal(root)?.is_none() {
+        return Ok(None);
+    }
+    let work = work_file()?;
+    let tasks = priorities::load(root)?;
+    let mine = ideas(&tasks, &work);
+    if mine.iter().filter(|t| proposed(t)).count() >= MAX_WAITING
+        || mine.iter().any(|t| added_on(t, now.date_naive()))
+    {
+        return Ok(None);
+    }
+    let areas_of = tasks.iter().map(|t| area_of(t, &work)).collect::<Vec<_>>();
+    let (_, state) = areas(root, repo, &tasks, &areas_of)?;
+    Ok(moves(&state, &tasks, &work).first().map(|(id, area)| {
+        let why = format!(
+            "{} First step: {}",
+            text(field(area, "benefit")),
+            text(field(area, "first_step"))
+        );
+        json!({
+            "title": text(field(area, "move")),
+            "impact": 3,
+            "urgency": 3,
+            "estimate_h": 2.0,
+            "competencies": [format!("ai-{id}")],
+            "due": null,
+            "status": "proposed",
+            "source": "agent",
+            "added_at": now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+            "why": why.chars().take(300).collect::<String>(),
+            "links": [],
+        })
+    }))
+}
+
+/// Keeps the day's counts (hours and target, no titles) and returns the row. A
+/// second end of the day replaces it. None without a `grow` goal.
+pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Value>> {
+    let Some(goal) = grow_goal(root)? else {
+        return Ok(None);
+    };
+    let zone = crate::zone::local_zone(root);
+    let day = now.with_timezone(&zone).date_naive();
+    let today = day.format("%Y-%m-%d").to_string();
+    let work = work_file()?;
+    let finished = priorities::load(root)?
+        .into_iter()
+        .filter(|t| text(field(t, "status")) == "done" && done_day(t, &zone) == today)
+        .collect::<Vec<_>>();
+    let sum = |ai: bool| {
+        let total = finished
+            .iter()
+            .filter(|t| !ai || area_of(t, &work).is_some())
+            .map(hours)
+            .fold(0.0, |a, b| a + b);
+        python_round(total, 2)
+    };
+    let row = json!({
+        "day": today,
+        "ai_h": sum(true),
+        "hours": sum(false),
+        "target": target(root, &work, &goal, day)?,
+    });
+    let mut rows = read_jsonl(root, DAYS)?;
+    rows.retain(|r| text(field(r, "day")) != today);
+    rows.push(row.clone());
+    let rows = rows
+        .iter()
+        .map(careerbrew_setup::value::to_canon)
+        .collect::<Vec<_>>();
+    crate::context()?
+        .store()
+        .write_jsonl(&root.join(DAYS), &rows)?;
+    Ok(Some(row))
+}
+
+/// `growth.moves`: learned areas with no work first, then the next untaught.
+fn moves(state: &[(String, bool, usize)], tasks: &[Value], work: &Value) -> Vec<(String, Value)> {
+    let taken = tasks
+        .iter()
+        .map(|t| words(&text(field(t, "title"))))
+        .collect::<BTreeSet<_>>();
+    let ready = state
+        .iter()
+        .filter(|(_, lesson, done)| *lesson && *done == 0);
+    let later = state.iter().filter(|(_, lesson, _)| !*lesson);
+    let worked = state
+        .iter()
+        .filter(|(_, lesson, done)| *lesson && *done > 0);
+    let catalog = list(field(work, "areas"));
+    let mut out = Vec::new();
+    for (id, _, _) in ready.chain(later).chain(worked) {
+        let Some(area) = catalog.iter().find(|a| text(field(a, "id")) == *id) else {
+            continue;
+        };
+        let free = offers(area)
+            .into_iter()
+            .find(|offer| !taken.contains(&words(&text(field(offer, "move")))));
+        if let Some(offer) = free {
+            out.push((id.clone(), offer));
+        }
+        if out.len() == 3 {
+            break;
+        }
+    }
+    out
+}
+
+fn get<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = value else {
+        return None;
+    };
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, v)| v)
+}
+
+/// A value as the text report prints it.
+fn shown(value: Option<&Canon>) -> String {
+    match value {
+        Some(Canon::Str(t)) => t.clone(),
+        Some(Canon::Int(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn items<'a>(value: &'a Canon, key: &str) -> &'a [Canon] {
+    match get(value, key) {
+        Some(Canon::List(items)) => items,
+        _ => &[],
+    }
+}
+
+/// `growth.text`: the one-screen form.
+pub fn screen(r: &Canon) -> String {
+    let Some(goal) = get(r, "goal").filter(|g| !matches!(g, Canon::Null)) else {
+        return format!("No growth goal yet. Only you set it, in your own terminal:\n  {SUGGEST}");
+    };
+    let empty = Canon::Null;
+    let numbers = get(r, "share").unwrap_or(&empty);
+    let pct = |value: &str, why: &str| match get(numbers, value) {
+        Some(Canon::Int(n)) => format!("{n}%"),
+        _ => shown(get(numbers, why)),
+    };
+    let mut lines = vec![
+        get(goal, "title").map_or_else(
+            || "Growing into AI engineering".to_owned(),
+            |title| format!("Growing into AI engineering: {}", shown(Some(title))),
+        ),
+        format!(
+            "AI share of finished work (28 days): {}; target {}%; open tasks: {}",
+            pct("now", "now_why"),
+            shown(get(numbers, "target")),
+            pct("open", "open_why"),
+        ),
+        format!("{}.", shown(get(r, "push").and_then(|p| get(p, "why")))),
+    ];
+    let tasks = items(r, "tasks");
+    lines.push(if tasks.is_empty() {
+        "Top AI tasks: none open".to_owned()
+    } else {
+        "Top AI tasks:".to_owned()
+    });
+    for t in tasks {
+        let line = format!(
+            "  {} [{}] {}",
+            shown(get(t, "id")),
+            shown(get(t, "area")),
+            shown(get(t, "title"))
+        );
+        lines.push(line.trim_end().to_owned());
+    }
+    let hours = |week: &Canon, key: &str| match get(week, key) {
+        Some(Canon::Float(f)) => crate::python_g(*f),
+        _ => "0".to_owned(),
+    };
+    let by_week = items(r, "weeks")
+        .iter()
+        .map(|w| format!("{}/{}", hours(w, "ai_h"), hours(w, "hours")))
+        .collect::<Vec<_>>();
+    lines.push(format!(
+        "AI hours of all hours by week, last 4: {}",
+        by_week.join(", ")
+    ));
+    lines.push("Areas (lesson, exercises, work done):".to_owned());
+    for a in items(r, "areas") {
+        let learned = if matches!(get(a, "lesson"), Some(Canon::Bool(true))) {
+            "learned"
+        } else {
+            "not yet"
+        };
+        lines.push(format!(
+            "  {}: {learned}, {}/{}, {}",
+            shown(get(a, "title")),
+            shown(get(a, "solved")),
+            shown(get(a, "exercises")),
+            shown(get(a, "done_tasks")),
+        ));
+    }
+    let next = items(r, "moves");
+    lines.push(if next.is_empty() {
+        "Next moves: all are already tasks".to_owned()
+    } else {
+        "Next moves:".to_owned()
+    });
+    for m in next {
+        lines.push(format!(
+            "  [{}] {}. First step: {}",
+            shown(get(m, "area")),
+            shown(get(m, "move")),
+            shown(get(m, "first_step")),
+        ));
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{area_of, capped};
+    use serde_json::json;
+
+    #[test]
+    fn a_word_can_need_or_refuse_a_neighbour() {
+        let work = json!({
+            "only_with": {"bedrock": ["aws"]},
+            "never_with": {"gpt": ["gpt partition"]},
+            "areas": [{"id": "model-calls", "words": ["gpt", "bedrock"]}],
+        });
+        let area = |title: &str| area_of(&json!({"title": title}), &work);
+        assert_eq!(area("Fix GPT partition detection"), None);
+        assert_eq!(area("Renew the Bedrock server"), None);
+        assert_eq!(area("Call AWS Bedrock").as_deref(), Some("model-calls"));
+        assert_eq!(area("Run GPT on drafts").as_deref(), Some("model-calls"));
+    }
+
+    #[test]
+    fn a_task_due_soon_stays_above_a_boosted_one() {
+        // The same cases as `tests/unit/test_growth.py`.
+        let rows = [("t001", 8.22, 8.22, true), ("t002", 6.0, 8.5, false)];
+        assert_eq!(capped(&rows), [8.22, 8.21]);
+        // Ranked above it already without the bonus: not held back.
+        let rows = [("t001", 5.0, 5.0, true), ("t002", 6.0, 8.5, false)];
+        assert_eq!(capped(&rows), [5.0, 8.5]);
+        // A tie keeps the order the ids gave.
+        let rows = [("t001", 6.0, 6.0, true), ("t002", 6.0, 8.5, false)];
+        assert_eq!(capped(&rows), [6.0, 6.0]);
+        // The goal took its `ai-*` tag, so its score fell: it keeps the goal-off one.
+        let rows = [("t001", 7.5, 7.19, true), ("t002", 6.0, 8.5, false)];
+        assert_eq!(capped(&rows), [7.5, 7.49]);
+    }
+}

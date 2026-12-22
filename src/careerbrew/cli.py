@@ -1916,6 +1916,19 @@ def cmd_work_task(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_work_growth(a: argparse.Namespace) -> int:
+    """The native growth report (US-133); this runs only when the native route did not."""
+    from .work import growth
+
+    flags = [f for f, on in (("--json", a.json), ("--propose", a.propose), ("--record-day", a.record_day)) if on]
+    try:
+        print(growth.native(*flags, show=may_show_business()), end="")
+    except RuntimeError as e:
+        say(f"error: {e}")
+        return 1
+    return 0
+
+
 def cmd_work_plan(a: argparse.Namespace) -> int:
     asm = _assessment(a)
     gp = {g["id"]: g["priority"] for g in promo.gaps(asm)}
@@ -3524,6 +3537,9 @@ def cmd_day_run(a: argparse.Namespace) -> int:
             out["pm_promises"] = pm_promises.public(out["pm_promises"])
             out["question_records"] = [workday_questions.public(q) for q in p["question_records"]]  # a question's text is business data (#261)
             out = workday_start.redact(out, workday_start.labels(p["steps"], lookup=lookup))  # a plugin's folder name may name the company (#260)
+        from .work import growth
+
+        out["growth"] = growth.summary(show)  # computed on every run, so a goal change steers the next one (US-133)
         print(json.dumps(out))
         return 0
     c = p["dashboard"]["counts"]
@@ -3699,6 +3715,9 @@ def cmd_day_start(a: argparse.Namespace) -> int:
         declared = workday_plan.build()["steps"]
         got = workday_start.run(declared)
         swept = sessions.sweep()  # issue #47: earlier-day records leave the cap; those with a handoff are archived
+        from .work import growth
+
+        growth.keep("--propose")  # one idea a day while a grow goal exists (US-133)
     except StepError as e:
         return _workday_fail(str(e), "US-102")
     if swept["ended"] or swept["stale"]:  # absent when there was nothing to sweep: the native start hands over to Python for these stores
@@ -5036,7 +5055,7 @@ def build_parser() -> argparse.ArgumentParser:
     add(gl, "show", cmd_goals_show, "your goals and what they focus on")
     sp = add(gl, "set", cmd_goals_set, "set the upcoming goal; today re-plans at once")
     sp.add_argument("title")
-    sp.add_argument("--kind", default="custom", choices=["interview", "learn", "job-search", "promotion", "custom"])
+    sp.add_argument("--kind", default="custom", choices=["interview", "learn", "job-search", "promotion", "custom", "grow"])
     sp.add_argument("--date")
     sp.add_argument("--company")
     sp.add_argument("--topics", default="")
@@ -5372,6 +5391,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("title")
     sp.add_argument("--tags", default="")
     sp.add_argument("--impact", default="")
+    sp = add(work, "growth", cmd_work_growth, "how much of your work is AI engineering, and the next moves (a grow goal)")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--propose", action="store_true", help="put today's growth idea in your inbox as a proposed task (at most one a day)")
+    sp.add_argument("--record-day", action="store_true", help="save today's AI hours and all hours, counts only (day end does this)")
     for name, fn, h in (("promo", cmd_work_promo, "write the promotion doc"), ("gaps", cmd_work_gaps, "what is missing, by priority"), ("plan", cmd_work_plan, "plan today's work")):
         sp = add(work, name, fn, h)
         sp.add_argument("--ladder")

@@ -1054,27 +1054,34 @@ pub fn parse_rows(data: &Value, stamp: &str) -> Option<Value> {
     Some(json!({"rows":rows,"groups":groups,"ticket_projects":prefixes,"saved_at":stamp}))
 }
 
-fn parse_talk(value: &Value) -> Option<Value> {
+/// Validate one row of speaking notes. Keep the repair hint for native
+/// callers. The CLI still forwards invalid inputs for the full diagnostic.
+pub fn parse_talk(value: &Value) -> Result<Value, &'static str> {
+    const COUNT: &str = "fix: a string or a list of 1 to 5 strings";
+    const EMPTY: &str = "fix: use a nonempty string, or leave the row out";
     let points = if value.is_string() {
         std::slice::from_ref(value)
     } else {
-        value.as_array()?
+        value.as_array().ok_or(COUNT)?
     };
     if !(1..=5).contains(&points.len()) {
-        return None;
+        return Err(COUNT);
     }
     let mut out = vec![];
     for point in points {
-        let s = clean(point.as_str()?, 201);
-        if s.is_empty() || s.chars().count() > 200 {
-            return None;
+        let s = clean(point.as_str().ok_or(EMPTY)?, 201);
+        if s.is_empty() {
+            return Err(EMPTY);
+        }
+        if s.chars().count() > 200 {
+            return Err("fix: at most 200 characters per bullet");
         }
         out.push(s);
     }
     if value.is_string() {
-        Some(out.pop()?.into())
+        Ok(out.pop().ok_or(EMPTY)?.into())
     } else {
-        Some(out.into())
+        Ok(out.into())
     }
 }
 
@@ -1128,7 +1135,7 @@ pub fn parse_notes(
                 map.insert(
                     title,
                     if key == "talk" {
-                        parse_talk(value)?
+                        parse_talk(value).ok()?
                     } else {
                         parse_check(value)?
                     },

@@ -402,13 +402,36 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     home
 }
 
+// Recorded answers are older than US-133: drop the `day run --json` key a home
+// without a `grow` goal prints, the two new pass-through words, and the
+// `growth_share_max` setting (its `config show` line and its name in the list).
+fn before_us133(stdout: &str) -> String {
+    const GROWTH: &str = r#", "growth": {"goal": null, "suggest": "careerbrew goals set \"Grow into AI engineering\" --kind grow --topics \"ai engineering\" --minutes 30", "lane": null}"#;
+    stdout
+        .replace(GROWTH, "")
+        .replace(r#""review", "teach", "lesson"]"#, r#""review"]"#)
+        .replace("growth_share_max, ", "")
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("growth_share_max "))
+        .collect()
+}
+
+#[test]
+fn recorded_answers_drop_only_what_us133_added() {
+    let now = "a 1\ngrowth_share_max   50  default\nwork_claim_minutes 30\nkeys: x, growth_share_max, y\n";
+    assert_eq!(
+        before_us133(now),
+        "a 1\nwork_claim_minutes 30\nkeys: x, y\n"
+    );
+}
+
 pub fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
-        json!(observed.stdout)
+        json!(before_us133(&observed.stdout))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
@@ -719,6 +742,7 @@ fn replay_signs_files_arguments_and_environment() {
             files,
         });
         common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+        common::with_env(&mut home, "TZ", ZONE);
         home
     };
     let mut home = scenario(&[("fixture.txt", "a")]);
@@ -731,6 +755,10 @@ fn replay_signs_files_arguments_and_environment() {
     fs::write(&planted, "b").unwrap();
     assert_ne!(expected, start(&home, args));
     fs::write(planted, "a").unwrap();
+    common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T10:01:00+00:00");
+    assert_ne!(expected, start(&home, args));
+    common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    assert_eq!(expected, start(&home, args));
     common::with_env(&mut home, "SYNTHETIC_FLAG", "1");
     assert_ne!(expected, start(&home, args));
     common::fake_tools(&mut home, &[("tool", "exit 0")]);

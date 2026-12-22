@@ -14,6 +14,8 @@ When: corporate machine.
 
 Load `$(careerbrew where)/skills/careerbrew-work-day/SKILL.md` and follow it. `$ARGUMENTS` may say "end of day".
 
+A `grow` goal steers this track: `growth` in the plan (the skill says how to report it). `/work teach` and `/work lesson` run its lesson lane now.
+
 To label an approval note, run `careerbrew work project update <project> approval "<one line>"`. A note is not proof of approval for the current PR head.
 To keep standing rules for a project session, run `careerbrew work project rules-set <project> --yes --text "<one line>"`. Read them with `careerbrew work project rules <project>` on each pass; use `careerbrew work project rules-set <project> --yes --clear` to remove them. Business-data policy controls who can read them.
 

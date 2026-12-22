@@ -1,0 +1,607 @@
+//! What the planner reads from a data folder: the clock, the planner's
+//! `settings.yaml` keys, the calendar, prep gates, study blocks and tasks, as
+//! `day/planner.py` loads them. Each loader answers None for an input this
+//! port does not serve, so the caller hands over to Python before it writes.
+
+use crate::meetings;
+use crate::planner::{self as plan, DAY_US};
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
+use chrono::{DateTime, FixedOffset, NaiveDateTime, TimeZone, Utc};
+use chrono_tz::Tz;
+use std::path::Path;
+
+/// `calendar.now()` as local wall-clock microseconds since the epoch, from
+/// the caller's `CAREERBREW_NOW` and local zone. None when the pin is a form
+/// this port does not serve, or names no time on that clock.
+pub fn local_now(pin: Option<&str>, zone: Tz) -> Option<i64> {
+    let Some(pin) = pin else {
+        let at = Utc::now().with_timezone(&zone);
+        return Some(at.naive_local().and_utc().timestamp_micros());
+    };
+    if !plain_pin(pin) {
+        return None;
+    }
+    let naive = NaiveDateTime::parse_from_str(pin, "%Y-%m-%dT%H:%M:%S")
+        .or_else(|_| NaiveDateTime::parse_from_str(pin, "%Y-%m-%dT%H:%M"))
+        .ok()?;
+    // A time that a clock change skips is Python's.
+    zone.from_local_datetime(&naive).earliest()?;
+    Some(naive.and_utc().timestamp_micros())
+}
+
+/// `YYYY-MM-DDTHH:MM[:SS]` with no offset: a form both Python's
+/// `fromisoformat` and `careerbrew_teacher::now_local` read alike.
+fn plain_pin(pin: &str) -> bool {
+    let b = pin.as_bytes();
+    let digits =
+        |from: usize, to: usize| (from..to).all(|i| b.get(i).is_some_and(u8::is_ascii_digit));
+    let head = b.len() >= 16
+        && digits(0, 4)
+        && b[4] == b'-'
+        && digits(5, 7)
+        && b[7] == b'-'
+        && digits(8, 10)
+        && b[10] == b'T'
+        && digits(11, 13)
+        && b[13] == b':'
+        && digits(14, 16);
+    if !head {
+        return false;
+    }
+    let mut rest = &b[16..];
+    if rest.first() == Some(&b':') {
+        if rest.len() < 3 || !rest[1].is_ascii_digit() || !rest[2].is_ascii_digit() {
+            return false;
+        }
+        rest = &rest[3..];
+    }
+    // A pin with an offset keeps that offset, while the work hours use the
+    // local zone: serve only naive pins, which read in the local zone.
+    rest.is_empty()
+}
+
+/// A local day as days since 1970-01-01.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Day(pub i64);
+
+impl Day {
+    pub fn plus(self, n: i64) -> Day {
+        Day(self.0 + n)
+    }
+}
+
+impl std::fmt::Display for Day {
+    /// ISO `YYYY-MM-DD` (Howard Hinnant's `civil_from_days`).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let z = self.0 + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + i64::from(m <= 2);
+        write!(f, "{y:04}-{m:02}-{d:02}")
+    }
+}
+
+/// The state of today's saved plan file.
+#[derive(Clone, PartialEq)]
+pub enum Plan {
+    Missing,
+    /// A non-empty map: `next_step` reads it and builds none. It holds the
+    /// task ids of its schedule.
+    Kept(Vec<String>, Vec<Option<String>>),
+}
+
+/// One field of a JSON object.
+pub fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    fields
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
+}
+
+/// What `settings.yaml` sets for these commands: the planner's work hours
+/// and days, and the PM update's title, channel and address.
+pub struct Cfg {
+    pub inputs: plan::Inputs,
+    pub title: String,
+    pub via: &'static str,
+    pub email: String,
+    pub slack: String,
+}
+
+/// Settings these commands never read (`config.DEFAULTS` keys outside the
+/// planner, the day log and the PM update): any value is served.
+const UNREAD: &[&str] = &[
+    "work_wrap_minutes",
+    "backup_targets",
+    "backup_icloud",
+    "serve_port",
+    "web_cache_seconds",
+    "web_token_max_days",
+    "web_tab_cache",
+    "web_server",
+    "start_watch",
+    "start_web",
+    "first_run_checklist",
+    "run_pages",
+    "metrics_share",
+    "telemetry_consent",
+    "checkup_artifact_url",
+    "pro_data_url",
+    "feed_keep_days",
+    "live_source_max_age_minutes",
+    "live_open_links",
+    "project_memory_sync",
+    "stt_command",
+    "stt_model",
+    "notify_events",
+    "notify_min_priority",
+    "notify_quiet_hours",
+    "notify_daily_cap",
+    "notify_batch_minutes",
+    "notify_snooze_minutes",
+    "notify_backend",
+    "standup_days",
+    "standup_time",
+    "standup_tz",
+    "standup_window",
+    "standup_minutes",
+    "standup_proof_minutes",
+    "agent_quiet_minutes",
+    "work_session_cap",
+    "indie_roots",
+    "indie_repos",
+    "indie_red_first",
+    "indie_agent_time_command",
+    "indie_session_model",
+    "indie_session_effort",
+    "work_claim_minutes",
+    "agent_keep_days",
+    "outlook_client_id",
+    "outlook_tenant",
+    "work_steps",
+    "work_step_timeout",
+    "work_slow_percent",
+    "work_checkouts",
+    "work_signin_probe",
+];
+
+/// `HH:MM` as `config._hhmm` accepts it, in minutes after midnight.
+fn hhmm(text: &str) -> Option<i64> {
+    let b = text.as_bytes();
+    if b.len() != 5 || b[2] != b':' || ![0, 1, 3, 4].iter().all(|&i| b[i].is_ascii_digit()) {
+        return None;
+    }
+    let h = i64::from(b[0] - b'0') * 10 + i64::from(b[1] - b'0');
+    let m = i64::from(b[3] - b'0') * 10 + i64::from(b[4] - b'0');
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
+/// refuses a setting this port does not serve or an odd value.
+pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
+    let mut cfg = Cfg {
+        inputs: plan::Inputs::default(),
+        title: "Daily update".to_string(),
+        via: "slack",
+        email: String::new(),
+        slack: String::new(),
+    };
+    let pairs = match store
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
+        .ok()?
+    {
+        Canon::Null => return Some(cfg),
+        Canon::Map(pairs) => pairs,
+        _ => return None,
+    };
+    for (key, value) in &pairs {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        let text = move || match value {
+            Canon::Str(s) => Some(s.as_str()),
+            _ => None,
+        };
+        match key.as_str() {
+            "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
+            "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
+            "work_days" => {
+                let Canon::List(items) = value else {
+                    return None;
+                };
+                let mut days = [false; 7];
+                for item in items {
+                    let Canon::Int(n) = item else {
+                        return None;
+                    };
+                    let n: usize = n.to_string().parse().ok()?;
+                    *days.get_mut(n)? = true;
+                }
+                if !days.contains(&true) {
+                    return None;
+                }
+                cfg.inputs.days = days;
+            }
+            "ladder" if text()? == "generic-swe" => {}
+            "target_level" if text()? == "senior" => {}
+            "pm_report_title" => cfg.title = text()?.to_string(),
+            "pm_send_via" => {
+                cfg.via = match text()? {
+                    "slack" => "slack",
+                    "email" => "email",
+                    _ => return None,
+                }
+            }
+            "pm_email" => cfg.email = text()?.to_string(),
+            "pm_slack" | "timezone" if text()?.is_empty() => {}
+            // A non-owner run never prints `pm_slack`; the zone is read
+            // alike by `calendar.local_tz()` and the native clock.
+            "pm_slack" if wide => cfg.slack = text()?.to_string(),
+            "timezone" if wide && zone_ok(text()?) => {}
+            "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
+            k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
+            _ => return None,
+        }
+    }
+    Some(cfg)
+}
+
+/// The files of the home that `planner` reads when they are there.
+#[derive(Clone, Copy)]
+pub struct Files {
+    /// `work/tasks.yaml`.
+    pub tasks: bool,
+    /// `metrics.jsonl`.
+    pub metrics: bool,
+    /// Yesterday's plan file.
+    pub yesterday: bool,
+}
+
+/// The `timezone` setting `calendar.local_tz()` reads the same way here:
+/// empty (the machine's zone) or a zone name `chrono_tz` spells alike.
+fn zone_ok(name: &str) -> bool {
+    name.is_empty()
+        || name
+            .parse::<chrono_tz::Tz>()
+            .is_ok_and(|tz| tz.name() == name)
+}
+
+/// The planner inputs the home holds: yesterday's plan and the ratios.
+fn inputs(
+    store: &Store,
+    root: &Path,
+    day: Day,
+    files: Files,
+    mut inputs: plan::Inputs,
+) -> Option<plan::Inputs> {
+    if files.yesterday {
+        let path = root.join(format!("day/plan-{}.json", day.plus(-1)));
+        inputs.carry = plan::load_carry(store, &path)?;
+    }
+    if files.metrics {
+        inputs.ratios = plan::load_ratios(store, root)?;
+    }
+    Some(inputs)
+}
+
+pub const PROJECTS: &str = "work/projects.yaml";
+
+pub const GOALS: &str = "goals.yaml";
+
+/// The teacher's providers that study blocks never reach. An interview goal
+/// that names a company needs `interview.loop_for`, so it fails here and
+/// Python runs the command.
+struct Unserved;
+
+impl careerbrew_teacher::seams::Runner for Unserved {
+    fn run(&self, _: &serde_json::Value, _: &str) -> careerbrew_teacher::Result<serde_json::Value> {
+        Err(unserved())
+    }
+    fn grade(
+        &self,
+        _: &serde_json::Value,
+        _: &str,
+        _: &serde_json::Value,
+    ) -> careerbrew_teacher::Result<serde_json::Value> {
+        Err(unserved())
+    }
+}
+
+impl careerbrew_teacher::seams::Loops for Unserved {
+    fn loop_steps(
+        &self,
+        _: &str,
+    ) -> careerbrew_teacher::Result<careerbrew_teacher::seams::InterviewLoop> {
+        Err(unserved())
+    }
+}
+
+impl careerbrew_teacher::seams::Planner for Unserved {
+    fn replan(&self) -> careerbrew_teacher::Result<serde_json::Value> {
+        Err(unserved())
+    }
+}
+
+fn unserved() -> careerbrew_teacher::TutorError {
+    careerbrew_teacher::err("RuntimeError", "not served natively")
+}
+
+/// Refuses a goal file that `goals.study_blocks` could read otherwise.
+fn plain_goals(root: &Path) -> Option<()> {
+    use serde_json::Value;
+    let data = careerbrew_tutor::read_yaml(root, GOALS, Value::Null).ok()?;
+    let data = data.as_object()?;
+    if data
+        .keys()
+        .any(|k| !["long_term", "queue", "upcoming", "history"].contains(&k.as_str()))
+    {
+        return None;
+    }
+    let text = |v: &Value| v.as_str().is_some_and(|s| !s.contains('\n'));
+    for goal in data.get("queue")?.as_array()? {
+        let goal = goal.as_object()?;
+        if !["id", "kind", "title"]
+            .iter()
+            .all(|k| goal.get(*k).is_some_and(text))
+        {
+            return None;
+        }
+        let ok = goal.iter().all(|(key, value)| match key.as_str() {
+            _ if value.is_null() => true,
+            "date" => value
+                .as_str()
+                .is_some_and(|d| d.len() == 10 && plan::due_days(d, 0).is_some()),
+            "topics" => value.as_array().is_some_and(|a| a.iter().all(text)),
+            "company" => text(value),
+            "minutes_per_day" => value.as_i64().is_some_and(|m| (1..=1440).contains(&m)),
+            _ => true,
+        });
+        if !ok {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// `goals.study_blocks(day)` for the seven days of the week plan.
+fn study_blocks(root: &Path, repo: &Path, day: i64) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
+    plain_goals(root)?;
+    let seams = careerbrew_teacher::seams::Seams {
+        runner: Box::new(Unserved),
+        loops: Box::new(Unserved),
+        planner: Box::new(Unserved),
+        plant_utc_day: false,
+    };
+    let teacher = careerbrew_teacher::Ctx::from_env(repo, seams).ok()?;
+    if teacher.root != root {
+        return None;
+    }
+    let mut out = Vec::new();
+    for d in day..day + 7 {
+        let date = chrono::NaiveDate::parse_from_str(&plan::iso_day(d), "%Y-%m-%d").ok()?;
+        let blocks = careerbrew_teacher::goals::study_blocks(&teacher, Some(date)).ok()?;
+        let blocks = blocks
+            .iter()
+            .map(plan::Gate::study)
+            .collect::<Option<Vec<_>>>()?;
+        out.push((d, blocks));
+    }
+    Some(out)
+}
+
+/// A kept study block's planned end as local wall-clock microseconds, for the
+/// two forms a plan holds; a time with no zone is local time.
+pub fn study_end(root: &Path, end: &str) -> Option<i64> {
+    if let Ok(at) = chrono::DateTime::parse_from_str(end, "%Y-%m-%dT%H:%M%:z") {
+        let local = at.with_timezone(&careerbrew_tutor::local_zone(root));
+        return Some(local.naive_local().and_utc().timestamp_micros());
+    }
+    chrono::NaiveDateTime::parse_from_str(end, "%Y-%m-%dT%H:%M")
+        .ok()
+        .map(|at| at.and_utc().timestamp_micros())
+}
+
+/// Refuses a project field of a type Python would read otherwise.
+fn plain_projects(file: &Canon) -> Option<()> {
+    let empty = |v: &Canon| matches!(v, Canon::Null) || matches!(v, Canon::Str(s) if s.is_empty());
+    let Canon::Map(top) = file else {
+        return matches!(file, Canon::Null).then_some(());
+    };
+    let projects = match field(top, "projects") {
+        None | Some(Canon::Null) => return Some(()),
+        Some(Canon::Map(projects)) => projects,
+        Some(_) => return None,
+    };
+    for (name, project) in projects {
+        let (Canon::Str(_), Canon::Map(fields)) = (name, project) else {
+            return None;
+        };
+        match field(fields, "tasks") {
+            None => {}
+            Some(Canon::List(tasks)) if tasks.iter().all(|t| matches!(t, Canon::Str(_))) => {}
+            Some(_) => return None,
+        }
+        let plain = fields.iter().all(|(key, value)| match key {
+            Canon::Str(key) => match key.as_str() {
+                "kind" => empty(value) || matches!(value, Canon::Str(_)),
+                "gates" => empty(value) || matches!(value, Canon::Map(_)),
+                "quizzes" => {
+                    empty(value)
+                        || matches!(value, Canon::List(rows) if rows.iter().all(|r| matches!(r, Canon::Map(_))))
+                }
+                _ => true,
+            },
+            _ => false,
+        });
+        if !plain {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// Python's week plan reads every day's gates: false when this port cannot.
+pub fn week_gates_read(root: &Path, day_plan: &DayPlan, planner: &plan::Planner) -> bool {
+    !root.join(PROJECTS).exists()
+        || (day_plan.day.0..day_plan.day.0 + 7)
+            .all(|d| plan::load_gates(root, d, &planner.inputs, day_plan.now).is_some())
+}
+
+fn has_sources(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(map) => map.iter().any(|(k, v)| {
+            (k == "sources" && v.as_array().is_some_and(|a| !a.is_empty())) || has_sources(v)
+        }),
+        serde_json::Value::Array(items) => items.iter().any(has_sources),
+        _ => false,
+    }
+}
+
+/// The local calendar files of the home; None refuses a source Python reads
+/// and this port cannot: a remote one, or a plugin's Outlook connector.
+fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> {
+    // No lock file means no plugin here.
+    let plugins = careerbrew_setup::redaction::installed()?;
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
+        if std::fs::read_to_string(path).ok()?.contains("outlook") {
+            return None;
+        }
+    }
+    if !root.join(meetings::FILE).exists() {
+        return Some(meetings::Calendar::default());
+    }
+    let zone = careerbrew_tutor::local_zone(root);
+    let home = std::env::var_os("HOME")?;
+    meetings::load(store, root, Path::new(&home), zone.name(), day..day + 7)
+}
+
+/// The planner over the task list and the home's other inputs. `repo` is the
+/// careerbrew checkout, whose files the study blocks read; `at` is the
+/// caller's clock.
+pub fn planner(
+    root: &Path,
+    repo: Option<&Path>,
+    store: &Store,
+    day_plan: &DayPlan,
+    files: Files,
+    cfg_inputs: plan::Inputs,
+    at: &DateTime<FixedOffset>,
+) -> Option<plan::Planner> {
+    let tasks = if files.tasks {
+        plan::load(root)?
+    } else {
+        Vec::new()
+    };
+    let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
+    inputs.calendar = calendar(root, store, day_plan.day.0)?;
+    inputs.growth =
+        careerbrew_projects::growth::push(root, careerbrew_teacher::today(root)).ok()?;
+    // Only the plan commands accept this file (`home`).
+    if root.join(PROJECTS).exists() {
+        let day = day_plan.day.0;
+        for d in day..day + 7 {
+            // Only `work focus` reads the later days, and it checks them
+            // itself (`week_gates_read`).
+            let gates = plan::load_gates(root, d, &inputs, day_plan.now);
+            let gates = if d == day {
+                gates?
+            } else {
+                gates.unwrap_or_default()
+            };
+            inputs.gates.insert(d, gates);
+        }
+        // In file order: Python gives a task to the first project that links it.
+        let every = store
+            .read_yaml(&root.join(PROJECTS), Canon::Null, false)
+            .ok()?;
+        plain_projects(&every)?;
+        for (task, project) in careerbrew_projects::projects::task_projects(root).ok()? {
+            inputs.projects.insert(task, project.as_str()?.to_string());
+        }
+        // `day next` also reports stale project sources.
+        if has_sources(&careerbrew_setup::value::from_canon(&every)) {
+            return None;
+        }
+    }
+    if root.join(GOALS).exists() {
+        // After the prep gates, as `build` lists them.
+        for (d, blocks) in study_blocks(root, repo?, day_plan.day.0)? {
+            inputs.gates.entry(d).or_default().extend(blocks);
+        }
+    }
+    plan::Planner::new(tasks, day_plan.day.0, at, inputs)
+}
+
+pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
+    let zone = careerbrew_tutor::local_zone(root);
+
+    use chrono::{Offset, TimeZone};
+    let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
+    let secs = zone
+        .from_local_datetime(&naive)
+        .single()?
+        .offset()
+        .fix()
+        .local_minus_utc();
+    if secs % 60 != 0 {
+        return None;
+    }
+    let (sign, abs) = if secs < 0 { ('-', -secs) } else { ('+', secs) };
+    Some(format!(
+        "{}{sign}{:02}:{:02}",
+        naive.format("%Y-%m-%dT%H:%M"),
+        abs / 3600,
+        abs % 3600 / 60
+    ))
+}
+
+/// The clock of one run.
+pub struct DayPlan {
+    /// Local wall-clock microseconds since the epoch.
+    pub now: i64,
+    pub day: Day,
+}
+
+impl DayPlan {
+    pub fn new(now: i64) -> Self {
+        DayPlan {
+            now,
+            day: Day(now.div_euclid(DAY_US)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_zone_name_reads_only_as_python_spells_it() {
+        assert!(zone_ok("America/New_York") && zone_ok("") && !zone_ok("nowhere"));
+    }
+
+    #[test]
+    fn a_pin_reads_as_wall_time_and_a_bad_one_is_refused_without_a_panic() {
+        let zone = chrono_tz::America::Toronto;
+        assert_eq!(local_now(Some("1970-01-02T00:00"), zone), Some(DAY_US));
+        assert_eq!(
+            local_now(Some("1970-01-02T00:00:01"), zone),
+            Some(DAY_US + 1_000_000)
+        );
+        for pin in [
+            "2027-03-14T02:30",
+            "2026-13-01T00:00",
+            "2026-11-01T00:00Z",
+            "noon",
+        ] {
+            assert_eq!(local_now(Some(pin), zone), None, "{pin}");
+        }
+        assert!(local_now(None, zone).is_some());
+    }
+}

@@ -1,0 +1,383 @@
+//! `GET /api/work` answers byte for byte as the pinned Python view on an
+//! empty, an `init`, a filled and a sealed home, and is cached as Python
+//! caches it (#1280). Synthetic data only.
+
+mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
+
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
+use common::{base, repo, Home, Setup};
+use serde_json::{json, Value};
+
+/// A made-up private term planted in the filled homes. Python does not redact
+/// this view, so both answers hold it.
+const TERM: &str = "zebrafinch";
+
+const PORT: u16 = 8765;
+const TOKEN: &str = "synthetic-token-synthetic-token";
+
+const PINNED: &str = "2026-11-20T09:00:00+00:00";
+
+const PROJECTS: &str = r##"projects:
+  zed-api:
+    created_at: '2026-10-01T10:00:00+00:00'
+    title: zebrafinch gateway café
+    group: q4
+    sources:
+    - {kind: tracker, ref: 'https://jira.example.com/browse/PROJ-7', checked_at: '2026-11-19T10:00:00+00:00', status: zebrafinch is late}
+    - {kind: chat, ref: C123, checked_at: null, status: ''}
+    - {kind: url, ref: 'https://docs.google.com/d/zebrafinch', checked_at: null}
+    - {kind: repo, ref: acme/zed-api, checked_at: '2026-11-01T10:00:00+00:00', reference: false}
+    tasks: [t001, t002]
+    updates:
+    - {at: '2026-11-18T10:00:00+00:00', kind: team, text: told zebrafinch}
+    quiet_until: '2026-12-01'
+  alpha:
+    created_at: '2026-09-01T10:00:00+00:00'
+    group: q4
+    parent: zed-api
+    links: [zed-api]
+    stale_after_days: 3
+    sources:
+    - {kind: doc, ref: work/notes.md, checked_at: null}
+    - {kind: url, ref: 'http://wiki.example.org:8080/page?x=1', checked_at: '2026-11-19T09:00:00+00:00', reference: null}
+    - {kind: memory, ref: '~/notes.md', checked_at: null, reference: true}
+    tasks: [t002, t003]
+  beta:
+    created_at: '2026-09-02T10:00:00+00:00'
+    sources: []
+    tasks: []
+    status: inactive
+    status_reason: waiting on zebrafinch
+    status_since: 2026-10-02
+    updates: []
+  gone:
+    created_at: '2026-08-01T10:00:00+00:00'
+    archived_at: '2026-10-05T10:00:00+00:00'
+    parent: beta
+    sources:
+    - {kind: chat, ref: C9, checked_at: null}
+    tasks: []
+  pitch:
+    created_at: '2026-11-02T10:00:00+00:00'
+    title: Loop prep
+    kind: prep
+    event_on: '2026-11-25T09:00'
+    sources:
+    - {kind: memory, ref: notes.md, checked_at: null}
+    - {kind: url, ref: 'https://example.com/a', checked_at: null}
+    - {kind: url, ref: 'https://example.com/b', checked_at: null}
+    tasks: []
+    gates:
+      tool: '2026-11-10T10:00:00+00:00'
+      links: {'https://example.com/a': '2026-11-11T10:00:00+00:00'}
+    quizzes:
+    - {at: '2026-11-12T10:00:00+00:00', asked: 7, missed: 2}
+  pledge:
+    created_at: '2026-11-03T10:00:00+00:00'
+    kind: promise
+    title: send zebrafinch the plan
+    sources: []
+    tasks: [t003]
+    promise: {due: '2026-11-22'}
+"##;
+
+const TASKS: &str = r#"tasks:
+- {id: t001, title: 'ship: zebrafinch launch', impact: 4, urgency: 2, estimate_h: 2, competencies: [], due: '2026-11-21', why: zebrafinch asked, links: ['PR=https://github.com/acme/zed-api/pull/4'], zz: 1, aa: 2}
+- {id: t002, title: 'fix: flaky test', estimate_h: 0.1, competencies: [design, delivery], due: 2026-12-30}
+- {id: t003, title: mentor a new hire, impact: 5, urgency: 5, estimate_h: 8, links: [{url: 'https://jira.example.com/browse/PROJ-9', label: ''}], status: open, score: 99}
+- {id: t004, title: old, status: done}
+- {id: t005, title: a proposal, status: proposed}
+- {id: t006, title: 'PROJ-12 design review', due: '2026-02-30', estimate_h: null, impact: null}
+"#;
+
+const EVIDENCE: &str = concat!(
+    r#"{"at": "2026-11-01T10:00:00+00:00", "id": "note:1", "kind": "note", "origin": "user", "tags": ["design"], "title": "rfc for zebrafinch"}"#,
+    "\n",
+    r#"{"at": "2026-11-19T10:00:00Z", "id": "git:zed-api:abc123abc123", "kind": "commit", "title": "feat: add the launch path", "tags": ["delivery"]}"#,
+    "\n",
+    r#"{"at": "2025-01-01T10:00:00+02:00", "id": "note:2", "kind": "note", "origin": "user", "tags": ["leadership"], "title": "mentor session"}"#,
+    "\n",
+    r#"{"at": "2026-11-01T10:00:00+00:00", "id": "note:3", "kind": "note", "origin": "user", "tags": [], "title": "fix the café"}"#,
+    "\n",
+);
+
+const GOALS: &str = "long_term:\n- {text: get better at mentoring people}\nqueue:\n- {id: loop, title: Loop, date: '2026-12-01'}\n";
+
+const SETTINGS: &str = "project_priority:\n- zed=zed-*|PROJ-*\n- beta\n- alpha\n";
+
+const FILES: &[(&str, &str)] = &[
+    // The recorded plugin lock must be readable JSON; the sealed home seals
+    // it afterwards.
+    (".plaintext", ""),
+    ("settings.yaml", SETTINGS),
+    ("work/projects.yaml", PROJECTS),
+    ("work/tasks.yaml", TASKS),
+    ("work/evidence.jsonl", EVIDENCE),
+    ("work/notes.md", "notes\n"),
+    ("goals.yaml", GOALS),
+    ("sensitive-terms.txt", "zebrafinch\n"),
+];
+
+const PLUGIN: &[&str] = &["plugin", "add", "tests/fixtures/plugin-acme"];
+
+fn homes() -> [Setup; 4] {
+    [
+        Setup {
+            id: "work-empty",
+            cli: &[],
+            files: &[],
+        },
+        Setup {
+            id: "work-init",
+            cli: &[&["init"]],
+            files: &[],
+        },
+        Setup {
+            id: "work-filled",
+            cli: &[&["init"], PLUGIN],
+            files: FILES,
+        },
+        Setup {
+            id: "work-sealed",
+            cli: &[&["init"], PLUGIN],
+            files: FILES,
+        },
+    ]
+}
+
+/// Seals a prepared home. Sealing after the setup keeps the recorded plugin
+/// lock readable, when recording and when replaying.
+fn seal(home: &Home) {
+    std::fs::remove_file(home.data.join(".plaintext")).unwrap();
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &home.data,
+            std::path::Path::new(&home.key),
+            create,
+        )
+    };
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    careerbrew_vault::bulk::encrypt_all(&store).unwrap();
+    let tasks = std::fs::read(home.data.join("work/tasks.yaml")).unwrap();
+    assert!(tasks.starts_with(b"CBV1"), "the sealed home is not sealed");
+}
+
+/// The pinned clock and zone, for both sides.
+fn clock(now: &str, zone: &str) {
+    std::env::set_var("CAREERBREW_TEST_NOW", now);
+    std::env::set_var("CAREERBREW_NOW", now);
+    std::env::set_var("CAREERBREW_TEST_ZONE", zone);
+    std::env::set_var("TZ", zone);
+}
+
+/// The pinned Python view's response body, recorded.
+fn python_view(home: &Home, key: &str) -> String {
+    let start = oracle::start(home, &["GET", "/api/work"]);
+    let body = oracle::answer(&format!("{key}/work"), start, || {
+        let code = "from careerbrew import server; print(server._encode(server.work()).decode())";
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, home);
+        let out = cmd.args(["-c", code]).output().unwrap();
+        assert!(out.status.success(), "{key}: {out:?}");
+        json!(String::from_utf8(out.stdout).unwrap().trim_end())
+    });
+    body.as_str().unwrap().to_owned()
+}
+
+fn server(home: &Home) -> State {
+    let ctx = Context::from_env().unwrap();
+    State::new(ctx, PORT, Some(TOKEN.to_owned()), home.home.join("dist"))
+}
+
+/// One request: the body and the cache header, or None when forwarded.
+fn get(state: &State) -> Option<(String, String)> {
+    let request = Request {
+        method: "GET".to_owned(),
+        target: "/api/work".to_owned(),
+        headers: vec![
+            ("Host".to_owned(), format!("127.0.0.1:{PORT}")),
+            ("X-Careerbrew-Token".to_owned(), TOKEN.to_owned()),
+        ],
+        http09: false,
+    };
+    match state.handle(&request, b"") {
+        Outcome::Forward(_) => None,
+        Outcome::Answer(response) => {
+            assert_eq!(response.status, 200);
+            let cache = response.header("X-Careerbrew-Cache").unwrap().to_owned();
+            Some((String::from_utf8(response.body).unwrap(), cache))
+        }
+    }
+}
+
+/// The body a server with an empty cache answers; None when forwarded.
+fn served(home: &Home) -> Option<String> {
+    get(&server(home)).map(|(body, _)| body)
+}
+
+/// The native answer is Python's, byte for byte.
+fn same(home: &Home, key: &str) -> Value {
+    let python = python_view(home, key);
+    let native = served(home).unwrap_or_else(|| panic!("{key}: /api/work was forwarded"));
+    assert_eq!(native, python, "{key}");
+    serde_json::from_str(&python).unwrap()
+}
+
+/// A second request is a hit; a changed file is a miss with the new answer.
+fn cached(home: &Home) {
+    let state = server(home);
+    let first = python_view(home, "cache-first");
+    assert_eq!(get(&state), Some((first.clone(), "miss".to_owned())));
+    assert_eq!(get(&state), Some((first.clone(), "hit".to_owned())));
+    let tasks = format!("{TASKS}- {{id: t007, title: added later}}\n");
+    with_file(home, "work/tasks.yaml", &tasks, || {
+        let changed = python_view(home, "cache-changed");
+        assert_ne!(changed, first);
+        assert_eq!(get(&state), Some((changed.clone(), "miss".to_owned())));
+        assert_eq!(get(&state), Some((changed, "hit".to_owned())));
+    });
+}
+
+/// A stored file in a shape the view leaves to Python.
+fn forwards(home: &Home, file: &str, text: &str) {
+    let path = home.data.join(file);
+    let before = std::fs::read(&path).ok();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    assert!(served(home).is_none(), "{file}: served {text:?}");
+    match before {
+        Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+        None => std::fs::remove_file(&path).unwrap(),
+    }
+}
+
+/// Runs `check` with one file replaced.
+fn with_file(home: &Home, file: &str, text: &str, check: impl FnOnce()) {
+    let path = home.data.join(file);
+    let before = std::fs::read(&path).ok();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    check();
+    match before {
+        Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+        None => std::fs::remove_file(&path).unwrap(),
+    }
+}
+
+/// One test: the view reads the data folder from the process environment.
+#[test]
+fn work_answers_as_python_on_every_home() {
+    let path = std::env::var("PATH").unwrap();
+    for setup in homes() {
+        let id = setup.id;
+        std::env::set_var("PATH", &path);
+        std::env::set_var("CAREERBREW_TEST_NOW", PINNED);
+        let home = oracle::prepare_setup(&setup);
+        clock(PINNED, "UTC");
+        if id == "work-sealed" {
+            seal(&home);
+        }
+        std::env::set_var("HOME", &home.home);
+        std::env::set_var("CAREERBREW_HOME", &home.data);
+        std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+        std::env::set_var("CAREERBREW_EVENTS", "off");
+
+        let body = same(&home, id);
+        let filled = !setup.files.is_empty();
+        for key in ["watched", "tasks"] {
+            let rows = body[key].as_array().unwrap().len();
+            assert_eq!(rows, if filled { 4 } else { 0 }, "{id}: {key}");
+        }
+        // The private term is in a title, a task and an evidence row.
+        for key in ["projects", "tasks", "evidence"] {
+            let text = body[key].to_string();
+            assert_eq!(text.contains(TERM), filled, "{id}: {key}");
+        }
+
+        if id == "work-filled" {
+            cached(&home);
+            variants(&home);
+            damaged(&home);
+        }
+    }
+}
+
+fn variants(home: &Home) {
+    // The plugin's ladder, then the two `LadderError` answers.
+    for (key, ladder) in [
+        ("plugin-ladder", "ladder: acme-eng\ntarget_level: e5\n"),
+        ("unknown-ladder", "ladder: none-such\n"),
+        ("unknown-level", "ladder: acme-eng\ntarget_level: senior\n"),
+    ] {
+        with_file(
+            home,
+            "settings.yaml",
+            &format!("{SETTINGS}{ladder}"),
+            || {
+                let body = same(home, key);
+                assert_eq!(body["promo"]["error"].is_string(), key != "plugin-ladder");
+            },
+        );
+    }
+    for (key, ranking) in [
+        ("ranking-empty-list", "[]"),
+        ("ranking-empty-text", "''"),
+        ("ranking-null", "null"),
+    ] {
+        let settings = format!("project_priority: {ranking}\n");
+        with_file(home, "settings.yaml", &settings, || {
+            same(home, key);
+        });
+    }
+    // A policy with allowed hosts, and sources the agent reads.
+    let manifest = "plugins/acme/careerbrew-plugin.yaml";
+    let text = std::fs::read_to_string(home.data.join(manifest)).unwrap();
+    let text = format!("{text}  allowed_hosts: [jira.example.com]\nagent_reads: [slack, url]\n");
+    with_file(home, manifest, &text, || {
+        let body = same(home, "policy");
+        assert!(body["watched"].to_string().contains("\"agent\""));
+    });
+    // A clock with no offset, late in the evening west of UTC.
+    clock("2026-11-20T23:30:00", "America/New_York");
+    let body = same(home, "new-york");
+    assert!(body["promo"]["at"].as_str().unwrap().ends_with("-05:00"));
+    clock(PINNED, "UTC");
+}
+
+fn damaged(home: &Home) {
+    for file in [
+        "settings.yaml",
+        "goals.yaml",
+        "work/projects.yaml",
+        "work/tasks.yaml",
+        "work/evidence.jsonl",
+        "plugins.lock.json",
+        "ladders/broken.yaml",
+    ] {
+        forwards(home, file, "{[\n");
+    }
+    // Shapes Python reads another way, or writes back.
+    forwards(
+        home,
+        "work/tasks.yaml",
+        "tasks:\n- {id: t001, title: a, link: 'https://example.com'}\n",
+    );
+    forwards(
+        home,
+        "work/evidence.jsonl",
+        "{\"id\": \"n\", \"at\": \"2026-11-01T10:00:00\"}\n",
+    );
+    forwards(
+        home,
+        "work/projects.yaml",
+        "projects:\n  a: {sources: [], quiet_until: soon}\n",
+    );
+    forwards(home, "settings.yaml", "project_priority: 'zed, alpha'\n");
+    forwards(home, "settings.yaml", "selected_team: 3\n");
+    assert!(served(home).is_some(), "the home was not restored");
+}

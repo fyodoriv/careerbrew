@@ -278,7 +278,7 @@ fn now_utc_iso(root: &Path) -> Option<String> {
 /// A stored value as response JSON in its stored key order. A float is
 /// Python's `repr` (a non-finite one is `null`, as `server._finite` sends);
 /// a date, a datetime or a non-string key returns None.
-fn canon_j(value: &Canon) -> Option<J> {
+pub(crate) fn canon_j(value: &Canon) -> Option<J> {
     Some(match value {
         Canon::Null => J::Null,
         Canon::Bool(b) => J::Bool(*b),

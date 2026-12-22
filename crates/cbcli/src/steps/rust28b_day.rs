@@ -912,50 +912,6 @@ fn expand(text: &str, home: &Path) -> Option<PathBuf> {
     }
 }
 
-/// One Agentfile's legacy `workSteps` lost from the plan (`workflow_check`).
-fn lost_steps(path: &Path, planned: &[String], lost: &mut usize) {
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-        Err(_) => {
-            *lost += 1;
-            return;
-        }
-    };
-    let Ok(text) = String::from_utf8(bytes) else {
-        *lost += 1;
-        return;
-    };
-    let Ok(data) = careerbrew_vault::json_yaml::yaml_read(&text) else {
-        *lost += 1;
-        return;
-    };
-    let items = match (&data, get(&data, "workSteps")) {
-        (Canon::Map(_), None) => return,
-        (Canon::Map(_), Some(Canon::List(items))) => items,
-        (Canon::Map(_), Some(_)) => {
-            *lost += 1;
-            return;
-        }
-        _ => return,
-    };
-    for entry in items {
-        let name = match entry {
-            Canon::Map(_) => get(entry, "step"),
-            other => Some(other),
-        };
-        match name {
-            Some(Canon::Str(name)) => {
-                let wanted = format!("/{}", name.trim_start_matches('/'));
-                if !planned.contains(&wanted) {
-                    *lost += 1;
-                }
-            }
-            _ => *lost += 1,
-        }
-    }
-}
-
 /// `workflow_check.command_report(repo)`: agentbrew's commands report, or
 /// Null. None refuses output only Python's JSON reader takes.
 fn command_report(repo: &Path) -> Option<Value> {
@@ -1106,47 +1062,34 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
 /// primary agents, whose installed `/work` copies agentbrew reports. None
 /// refuses.
 fn workflow_rows(repo: &Path, home: &Path, steps: &[Value], required: &[&str]) -> Option<Vec<J>> {
-    use careerbrew_setup::workflow::Kind;
-    let inventory = careerbrew_setup::workflow::repository(repo).ok()?;
-    let selected: Vec<&PathBuf> = inventory
-        .entries
-        .iter()
-        .filter(|e| {
-            e.kind == Kind::Command
-                && e.path.file_name().and_then(|n| n.to_str()) == Some("work.md")
-        })
-        .map(|e| &e.path)
-        .collect();
-    let mut unreadable = !inventory.problems.is_empty() || selected.len() != 1;
-    let mut want = Vec::new();
-    if !unreadable {
-        match careerbrew_setup::workflow::read(selected[0], repo, None) {
-            Ok(bytes) => want = bytes,
-            Err(_) => unreadable = true,
-        }
-    }
     let report = if required.is_empty() {
         Value::Null
     } else {
         command_report(repo)?
     };
-    let source = if unreadable {
-        String::new()
-    } else {
-        std::fs::canonicalize(selected[0])
-            .ok()?
-            .to_str()?
-            .to_owned()
-    };
-    let ready = !unreadable && (required.is_empty() || report_ready(&report, &source, required));
-    let installed = if unreadable {
-        Vec::new()
-    } else {
-        reported_bodies(&report, &source, required)?
+    workflow_rows_with_report(repo, home, steps, required, &report)
+}
+
+fn workflow_rows_with_report(
+    repo: &Path,
+    home: &Path,
+    steps: &[Value],
+    required: &[&str],
+    report: &Value,
+) -> Option<Vec<J>> {
+    let (ready, first, installed) = match careerbrew_setup::workflow::work_command(repo).ok()? {
+        Some((path, text)) => {
+            let source = path.to_str()?;
+            (
+                required.is_empty() || report_ready(report, source, required),
+                text,
+                reported_bodies(report, source, required)?,
+            )
+        }
+        None => (false, String::new(), Vec::new()),
     };
     let mut missing: std::collections::BTreeSet<String> = Default::default();
     let mut optional: std::collections::BTreeSet<String> = Default::default();
-    let first = String::from_utf8_lossy(&want).into_owned();
     for text in std::iter::once(&first).chain(installed.iter()) {
         for (p, fallback) in home_paths(&strip_fences(text)) {
             if !home_path_exists(&p, home) {
@@ -1158,17 +1101,14 @@ fn workflow_rows(repo: &Path, home: &Path, steps: &[Value], required: &[&str]) -
             }
         }
     }
-    let planned: Vec<String> = steps
-        .iter()
-        .filter_map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
-        .collect();
-    let mut lost = 0;
-    for agentfile in [
-        repo.join("Agentfile.yaml"),
-        home.join(".config/agentbrew/Agentfile.yaml"),
-    ] {
-        lost_steps(&agentfile, &planned, &mut lost);
-    }
+    let lost = careerbrew_setup::preflight::unplanned_steps(
+        steps,
+        &[
+            repo.join("Agentfile.yaml"),
+            home.join(".config/agentbrew/Agentfile.yaml"),
+        ],
+    )
+    .len();
     let mut unresolved = 0;
     for step in steps {
         match step.get("path").and_then(Value::as_str) {
@@ -1997,4 +1937,97 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+#[cfg(test)]
+mod workflow_tests {
+    use super::{to_value, workflow_rows_with_report, Value};
+    use serde_json::json;
+    use std::fs;
+
+    #[test]
+    fn workflow_rows_check_the_selected_command_and_installed_copies() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().canonicalize().unwrap();
+        let config = repo.join("Agentfile.yaml");
+        let source = repo.join("commands/work.md");
+        let wrapper = repo.join("agent/commands/work.md");
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::create_dir_all(wrapper.parent().unwrap()).unwrap();
+        let check = |steps: &[Value], report: &Value, hosts: &[&str]| {
+            let rows = workflow_rows_with_report(&repo, &repo, steps, hosts, report).unwrap();
+            let rows: Vec<_> = rows.iter().map(to_value).collect();
+            let names: Vec<_> = rows.iter().map(|r| r["check"].as_str().unwrap()).collect();
+            assert_eq!(
+                names,
+                [
+                    "installed-command",
+                    "command-paths",
+                    "plan-steps",
+                    "step-files"
+                ]
+            );
+            rows
+        };
+        fs::write(&config, "workSteps: [/lost]\n").unwrap();
+        fs::write(
+            &source,
+            "Follow ~/missing/file.md\n```sh\n~/ignore-code-block\n```\n",
+        )
+        .unwrap();
+        fs::write(&wrapper, "yesterday").unwrap();
+        let rows = check(
+            &[json!({"step": "/careerbrew", "path": null})],
+            &json!({"version": 1, "commands": []}),
+            &["codex"],
+        );
+        assert!(rows.iter().all(|row| row["ok"] == false));
+        assert!(rows[0]["safe"].as_str().unwrap().contains("preserve"));
+        assert!(rows[2]["safe"].as_str().unwrap().contains("work_steps"));
+        assert_eq!(rows[1]["value"], "1 missing path(s)");
+        assert!(!json!(rows).to_string().contains("ignore-code-block"));
+
+        fs::write(&source, "Current instructions\n").unwrap();
+        fs::write(&wrapper, "Transformed wrapper\n").unwrap();
+        fs::write(&config, "workSteps: [/careerbrew]\n").unwrap();
+        let mut report = json!({"version":1, "commands":[{"sourcePath":source,
+            "targets":[{"agent":"codex","path":wrapper,"ready":true,"status":"ready"}]}]});
+        let steps = [json!({"step":"/careerbrew","path":source})];
+        assert!(check(&steps, &report, &["codex"])
+            .iter()
+            .all(|r| r["ok"] == true));
+
+        fs::remove_file(&config).unwrap();
+        assert_eq!(
+            check(&[], &report, &["codex", "claude-code"])[0]["ok"],
+            false
+        );
+        report["commands"][0]["sourcePath"] = json!(repo.join("another-source.md"));
+        assert_eq!(check(&[], &report, &["codex"])[0]["ok"], false);
+        assert_eq!(
+            fs::read_to_string(&source).unwrap(),
+            "Current instructions\n"
+        );
+
+        let custom = repo.join("entrypoints/work.md");
+        fs::create_dir(custom.parent().unwrap()).unwrap();
+        fs::rename(&source, &custom).unwrap();
+        fs::write(&config, "commands: [./entrypoints/work.md]\n").unwrap();
+        report["commands"][0]["sourcePath"] = json!(custom);
+        assert_eq!(check(&[], &report, &["codex"])[0]["ok"], true);
+
+        let target = repo.join("custom-target");
+        let old = target.join("resources/old.md");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        let body = "Read ~/removed-checkout/old.md\n```sh\n~/ignored-in-code\n```\n";
+        fs::write(&old, body).unwrap();
+        report["commands"][0]["targets"][0] =
+            json!({"agent":"codex","path":target,"ready":false,"status":"kept"});
+        let rows = check(&[], &report, &["codex"]);
+        assert_eq!(rows[0]["ok"], false);
+        assert_eq!(rows[1]["ok"], false);
+        assert_eq!(rows[1]["value"], "1 missing path(s)");
+        assert_eq!(fs::read_to_string(old).unwrap(), body);
+        assert!(!json!(rows).to_string().contains("removed-checkout"));
+    }
 }

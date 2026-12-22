@@ -84,10 +84,7 @@ __pycache__/
 /crates/career/*
 !/crates/career/src/
 /crates/career/src/*
-!/crates/career/src/career_ops.rs
-!/crates/career/src/clock.rs
-!/crates/career/src/stored.rs
-!/crates/career/src/strategy.rs
+!/crates/career/src/*.rs
 !/crates/career/tests/
 /crates/career/tests/*
 !/crates/career/tests/claim_audit.rs
@@ -118,6 +115,7 @@ __pycache__/
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
 !/crates/day/src/focus.rs
+!/crates/day/src/loader.rs
 !/crates/day/src/meetings.rs
 !/crates/day/src/page.rs
 !/crates/day/src/page.css
@@ -252,16 +250,20 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_log.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
+!/crates/cbcli/tests/fixtures/day_end.json
 !/crates/cbcli/tests/fixtures/day_log.json
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs
+!/crates/cbcli/tests/standup_contracts.rs
 !/crates/cbcli/tests/python_need/
 /crates/cbcli/tests/python_need/*
 !/crates/cbcli/tests/python_need/home.rs
 !/crates/cbcli/tests/console_routes.rs
+!/crates/cbcli/tests/machine_readiness.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
 !/crates/cbcli/tests/step_rust1249.rs
@@ -271,6 +273,7 @@ __pycache__/
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
+!/crates/cbcli/tests/goal_identity.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/registry/
@@ -299,6 +302,7 @@ __pycache__/
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/resources.rs
+!/xtask/src/python_growth.rs
 !/xtask/src/bin/offline-doctor.rs
 !/xtask/src/rust05.rs
 !/xtask/src/bin/verify-push-context/
@@ -493,7 +497,6 @@ __pycache__/
 
 !/xtask/src/capture_data.rs
 
-!/xtask/tests/observer_deadline.rs
 
 !/xtask/tests/fixtures/capture/data_reference_v1.semantic.json
 !/xtask/tests/fixtures/capture/data_reference_v1.provenance.json
@@ -576,6 +579,7 @@ __pycache__/
 !/xtask/tests/unit_isolation.rs
 !/xtask/tests/repo_controls.rs
 !/xtask/tests/rust_layout.rs
+!/xtask/tests/python_growth.rs
 
 !/crates/live/
 /crates/live/*

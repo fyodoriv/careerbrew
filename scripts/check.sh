@@ -90,7 +90,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in format | lint | types | registry | unit | exercises | web-types | e2e | merges | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in python-growth | format | lint | types | registry | unit | exercises | web-types | e2e | merges | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -107,6 +107,8 @@ step() {
 }
 
 step docs scripts/check-docs.sh
+# No new Python features (issue #1392): early, so a refused pull request fails fast.
+step python-growth cargo xtask python-growth
 # rust-27b (#452): these five checks run their native ports in careerbrew-xtask (xtask/tests/fixtures/oracle holds
 # the retired Python scripts' recorded outputs).
 step activation-anchors cargo xtask check-activation-anchors
@@ -198,7 +200,12 @@ if [ -f pyproject.toml ]; then
   # pytest-xdist runs the unit tests on every CPU; UNIT_JOBS=0 runs them one by one.
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
   # The generated action registry matches the CLI parser (rust-03); it renders help on the pinned Python, a runtime input, so it never caches.
-  step registry uv run --quiet python -I scripts/gen-registry.py --check
+  registry_checks() {
+    uv run --quiet python -I scripts/gen-registry.py --check || return 1
+    # Catch stale day-run session instructions in the checks job (#882).
+    cargo test --quiet --locked -p careerbrew-xtask --lib session_contract
+  }
+  step registry registry_checks
   step public-cards env -u CAREERBREW_PUBLIC_CARDS uv run careerbrew cards public-check
 fi
 if [ -f Cargo.toml ]; then

@@ -7,6 +7,7 @@
 //! - `GET /api/goals`: `goals.load()` with its focus, days left and kinds,
 //!   for every goal but an interview goal that names a company (its focus
 //!   reads the company's interview loop, which stays in Python).
+//! - `POST /api/goals`: see `goals_act`.
 //! - `GET /api/exercises`: the exercise catalog with `exercises.status()`.
 //! - `GET /api/library` and `GET /api/library/<id>`: the public deck's and
 //!   the private explanations' pages, then the imported Notion pages.
@@ -29,7 +30,6 @@
 //! - `GET /api/teach`: `teacher.next_step()` starts the step timer and
 //!   reads the interview loop and the exercise runner's catalog state.
 //! - `GET /api/drill`: `engine.next_item` reads FSRS mastery of every item.
-//! - `POST /api/goals`: re-plans the day (`planner.build(persist=True)`).
 
 use crate::acts::{bad_request, plain_repr, py_int, refusal, text_field};
 use crate::json::{self, J};
@@ -48,7 +48,14 @@ type Pairs = Vec<(Canon, Canon)>;
 type Fields = Vec<(String, J)>;
 
 /// `goals.KINDS`.
-const KINDS: &[&str] = &["interview", "learn", "job-search", "promotion", "custom"];
+const KINDS: &[&str] = &[
+    "interview",
+    "learn",
+    "job-search",
+    "promotion",
+    "custom",
+    "grow",
+];
 /// `goals.CODING_STEPS` is only read for an interview loop, which forwards.
 const DEFAULT_NEW_PER_DAY: i64 = 20;
 const QUEUE_LIMIT: usize = 30;
@@ -131,6 +138,7 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
     match path {
         "/api/mistakes" => mistakes_view(ctx).map(Ok),
         "/api/goals" => goals_view(ctx).map(Ok),
+        "/api/growth" => growth_view(ctx, dist).map(Ok),
         "/api/exercises" => exercises_view(ctx, dist).map(Ok),
         "/api/library" => library_view(ctx, dist).map(Ok),
         "/api/cards" => cards_view(ctx, dist).map(Ok),
@@ -142,6 +150,9 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 
 fn serve_post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
     let body = body.as_object()?;
+    if path == "/api/goals" {
+        return crate::goals_act::post(ctx, repo(dist)?, body);
+    }
     if path == "/api/teach/complete" {
         let body = Value::Object(body.clone());
         return crate::teach_view::complete(ctx, repo(dist)?, public_dir(dist)?, &body);
@@ -160,7 +171,7 @@ fn s(text: &str) -> Canon {
 }
 
 /// A map whose keys are all text and none twice: the only maps read here.
-fn plain(value: &Canon) -> bool {
+pub(crate) fn plain(value: &Canon) -> bool {
     let Canon::Map(pairs) = value else {
         return false;
     };
@@ -205,7 +216,7 @@ fn pairs_of(value: &Canon) -> Option<Pairs> {
     }
 }
 
-fn truthy(value: &Canon) -> bool {
+pub(crate) fn truthy(value: &Canon) -> bool {
     match value {
         Canon::Null => false,
         Canon::Bool(b) => *b,
@@ -272,7 +283,7 @@ fn float_j(value: f64) -> Option<J> {
 /// A stored value as response JSON in its stored key order; a non-finite
 /// float is `null` (`server._finite`). A date or a map that is not plain
 /// returns None.
-fn cj(value: &Canon) -> Option<J> {
+pub(crate) fn cj(value: &Canon) -> Option<J> {
     Some(match value {
         Canon::Null => J::Null,
         Canon::Bool(b) => J::Bool(*b),
@@ -336,7 +347,7 @@ fn unquote(part: &str) -> Option<String> {
 // ---------- paths, files and clocks ----------
 
 /// `paths.sub(...)`: the file's folder exists before Python opens it.
-fn sub(root: &Path, rel: &str) -> Option<PathBuf> {
+pub(crate) fn sub(root: &Path, rel: &str) -> Option<PathBuf> {
     let path = root.join(rel);
     std::fs::create_dir_all(path.parent()?).ok()?;
     Some(path)
@@ -345,7 +356,7 @@ fn sub(root: &Path, rel: &str) -> Option<PathBuf> {
 /// The checkout whose `knowledge/` Python reads (`paths.REPO_ROOT`): the
 /// one the console script names, the one `--dist` sits in, else the
 /// checkout this binary was built from.
-fn repo(dist: &Path) -> Option<PathBuf> {
+pub(crate) fn repo(dist: &Path) -> Option<PathBuf> {
     if let Ok(named) = std::env::var("CAREERBREW_NATIVE_REPO") {
         return named.starts_with('/').then(|| PathBuf::from(named));
     }
@@ -702,6 +713,10 @@ fn focus(goal: Option<&Canon>) -> Option<J> {
     let Canon::Str(kind) = field(goal, "kind")? else {
         return None;
     };
+    // A grow goal's focus is Python's to build here.
+    if kind == "grow" {
+        return None;
+    }
     let ai = kind != "promotion" && topics.iter().any(|t| t == AI_TOPIC);
     let focused = match kind.as_str() {
         "interview" => {
@@ -847,6 +862,34 @@ fn goals_view(ctx: &Context) -> Option<J> {
 }
 
 // ---------- /api/exercises ----------
+
+/// `GET /api/growth`: `work/growth.py`'s report, with task titles (the owner's
+/// own page). None forwards to Python.
+fn growth_view(ctx: &Context, dist: &Path) -> Option<J> {
+    let now = crate::token::local_now(ctx);
+    let ranked = || careerbrew_career::ranking::open_ids(&ctx.root, now);
+    let report =
+        careerbrew_projects::growth::report(&ctx.root, &repo(dist)?, now, true, &ranked).ok()??;
+    growth_j(&report)
+}
+
+/// The report as JSON; its bonus is the one float.
+fn growth_j(value: &Canon) -> Option<J> {
+    Some(match value {
+        Canon::Float(f) => J::Num(careerbrew_projects::python_float(*f)),
+        Canon::List(items) => J::List(items.iter().map(growth_j).collect::<Option<_>>()?),
+        Canon::Map(pairs) => J::Obj(
+            pairs
+                .iter()
+                .map(|(k, v)| match k {
+                    Canon::Str(k) => Some((k.clone(), growth_j(v)?)),
+                    _ => None,
+                })
+                .collect::<Option<_>>()?,
+        ),
+        other => crate::views::canon_to_j(other)?,
+    })
+}
 
 /// `exercises.load()`: every catalog file in curriculum order (a stable
 /// sort by a numeric `order`), each a plain map with the view's fields.

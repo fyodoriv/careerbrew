@@ -101,9 +101,9 @@ fn sorted_files(dir: &std::path::Path, yaml_only: bool) -> Result<Vec<PathBuf>> 
     Ok(out)
 }
 
-/// `ladders()`: the base ladders, then the installed plugins' ladders
-/// (`plugins.resources("ladders")`, rust-29a), then the user's.
-pub fn ladders() -> Result<BTreeMap<String, Value>> {
+/// The ladder files `ladders()` reads, each with its origin, in read order:
+/// a later file with the same id wins.
+pub fn ladder_files() -> Result<Vec<(String, PathBuf)>> {
     let mut found = sorted_files(&base_dir(), false)?
         .into_iter()
         .map(|p| ("base".to_owned(), p))
@@ -120,8 +120,14 @@ pub fn ladders() -> Result<BTreeMap<String, Value>> {
             .into_iter()
             .map(|p| ("user".to_owned(), p)),
     );
+    Ok(found)
+}
+
+/// `ladders()`: the base ladders, then the installed plugins' ladders
+/// (`plugins.resources("ladders")`, rust-29a), then the user's.
+pub fn ladders() -> Result<BTreeMap<String, Value>> {
     let mut out = BTreeMap::new();
-    for (origin, path) in found {
+    for (origin, path) in ladder_files()? {
         let data = validate_ladder(&crate::read_yaml(&path, json!({}))?)?;
         let mut data = data;
         data["origin"] = Value::String(origin);

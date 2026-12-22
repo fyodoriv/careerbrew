@@ -220,10 +220,43 @@ fn exercises(text: &str, (memory, signal): (&str, i32)) -> String {
     format!(r#"{before}"label":"cpu-limit",{cpu}"#)
 }
 
+// US-133 added one command, two events and one goal kind after the recorded pin.
+// Drop exactly that text, once for each list that holds it, before the digest.
+fn without(text: &str, added: &str, list: &str) -> String {
+    if !text.contains(added) {
+        return text.to_owned();
+    }
+    checked_field(text, added, "", text.matches(list).count())
+}
+
+#[test]
+fn recorded_component_drops_only_the_added_names() {
+    let list = r#"{"command_names":["work.gaps","work.growth","work.impact"]}"#;
+    let old = r#"{"command_names":["work.gaps","work.impact"]}"#;
+    assert_eq!(
+        without(list, r#""work.growth","#, r#""command_names""#),
+        old
+    );
+    assert_eq!(without(old, r#""work.growth","#, r#""command_names""#), old);
+    let twice = format!("{list}{}", r#""work.growth","#);
+    assert!(std::panic::catch_unwind(|| without(
+        &twice,
+        r#""work.growth","#,
+        r#""command_names""#
+    ))
+    .is_err());
+}
+
 pub fn report_digest(bin: Option<&str>, text: &str) -> String {
     match bin {
         Some("feed-component") => super::digest(&feed(text, &system_time())),
         Some("exercises-component") => super::digest(&exercises(text, exercise_limits())),
+        Some("reports-component") => {
+            let text = without(text, r#""work.growth","#, r#""command_names""#);
+            let events = r#""growth.day","growth.idea","#;
+            super::digest(&without(&text, events, r#""event_names""#))
+        }
+        Some("teacher-component") => super::digest(&without(text, ", grow", "kind must be one of")),
         _ => super::digest(text),
     }
 }

@@ -41,13 +41,20 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let source = Path::new(args.text("file")?);
-    if !source.is_file()
+    let file = match std::fs::metadata(source) {
+        Ok(meta) => meta.is_file(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return None,
+    };
+    if !file
         || source
             .canonicalize()
             .ok()?
             .starts_with(ctx.root.canonicalize().ok()?)
     {
-        return None;
+        return Some(rejected(
+            "choose a plain lesson file outside the data folder",
+        ));
     }
     let text = fs::read_to_string(source).ok()?;
     let not_a_lesson = text
@@ -55,12 +62,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .next()
         .is_some_and(|line| !line.starts_with("- [L-"));
     if not_a_lesson && Rules::python().find_leaks(&text, &terms).is_empty() {
-        return Some(Outcome {
-            stdout: String::new(),
-            stderr: "expected a closed work trial lesson line\n".into(),
-            code: 2,
-            emit_event: true,
-        });
+        return Some(rejected("expected a closed work trial lesson line"));
     }
     let entries = checked(&text.lines().map(str::to_owned).collect::<Vec<_>>(), &terms)?;
     let directory = fs::File::open(target.parent()?).ok()?;
@@ -82,6 +84,16 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         super::say_text(&format!("imported {} lesson line(s)", lines.len()), &terms),
         0,
     ))
+}
+
+/// `cmd_peer` on a `PeerError`: the message alone on stderr, exit 2.
+fn rejected(message: &str) -> Outcome {
+    Outcome {
+        stdout: String::new(),
+        stderr: format!("{message}\n"),
+        code: 2,
+        emit_event: true,
+    }
 }
 
 // Preserve the checkout's mode and keep the temporary file private until

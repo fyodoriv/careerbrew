@@ -276,7 +276,7 @@ pub fn mistake_step(rep: &Value) -> Value {
 
 /// `next_step`: the single most useful thing to do now.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
-    let goal = goals::load(ctx)?["upcoming"].clone();
+    let goal = goals::study_goal(ctx, None)?.unwrap_or(Value::Null);
     let has_goal = truthy(Some(&goal));
     let focus = goals::focus(ctx, if has_goal { Some(&goal) } else { None })?;
     let budget = or(field(&goal, "minutes_per_day"))

@@ -40,16 +40,18 @@ def ids(result: dict) -> list[str]:
 def test_the_machine_and_settings_pick_the_tracks_in_order(facts, want):
     got = mode.decide(**facts)
     assert ids(got) == want
-    every = set(mode.TRACKS)
+    every = set(mode.TRACKS) - (set(mode.PERSONAL_ONLY) if facts["role"] == "corporate" else set())
     assert set(ids(got)) | {s["track"] for s in got["skipped"]} == every, "each track is either run or skipped with a reason"
     assert all(s["why"] for s in got["skipped"]) and all(t["why"] for t in got["tracks"])
 
 
-def test_a_corporate_machine_says_why_job_switch_and_indie_never_run():
+def test_a_corporate_machine_names_no_personal_only_track():
     got = mode.decide(role="corporate", plugins=1, plugin_problem=False, job_search=True)
-    why = {s["track"]: s["why"] for s in got["skipped"]}
-    assert "employer hardware" in why["job-switch"]
-    assert "personal projects" in why["indie"]
+    assert not {s["track"] for s in got["skipped"]} & set(mode.PERSONAL_ONLY)
+    assert not set(got["arguments"].values()) & set(mode.PERSONAL_ONLY)
+    for word in ("job", "interview", "indie"):
+        assert word not in json.dumps(got), word
+    assert "interview" in mode.decide(role="personal", plugins=0, plugin_problem=False, job_search=False)["arguments"]
 
 
 @pytest.mark.parametrize(
@@ -245,7 +247,9 @@ def test_a_personal_machine_may_ask_for_a_corporate_track_by_name(argument, want
 def test_every_personal_word_is_refused_on_a_corporate_machine_and_each_track_is_run_or_skipped(argument):
     got = mode.decide(role="corporate", plugins=0, plugin_problem=False, job_search=False, argument=argument)
     assert ids(got) == ["corporate-setup", "work-day"] and "personal-only" in got["refused"]
-    assert set(ids(got)) | {s["track"] for s in got["skipped"]} == set(mode.TRACKS)
+    assert got["argument"] == "", "a refused word is in `refused` only"
+    named = set(ids(got)) | {s["track"] for s in got["skipped"]}
+    assert not named & {"indie", "job-switch", "plan"} and named == set(mode.TRACKS) - set(mode.PERSONAL_ONLY)
 
 
 @pytest.mark.parametrize("argument", ["indie.", "Indie,", "job!"])

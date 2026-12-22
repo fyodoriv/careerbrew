@@ -1,0 +1,3 @@
+crates/projects/src/views.rs,keep-native,rust-00,Ordered project and task rows of the Work page read without a write
+crates/web/src/work_page.rs,keep-native,rust-00,Native GET /api/work with Python's bytes and cache (#1280)
+crates/cbcli/tests/step_web_work.rs,keep-native,rust-00,GET /api/work matches the recorded Python bytes on every synthetic home

@@ -366,7 +366,7 @@ fn plugin_steps(plugins: &[Installed]) -> Option<Vec<PluginStep>> {
 /// The message of the `UnicodeDecodeError` Python's UTF-8 decoder raises
 /// for `bytes`, or None when they decode. Rust's `Utf8Error` and CPython
 /// both report the maximal invalid subpart.
-fn decode_error(bytes: &[u8]) -> Option<String> {
+pub(in crate::steps) fn decode_error(bytes: &[u8]) -> Option<String> {
     let error = std::str::from_utf8(bytes).err()?;
     let start = error.valid_up_to();
     let first = bytes[start];

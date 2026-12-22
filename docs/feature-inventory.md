@@ -445,9 +445,9 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
-- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `teach.next`, `teach.improvements`, `teach.feedback`
+- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.improvements`, `teach.feedback`
 - **Web views** — `goals`, `teach`
-- **Stories** — `US-45`, `US-47`, `US-49`
+- **Stories** — `US-45`, `US-47`, `US-49`, `US-133`
 - **Skills** — `careerbrew-teacher`
 
 <a name="sessions"></a>

@@ -214,6 +214,7 @@ work.feed.show
 work.feed.transcript
 work.focus
 work.gaps
+work.growth
 work.impact
 work.linkedin
 work.live.cycle
