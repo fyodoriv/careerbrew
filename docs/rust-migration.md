@@ -8973,6 +8973,14 @@ or stepping a promise. They refuse when a plugin grants business reading.
 plan and the inbox still refuse any plugin lock. `backup restore` refuses a
 destination inside the data folder.
 
+### Seven plugin guard modules (#1248)
+
+- **Hypothesis**: Replacing lock presence checks with checks of the inputs each command reads will move at least 25 of 57 plugin-only Python dependencies to native dispatch.
+- **Measurement**: Run `cargo xtask python-need --write` on train F2 and compare plugin rows with the branch point. Record `scripts/step-oracle.sh record step_plugin_inputs` against pinned Python with the signed census plugin. Compare status, output, files and events.
+- **Success**: At least 25 plugin rows improve with 0 parity differences, 0 forbidden actions and 0 writes before handoff.
+- **Pivot**: If fewer than 10 rows improve, stop and report the next reason for refusal. Keep any case with 1 mismatch on Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## The focus build in the day library (#1256)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
