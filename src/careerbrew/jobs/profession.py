@@ -14,6 +14,7 @@ import io
 import json
 import os
 import re
+import statistics
 import subprocess
 import tempfile
 from collections import Counter
@@ -288,12 +289,19 @@ def _companies(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     return list({strategy.company_key(r["company"]): r for r in reversed(newest)}.values())
 
 
+def _jobs(rows: Sequence[dict[str, Any]], country: str) -> list[dict[str, Any]]:
+    """One row per job. A job posted once per country keeps the version for this country, whatever order they came in."""
+    ranked = sorted(rows, key=lambda r: (rules.version_rank(r, country), r["posted_ms"] or 0, r["id"]))
+    return list({(strategy.company_key(r["company"]), rules.title_key(r["title"])): r for r in ranked}.values())
+
+
 def _rule_rows(report: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """The rows each keyword rule found: what its sample is drawn from."""
     rows, country = report["rows"], report["question"]["country"]
-    out = {f"openings:{m['slug']}": _companies([r for r in rows if r["meaning"] == m["slug"] and r["open_here"]]) for m in report["question"]["meanings"]}
+    here = _jobs([r for r in rows if r["open_here"]], country)
+    out = {f"openings:{m['slug']}": _companies([r for r in here if r["meaning"] == m["slug"]]) for m in report["question"]["meanings"]}
     out["education"] = [r for r in rows if r["has_text"]]
-    out["pay"] = [r for r in rows if r["open_here"] and rules.pay_here(r["pay"], country)]
+    out["pay"] = [r for r in here if rules.pay_here(r["pay"], country)]
     out["tools"] = [r for r in rows if r["tools"]]
     return out
 
@@ -316,18 +324,21 @@ def _pay_facts(rows: list[dict[str, Any]], report: dict[str, Any]) -> dict[str, 
     out: dict[str, Any] = {"currency": currency}
     for basis in ("base", "total"):
         bands = []
+        middles = []
         for r in rows:
             band = rules.pay_here(r["pay"], country, basis)
             ends = [rules.convert(band[k], band["currency"], currency, report["rates"]) for k in ("low", "high")] if band else [None]
             if all(e is not None for e in ends):
                 bands.append((float(ends[0] or 0), float(ends[1] or 0)))
+                middles.append((strategy.company_key(r["company"]), sum(bands[-1]) / 2))
         now = me.get(f"current_{basis}")
-        middle = sorted((a + b) / 2 for a, b in bands)
-        median = middle[len(middle) // 2] if middle else None
+        median = statistics.median(m for _, m in middles) if middles else None
+        named = {strategy.company_key(r["company"]): r["company"] for r in rows}
         out[basis] = {
             "postings": len(bands),
             "low": round(min((a for a, _ in bands), default=0)) or None,
             "median": round(median) if median else None,
+            "note": rules.leans_on([(named[c], m) for c, m in middles]),
             "high": round(max((b for _, b in bands), default=0)) or None,
             "current": now,
             "change_pct": round((median / now - 1) * 100, 1) if median and now else None,
@@ -395,7 +406,7 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
             needed.append("education")
             inputs["education"] = own
             shares.append(_spread((enough or 0) / len(texted), checks["education"]))
-        pay = _pay_facts([r for r in rows if r["open_here"]], report)
+        pay = _pay_facts(_jobs([r for r in rows if r["open_here"]], q["country"]), report)
         if "floor_share" in pay:
             needed.append("pay")
             inputs["pay_floor"] = me["pay_floor"]

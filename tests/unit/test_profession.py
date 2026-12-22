@@ -167,6 +167,40 @@ def test_pay_is_one_currency_with_base_and_total_apart(home, sources):
     assert pay["total"]["postings"] == 0
 
 
+@pytest.mark.parametrize("us_place", ["Remote - North America", "New York, United States"])
+@pytest.mark.parametrize("us_first", [True, False])
+def test_one_job_posted_per_country_uses_the_version_of_this_country(home, sources, monkeypatch, us_place, us_first):
+    """Mistake 8: a merge by company and title kept one version, so jobs lost the pay range of this country."""
+    us = job(1, "Sample One", location=us_place, salary={"min": 200000, "max": 240000, "currency": "USD"}) | {"posted_ms": 2_000}
+    here = job(2, "Sample One", salary={"min": 150000, "max": 190000, "currency": "CAD"}) | {"posted_ms": 1_000}
+    monkeypatch.setitem(REPLY, "postings", [us, here] if us_first else [here, us])
+    rep = check()
+    base = verdict(rep)["pay"]["base"]
+    assert (base["postings"], base["low"], base["median"], base["high"]) == (1, 150000, 170000, 190000)
+    for rule in (MEANING, "pay"):
+        assert [r["url"] for r in rep["samples"][rule]] == [here["url"]], rule
+
+
+def middle_cell(rep):
+    table = next(t for t in runs.profession_switch(rep).tables if t.title == "Posted yearly pay against yours")
+    return table.rows[0][table.headers.index("Middle")]
+
+
+def paid(n, company, middle):
+    return job(n, company, salary={"min": middle - 10000, "max": middle + 10000, "currency": "CAD"})
+
+
+def test_a_middle_pay_that_rests_on_one_employer_says_so(home, sources, monkeypatch):
+    """Mistake 9: the pay comparison passed only because of one company with two very high ranges."""
+    inputs(current_base=150000)
+    usual = [paid(n, f"Sample {n}", middle) for n, middle in enumerate((110000, 111000, 112000, 113000, 130000, 131000, 132000))]
+    high = [paid(8, "Sample High", 300000) | {"title": "Senior AI Engineer"}, paid(9, "Sample High", 320000)]
+    monkeypatch.setitem(REPLY, "postings", usual + high)
+    assert middle_cell(check()) == "130,000 (without Sample High: 113,000, -13.1%)"
+    monkeypatch.setitem(REPLY, "postings", usual[:4])
+    assert middle_cell(check(fresh=True)) == "111,500"
+
+
 def test_no_opening_found_is_never_a_zero_percent_chance(home, sources):
     rep = profession.check("software developer", "registered nurse", "CA", "any")
     v = verdict(rep)

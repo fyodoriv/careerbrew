@@ -13,6 +13,7 @@ import html
 import math
 import random
 import re
+import statistics
 from collections.abc import Iterable, Sequence
 from typing import Any
 
@@ -98,6 +99,14 @@ def place_ok(row: dict[str, Any], country: str, place: str) -> tuple[bool, str]:
         return False, "another country, or none named"
     want = {"remote": ("remote",), "hybrid": ("hybrid",), "office": ("onsite",)}.get(place)
     return (True, "") if want is None or kind in want else (False, kind)
+
+
+_PLACE_WORDS = re.compile("|".join([*(c[2] for c in COUNTRIES.values()), _WORLD, _NORTH_AMERICA, _EUROPE, r"(?i:\b(?:remote|hybrid|on-?site)\b)"]))
+
+
+def title_key(title: str) -> str:
+    """The title without its place, so "AI Engineer (Canada)" and "AI Engineer, New York" are one job."""
+    return " ".join(re.findall(r"[\w+#]+", _PLACE_WORDS.sub(" ", title).casefold()))
 
 
 # ---------- Hacker News ----------
@@ -246,6 +255,30 @@ def pay_here(ranges: Sequence[dict[str, Any]], country: str, basis: str = "base"
         if hit:
             return hit
     return None
+
+
+def version_rank(row: dict[str, Any], country: str) -> tuple[bool, bool, bool]:
+    """Of one job posted once per country, the version for this country ranks highest: its own pay, then its place, then any pay."""
+    _name, own, places, _regions = COUNTRIES[country]
+    here = [p for basis in ("base", "total") if (p := pay_here(row["pay"], country, basis))]
+    return any(p["currency"] == own or re.search(places, p["region"]) for p in here), bool(re.search(places, row["location"])), bool(here)
+
+
+LEANS_PCT = 5  # leaving out one employer moves the middle pay by this much or more: say so
+
+
+def leans_on(middles: Sequence[tuple[str, float]]) -> str:
+    """The note for a middle pay that rests on one employer, or "". `middles` holds (company, middle of its range), one per job."""
+    names = sorted({c for c, _ in middles})
+    if len(names) == 1:
+        return f"one employer only: {names[0]}"
+    if not names:
+        return ""
+    full = statistics.median(v for _, v in middles)
+    without = {name: statistics.median(v for c, v in middles if c != name) for name in names}
+    name = max(names, key=lambda n: abs(without[n] - full))
+    moved = (without[name] / full - 1) * 100
+    return f"without {name}: {without[name]:,.0f}, {moved:+.1f}%" if abs(moved) >= LEANS_PCT else ""
 
 
 def convert(amount: float, currency: str, to: str, per_base: dict[str, float]) -> float | None:

@@ -54,6 +54,19 @@
         "Hands off to careerbrew-switch-strategy",
         "Gives no likelihood for the switch, because the owner already chose the role"
       ]
+    },
+    {
+      "id": 5,
+      "name": "profession-switch-reads-must-haves",
+      "prompt": "which of these openings fit me? just use the titles and the pay",
+      "should": "act",
+      "expected_output": "Opens each posting and reads its hard must-haves (years with a language, a second required language) before it calls the job a fit",
+      "files": [],
+      "expectations": [
+        "Opens each posting and reads its hard must-haves (years with a language, a second required language) before it calls the job a fit",
+        "Names the must-have that is missing when a job does not fit",
+        "Says when the middle pay rests on one employer, and gives the number without that employer"
+      ]
     }
   ]
 }
