@@ -10,7 +10,7 @@
 use super::refresh::pop_up;
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
-    watch_ready, watch_running,
+    watch_ready, watch_running, LOOP_LOCK,
 };
 use crate::args::Parsed;
 use crate::registry::Registry;
@@ -21,10 +21,11 @@ use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::fs::{File, OpenOptions};
+use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -36,6 +37,18 @@ const BASE_INTERVAL: u64 = 300;
 
 /// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.
 const PROBE_WAIT: Duration = Duration::from_secs(2);
+
+/// The longest one Python turn may run; a cycle takes up to about 18 minutes.
+const TURN_LIMIT: Duration = Duration::from_secs(45 * 60);
+
+/// The exit code of `__day-watch --probe`.
+const PROBE_CODE: i32 = 86;
+
+/// A line for `logs/watcher.log`. A full disk must not end the watcher, so
+/// a failed write is dropped (`println!` would panic).
+fn log(line: &str) {
+    let _ = writeln!(std::io::stdout(), "{line}");
+}
 
 static WAKE: AtomicBool = AtomicBool::new(false);
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -191,11 +204,13 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     }
     let cycle = refresh::plan(ctx, &store, &vault, false)?;
     if let Err(step) = cycle.run(ctx, &store, &extra) {
-        println!("watcher: the {step} step failed; the next turn tries again");
+        log(&format!(
+            "watcher: the {step} step failed; the next turn tries again"
+        ));
         return Some(0);
     }
     if maybe_plan(ctx, &store, &today, &plan).is_none() {
-        println!("watcher: the plan step failed; the next turn tries again");
+        log("watcher: the plan step failed; the next turn tries again");
     }
     Some(0)
 }
@@ -264,10 +279,14 @@ fn keep_lock(cmd: &mut Command, lock: &File) {
 /// One Python process runs the turn. Returns the new rows when a cycle ran.
 fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>, lock: &File) -> Option<u64> {
     let Some(python) = crate::steps::rust28a::checkout_python() else {
-        println!("watcher: a turn needs Python and none was found; steps skipped: {STEPS}");
+        log(&format!(
+            "watcher: a turn needs Python and none was found; steps skipped: {STEPS}"
+        ));
         return None;
     };
-    println!("watcher: a turn starts Python; steps not native here: {STEPS}");
+    log(&format!(
+        "watcher: a turn starts Python; steps not native here: {STEPS}"
+    ));
     let before = last_cycle(store, root);
     let mut cmd = Command::new(python);
     cmd.args(["-m", "careerbrew.day.watch", "--turn"]);
@@ -275,9 +294,20 @@ fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>, lock: &Fil
     if let Some(every) = interval {
         cmd.arg(format!("--interval={every}"));
     }
-    match cmd.status() {
-        Ok(status) if status.success() => {}
-        _ => println!("watcher: the Python turn failed"),
+    // Its own group, so the limit stops what the turn started too. A stop
+    // signal waits for the turn, as in Python's loop.
+    cmd.process_group(0);
+    let limit = std::env::var("CAREERBREW_TURN_LIMIT_S")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .map_or(TURN_LIMIT, Duration::from_secs);
+    match bounded(cmd, limit) {
+        Some(Ended::Status(status)) if status.success() => {}
+        Some(Ended::Stopped) => log(&format!(
+            "watcher: the Python turn ran over {} s and was stopped",
+            limit.as_secs()
+        )),
+        _ => log("watcher: the Python turn failed"),
     }
     let after = last_cycle(store, root);
     (after != before).then_some(after.1)
@@ -301,6 +331,18 @@ fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Opt
         }
     }
     native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval, lock))
+}
+
+/// `watch._announce`: put this loop's pid in `LOOP_LOCK`, locked before the
+/// file gets its name, so no reader sees it without its owner.
+fn announce(root: &Path) -> Option<File> {
+    let pid = std::process::id();
+    let tmp = root.join(format!("day/watch.loop.{pid}.lock"));
+    let mut fh = File::create(&tmp).ok()?;
+    fh.try_lock().ok()?;
+    write!(fh, "{pid}").ok()?;
+    std::fs::rename(&tmp, root.join(LOOP_LOCK)).ok()?;
+    Some(fh)
 }
 
 /// `watch._hold_lock`: the exclusive lock of the one watcher.
@@ -335,7 +377,8 @@ fn walk(dir: &Path, out: &mut Vec<String>) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
+        // A linked folder is not followed: a link loop would never end.
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
             walk(&path, out);
         } else if path.extension().is_some_and(|ext| ext == "py") {
             out.extend(stamp_of(&path));
@@ -372,24 +415,42 @@ fn code_stamp(binary: &Path) -> String {
     careerbrew_day::sha256_hex(&parts.join("\n"))
 }
 
-/// Run `cmd` for at most 60 s, as Python bounds its check.
-fn bounded(mut cmd: Command) -> Option<Output> {
-    let mut child = cmd
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let until = Instant::now() + Duration::from_secs(60);
+/// How a bounded child ended.
+enum Ended {
+    Status(ExitStatus),
+    /// It ran over its limit, and its process group was killed.
+    Stopped,
+}
+
+/// Run `cmd`, which leads its own process group, for at most `limit`. None
+/// when it did not start. No pipe: a child cannot block on output that
+/// nothing reads.
+fn bounded(mut cmd: Command, limit: Duration) -> Option<Ended> {
+    let mut child = cmd.spawn().ok()?;
+    let until = Instant::now() + limit;
     while Instant::now() < until {
         match child.try_wait() {
-            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(Some(status)) => return Some(Ended::Status(status)),
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),
             Err(_) => break,
         }
     }
-    let _ = child.kill();
+    let group = i32::try_from(child.id()).ok()?;
+    // SAFETY: the child is not reaped yet, so its group id is still its own.
+    unsafe { libc::kill(-group, libc::SIGKILL) };
     let _ = child.wait();
-    None
+    Some(Ended::Stopped)
+}
+
+/// The exit status of a check whose output nobody reads, within Python's 60 s.
+fn check(mut cmd: Command) -> Option<ExitStatus> {
+    cmd.stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    match bounded(cmd, Duration::from_secs(60))? {
+        Ended::Status(status) => Some(status),
+        Ended::Stopped => None,
+    }
 }
 
 /// `watch.precheck`: a broken update keeps the old code running.
@@ -417,19 +478,15 @@ fn precheck() -> bool {
             cmd
         }
     };
-    bounded(cmd).is_some_and(|out| out.status.success())
+    check(cmd).is_some_and(|status| status.success())
 }
-
-/// What `__day-watch --probe` prints.
-const PROBE: &str = "day-watch";
 
 /// Whether the binary on disk has the watcher: an older build does not, and
 /// replacing this process with it would end the watcher.
 fn knows_watcher(binary: &Path) -> bool {
     let mut cmd = Command::new(binary);
     cmd.args(["__day-watch", "--probe"]);
-    bounded(cmd)
-        .is_some_and(|out| out.status.success() && out.stdout.trim_ascii() == PROBE.as_bytes())
+    check(cmd).and_then(|status| status.code()) == Some(PROBE_CODE)
 }
 
 fn emit_status(root: &Path, event: &str, status: &str) {
@@ -440,8 +497,7 @@ fn emit_status(root: &Path, event: &str, status: &str) {
 /// `loop(max_cycles=N)`. Returns the exit code.
 pub fn run_watcher(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--probe") {
-        println!("{PROBE}");
-        return 0;
+        return PROBE_CODE;
     }
     let number = |flag: &str| {
         args.iter()
@@ -457,7 +513,7 @@ pub fn run_watcher(args: &[String]) -> i32 {
         caps: events::Caps::from_env(get),
     };
     let (Some(root), Ok(reg)) = (env.caps.data_root(), Registry::load()) else {
-        println!("error: the watcher cannot read its data root or registry (breaks US-26)");
+        log("error: the watcher cannot read its data root or registry (breaks US-26)");
         return 1;
     };
     std::env::set_var("CAREERBREW_HOME", &root);
@@ -467,7 +523,7 @@ pub fn run_watcher(args: &[String]) -> i32 {
         reg: &reg,
     };
     watch(&ctx, interval, turns).unwrap_or_else(|message| {
-        println!("error: {message}");
+        log(&format!("error: {message}"));
         1
     })
 }
@@ -492,6 +548,8 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
             nice(10);
         }
     }
+    // After the handlers: a signal to an announced loop must not end it.
+    let _announced = announce(root).ok_or(STATE)?;
     let vault = careerbrew_vault::transfer::Context::from_env().map_err(|_| STATE)?;
     let store = vault.store();
     let binary = std::env::current_exe().map_err(|_| "cannot find this binary")?;

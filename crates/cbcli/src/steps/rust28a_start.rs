@@ -820,12 +820,36 @@ extern "C" {
     fn setsid() -> i32;
 }
 
-/// `watch._signal(SIGUSR1)`: the recorded pid, when it is alive.
-fn wake_watcher(pairs: &[(Canon, Canon)]) {
-    let Some(Canon::Int(n)) = get_pair(pairs, "pid") else {
-        return;
+/// The loop's pid in a file that only the loop keeps locked: no child gets
+/// it, so it is free once the loop is dead (#1498).
+const LOOP_LOCK: &str = "day/watch.loop.lock";
+
+/// `watch._signal_target`: the pid a control may signal.
+fn signal_target(root: &Path, pairs: &[(Canon, Canon)]) -> Option<i32> {
+    let pid = match std::fs::File::open(root.join(LOOP_LOCK)) {
+        Ok(mut fh) => match fh.try_lock_shared() {
+            Err(TryLockError::WouldBlock) => {
+                let mut text = String::new();
+                std::io::Read::read_to_string(&mut fh, &mut text).ok()?;
+                text.trim().parse().ok()
+            }
+            _ => None,
+        },
+        // A watcher from an older build has no such file.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && watch_running(root)? => {
+            match get_pair(pairs, "pid") {
+                Some(Canon::Int(n)) => n.to_string().parse().ok(),
+                _ => None,
+            }
+        }
+        Err(_) => None,
     };
-    let Some(pid) = n.to_string().parse::<i32>().ok().filter(|pid| *pid > 0) else {
+    pid.filter(|pid: &i32| *pid > 0)
+}
+
+/// `watch._signal(SIGUSR1)`.
+fn wake_watcher(root: &Path, pairs: &[(Canon, Canon)]) {
+    let Some(pid) = signal_target(root, pairs) else {
         return;
     };
     // SAFETY: kill only sends a signal; signal 0 checks that the pid lives.
@@ -868,7 +892,7 @@ fn start_loop(
     let st = update_state(store, root, vec![("state", key("on"))])?;
     if running {
         let now = read_state(store, root).unwrap_or_else(|| st.clone());
-        wake_watcher(&now);
+        wake_watcher(root, &now);
         return Some(state_word(&st));
     }
     let logs = root.join("logs");

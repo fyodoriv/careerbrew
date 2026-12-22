@@ -3745,6 +3745,12 @@ That child keeps the watcher's lock, so a killed loop cannot leave two cycles
 running. A reload starts the binary on disk only when it answers
 `__day-watch --probe`. To go back to an older build, run
 `careerbrew day watch off`, change the build, then `careerbrew day watch on`.
+If the loop is killed during a Python turn, `day watch on` says "already
+running" until that turn ends: run `day watch on` again after it.
+A Python turn is stopped after 45 minutes. A stop signal waits for the turn to
+end, as in Python's loop, because a cut cycle could leave half of its writes.
+A control signals only the pid in `day/watch.loop.lock`, which the live loop
+keeps locked (#1498).
 `day watch once`, the bare `careerbrew` start and the web app still start the
 Python loop. `tests/oracles/day_watch_loop.py` records the expected answers.
 2 of the 3 watcher rows are native; the signed-plugin home still starts

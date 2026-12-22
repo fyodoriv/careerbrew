@@ -50,6 +50,8 @@ impl Home {
         fs::write(
             &script,
             "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\n\
+             echo $$ > \"$HOME/child.pid\"\n\
+             [ -f \"$HOME/spawn\" ] && { sleep 30 & echo $! > \"$HOME/grandchild.pid\"; }\n\
              while [ -f \"$HOME/hold\" ]; do sleep 0.05; done\n\
              n=$(wc -l < \"$HOME/python.log\")\n\
              a=$(cat \"$HOME/added\" 2>/dev/null || echo 0)\n\
@@ -325,7 +327,15 @@ fn a_code_change_reloads_only_when_the_check_passes() {
                 state["reload_error"].is_string()
             }
         });
-        until("the watcher runs", || home.state()["pid"] == pid);
+        assert_eq!(home.state()["pid"], pid);
+        // The process that answers now still obeys the state.
+        let mut watcher = watcher;
+        home.set_state("off");
+        watcher.signal("-USR1");
+        until("the watcher stops", || {
+            watcher.0.try_wait().unwrap().is_some()
+        });
+        assert!(watcher.0.wait().unwrap().success());
     }
 }
 
@@ -340,6 +350,10 @@ fn day_watch_on_starts_the_native_loop_once() {
     };
     let first = on();
     let pid = home.state()["pid"].as_u64().unwrap();
+    let announced = home.data().join("day/watch.loop.lock");
+    until("the loop names itself", || {
+        fs::read_to_string(announced.as_path()).is_ok_and(|text| text == pid.to_string())
+    });
     let again = on();
     // The loop is not this test's child: stop it before the asserts.
     let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
@@ -489,16 +503,6 @@ fn sigterm_during_a_python_turn_lets_the_turn_end() {
 }
 
 #[test]
-fn a_stale_pid_does_not_block_a_start() {
-    let home = Home::new();
-    home.write(
-        "day/watch.json",
-        "{\"state\": \"paused\", \"pid\": 999999999}",
-    );
-    start(&home, &[]);
-}
-
-#[test]
 fn pause_and_off_take_effect_in_a_running_loop() {
     let home = Home::new();
     let mut watcher = start(&home, &[]);
@@ -538,4 +542,106 @@ fn a_broken_state_file_ends_the_watcher_without_a_write() {
         fs::read_to_string(home.data().join("day/watch.json")).unwrap(),
         "{"
     );
+}
+
+/// A process that SIGUSR1 ends, as it would end a stranger.
+fn stranger() -> Watcher {
+    Watcher(Command::new("/bin/sleep").arg("30").spawn().unwrap())
+}
+
+fn alive(pid: &str) -> bool {
+    Command::new("/bin/kill")
+        .args(["-0", pid])
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success()
+}
+
+#[test]
+fn day_watch_on_signals_no_stranger() {
+    let home = Home::new();
+    let mut other = stranger();
+    let pid = other.0.id();
+    home.write(
+        "day/watch.json",
+        &format!("{{\"state\": \"on\", \"pid\": {pid}}}"),
+    );
+    // A killed loop: its turn still holds the lock, its own file is free.
+    home.write("day/watch.loop.lock", &pid.to_string());
+    let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
+    held.lock().unwrap();
+    let out = home.run(&["day", "watch", "on"]);
+    assert!(out.status.success(), "{out:?}");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(other.0.try_wait().unwrap().is_none(), "it got a signal");
+}
+
+#[test]
+fn a_turn_over_its_limit_is_stopped_with_all_it_started() {
+    let home = held();
+    fs::write(home.dir.path().join("spawn"), "").unwrap();
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch", "--interval=600"]);
+    cmd.env("CAREERBREW_TURN_LIMIT_S", "1")
+        .stdout(fs::File::create(&log).unwrap());
+    let _watcher = Watcher(cmd.spawn().unwrap());
+    until("the log line", || {
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("ran over 1 s and was stopped")
+    });
+    for name in ["child.pid", "grandchild.pid"] {
+        let pid = fs::read_to_string(home.dir.path().join(name)).unwrap();
+        until(name, || !alive(pid.trim()));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_disk_under_the_log_does_not_end_the_watcher() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    let mut cmd = home.command(&["__day-watch", "--interval=1", "--turns=1"]);
+    let status = cmd.stdout(full).status().unwrap();
+    assert!(status.success(), "{status:?}");
+    assert_eq!(home.python_starts().len(), 1);
+}
+
+#[test]
+fn linked_folders_in_the_code_are_not_followed() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    // Two loops: following them would take 2^40 steps.
+    for name in ["a", "b"] {
+        std::os::unix::fs::symlink(&code, code.join(name)).unwrap();
+    }
+    start(&home, &[("CAREERBREW_CODE_DIR", code.to_str().unwrap())]);
+}
+
+#[test]
+fn a_check_that_prints_a_lot_does_not_hang() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let noisy = home.dir.path().join("noisy");
+    fs::write(&noisy, "#!/bin/sh\nhead -c 200000 /dev/zero\n").unwrap();
+    fs::set_permissions(&noisy, fs::Permissions::from_mode(0o700)).unwrap();
+    let watcher = start(
+        &home,
+        &[
+            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+            ("CAREERBREW_RELOAD_PRECHECK", noisy.to_str().unwrap()),
+        ],
+    );
+    fs::write(code.join("b.py"), "b = 2\n").unwrap();
+    watcher.signal("-USR1");
+    until("the reload", || home.state()["reloads"] == 1);
 }
