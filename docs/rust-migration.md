@@ -10483,11 +10483,11 @@ These still hand over to Python:
 - `CAREERBREW_EXTRA_KNOWLEDGE`, and a `days` value that is not plain digits.
 
 The census moves `GET /api/week` to native in the three homes (3 rows).
-The expected answers in `crates/web/tests/week_view/expected/` are what Python printed for the made-up home beside them.
+`crates/web/tests/week_view.rs` runs a table of made-up homes through the native front and through Python in `.venv`, and compares the bytes.
 
 - **Hypothesis**: the week plan can be answered without Python, with Python's bytes.
 - **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
-- **Success**: all 6 expected answers match byte for byte.
+- **Success**: 0 byte differences from Python in every case of the table.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
