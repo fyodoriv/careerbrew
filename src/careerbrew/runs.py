@@ -749,6 +749,79 @@ def search_plan(plan: dict[str, Any]) -> Run:
     return r
 
 
+def _amount(value: float | None) -> str:
+    return f"{value:,.0f}" if value else "-"
+
+
+def profession_switch(rep: dict[str, Any]) -> Run:
+    """The profession-switch report (US-131). Names, pay and posting text are in the tables only; the labels are careerbrew's own words."""
+    from .jobs.profession import ask_first, claim
+    from .jobs.profession_rules import ASK_FIRST, range_text
+
+    q, result = rep["question"], rep["result"]
+    r = Run("profession-switch", "Is this profession switch realistic?")
+    verdicts, meanings, pay, inputs = [], [], [], []
+    for v in result["verdicts"]:
+        est, i, edu = v["estimate"], v["inputs"], v["education"]
+        enough = f"{edu['enough']} of {edu['read']} postings" if edu["own"] and edu["checked"] else "not checked"
+        verdicts.append([v["name"], f"{range_text(est)} (estimate)" if est else v["state"], v["openings_text"], v["text"]])
+        gaps = "; ".join(f"{g['what']} ({g['share']:.0%} of {g['of']} postings)" if "share" in g else f"{g['what']} (O*NET importance +{g['points']:g})" for g in v["gaps"])
+        rest = [enough, gaps or "none found yet", v["first_step"], f"{v['stop_after']} applications with no interview" if v["stop_after"] else "-"]
+        meanings.append([v["name"], *(["not shown"] * len(rest) if v["state"] == "not shown" else rest)])
+        for basis in ("base", "total"):
+            p = v["pay"][basis]
+            change = f"{p['change_pct']:+.1f}%" if p["change_pct"] is not None else "-"
+            pay.append(
+                [
+                    v["name"],
+                    basis,
+                    v["pay"]["currency"],
+                    "-" if p["postings"] is None else str(p["postings"]),
+                    _amount(p["low"]),
+                    _amount(p["median"]) + (f" ({p['note']})" if p["note"] else ""),
+                    _amount(p["high"]),
+                    _amount(p["current"]),
+                    change,
+                    v["pay"]["status"],
+                ]
+            )
+        if est:
+            inputs.append(
+                [
+                    v["name"],
+                    f"{i['offer_rate_low']:.1%} to {i['offer_rate_high']:.1%} ({i['offer_rate_from']})",
+                    f"{i['switch_low']:g} to {i['switch_high']:g} ({i['switch_from']})",
+                    f"{est['planned']} ({i['hours_week']:g} h x {i['weeks']:g} weeks / {i['hours_application']:g} h)",
+                    f"{i['jobs_low']} to {i['jobs_high']}",
+                    est["formula"] + (f"; few jobs limit n to {est['n_low']} to {est['n_high']}" if est["limited_by_jobs"] else ""),
+                ]
+            )
+    r.tables += [
+        Table(f"{q['from']} to {q['to']}: the verdicts ({q['country']}, {q['place']})", ["Meaning", "Chance of one offer", "Companies hiring now", "Verdict"], verdicts),
+        Table("What you have, what is missing, and the next step", ["Meaning", "Education enough", "Gaps", "First step", "Change course after"], meanings),
+        Table("Posted yearly pay against yours", ["Meaning", "Kind", "Currency", "Postings", "Lowest", "Middle", "Highest", "You now", "Change", "Sample"], pay),
+        Table("The inputs behind each estimate", ["Meaning", "Offer rate per application", "Switch factor", "Applications (n)", "Jobs you fit", "Formula"], inputs, empty="No estimate yet: label the samples first."),
+        Table("Not read or not checked", ["What"], [[u] for u in result["unread"]]),
+        Table("Sources and their terms", ["Source", "Terms"], [[(s["name"], s["url"]), s["terms"]] for s in rep["sources"]]),
+    ]
+    if ask := ask_first(rep):
+        asks = [[(x["company"], x["url"]), x["title"], x["location"], x["why_not"].removeprefix(ASK_FIRST)] for x in ask]
+        r.tables.insert(-2, Table("Ask first: the label says here, the text says another country", ["Company", "Title", "Label", "Text"], asks))
+    for rule, c in result["checks"].items():
+        rows = [[str(n), (x["company"], x["url"]), x["title"], claim(rule, x, q["country"]), x["label"] or "not read"] for n, x in enumerate(rep["samples"][rule], 1)]
+        r.tables.append(Table(f"Sample for {rule}: {c['right']} right of {c['labelled']} labeled, {c['sampled']} rows", ["#", "Company", "Title", "What the rule says", "Label"], rows))
+    done = [rule for rule, c in result["checks"].items() if c["status"] == "checked"]
+    waiting = [rule for rule, c in result["checks"].items() if c["status"] == "not checked"]
+    r.done.append(Item(f"Read {len(rep['boards'])} public job source(s)", id="sources", evidence=f"{len(rep['rows'])} matching posting(s)"))
+    r.next += [Item(f"Label sample {n} of {len(waiting)}: read each row and mark it right or wrong", id=f"label-{n}", command="careerbrew jobs profession label") for n in range(1, min(len(waiting), 3) + 1)]
+    r.next.append(Item("Pick one meaning, then plan the search with the careerbrew-switch-strategy skill", id="plan", command="careerbrew jobs plan"))
+    _cap(r)
+    r.counts = {"meanings": len(verdicts), "rows": len(rep["rows"]), "rules_checked": len(done), "rules": len(result["checks"])}
+    r.headline = f"profession switch: {len(verdicts)} meaning(s), {len(done)}/{len(result['checks'])} samples checked"
+    r.commands = ["careerbrew jobs profession check", "careerbrew jobs profession label"]
+    return r
+
+
 def proof_pack(pack: dict[str, Any]) -> Run:
     """The private proof pack (US-118): each accomplishment with its proofs, and a suggested LinkedIn profile.
 

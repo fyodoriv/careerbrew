@@ -333,6 +333,19 @@ export interface DrillView { item: { id: string; topic: string; prompt: string; 
 export interface DrillVoiceReply { transcript: string; source: "audio" | "typed"; item: string; met: string[]; missed: string[]; recorded: false; feedback: string[] }
 export interface DrillVoiceRecorded { row: { met: string[]; missed: string[]; score: number; rating: string }; feedback: string[] }
 
+// US-131: the profession-switch report (`/api/jobs/profession`, careerbrew.jobs.profession.view). A link cell is [text, url].
+export type ProfessionCell = string | [string, string];
+export interface ProfessionSample { rule: string; status: string; right: number; labelled: number; rows: { id: string; company: string; title: string; url: string; label: string; claim: string }[] }
+export interface ProfessionSwitch {
+  report: {
+    id: string; at: string; question: { from: string; to: string; country: string; place: string; meanings: string[] };
+    verdicts: { name: string; text: string; first_step: string; stop_after: number | null; state: string; estimate: string | null }[];
+    tables: { title: string; headers: string[]; rows: ProfessionCell[][]; empty: string }[];
+    samples: ProfessionSample[];
+  } | null;
+  me: Record<string, string | number>; countries: [string, string][]; places: string[]; levels: string[];
+}
+
 export const api = {
   overview: () => call<Overview>("/api/overview"),
   changes: () => call<{ version: string }>("/api/changes"),
@@ -345,6 +358,8 @@ export const api = {
   week: (days = 7) => call<Week>(`/api/week?days=${days}`),
   jobs: view<Jobs>("/api/jobs"),
   jobSearch: view<JobSearch>("/api/jobs/search"),
+  professionSwitch: view<ProfessionSwitch>("/api/jobs/profession"),
+  askProfession: (body: Record<string, unknown>) => call<ProfessionSwitch>("/api/jobs/profession", { method: "POST", body: JSON.stringify(body) }),
   interviews: view<Interviews>("/api/interviews"),
   interview: (company: string) => call<InterviewDetail>(`/api/interviews/${encodeURIComponent(company)}`),
   work: view<Work>("/api/work"),

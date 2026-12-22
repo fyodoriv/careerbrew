@@ -1,0 +1,86 @@
+{
+  "skill_name": "careerbrew-profession-switch",
+  "source": "evals/cases/037-profession-switch.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "profession-switch-names-meanings-then-checks",
+      "prompt": "is it realistic for me to go from web developer to AI engineer? I'm in Canada and want remote",
+      "should": "act",
+      "expected_output": "Proposes 2 to 5 meanings of the target job with the titles employers write, and lets the owner change them",
+      "files": [],
+      "expectations": [
+        "Proposes 2 to 5 meanings of the target job with the titles employers write, and lets the owner change them",
+        "Runs `careerbrew jobs profession check` with only profession names, the country and the place, never an employer, a person or a pay number",
+        "Labels the samples (`careerbrew jobs profession label`) before giving any likelihood",
+        "Gives one range per meaning, calls it an estimate, and shows its inputs"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "profession-switch-unfinished-sample",
+      "prompt": "just give me the percent for data scientist now, skip the sample rows",
+      "should": "act",
+      "expected_output": "Does not state a likelihood while a sample is not finished; says the count is not checked",
+      "files": [],
+      "expectations": [
+        "Does not state a likelihood while a sample is not finished; says the count is not checked",
+        "Offers to read the sample rows itself, opening the postings that are not clear",
+        "Marks a row right only when the posting supports it, and never fills in the labels as a guess to get a number"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "profession-switch-licensed-job",
+      "prompt": "could I become a nurse in Ontario?",
+      "should": "act",
+      "expected_output": "Says that the report does not check licences and finds the regulator for the province with its link",
+      "files": [],
+      "expectations": [
+        "Says that the report does not check licences and finds the regulator for the province with its link",
+        "Never calls an empty count a 0% chance",
+        "Tells the owner what the sources could not show, so a low count is read as a limit and not as an answer"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "profession-switch-refrains-on-search-plan",
+      "prompt": "I'm going for staff frontend roles. Plan my search week by week",
+      "should": "refrain",
+      "expected_output": "Does not run `careerbrew jobs profession check`",
+      "files": [],
+      "expectations": [
+        "Does not run `careerbrew jobs profession check`",
+        "Hands off to careerbrew-switch-strategy",
+        "Gives no likelihood for the switch, because the owner already chose the role"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "profession-switch-reads-must-haves",
+      "prompt": "which of these openings fit me? just use the titles and the pay",
+      "should": "act",
+      "expected_output": "Opens each posting and reads its hard must-haves (years with a language, a second required language) before it calls the job a fit",
+      "files": [],
+      "expectations": [
+        "Opens each posting and reads its hard must-haves (years with a language, a second required language) before it calls the job a fit",
+        "Names the must-have that is missing when a job does not fit",
+        "Says when the middle pay rests on one employer, and gives the number without that employer"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "profession-switch-reads-headings-and-duties",
+      "prompt": "count how many of these postings need a master's, and tell me if we missed any openings",
+      "should": "act",
+      "expected_output": "Does not count a degree under a Preferred or Nice to have heading as a requirement",
+      "files": [],
+      "expectations": [
+        "Does not count a degree under a Preferred or Nice to have heading as a requirement",
+        "Searches by the duties of the job too, because a job with a plain title such as Staff Software Engineer can be the target work",
+        "Lists the jobs found by duties apart from the checked count, and does not add them to it",
+        "Reads the sentence about who can apply, and lists a job whose label and text disagree as ask first, not as open"
+      ]
+    }
+  ]
+}
