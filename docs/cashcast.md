@@ -1,6 +1,6 @@
 # careerbrew and cashcast
 
-cashcast is a second local app (`fyodoriv/cashcast`).
+cashcast is a second local app for your money.
 The two apps answer one question together, for example "would I save more as an AI engineer in San Francisco than in Toronto?".
 Each fact has one owner, and neither app keeps a copy of the other's facts.
 
