@@ -723,7 +723,8 @@ const LOG_A: (&str, &str) = (
 const LOG_B: (&str, &str) = ("day/log-2026-11-18.md", "# Work log 2026-11-18\n");
 
 /// "day.log": today, `--list` and kept days are served; another day with no
-/// kept log (Python builds and writes it) and other date forms refuse.
+/// kept log (Python builds and writes it), other date forms and a home with
+/// unknown day files refuse.
 #[test]
 fn day_log_matches_python() {
     strict(NOW);
@@ -772,7 +773,14 @@ fn day_log_matches_python() {
         &["day", "log", "--date", "2026-11-17"],
         "day.log day with no log",
     );
-    same(&kept, &["day", "log"], "day.log today");
+    // `day/other.md` and the like: files no reader knows go to Python.
+    refused(&kept, &["day", "log"], "day.log today, unknown day files");
+    let dated = prepare_setup(&Setup {
+        id: "daylog-dated",
+        cli: &[],
+        files: &[ZONE, PLAIN, LOG_A, LOG_B],
+    });
+    same(&dated, &["day", "log"], "day.log today");
     refused(
         &kept,
         &["day", "log", "--date", "20261119"],

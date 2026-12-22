@@ -26,10 +26,10 @@
 use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone_name};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
-use careerbrew_career::strategy::{self as strategy_core, Choice, TIERS};
 use crate::Outcome;
 use careerbrew_career::career_ops::plugin_tutor_knowledge;
 use careerbrew_career::stored::{j_write, pct, plain_path, printable, score_of, unique, J};
+use careerbrew_career::strategy::{self as strategy_core, Choice, TIERS};
 use careerbrew_teacher::interview::{
     self, ascii_fold, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps,
     map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs,
@@ -218,7 +218,6 @@ fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
 }
 
 // ---------- jobs choose, jobs unchoose ----------
-
 
 fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
