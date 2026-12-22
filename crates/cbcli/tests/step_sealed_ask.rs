@@ -128,3 +128,23 @@ fn snapshot(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Option
     }
     entries
 }
+
+#[test]
+fn damaged_plain_day_in_keyless_home_creates_nothing() {
+    strict(NOW);
+    for broken in ["{", r#"{"rows":[],"keep":1.5}"#, r#"{"questions":{}}"#] {
+        let h = home(false, false);
+        common::restore(&h);
+        fs::remove_file(h.data.join(".plaintext")).unwrap();
+        fs::write(h.data.join(DAY), broken).unwrap();
+        assert!(!Path::new(&h.key).exists());
+        let before = snapshot(&h.data);
+        let got = common::observe_current(&h, ASK, &Side::Native);
+        assert_eq!(got.code, Some(64));
+        assert!(got.stdout.is_empty() && got.events.is_empty());
+        assert!(
+            !Path::new(&h.key).exists() && before == snapshot(&h.data),
+            "side effect for {broken}"
+        );
+    }
+}

@@ -40,6 +40,7 @@ MENTIONS = {
     (".github/workflows/public-readiness.yml", "docs/learnings"): "the name of the learnings step in CHECK_STEPS",
     (".github/workflows/ci.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
     (".github/workflows/macos-nightly.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
+    ("crates/cbcli/tests/common/oracle/step_rust28b2.json", "TASKS.md"): "recorded output of `indie run` in a made-up home; it names the task file of a synthetic bet, never this repo's",
     ("xtask/tests/fixtures/oracle/learnings_table.json", "docs/learnings"): "the retired learnings script's recorded output; the xtask tests read it and check only temporary folders",
 }
 # Walks over the whole repo in code that some excluding step runs, each checked by hand.
