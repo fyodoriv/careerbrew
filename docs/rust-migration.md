@@ -31,6 +31,22 @@ accepted regressions and zero accepted wrong answers. Named recording must
 touch only the named suites. Both a missing test file and an empty replay
 must fail. Revisit discovery or comparison on any exception.
 
+### Startup flags in isolation (#303)
+
+**Hypothesis.** Setting the same clock in the startup flag test as in
+the rest of the suite prevents a different input digest under nextest.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust28h startup_flags_alone`
+and repeat without the filter.
+
+**Success.** One isolated test and all 13 suite tests pass with zero
+changes to the recorded answers.
+
+**Pivot.** If either run fails, compare the environment captured by the
+two launchers before changing the recording.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Adding a recorded suite
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
