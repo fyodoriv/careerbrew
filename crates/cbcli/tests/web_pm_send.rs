@@ -8,19 +8,19 @@ use careerbrew_web::views::Answer;
 use serde_json::{json, Value};
 use std::path::Path;
 
-/// A context on `root`. `from_env` reads `CAREERBREW_HOME`, so this sets
-/// it for that one call and puts the old value back.
-fn context_at(root: &Path) -> Context {
+/// Run `call` with `CAREERBREW_HOME` on `root`, as the server has it: the
+/// context and the learning step both read it. The old value goes back.
+fn at<T>(root: &Path, call: impl FnOnce(&Context) -> T) -> T {
     static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let old = std::env::var_os("CAREERBREW_HOME");
     std::env::set_var("CAREERBREW_HOME", root);
-    let ctx = Context::from_env();
+    let out = call(&Context::from_env().unwrap());
     match old {
         Some(value) => std::env::set_var("CAREERBREW_HOME", value),
         None => std::env::remove_var("CAREERBREW_HOME"),
     }
-    ctx.unwrap()
+    out
 }
 
 const SETTINGS: &str = "pm_slack: '#synthetic'\n";
@@ -44,16 +44,18 @@ fn connected() -> tempfile::TempDir {
 fn send_to(root: &Path, text: &str, reply: &Result<Value, String>) -> (Option<Answer>, Vec<Value>) {
     let mut calls = Vec::new();
     let body = json!({"text": text});
-    let answer = post_with(
-        &context_at(root),
-        body.as_object().unwrap(),
-        &|reference| (reference == "env:CB_SYNTH_SLACK").then(|| "synthetic".into()),
-        &mut |url, token, message| {
-            assert_eq!((url, token), (URL, "synthetic"));
-            calls.push(message.clone());
-            reply.clone()
-        },
-    );
+    let answer = at(root, |ctx| {
+        post_with(
+            ctx,
+            body.as_object().unwrap(),
+            &|reference| (reference == "env:CB_SYNTH_SLACK").then(|| "synthetic".into()),
+            &mut |url, token, message| {
+                assert_eq!((url, token), (URL, "synthetic"));
+                calls.push(message.clone());
+                reply.clone()
+            },
+        )
+    });
     (answer, calls)
 }
 
