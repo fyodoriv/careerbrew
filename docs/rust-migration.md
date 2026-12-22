@@ -10676,7 +10676,7 @@ With a plugin, a terminal refuses, because the plugin policy decides.
 These nine commands print both forms: `data show`, `day history`,
 `day question list`, `day results`, `draft show`, `signals`,
 `work agent show`, `work claim list` and `work team list`.
-A form that is not ported still refuses, for example `day results --show`.
+The sealed terminal case for `day results --show` checks the full title and local time (#1561).
 `draft show`, `day question list`, `day history` and `day results` also refuse
 on a terminal that is not UTF-8, where Python stops with `UnicodeEncodeError`.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
