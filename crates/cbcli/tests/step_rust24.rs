@@ -1578,6 +1578,42 @@ fn work_project_show_matches_python() {
     );
 }
 
+/// `SHOWN` with the text only the owner's terminal gets (#1420).
+fn shown_to_owner() -> &'static str {
+    let projects = SHOWN
+        .replacen(
+            "    stale_after_days: 7\n",
+            "    stale_after_days: 7\n    title: Synthetic title\n",
+            1,
+        )
+        .replace("status: ''", "status: synthetic note");
+    Box::leak(projects.into_boxed_str())
+}
+
+#[test]
+fn work_project_show_prints_the_owners_form_on_a_terminal() {
+    strict(NOW);
+    let home = shown_home("show-tty", shown_to_owner());
+    for name in ["alpha", "beta"] {
+        assert_same_tty(&home, &["work", "project", "show", name], name);
+    }
+}
+
+#[test]
+fn work_project_show_on_a_terminal_refuses_with_a_plugin() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "show-tty-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            ZONE,
+            ("work/projects.yaml", SHOWN),
+            ("work/tasks.yaml", SHOWN_TASKS),
+        ],
+    });
+    assert_refused_tty(&plugin, &["work", "project", "show", "alpha"], "plugin");
+}
+
 #[test]
 fn work_project_show_defers_only_for_a_matching_agent_reader() {
     strict(NOW);

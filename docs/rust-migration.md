@@ -10670,6 +10670,8 @@ comparisons are in `crates/cbcli/tests/step_rust16.rs`. The full session JSON
 with rows still refuses.
 `work proofs list` and `work proofs view` print Python's full form too, with
 claims, projects and links. Their live comparisons are in the same file.
+`work project show` adds the title, the status notes and each next step's
+title, with live comparisons in `crates/cbcli/tests/step_rust24.rs`.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
 
