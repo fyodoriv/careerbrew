@@ -9052,7 +9052,6 @@ No census row changes: the three commands were already native, for fewer homes.
 - **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
 - **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-||||||| 06dc61a5d
 
 ## Recorded YAML emitter comparisons (#303, #1236)
 
