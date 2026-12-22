@@ -1430,6 +1430,54 @@ mod tests {
         );
     }
 
+    /// The child of the test below, with its own data root and key.
+    #[test]
+    #[ignore = "runs in the child process of the next test"]
+    fn review_guard_child() {
+        use careerbrew_reports::review::{Clock, Reader};
+        use careerbrew_reports::run::{record, Review};
+        let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+        let reader = Reader {
+            store: ctx.store(),
+            root: ctx.root.clone(),
+        };
+        let clock = Clock::now(&ctx.root).unwrap();
+        let rows = || reader.rows(&reader.path("review.jsonl")).unwrap().len();
+        let early = once(|| -> Option<crate::views::Answer> { panic!("before the write") });
+        assert!(early.is_none(), "a panic before the write forwards");
+        assert_eq!(rows(), 0);
+        let review = Review {
+            values: Vec::new(),
+            rows: Vec::new(),
+        };
+        let late = once(|| -> Option<crate::views::Answer> {
+            record(&reader, &clock, &review).unwrap();
+            panic!("after the row")
+        });
+        assert!(matches!(late, Some(Err((500, _)))));
+        assert_eq!(rows(), 1);
+    }
+
+    #[test]
+    fn a_review_that_wrote_answers_500_and_is_not_forwarded() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "server::tests::review_guard_child", "--ignored"])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
     #[test]
     fn the_listener_uses_the_large_backlog() {
         let listener = bind(0).unwrap();
