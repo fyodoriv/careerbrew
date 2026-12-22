@@ -2075,6 +2075,16 @@ the crate until the rust-05 and rust-07 closure is native, so
 
 ### rust-06: Port backup, restore and cross-machine sync
 
+**Transfer guards (#303, #423).** **Hypothesis.** Rust can enforce the
+same key and bundle boundaries in temporary homes without Python.
+**Measurement.** Compare `cargo test --locked -p careerbrew-xtask --test transfer_guards`
+with the original keys, bundles and missing-key suites.
+**Success.** All 19 cases agree, zero unsafe writes occur and three
+Python files leave the inventory.
+**Pivot.** Retain any suite with an untested branch, changed file or
+unexpectedly accepted destination.
+**Anchor.** [The original storage checks in #423](https://github.com/fyodoriv/careerbrew/issues/423) (2026).
+
 - **Depends on:** `rust-05`.
 - **Boundary:** encrypted archives and explicit data transfer.
 - **Change:**
