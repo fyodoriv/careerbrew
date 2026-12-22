@@ -143,77 +143,144 @@ fn ready() -> Home {
     home
 }
 
-#[test]
-fn today_read_keeps_version() {
-    let home = ready();
-    let read = |now: &str| {
-        // Use the same response handlers as the warmer, without its background thread.
-        let output = Session::launch_at(
-            &home,
-            home.command(python()).args([
-                "-I",
-                "-B",
-                "-c",
-                r#"from careerbrew import server
+fn read_today(home: &Home, now: &str) -> (Value, String) {
+    // Use the same response handlers as the warmer, without its background thread.
+    let output = Session::launch_at(
+        home,
+        home.command(python()).args([
+            "-I",
+            "-B",
+            "-c",
+            r#"from careerbrew import server
 from urllib.parse import urlsplit
 cache = server.ResponseCache()
 for path in ("/api/today", "/api/changes"):
     print(server.respond(cache, urlsplit(path))[0].decode())"#,
-            ]),
-            now,
-        )
-        .finish("", 0);
-        let mut rows = output
-            .lines()
-            .map(|line| serde_json::from_str::<Value>(line).unwrap());
-        let today = rows.next().unwrap();
-        let changes = rows.next().unwrap();
-        (
-            today["plan"].clone(),
-            changes["version"].as_str().unwrap().to_owned(),
-        )
+        ]),
+        now,
+    )
+    .finish("", 0);
+    let mut rows = output
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let today = rows.next().unwrap();
+    let changes = rows.next().unwrap();
+    (today, changes["version"].as_str().unwrap().to_owned())
+}
+
+fn owner_action(home: &Home, now: &str, args: &[&str]) {
+    Session::launch_at(
+        home,
+        home.command(python())
+            .env("CAREERBREW_TEST_OWNER", "1")
+            .args(["-I", "-B", "-m", "careerbrew"])
+            .args(args),
+        now,
+    )
+    .finish("", 0);
+}
+
+#[test]
+fn today_study_suggestion_uses_the_live_deadline() {
+    let home = ready();
+    let first = "2026-11-02T10:00:00-04:00";
+    owner_action(
+        &home,
+        first,
+        &[
+            "goals",
+            "set",
+            "Review notes",
+            "--date",
+            "2026-11-02",
+            "--minutes",
+            "10",
+        ],
+    );
+    let (before, version) = read_today(&home, first);
+    assert_eq!(
+        before["plan"]["schedule"][0]["end"],
+        "2026-11-02T10:10-04:00"
+    );
+    let (after, unchanged) = read_today(&home, "2026-11-02T10:11:00-04:00");
+    assert_eq!(version, unchanged);
+    assert_eq!(
+        after["plan"]["schedule"][0]["end"],
+        "2026-11-02T10:21-04:00"
+    );
+    assert_eq!(after["next"]["kind"], "study");
+    assert_eq!(after["next"]["task"], "goal:review");
+}
+
+#[test]
+fn today_read_keeps_version() {
+    let home = ready();
+    let read = |now| {
+        let (today, version) = read_today(&home, now);
+        (today["plan"].clone(), version)
+    };
+    let saved = || {
+        with_store(&home, |store, root| {
+            let text = store
+                .read_text(&root.join("day/plan-2026-11-02.json"), None, false)
+                .unwrap()
+                .unwrap();
+            serde_json::from_str::<Value>(&text).unwrap()
+        })
     };
     let first = "2026-11-02T10:00:00-04:00";
     let later = "2026-11-02T10:01:00-04:00";
+    let empty = read("2026-11-02T09:59:00-04:00").1;
+    assert_eq!(read(first).1, empty, "empty plan");
+
+    owner_action(
+        &home,
+        first,
+        &["work", "task", "Review draft", "--hours", "1"],
+    );
     let (plan, version) = read(first);
+    assert_ne!(version, empty);
+    assert_eq!(plan["schedule"][0]["task"], "t001");
+    assert_eq!(plan["schedule"][0]["start"], "2026-11-02T10:00-04:00");
+    assert_eq!(plan["schedule"][0]["end"], "2026-11-02T11:00-04:00");
+    let snapshot = saved();
     let (idle, unchanged) = read(later);
     assert_eq!(plan["free_minutes"], 450);
     assert_eq!(idle["free_minutes"], 449);
     assert_eq!(plan["focus_minutes"], 360);
     assert_eq!(idle["focus_minutes"], 359);
-    assert_eq!(version, unchanged, "only the clock advanced");
+    assert_eq!(idle["schedule"][0]["start"], "2026-11-02T10:01-04:00");
+    assert_eq!(idle["schedule"][0]["end"], "2026-11-02T11:01-04:00");
+    assert_eq!(version, unchanged, "only the scheduled times advanced");
+    assert_eq!(saved(), snapshot);
 
-    Session::launch_at(
+    owner_action(
         &home,
-        home.command(python())
-            .env("CAREERBREW_TEST_OWNER", "1")
-            .args([
-                "-I",
-                "-B",
-                "-m",
-                "careerbrew",
-                "work",
-                "task",
-                "Review draft",
-                "--hours",
-                "1",
-            ]),
         later,
-    )
-    .finish("", 0);
+        &["work", "task-set", "t001", "--hours", "1.5"],
+    );
+    let (longer, resized) = read(later);
+    assert_ne!(resized, unchanged);
+    assert_eq!(longer["schedule"][0]["end"], "2026-11-02T11:31-04:00");
+    assert_eq!(saved()["schedule"][0]["end"], longer["schedule"][0]["end"]);
+
+    owner_action(
+        &home,
+        later,
+        &["work", "task", "Check references", "--hours", "1"],
+    );
     let (updated, changed) = read(later);
-    assert_ne!(changed, version);
-    assert_eq!(updated["schedule"][0]["task"], "t001");
+    assert_ne!(changed, resized);
+    assert_eq!(updated["schedule"].as_array().unwrap().len(), 2);
     // The task file itself changes the version. Check the stored plan separately.
-    with_store(&home, |store, root| {
-        let text = store
-            .read_text(&root.join("day/plan-2026-11-02.json"), None, false)
-            .unwrap()
-            .unwrap();
-        let saved: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(saved["schedule"][0]["task"], "t001");
-        assert_eq!(saved["free_minutes"], idle["free_minutes"]);
-    });
+    let snapshot = saved();
+    assert_eq!(snapshot["schedule"].as_array().unwrap().len(), 2);
+    assert!(snapshot["schedule"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["task"] == "t002"));
+    assert_eq!(snapshot["free_minutes"], idle["free_minutes"]);
     assert_eq!(read(later).1, changed);
 }
 

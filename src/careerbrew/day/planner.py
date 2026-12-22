@@ -123,6 +123,27 @@ def _block_kind(g: dict[str, Any]) -> dict[str, Any]:
     return {"gate": True, "project": g["project"]} if g.get("gate") else {"goal": True}
 
 
+def _scheduled_work(item: dict[str, Any]) -> tuple[dict[str, Any], timedelta]:
+    """Keep the work and its duration when the clock shifts both endpoints (#1234)."""
+    fields = item.copy()
+    start = datetime.fromisoformat(fields.pop("start"))
+    end = datetime.fromisoformat(fields.pop("end"))
+    return fields, end - start
+
+
+def _same_plan(saved: Any, plan: dict[str, Any]) -> bool:
+    fields = ("day", "unplaced", "meetings", "calendar_connected", "calendar_errors")
+    if not isinstance(saved, dict) or any(saved.get(field) != plan[field] for field in fields):
+        return False
+    old = saved.get("schedule")
+    if not isinstance(old, list) or len(old) != len(plan["schedule"]):
+        return False
+    try:
+        return all(isinstance(previous, dict) and _scheduled_work(previous) == _scheduled_work(current) for previous, current in zip(old, plan["schedule"], strict=True))
+    except (KeyError, TypeError, ValueError):
+        return False  # Rebuild malformed or incomplete saved blocks.
+
+
 def build(day: date | None = None, now: datetime | None = None, persist: bool = True) -> dict[str, Any]:
     now = now or calendar.now()
     day = day or now.date()
@@ -179,8 +200,7 @@ def build(day: date | None = None, now: datetime | None = None, persist: bool = 
             saved = store.read_json(path)
         except (json.JSONDecodeError, vault.VaultError):
             saved = None  # Rebuild an unreadable plan as before.
-        fields = ("day", "schedule", "unplaced", "meetings", "calendar_connected", "calendar_errors")
-        if not isinstance(saved, dict) or any(saved.get(field) != plan[field] for field in fields):
+        if not _same_plan(saved, plan):
             store.write_json(path, plan)
     events.emit("day.plan", status="ok", tasks=len(schedule), meetings=len(meetings))
     return plan
@@ -356,8 +376,8 @@ def _study_open(item: dict[str, Any], now: datetime) -> bool:
     return (end if end.tzinfo else end.replace(tzinfo=calendar.local_tz())) > now
 
 
-def next_step(now: datetime | None = None) -> dict[str, Any]:
-    """What to do right now, and why."""
+def next_step(now: datetime | None = None, *, live_plan: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Today uses its live study deadlines. Standalone suggestions follow the saved plan."""
     now = now or calendar.now()
     day = now.date()
     evs, _ = calendar.events_for(day)
@@ -371,7 +391,7 @@ def next_step(now: datetime | None = None) -> dict[str, Any]:
     window = int(((nxt.start if nxt else _at(day, settings()["work_end"])) - now).total_seconds() // 60)
     if window <= 0:
         return {"kind": "done", "text": "Work hours are over. Run `careerbrew day results` to review the day."}
-    plan = store.read_json(plan_path(day), {}) or build(day, now)
+    plan = live_plan if live_plan is not None else store.read_json(plan_path(day), {}) or build(day, now)
     cal_rows, of = _ratio_rows(), projects.task_projects()
     gp = _gap_priorities()
     ranked = {t["id"]: t for t in priorities.rank(gp, today=day)}
