@@ -922,6 +922,29 @@ pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
     gate_blocks_until(root, day, day.succ_opt().unwrap_or(day))
 }
 
+/// `event_on` as `gate_blocks` reads it: the day before the first `T` and
+/// any start text after it; None for a value Python skips. A value this port
+/// could read otherwise (not a string, or another ISO day form) is an error.
+fn gate_event(value: Option<&Value>) -> Result<Option<(NaiveDate, &str)>> {
+    let other = || ProjectError::project("invalid event time");
+    if !truthy(value) {
+        return Ok(None);
+    }
+    let value = value.and_then(Value::as_str).ok_or_else(other)?;
+    let (day, start) = value.split_once('T').unwrap_or((value, ""));
+    let b = day.as_bytes();
+    let year = b.len() >= 4 && b[..4].iter().all(u8::is_ascii_digit);
+    let plain = b.len() == 10
+        && year
+        && (b[4], b[7]) == (b'-', b'-')
+        && [5, 6, 8, 9].iter().all(|&i| b[i].is_ascii_digit());
+    match crate::date(day) {
+        Ok(on) if plain => Ok(Some((on, start))),
+        _ if year && !plain => Err(other()),
+        _ => Ok(None),
+    }
+}
+
 /// `projects.gate_blocks(day, until)`: open gates from `day` through `last`.
 pub fn gate_blocks_until(root: &Path, day: NaiveDate, last: NaiveDate) -> Result<Vec<Value>> {
     let every = load(root)?;
@@ -929,14 +952,13 @@ pub fn gate_blocks_until(root: &Path, day: NaiveDate, last: NaiveDate) -> Result
     let mut rows: Vec<_> = every.as_object().into_iter().flatten().collect();
     rows.sort_by_key(|(name, _)| name.as_str());
     for (name, project) in rows {
-        let event = text(field(project, "event_on"));
-        let Ok((on, start)) = event_start(&event) else {
+        let Some((on, start)) = gate_event(field(project, "event_on"))? else {
             continue;
         };
-        if on == day && start.is_none() {
+        if on == day && start.is_empty() {
             continue;
         }
-        if !text(field(project, "archived_at")).is_empty() || !(day <= on && on <= last) {
+        if truthy(field(project, "archived_at")) || !(day <= on && on <= last) {
             continue;
         }
         let ready = readiness(name, project);
