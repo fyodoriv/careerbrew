@@ -63,9 +63,54 @@ test("Job hunt: mark a sample, save it, and the estimate appears", async ({ page
   await expect(b.getByRole("button", { name: `${name} row 2: wrong` })).toHaveAttribute("aria-pressed", "false");
   await b.getByRole("button", { name: `Save marks: ${name}` }).click();
   await expect(b).toContainText("Estimate: 4% to 31%");
-  expect(posts).toEqual([{ action: "label", id: "synthetic-0a1b2c3d", rule: "openings:product-ai-engineer", labels: "rr" }]);
+  expect(posts).toEqual([{ action: "label", id: "synthetic-0a1b2c3d", rule: "openings:product-ai-engineer", marks: { "row-1": "r", "row-2": "r" } }]);
   await b.getByText("Posted yearly pay against yours").click();
   await expect(b.getByRole("cell", { name: "+6.3%" })).toBeVisible();
+});
+
+test("Job hunt: marks made elsewhere show at once, and a save sends only the rows you touched", async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  const now = profession(false);
+  await serve(page, () => now, posts, () => { now.report!.samples[0].rows[0].label = "wrong"; });  // the answer holds a mark made elsewhere
+  await page.goto(`/#/jobs&token=${TOKEN}`);
+  const b = block(page);
+  const name = "Openings for product ai engineer";
+  await b.getByText(`${name}: 0 of 2 rows marked`).click();
+  await b.getByRole("button", { name: `${name} row 2: right` }).click();
+  await b.getByRole("button", { name: `Save marks: ${name}` }).click();
+  await expect(b.getByRole("button", { name: `${name} row 1: wrong` })).toHaveAttribute("aria-pressed", "true");  // and the sample is still open
+  await b.getByRole("button", { name: `${name} row 2: wrong` }).click();
+  await b.getByRole("button", { name: `Save marks: ${name}` }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  expect(posts.map((p) => p.marks)).toEqual([{ "row-2": "r" }, { "row-2": "w" }]);
+});
+
+test("Job hunt: a withheld count says not shown, and nothing that depends on it shows", async ({ page }) => {
+  const d = profession(false);
+  Object.assign(d.report!.verdicts[0], { state: "not shown", first_step: "", stop_after: null, text: "Product AI engineer: not shown. 6 or more sample rows were wrong for openings:product-ai-engineer." });
+  Object.assign(d.report!.samples[0], { status: "too many wrong", labelled: 2 });
+  await serve(page, () => d, [], () => undefined);
+  await page.goto(`/#/jobs&token=${TOKEN}`);
+  const b = block(page);
+  await expect(b.locator(".tag")).toHaveText("Not shown");
+  await expect(b.locator(".count")).toHaveText("1 not shown");
+  await expect(b).not.toContainText("First step:");
+  await expect(b).not.toContainText("Change course after");
+});
+
+test("error case: a save that fails says so next to its button", async ({ page }) => {
+  await page.route("**/api/jobs/profession", (route) => (route.request().method() === "POST"
+    ? route.fulfill({ status: 400, json: { error: "the sample changed since this page was read" } })
+    : route.fulfill({ json: profession(false) })));
+  await page.goto(`/#/jobs&token=${TOKEN}`);
+  const b = block(page);
+  const name = "Openings for product ai engineer";
+  await b.getByText(`${name}: 0 of 2 rows marked`).click();
+  await b.getByRole("button", { name: `${name} row 1: right` }).click();
+  await b.getByRole("button", { name: `Save marks: ${name}` }).click();
+  await expect(b.locator("details", { hasText: name }).getByRole("alert")).toContainText("the sample changed");
+  await expect(b.getByRole("alert")).toHaveCount(1);
+  await expect(b.getByRole("button", { name: `${name} row 1: right` })).toHaveAttribute("aria-pressed", "true");  // the mark is kept
 });
 
 test("error case: a refused question names the fix and keeps what you typed", async ({ page }) => {

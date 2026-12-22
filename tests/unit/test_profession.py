@@ -247,6 +247,21 @@ def test_too_many_wrong_rows_withhold_the_verdict(home, sources, monkeypatch):
     assert "not shown" in v["text"]
 
 
+def test_a_withheld_verdict_hides_what_depends_on_it(home, sources, monkeypatch):
+    inputs(education="bachelor", current_base=100000)
+    monkeypatch.setitem(REPLY, "postings", [paid(n, f"Sample {n}", 150000) for n in range(9)])
+    rep = label_all(check(), wrong={(MEANING, i) for i in range(6)})
+    v = verdict(rep)
+    assert (v["state"], v["first_step"], v["stop_after"], v["gaps"]) == ("not shown", "", None, [])
+    assert v["pay"]["base"]["median"] is v["pay"]["base"]["change_pct"] is None
+    shown = profession.view()["report"]
+    assert (shown["verdicts"][0]["state"], shown["verdicts"][0]["estimate"]) == ("not shown", None)
+    tables = {t["title"]: t["rows"] for t in shown["tables"]}
+    assert tables["What you have, what is missing, and the next step"][0][1:] == ["not shown"] * 4
+    assert tables["Posted yearly pay against yours"][0][3:7] == ["-", "-", "-", "-"]
+    assert tables["Posted yearly pay against yours"][0][-1] == "not shown"
+
+
 def test_a_job_posted_in_nine_cities_counts_once_and_an_opening_that_fits_is_never_denied(home, sources, monkeypatch):
     inputs(education="bachelor")
     abroad = [job(n, "Sample Abroad", location=f"City {n}, Germany", text="PhD required") for n in range(10, 19)]
@@ -352,15 +367,54 @@ def test_the_json_output_hides_a_sensitive_term(job_home, sources, monkeypatch, 
     assert json.loads(out)["result"]["unread"]
 
 
+US_ONLY = "Open to candidates residing in the US."
+
+
+def ask_job(n, company, **kw):
+    return job(n, company, location="Remote - Canada", text=US_ONLY, **kw)
+
+
 def test_a_label_that_the_text_contradicts_is_listed_as_ask_first(home, sources, monkeypatch):
-    other = job(1, "Sample One", location="Remote - Canada", text="Open to candidates residing in the US.", salary={"min": 150000, "max": 190000, "currency": "CAD"})
+    other = ask_job(1, "Sample One", salary={"min": 150000, "max": 190000, "currency": "CAD"})
     monkeypatch.setitem(REPLY, "postings", [other, job(2, "Sample Two")])
     rep = check()
     assert [r["company"] for r in rep["samples"][MEANING]] == ["Sample Two"]
-    assert "1 jobs are open here by their label" in " ".join(rep["result"]["unread"])
+    assert "1 job is open here by its label" in " ".join(rep["result"]["unread"])
     table = next(t for t in runs.profession_switch(rep).tables if t.title.startswith("Ask first"))
     assert table.rows[0][0] == ("Sample One", other["url"])
     assert "residing in the US" in table.rows[0][3]
+
+
+def test_an_ask_first_job_widens_the_count_and_a_wrong_one_is_open_again(home, sources, monkeypatch):
+    monkeypatch.setitem(REPLY, "postings", [ask_job(1, "Sample One"), ask_job(2, "Sample Two"), job(3, "Sample Two", title="Senior AI Engineer"), job(4, "Sample Three")])
+    rep = check()
+    assert [r["company"] for r in rep["samples"]["ask-first"]] == ["Sample One"], "a company that is open already is not counted twice"
+    assert "residing in the US" in profession.claim("ask-first", rep["samples"]["ask-first"][0], "CA")
+    rep = profession.label(rep["id"], MEANING, "rr")
+    v = verdict(rep)
+    assert v["estimate"], "the ask-first sample is never needed for an estimate"
+    assert (v["inputs"]["jobs_low"], v["inputs"]["jobs_high"]) == (2, 3)
+    assert v["openings_text"].startswith("2 to 3 (")
+    assert "1 ask first" in v["openings_text"]
+    v = verdict(profession.label(rep["id"], "ask-first", "w"))
+    assert (v["inputs"]["jobs_low"], v["inputs"]["jobs_high"]) == (3, 3)
+    assert "ask first" not in v["openings_text"]
+    assert not any(t.title.startswith("Ask first") for t in runs.profession_switch(profession.load()).tables)
+
+
+def test_only_ask_first_jobs_give_a_range_from_zero(home, sources, monkeypatch):
+    monkeypatch.setitem(REPLY, "postings", [ask_job(1, "Sample One", salary={"min": 150000, "max": 190000, "currency": "CAD"})])
+    v = verdict(label_all(check()))
+    assert (v["inputs"]["jobs_low"], v["inputs"]["jobs_high"]) == (0, 1)
+    assert v["estimate"]["low"] == 0 < v["estimate"]["high"]
+    assert v["pay"]["base"]["median"] is None, "pay counts only a job that is open here"
+
+
+def test_many_wrong_ask_first_rows_do_not_withhold_the_verdict(home, sources, monkeypatch):
+    monkeypatch.setitem(REPLY, "postings", [ask_job(n, f"Sample {n}") for n in range(7)])
+    rep = label_all(check(), wrong={("ask-first", i) for i in range(7)})
+    assert rep["result"]["checks"]["ask-first"]["status"] == "checked"
+    assert verdict(rep)["inputs"]["jobs_low"] == 7
 
 
 def test_the_json_output_hides_a_sensitive_term_with_an_accent(job_home, sources, monkeypatch, capsys):
@@ -481,13 +535,38 @@ def test_the_web_page_asks_and_labels_and_shows_the_report_pages_numbers(home, s
     assert d["report"]["question"]["meanings"] == ["AI engineer=ai engineer@15-2051.00"], "the form gets back what it can send again"
     assert d["report"]["verdicts"][0]["estimate"] is None
     for s in d["report"]["samples"]:
-        d = server.post(path, {"action": "label", "id": d["report"]["id"], "rule": s["rule"], "labels": "r" * len(s["rows"])})
+        d = server.post(path, {"action": "label", "id": d["report"]["id"], "rule": s["rule"], "marks": {r["id"]: "r" for r in s["rows"]}})
     shown = d["report"]["verdicts"][0]
     saved = verdict(profession.load())
-    assert (shown["text"], shown["estimate"]["high"]) == (saved["text"], saved["estimate"]["high"])
+    assert shown["text"] == saved["text"]
+    assert f"Estimate: {shown['estimate']} chance" in saved["text"], "the tag and the sentence round the same way"
     page = [t for t in runs.profession_switch(profession.load()).tables if not t.title.startswith("Sample for ")]
     assert [t["rows"] for t in d["report"]["tables"]] == [t.rows for t in page]
     json.dumps(d)
+
+
+def test_the_web_page_saves_only_the_rows_it_marked(home, sources):
+    rep = check()
+    first, second = (r["id"] for r in rep["samples"][MEANING])
+    profession.label(rep["id"], MEANING, "w-")  # marked elsewhere, after the page was read
+    body = {"action": "label", "id": rep["id"], "rule": MEANING}
+    server.post("/api/jobs/profession", {**body, "marks": {second: "r"}})
+    assert [r["label"] for r in profession.load()["samples"][MEANING]] == ["wrong", "right"]
+    server.post("/api/jobs/profession", {**body, "marks": {first: "-"}})
+    assert [r["label"] for r in profession.load()["samples"][MEANING]] == ["", "right"]
+    for marks, words in (({"gone": "r"}, "the sample changed"), ({first: "x"}, "r .right."), ({}, "mark at least one row")):
+        with pytest.raises(server.ApiError, match=words):
+            server.post("/api/jobs/profession", {**body, "marks": marks})
+    assert [r["label"] for r in profession.load()["samples"][MEANING]] == ["", "right"]
+
+
+def test_an_empty_value_removes_it(home, sources):
+    inputs(education="bachelor", pay_floor=150000, currency="CAD")
+    d = server.post("/api/jobs/profession", {"action": "check", "from": "software developer", "to": "AI engineer", "place": "remote", "meanings": ASK, "me": {"pay_floor": ""}})
+    assert d["me"] == {"education": "bachelor", "currency": "CAD"}
+    assert "floor" not in verdict(label_all(profession.load()))["text"]
+    assert cli.main(["jobs", "profession", "set", "--set", "currency="]) == 0
+    assert "currency" not in profession.view()["me"]
 
 
 def test_the_web_page_sends_no_private_value(job_home, sources):

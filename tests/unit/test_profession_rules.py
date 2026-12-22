@@ -73,11 +73,30 @@ def test_a_place_code_is_read_beside_its_city(location, countries):
     [
         ("This remote role is open to candidates residing in the US.", False),
         ("Applicants must be authorized to work in the United States.", False),
+        ("Applicants must be authorized to work in the U.S.", False),
         ("You must be based in Germany or France.", False),
+        ("US residents only", False),
+        ("US-based candidates only", False),
+        ("U.S. citizens only", False),
+        ("You must be a U.S. citizen", False),
+        ("Must be located in the US to join our global team", False),
+        ("The person must be on US soil, which means the 50 states.", False),
         ("This role is open to candidates in the US and Canada.", True),
         ("Must be authorized to work in the US. For Canada, you must be eligible to work in Canada.", True),
         ("Open to candidates located in North America.", True),
         ("We help customers based in the US.", True),
+        # These lines talk about pay, notices or customers, not about who can apply.
+        ("For candidates based in the US, the base salary range is $150,000 - $190,000.", True),
+        ("Notice to residents of New York City: we use a tool to sort applications.", True),
+        ("Applicants residing in the United States can request an accommodation.", True),
+        ("Our customers must be based in the US", True),
+        ("US based applicants only $139,000 - $189,000", True),
+        ("The pay range is for US residents only", True),
+        # The asked country stands in the second half or on the next line.
+        ("You must live in the US; or in Canada", True),
+        ("You must live in one of the following:\n- United States\n- Canada", True),
+        ("Must be located in one of the following places:\nUnited States\nCanada", True),
+        ("Canada or US residents only", True),
         ("", True),
     ],
 )
@@ -89,6 +108,11 @@ def test_the_text_about_who_can_apply_beats_the_label(text, ok):
 
 def test_home_based_is_remote():
     assert rules.place_ok(job(location="Home based - Worldwide"), "CA", "remote")[0]
+
+
+def test_a_range_is_written_the_same_way_everywhere():
+    est = {"label": "estimate", "low": 0.005, "high": 0.125}
+    assert rules.range_text(est) in rules.verdict_text("AI engineer", est, {"country": "CA", "place": "remote", "weeks": 26})
 
 
 # ---------- mistake 2: pay was read only from the text ----------
