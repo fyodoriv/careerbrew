@@ -659,7 +659,20 @@ fn work_impact_refuses_what_it_does_not_port() {
         "impact-redaction",
         &[("profile.yaml", "name: Synthetic Person\n")],
     );
-    for home in [&sealed, &odd, &redacted] {
+    // Impact redacts the profile terms itself, so this home is served.
+    assert!(check(
+        &redacted,
+        &[
+            "work",
+            "impact",
+            "t001",
+            "--result",
+            "Synthetic Person approved"
+        ],
+        true,
+        "work.impact: redacted"
+    ));
+    for home in [&sealed, &odd] {
         assert!(
             !check(
                 home,
