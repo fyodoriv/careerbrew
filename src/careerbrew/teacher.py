@@ -23,11 +23,9 @@ feedback is predicted and fixed before the owner has to write it.
 
 from __future__ import annotations
 
-import functools
 import re
 import statistics
 from collections import Counter
-from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -177,10 +175,6 @@ def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
     return cards.next_new([a["card_tag"] for a in sorted(started, key=lambda a: a["pattern"] != solved)])  # the area just practiced first
 
 
-def _monday(today: date) -> date:
-    return today - timedelta(days=today.weekday())
-
-
 def _local_day(at: str) -> date:
     return datetime.fromisoformat(at).astimezone(calendar.local_tz()).date()
 
@@ -221,7 +215,7 @@ def _ai_ladder() -> list[str]:
 def _week_drill(goal: dict[str, Any]) -> tuple[dict[str, Any], str] | None:
     """This week's drill and why, or None. A corporate machine never reads a plan and gets AI drills only."""
     today = calendar.now().astimezone(calendar.local_tz()).date()
-    since = _monday(today)
+    since = today - timedelta(days=today.weekday())  # Monday
     tried = {a["item"] for a in engine.attempts() if _local_day(a["at"]) >= since}
     tried |= {r["ref"] for r in log() if r["kind"] == "drill" and _local_day(r["at"]) >= since}
     items = engine.items()
@@ -244,14 +238,7 @@ def _week_drill(goal: dict[str, Any]) -> tuple[dict[str, Any], str] | None:
 
 
 def _drill_step(item: dict[str, Any], why: str) -> dict[str, Any]:
-    drill = {
-        "id": item["id"],
-        "topic": item["topic"],
-        "teach": item.get("teach", ""),
-        "prompt": item["prompt"],
-        "minutes": _drill_minutes(item),
-        "criteria": engine.criteria(item),
-    }
+    drill = {"id": item["id"], "topic": item["topic"], "teach": item.get("teach", ""), "prompt": item["prompt"], "minutes": _drill_minutes(item), "criteria": engine.criteria(item)}
     return _step("drill", f"Drill: {item['topic']}", why, drill=drill)
 
 
@@ -287,14 +274,6 @@ def _ref(step: dict[str, Any]) -> str:
     return (step.get("exercise") or {}).get("id") or (step.get("card") or {}).get("id") or (step.get("drill") or {}).get("id") or step.get("pattern") or ""
 
 
-def _worded(pick: Callable[[], dict[str, Any]]) -> Callable[[], dict[str, Any]]:
-    @functools.wraps(pick)
-    def worded() -> dict[str, Any]:
-        return for_machine(pick())
-
-    return worded
-
-
 def for_machine(value: Any) -> Any:
     """Every string a step or a message holds, worded for this machine: at work no job-hunt wording shows."""
     if machine.role() != "corporate":
@@ -317,12 +296,10 @@ def _at_work(value: Any) -> Any:
 
 def _step(kind: str, title: str, why: str, **data: Any) -> dict[str, Any]:
     # The step timer runs on the wall clock: it measures real seconds, and a pinned clock never moves.
-    return {"kind": kind, "title": title, "why": why, "started": datetime.now(UTC).isoformat(timespec="seconds"), **data}
+    return for_machine({"kind": kind, "title": title, "why": why, "started": datetime.now(UTC).isoformat(timespec="seconds"), **data})
 
 
-@_worded
 def next_step() -> dict[str, Any]:
-    """The single most useful thing to do now, worded for this machine."""
     goal = goals.load()["upcoming"]
     focus = goals.focus(goal)
     budget = int((goal or {}).get("minutes_per_day") or goals.DEFAULT_MINUTES)
