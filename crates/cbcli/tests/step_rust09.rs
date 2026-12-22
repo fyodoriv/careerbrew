@@ -989,4 +989,9 @@ fn work_feed_and_review_ask_match_python_in_an_initialized_home() {
     ] {
         assert!(check(&home, args, true, "after init"), "{args:?}");
     }
+    let args: &[&[&str]] = &[
+        &["work", "feed", "pull"],
+        &["work", "review-ask", "not a link"],
+    ];
+    assert_parity_after_init(["feed-terms", "feed-sealed"], args, args);
 }

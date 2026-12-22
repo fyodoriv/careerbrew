@@ -3,8 +3,8 @@
 //! cases the handler must refuse and one negative control.
 mod common;
 use common::{
-    assert_same, observe, observe_current, prepare_setup, restore, strict, Home, Observed, Setup,
-    Side,
+    assert_parity_after_init, assert_same, observe, observe_current, prepare_setup, restore,
+    strict, Home, Observed, Setup, Side,
 };
 use std::io::Write;
 use std::path::Path;
@@ -933,4 +933,6 @@ fn review_matches_python_in_an_initialized_home() {
         files: &[PLAIN],
     });
     assert!(assert_same(&home, &["review"], true, "review after init"));
+    let all: &[&[&str]] = &[&["review"]];
+    assert_parity_after_init(["review-terms", "review-sealed"], all, &[]);
 }

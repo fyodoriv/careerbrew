@@ -200,6 +200,52 @@ pub fn assert_refused(home: &Home, args: &[&str], label: &str) {
     );
 }
 
+/// The other homes of a case that `init` wrote: one with a redaction terms
+/// list and one encrypted. Native either matches Python or refuses with no
+/// output. `sealed` lists only commands that write no encrypted record, whose
+/// bytes differ on each run.
+#[allow(dead_code)]
+pub fn assert_parity_after_init(ids: [&'static str; 2], terms: &[&[&str]], sealed: &[&[&str]]) {
+    let homes = [
+        (
+            ids[0],
+            &[
+                (".plaintext", ""),
+                ("sensitive-terms.txt", "PROJECTZEBRA\n"),
+            ][..],
+            terms,
+        ),
+        (ids[1], &[][..], sealed),
+    ];
+    for (id, files, argvs) in homes {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[&["init"]],
+            files,
+        });
+        for args in argvs {
+            assert_same(&home, args, false, id);
+        }
+    }
+}
+
+/// Checks that a native refusal leaves the whole file tree as it was. The
+/// inbox lock is left out: it is taken before the items are read, as Python
+/// does.
+#[allow(dead_code)]
+pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
+    restore(home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let direct = observe(home, args, &Side::Native);
+    assert_eq!(direct.code, Some(64), "{label}: {args:?} served natively");
+    let mut after = direct.files;
+    after.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+    before.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+    assert_eq!(after, before, "{label}: {args:?} wrote");
+}
+
 /// Checks one argv in a prepared home: the native binary must serve it
 /// (when `must_serve`) and match Python, and the console script with the
 /// committed routes must match Python too. Returns true when it served.

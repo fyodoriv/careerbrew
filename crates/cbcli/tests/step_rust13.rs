@@ -1913,4 +1913,6 @@ fn team_feed_matches_python_in_an_initialized_home() {
     });
     let args = ["work", "team", "feed"];
     assert!(assert_same(&home, &args, true, "team feed after init"));
+    let all: &[&[&str]] = &[&args];
+    assert_parity_after_init(["team-feed-terms", "team-feed-sealed"], all, all);
 }

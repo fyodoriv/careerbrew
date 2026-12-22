@@ -1238,4 +1238,5 @@ fn a_plugin_that_grants_business_reading_refuses() {
         false,
         "plugin grant"
     ));
+    assert_refused_unwritten(&home, &["work", "session", "list"], "plugin grant");
 }

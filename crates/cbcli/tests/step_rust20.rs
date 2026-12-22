@@ -2,7 +2,7 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control per command.
 mod common;
-use common::{assert_same, prepare_setup, strict, Setup};
+use common::{assert_parity_after_init, assert_same, prepare_setup, strict, Setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
@@ -1880,6 +1880,8 @@ fn drill_matches_python_in_an_initialized_home() {
     assert!(assert_same(&home, &["drill", "next"], true, "drill next"));
     let session = ["drill", "session"];
     assert!(assert_same(&home, &session, true, "drill session"));
+    let next: &[&str] = &["drill", "next"];
+    assert_parity_after_init(["drill-terms", "drill-sealed"], &[next, &session], &[next]);
     let staff = prepare_setup(&Setup {
         id: "drill-staff",
         cli: &[],

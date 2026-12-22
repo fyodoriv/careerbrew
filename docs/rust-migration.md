@@ -7278,6 +7278,15 @@ and `import` (policy and ladders). `work gaps`, `work plan`, `work standup`,
 `ladder levels` and `day sessions-page` now refuse a saved team that Python
 cannot layer.
 
+**Settings files that `init` writes (#1279).** `drill next`, `drill session`,
+`ops status`, `review`, `work feed pull`, `work review-ask` and
+`work team feed` now serve a home where `init` wrote the settings and source
+files. Each reads the keys that Python reads and ignores the rest. They still
+exit 64, before any write, for a staff target level or a saved team (the two
+drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
+feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
+team feed`).
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script;

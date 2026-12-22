@@ -164,6 +164,8 @@ fn ops_status_matches_python_in_an_initialized_home() {
         files: &[(".plaintext", "")],
     });
     assert!(assert_same(&home, &["ops", "status"], true, "after init"));
+    let all: &[&[&str]] = &[&["ops", "status"]];
+    assert_parity_after_init(["ops-terms", "ops-sealed"], all, all);
     let daily = prepare_setup(&Setup {
         id: "ops-daily",
         cli: &[],
