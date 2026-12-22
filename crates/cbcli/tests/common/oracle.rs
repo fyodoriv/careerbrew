@@ -94,7 +94,8 @@ fn result(observed: &Observed) -> Value {
 
 fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
     let served = native.code != Some(64);
-    assert_eq!(case["served"], served, "{label}: dispatch changed");
+    let was_served = case["served"].as_bool().expect("recorded dispatch");
+    assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
         assert_eq!(
             case["python"],
@@ -149,6 +150,31 @@ fn rejects_wrong_record() {
         events: vec![],
     };
     let wrong =
-        json!({"served":true, "python":{"code":0, "stdout":"wrong", "files":[], "events":[]}});
-    compare(&wrong, &native, true, "planted error");
+        json!({"served":false, "python":{"code":0, "stdout":"wrong", "files":[], "events":[]}});
+    compare(&wrong, &native, false, "planted error");
+}
+
+#[test]
+fn recorded_refusal_can_be_served() {
+    let native = Observed {
+        code: Some(0),
+        stdout: "ready".into(),
+        files: vec![],
+        events: vec![],
+    };
+    let case = json!({"served":false,"python":{"code":0,"stdout":"ready","files":[],"events":[]}});
+    assert!(compare(&case, &native, false, "new native answer"));
+}
+
+#[test]
+#[should_panic(expected = "native coverage regressed")]
+fn recorded_service_cannot_be_refused() {
+    let refusal = Observed {
+        code: Some(64),
+        stdout: String::new(),
+        files: vec![],
+        events: vec![],
+    };
+    let case = json!({"served":true,"python":{"code":0,"stdout":"ready","files":[],"events":[]}});
+    compare(&case, &refusal, false, "lost native answer");
 }

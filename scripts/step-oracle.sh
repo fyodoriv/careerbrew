@@ -6,9 +6,29 @@ tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-suites=(step_rust21)
+mode=${1:-}
+case "$mode" in
+    record) shift ;;
+    replay) shift; [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; } ;;
+    *) echo "usage: $0 record [suite ...] | replay" >&2; exit 2 ;;
+esac
 
-case "${1:-}" in
+suites=("$@")
+if (( $# == 0 )); then
+    for file in "$fixtures"/*.json; do
+        [[ -f "$file" ]] || { echo "no recorded step suites" >&2; exit 1; }
+        name=${file##*/}
+        suites+=("${name%.json}")
+    done
+fi
+for suite in "${suites[@]}"; do
+    if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ || ! -f "$tests/$suite.rs" ]]; then
+        echo "missing step test file for $suite" >&2
+        exit 1
+    fi
+done
+
+case "$mode" in
 record)
     git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
     mkdir -p "$scratch/$fixtures"
@@ -33,5 +53,4 @@ replay)
         env -i PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary"
     done
     ;;
-*) echo "usage: $0 record|replay" >&2; exit 2 ;;
 esac
