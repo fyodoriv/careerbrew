@@ -8396,6 +8396,30 @@ on train D in each home.
 - CLI handlers it ports out of `cli.py` (14): `cmd_day_decide`, `cmd_day_group`, `cmd_day_handoff`, `cmd_day_inbox`, `cmd_day_log`, `cmd_day_next`, `cmd_day_pm_sent`, `cmd_day_results`, `cmd_day_run`, `cmd_day_suggest`, `cmd_day_suggestions`, `cmd_day_watch`, `cmd_work_promise`, `cmd_work_task`
 - Assertions it ports (22 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`, `test_import_memory_questions.py`, `test_issue_145.py`, `test_issue_210.py`, `test_issue_226.py`, `test_issue_239.py`, `test_issue_264.py`, `test_issue_334.py`, `test_issue_372.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_71.py`, `test_issues_43_46.py`, `test_pm_sent_coverage.py`, `test_watch_probe.py`
 
+#### Learning from a shown update in an encrypted home (#1277)
+
+- **Hypothesis**: The existing sent-day transaction can save a shown update in an encrypted home once it verifies the key for the old state, including the history and receipt files.
+- **Measurement**: Use `scripts/step-oracle.sh record step_sealed_update` on four home variants. Inspect the stored message and edit history after decryption. Test unreadable existing records. Refresh `cargo xtask python-need --write` and run the full `step_rust17` suite on hosted Linux.
+- **Success**: 4 of 4 valid updates match Python, with 0 unsealed records and 0 changes on key failure.
+- **Pivot**: Stop on 1 record changed by an unreadable input or 1 protected file written as plaintext.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+When a draft was shown, `day pm-sent` checks the existing records before
+taking the sent-day lock. It checks the transaction inputs again under the
+lock. The four recorded updates matched Python. The key check includes
+both feed logs because clearing a manual update can make learning read
+the feed. The test compares all paths and bytes
+in the data folder, including locks. The empty-home probe has no shown
+draft, so it cannot measure this write.
+
+Feed key checks before saving a PM update
+
+- **Hypothesis**: Checking both feed logs before a save prevents an unreadable feed from leaving a changed message or a lock.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_update`. Set `pm_slack` without a receipt. Compare the entire synthetic data folder before and after each missing or wrong key case.
+- **Success**: All 24 key failures return 64, with 0 new paths and 0 changed or removed records. The 4 successful recordings still match.
+- **Pivot**: Stop if 1 refusal changes any name or byte.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-18: Port evidence, promotion, standup and work profiles (7 files)
 
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
