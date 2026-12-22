@@ -2,7 +2,7 @@
 //! `_is_draft`, `_state_note`, `_n`, `_few`, `_label`, `_all`,
 //! `_done_phrase` and `_link`. Every regex runs on Python's `re` rules. No
 //! state: each call reads only its arguments.
-use crate::{casefold_full, field, strip, text, truthy, words};
+use crate::{casefold_full, field, py_str, strip, text, truthy, value_error, words, Result};
 use careerbrew_career::py::{self, Re};
 use careerbrew_projects::project_priority;
 use serde_json::Value;
@@ -189,38 +189,63 @@ fn once(values: impl Iterator<Item = String>) -> Vec<String> {
     values.filter(|v| seen.insert(v.clone())).collect()
 }
 
-/// `_done_phrase(items, label, ticket)`: the done work of one line.
-pub fn done_phrase(items: &[Value], line_label: &str, ticket: &Ticket) -> String {
-    let noun = |item: &Value| text(field(item, "noun"));
-    let title = |item: &Value| text(field(item, "title"));
-    let url = |item: &Value| text(field(item, "url"));
-    let of = |name: &'static str| items.iter().filter(move |item| noun(item) == name);
+/// `item[key]`; Python raises on a missing key or a row that is no object.
+fn need<'a>(item: &'a Value, key: &str) -> Result<&'a Value> {
+    field(item, key).ok_or_else(|| value_error(format!("KeyError: '{key}'")))
+}
+
+/// `item[key]` where Python calls a string method on it.
+fn need_str<'a>(item: &'a Value, key: &str) -> Result<&'a str> {
+    need(item, key)?
+        .as_str()
+        .ok_or_else(|| value_error(format!("'{key}' is not text")))
+}
+
+/// `str(value)`, or an error that hands the input to Python.
+fn shown(value: &Value) -> Result<String> {
+    py_str(value).ok_or_else(|| value_error("a value only Python can print"))
+}
+
+/// `_done_phrase(items, label, ticket)`: the done work of one line. An error
+/// means Python raises for this input, or only Python can print it.
+pub fn done_phrase(items: &[Value], line_label: &str, ticket: &Ticket) -> Result<String> {
+    let nouns = items
+        .iter()
+        .map(|item| Ok((need(item, "noun")?.as_str().unwrap_or_default(), item)))
+        .collect::<Result<Vec<_>>>()?;
+    let of = |name: &'static str| {
+        nouns
+            .iter()
+            .filter(move |(noun, _)| *noun == name)
+            .map(|(_, item)| *item)
+    };
     let low = Re::new(
         r"^(?:ci|chore|build|style)(?:\([^)]*\))?!?:|\b(?:bump|lint|config|ci)\b",
         true,
     );
-    let mut work = items
+    let mut work = nouns
         .iter()
-        .filter(|item| TITLED.contains(&noun(item).as_str()))
-        .collect::<Vec<_>>();
-    work.sort_by_cached_key(|item| {
-        (
-            !truthy(field(item, "promise_done")),
-            low.search(&title(item)),
-        )
+        .filter(|(noun, _)| TITLED.contains(noun))
+        .map(|(noun, item)| {
+            let title = need_str(item, "title")?;
+            let repo = shown(need(item, "repo")?)?;
+            Ok((*noun, *item, title, repo))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    work.sort_by_cached_key(|(_, item, title, _)| {
+        (!truthy(field(item, "promise_done")), low.search(title))
     });
     let counts = TITLED
         .iter()
         .filter_map(|name| {
-            let k = work.iter().filter(|item| noun(item) == *name).count();
+            let k = work.iter().filter(|(noun, ..)| noun == name).count();
             (k > 0).then(|| n(k as i64, name))
         })
         .collect::<Vec<_>>()
         .join(" and ");
     let repos = work
         .iter()
-        .filter_map(|item| {
-            let repo = text(field(item, "repo"));
+        .filter_map(|(.., repo)| {
             let short = repo.rsplit('/').next().unwrap_or_default();
             (!short.is_empty() && short != line_label).then(|| short.to_owned())
         })
@@ -238,24 +263,24 @@ pub fn done_phrase(items: &[Value], line_label: &str, ticket: &Ticket) -> String
     };
     let named = once(
         work.iter()
-            .map(|item| plain(&title(item), 70, ticket))
+            .map(|(_, _, title, _)| plain(title, 70, ticket))
             .filter(|p| !p.is_empty()),
     );
     let mut parts = of("launch")
         .map(|item| {
-            let announced = format!("announced in #{}", title(item));
-            format!("launched ({})", link(&announced, &url(item)))
+            let announced = format!("announced in #{}", shown(need(item, "title")?)?);
+            let url = need_str(item, "url")?;
+            Ok(format!("launched ({})", link(&announced, url)))
         })
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>>>()?;
     for item in of("led meeting") {
-        let name = plain(&title(item), 70, ticket);
+        let name = plain(need_str(item, "title")?, 70, ticket);
         if name.is_empty() {
             continue;
         }
-        let summary = if truthy(field(item, "meeting_summary")) {
-            format!(" ({})", text(field(item, "meeting_summary")))
-        } else {
-            String::new()
+        let summary = match field(item, "meeting_summary").filter(|v| truthy(Some(v))) {
+            Some(value) => format!(" ({})", shown(value)?),
+            None => String::new(),
         };
         parts.push(format!("led {name}{summary}"));
     }
@@ -272,16 +297,28 @@ pub fn done_phrase(items: &[Value], line_label: &str, ticket: &Ticket) -> String
             parts.push(n(k as i64, name));
         }
     }
-    let checks = once(of("check-in").map(|item| link(&format!("#{}", title(item)), &url(item))));
+    let checks = of("check-in")
+        .map(|item| {
+            let channel = format!("#{}", shown(need(item, "title")?)?);
+            Ok(link(&channel, need_str(item, "url")?))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let checks = once(checks.into_iter());
     if !checks.is_empty() {
         parts.push(format!("checked in on {}", few(&checks)));
     }
-    let reviewed: i64 = items
-        .iter()
-        .filter_map(|item| field(item, "reviews").and_then(Value::as_i64))
-        .sum();
+    let mut reviewed: i64 = 0;
+    for item in items {
+        let count = match need(item, "reviews")? {
+            Value::Bool(flag) => Some(i64::from(*flag)),
+            other => other.as_i64(),
+        };
+        reviewed = count
+            .and_then(|count| reviewed.checked_add(count))
+            .ok_or_else(|| value_error("'reviews' is not a whole number"))?;
+    }
     if reviewed != 0 {
         parts.push(format!("reviewed {}", n(reviewed, "PR")));
     }
-    parts.join(", ")
+    Ok(parts.join(", "))
 }

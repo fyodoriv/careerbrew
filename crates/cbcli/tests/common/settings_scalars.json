@@ -1,0 +1,1002 @@
+[
+  [
+    "",
+    "backup_targets:\n- ''\n",
+    "setting: ''\n"
+  ],
+  [
+    "~",
+    "backup_targets:\n- '~'\n",
+    "setting: '~'\n"
+  ],
+  [
+    "~/Backups/careerbrew",
+    "backup_targets:\n- ~/Backups/careerbrew\n",
+    "setting: ~/Backups/careerbrew\n"
+  ],
+  [
+    "~/two words/file",
+    "backup_targets:\n- ~/two words/file\n",
+    "setting: ~/two words/file\n"
+  ],
+  [
+    "~name",
+    "backup_targets:\n- ~name\n",
+    "setting: ~name\n"
+  ],
+  [
+    "~/.local/archive",
+    "backup_targets:\n- ~/.local/archive\n",
+    "setting: ~/.local/archive\n"
+  ],
+  [
+    "-",
+    "backup_targets:\n- '-'\n",
+    "setting: '-'\n"
+  ],
+  [
+    "- item",
+    "backup_targets:\n- '- item'\n",
+    "setting: '- item'\n"
+  ],
+  [
+    "-foo",
+    "backup_targets:\n- -foo\n",
+    "setting: -foo\n"
+  ],
+  [
+    "--",
+    "backup_targets:\n- --\n",
+    "setting: --\n"
+  ],
+  [
+    "---",
+    "backup_targets:\n- '---'\n",
+    "setting: '---'\n"
+  ],
+  [
+    "...",
+    "backup_targets:\n- '...'\n",
+    "setting: '...'\n"
+  ],
+  [
+    "yes",
+    "backup_targets:\n- 'yes'\n",
+    "setting: 'yes'\n"
+  ],
+  [
+    "no",
+    "backup_targets:\n- 'no'\n",
+    "setting: 'no'\n"
+  ],
+  [
+    "Yes",
+    "backup_targets:\n- 'Yes'\n",
+    "setting: 'Yes'\n"
+  ],
+  [
+    "NO",
+    "backup_targets:\n- 'NO'\n",
+    "setting: 'NO'\n"
+  ],
+  [
+    "on",
+    "backup_targets:\n- 'on'\n",
+    "setting: 'on'\n"
+  ],
+  [
+    "Off",
+    "backup_targets:\n- 'Off'\n",
+    "setting: 'Off'\n"
+  ],
+  [
+    "n",
+    "backup_targets:\n- n\n",
+    "setting: n\n"
+  ],
+  [
+    "y",
+    "backup_targets:\n- y\n",
+    "setting: y\n"
+  ],
+  [
+    "true",
+    "backup_targets:\n- 'true'\n",
+    "setting: 'true'\n"
+  ],
+  [
+    "False",
+    "backup_targets:\n- 'False'\n",
+    "setting: 'False'\n"
+  ],
+  [
+    "null",
+    "backup_targets:\n- 'null'\n",
+    "setting: 'null'\n"
+  ],
+  [
+    "NULL",
+    "backup_targets:\n- 'NULL'\n",
+    "setting: 'NULL'\n"
+  ],
+  [
+    "0",
+    "backup_targets:\n- '0'\n",
+    "setting: '0'\n"
+  ],
+  [
+    "12",
+    "backup_targets:\n- '12'\n",
+    "setting: '12'\n"
+  ],
+  [
+    "007",
+    "backup_targets:\n- '007'\n",
+    "setting: '007'\n"
+  ],
+  [
+    "-2",
+    "backup_targets:\n- '-2'\n",
+    "setting: '-2'\n"
+  ],
+  [
+    "0x1A",
+    "backup_targets:\n- '0x1A'\n",
+    "setting: '0x1A'\n"
+  ],
+  [
+    "0b101",
+    "backup_targets:\n- '0b101'\n",
+    "setting: '0b101'\n"
+  ],
+  [
+    "+1",
+    "backup_targets:\n- '+1'\n",
+    "setting: '+1'\n"
+  ],
+  [
+    "12.50",
+    "backup_targets:\n- '12.50'\n",
+    "setting: '12.50'\n"
+  ],
+  [
+    "1e4",
+    "backup_targets:\n- 1e4\n",
+    "setting: 1e4\n"
+  ],
+  [
+    "0.0",
+    "backup_targets:\n- '0.0'\n",
+    "setting: '0.0'\n"
+  ],
+  [
+    "23:10",
+    "backup_targets:\n- '23:10'\n",
+    "setting: '23:10'\n"
+  ],
+  [
+    "09:05",
+    "backup_targets:\n- 09:05\n",
+    "setting: 09:05\n"
+  ],
+  [
+    "1:23:45",
+    "backup_targets:\n- '1:23:45'\n",
+    "setting: '1:23:45'\n"
+  ],
+  [
+    "2026-12-22",
+    "backup_targets:\n- '2026-12-22'\n",
+    "setting: '2026-12-22'\n"
+  ],
+  [
+    "2026-12-22T01:02:03Z",
+    "backup_targets:\n- '2026-12-22T01:02:03Z'\n",
+    "setting: '2026-12-22T01:02:03Z'\n"
+  ],
+  [
+    "a: b",
+    "backup_targets:\n- 'a: b'\n",
+    "setting: 'a: b'\n"
+  ],
+  [
+    "a:b",
+    "backup_targets:\n- a:b\n",
+    "setting: a:b\n"
+  ],
+  [
+    ":",
+    "backup_targets:\n- ':'\n",
+    "setting: ':'\n"
+  ],
+  [
+    "x:",
+    "backup_targets:\n- 'x:'\n",
+    "setting: 'x:'\n"
+  ],
+  [
+    "# text",
+    "backup_targets:\n- '# text'\n",
+    "setting: '# text'\n"
+  ],
+  [
+    "x # note",
+    "backup_targets:\n- 'x # note'\n",
+    "setting: 'x # note'\n"
+  ],
+  [
+    "a#b",
+    "backup_targets:\n- a#b\n",
+    "setting: a#b\n"
+  ],
+  [
+    "emoji 🐙",
+    "backup_targets:\n- emoji 🐙\n",
+    "setting: emoji 🐙\n"
+  ],
+  [
+    "élève",
+    "backup_targets:\n- élève\n",
+    "setting: élève\n"
+  ],
+  [
+    "é",
+    "backup_targets:\n- é\n",
+    "setting: é\n"
+  ],
+  [
+    "💡",
+    "backup_targets:\n- 💡\n",
+    "setting: 💡\n"
+  ],
+  [
+    "one\ntwo",
+    "backup_targets:\n- 'one\n\n  two'\n",
+    "setting: 'one\n\n  two'\n"
+  ],
+  [
+    "a\tb",
+    "backup_targets:\n- \"a\\tb\"\n",
+    "setting: \"a\\tb\"\n"
+  ],
+  [
+    "  spaced  ",
+    "backup_targets:\n- '  spaced  '\n",
+    "setting: '  spaced  '\n"
+  ],
+  [
+    "ends ",
+    "backup_targets:\n- 'ends '\n",
+    "setting: 'ends '\n"
+  ],
+  [
+    "\"quoted\"",
+    "backup_targets:\n- '\"quoted\"'\n",
+    "setting: '\"quoted\"'\n"
+  ],
+  [
+    "'quoted'",
+    "backup_targets:\n- '''quoted'''\n",
+    "setting: '''quoted'''\n"
+  ],
+  [
+    "a\nb\n",
+    "backup_targets:\n- 'a\n\n  b\n\n  '\n",
+    "setting: 'a\n\n  b\n\n  '\n"
+  ],
+  [
+    "/tmp/test",
+    "backup_targets:\n- /tmp/test\n",
+    "setting: /tmp/test\n"
+  ],
+  [
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "backup_targets:\n- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+    "setting: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+  ],
+  [
+    "many words many words many words many words many words many words many words many words many words many words many words many words ",
+    "backup_targets:\n- 'many words many words many words many words many words many words many words many\n  words many words many words many words many words '\n",
+    "setting: 'many words many words many words many words many words many words many words\n  many words many words many words many words many words '\n"
+  ],
+  [
+    "~/a",
+    "backup_targets:\n- ~/a\n",
+    "setting: ~/a\n"
+  ],
+  [
+    "~/ab",
+    "backup_targets:\n- ~/ab\n",
+    "setting: ~/ab\n"
+  ],
+  [
+    "~/abc xyz a",
+    "backup_targets:\n- ~/abc xyz a\n",
+    "setting: ~/abc xyz a\n"
+  ],
+  [
+    "~/abc xyz abc xyz a",
+    "backup_targets:\n- ~/abc xyz abc xyz a\n",
+    "setting: ~/abc xyz abc xyz a\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- ~/abc xyz abc xyz abc xyz abc xy\n",
+    "setting: ~/abc xyz abc xyz abc xyz abc xy\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '~/abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '~/abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n",
+    "setting: ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x\n",
+    "setting: ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc x\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy\n",
+    "setting: ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xy\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz '\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  a\n",
+    "setting: ~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz a\n"
+  ],
+  [
+    "~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc '\n",
+    "setting: '~/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "x: a",
+    "backup_targets:\n- 'x: a'\n",
+    "setting: 'x: a'\n"
+  ],
+  [
+    "x: ab",
+    "backup_targets:\n- 'x: ab'\n",
+    "setting: 'x: ab'\n"
+  ],
+  [
+    "x: abc xyz a",
+    "backup_targets:\n- 'x: abc xyz a'\n",
+    "setting: 'x: abc xyz a'\n"
+  ],
+  [
+    "x: abc xyz abc xyz a",
+    "backup_targets:\n- 'x: abc xyz abc xyz a'\n",
+    "setting: 'x: abc xyz abc xyz a'\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xy'\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  x'\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc x'\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xy'\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xy'\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz '\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz a'\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz a'\n"
+  ],
+  [
+    "x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc '\n",
+    "setting: 'x: abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "- a",
+    "backup_targets:\n- '- a'\n",
+    "setting: '- a'\n"
+  ],
+  [
+    "- ab",
+    "backup_targets:\n- '- ab'\n",
+    "setting: '- ab'\n"
+  ],
+  [
+    "- abc xyz a",
+    "backup_targets:\n- '- abc xyz a'\n",
+    "setting: '- abc xyz a'\n"
+  ],
+  [
+    "- abc xyz abc xyz a",
+    "backup_targets:\n- '- abc xyz abc xyz a'\n",
+    "setting: '- abc xyz abc xyz a'\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xy'\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x'\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc x'\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xy'\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz '\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  a'\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz a'\n"
+  ],
+  [
+    "- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc '\n",
+    "setting: '- abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "#a",
+    "backup_targets:\n- '#a'\n",
+    "setting: '#a'\n"
+  ],
+  [
+    "#ab",
+    "backup_targets:\n- '#ab'\n",
+    "setting: '#ab'\n"
+  ],
+  [
+    "#abc xyz a",
+    "backup_targets:\n- '#abc xyz a'\n",
+    "setting: '#abc xyz a'\n"
+  ],
+  [
+    "#abc xyz abc xyz a",
+    "backup_targets:\n- '#abc xyz abc xyz a'\n",
+    "setting: '#abc xyz abc xyz a'\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xy'\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x'\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc x'\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xy'\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz '\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  a'\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz a'\n"
+  ],
+  [
+    "#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc '\n",
+    "setting: '#abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "a # a",
+    "backup_targets:\n- 'a # a'\n",
+    "setting: 'a # a'\n"
+  ],
+  [
+    "a # ab",
+    "backup_targets:\n- 'a # ab'\n",
+    "setting: 'a # ab'\n"
+  ],
+  [
+    "a # abc xyz a",
+    "backup_targets:\n- 'a # abc xyz a'\n",
+    "setting: 'a # abc xyz a'\n"
+  ],
+  [
+    "a # abc xyz abc xyz a",
+    "backup_targets:\n- 'a # abc xyz abc xyz a'\n",
+    "setting: 'a # abc xyz abc xyz a'\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xy'\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  x'\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc x'\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xy'\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xy'\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz '\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz a'\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz a'\n"
+  ],
+  [
+    "a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc '\n",
+    "setting: 'a # abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "a'b a",
+    "backup_targets:\n- a'b a\n",
+    "setting: a'b a\n"
+  ],
+  [
+    "a'b ab",
+    "backup_targets:\n- a'b ab\n",
+    "setting: a'b ab\n"
+  ],
+  [
+    "a'b abc xyz a",
+    "backup_targets:\n- a'b abc xyz a\n",
+    "setting: a'b abc xyz a\n"
+  ],
+  [
+    "a'b abc xyz abc xyz a",
+    "backup_targets:\n- a'b abc xyz abc xyz a\n",
+    "setting: a'b abc xyz abc xyz a\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- a'b abc xyz abc xyz abc xyz abc xy\n",
+    "setting: a'b abc xyz abc xyz abc xyz abc xy\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n",
+    "setting: a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  x\n",
+    "setting: a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc x\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xy\n",
+    "setting: a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xy\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n",
+    "setting: 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz '\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz a\n",
+    "setting: a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz a\n"
+  ],
+  [
+    "a'b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc '\n",
+    "setting: 'a''b abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "  a",
+    "backup_targets:\n- '  a'\n",
+    "setting: '  a'\n"
+  ],
+  [
+    "  ab",
+    "backup_targets:\n- '  ab'\n",
+    "setting: '  ab'\n"
+  ],
+  [
+    "  abc xyz a",
+    "backup_targets:\n- '  abc xyz a'\n",
+    "setting: '  abc xyz a'\n"
+  ],
+  [
+    "  abc xyz abc xyz a",
+    "backup_targets:\n- '  abc xyz abc xyz a'\n",
+    "setting: '  abc xyz abc xyz a'\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xy'\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz'\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x'\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc x'\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy'\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xy'\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz '\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  a'\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz a'\n"
+  ],
+  [
+    "  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc '\n",
+    "setting: '  abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "café a",
+    "backup_targets:\n- café a\n",
+    "setting: café a\n"
+  ],
+  [
+    "café ab",
+    "backup_targets:\n- café ab\n",
+    "setting: café ab\n"
+  ],
+  [
+    "café abc xyz a",
+    "backup_targets:\n- café abc xyz a\n",
+    "setting: café abc xyz a\n"
+  ],
+  [
+    "café abc xyz abc xyz a",
+    "backup_targets:\n- café abc xyz abc xyz a\n",
+    "setting: café abc xyz abc xyz a\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- café abc xyz abc xyz abc xyz abc xy\n",
+    "setting: café abc xyz abc xyz abc xyz abc xy\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'café abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'café abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n",
+    "setting: café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  x\n",
+    "setting: café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc x\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xy\n",
+    "setting: café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xy\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n",
+    "setting: 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz '\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz a\n",
+    "setting: café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz a\n"
+  ],
+  [
+    "café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc '\n",
+    "setting: 'café abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "🎲 a",
+    "backup_targets:\n- 🎲 a\n",
+    "setting: 🎲 a\n"
+  ],
+  [
+    "🎲 ab",
+    "backup_targets:\n- 🎲 ab\n",
+    "setting: 🎲 ab\n"
+  ],
+  [
+    "🎲 abc xyz a",
+    "backup_targets:\n- 🎲 abc xyz a\n",
+    "setting: 🎲 abc xyz a\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz a",
+    "backup_targets:\n- 🎲 abc xyz abc xyz a\n",
+    "setting: 🎲 abc xyz abc xyz a\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- 🎲 abc xyz abc xyz abc xyz abc xy\n",
+    "setting: 🎲 abc xyz abc xyz abc xyz abc xy\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n",
+    "setting: 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x\n",
+    "setting: 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc x\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy\n",
+    "setting: 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xy\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz '\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  a\n",
+    "setting: 🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz a\n"
+  ],
+  [
+    "🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc '\n",
+    "setting: '🎲 abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n  abc xyz abc xyz abc xyz abc '\n"
+  ],
+  [
+    "example/path/a",
+    "backup_targets:\n- example/path/a\n",
+    "setting: example/path/a\n"
+  ],
+  [
+    "example/path/ab",
+    "backup_targets:\n- example/path/ab\n",
+    "setting: example/path/ab\n"
+  ],
+  [
+    "example/path/abc xyz a",
+    "backup_targets:\n- example/path/abc xyz a\n",
+    "setting: example/path/abc xyz a\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz a",
+    "backup_targets:\n- example/path/abc xyz abc xyz a\n",
+    "setting: example/path/abc xyz abc xyz a\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- example/path/abc xyz abc xyz abc xyz abc xy\n",
+    "setting: example/path/abc xyz abc xyz abc xyz abc xy\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz '\n",
+    "setting: 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz",
+    "backup_targets:\n- example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz\n",
+    "setting: example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc '\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz '\n",
+    "setting: 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz '\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc x",
+    "backup_targets:\n- example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc x\n",
+    "setting: example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc x\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xy",
+    "backup_targets:\n- example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xy\n",
+    "setting: example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xy\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz ",
+    "backup_targets:\n- 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz '\n",
+    "setting: 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz '\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz a",
+    "backup_targets:\n- example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz a\n",
+    "setting: example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz a\n"
+  ],
+  [
+    "example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc ",
+    "backup_targets:\n- 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc xyz abc '\n",
+    "setting: 'example/path/abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc xyz abc\n  xyz abc xyz abc xyz abc xyz abc xyz abc '\n"
+  ]
+]
