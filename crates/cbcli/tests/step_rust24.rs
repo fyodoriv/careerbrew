@@ -393,6 +393,12 @@ fn removal_names_each_referrer_once_and_refuses_uncertain_records() {
         .stdout
         .contains("beta, gamma, zeta name alpha as a parent or link"));
     assert_eq!(std::fs::read_to_string(h.data.join(path)).unwrap(), linked);
+    plant(
+        &h,
+        path,
+        "projects: {alpha: {}, beta: {links: &links [gamma]}, gamma: {}, delta: {links: *links}}\n",
+    );
+    assert_refused_unwritten(&h, &args, "shared links on surviving projects");
     for (file, contents) in [
         (path, "projects: {alpha: {}, beta: {links: alpha}}\n"),
         (path, "projects: {alpha: {memory: [bad]}}\n"),
