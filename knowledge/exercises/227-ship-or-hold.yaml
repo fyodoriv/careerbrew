@@ -1,0 +1,58 @@
+id: ship-or-hold
+order: 227
+pattern: evals
+difficulty: medium
+title: Decide whether a change is safe to release
+lesson: |
+  An eval needs a release rule you agree on before you see the numbers.
+  Two rules work well together: a minimum pass rate, and a list of cases that must never fail, such as safety cases.
+  Return the reasons, so people can act on a hold.
+  The trap: a 98% pass rate can still hide the one failure that matters most.
+statement: |
+  Write `ship_or_hold(results, min_pass_rate, must_pass)`. `results` is a list of `{"id", "passed"}`.
+  If an id appears more than once (a rerun), the last entry wins.
+
+  Return `{"decision": "ship" or "hold", "pass_rate": r, "reasons": [...]}`.
+
+  - `pass_rate` is passed cases divided by different ids, rounded to 4 decimals.
+  - With no results: `pass_rate` `0.0`, decision `"hold"`, reasons `["no results"]`.
+  - Reasons, in this order:
+    1. `"pass rate below minimum"` if the unrounded rate is below `min_pass_rate`;
+    2. for each id of `must_pass`, in its order: `"must-pass failed: ID"` if it failed, or `"must-pass missing: ID"` if it has no result.
+  - `"ship"` only when there are no reasons.
+function: ship_or_hold
+signature: 'def ship_or_hold(results: list[dict], min_pass_rate: float, must_pass: list[str]) -> dict:'
+starter: |
+  def ship_or_hold(results: list[dict], min_pass_rate: float, must_pass: list[str]) -> dict:
+      pass
+tests:
+- {args: [[{id: a, passed: true}, {id: b, passed: true}], 0.9, [a]], expected: {decision: ship, pass_rate: 1.0,
+    reasons: []}}
+- {args: [[], 0.5, [a]], expected: {decision: hold, pass_rate: 0.0, reasons: [no results]}, note: an empty
+    run never ships}
+- {args: [[{id: a, passed: true}, {id: b, passed: true}, {id: safety, passed: false}], 0.5, [safety, other]],
+  expected: {decision: hold, pass_rate: 0.6667, reasons: ['must-pass failed: safety', 'must-pass missing:
+        other']}}
+- {args: [[{id: a, passed: true}, {id: b, passed: false}], 0.8, []], expected: {decision: hold, pass_rate: 0.5,
+    reasons: [pass rate below minimum]}}
+- {args: [[{id: a, passed: false}, {id: a, passed: true}], 1.0, [a]], expected: {decision: ship, pass_rate: 1.0,
+    reasons: []}, note: the rerun wins}
+- {args: [[{id: a, passed: true}, {id: b, passed: false}], 0.5, []], expected: {decision: ship, pass_rate: 0.5,
+    reasons: []}, note: exactly the minimum}
+hints:
+- Build a dict from id to passed; later entries overwrite earlier ones.
+- Check 'id not in final' before reading final[id].
+- The decision follows from whether the reasons list is empty.
+solution: |
+  def ship_or_hold(results: list[dict], min_pass_rate: float, must_pass: list[str]) -> dict:
+      final = {r["id"]: r["passed"] for r in results}
+      if not final:
+          return {"decision": "hold", "pass_rate": 0.0, "reasons": ["no results"]}
+      rate = sum(final.values()) / len(final)
+      reasons = ["pass rate below minimum"] if rate < min_pass_rate else []
+      for case in must_pass:
+          if case not in final:
+              reasons.append(f"must-pass missing: {case}")
+          elif not final[case]:
+              reasons.append(f"must-pass failed: {case}")
+      return {"decision": "hold" if reasons else "ship", "pass_rate": round(rate, 4), "reasons": reasons}

@@ -1,0 +1,48 @@
+id: fuse-rankings
+order: 218
+pattern: search and retrieval
+difficulty: medium
+title: Merge the results of two searches
+lesson: |
+  Keyword search and vector search give different rankings with scores you cannot compare.
+  Reciprocal rank fusion (RRF) ignores the scores and uses only the positions.
+  Each list gives a document 1 / (k + rank), and the sums decide.
+  This is how many apps do hybrid search.
+  The trap: adding raw scores lets the search with the bigger numbers win every time.
+statement: |
+  Write `fuse(rankings, k=60)`. Each ranking is a list of ids, best first. Return all ids, best first.
+
+  - A document gets `1 / (k + rank)` from each list that holds it. `rank` starts at 1.
+  - If a list holds an id twice, only its first position counts. Later entries still take up a rank.
+  - Add the parts, then round the total to 10 decimals.
+  - Sort by total, highest first; equal totals sort by id.
+function: fuse
+signature: 'def fuse(rankings: list[list[str]], k: int = 60) -> list[str]:'
+starter: |
+  def fuse(rankings: list[list[str]], k: int = 60) -> list[str]:
+      pass
+tests:
+- {args: [[[a, b, c], [b, c, a]]], expected: [b, a, c]}
+- {args: [[]], expected: [], note: no lists}
+- {args: [[[], [x]]], expected: [x], note: one search found nothing}
+- {args: [[[b], [a]]], expected: [a, b], note: a tie sorts by id}
+- {args: [[[a, b], [c, b]]], expected: [b, a, c], note: being in both lists beats one first place}
+- {args: [[[a, a, b], [b]]], expected: [b, a], note: a duplicate counts once}
+- {args: [[[x, y], [y, z], [z, x]], 1], expected: [x, y, z], note: 'all tie: 1/2 + 1/3 each'}
+hints:
+- Use enumerate(ranking, start=1) to get ranks.
+- Keep a set of ids already counted for the current list.
+- Sort with the key (-total, id).
+solution: |
+  def fuse(rankings: list[list[str]], k: int = 60) -> list[str]:
+      totals: dict = {}
+      for ranking in rankings:
+          seen = set()
+          for rank, doc_id in enumerate(ranking, start=1):
+              if doc_id not in seen:
+                  seen.add(doc_id)
+                  totals[doc_id] = totals.get(doc_id, 0.0) + 1 / (k + rank)
+      return sorted(totals, key=lambda i: (-round(totals[i], 10), i))
+guides:
+- title: 'Claude cookbook: retrieval augmented generation'
+  url: https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/retrieval_augmented_generation

@@ -139,3 +139,117 @@ items:
     rubric: deep-dive
     teach: "Hindsight shows judgment. Say what broke or what you would change now, and why you could not see it then."
     prompt: "What broke in that project, or what would you design differently today? What signal would have told you earlier?"
+  # AI engineering, LLM system design: one worked example, then the same problem faded, then solo.
+  - id: ai-sd-support-1-worked
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    stage: worked
+    teach: "Worked example, a support assistant over company documents. 1 Scope: it answers from the documents only; it takes no actions; a wrong policy claim is the worst error. 2 Scoring: 200 real questions with the right section marked; pass means every claim is in that section; a judge is checked against 100 human labels; launch at 95% passing. 3 Data: 2,000 pages cut by heading into 20,000 chunks; search only the chunks this user may read, keyword plus vector, rerank, keep 5. 4 Flow: search, one model call that must cite or say 'not found', a code check that each cited chunk was retrieved, a second check that the chunk supports the claim, then show the answer; 'not found' or a failed check goes to a person. 5 Numbers: 10,000 questions a day is about 0.12 a second, peak 5x is about 0.6; 3,000 input and 300 output tokens each is 30M input and 3M output tokens a day; at example prices of 1 and 5 dollars per million that is 30 + 15 = 45 dollars a day; 0.5 s search plus 3 s model plus about 1 s check gives about 4.5 s; show a progress note, not unchecked text. 6 Failure: model down shows the search results alone; a failed check goes to a person; every thumbs-down becomes a test case."
+    prompt: "Close the lesson. From memory, retell the support assistant in its six steps: scope, scoring, data, flow, numbers, failure. Then say which number would change your design first if it grew 100 times, and why."
+  - id: ai-sd-support-2-faded
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    stage: faded
+    teach: "Faded example, same support assistant. Given: it answers only from 2,000 pages, a wrong policy claim is the worst error, and 10,000 questions arrive a day. You supply the rest."
+    prompt: "Design the assistant from the given scope and load: how answers are scored, data and retrieval, the model and tool flow with limits, cost and speed numbers, and what happens when it fails."
+  - id: ai-sd-support-3-solo
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    stage: solo
+    teach: "Alone: no steps given. Use the six steps you practised."
+    prompt: "Design a support assistant over company documents, end to end."
+  - id: ai-sd-actions-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "An agent that acts needs a list of which actions run alone, which wait for a person, and what it may never do. Enforce all of it in code, and make each action safe to repeat."
+    prompt: "Design an agent that handles refund and order-change requests, with approval for risky actions. Cover permissions, the approval step, resuming after a long wait, and how you stop loops."
+  - id: ai-sd-evals-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "An eval platform is a product for other teams: datasets with versions, scorers, runs that can be compared, and a gate. Say how a judge earns trust and what a run costs."
+    prompt: "Design an eval platform that many teams use to test prompt and model changes before release and to sample production traffic."
+  - id: ai-sd-extract-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "Getting data out of scans has two error sources: reading the page and understanding it. Score each field, validate in code, and send doubtful pages to a person."
+    prompt: "Design a system that gets structured data out of 50,000 scanned documents a day, such as invoices and forms."
+  - id: ai-sd-gateway-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "A shared gateway owns keys, limits, logging, cost per team, fallbacks and caching. Name its users, its contract, what it must never log, and what happens when it is down."
+    prompt: "Design one shared way for many teams in a company to call models."
+  - id: ai-sd-search-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "At this size the index, not the model, sets the design. Estimate storage for vectors, say how you shard, update and filter by permission, and how you measure recall."
+    prompt: "Design search over 50 million documents that answers questions with citations."
+  - id: ai-sd-code-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "A coding assistant lives on what it puts in context: symbols, search, open files and test output. Say how you choose it, how you keep the index fresh, and how changes are checked."
+    prompt: "Design a coding assistant for a codebase of 10 million lines."
+  - id: ai-sd-voice-1
+    topic: llm system design
+    round: system-design
+    rubric: llm-system-design
+    teach: "On a phone, silence is failure. Give a time budget for speech to text, the model and text to speech, handle interruptions, and hand over to a person."
+    prompt: "Design a phone assistant that books and changes appointments."
+  # AI debugging: isolate the failing part before changing anything.
+  - id: ai-debug-loop-1
+    topic: ai debugging
+    round: system-design
+    rubric: llm-system-design
+    teach: "Read the trace and find the first step that went wrong. A repeated call often means the tool result or error did not tell the model anything new."
+    prompt: "An agent calls the same search again and again until it hits the step limit. How do you find the cause, fix it, and keep it from coming back?"
+  - id: ai-debug-rag-1
+    topic: ai debugging
+    round: system-design
+    rubric: llm-system-design
+    teach: "Split the problem: did the right text reach the model, and did the model use it? Read the final prompt itself, not the code that builds it."
+    prompt: "Search returns the right document, yet the answer is wrong. Walk through how you isolate the cause and prove the fix."
+  - id: ai-debug-cost-1
+    topic: ai debugging
+    round: system-design
+    rubric: llm-system-design
+    teach: "Cost is requests times calls times tokens times price. Compare each factor before and after the jump."
+    prompt: "The model bill doubled this month while user numbers stayed flat. How do you find the reason and bring it down without losing quality?"
+  - id: ai-debug-drift-1
+    topic: ai debugging
+    round: system-design
+    rubric: llm-system-design
+    teach: "Run the same fixed cases on the old and the new model and read the ones that changed. One average hides which kind of case broke."
+    prompt: "After a model change, eval scores fell. What do you do, in order, and what decides whether you roll back?"
+  # AI project deep-dive: one real project with a model in it, probed.
+  - id: ai-deep-overview-1
+    topic: ai project deep-dive
+    round: behavioral
+    rubric: deep-dive
+    teach: "One minute of context: the user's problem and why a model fit. Then the design, your part, and numbers before and after."
+    prompt: "Walk me through an AI feature you built: the problem, the design, your part, and the result in numbers."
+  - id: ai-deep-evals-1
+    topic: ai project deep-dive
+    round: behavioral
+    rubric: deep-dive
+    teach: "Show the cases, the pass rule, the baseline and one thing the scores made you change."
+    prompt: "In that project, how did you know it worked? What did you measure before launch and after, and what did a bad score make you change?"
+  - id: ai-deep-failure-1
+    topic: ai project deep-dive
+    round: behavioral
+    rubric: deep-dive
+    teach: "Name the failure, who it hurt, how you found it, the fix, and the check that now catches it."
+    prompt: "Tell me about a time a model feature failed in front of users. What happened and what did you change?"
+  - id: ai-deep-no-ai-1
+    topic: ai project deep-dive
+    round: behavioral
+    rubric: deep-dive
+    teach: "Restraint is a senior signal. Say what was asked, what you chose instead of a model, why, and what it saved."
+    prompt: "Tell me about a time you chose not to use AI. How did you decide, and how did it turn out?"

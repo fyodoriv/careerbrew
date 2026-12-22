@@ -111,6 +111,16 @@ def score_to_rating(score: float) -> Rating:
     return Rating.Easy
 
 
+AI_DRILL_TOPICS = ("llm system design", "ai debugging", "ai project deep-dive")
+
+
+def goal_topics() -> tuple[str, ...]:
+    """Drill topics the current goal puts before the rest."""
+    from .. import goals
+
+    return AI_DRILL_TOPICS if goals.teaches_ai(goals.load()["upcoming"]) else ()
+
+
 def next_item(focus_topics: list[str] | None = None, at: datetime | None = None) -> dict[str, Any] | None:
     """Due reviews first (retrieval practice), then new items in the weakest focus topic."""
     at = at or now()
@@ -120,13 +130,20 @@ def next_item(focus_topics: list[str] | None = None, at: datetime | None = None)
     if due:
         return {**its[due[0][1]], "mode": "review"}
     new = [it for iid, it in its.items() if iid not in cs]
+    wanted = goal_topics()
+    if not wanted:  # the AI drills are a separate track: only its goal, or an explicit focus, gets them
+        new = [it for it in new if it["topic"] not in AI_DRILL_TOPICS or it["topic"] in (focus_topics or [])]
+    if ai := [it for it in new if it["topic"] in wanted]:
+        new, focus_topics = ai, None
     if focus_topics:
         focus = [it for it in new if it["topic"] in focus_topics]
         new = focus or new
     if not new:
         return None
     m = mastery(at)
-    new.sort(key=lambda it: (m.get(it["topic"], 0.0), it["id"]))
+    # An AI goal learns in file order (the worked example first); others by id.
+    order = {iid: place for place, iid in enumerate(its)} if wanted else {}
+    new.sort(key=lambda it: (m.get(it["topic"], 0.0), order.get(it["id"], 0), it["id"]))
     return {**new[0], "mode": "learn"}
 
 

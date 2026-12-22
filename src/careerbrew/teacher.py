@@ -159,6 +159,8 @@ def next_step() -> dict[str, Any]:
             # low-confirm fix, applied automatically: the second time, the lesson comes with a tiny worked example
             first = next(e for e in exercises.load() if e["pattern"] == ex["pattern"])
             extra["example"] = {"title": first["title"], "statement": first["statement"], "solution": first["solution"]}
+        if ex.get("guides"):
+            extra["guides"] = ex["guides"]
         return _step(
             "lesson",
             f"Lesson: {ex['pattern']}",
