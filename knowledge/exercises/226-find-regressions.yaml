@@ -1,0 +1,52 @@
+id: find-regressions
+order: 226
+pattern: evals
+difficulty: easy
+title: List the test cases that got worse
+lesson: |
+  A new prompt can raise the average and still break cases that worked before. That is a regression.
+  Compare the old and new score of each case, not only the means.
+  A small tolerance keeps noise from flooding the list.
+  Run this on every change before you ship.
+  The trap: a case that vanished from the new run is not a pass.
+statement: |
+  Write `find_regressions(old, new, tolerance)`. `old` and `new` map a case id to a score.
+
+  Return `{"regressed": [...], "improved": [...], "missing": [...], "added": [...]}`.
+
+  - For ids in both, let `change = round(new - old, 4)`.
+  - `regressed`: `change < -tolerance`. Order: biggest drop first, then by id.
+  - `improved`: `change > tolerance`. Order: by id.
+  - `missing`: ids only in `old`, sorted. `added`: ids only in `new`, sorted.
+function: find_regressions
+signature: 'def find_regressions(old: dict[str, float], new: dict[str, float], tolerance: float) -> dict:'
+starter: |
+  def find_regressions(old: dict[str, float], new: dict[str, float], tolerance: float) -> dict:
+      pass
+tests:
+- {args: [{a: 1.0, b: 0.5}, {a: 0.4, b: 0.9}, 0.1], expected: {regressed: [a], improved: [b], missing: [],
+    added: []}}
+- {args: [{}, {}, 0.0], expected: {regressed: [], improved: [], missing: [], added: []}, note: empty runs}
+- {args: [{a: 1.0, b: 1.0}, {c: 1.0}, 0.0], expected: {regressed: [], improved: [], missing: [a, b], added: [
+      c]}, note: a vanished case is not a pass}
+- {args: [{z: 0.9, a: 0.9, m: 0.9}, {z: 0.1, a: 0.5, m: 0.5}, 0.05], expected: {regressed: [z, a, m],
+    improved: [], missing: [], added: []}, note: biggest drop first}
+- {args: [{a: 0.8}, {a: 0.7}, 0.1], expected: {regressed: [], improved: [], missing: [], added: []}, note: exactly
+    the tolerance is not a regression}
+hints:
+- Set operations on the dict keys give the ids in both, only old and only new.
+- 'Round the difference before comparing: 0.7 - 0.8 is not exactly -0.1.'
+- Sort regressed by (change, id).
+solution: |
+  def find_regressions(old: dict[str, float], new: dict[str, float], tolerance: float) -> dict:
+      change = {i: round(new[i] - old[i], 4) for i in old.keys() & new.keys()}
+      worse = sorted((i for i in change if change[i] < -tolerance), key=lambda i: (change[i], i))
+      return {
+          "regressed": worse,
+          "improved": sorted(i for i in change if change[i] > tolerance),
+          "missing": sorted(old.keys() - new.keys()),
+          "added": sorted(new.keys() - old.keys()),
+      }
+guides:
+- title: 'Inspect: a framework for model evals'
+  url: https://inspect.aisi.org.uk

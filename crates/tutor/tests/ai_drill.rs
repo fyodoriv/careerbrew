@@ -1,0 +1,35 @@
+//! This test process owns one synthetic vault.
+use careerbrew_tutor::engine;
+use std::fs;
+use std::path::Path;
+
+#[test]
+fn the_ai_engineering_goal_serves_its_drill_topics_first() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    std::env::set_var("CAREERBREW_HOME", root);
+    std::env::set_var("CAREERBREW_KEY_FILE", root.join("synthetic.key"));
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let at = chrono::DateTime::parse_from_rfc3339("2026-11-20T09:00:00+00:00").unwrap();
+    for (topics, expected) in [("ai engineering", true), ("", false)] {
+        fs::write(
+            root.join("goals.yaml"),
+            format!("queue:\n- {{id: g, kind: job-search, topics: [{topics}]}}\n"),
+        )
+        .unwrap();
+        let focus = ["arrays and hashing".to_owned()];
+        let item = engine::next_item(root, &repo, &[], &focus, at)
+            .unwrap()
+            .unwrap();
+        let ai = ["llm system design", "ai debugging", "ai project deep-dive"]
+            .contains(&item["topic"].as_str().unwrap());
+        assert_eq!(ai, expected, "topics [{topics}] served {}", item["topic"]);
+        if expected {
+            // The worked example comes first, not the smallest id.
+            let first = engine::next_item(root, &repo, &[], &[], at)
+                .unwrap()
+                .unwrap();
+            assert_eq!(first["id"], "ai-sd-support-1-worked");
+        }
+    }
+}

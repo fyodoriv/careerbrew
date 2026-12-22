@@ -1,0 +1,53 @@
+id: chunk-text
+order: 215
+pattern: search and retrieval
+difficulty: easy
+title: Cut a long document into overlapping pieces
+lesson: |
+  Retrieval augmented generation (RAG) means: search your own documents, then give the best pieces to the model with the question.
+  You cannot search or send a whole book, so you cut documents into chunks.
+  Neighbouring chunks share a few words, so a sentence on the border is still whole in one of them.
+  You need this in any app that answers from documents.
+  The trap: an overlap as large as the chunk never moves forward.
+statement: |
+  Write `chunk_text(text, size, overlap)`. Return a list of strings.
+
+  - Words are the parts of `text.split()`. Each chunk is up to `size` words joined with one space.
+  - The first chunk starts at word 0. Each next chunk starts `size - overlap` words later.
+  - If `overlap` is `size` or more, use `size - 1` instead.
+  - Stop after the first chunk that reaches the last word, so no chunk is made only of repeated words.
+  - `size` is at least 1 and `overlap` at least 0. A text with no words gives `[]`.
+function: chunk_text
+signature: 'def chunk_text(text: str, size: int, overlap: int) -> list[str]:'
+starter: |
+  def chunk_text(text: str, size: int, overlap: int) -> list[str]:
+      pass
+tests:
+- {args: [a b c d e, 3, 1], expected: [a b c, c d e]}
+- {args: ['', 5, 1], expected: [], note: empty text}
+- {args: [a b, 5, 2], expected: [a b], note: shorter than one chunk}
+- {args: [a b c d e f g, 3, 0], expected: [a b c, d e f, g], note: no overlap}
+- {args: [a b c, 2, 9], expected: [a b, b c], note: overlap too large}
+- {args: ['  a
+
+
+      b   c  d ', 2, 1], expected: [a b, b c, c d], note: messy spacing}
+hints:
+- Split once, then slice the word list.
+- The step between chunks is size - overlap, and it must be at least 1.
+- Break when start + size reaches the number of words.
+solution: |
+  def chunk_text(text: str, size: int, overlap: int) -> list[str]:
+      words = text.split()
+      step = size - min(overlap, size - 1)
+      chunks = []
+      for start in range(0, len(words), step):
+          chunks.append(" ".join(words[start : start + size]))
+          if start + size >= len(words):
+              break
+      return chunks
+guides:
+- title: 'Claude cookbook: retrieval augmented generation'
+  url: https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/retrieval_augmented_generation
+- title: 'Claude cookbook: contextual embeddings'
+  url: https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/contextual-embeddings

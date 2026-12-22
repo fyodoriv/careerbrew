@@ -67,6 +67,21 @@ PATTERNS = (
     "math and geometry",
     "bit manipulation",
 )
+# The AI engineering track, in teaching order. Kept apart from PATTERNS, so a goal without the
+# `ai engineering` topic never sees it.
+AI_TOPIC = "ai engineering"
+AI_PATTERNS = (
+    "python for ai work",
+    "calling a model",
+    "prompts and context",
+    "search and retrieval",
+    "evals",
+    "agents and tools",
+    "safety",
+    "cost speed and logs",
+    "how models work",
+)
+MAX_GUIDES = 2
 SCALE_REPEATS = 5  # timing runs per input size; the slope uses the median (#337)
 # Max growth exponent k in time ~ n^k, fitted on log-log over 3+ sizes. Each limit sits halfway to the next
 # class up (O(n) is 1, O(n^2) is 2), so timing noise cannot fail a correct solution, but a wrong class still fails.
@@ -418,10 +433,23 @@ def next_exercise(focus_patterns: list[str] | None = None, skip: set[str] | None
     wait to come back later (the teacher's retry list, issue #185)."""
     st = status()
     todo = [e for e in load() if e["id"] not in (skip or set()) and not (st.get(e["id"], {}).get("solved") or st.get(e["id"], {}).get("synced"))]
+    todo = track_order(todo, focus_patterns or [])
     if focus_patterns:
         focused = [e for e in todo if e["pattern"] in focus_patterns]
         todo = focused or todo
     return todo[0] if todo else None
+
+
+def track_order(rows: list[dict[str, Any]], focus_patterns: list[str]) -> list[dict[str, Any]]:
+    """AI engineering exercises come first when the focus asks for them, and are left out when it does not."""
+    if not any(p in AI_PATTERNS for p in focus_patterns):
+        return [e for e in rows if e["pattern"] not in AI_PATTERNS]
+    return sorted(rows, key=lambda e: e["pattern"] not in AI_PATTERNS)
+
+
+def _guide_problems(guides: Any) -> list[str]:
+    ok = isinstance(guides, list) and len(guides) <= MAX_GUIDES and all(isinstance(g, dict) and str(g.get("title") or "").strip() and str(g.get("url") or "").startswith("https://") for g in guides)
+    return [] if ok else [f"guides must be at most {MAX_GUIDES} rows of title and an https:// url"]
 
 
 def validate(ex: dict[str, Any]) -> list[str]:
@@ -429,7 +457,7 @@ def validate(ex: dict[str, Any]) -> list[str]:
     problems = [f"missing {k}" for k in REQUIRED if k not in ex]
     if problems:
         return problems
-    if ex["pattern"] not in PATTERNS:
+    if ex["pattern"] not in PATTERNS + AI_PATTERNS:
         problems.append(f"unknown pattern {ex['pattern']!r}")
     if ex["difficulty"] not in ("easy", "medium", "hard"):
         problems.append("difficulty must be easy, medium, or hard")
@@ -437,6 +465,8 @@ def validate(ex: dict[str, Any]) -> list[str]:
         problems.append("needs at least 4 tests (include edge cases)")
     if len(ex["hints"]) < 2:
         problems.append("needs at least 2 hints")
+    if "guides" in ex:
+        problems += _guide_problems(ex["guides"])
     outcome = run(ex, ex["solution"])
     if outcome.get("error"):
         detail = json.dumps(outcome["diagnostic"], sort_keys=True) if "diagnostic" in outcome else outcome["error"]

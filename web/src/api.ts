@@ -228,7 +228,7 @@ export interface TeachSummary { steps: number; minutes: number; by_kind: Record<
 export interface Step {
   kind: "approve" | "mistake" | "card" | "lesson" | "exercise" | "validate" | "resume" | "done" | "goal";
   title: string; why: string; started: string; setup?: string;
-  approval?: Approval; mistake?: Mistake; card?: Flashcard; pattern?: string; lesson?: string; prompt?: string; example?: { title: string; statement: string; solution: string };
+  approval?: Approval; mistake?: Mistake; card?: Flashcard; pattern?: string; lesson?: string; guides?: { title: string; url: string }[]; prompt?: string; example?: { title: string; statement: string; solution: string };
   exercise?: Exercise; attempts?: number; job?: TierRow & { posting_id: string; skills?: string[] }; tier?: "dream" | "target" | "practice"; checklist?: string[]; summary?: TeachSummary;
 }
 export interface Grade { passed: number; total: number; correct: boolean; complexity: { expected: string; ratio: number | null; ok: boolean } | null; style: string[]; score: number }

@@ -71,6 +71,23 @@ fn profile_terms_apply_to_say_only() {
 }
 
 #[test]
+fn levels_redacts_each_python_say_call() {
+    // "bandsdemo" spans two calls. The break inside the family is in one call.
+    let h = setup(&[
+        ("profile.yaml", "sensitive: [bandsdemo, engineering]\n"),
+        (
+            "jobs/pay-bands.json",
+            r#"{"demo":{"location":"here","family":"engi\nneering","levels":[]}}"#,
+        ),
+    ]);
+    let (text, _) = compare_live(&h, &["jobs", "levels"], true, "levels text");
+    assert_eq!(
+        text.stdout,
+        "1 company with levels.fyi pay bands\ndemo (here, [REDACTED])\n"
+    );
+}
+
+#[test]
 fn route302_pinned_ops() {
     let h = setup(&[]);
     for args in [
