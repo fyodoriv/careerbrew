@@ -2,8 +2,7 @@
 //! running web app, with a process-level harness: a free port, the Python
 //! server started once by Python's own `careerbrew open`, a fake browser that
 //! logs each link, and a stop guard that ends the server even when a check
-//! fails. A start with a stored token is served natively too; a first run
-//! (no token) refuses (exit 64).
+//! fails. A first run (no token) writes the first one, as Python does.
 mod common;
 #[path = "common/oracle.rs"]
 #[allow(dead_code)]
@@ -86,6 +85,8 @@ fn lines(path: &Path) -> Vec<String> {
 /// One run with the fake browser: Python (`CAREERBREW_NATIVE=off`) or the
 /// native binary. Returns only what this run added to the logs.
 fn run(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str], native: bool) -> Run {
+    // Without it, the native opener would fall back to the real browser.
+    assert!(browser.0.is_file(), "the fake browser is missing");
     let events_path = home.data.join("logs/events.jsonl");
     let links_before = lines(&browser.1).len();
     let events_before = lines(&events_path).len();
@@ -258,16 +259,126 @@ fn open_starts_and_reuses_the_selected_native_front() {
     assert!(first.links[0].ends_with(&format!("&token={TOKEN}")));
 }
 
+/// What one first run leaves behind, with its random token and port masked.
+fn first_token_run(home: &Home, out: &Run, port: &str) -> serde_json::Value {
+    use std::os::unix::fs::PermissionsExt;
+    let path = home.data.join("day/web-token.json");
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let token = saved["token"].as_str().unwrap();
+    assert_eq!(token.len(), 43, "token_urlsafe(32)");
+    assert!(!out.stdout.contains(token), "the token must not be printed");
+    let events: Vec<String> = lines(&home.data.join("logs/events.jsonl"))
+        .iter()
+        .filter(|row| row.contains("\"cli.") || row.contains("\"web.token\""))
+        .map(|row| normalize(row))
+        .collect();
+    assert!(events.iter().all(|row| !row.contains(token)));
+    let links: Vec<String> = out
+        .links
+        .iter()
+        .map(|link| link.replace(token, "<token>").replace(port, "<port>"))
+        .collect();
+    serde_json::json!({
+        "code": out.code,
+        "stdout": out.stdout.replace(port, "<port>"),
+        "links": links,
+        "events": events,
+        "created": saved["created"],
+        "keys": saved.as_object().unwrap().keys().collect::<Vec<_>>(),
+        "mode": std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+    })
+}
+
 #[test]
-fn open_and_notify_open_refuse_when_they_would_start_or_write() {
-    let h = prepare_setup(&Setup {
-        id: "rust28a-refuse",
+fn open_and_notify_open_write_the_first_token_as_python_does() {
+    let cases: [(&'static str, &[&str]); 2] = [
+        ("first-open", &["open"]),
+        ("first-notify", &["notify", "open"]),
+    ];
+    for (id, args) in cases {
+        let port = free_port().to_string();
+        let setting =
+            Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(vec![("settings.yaml", &*setting), PLAIN].into_boxed_slice());
+        let mut h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        h.aliases
+            .push((format!("serve_port: {port}"), "serve_port: <port>"));
+        with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+        let child = server::launcher(&h);
+        with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+        // Outside the restored folder, so `restore` keeps it.
+        let browser = fake_browser(h._dir.path());
+        let server = Server(h.data.clone());
+        let want = oracle::answer(&oracle::next_case(), oracle::start(&h, args), || {
+            let out = run(&h, &browser, args, false);
+            first_token_run(&h, &out, &port)
+        });
+        // The recorder also compares live, from the same starting home.
+        if oracle::recording() {
+            drop(server);
+            let address = format!("127.0.0.1:{port}");
+            while std::net::TcpStream::connect(&address).is_ok() {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            restore(&h);
+        }
+        let _server = Server(h.data.clone());
+        let out = run(&h, &browser, args, true);
+        assert_eq!(first_token_run(&h, &out, &port), want, "{id}");
+    }
+}
+
+#[test]
+fn open_and_notify_open_refuse_before_their_first_write() {
+    let refused: [(&'static str, &'static str, &'static str); 3] = [
+        (
+            "refuse-adopt",
+            "day/web.json",
+            r#"{"token":"synthetic-old-token-0123456789"}"#,
+        ),
+        (
+            "refuse-tracked",
+            "day/web.json",
+            r#"{"pid":999999,"port":1}"#,
+        ),
+        ("refuse-unreadable", "day/web-token.json", "{}"),
+    ];
+    for (id, path, text) in refused {
+        let files: &'static [(&'static str, &'static str)] =
+            Box::leak(vec![ZONE, PLAIN, (path, text)].into_boxed_slice());
+        let h = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        let before = std::fs::read(h.data.join("day/web-token.json")).ok();
+        assert_refused(&h, &["open"], id);
+        assert_refused(&h, &["notify", "open"], id);
+        assert_eq!(
+            std::fs::read(h.data.join("day/web-token.json")).ok(),
+            before
+        );
+    }
+    // No checkout Python: no server could start, so no token is written.
+    let mut h = prepare_setup(&Setup {
+        id: "refuse-no-python",
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    // No web token yet: Python writes the first one.
-    assert_refused(&h, &["open"], "open with no token");
-    assert_refused(&h, &["notify", "open"], "notify.open with no token");
+    let missing = h._dir.path().join("missing-python");
+    with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_PYTHON",
+        missing.to_str().unwrap(),
+    );
+    assert_refused(&h, &["open"], "open with no python");
+    assert!(!h.data.join("day/web-token.json").exists());
     // A run page, and a notification id that is marked read first.
     assert_refused(&h, &["open", "--report", "latest"], "open --report");
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");

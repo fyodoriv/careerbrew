@@ -6834,7 +6834,7 @@ link and both promise cases in `crates/memory/tests/component.rs`. The
 with `research.read`, which has no Rust port yet, so
 `tests/unit/test_issue_309.py` stays.
 
-`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, unreadable terms, a plugin lock, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). A missing `field-salt` is written as Python writes it, after the last refusal (#1278). It refuses (exit 64) unreadable terms, a plugin lock, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
 **Output forms (#1279):** `jobs week`, `jobs plan` and `indie review` (with no
 active bet) now end natively, through one run page writer
@@ -6878,8 +6878,8 @@ under `day/web.lock`, with the stored token, it runs the checkout's
 `logs/web.log`), writes `day/web.json` (`pid`, `port`) before the wait,
 pings it for up to 20 s, then opens the link. The server stays Python
 (`web_server` python); only the command is native. They still refuse
-(exit 64) in rare cases, and Python runs them: no token yet (first run) or
-an expired one, any program already listening on the port, a tracked pid
+(exit 64) in rare cases, and Python runs them: an expired, unreadable or
+per-run token, any program already listening on the port, a tracked pid
 that listens but answers slowly, `web_server` native, no checkout Python,
 a server that does not answer in 20 s (the child is stopped and
 `day/web.json` cleared first), `open --report`, and `notify open <id>`.
@@ -10166,3 +10166,25 @@ unsupported lines separate. Remove three Python files.
 the native web action. The report uses two synthetic tasks with their
 own evidence. The #373 source manifest includes the test so a later
 edit invalidates older proof.
+
+**Missing records in an `init` home (#1278).** `open`, `notify.open`,
+`metrics.field` and `jobs.interview-gaps` no longer refuse (exit 64) only
+because a record is not there yet:
+
+- `open` and `notify.open` write the first web token (`day/web-token.json`, one
+  `web.token` event) after every refusal they can know. They then start the
+  checkout's server, which is Python unless `web_server` is `native`, so the
+  Python-need table counts them as `python-exec`.
+- `metrics.field` writes a new `field-salt` through the same store as Python, and
+  never prints it.
+- `jobs.interview-gaps` with an empty plan lists the best scored career-ops
+  reports, as `strategy.report_rows` does.
+
+- **Hypothesis**: the four commands leave the exit-64 group in all three homes of
+  the Python-need table when Rust writes the records Python writes.
+- **Measurement**: `cargo xtask python-need --write`, and
+  `scripts/step-oracle.sh record step_rust19 step_rust28a step_rust28e`.
+- **Success**: 12 rows leave `exit-64` (four commands in three homes) and every
+  recorded case matches.
+- **Pivot**: leave a command with Python when its record cannot match.
+- **Anchor**: issue #1250, group "Missing record or setup".
