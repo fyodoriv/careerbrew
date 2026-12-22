@@ -466,8 +466,8 @@ pub fn done(root: &Path, id: &str, actual_h: Value) -> Result<Value> {
     finish(root, id, Some(hours(&actual_h)?))
 }
 
-/// An inbox completion must use the estimate it reads under the task lock.
-pub fn done_at_estimate(root: &Path, id: &str) -> Result<Value> {
+/// Close a task whose actual hours are unknown.
+pub fn done_without_hours(root: &Path, id: &str) -> Result<Value> {
     finish(root, id, None)
 }
 
@@ -481,15 +481,18 @@ fn finish(root: &Path, id: &str, actual_h: Option<f64>) -> Result<Value> {
         if text(field(task, "status")) == "done" {
             return Err(ProjectError::value("task is already done"));
         }
-        let actual_h = match actual_h {
-            Some(hours) => hours,
-            None => hours(&json!(estimate(task)))?,
-        };
         task["status"] = json!("done");
-        task["actual_h"] = json!(actual_h);
+        if let Some(hours) = actual_h {
+            task["actual_h"] = json!(hours);
+        } else if let Some(fields) = task.as_object_mut() {
+            fields.remove("actual_h");
+        }
         task["done_at"] = json!(stamp());
         let answer = task.clone();
         save(root, &tasks)?;
+        let Some(actual_h) = actual_h else {
+            return Ok(answer);
+        };
         let ratio = crate::python_round(MAX_RATIO.min(actual_h / estimate(&answer).max(0.25)), 3);
         let row = json!({"metric": "estimate_ratio", "value": ratio, "at": answer["done_at"], "task": id, "source": text(field(&answer, "source"))});
         let context = crate::context()?;

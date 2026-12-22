@@ -1,4 +1,3 @@
 scripts/card-refresh.py,port,rust-27,Card refresh check/apply/reapply for the careerbrew-card-refresh skill (US-125); port with the tutor slice
-tests/unit/test_card_refresh.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/e2e/us-125-card-refresh.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/e2e/card_refresh_fixture.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+crates/tutor/tests/card_refresh.rs,keep-native,rust-00,Check US-125 and refresh plans with per-test encrypted decks
+tests/e2e/us-125-card-refresh.sh,port,rust-27,Launch the Rust US-125 test until the story runner accepts native targets

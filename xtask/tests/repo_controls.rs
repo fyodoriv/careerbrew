@@ -3,7 +3,6 @@ use regex::Regex;
 use std::{
     collections::BTreeSet,
     fs,
-    io::Write,
     os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Stdio},
@@ -192,6 +191,110 @@ fn install_prompt_and_steps() {
             script.as_str()
         );
     }
+}
+
+#[test]
+fn feedback_destination_matches_the_live_package_and_author() {
+    let readme = text("README.md");
+    let link = Regex::new(r"github\.com/([\w-]+/careerbrew)").unwrap();
+    let address = link.captures(&readme).expect("missing repository link");
+    let repo = &address[1];
+    let owner = repo.split_once('/').unwrap().0;
+    let project: toml::Table = toml::from_str(&text("pyproject.toml")).unwrap();
+    let author = project["project"]["authors"][0]["name"]
+        .as_str()
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap();
+    contains_all(
+        &report_section(),
+        &[
+            &format!("{author}, the author of careerbrew, is glad to get every report"),
+            &format!("--repo {repo}"),
+        ],
+    );
+
+    // Read the package attributes used by callers while Python ships.
+    let home = tempfile::tempdir().unwrap();
+    let (status, stdout, _) = run(
+        Command::new(root().join(".venv/bin/python"))
+            .env_clear()
+            .current_dir(root())
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .args([
+                "-I",
+                "-B",
+                "-c",
+                "import careerbrew as c; print(c.REPO); print(c.CONTACT)",
+            ]),
+        30,
+    );
+    assert_eq!(status, Some(0));
+    assert_eq!(stdout, format!("{repo}\ngithub.com/{owner}\n"));
+}
+
+fn report_section() -> String {
+    text("CONTRIBUTING.md")
+        .split_once("## Report problems and ideas")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn feedback_requires_consent_at_the_command_and_in_the_guide() {
+    let guide = report_section();
+    let safe = |section: &str| {
+        [
+            "agentbrew report --title",
+            "never posts anything on its own",
+            "Only after your yes",
+            "second yes",
+            "agentbrew report --off",
+            "never includes anything from `private/`",
+        ]
+        .iter()
+        .all(|step| section.contains(step))
+    };
+    assert!(safe(&guide));
+    assert!(!safe(&guide.replace("Only after your yes", "")));
+
+    contains_all(
+        &text("commands/careerbrew.md"),
+        &["report-upstream", "post only after they say yes"],
+    );
+    assert!(text("AGENTS.md").contains("CONTRIBUTING.md#report-problems-and-ideas"));
+    assert!(text("Agentfile.yaml").contains("  - report-upstream"));
+    assert!(text(".gitignore").contains("!/CONTRIBUTING.md"));
+}
+
+#[test]
+fn setup_offers_plugin_reuse_first_and_explains_shell_traps() {
+    let guide = text("docs/corporate-machine.md");
+    let link = "#a-second-person-at-the-company";
+    let reuse_first = |doc: &str| {
+        let opening = doc.split("## Rules first").next().unwrap();
+        opening.contains(link) && opening.contains("already has a plugin")
+    };
+    assert!(reuse_first(&guide));
+    let late = format!("{}\n## Rules first\n{link}", guide.replace(link, ""));
+    assert!(!reuse_first(&late));
+    contains_all(
+        &text("skills/careerbrew-work-day/shell-traps.md"),
+        &[
+            "zsh `=word` expansion",
+            "echo '====='",
+            "whole line",
+            "`git fetch`",
+            "literal paths",
+        ],
+    );
 }
 
 #[test]
@@ -526,29 +629,24 @@ fn setup_health_line_survives_pipefail() {
             input += "doctor: all checks passed\n";
         }
         input += "synthetic line\n".repeat(200_000).as_str();
-        let mut cmd = Command::new("bash")
-            .args([
-                "-o",
-                "pipefail",
-                "-c",
-                &format!("out=$(cat)\n{}", assertions[0]),
-            ])
-            .env_remove("BASH_ENV")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        cmd.stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
-        let result = cmd.wait_with_output().unwrap();
-        assert_eq!(result.status.success(), start.is_some());
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("health");
+        fs::write(&file, input).unwrap();
+        let (code, out, _) = run(
+            Command::new("bash")
+                .args([
+                    "-o",
+                    "pipefail",
+                    "-c",
+                    &format!("out=$(cat \"$1\")\n{}", assertions[0]),
+                    "synthetic",
+                ])
+                .arg(file),
+            10,
+        );
+        assert_eq!(code == Some(0), start.is_some());
         if start.is_none() {
-            assert!(String::from_utf8(result.stdout)
-                .unwrap()
-                .contains("FAIL: setup did not end healthy"))
+            assert!(out.contains("FAIL: setup did not end healthy"));
         }
     }
 }
@@ -939,5 +1037,109 @@ fn drawing_workflow_and_picture_checks_share_the_hosted_safety_rules() {
             gate.contains(&format!("uses: {}\n", action.trim())),
             "unmatched drawing action {action}"
         );
+    }
+}
+
+#[test]
+fn agentfile_and_guide_use_one_issue_backend() {
+    let docs = yaml_rust2::YamlLoader::load_from_str(&text("Agentfile.yaml")).unwrap();
+    assert_eq!(docs[0]["task_backend"].as_str(), Some("github-issues"));
+    assert!(docs[0]["repo"].as_str().unwrap().ends_with("/careerbrew"));
+    assert!(!root().join("TASKS.md").exists());
+    assert!(!text(".gitignore").contains("!/TASKS.md"));
+    contains_all(
+        &text("AGENTS.md"),
+        &[
+            "gh issue list --label tasks.md --state open",
+            "--label tasks.md --label priority/P2",
+            "gh issue edit <N> --add-assignee @me",
+            "`Closes #<N>`",
+        ],
+    );
+}
+
+#[test]
+fn tasks_gate_refuses_a_second_task_source() {
+    let gate = text("scripts/check.sh");
+    assert!(gate.contains("\nstep tasks no_task_file\n"));
+    let body = Regex::new(r"(?ms)^no_task_file\(\) \{\n.*?^\}\n")
+        .unwrap()
+        .find(&gate)
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let script = format!("{}no_task_file\n", body.as_str());
+    let check = || {
+        run(
+            Command::new("bash")
+                .current_dir(dir.path())
+                .args(["-c", &script]),
+            10,
+        )
+    };
+    assert_eq!(check().0, Some(0));
+    fs::write(dir.path().join("TASKS.md"), "# Tasks\n").unwrap();
+    let (code, out, _) = check();
+    assert_eq!(code, Some(1));
+    assert!(out.contains("tasks live in GitHub issues (label tasks.md)"));
+}
+
+#[test]
+fn fresh_worktree_names_setup_until_web_dependencies_exist() {
+    for native in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(repo.join("scripts")).unwrap();
+        fs::create_dir(repo.join("web")).unwrap();
+        fs::copy(
+            root().join("scripts/check.sh"),
+            repo.join("scripts/check.sh"),
+        )
+        .unwrap();
+        fs::write(repo.join("web/package.json"), "{}").unwrap();
+        let isolated = |program: &str| {
+            let mut cmd = Command::new(program);
+            cmd.current_dir(&repo)
+                .env_clear()
+                .env("HOME", tmp.path())
+                .env("PATH", "/usr/bin:/bin")
+                .env("GIT_CONFIG_NOSYSTEM", "1");
+            cmd
+        };
+        assert!(isolated("git")
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success());
+        let check = || {
+            let mut cmd = if native {
+                let mut cmd = isolated(env!("CARGO_BIN_EXE_careerbrew-xtask"));
+                cmd.arg("gate-steps");
+                cmd
+            } else {
+                let mut cmd = isolated("bash");
+                cmd.arg("scripts/check.sh");
+                cmd
+            };
+            // Only the offline task-file check should run after the preflight.
+            run(
+                cmd.arg("fast")
+                    .env("CHECK_STEPS", "tasks")
+                    .env("NO_CACHE", "1"),
+                60,
+            )
+        };
+        let missing = check();
+        assert_eq!(missing.0, Some(1), "{missing:?}");
+        assert!(
+            missing
+                .2
+                .contains("web/node_modules is missing -> fix: scripts/setup.sh"),
+            "{missing:?}"
+        );
+        fs::create_dir(repo.join("web/node_modules")).unwrap();
+        let ready = check();
+        assert!(ready.0 == Some(0), "{ready:?}");
+        assert!(!ready.2.contains("web/node_modules is missing"));
+        assert!(ready.1.contains("steps tasks passed"));
     }
 }

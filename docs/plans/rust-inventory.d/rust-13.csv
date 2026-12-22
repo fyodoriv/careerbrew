@@ -10,3 +10,4 @@ crates/feed/src/bin/feed-component.rs,port,rust-13,Synthetic-only native feed ca
 crates/feed/tests/component.rs,keep-native,rust-00,rust-13 native raw reply and transcript controls
 xtask/src/rust13.rs,keep-native,rust-00,Custom rust-13 semantic privacy and write verification runner
 xtask/tests/rust13.rs,keep-native,rust-00,rust-13 registration evidence identity and planted write controls
+crates/cbcli/tests/feed_transcript.rs,keep-native,rust-00,Transcript tool map setting CLI text Codex rows and error texts beyond the rust-13 parity rows (#234)

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # US-128: careerbrew reads LinkedIn through a filtering MCP proxy, never writes. A fake upstream
-# (tests/fixtures/linkedin/fake_upstream.py) stands in for linkedin-mcp-server: never real LinkedIn.
+# (the synthetic-fixture binary) stands in for linkedin-mcp-server: never real LinkedIn.
 # Read tools pass, every write tool and every conversation reader (they mark messages as read,
 # issue #679) is refused before the upstream, unknown tools are hidden,
 # --no-auto-import is always passed, and a corporate-role machine serves an empty tool list.
@@ -11,7 +11,9 @@ PY="$ROOT/.venv/bin/python"
 S="$(cd "$SCRATCH" && pwd)"
 LOG="$S/fake.log"
 export FAKE_LINKEDIN_LOG="$LOG" XDG_DATA_HOME="$S/xdg" CAREERBREW_LINKEDIN_MIN_GAP=0
-export CAREERBREW_LINKEDIN_UPSTREAM="$PY $ROOT/tests/fixtures/linkedin/fake_upstream.py"
+fixture="$(xtask_tool synthetic-fixture)"
+ln -s "$fixture" "$SCRATCH/bin/fake-upstream"
+export CAREERBREW_LINKEDIN_UPSTREAM=fake-upstream
 # The cookie import a stray environment could turn on: careerbrew must remove it.
 export IMPORT_FROM_BROWSER=chrome AUTO_IMPORT_FROM_BROWSER=true
 # The upstream's third-party tool catalog and PyPI update check: careerbrew must keep both off (issue #680).

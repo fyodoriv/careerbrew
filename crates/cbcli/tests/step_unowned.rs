@@ -2,7 +2,11 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
-use common::{assert_same, observe, prepare_setup, strict, Home, Observed, Setup, Side};
+use common::{
+    assert_same, observe, observe_current, prepare_setup, restore, strict, Home, Observed, Setup,
+    Side,
+};
+use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
@@ -230,6 +234,39 @@ fn data_decrypt_matches_python() {
         &["data", "decrypt"],
         "data.decrypt redaction input",
     );
+}
+
+#[test]
+fn data_decrypt_preserves_appended_terms() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "decrypt-appended-terms",
+        cli: &[&["data", "encrypt"]],
+        files: &[TERMS],
+    });
+    let path = home.data.join(TERMS.0);
+    let decrypt = |side| {
+        restore(&home);
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(b"encryption\n")
+            .unwrap();
+        let result = observe_current(&home, &["data", "decrypt", "--yes"], &side);
+        assert_eq!(result.code, Some(0));
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            format!("{}encryption\n", TERMS.1)
+        );
+        assert!(home.data.join(".plaintext").is_file());
+        assert!(!result.stdout.contains("encryption"));
+        result
+    };
+
+    let python = decrypt(Side::Python);
+    assert_eq!(decrypt(Side::Native), python);
+    assert_eq!(decrypt(Side::Console), python);
 }
 
 #[test]

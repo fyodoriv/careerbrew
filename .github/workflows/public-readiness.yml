@@ -10,6 +10,8 @@ on:
     outputs:
       docs_only:
         value: ${{ jobs.public-readiness.outputs.docs_only }}
+      web_only:
+        value: ${{ jobs.public-readiness.outputs.web_only }}
   push:
     branches: [main]
   workflow_dispatch:
@@ -29,6 +31,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
+      web_only: ${{ steps.paths.outputs.web_only }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,8 +46,9 @@ jobs:
       - name: Python packages (the licence check reads their metadata)
         run: uv sync --locked
 
-      - name: Cache locked Cargo downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore locked Cargo downloads
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry/cache
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
@@ -55,6 +59,15 @@ jobs:
           [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
           rustup toolchain install "$pin" --profile minimal --no-self-update
           cargo fetch --locked
+
+      - name: Save locked Cargo downloads
+        if: >-
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          steps.cargo-cache.outputs.cache-primary-key != '' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry/cache
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
       - name: Cache gitleaks release tarball
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -90,15 +103,24 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/paths"
+          git diff --no-renames --name-only -z "$BASE" HEAD -- > "$RUNNER_TEMP/paths"
           docs=false
+          web=false
+          if [ -s "$RUNNER_TEMP/paths" ]; then
+            docs=true
+            web=true
+          fi
           while IFS= read -r -d '' path; do
             case "$path" in
-              README.md|CONTRIBUTING.md|INSTALL.md|RECURRING.md|docs/*.md) docs=true ;;
-              *) docs=false; break ;;
+              README.md|CONTRIBUTING.md|INSTALL.md|RECURRING.md|docs/*.md) ;;
+              *) docs=false ;;
+            esac
+            case "$path" in
+              web/*) ;;
+              *) web=false ;;
             esac
           done < "$RUNNER_TEMP/paths"
-          echo "docs_only=$docs" >> "$GITHUB_OUTPUT"
+          printf 'docs_only=%s\nweb_only=%s\n' "$docs" "$web" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.paths.outputs.docs_only == 'true'

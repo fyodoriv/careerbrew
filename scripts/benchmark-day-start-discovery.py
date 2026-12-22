@@ -67,7 +67,7 @@ def run(root: Path, candidate: bool, baseline_run) -> tuple[float, str, list[tup
         patch.object(self_update, "declared_steps", return_value=declared),
         patch.object(start, "_git", side_effect=observe),
         patch.object(start, "refresh_one", side_effect=lambda top: refreshes.append(top) or {"status": "current", "top": top}),
-        patch.object(self_update, "repair", side_effect=lambda argv, cwd: repairs.append(argv) or True),
+        patch.object(self_update, "repair_detail", side_effect=lambda argv, cwd: (repairs.append(argv) or True, "")),
         patch.object(self_update, "launcher_ready", return_value=True),
         patch.object(self_update, "primary_agent_roots", return_value={"synthetic": own}),
         patch.object(self_update.shutil, "which", return_value="/synthetic/agentbrew"),

@@ -184,6 +184,15 @@ pub fn commands() -> impl Iterator<Item = &'static str> {
 /// The step command `args` names, longest registry key first (three words,
 /// then two, then one), with the number of words it takes.
 pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
+    // The root parser defaults to start. Only explicit startup flags
+    // take that route. Leave every flag for the start argument reader.
+    if !args.is_empty()
+        && args
+            .iter()
+            .all(|arg| matches!(arg.as_str(), "--no-watch" | "--no-web" | "--no-refresh"))
+    {
+        return Some(("start", 0));
+    }
     for take in (1..=3.min(args.len())).rev() {
         if args[..take]
             .iter()
@@ -211,11 +220,24 @@ fn refuse(name: &str) -> Outcome {
 /// Runs a step command, or returns None when `args` names none.
 pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let (name, take) = command_of(args)?;
-    let known = reg
+    let Some(row) = reg
         .rows
         .iter()
-        .any(|row| row.get("name").and_then(Json::as_str) == Some(name));
-    let Some(root) = env.caps.data_root().filter(|_| known) else {
+        .find(|row| row.get("name").and_then(Json::as_str) == Some(name))
+    else {
+        return Some(refuse(name));
+    };
+    if args.len() == take && env.columns.as_deref() == Some("80") {
+        if let Some(stderr) = crate::args::missing_required(reg, row, name) {
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr,
+                code: 2,
+                emit_event: false,
+            });
+        }
+    }
+    let Some(root) = env.caps.data_root() else {
         return Some(refuse(name));
     };
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {

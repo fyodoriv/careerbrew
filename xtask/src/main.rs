@@ -162,7 +162,11 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
     }
-    if args == ["metrics"] || args == ["proof", "render"] || args == ["proof", "check"] {
+    if args == ["metrics"]
+        || args == ["proof", "render"]
+        || args == ["proof", "collect"]
+        || args == ["proof", "check"]
+    {
         return metrics::command(&args);
     }
     if args.first().is_some_and(|a| a == "leak-check") {
@@ -439,9 +443,9 @@ fn main() -> ExitCode {
         }
     }
     eprintln!("usage: cargo xtask migration self-test");
-    eprintln!("       cargo xtask metrics | proof check | proof render");
+    eprintln!("       cargo xtask metrics | proof collect | proof check | proof render");
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
-    eprintln!("       cargo xtask check-sources | check-stories | handbook [--gaps | manifest]");
+    eprintln!("       cargo xtask check-sources | check-stories | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");

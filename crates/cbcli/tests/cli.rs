@@ -346,6 +346,93 @@ impl Rng {
 /// Property: for any value, the writer's output is ASCII, parses back to
 /// the same value (order and number text kept), and is stable.
 #[test]
+fn bare_commands_report_every_required_argument_like_argparse() {
+    use careerbrew_cli::registry::Registry;
+    let reg = Registry::load().unwrap();
+    let names: Vec<_> = reg
+        .rows
+        .iter()
+        .filter(|row| {
+            row.get("route").is_none()
+                && row
+                    .get("args")
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|arg| arg.get("required") == Some(&Json::Bool(true)))
+        })
+        .map(|row| row.get("name").unwrap().as_str().unwrap())
+        .collect();
+    assert!(names.len() >= 141);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let home = tempfile::tempdir().unwrap();
+    let env = |cmd: &mut Command| {
+        cmd.current_dir(&root)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .env("CAREERBREW_EVENTS", "on")
+            .env("DO_NOT_TRACK", "1")
+            .env("COLUMNS", "80")
+            .env("LINES", "24");
+    };
+
+    // Parse in one reference process. Never call the selected handlers.
+    let mut oracle = Command::new(root.join(".venv/bin/python"));
+    env(&mut oracle);
+    let out = oracle
+        .args([
+            "-I",
+            "-B",
+            "-c",
+            r#"
+import contextlib, io, json, sys
+from careerbrew.cli import build_parser
+parser = build_parser()
+for name in sys.argv[1:]:
+    with contextlib.redirect_stderr(io.StringIO()) as error:
+        try:
+            parser.parse_args(name.split("."))
+        except SystemExit as exc:
+            print(json.dumps([exc.code, error.getvalue()]))
+"#,
+        ])
+        .args(&names)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(out.stderr.is_empty());
+    let expected: Vec<(i32, String)> = text(&out.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(expected.len(), names.len());
+    for (name, (code, stderr)) in names.into_iter().zip(expected) {
+        let mut cmd = Command::new(BIN);
+        env(&mut cmd);
+        let got = cmd.args(name.split('.')).output().unwrap();
+        assert_eq!(code, 2, "{name}");
+        assert_eq!(got.status.code(), Some(code), "{name}");
+        assert_eq!(text(&got.stderr), stderr, "{name}");
+        assert!(got.stdout.is_empty(), "{name}");
+    }
+    for (args, columns) in [
+        (&["config", "set"][..], "120"),
+        (&["config", "set", "work_start"], "80"),
+        (&["config set"], "80"),
+    ] {
+        let mut cmd = Command::new(BIN);
+        env(&mut cmd);
+        let got = cmd.env("COLUMNS", columns).args(args).output().unwrap();
+        assert_eq!(got.status.code(), Some(64), "{args:?}");
+        assert!(got.stdout.is_empty());
+    }
+    assert!(files(home.path()).is_empty());
+}
+
+#[test]
 fn the_json_writer_round_trips_random_values() {
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     for _ in 0..2000 {
@@ -455,4 +542,184 @@ fn agent_discovery_keeps_operational_commands_and_skips_web_mirrors() {
         .collect();
     assert!(names.contains(&"backup.restore"));
     assert!(!names.contains(&"config.show"));
+}
+
+mod common;
+
+// Observe the remaining Python entry point while it owns fallback dispatch.
+// All expectations live here so the probes can leave with the shim.
+fn console_probe(home: &common::Home, code: &str, args: &[&str]) -> Output {
+    let mut cmd = Command::new(common::repo().join(".venv/bin/python"));
+    common::base(&mut cmd, home);
+    cmd.env("CAREERBREW_NATIVE", "off")
+        .args(["-c", code])
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn query_home() -> common::Home {
+    common::prepare_setup(&common::Setup {
+        id: "console-queries",
+        cli: &[],
+        files: &[],
+    })
+}
+
+#[test]
+fn console_queries_match_without_loading_the_cli_or_writing_events() {
+    let root = common::repo();
+    let home = query_home();
+    let version = format!("careerbrew {}\n", careerbrew_cli::events::version());
+    let location = format!("{}\n", root.display());
+    for (arg, want) in [("--version", &version), ("where", &location)] {
+        let expected = common::python(&home, &[arg])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert_eq!(expected.status.code(), Some(0));
+        assert_eq!(text(&expected.stdout), want);
+        assert!(expected.stderr.is_empty());
+        let mut cmd = Command::new(BIN);
+        common::base(&mut cmd, &home);
+        let actual = cmd
+            .current_dir(&home.home)
+            .env("CAREERBREW_NATIVE_REPO", &root)
+            .arg(arg)
+            .output()
+            .unwrap();
+        assert_eq!(actual, expected);
+        let probe = console_probe(
+            &home,
+            r#"import sys
+from careerbrew import console
+rc = console.main()
+print('careerbrew.cli' in sys.modules)
+raise SystemExit(rc)"#,
+            &[arg],
+        );
+        assert_eq!(probe.status.code(), Some(0));
+        assert_eq!(text(&probe.stdout), format!("{want}False\n"));
+        assert!(probe.stderr.is_empty());
+    }
+    let argparse = console_probe(
+        &home,
+        "from careerbrew import cli; cli.main(['--version'])",
+        &[],
+    );
+    assert_eq!(argparse.status.code(), Some(0));
+    assert_eq!(text(&argparse.stdout), version);
+    assert!(!home.data.exists(), "queries must not create a data root");
+}
+
+#[test]
+fn where_uses_the_running_checkout_and_never_guesses_for_a_copy() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let bin = root.join("target/release/careerbrew-native");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(root.join("src/careerbrew")).unwrap();
+    std::fs::write(root.join("src/careerbrew/console.py"), "").unwrap();
+    std::fs::write(root.join("pyproject.toml"), "").unwrap();
+    std::fs::copy(BIN, &bin).unwrap();
+    let direct = Command::new(&bin)
+        .env_clear()
+        .arg("where")
+        .output()
+        .unwrap();
+    assert!(direct.status.success());
+    assert_eq!(text(&direct.stdout), format!("{}\n", root.display()));
+    let copy = root.join("standalone");
+    std::fs::rename(bin, &copy).unwrap();
+    for hint in [None, Some("."), Some(""), Some("/nonexistent-checkout")] {
+        let mut cmd = Command::new(&copy);
+        cmd.env_clear().current_dir(&root);
+        if let Some(value) = hint {
+            cmd.env("CAREERBREW_NATIVE_REPO", value);
+        }
+        let out = cmd.arg("where").output().unwrap();
+        assert_eq!(out.status.code(), Some(64));
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn extra_arguments_and_bare_start_still_reach_the_dispatcher() {
+    let home = query_home();
+    for args in [
+        &["--version", "actions"][..],
+        &["where", "--json"],
+        &["actions"],
+        &[],
+    ] {
+        let probe = console_probe(
+            &home,
+            r#"import json, sys
+from careerbrew import cli, console
+def observe(argv=None):
+    print(json.dumps(sys.argv[1:]))
+    return 7
+cli.main = observe
+raise SystemExit(console.main())"#,
+            args,
+        );
+        assert_eq!(probe.status.code(), Some(7));
+        assert_eq!(
+            serde_json::from_slice::<Vec<String>>(&probe.stdout).unwrap(),
+            args
+        );
+        if args != ["actions"] {
+            common::assert_refused(&home, args, "no partial query");
+        }
+    }
+}
+
+#[test]
+fn package_lock_telemetry_and_release_use_the_project_version() {
+    let root = common::repo();
+    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
+    let project: toml::Table = toml::from_str(&read("pyproject.toml")).unwrap();
+    let project = &project["project"];
+    let version = project["version"].as_str().unwrap();
+    assert_eq!(
+        project["scripts"]["careerbrew"].as_str(),
+        Some("careerbrew.console:main")
+    );
+    assert_eq!(careerbrew_cli::events::version(), version);
+    assert!(!read("src/careerbrew/__init__.py")
+        .lines()
+        .any(|s| s.starts_with("__version__ = \"")));
+    let lock: toml::Table = toml::from_str(&read("uv.lock")).unwrap();
+    let versions: Vec<_> = lock["package"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["name"].as_str() == Some("careerbrew"))
+        .map(|p| p["version"].as_str().unwrap())
+        .collect();
+    assert_eq!(versions, [version]);
+    let probe=console_probe(&query_home(), "from careerbrew import __version__, telemetry; print(__version__, bool(telemetry._VERSION.match(__version__)))",&[]);
+    assert!(probe.status.success());
+    assert_eq!(text(&probe.stdout), format!("{version} True\n"));
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("scripts")).unwrap();
+    for path in ["scripts/release.sh", "pyproject.toml"] {
+        std::fs::copy(root.join(path), tmp.path().join(path)).unwrap();
+    }
+    for value in ["1.2", "v1.2.3", "1.2.3-rc1", "", version] {
+        let out = Command::new("bash")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir(tmp.path())
+            .args(["scripts/release.sh", value])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{value}");
+        let reason = if value == version {
+            "must be higher than"
+        } else {
+            "usage: scripts/release.sh"
+        };
+        assert!(text(&out.stderr).contains(reason), "{value}");
+    }
 }

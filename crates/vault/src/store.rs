@@ -128,15 +128,23 @@ impl<'a> Store<'a> {
             return Ok(Some(raw));
         }
         let key = self.key(create_key)?;
-        if self.terms_file(path) {
-            return open_terms(&key, &raw).map(Some);
-        }
-        Ok(Some(
-            crate::open(Some(&key), &raw).map_err(|_| StoreError::Vault)?,
-        ))
+        self.open_sealed_bytes(path, &key, &raw).map(Some)
     }
 
-    /// The data root's `sensitive-terms.txt`, as Python's `store._terms_file`
+    /// Open sealed file bytes, retaining appended lines in the root terms file.
+    pub(crate) fn open_sealed_bytes(
+        &self,
+        path: &Path,
+        key: &str,
+        raw: &[u8],
+    ) -> Result<Vec<u8>, StoreError> {
+        if self.terms_file(path) {
+            return open_terms(key, raw);
+        }
+        crate::open(Some(key), raw).map_err(|_| StoreError::Vault)
+    }
+
+    /// The data root's `sensitive-terms.txt`, as Python's `vault._terms_file`
     /// tells it apart (issue #786).
     fn terms_file(&self, path: &Path) -> bool {
         path.file_name().is_some_and(|name| name == TERMS_FILE)
@@ -168,11 +176,7 @@ impl<'a> Store<'a> {
         file.read_to_end(&mut raw)?;
         if raw.starts_with(crate::MAGIC) {
             let key = self.key(create_key)?;
-            raw = if self.terms_file(path) {
-                open_terms(&key, &raw)?
-            } else {
-                crate::open(Some(&key), &raw).map_err(|_| StoreError::Vault)?
-            };
+            raw = self.open_sealed_bytes(path, &key, &raw)?;
         }
         String::from_utf8(raw).map_err(|_| StoreError::Utf8)
     }
@@ -378,7 +382,7 @@ fn jsonl_text(rows: &[Canon]) -> Result<String, StoreError> {
 
 const TERMS_FILE: &str = "sensitive-terms.txt";
 
-/// Python's `store._canonical`: a URL-safe base64 text with its padding at
+/// Python's `vault._canonical`: a URL-safe base64 text with its padding at
 /// the end only, as Fernet writes a token.
 fn canonical(token: &[u8]) -> bool {
     let pads = token.iter().rev().take_while(|&&b| b == b'=').count();
@@ -389,7 +393,7 @@ fn canonical(token: &[u8]) -> bool {
             .all(|&b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Python's `store._terms_text` for the terms file: plain text appended after
+/// Python's `vault._terms_bytes` for the terms file: plain text appended after
 /// the sealed part counts, so a name added with `>>` is never dropped.
 fn open_terms(key: &str, raw: &[u8]) -> Result<Vec<u8>, StoreError> {
     let body = &raw[crate::MAGIC.len()..];
@@ -400,7 +404,7 @@ fn open_terms(key: &str, raw: &[u8]) -> Result<Vec<u8>, StoreError> {
     appended(key, body).map_or_else(whole, Ok)
 }
 
-/// Python's `store._appended`: the sealed text and the bytes after it. A
+/// Python's `vault._appended`: the sealed text and the bytes after it. A
 /// Fernet token holds 57 + 16k bytes, so only those lengths are tried,
 /// longest first; the token's MAC proves which one is the sealed part.
 fn appended(key: &str, body: &[u8]) -> Option<Vec<u8>> {

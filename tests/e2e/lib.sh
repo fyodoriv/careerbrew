@@ -84,6 +84,20 @@ pw_total() {
   sed -n 's/^Total: \([0-9]*\) tests.*/\1/p' <<<"$list"
 }
 
+# Check this shard's execution and the control inventory when its spec ran.
+browser_shard_receipts() {
+  local mode
+  refute "$1" "skipped" "no browser test is skipped"
+  refute "$1" "flaky" "no browser test passed only on a retry"
+  "$ROOT/scripts/browser-test-receipts.sh" "$SCRATCH/discovery.json" "$SCRATCH/execution.json" || fail "each discovered browser test passed once"
+  if grep -qE '"file":[[:space:]]*"controls\.spec\.ts"' "$SCRATCH/discovery.json"; then
+    for mode in personal corporate; do
+      [ -s "$CAREERBREW_E2E_OUT/controls-$mode.json" ] || fail "the control inventory on a $mode machine"
+    done
+    grep -q '"Week: date Due date"' "$CAREERBREW_E2E_OUT/controls-personal.json" || fail "the inventory lists controls by accessible name"
+  fi
+}
+
 # `careerbrew open` and `notify open` start the web app in the background and hand its link to the
 # browser: a fake browser ($BROWSER, read by Python's webbrowser) logs the link, a free port keeps the
 # real 8765 alone, and web_stop stops the server the story started (call it from the story's trap).

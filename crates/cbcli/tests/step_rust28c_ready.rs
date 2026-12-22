@@ -152,6 +152,23 @@ fn machine_ready_reads_an_installed_plugin_like_python() {
     assert_same(&h, &["machine", "ready"], true, "machine.ready");
 }
 
+/// A short term in the data root and a longer one from the plugin (#700):
+/// Python redacts the longer term whole. Synthetic terms.
+#[test]
+fn machine_ready_redacts_overlapping_terms_longest_first() {
+    strict(NOW);
+    let h = home(
+        "rust28c-ready-overlap",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("sensitive-terms.txt", "zyx\n"),
+        ],
+    );
+    assert_same(&h, &["machine", "ready"], true, "machine.ready");
+}
+
 /// A plugin edited after its install: a real ladder (verify fails), a
 /// per-person evidence entry and a second term.
 #[test]
