@@ -1,9 +1,5 @@
 {
   "cases": {
-    "plugin/tty-plugin": {
-      "answer": "CBV1\ngAAAAABrKqqIZp_XhowiVP8esXapSoquQBj3-02A_XC8t1rOwzitJHX5tqp66IfoO9pfgWWL292TJJ7dN4uTYv1QZzFqA_iVjOSlZdjhYgpdFapox5aIS34WBQibXUoPrMnUeSSs3TnTdLpQ6M_GMRW76ycARITs3VO_W9wcXIbTBtPFT_sNaVURjK9M4-NHBF5MMut2iZebrZ3lWyXb_JFOxpGG0J8WV-t5xcJ4ZeA4pB5g6xt61Z9BF3qcnctlbVAMUxdwFo_IqmCRsElibsmXOlpKzaD9tl6y_Nr5Z4nP6tkq4gvWr5mDw4_DwCYs4ur6BB2GfNH-_TsnW4XHXcjycW2UtxzLnw5iyz_v8vgNMdGEjz-XeMa025YtwgTf46zdWRj8uP92Ogxxjtb-Kat5AuE7NR1LjvCuEc9tLeg7NjuEigyudKH8_xPgAAAdVeQSovc1mx29p2U9hsqTp6l701gZ88tpnNi8djSUD6RCQ8Qp2Lrv6LSWRPZVN-VX9bMSXRrfXmTHOzl7ErS0goPXz3-9WfDcBmMEIiT-z2cvE8tCBTDoPg_rxFzxpsURmsIeQTsghneFYbl2XEFZlVnlBnF_x4V3kwimEQsUyqKarLFE__E8F430YoyzaHgrb7QCM0YlC0K4WG_k0ZcYdM1nTOLXq0Z_Q9sxxPt39D44Ea-5iq9ur6OD1BBfTm8S0k1wFkwn9T3dYLPMmspSP7N_PHyMQpKFBn_jDIwIN-AeJ83TQINIrw08HktnU-IYb4LqcnqFjE-g-u2YvCxbOgDk4jrX4Hd9wsXkPGEKEOPYoQjhC4Z-4mY=",
-      "start": "9825c3c493695168684882625659b674dffc01f6c81364cb0fa33e8d82126879"
-    },
     "terminal/terminal_reads_match_in_an_empty_home#0": {
       "answer": {
         "inputs": [

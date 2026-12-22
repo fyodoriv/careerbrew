@@ -141,7 +141,7 @@ fn a_terminal_that_is_not_utf8_refuses_stored_text() {
         (&full, &["day", "question", "list"]),
         (&history, &["day", "history"]),
     ] {
-        assert_refused_tty(h, args, &format!("latin-1 {args:?}"));
+        native_tty_refusal(h, args, &format!("latin-1 {args:?}"));
     }
 }
 
@@ -149,29 +149,23 @@ fn a_terminal_that_is_not_utf8_refuses_stored_text() {
 #[test]
 fn day_results_show_on_a_terminal_refuses() {
     strict(NOW);
-    assert_refused_tty(
+    native_tty_refusal(
         &sealed("tty-results-show"),
         &["day", "results", "--date", "2026-11-20", "--show"],
         "results --show",
     );
 }
 
-/// A plugin's policy decides what shows, so a terminal with any plugin lock
-/// refuses, and so does a lock that does not read.
+/// A lock that does not read may hide a plugin policy, so it refuses. The
+/// installed-plugin case needs Python and is in `step_rust16`.
 #[test]
-fn a_terminal_with_a_plugin_refuses() {
+fn a_terminal_with_a_broken_plugin_lock_refuses() {
     strict(NOW);
-    let plugin = prepare_setup(&Setup {
-        id: "tty-plugin",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
-        files: FILES,
-    });
     let broken = home(
         "tty-broken-lock",
         &[PLAIN, ZONE, ("plugins.lock.json", "{")],
     );
     for args in READS {
-        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
-        assert_refused_tty(&broken, args, &format!("broken lock {args:?}"));
+        native_tty_refusal(&broken, args, &format!("broken lock {args:?}"));
     }
 }
