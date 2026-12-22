@@ -143,3 +143,45 @@ fn the_focus_build_matches_python() {
         FOCUS,
     );
 }
+
+/// A home `init` made holds `mail.yaml` and `work/sources.yaml`; `work focus`
+/// reads neither, so it answers natively. The text is what Python printed for
+/// the same home.
+#[test]
+fn a_fresh_home_answers_natively() {
+    let dir = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(common::BIN)
+            .env_clear()
+            .current_dir(common::repo())
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", dir.path())
+            .env("CAREERBREW_HOME", dir.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", dir.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", "2026-11-20T09:20")
+            .env("TZ", "America/New_York")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    run(&["init"]);
+    let why = "  why: run in your terminal or open the Dashboard view\n";
+    let want = [
+        "Right now: see the web app\n",
+        why,
+        "Today: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\n",
+        "This week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\n",
+        "This month: nothing yet. No task is due within 31 days or bigger than a day.\n",
+        "This quarter: delivery\n",
+        why,
+        "This year: impact\n",
+        why,
+        "This company: delivery\n",
+        why,
+    ]
+    .concat();
+    assert_eq!(run(&["work", "focus"]), want);
+}

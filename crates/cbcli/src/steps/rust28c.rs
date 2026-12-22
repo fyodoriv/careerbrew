@@ -142,6 +142,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let focus = name == "work.focus";
     let home = home(&ctx.root, day, true, true, &|rel| {
         (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
+            // `init` writes these; the focus horizons read neither.
+            || (focus && (rel == "mail.yaml" || rel == "work/sources.yaml"))
             || output_terms_file(rel)
             // A plugin may set the title or the hours (team settings): Python.
             || (!focus

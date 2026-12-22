@@ -213,7 +213,7 @@ work.feed.retriage,init,native,handled
 work.feed.rules,init,native,handled
 work.feed.show,init,native,handled
 work.feed.transcript,init,native,handled
-work.focus,init,python,exit-64
+work.focus,init,native,handled
 work.gaps,init,native,handled
 work.impact,init,native,handled
 work.linkedin,init,native,handled

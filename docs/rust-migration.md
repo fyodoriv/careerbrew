@@ -10468,6 +10468,19 @@ Left for #1256: serve the planner focus blocks and `GET /api/focus` with their `
 - **Pivot**: more than 2 recorded answers that differ after one fix round. Then drop the move and report.
 - **Anchor**: Fowler, Refactoring (2018), "Move Function".
 
+## `work focus` on a fresh home (#1256)
+
+`work focus` now answers natively on a home that `init` made.
+The home guard of the `rust28c` step accepts `mail.yaml` and `work/sources.yaml` for this command, because the focus horizons read neither.
+The census moves `work.focus` in the `init` home to native (1 row).
+The plugin home and terminal output still use Python.
+
+- **Hypothesis**: the two files do not change what `work focus` prints.
+- **Measurement**: `step_rust28c_focus` on hosted Linux.
+- **Success**: the native output on a fresh home equals Python's, byte for byte.
+- **Pivot**: any difference after one fix round. Then drop the change.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Job choices and strategy reports (#303)
 
 **Hypothesis.** The native job commands preserve report parsing, stale
