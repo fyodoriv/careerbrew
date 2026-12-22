@@ -10483,11 +10483,11 @@ These still hand over to Python:
 - `CAREERBREW_EXTRA_KNOWLEDGE`, and a `days` value that is not plain digits.
 
 The census moves `GET /api/week` to native in the three homes (3 rows).
-The expected answers in `crates/web/tests/week_view/expected/` are what Python printed for the made-up home beside them.
+`crates/web/tests/week_view.rs` runs a table of made-up homes through the native front and through Python in `.venv`, and compares the bytes.
 
 - **Hypothesis**: the week plan can be answered without Python, with Python's bytes.
 - **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
-- **Success**: all 6 expected answers match byte for byte.
+- **Success**: 0 byte differences from Python in every case of the table.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
@@ -10496,13 +10496,14 @@ The expected answers in `crates/web/tests/week_view/expected/` are what Python p
 The native web server now answers `GET /api/focus/today`, `week`, `month` and `tomorrow` with Python's bytes.
 `careerbrew_day::focus` picks the items and writes each why text, and `plan_views.rs` adds the task labels.
 The three horizons log one `day.plan` row per minute and data version, as Python's shared build does.
-They forward on the same inputs as `GET /api/week`.
+They forward on the same inputs as `GET /api/week`, except a skipped or doubled schedule time: the blocks print no offset.
+The blocks load 7 days, as Python's week plan does; `tomorrow` loads 8, because the next workday can be a week away.
 `GET /api/focus/now` and `GET /api/focus` still use Python.
 No census row changes.
 
 - **Hypothesis**: the four blocks can be answered without Python, with Python's bytes.
 - **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
-- **Success**: all 4 expected answers match byte for byte.
+- **Success**: 0 byte differences from Python in the case table, and the same `day.plan` row count.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
