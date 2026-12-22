@@ -9930,3 +9930,8 @@ title without a write, and match all seven teacher records. Retire one file.
 duplicate refusal or recorded answer.
 **Anchor.** [Python 3.11 string case folding](https://docs.python.org/3.11/library/stdtypes.html#str.casefold)
 (2022) defines the caseless title comparison.
+
+The teacher component now reserves existing IDs before it generates new
+ones. The single-goal path looks for the same title after case folding.
+`crates/cbcli/tests/goal_identity.rs` checks both paths and reads back the
+saved queue. The owner CLI still uses Python for goal writes and replanning.

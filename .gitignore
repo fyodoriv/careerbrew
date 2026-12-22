@@ -245,6 +245,7 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/goal_identity.rs
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/python_need/
