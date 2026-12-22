@@ -6,6 +6,29 @@ tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
+# A successful libtest exit can also mean that no tests ran.
+complete_suite() {
+    grep -Eq '^test result: ok\. [1-9][0-9]* passed;' "$1" &&
+        jq -e --slurpfile used "$2" '.cases | type == "object" and length > 0 and keys == ($used | unique)' "$3" >/dev/null
+}
+
+check_controls() {
+    local log="$scratch/log" keys="$scratch/keys" suite="$scratch/control"
+    echo 'test result: ok. 1 passed; 0 failed' > "$log"
+    echo '"one"' > "$keys"
+    echo '{"cases":{"one":{}}}' > "$suite"
+    complete_suite "$log" "$keys" "$suite" || return 1
+    echo '{"cases":{"one":{},"unused":{}}}' > "$suite"
+    if complete_suite "$log" "$keys" "$suite"; then return 1; fi
+    echo '{"cases":{}}' > "$suite"
+    : > "$keys"
+    if complete_suite "$log" "$keys" "$suite"; then return 1; fi
+    echo '{"cases":{"one":{}}}' > "$suite"
+    echo '"one"' > "$keys"
+    echo 'test result: ok. 0 passed; 0 failed' > "$log"
+    if complete_suite "$log" "$keys" "$suite"; then return 1; fi
+}
+
 mode=${1:-}
 case "$mode" in
     record) shift ;;
@@ -40,11 +63,13 @@ record)
     done
     mkdir -p "$fixtures"
     for suite in "${suites[@]}"; do
+        jq -e '.cases | type == "object" and length > 0' "$scratch/$fixtures/$suite.json" >/dev/null
         cp "$scratch/$fixtures/$suite.json" "$fixtures/"
     done
     ;;
 replay)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
+    check_controls || { echo "step replay controls failed" >&2; exit 1; }
     mkdir "$scratch/bin"
     failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
@@ -55,10 +80,10 @@ replay)
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
         : > "$used"
-        if ! env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary"; then
+        if ! env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
             failed+=("$suite")
-        elif ! jq -e --slurpfile used "$used" '.cases | keys == ($used | unique)' "$fixtures/$suite.json" >/dev/null; then
-            echo "$suite has unused records, record again" >&2
+        elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json"; then
+            echo "$suite has no tests, no cases or unused records, record again" >&2
             failed+=("$suite")
         fi
     done

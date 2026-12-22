@@ -169,7 +169,7 @@
           "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "6bb6e37477b0031efb265b0dbb607807a0f18d69df42e6a7386b290546cb3d1f"
+      "start": "4a29392650592eb6e411c498ec44d55ce04b9d2b91a96624faaa146ffd1e1271"
     },
     "refresh/rebuild": {
       "answer": {
@@ -454,7 +454,7 @@
           "stdout": "page: <root>/live/data/out/reports/start-20261130-090000-2.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "6c5f21f1a939064ca3c486a34c804110d46827f61fc8394627423d5e92a47325"
+      "start": "6b4c733748086115bc28310414bea76bbcc9b40ab198ae9aa49ee601977b7ccc"
     },
     "refresh/rust29f-again-sealed": {
       "answer": {
@@ -506,7 +506,7 @@
           "stdout": "page: <root>/live/data/out/reports/start-20261130-090000-2.html\nstart: ok: for you: 1 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 2 next action(s); next: careerbrew open --view today (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "8d1b81bc7a6e61785f8f7ea45575bf8e22bb8c3d0668d30b4b87577bacd5955a"
+      "start": "6e47c2ad423c3d405f1ff6cfcd7cf53db7e08b4cd64141841c1a42840cf08cf5"
     },
     "refresh/rust29f-aged-plain": {
       "answer": {

@@ -726,6 +726,12 @@ const INBOX_KEPT: &str = r#"{"items": [
 #[test]
 fn day_inbox_matches_python() {
     strict(NOW);
+    let sealed = prepare_setup(&Setup {
+        id: "inbox-sealed",
+        cli: &[],
+        files: &[],
+    });
+    assert_same(&sealed, &["day", "inbox"], true, "day.inbox sealed");
     let fresh = plain("inbox-fresh", &[]);
     assert_same(&fresh, &["day", "inbox"], true, "day.inbox");
     assert_same(
@@ -767,9 +773,7 @@ fn day_inbox_matches_python() {
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 6] = [
-        // An encrypted data folder: the written file differs on every run.
-        ("inbox-sealed", vec![]),
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
         // An open task: task and competency candidates stay Python.
         (
             "inbox-task",
@@ -1917,6 +1921,7 @@ fn inbox_values_python_reads_another_way_refuse() {
 /// the second.
 fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (String, String) {
     use std::os::unix::fs::PermissionsExt;
+    const LOCKED_MODE: u32 = 0o555;
     let group = first_group(home);
     let path = home.data.join(folder);
     let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
@@ -1925,7 +1930,7 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
     let run = |side| {
         observe(home, &["day", "inbox", "--help"], &Side::Native);
         let original = path.metadata().unwrap().permissions();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(LOCKED_MODE)).unwrap();
         let failed = observe_current(home, &first, &side);
         std::fs::set_permissions(&path, original).unwrap();
         let inbox = read("day/inbox.json");
@@ -1941,7 +1946,7 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
         (result, inbox, tasks)
     };
     let key = format!("locked/{}", oracle::next_case());
-    let inputs = serde_json::json!([folder, first, retry]);
+    let inputs = serde_json::json!([folder, LOCKED_MODE, first, retry]);
     let saved = oracle::answer(
         &key,
         serde_json::json!([oracle::start(home, &first), inputs]),

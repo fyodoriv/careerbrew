@@ -7,7 +7,7 @@ use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 const PIN: &str = "7a3aa98ffb12d28af038aab77113b62b2bfed486";
 // Recording always uses PIN. Replay may use a reviewed older tree while
 // independent suites move to the current Python revision.
-const REPLAY_PINS: &[&str] = &[PIN, "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"];
+const REPLAY_PINS: &[&str] = &[PIN];
 const ZONE: &str = "UTC";
 
 fn accepts_revision(revision: &str, writing: bool) -> bool {
@@ -22,9 +22,10 @@ fn accepts_revision(revision: &str, writing: bool) -> bool {
 fn replay_accepts_only_reviewed_revisions() {
     assert!(accepts_revision(PIN, true));
     assert!(accepts_revision(PIN, false));
-    let previous = REPLAY_PINS[1];
-    assert!(accepts_revision(previous, false));
-    assert!(!accepts_revision(previous, true));
+    assert!(!accepts_revision(
+        "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c",
+        false
+    ));
     assert!(!accepts_revision(&PIN[..9], false));
     assert!(!accepts_revision(&"0".repeat(40), false));
 }
@@ -165,7 +166,7 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
         })
         .collect();
     let snap = home._dir.path().join("snap");
-    digest(&json!([
+    let mut inputs = json!([
         normalize(&home.fixture),
         snapshot(
             &snap.join("data"),
@@ -175,7 +176,21 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
         ),
         env,
         portable_args(home, args)
-    ]))
+    ]);
+    let tools = home._dir.path().join("fake-bin");
+    if tools.try_exists().unwrap() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut scripts = std::collections::BTreeMap::new();
+        for entry in fs::read_dir(tools).unwrap() {
+            let entry = entry.unwrap();
+            assert!(entry.file_type().unwrap().is_file());
+            let mode = entry.metadata().unwrap().permissions().mode() & 0o777;
+            let text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
+        }
+        inputs.as_array_mut().unwrap().push(json!(scripts));
+    }
+    digest(&inputs)
 }
 
 fn digest(inputs: &Value) -> String {
@@ -399,8 +414,31 @@ pub fn result(observed: &Observed) -> Value {
 }
 
 pub fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
+    compare_dispatch(
+        case,
+        native,
+        if must_serve {
+            Dispatch::Serve
+        } else {
+            Dispatch::Either
+        },
+        label,
+    )
+}
+
+#[derive(PartialEq)]
+enum Dispatch {
+    Serve,
+    Either,
+    Refuse,
+}
+
+fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
+    if expectation == Dispatch::Refuse {
+        assert!(!was_served && !served, "{label}: must refuse");
+    }
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
         assert_eq!(
@@ -410,7 +448,7 @@ pub fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -
         );
     } else {
         assert!(
-            !must_serve && native.stdout.is_empty() && native.events.is_empty(),
+            expectation != Dispatch::Serve && native.stdout.is_empty() && native.events.is_empty(),
             "{label}: invalid refusal"
         );
     }
@@ -471,6 +509,25 @@ pub fn observed(mut value: Value) -> Observed {
     }
 }
 
+#[allow(dead_code)]
+pub fn require_refusal(home: &Home, args: &[&str], label: &str) {
+    if recording() {
+        assert!(
+            !assert_same(home, args, false, label),
+            "{label}: must refuse"
+        );
+    } else {
+        let case = replay_case(home, args, label);
+        compare_dispatch(
+            &case,
+            &common::observe(home, args, &Side::Native),
+            Dispatch::Refuse,
+            label,
+        );
+    }
+}
+
+#[allow(dead_code)]
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     compare_live(home, args, must_serve, label).1
 }
@@ -517,8 +574,43 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     }
     let case = replay_case(home, args, label);
     let direct = common::observe(home, args, &Side::Native);
+    if args.first() == Some(&"checkup") && common::repo().join("web/dist/index.html").is_file() {
+        return checkup_with_a_web_build(&case, direct, label);
+    }
     let served = compare(&case, &direct, must_serve, label);
     (direct, served)
+}
+
+/// `checkup` has a row for the web build of this checkout. The answers were
+/// recorded without a build, and the replay step of `native-cli` runs before
+/// one exists, so it compares every byte. The later nextest run has a build,
+/// which changes that row, the counts and the page. Compare the rest there.
+fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Observed, bool) {
+    let served = native.code != Some(64);
+    let was_served = case["served"].as_bool().expect("recorded dispatch");
+    assert!(!was_served || served, "{label}: native coverage regressed");
+    if !served {
+        return (native, false);
+    }
+    checkup_report(&case["python"], &native, label);
+    (native, true)
+}
+
+pub fn checkup_report(expected: &Value, native: &Observed, label: &str) {
+    let names = |files: &[String]| -> Vec<String> {
+        let name = |line: &String| line.split(' ').next().unwrap().to_owned();
+        files.iter().map(name).collect()
+    };
+    let want = observed(expected.clone());
+    assert_eq!(names(&native.files), names(&want.files), "{label}: files");
+    assert_eq!(native.events.len(), want.events.len(), "{label}: events");
+    for line in want.stdout.lines() {
+        let web = line.contains("web app built (web/dist)");
+        if line.starts_with("pass  ") || line.starts_with("FAIL  ") {
+            let same = |got: &str| got == line || (web && got.contains("web app built (web/dist)"));
+            assert!(native.stdout.lines().any(same), "{label}: {line}");
+        }
+    }
 }
 
 #[test]
@@ -533,6 +625,24 @@ fn rejects_wrong_record() {
     let wrong =
         json!({"served":false, "python":{"code":0, "stdout":"wrong", "files":[], "events":[]}});
     compare(&wrong, &native, false, "planted error");
+}
+
+#[test]
+#[should_panic(expected = "must refuse")]
+fn a_required_refusal_cannot_be_served() {
+    let native = Observed {
+        code: Some(0),
+        stdout: "same".into(),
+        files: vec![],
+        events: vec![],
+    };
+    let case = json!({"served":false,"python":result(&native)});
+    compare_dispatch(
+        &case,
+        &native,
+        Dispatch::Refuse,
+        "planted successful response",
+    );
 }
 
 #[test]
@@ -576,14 +686,19 @@ pub fn job_case(home: &Home, args: &[&str], must_serve: bool, label: &str) {
     let inputs = careerbrew_day::sha256_hex(&json!(portable_args(home, args)).to_string());
     let case = answer(&key, json!([start(home, args), label]), || {
         let (want, served) = common::compare_live(home, args, must_serve, label);
+        assert!(must_serve || !served, "{label}: must refuse");
         json!({"inputs":inputs,"served":served,"python":result(&job_output(want))})
     });
     assert_eq!(case["inputs"], inputs, "{key}: stale job arguments");
     if !recording() {
-        compare(
+        compare_dispatch(
             &case,
             &job_output(common::observe(home, args, &Side::Native)),
-            must_serve,
+            if must_serve {
+                Dispatch::Serve
+            } else {
+                Dispatch::Refuse
+            },
             label,
         );
     }
@@ -610,6 +725,22 @@ fn replay_signs_files_arguments_and_environment() {
     fs::write(planted, "a").unwrap();
     common::with_env(&mut home, "SYNTHETIC_FLAG", "1");
     assert_ne!(expected, start(&home, args));
+    common::fake_tools(&mut home, &[("tool", "exit 0")]);
+    let signed = start(&home, args);
+    fs::write(
+        home._dir.path().join("fake-bin/tool"),
+        "#!/bin/sh\nexit 1\n",
+    )
+    .unwrap();
+    assert_ne!(signed, start(&home, args));
+    use std::os::unix::fs::PermissionsExt;
+    let edited = start(&home, args);
+    fs::set_permissions(
+        home._dir.path().join("fake-bin/tool"),
+        fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    assert_ne!(edited, start(&home, args));
 }
 
 #[test]

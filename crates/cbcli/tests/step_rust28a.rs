@@ -338,7 +338,7 @@ fn start_and_checkup_hand_over_to_python_with_the_same_output() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    synthetic_index(&mut h);
+    oracle::checkup_fixture(&mut h);
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
     // Mark a real handoff during recording. During replay validate its
     // arguments and environment without starting the interpreter.
@@ -402,6 +402,8 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
         assert_eq!(saved["handoff"], true, "{label}: lost native coverage");
         assert_eq!(direct.code, Some(63));
         assert!(direct.stdout.is_empty() && direct.events.is_empty());
+    } else if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
+        oracle::checkup_report(&saved["python"], &direct, label);
     } else {
         assert_eq!(
             oracle::result(&direct),

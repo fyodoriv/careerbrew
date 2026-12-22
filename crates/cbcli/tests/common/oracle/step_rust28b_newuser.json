@@ -316,7 +316,7 @@
         "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
       },
       "served": true,
-      "start": "fd0e2e747c3a9b8df9795fb316bd7c99cbb5f3ad3b0dbc26b9f68acc0812dd60"
+      "start": "043e73c09ab01a39cdc257e595500ddeca6eb72d2e8909cc7a293bb98d44a622"
     },
     "new_user_with_no_email_prints_the_error#1": {
       "args": [
@@ -346,7 +346,7 @@
         "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
       },
       "served": true,
-      "start": "a3c8d8f6f1b4a121782d900574983c2944caa29051e409d535a8826130b3485e"
+      "start": "e47415b33e0d0b01958cda03e13d823e7e0899785f46868320c823c8f5e8084e"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
