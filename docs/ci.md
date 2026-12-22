@@ -1460,3 +1460,23 @@ retires, remove the controller probe with it. Keep the native checks.
 - **Success**: 100% agreement with S3 and the four existing audit results, zero missed planted identities and zero marker disclosures. Keep both Python files until the whole readiness gate has parity (455 tracked at `674bdd70c`).
 - **Pivot**: Keep the gate unchanged and revise the candidate for one difference, missed finding or disclosed marker.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The public S3 contract at `674bdd70c` (2026) is the reference.
+
+## Replay integrity (#1236, #303)
+
+**Hypothesis.** Binding each response to the synthetic inputs and checking
+which responses the suite consumes will detect fixture drift and lost cases.
+The source guard must still see ignored Rust files with literal pathspecs.
+
+**Measurement.** Record the affected suites and compare the saved bytes
+across UTC and Tokyo. Run `heavy-run scripts/step-oracle.sh replay`,
+`heavy-run scripts/release-oracle.sh replay` and
+`heavy-run cargo test --locked -p careerbrew-xtask --test hook_checks source_guard`.
+
+**Success.** Zero mismatches on unchanged fixtures. Detect every planted
+file, argument or environment edit, a surplus answer and an ignored Rust
+source with `GIT_LITERAL_PATHSPECS=1`. No extra Python processes in replay.
+
+**Pivot.** Keep the live comparison if a changed input passes, a record
+cannot be reproduced or a genuine service regression goes undetected.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
