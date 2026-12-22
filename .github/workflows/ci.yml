@@ -102,7 +102,7 @@ jobs:
             skip_release: true
           - name: xtask
             steps: rust-test
-            rust_group: xtask
+            rust_group: xtask-nextest
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04

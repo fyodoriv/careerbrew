@@ -17,9 +17,10 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    if ctx.plugins_present() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
@@ -51,7 +52,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )
     };
     let path = ctx.root.join("work/proofs/records.jsonl");
-    careerbrew_vault::lock::with_lock(&path, || {
+    let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = store.read_jsonl(&path, false).ok()?;
         let mut known = HashSet::new();
         let mut urls = HashSet::new();
@@ -91,7 +92,12 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
         Some(out(text, 0))
     })
-    .ok()?
+    .ok()??;
+    if args.flag("json") && result.code == 0 {
+        Some(result)
+    } else {
+        super::said(result, &terms, super::Said::One)
+    }
 }
 
 fn save_file(file: &str) -> Option<Vec<Value>> {

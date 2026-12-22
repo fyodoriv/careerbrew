@@ -5,8 +5,7 @@
 //!
 //! Each handler refuses (exit 64, Python runs it) before any write when a
 //! case could differ from Python:
-//! - a redaction input exists for a command that does not apply Python's
-//!   `say` redaction;
+//! - a plugin lock on a guarded command, or unreadable redaction terms;
 //! - a run page summary Python would read, sort or print differently (an
 //!   unsure JSON form, a duplicate key, a number Python re-spells, a tie in
 //!   the sort, a missing field Python would crash on);
@@ -45,21 +44,38 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `data set` uses `print`. Confirmed `data decrypt` redacts its output.
-    let handles_redaction = name == "data.set" || (name == "data.decrypt" && args.flag("yes"));
-    if !handles_redaction && ctx.redact_inputs_present() {
+    if name == "data.set" {
+        return data_set(args, ctx);
+    }
+    if name == "data.decrypt" && args.flag("yes") {
+        return data_decrypt(args, ctx);
+    }
+    if ctx.plugins_present() {
         return None;
     }
-    match name {
-        "report.public" => report_public(args, ctx),
-        "data.set" => data_set(args, ctx),
+    let terms = ctx.say_terms()?;
+    let result = match name {
+        "report.public" => report_public(args, ctx, &terms),
         "report.latest" => report_latest(args, ctx),
         "report.list" => report_list(args, ctx),
         "data.encrypt" => data_encrypt(ctx),
         "data.decrypt" => data_decrypt(args, ctx),
         "data.show" => data_show(args, ctx),
-        "review" => review(args, ctx),
+        "review" => review(args, ctx, &terms),
         _ => None,
+    }?;
+    if name == "report.public" && result.code == 0 {
+        // JSON and the paths written are separate say calls.
+        return Some(result);
     }
+    let how = match name {
+        "report.latest" | "report.list" if !args.flag("json") && result.code == 0 => {
+            super::Said::Lines
+        }
+        "review" => super::Said::Lines,
+        _ => super::Said::One,
+    };
+    super::said(result, &terms, how)
 }
 
 pub(super) fn ok(stdout: String, code: i32) -> Option<Outcome> {
@@ -961,7 +977,7 @@ fn public_refused(ctx: &Ctx, message: &str) -> Option<Outcome> {
     ok(line, 1)
 }
 
-fn report_public(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn report_public(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let days = args.int("days")?;
     let json = args.flag("json");
     let out = args.text("out").filter(|text| !text.is_empty());
@@ -1062,8 +1078,7 @@ fn report_public(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let mut text = String::new();
     if json {
-        text.push_str(&careerbrew_reports::pretty(&payload));
-        text.push('\n');
+        text = super::say_text(&careerbrew_reports::pretty(&payload), terms);
     } else {
         let s = &payload["summary"];
         text.push_str(&format!(
@@ -1086,9 +1101,13 @@ fn report_public(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 row["seconds_avg"]
             ));
         }
+        text = crate::say_lines(&text, terms);
     }
     for path in written {
-        text.push_str(&format!("wrote {}\n", path.to_str()?));
+        text.push_str(&super::say_text(
+            &format!("wrote {}", path.to_str()?),
+            terms,
+        ));
     }
     ok(printable(text)?, 0)
 }
@@ -1417,6 +1436,8 @@ const MEASURE_DIRS: &[&str] = &["jobs", "tutor", "work", "prep", "day"];
 
 /// The only files a served review may find: none holds outcome data.
 const REVIEW_FILES: &[&str] = &[
+    "profile.yaml",
+    "sensitive-terms.txt",
     ".plaintext",
     "settings.yaml",
     "review.jsonl",
@@ -1797,8 +1818,18 @@ fn review_page(run: &ReviewRun, when: &str) -> String {
 
 /// `report._clean` for careerbrew's own ASCII words (no redaction input).
 pub(super) fn clean_text(text: &str) -> Json {
-    let joined = text.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
-    Json::Str(joined.chars().take(300).collect())
+    clean_summary(text, &[])
+}
+
+/// Python report._clean redacts after joining words and before truncation.
+pub(super) fn clean_summary(text: &str, terms: &[String]) -> Json {
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    Json::Str(
+        careerbrew_policy::outputs::redact(&joined, terms)
+            .chars()
+            .take(300)
+            .collect(),
+    )
 }
 
 pub(super) fn json_int(value: usize) -> Json {
@@ -1806,18 +1837,18 @@ pub(super) fn json_int(value: usize) -> Json {
 }
 
 /// `{f: _clean(item.f) for f in fields}` with the keys sorted.
-fn item_json(item: &PageItem, kind: &str) -> Json {
-    let mut pairs = vec![("command".to_owned(), clean_text(&item.command))];
+fn item_json(item: &PageItem, kind: &str, terms: &[String]) -> Json {
+    let mut pairs = vec![("command".to_owned(), clean_summary(&item.command, terms))];
     if kind == "done" {
-        pairs.push(("evidence".to_owned(), clean_text(&item.evidence)));
+        pairs.push(("evidence".to_owned(), clean_summary(&item.evidence, terms)));
     }
-    pairs.push(("id".to_owned(), clean_text(&item.id)));
-    pairs.push(("label".to_owned(), clean_text(&item.label)));
+    pairs.push(("id".to_owned(), clean_summary(&item.id, terms)));
+    pairs.push(("label".to_owned(), clean_summary(&item.label, terms)));
     Json::Object(pairs)
 }
 
 /// `json.dumps({**summary(r, page), "seq": 1}, indent=1, sort_keys=True)`.
-fn review_summary(run: &ReviewRun, page: &str) -> String {
+fn review_summary(run: &ReviewRun, page: &str, terms: &[String]) -> String {
     let mut counts: Vec<(String, Json)> = run
         .counts
         .iter()
@@ -1829,25 +1860,35 @@ fn review_summary(run: &ReviewRun, page: &str) -> String {
         ("blockers".into(), Json::Array(Vec::new())),
         (
             "commands".into(),
-            Json::Array(vec![clean_text("careerbrew review")]),
+            Json::Array(vec![clean_summary("careerbrew review", terms)]),
         ),
         ("counts".into(), Json::Object(counts)),
         (
             "done".into(),
-            Json::Array(run.done.iter().map(|it| item_json(it, "done")).collect()),
+            Json::Array(
+                run.done
+                    .iter()
+                    .map(|it| item_json(it, "done", terms))
+                    .collect(),
+            ),
         ),
-        ("headline".into(), clean_text(run.headline)),
+        ("headline".into(), clean_summary(run.headline, terms)),
         ("id".into(), Json::Str(run.id.into())),
         (
             "next".into(),
-            Json::Array(run.next.iter().map(|it| item_json(it, "next")).collect()),
+            Json::Array(
+                run.next
+                    .iter()
+                    .map(|it| item_json(it, "next", terms))
+                    .collect(),
+            ),
         ),
         ("page".into(), Json::Str(page.into())),
         ("personal".into(), Json::Bool(true)),
         ("run".into(), Json::Str("review".into())),
         ("seq".into(), json_int(1)),
         ("status".into(), Json::Str("ok".into())),
-        ("title".into(), clean_text(REVIEW_TITLE)),
+        ("title".into(), clean_summary(REVIEW_TITLE, terms)),
     ]);
     crate::render::py_dumps(&summary)
 }
@@ -1920,7 +1961,7 @@ fn append_locked(root: &Path, name: &str, row: &str) -> Option<()> {
 
 /// `careerbrew review` (`cli.cmd_review`) in a data folder with no outcome
 /// data: every metric is `no-data`.
-fn review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if args.flag("html") || !fresh_review_home(&ctx.root) || !review_clock_ok() {
         return None;
     }
@@ -2026,7 +2067,7 @@ fn review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             now.format("%H:%M")
         );
         let html = review_page(&run, &when);
-        let data = review_summary(&run, &page_path);
+        let data = review_summary(&run, &page_path, terms);
         std::fs::write(reports.join(format!("{id}.html")), &html).ok()?;
         std::fs::write(reports.join(format!("{id}.json")), &data).ok()?;
         std::fs::write(reports.join("latest.html"), &html).ok()?;

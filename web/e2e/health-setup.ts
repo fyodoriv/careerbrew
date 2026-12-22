@@ -1,5 +1,33 @@
 import { expect } from "@playwright/test";
 import type { Page, Request } from "@playwright/test";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+// Only the live-health fixture owns this scratch root. Include bookkeeping
+// siblings for diagnosis, but leave the version and skip rules to the server.
+export function changeMetadata(root: string): Map<string, string> {
+  const files = new Map<string, string>();
+  function visit(dir: string) {
+    const base = join(root, "records", dir);
+    for (const entry of readdirSync(base, { withFileTypes: true })) {
+      const name = join(dir, entry.name);
+      if (entry.isDirectory()) visit(name);
+      if (!entry.isFile()) continue;
+      const stat = statSync(join(base, entry.name), { bigint: true, throwIfNoEntry: false });
+      if (stat) files.set(name, `size=${stat.size} mtimeNs=${stat.mtimeNs} inode=${stat.ino}`);
+    }
+  }
+  visit("work");
+  visit("day");
+  return files;
+}
+
+export function changeDiff(before: Map<string, string>, after: Map<string, string>): string {
+  return [...new Set([...before.keys(), ...after.keys()])].sort()
+    .filter(name => before.get(name) !== after.get(name))
+    .map(name => `${name}: ${before.get(name) ?? "absent"} -> ${after.get(name) ?? "absent"}`)
+    .join("\n");
+}
 
 export function trackInitialDayLog(page: Page): { isReady: () => boolean; wait: () => Promise<void> } {
   const pending = new Set<Request>();

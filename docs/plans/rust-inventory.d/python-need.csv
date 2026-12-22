@@ -1,0 +1,2 @@
+crates/cbcli/tests/python_need.rs,keep-native,rust-00,Python dependency census and regression controls
+crates/cbcli/tests/python_need/home.rs,keep-native,rust-00,Synthetic homes and Python execution trap

@@ -168,3 +168,22 @@ fn lines_are_redacted_as_say_does() {
     );
     assert!(!assert_same(&h, &status, false, "say-watch odd profile"));
 }
+
+#[test]
+fn day_watch_status_redacts_plugin_terms_in_the_summary() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "watch-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("day/2026-11-20.jsonl", "{\"kind\":\"PROJECTZEBRA\"}\n"),
+        ],
+    });
+    let args = ["day", "watch", "status"];
+    assert_same(&h, &args, true, "watcher reads plugin terms");
+    assert!(observe(&h, &args, &Side::Native)
+        .stdout
+        .contains("[REDACTED]"));
+}
