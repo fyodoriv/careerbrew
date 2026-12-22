@@ -7271,6 +7271,37 @@ and zero unstable bytes. **Pivot.** Investigate any new mismatch before
 shipping the revised pin. **Anchor.** The [Python store change](https://github.com/fyodoriv/careerbrew/pull/1218)
 (2026) defines this case.
 
+### Refuse public exports before writing (#303)
+
+**Hypothesis.** Passing the CLI's profile terms to the report validator
+will stop an export before it records success or writes a row. The
+validator currently reads only the separate terms file.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_unowned`
+then `heavy-run scripts/step-oracle.sh replay`. Compare status, events,
+stdout and output files in `report_public_matches_python`.
+
+**Success.** The profile case exits 1 with zero files and zero success
+events. All five ordinary export controls keep matching Python. **Pivot.**
+Stop the port for any accepted unsafe report or any changed clean result.
+
+**Anchor.** The [Python export validator](https://github.com/fyodoriv/careerbrew/blob/f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0/src/careerbrew/repo_health.py#L230-L244) (2026).
+
+### Replaying a terminal
+
+The test process opens a pseudoterminal and attaches the native command
+to it. The pinned recorder captures the reference output, exit status,
+files and events for the same arguments. The reference and native
+commands each use their own checkout for workflow and knowledge files.
+Give the recorder its own Cargo target directory when you run it in a
+second worktree. The CLI compares its build path with the checkout
+reported by the launcher.
+
+Use `<root>` for paths under a synthetic home and `<repo>` for the
+checkout. Leave the rest of each path intact. A sheet to import can
+live beside the home snapshot, so restoring the snapshot never deletes
+the sheet.
+
 ## State of rust-00
 
 **rust-00 is done (signed off 2026-11-18).** Its gate holds: the harness
