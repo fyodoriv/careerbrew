@@ -5,7 +5,7 @@
 //! synthetic driver fixture plays both sides. Each test owns its temp folder.
 use sha2::{Digest, Sha256};
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -41,34 +41,29 @@ fn replay(dir: &Path) -> PathBuf {
         fs::write(dir.join(name), answers[name].as_str().unwrap()).unwrap();
     }
     let program = dir.join("replay");
-    fs::write(
+    symlink(
+        root().join("xtask/tests/fixtures/vecdriver/replay.sh"),
         &program,
-        r#"#!/bin/sh
-set -euC
-[ "$1" = -I ]
-case "$2" in
-    */vecdriver/generator.json)
-        [ "$#" = 3 ]
-        /bin/cat "$2" > "$3"
-        ;;
-    */vecdriver/driver.json)
-        case "$3" in
-            unicode-version) [ "$#" = 3 ] ;;
-            fold|split)
-                [ "$#" = 4 ]
-                /usr/bin/cmp -s "${2%/*}/generator.json" "$4"
-                ;;
-            *) exit 2 ;;
-        esac
-        /bin/cat "${0%/*}/$3"
-        ;;
-    *) exit 2 ;;
-esac
-"#,
     )
     .unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
     program
+}
+
+#[test]
+fn concurrent_cases_share_the_executable_but_isolate_their_answers() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let first = replay(a.path());
+    let second = replay(b.path());
+    assert_eq!(
+        first.canonicalize().unwrap(),
+        second.canonicalize().unwrap()
+    );
+    fs::write(a.path().join("fold"), "changed").unwrap();
+    assert_ne!(
+        fs::read(a.path().join("fold")).unwrap(),
+        fs::read(b.path().join("fold")).unwrap()
+    );
 }
 
 #[test]

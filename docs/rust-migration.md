@@ -1502,7 +1502,8 @@ The recorder reads only the two old fixtures from the revision in
 `scripts/replay-source-guard.sh`. Use Python 3.12 to record. Commit both
 JSON files together after reviewing the differences. The Rust test checks
 the generator digest and supplies the exact Unicode version and driver
-answers through a temporary executable. It checks that the driver receives
+answers through a per-test symlink to a shared read-only script. Each test
+keeps its own answers beside the link. It checks that the driver receives
 the generated file unchanged. The real vector harness still launches
 each process and checks the file after every run.
 

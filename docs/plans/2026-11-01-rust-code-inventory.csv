@@ -848,6 +848,7 @@ xtask/src/depvec.rs,keep-native,rust-00,rust-01 dependency vector verify with pl
 xtask/tests/depvec.rs,keep-native,rust-00,rust-01 verify controls against the Python vector oracle with a planted wrong vector
 xtask/tests/fixtures/depvec/driver.py,port,rust-27,Retire the rust-01 Python dependency vector oracle with the Python migration oracle
 xtask/src/vecdriver.rs,keep-native,rust-00,rust-04a vector-driver kind: one generated vector file for both drivers with planted-defect controls
+xtask/tests/fixtures/vecdriver/replay.sh,keep-native,rust-00,Shared vector replay driver with per-case answer files
 xtask/tests/vecdriver.rs,keep-native,rust-00,rust-04a vector-check controls: positive run and three planted defects
 xtask/tests/rust04_verify.rs,keep-native,rust-00,rust-04d verify controls: policy-vectors passes the four core sets and a planted wrong vector fails by name
 crates/purevec/src/clock.rs,keep-native,rust-00,rust-02 clock vector set: calendar.py clock helpers and config._tz with injected zones
