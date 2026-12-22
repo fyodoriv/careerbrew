@@ -8840,3 +8840,18 @@ or stepping a promise. They refuse when a plugin grants business reading.
 `research page`, `mail scan`, the live feed, `notify check` and `act`, the day
 plan and the inbox still refuse any plugin lock. `backup restore` refuses a
 destination inside the data folder.
+
+## The focus build in the day library (#1256)
+
+`crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
+The day log's advice now comes from this build, not from a fixed ladder line.
+It returns ids and titles only.
+The `why` texts, `tomorrow`, `stale` and the ladder line of `/api/focus` stay in Python.
+`work focus` refuses, before the first write, when a ladder horizon has no item.
+An unassessable ladder also refuses.
+
+- **Hypothesis**: one focus build gives `work focus` and the day log the same horizons as Python, with the same files and event rows.
+- **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_focus`, then the suite on hosted Linux.
+- **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
+- **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
