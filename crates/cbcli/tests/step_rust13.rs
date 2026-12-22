@@ -726,6 +726,12 @@ const INBOX_KEPT: &str = r#"{"items": [
 #[test]
 fn day_inbox_matches_python() {
     strict(NOW);
+    let sealed = prepare_setup(&Setup {
+        id: "inbox-sealed",
+        cli: &[],
+        files: &[],
+    });
+    assert_same(&sealed, &["day", "inbox"], true, "day.inbox sealed");
     let fresh = plain("inbox-fresh", &[]);
     assert_same(&fresh, &["day", "inbox"], true, "day.inbox");
     assert_same(
@@ -767,9 +773,7 @@ fn day_inbox_matches_python() {
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
-    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 6] = [
-        // An encrypted data folder: the written file differs on every run.
-        ("inbox-sealed", vec![]),
+    let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
         // An open task: task and competency candidates stay Python.
         (
             "inbox-task",

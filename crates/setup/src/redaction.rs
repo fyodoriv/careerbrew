@@ -169,14 +169,52 @@ pub fn gone_message(plugins: &[Installed]) -> Option<String> {
     ))
 }
 
-/// `sensitive_terms` over the installed plugins, or the reason there is no
-/// list.
+/// `sensitive_terms` over the installed plugins of `root`, or why there is no
+/// list: which input failed and what repairs it. A reason never holds a term.
 pub fn terms_or_reason(root: &Path) -> Result<Vec<String>, String> {
-    let plugins = crate::plugins::installed().map_err(|error| error.message)?;
-    if let Some(reason) = gone_message(&plugins) {
-        return Err(reason);
+    // The plugins are read from `CAREERBREW_HOME`, so it must be `root`.
+    let home = std::env::var_os("CAREERBREW_HOME").map(PathBuf::from);
+    if home.as_deref() != Some(root) {
+        return Err(
+            "the data folder is not CAREERBREW_HOME (fix: set CAREERBREW_HOME to the data folder)"
+                .to_owned(),
+        );
     }
-    sensitive_terms(root, &plugins).ok_or_else(|| "cannot read the private terms".to_owned())
+    let plugins =
+        crate::plugins::installed().map_err(|error| plugins_reason(root, &error.message))?;
+    read_all(root, &plugins)
+}
+
+/// Why one input file gave no text. A sealed file needs its key.
+fn unread(path: &Path, name: &str, fix: &str) -> String {
+    match std::fs::read(path) {
+        Ok(bytes) if bytes.starts_with(careerbrew_vault::MAGIC) => format!(
+            "{name} is sealed and no key opens it (fix: restore the key from your password manager)"
+        ),
+        _ => format!("cannot read {name} (fix: {fix})"),
+    }
+}
+
+/// Why the installed plugins cannot be read. The loader's own message can
+/// quote a path from a manifest, so only the plugin's name is taken from it.
+fn plugins_reason(root: &Path, message: &str) -> String {
+    let lock_reads = crate::context().is_ok_and(|ctx| crate::plugins::lock(&ctx).is_ok());
+    if !lock_reads {
+        return unread(
+            &root.join("plugins.lock.json"),
+            "plugins.lock.json",
+            "`careerbrew data edit plugins.lock.json`",
+        );
+    }
+    match message
+        .strip_prefix("installed plugin ")
+        .and_then(|rest| rest.split_once(" has an invalid manifest"))
+    {
+        Some((name, _)) => format!(
+            "installed plugin {name} has an invalid manifest (fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove {name}`)"
+        ),
+        None => "cannot read an installed plugin's manifest (fix: `careerbrew plugin list`, then add or remove the plugin again)".to_owned(),
+    }
 }
 
 /// YAML reads an unquoted day as a date, not as text, so Python's
@@ -250,11 +288,29 @@ fn profile(root: &Path) -> Option<(serde_json::Map<String, Value>, Vec<String>)>
 /// `plugins`: every term once, longest first. Python sorts a set, so terms
 /// of one length keep no set order there; here they keep file order.
 pub fn sensitive_terms(root: &Path, plugins: &[Installed]) -> Option<Vec<String>> {
-    if gone_terms(plugins).is_some() {
-        return None;
+    read_all(root, plugins).ok()
+}
+
+/// `sensitive_terms`, with the input that failed.
+fn read_all(root: &Path, plugins: &[Installed]) -> Result<Vec<String>, String> {
+    if let Some(reason) = gone_message(plugins) {
+        return Err(reason);
     }
-    let mut terms = read_terms(&root.join("sensitive-terms.txt"))?;
-    let (profile, sensitive) = profile(root)?;
+    let list = root.join("sensitive-terms.txt");
+    let mut terms = read_terms(&list).ok_or_else(|| {
+        unread(
+            &list,
+            "sensitive-terms.txt",
+            "`careerbrew data edit sensitive-terms.txt`",
+        )
+    })?;
+    let (profile, sensitive) = profile(root).ok_or_else(|| {
+        unread(
+            &root.join("profile.yaml"),
+            "profile.yaml",
+            "`careerbrew data edit profile.yaml`; it must be a map, and `sensitive` a list",
+        )
+    })?;
     for key in ["name", "employer", "email"] {
         if let Some(Value::String(text)) = profile.get(key) {
             if text.chars().count() >= 3 && !PLACEHOLDERS.contains(&text.as_str()) {
@@ -268,14 +324,22 @@ pub fn sensitive_terms(root: &Path, plugins: &[Installed]) -> Option<Vec<String>
             .filter(|text| text.chars().count() >= 3),
     );
     for plugin in plugins {
-        if let Some(path) = terms_path(plugin)? {
-            terms.extend(read_terms(&path)?);
+        let name = &plugin.name;
+        let repair = format!(
+            "`careerbrew plugin add <its folder>` again, or `careerbrew plugin remove {name}`"
+        );
+        let path = terms_path(plugin).ok_or_else(|| {
+            format!("cannot read the terms file of plugin {name} (fix: {repair})")
+        })?;
+        if let Some(path) = path {
+            let input = format!("the terms file of plugin {name}");
+            terms.extend(read_terms(&path).ok_or_else(|| unread(&path, &input, &repair))?);
         }
     }
     let mut seen = std::collections::BTreeSet::new();
     terms.retain(|term| seen.insert(term.clone()));
     terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
-    Some(terms)
+    Ok(terms)
 }
 
 /// `machine.plugin_terms()`: the terms of each plugin's file with at least
