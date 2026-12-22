@@ -42,6 +42,8 @@ tests:
   note: too many calls}
 - {args: [[a], [a], false, 2], expected: {precision: 1.0, recall: 1.0, in_order: true, passed: false},
   note: wrong answer}
+- {args: [[a, b, c], [a], true, 3], expected: {precision: 1.0, recall: 0.3333, in_order: false, passed: false},
+    note: recall is rounded to 4 decimals}
 hints:
 - Counter(expected) & Counter(actual) counts the shared names.
 - For the order check, walk one iterator over actual and look for each expected name in turn.

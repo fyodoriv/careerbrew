@@ -48,6 +48,40 @@ check that the model file exists and `whisper-cli` is on PATH. A custom
 
 A lesson asks you to explain the pattern in your own words before **I understand it**. careerbrew keeps that text: it is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the time, and the teacher's reply says "Your explanation is saved." Nothing grades it yet; it stays for you, or a later judge check, to read back. **Not yet** saves no text.
 
+### Finishing a step from an agent chat
+
+`careerbrew teach next --json` gives the current step and its `id`.
+`careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
+The time counts only back to the last saved step, the start of today, and 2 hours.
+A skipped step earns no time, and a skipped lesson comes back tomorrow.
+On a corporate machine, only the cards of the AI areas show.
+The progress and the hours are the same as in Teach me on the web.
+
+| Step | What to pass |
+|---|---|
+| lesson | `--confirm yes` with `--explain-file F`, or `--confirm not-yet` |
+| exercise | `--code-file F` |
+| card | `--rating again\|hard\|good\|easy` |
+| drill | `--answer-file F --met id,id`, or `--skip` |
+
+`-` reads standard input, for one file.
+`--seconds` is the time you spent.
+An id that is no longer current is refused and nothing is written.
+A card that falls due while you work does not refuse your step.
+Agents pass your own answer and never answer for you.
+Only you approve an agent's request.
+
+### Drills in Teach me
+
+A drill step shows a short lesson and a question.
+You answer, then tick the points your answer covered.
+The score is saved once, with your time.
+
+- On a personal machine, a saved job-switch plan can name a drill for the week. Teach me offers it after the day's exercise, once that week.
+- Without such a plan, and always on a corporate machine, Teach me offers at most one AI drill a week: first from the areas whose lesson you confirmed, then system design.
+- A drill that does not fit the day's minutes comes first on the next study day.
+- A corporate machine never reads a plan and only offers AI drills.
+
 ### Checking your own cards in Teach me
 
 Teach me checks each card in your `mine` and `notion` decks once against its explanation before you memorise it. **Save my fix** updates the card in place by its id, so no second card is created and its review schedule stays. For a Notion card, the fix is also saved encrypted in `tutor/card-overrides.json` and reapplied when you re-import Notion; editing that card's answer in Notion replaces the local fix.
@@ -163,7 +197,7 @@ A goal without it keeps the usual order, and never offers these exercises.
 With the topic set:
 
 - Teach me and `careerbrew teach next` give these patterns first, in this order: `python for ai work`, `calling a model`, `prompts and context`, `search and retrieval`, `evals`, `agents and tools`, `safety`, `cost speed and logs`, `how models work`. The classic patterns follow.
-- After each exercise you solve, Teach me shows one new flashcard from an area whose lesson you confirmed. The area you just practiced comes first. System design cards open after the last lesson. The daily new-card limit still applies.
+- After each exercise you solve, Teach me shows one new flashcard from an area whose lesson you confirmed. The area you just practiced comes first. A second card follows where the area has at least as many unseen cards as unsolved exercises, so all its cards are out by its last exercise. System design cards open with your first finished design drill, or after the last lesson. The daily new-card limit still applies.
 - `careerbrew drill next` picks new items from `llm system design`, `ai debugging` and `ai project deep-dive` first, after due reviews.
 - The default card topics include `ai engineering`.
 

@@ -2467,6 +2467,120 @@ fn terminal_reads_redact_private_terms_as_python_does() {
 }
 
 /// `work session list` and `work promise list` on a terminal (#1420).
+/// A home with these files for one terminal list case. `Setup` holds static
+/// slices, so each case leaks its own small list.
+fn list_home(id: &'static str, files: &[(&'static str, String)]) -> Home {
+    let mut all = vec![("settings.yaml", "timezone: Etc/UTC\n")];
+    for (name, text) in files {
+        all.push((*name, Box::leak(text.clone().into_boxed_str())));
+    }
+    prepare_setup(&Setup {
+        id,
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: Box::leak(all.into_boxed_slice()),
+    })
+}
+
+fn tty_sessions(handoff: &str) -> (&'static str, String) {
+    // Two rows with one day and one start time: the stored order decides.
+    let rows: Vec<_> = ["sess-7", "sess-8"]
+        .iter()
+        .map(|id| {
+            serde_json::json!({"day": "2026-11-20", "ended": "", "handoff": handoff, "id": id,
+                "project": "synth-zeta", "started": "2026-11-20T08:00:00+00:00"})
+        })
+        .collect();
+    (
+        "work/sessions.json",
+        serde_json::json!({"claims": [], "sessions": rows}).to_string(),
+    )
+}
+
+fn tty_promise(title: &str, to: &str, project: &str, promise: &str) -> (&'static str, String) {
+    (
+        "work/projects.yaml",
+        format!(
+            "projects:\n  promise-synth:\n    kind: promise\n    title: {title}\n{project}    promise:\n      to: {to}\n      due: '2026-11-19'\n      made_at: '2026-11-10T09:00:00+00:00'\n{promise}"
+        ),
+    )
+}
+
+#[test]
+fn terminal_session_lists_keep_order_and_long_or_broken_handoffs() {
+    strict(NOW);
+    let long = "Synthetic zeta ".repeat(600);
+    for (id, handoff) in [
+        ("tty-sessions-long", long.as_str()),
+        (
+            "tty-sessions-break",
+            "Synthetic first line\nzeta second line",
+        ),
+    ] {
+        let home = list_home(id, &[tty_sessions(handoff)]);
+        assert_same_tty(&home, &["work", "session", "list"], id);
+        // The full JSON with rows stays with Python.
+        assert_refused_tty(&home, &["work", "session", "list", "--json"], id);
+    }
+    let empty = list_home("tty-sessions-none", &[]);
+    for args in [
+        &["work", "session", "list"][..],
+        &["work", "session", "list", "--json"],
+    ] {
+        assert_same_tty(&empty, args, &format!("no sessions {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_promise_lists_refuse_control_characters() {
+    strict(NOW);
+    for (id, title, to) in [
+        ("tty-promise-break", "\"Synthetic\\npromise\"", "Sam"),
+        ("tty-promise-tab", "Synthetic", "\"Sam\\tExample\""),
+    ] {
+        let home = list_home(id, &[tty_promise(title, to, "", "")]);
+        assert_refused_tty(&home, &["work", "promise", "list"], id);
+        // JSON escapes them, so that form is served.
+        assert_same_tty(&home, &["work", "promise", "list", "--json"], id);
+    }
+}
+
+#[test]
+fn terminal_promise_lists_cover_odd_titles_closed_rows_and_none() {
+    strict(NOW);
+    let number = list_home("tty-promise-number", &[tty_promise("7", "Sam", "", "")]);
+    for args in [
+        &["work", "promise", "list"][..],
+        &["work", "promise", "list", "--json"],
+    ] {
+        assert_refused_tty(&number, args, &format!("number title {args:?}"));
+    }
+    let untitled = list_home("tty-promise-untitled", &[tty_promise("''", "Sam", "", "")]);
+    let closed = list_home(
+        "tty-promise-closed",
+        &[tty_promise(
+            "Synthetic zeta promise",
+            "Sam",
+            "    archived_at: '2026-11-18T09:00:00+00:00'\n",
+            "      closed: done\n",
+        )],
+    );
+    let none = list_home("tty-promise-none", &[]);
+    for (home, label) in [
+        (&untitled, "empty title"),
+        (&closed, "closed"),
+        (&none, "none"),
+    ] {
+        for args in [
+            &["work", "promise", "list"][..],
+            &["work", "promise", "list", "--json"],
+            &["work", "promise", "list", "--all"],
+            &["work", "promise", "list", "--all", "--json"],
+        ] {
+            assert_same_tty(home, args, &format!("{label} {args:?}"));
+        }
+    }
+}
+
 const TERMINAL_LIST_FILES: &[(&str, &str)] = &[
     ("settings.yaml", "timezone: Etc/UTC\n"),
     ("sensitive-terms.txt", "zeta\n"),
