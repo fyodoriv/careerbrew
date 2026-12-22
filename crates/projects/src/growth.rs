@@ -649,7 +649,7 @@ pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Opti
     let (_, state) = areas(root, repo, &tasks, &areas_of)?;
     Ok(moves(&state, &tasks, &work).first().map(|(id, area)| {
         let why = format!(
-            "{} First step: {}",
+            "{}. First step: {}",
             text(field(area, "benefit")),
             text(field(area, "first_step"))
         );

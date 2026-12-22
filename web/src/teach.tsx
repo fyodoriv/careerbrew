@@ -390,7 +390,7 @@ function Growth({ report, corporate, fill }: { report: GrowthReport; corporate: 
         </>
       )}
       <h3>Next moves</h3>
-      <ul className="list small">{report.moves?.map((m) => <li key={m.area}><strong>{m.move}</strong>. {m.benefit} First step: {m.first_step}</li>)}</ul>
+      <ul className="list small">{report.moves?.map((m) => <li key={m.area}><strong>{m.move}</strong>. {m.benefit}. First step: {m.first_step}</li>)}</ul>
       <details><summary>Areas</summary>
         <ul className="list small">{report.areas?.map((a) => <li key={a.id}>{a.title}: {a.lesson ? "learned" : "not learned yet"}, {a.solved}/{a.exercises} exercises, {a.done_tasks} work tasks</li>)}</ul>
       </details>
