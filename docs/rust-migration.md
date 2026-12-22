@@ -3352,6 +3352,19 @@ No route calls the new parts yet.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Day log view, detail rows and promise view (#1073, 2026-12-22)
+
+`crates/day/src/log_detail.rs` holds the Done and Plan detail rows, the owner notes and the PM line.
+`crates/day/src/promises/view.rs` holds the sent promise view and its report lines.
+The caller passes the planner's workday test and the live session projects.
+No route calls these parts yet.
+
+- **Hypothesis**: these parts can live in the library and give Python's output.
+- **Measurement**: `cargo test --locked -p careerbrew-day --test log_detail` on hosted Linux.
+- **Success**: 5 of 5 tests pass, with 0 differences from Python's recorded values.
+- **Pivot**: 1 or more differences keeps the part in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Receipt-backed promise reads (#291, 2026-12-14)
 
 - **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
