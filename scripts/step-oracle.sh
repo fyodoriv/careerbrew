@@ -46,12 +46,15 @@ record)
 replay)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
     mkdir "$scratch/bin"
+    failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
     for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
     for suite in "${suites[@]}"; do
         binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"
-        env -i PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary"
+        # Run every suite, so one run shows every failure.
+        env -i PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" || failed+=("$suite")
     done
+    (( ${#failed[@]} == 0 )) || { echo "failed suites: ${failed[*]}" >&2; exit 1; }
     ;;
 esac
