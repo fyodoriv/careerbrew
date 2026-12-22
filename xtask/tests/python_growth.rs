@@ -216,6 +216,9 @@ fn a_line_from_a_merge_fails_until_a_train_commit_takes_it_away() {
     let out = judge();
     passes(&out);
     assert!(said(&out).contains("the whole train: -1 net lines"));
+    // That deletion is used up: it makes no room for a larger fix in another file.
+    commit(root, "src/app/other.py", 161, "fix: other file");
+    fails(&judge(), "a fix that adds 151 net lines");
 }
 
 #[test]
