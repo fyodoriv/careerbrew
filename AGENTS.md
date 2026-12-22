@@ -21,6 +21,12 @@ non-goals and kill criteria decide every trade-off.
 - Litmus test: if it reads or writes the user's career data, it is careerbrew.
 - So a new career workflow is a careerbrew CLI action, skill, or command in this repo (or in a company plugin, [`docs/plugins.md`](docs/plugins.md)). Never write it into agentbrew config or by hand into an agent config folder such as `~/.claude/commands/`.
 
+## No new Python features
+
+Until 8 February 2027, do not add Python features: careerbrew must run without Python by then, and each new line is written twice (#1236, owner decision of 22 December 2026).
+Write new work in Rust or TypeScript.
+The hosted `python-growth` step allows net new lines in `*.py` outside the top-level `tests/` folder only in a `fix:` or `security:` pull request, at most 150 ([`docs/ci.md`](docs/ci.md), "No new Python").
+
 ## Commands
 
 Run commands from the repo root.
