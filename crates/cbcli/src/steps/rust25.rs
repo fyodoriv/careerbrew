@@ -101,7 +101,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
-    let out = handle(name, args, ctx)?;
+    let out = handle(name, args, ctx, &terms)?;
     let json = args.flag("json");
     let how = match name {
         // The `error:` line of `cmd_indie` and `cmd_peer`.
@@ -110,6 +110,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ if json && name.starts_with("indie.") => return Some(out),
         // One `say` per row over stored text, and no write: the guarded form.
         "indie.bets" => Said::Unknown,
+        "changes" => return Some(out),
         "peer.experiment" if !json => Said::Unknown,
         // One `say` text: one line, or the JSON text of `peer experiment`.
         _ => Said::One,
@@ -117,7 +118,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
-fn handle(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn handle(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if name == "web.rotate-token" {
         return rotate_token(args, ctx);
     }
@@ -131,7 +132,7 @@ fn handle(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     match name {
         "peer.experiment" => peer_experiment(args, &files),
-        "changes" => changes(args, ctx, &files),
+        "changes" => changes(args, ctx, &files, terms),
         _ => {
             files.personal()?;
             match name {
@@ -1717,10 +1718,7 @@ fn prepare_replan(
     use careerbrew_career::{promo, when};
     use careerbrew_setup::value::from_canon;
 
-    // Promotion gaps can contain text from a user ladder. Keep Python's
-    // per-change redaction for those rows when terms are configured.
-    if ctx.redact_inputs_present()
-        || std::env::var("CAREERBREW_LLM").as_deref() != Ok("off")
+    if std::env::var("CAREERBREW_LLM").as_deref() != Ok("off")
         || ![ladder, level].iter().all(|id| {
             !id.is_empty()
                 && id
@@ -2032,6 +2030,7 @@ fn apply_pivots(
     snapshot: &str,
     changes: Vec<Pivot<'_>>,
     ladders: &Ladders,
+    terms: &[String],
 ) -> Option<Outcome> {
     use careerbrew_setup::value::to_canon;
     use serde_json::json;
@@ -2107,7 +2106,10 @@ fn apply_pivots(
             "ladder" => ladder.as_ref()?.action.clone(),
             _ => "noted".to_owned(),
         };
-        stdout.push_str(&format!("{change}: {kind} {id} -> {action}\n"));
+        stdout.push_str(&super::say_text(
+            &format!("{change}: {kind} {id} -> {action}"),
+            terms,
+        ));
         rows.push(to_canon(
             &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
         ));
@@ -2197,7 +2199,7 @@ fn section(items: &[(String, String)]) -> Canon {
 }
 
 /// `changes.check(fetch=False)` for the supported offline inputs.
-fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
+fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     if args.flag("fetch") {
         return None;
     }
@@ -2239,7 +2241,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
-            return apply_pivots(ctx, files, &text, changes, &ladders);
+            return apply_pivots(ctx, files, &text, changes, &ladders, terms);
         }
         // The first sealed write creates the key in Python; load (or create)
         // it first so a key error refuses before the snapshot is written.
@@ -2251,7 +2253,10 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         store.write_text(&path, &text).ok()?;
     }
     ok(
-        "no changes since the last check (the first run only records a baseline)\n".to_owned(),
+        super::say_text(
+            "no changes since the last check (the first run only records a baseline)",
+            terms,
+        ),
         0,
     )
 }

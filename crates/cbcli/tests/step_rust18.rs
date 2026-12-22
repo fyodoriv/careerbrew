@@ -68,7 +68,7 @@ fn work_note_matches_python() {
         cli: &[],
         files: &[ZONE, ("sensitive-terms.txt", "synthetic\n")],
     });
-    refused(
+    same(
         &redact,
         &["work", "note", "Synthetic secret"],
         "work.note redaction input",
@@ -839,7 +839,7 @@ fn day_log_matches_python() {
         cli: &[],
         files: &[ZONE, PLAIN, LOG_A, ("sensitive-terms.txt", "synthetic\n")],
     });
-    refused(
+    same(
         &redact,
         &["day", "log", "--list"],
         "day.log redaction input",
@@ -868,4 +868,62 @@ fn day_log_comparison_detects_a_planted_difference() {
     assert_ne!(a, b);
     assert!(a.stdout.starts_with("1 kept log(s)"));
     assert!(b.stdout.starts_with("2 kept log(s)"));
+}
+
+#[test]
+fn work_and_ladder_commands_with_profile_terms() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "work-ladder-terms",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "profile.yaml",
+                "sensitive: [Synthetic, imported-ladder, delivery, standup, planned, noted]\n",
+            ),
+            ("ladders/synthetic-ladder.yaml", USER_LADDER),
+            ("import/good.yaml", IMPORT_LADDER),
+        ],
+    });
+    for args in [
+        &["work", "note", "Synthetic change", "--tags", "delivery"][..],
+        &[
+            "work",
+            "gaps",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+        ],
+        &["work", "plan"],
+        &["work", "standup"],
+        &["ladder", "list"],
+        &[
+            "ladder",
+            "levels",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+        ],
+        &[
+            "ladder",
+            "levels",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+            "--json",
+        ],
+        &["ladder", "levels", "--ladder", "imported-ladder", "--json"],
+    ] {
+        same(&h, args, "profile text, JSON and errors");
+    }
+    same_owned(
+        &h,
+        &import_args(&h, "good.yaml"),
+        "ladder.import with terms",
+    );
 }
