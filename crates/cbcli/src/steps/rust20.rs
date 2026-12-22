@@ -1539,10 +1539,8 @@ fn library_show(args: &Parsed, files: &Files) -> Option<Outcome> {
 
 // ---------- drill ----------
 
-/// `tutor.items()`: base topics, then generated gap items, each a map with
-/// text `id`, `topic` and `round`. A plugin knowledge folder (or an
-/// installed plugin, a redaction input) goes to Python.
-/// The topic sources in the order Python overlays them.
+/// `tutor.items()`: base topics, plugin knowledge, then generated gap items.
+/// Plugin resource forms the native resolver cannot read go to Python.
 fn drill_sources(repo: &Path, files: &Files) -> Option<Vec<(Vec<Canon>, String)>> {
     if repo.join("knowledge/knowledge").exists() {
         return None;
