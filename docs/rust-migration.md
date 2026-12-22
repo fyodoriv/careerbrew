@@ -4563,6 +4563,10 @@ saved queue. The owner CLI still uses Python for goal writes and replanning.
 - **Pivot** — Keep the suite if any cue, command hint, status or saved attempt differs.
 - **Anchor** — [Voice proposals and confirmations](../src/careerbrew/tutor/voice.py) at `c5c5e5f0b` (2026).
 
+The native check uses two temporary homes. It reads back the attempt log
+after the command, after each rejected confirmation and after valid writes.
+Keep `test_voice.py` for audio while malformed base64 still goes to Python.
+
 #### Voice CLI prediction (#298, 2026-12-14)
 
 Baseline at `52790a85a`: `drill.speak` serves errors. The rust-21 CLI tests
