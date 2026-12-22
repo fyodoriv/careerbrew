@@ -8,8 +8,8 @@
 //! `careerbrew_workday` gives the session listing and the open questions.
 //!
 //! The handler refuses (exit 64, and Python runs it) when:
-//! - the redaction terms cannot be read, a plugin lock exists, or the data
-//!   root is not a plain absolute path;
+//! - the redaction terms cannot be read, team settings can affect the
+//!   clock or report, or the data root is not a plain absolute path;
 //! - stdin is a terminal on the stdin form (the console script reads a
 //!   piped stdin first and hands it to Python on a refusal);
 //! - the host document holds a form Python's `json` module could read
@@ -47,7 +47,8 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() || !plain_root(&ctx.root) {
+    let renders_page = !args.flag("show_url") && args.text("save_url").is_none_or(str::is_empty);
+    if !plain_root(&ctx.root) || (renders_page && ctx.team_defaults_present()) {
         return None;
     }
     let terms = ctx.say_terms()?;

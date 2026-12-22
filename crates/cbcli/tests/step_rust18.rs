@@ -927,3 +927,57 @@ fn work_and_ladder_commands_with_profile_terms() {
         "ladder.import with terms",
     );
 }
+
+#[test]
+fn multiline_profile_term_is_redacted_as_one_note_message() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "work-note-multiline-term",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "profile.yaml",
+                "sensitive:\n  - |-\n    synthnote\n    hiddenword\n",
+            ),
+        ],
+    });
+    let args = [
+        "work",
+        "note",
+        "Synthetic note",
+        "--tags",
+        "synthnote\nhiddenword",
+    ];
+    same(&h, &args, "whole note message with a multiline term");
+    let direct = observe(&h, &args, &Side::Native);
+    assert!(direct.stdout.contains("tags=[REDACTED]"));
+    assert!(!direct.stdout.contains("hiddenword"));
+}
+
+#[test]
+fn work_and_ladder_commands_use_installed_plugin_inputs() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "work-ladder-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN, ("import/good.yaml", IMPORT_LADDER)],
+    });
+    for args in [
+        &["work", "note", "Synthetic note", "--tags", "PROJECTZEBRA"][..],
+        &["ladder", "list"],
+        &["ladder", "levels"],
+        &["work", "gaps"],
+        &["work", "plan"],
+        &["work", "standup", "--show"],
+        &["day", "log", "--list"],
+    ] {
+        same(&h, args, "installed plugin with business reading denied");
+    }
+    same_owned(
+        &h,
+        &import_args(&h, "good.yaml"),
+        "ladder import with a plugin",
+    );
+}

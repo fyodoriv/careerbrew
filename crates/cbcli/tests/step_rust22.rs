@@ -370,3 +370,22 @@ fn exercise_outputs_with_matching_terms() {
         assert_same(&h, args, true, "exercise output with matching terms");
     }
 }
+
+#[test]
+fn exercises_use_plugin_terms() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "exercises-plugin-terms",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN, ("partial.yaml", "id: PROJECTZEBRA\n")],
+    });
+    let path = data_path(&h, "partial.yaml");
+    for args in [
+        &["exercises", "list"][..],
+        &["exercises", "check", &path],
+        &["exercises", "submit", "two-sum", "PROJECTZEBRA.py"],
+        &["exercises", "sync", "two-sum"],
+    ] {
+        assert_same(&h, args, true, "exercises with an installed plugin");
+    }
+}

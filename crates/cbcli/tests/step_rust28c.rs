@@ -122,6 +122,41 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         true,
         "day log with profile terms",
     );
+    let task_home = prepare_setup(&Setup {
+        id: "rust28c-terms-task-plan",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("profile.yaml", "sensitive: [t001, impact, Right now]\n"),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t001, title: Synthetic refactor, estimate_h: 2}\n",
+            ),
+        ],
+    });
+    for args in [&["day", "next"], &["day", "plan"]] {
+        assert_same(&task_home, args, true, "task-backed planner with terms");
+        assert!(observe(&task_home, args, &Side::Native)
+            .stdout
+            .contains("[REDACTED]"));
+    }
+    let focus_home = prepare_setup(&Setup {
+        id: "rust28c-terms-task-focus",
+        cli: &[],
+        files: &[
+            ("profile.yaml", "sensitive: [t001, Right now]\n"),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t001, title: Synthetic refactor, estimate_h: 2}\n",
+            ),
+        ],
+    });
+    let args = ["work", "focus"];
+    assert_same(&focus_home, &args, true, "task-backed focus with terms");
+    assert!(observe(&focus_home, &args, &Side::Native)
+        .stdout
+        .contains("[REDACTED]"));
     let home = prepare_setup(&Setup {
         id: "rust28c-invalid-profile",
         cli: &[],

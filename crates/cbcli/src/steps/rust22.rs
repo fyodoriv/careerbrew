@@ -4,7 +4,7 @@
 //!
 //! `exercises list` reads the exercise catalog (plain YAML in the repo, or
 //! `CAREERBREW_EXERCISES`), the owner's attempts and the synced solved list.
-//! It refuses on unreadable redaction terms, a plugin lock, a corporate machine
+//! It refuses on unreadable redaction terms, a corporate machine
 //! role, a catalog entry Python could list or format differently (a hidden
 //! or non-file `*.yaml`, an order that is not a whole number, a text field
 //! that is not text), and an attempt row Python would crash on.
@@ -51,9 +51,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
-        return None;
-    }
     let terms = ctx.say_terms()?;
     if name == "exercises.check" {
         return check(args, ctx, &terms);
