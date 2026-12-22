@@ -180,7 +180,7 @@ targets. Paired timing is no longer a condition for merging a port.
 - **Measurement** — Compare the 22 cases for #649, #712 and #834 with `cargo test --locked -p careerbrew-cli --test career_ops_contracts` and the Rust CLI argument and career strategy unit tests.
 - **Success** — Match all 14 scores in both formats, both dry-run flags in order and all three stage aliases. Keep both excluded files byte-identical through encryption and restore. Seal the neighboring record. Remove three Python suites.
 - **Pivot** — Retain the affected suite on one missed assertion, unexpected fallback or byte difference.
-- **Anchor** — [Career-ops reader at the train revision](https://github.com/fyodoriv/careerbrew/blob/0f5ed5964/src/careerbrew/jobs/career_ops.py) (2026).
+- **Anchor** — [Career-ops score and tracker reader](../src/careerbrew/jobs/career_ops.py#L321-L438) at `0f5ed5964` (2026).
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
 ports resume, in parallel with the rest of the revamp plan, so milestone M11
