@@ -217,6 +217,45 @@ weekly drill blocks.
 The session page applies the same terms to its plaintext JSON summary.
 It collapses whitespace, redacts, then limits summary fields to 300 characters.
 
+Day results and promise views use the native business-reading policy.
+The native tutor reads the plugin's knowledge and rubrics in the same order
+as Python, including a plugin rubric that overrides a built-in rubric.
+Cards and goals continue to read terms. Drill routing checks team settings
+before it chooses an item.
+
+Project and signal text still hands over when plugin policy grants business
+reading and the Rust form prints the hidden view. A matching agent reader
+also hands over the project source view. Cards use the same personal-term
+check. Drill progress and the first-run checklist hand over when a plugin
+supplies knowledge or evidence sources for them. The change checker hands over when it must hash
+an installed plugin tree. A successful plugin scaffold also hands over
+when it must preserve an installed plugin. Connector and telemetry policy
+denials use the native readers, including the allowed connector, host and
+secret backend checks.
+
+A cached checkout update can use installed plugin terms when the plugin
+adds no work step or local checkout. An update that must refresh installed
+plugins goes to Python before invalidating the cache. The planner uses
+plugin terms and keeps its hidden view when policy allows that view. Team
+defaults and a plugin that replaces the built-in ladder still hand over
+before the planner writes. The drill parity cases cover broken manifests,
+missing plugin folders, unreadable rubrics, and the order of overrides.
+
+The interview and job strategy commands now read installed plugin terms.
+Interview readers load company files from plugin knowledge after the base
+companies. Job strategy uses plugin tutor items when it computes readiness
+and hands over when a team can change the target level. Strategy and prep
+also hand over before writing if a plugin item has no ID or topic.
+
+The census uses a signed synthetic plugin. The planner parity case records
+Python's answers for native work focus and the Python handoff for day next
+and day plan with that plugin. The connector and telemetry cases check
+each denial reason before the CLI can resolve a token, make a request, or
+write a connector. A missing plugin lock and an empty plugin map both
+mean no plugins are installed. If the lock lacks a plugin map or has an
+entry with the wrong type, commands that read plugin terms or policy
+hand off before they print or write.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)

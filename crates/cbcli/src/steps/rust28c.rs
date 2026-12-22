@@ -41,8 +41,8 @@
 //! - `day pm-grade --record` would record a line as evidence;
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
-//! - stdout is a terminal (Python's `may_show_business()` could be true;
-//!   a person's own terminal run stays on Python, an open item of #452);
+//! - stdout is a terminal or plugin policy grants business reading;
+//!   both forms can show business text;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
@@ -109,16 +109,22 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal()
-        || ctx.plugins_present()
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
-    {
+    if !hidden_view(ctx)? {
         return None;
     }
     if name == "day.send" && args.flag("yes") {
         return None;
     }
     let terms = ctx.say_terms()?;
+    if ctx.root.join("plugins.lock.json").is_file()
+        && careerbrew_career::promo::ladders()
+            .ok()?
+            .get("generic-swe")?["origin"]
+            .as_str()?
+            != "base"
+    {
+        return None;
+    }
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
@@ -651,7 +657,8 @@ fn home(
         });
     }
     let mut files = Vec::new();
-    walk(root, root, &mut files)?;
+    let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
+    walk(root, root, &mut files, skip_plugins)?;
     let mut kept = false;
     let mut tasks = false;
     let mut metrics = false;
@@ -797,17 +804,26 @@ fn plan_time(root: &Path, wall: i64) -> Option<String> {
     ))
 }
 
-/// The planner does not read these files. The command reads them for redaction.
+/// The served views hide business text and use local workflow defaults.
+fn hidden_view(ctx: &Ctx) -> Option<bool> {
+    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+        return Some(false);
+    }
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    Some(!policy.get("agent_may_read_business")?.as_bool()? && !ctx.team_defaults_present())
+}
+
+/// These files are inputs to redaction and policy, not the planner.
 fn output_terms_file(rel: &str) -> bool {
-    matches!(rel, "profile.yaml" | "sensitive-terms.txt")
+    matches!(
+        rel,
+        "profile.yaml" | "sensitive-terms.txt" | "plugins.lock.json"
+    )
 }
 
 /// A standalone plan uses the remaining time in today's work hours.
 pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
-    if ctx.terminal()
-        || ctx.plugins_present()
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
-    {
+    if !hidden_view(ctx)? {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -844,10 +860,7 @@ fn today_focus(
     store: &Store,
     plain: bool,
 ) -> Option<(DayPlan, Home, plan::Planner, Focus)> {
-    if ctx.terminal()
-        || ctx.plugins_present()
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
-    {
+    if !hidden_view(ctx)? {
         return None;
     }
     let cfg = settings(store, &ctx.root, true)?;
@@ -1115,12 +1128,14 @@ fn focus_tasks(
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
 /// or an unreadable folder.
-fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) -> Option<()> {
+fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
-            walk(root, &path, out)?;
+            if !skip_plugins || path != root.join("plugins") {
+                walk(root, &path, out, skip_plugins)?;
+            }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
         } else {

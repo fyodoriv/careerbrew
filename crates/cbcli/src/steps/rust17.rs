@@ -10,7 +10,7 @@
 //! read before any write.
 //!
 //! Readers refuse (exit 64, Python runs it) when Python could
-//! show business text (a terminal, or a plugin lock), when the
+//! show business text (a terminal or a policy grant), when the
 //! clock is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
@@ -51,12 +51,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name.starts_with("learn.") {
         return learnw::run(name, args, ctx);
     }
-    // `may_show_business()` reads a plugin lock, and a plugin adds steps.
-    if ctx.plugins_present() {
-        return None;
-    }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
+    let reads_business =
+        name == "work.promise.list" || (name == "day.results" && args.flag("show"));
+    if reads_business
+        && careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?
+    {
+        return None;
+    }
     let json = args.flag("json");
     match name {
         // The readers print one `say` text per row: the guarded form.

@@ -1498,6 +1498,31 @@ fn work_project_show_matches_python() {
 }
 
 #[test]
+fn work_project_show_defers_only_for_a_matching_agent_reader() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "show-agent-reader",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", SHOWN),
+            ("work/tasks.yaml", SHOWN_TASKS),
+        ],
+    });
+    refused(
+        &home,
+        &["work", "project", "show", "alpha"],
+        "plugin reads the repo source",
+    );
+    same(
+        &home,
+        &["work", "project", "show", "beta"],
+        "no source uses a plugin reader",
+    );
+}
+
+#[test]
 fn work_project_show_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("show-refusals");
@@ -1526,10 +1551,10 @@ fn work_project_show_refuses_what_it_cannot_prove() {
     );
     let plugin = shown_home("show-plugin", SHOWN);
     plant(&plugin, "plugins.lock.json", "{\"plugins\": {}}\n");
-    refused(
+    same(
         &plugin,
         &["work", "project", "show", "alpha"],
-        "work.project.show with a plugin lock",
+        "work.project.show with an empty plugin lock",
     );
 }
 
@@ -2532,4 +2557,77 @@ fn route302_project_status() {
         &["work", "project", "deactivate", "alpha", "--reason", "hold"],
         "encrypted",
     );
+}
+
+#[test]
+fn telemetry_status_and_on_obey_the_plugin_denial() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "telemetry-plugin-denied",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("telemetry.json", state(YES_TIME)),
+        ]),
+    });
+    for args in [&["telemetry", "status"], &["telemetry", "on"]] {
+        same_env(&h, args, TRACK_NO_KEY, true, "plugin denies telemetry");
+        let direct = observe_env(&h, args, &Side::Native, TRACK_NO_KEY);
+        assert!(
+            direct
+                .stdout
+                .contains("a plugin policy forbids telemetry on this machine"),
+            "{direct:?}"
+        );
+    }
+}
+
+#[test]
+fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust24-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", "projects:\n  alpha:\n    title: Synthetic project\n    standing_rules: Synthetic standing rule\n    sources: []\n    tasks: []\n"),
+            ("day/pm-edits.jsonl", PM_EDITS),
+        ],
+    });
+    for args in [
+        &["signals"][..],
+        &["work", "project", "list"],
+        &["work", "project", "rules", "alpha"],
+        &["work", "project", "sync"],
+    ] {
+        assert_plugin_refusal_before_writes(&home, args, "business reading grant");
+    }
+}
+
+#[test]
+fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust24-plugin-resources",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
+    assert_plugin_refusal_before_writes(&home, &["checklist"], "plugin evidence sources");
+}
+
+fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
+    restore(home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let got = observe_current(home, args, &Side::Native);
+    assert_eq!(got.code, Some(64), "{reason}: {got:?}");
+    assert!(
+        got.stdout.is_empty() && got.events.is_empty(),
+        "{reason}: {got:?}"
+    );
+    assert_eq!(got.files, before, "{reason}");
 }
