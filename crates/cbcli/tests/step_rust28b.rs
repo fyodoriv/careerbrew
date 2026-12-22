@@ -611,6 +611,27 @@ fn day_start_with_projects_and_a_handoff_runs_natively() {
     }
 }
 
+#[test]
+fn day_start_masks_a_term_split_inside_a_handoff_field() {
+    strict(NOW);
+    let h = plain_home(
+        "start-multiline",
+        &[
+            ZONE,
+            PLAIN,
+            ("profile.yaml", "sensitive: [bluebell]\n"),
+            (
+                "day/handoff-2026-11-19.json",
+                r#"{"day":"2026-11-19","items":[{"id":"h-note","section":"blue\nbell","value":"synthetic note"}]}"#,
+            ),
+        ],
+        "current",
+    );
+    let (day, _) = compare_live(&h, &["day", "start"], true, "multiline handoff");
+    assert!(day.stdout.contains("[h-note] [REDACTED] open"));
+    assert!(!day.stdout.contains("blue\nbell"));
+}
+
 /// A primary agent folder: agentbrew's commands report decides the
 /// installed-command row, and the reported `/work` copy adds its missing
 /// `~/` paths.

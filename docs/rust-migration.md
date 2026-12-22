@@ -6031,6 +6031,29 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Machine and review redaction checks (#1282)
+
+- **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --lib --test step_rust14 --test step_rust28b --test step_unowned`. Check the same date as an unquoted value and as quoted text. Check the review helper with and without a lock, and one handoff with an embedded newline.
+- **Success**: All 3 cases match Python or refuse before use, with 0 exposed terms. Keep the invalid profile and invalid terms cases separate from the unconditional plugin refusal.
+- **Pivot**: If any term leaks or a recorded review runs with a lock, stop and isolate the mismatch.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Sealed work and day records (#1277)
+
+- **Hypothesis**: Letting Store read and seal work and day records will reduce the 19 encryption refusals in the first group without exposing plaintext. Other guards can still return a command to Python.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_work` and `cargo xtask python-need --write`. Compare the initialized home with the 120 fallbacks on train #1272. Inspect synthetic writes for the vault header and verify the decrypted records. Exercise missing and incorrect keys.
+- **Success**: At least 10 of the 19 probes run natively, with 0 plaintext records written in sealed homes and 0 changed records after a key failure.
+- **Pivot**: Stop on any unsafe write. If fewer than 6 probes improve, identify the next guard for each remaining probe before extending the port.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
+The first group removed 7 of 19 initialized-home fallbacks. Task and team
+writes and four promise commands now run in Rust. Seven day commands
+still reject files outside the day reader's list, and two reject extra
+settings (#1256). The three priority commands require settings in the
+exact YAML form the writer produces. The example uses an inline list
+for `backup_targets`. These checks still apply to both types of home.
+
 #### Profile-aware CLI output (#1250)
 
 **Hypothesis.** Reading terms before a write and matching each Python
@@ -6060,7 +6083,7 @@ watcher startup by the guard that sent each to Python.
 
 - **Hypothesis**: Testing the six handlers with matching terms will expose missed redactions. Today zero probes distinguish the two text call boundaries. A local guard also keeps recorded reviews from using a plugin without relying on the caller.
 - **Measurement**: `cargo test --locked -p careerbrew-cli --test step_peertransfer --test step_rust14 --test step_rust19intake --test step_rust19ops --test step_rust19proofs --test step_unowned --test step_rust28b` on hosted Linux. Compare Python, native and console output.
-- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 3 of 3 broken inputs refuse before a write.
+- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 2 malformed term sources refuse before a write. The feed also refuses every plugin lock. A direct reader test checks a malformed lock.
 - **Pivot**: If 1 or more cases expose a term or change stored content on refusal, stop and isolate the unsafe path. Investigate unrelated output differences separately.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
