@@ -28,7 +28,8 @@ fn inputs(fixture: &Value) -> Value {
     json!({"revision":PIN, "seed":digest(&json!([fixture["seed"],order]).to_string()),"cases":cases})
 }
 
-const INBOX: &[&str] = &[
+const NAIVE_CASES: &[&str] = &[
+    "pm-draft-save",
     "inbox-empty",
     "inbox-every-type",
     "inbox-signals",
@@ -150,9 +151,9 @@ fn action_rows(
     for line in std::fs::read_to_string(capture).unwrap().lines() {
         let row: serde_json::Value = serde_json::from_str(line).unwrap();
         let id = row["case"].as_str().unwrap();
-        // #1255 compares only inbox views with an offset-free clock.
+        // Exercise inbox views and PM save with an offset-free clock.
         // All native cases run in both ordinary clock modes.
-        if mode == "naive" && !INBOX.contains(&id) {
+        if mode == "naive" && !NAIVE_CASES.contains(&id) {
             continue;
         }
         assert!(
@@ -242,12 +243,19 @@ fn action_dispatch_matches_responses_and_event_order() {
         } else if mode == "on" {
             record["version"] = version(scratch);
         }
+        if mode == "naive" {
+            // 10:00 in the fixture's Kathmandu zone is 04:15 UTC on both hosts.
+            let row: Value = serde_json::from_str(&native["pm-draft-save"]).unwrap();
+            let edit: Value =
+                serde_json::from_str(row["files"]["day/pm-edits.jsonl"].as_str().unwrap()).unwrap();
+            assert_eq!(edit["saved"], "2026-11-20T04:15:00+00:00");
+        }
         let answers = capture(oracle.as_ref().unwrap_or(&native), scratch);
         let cases = record["cases"].as_object().unwrap();
         assert_eq!(
             answers.len(),
             if mode == "naive" {
-                INBOX.len()
+                NAIVE_CASES.len()
             } else {
                 cases.len()
             }

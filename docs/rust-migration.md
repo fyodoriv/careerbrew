@@ -8964,7 +8964,8 @@ and modification times. Replay checks that the three successful
 replacing that field. The shared-home comparison still compares those
 values exactly. Both Linux and macOS use a browser stub and a path with
 no desktop applications. The no-offset clock applies to the four inbox
-cases from #1255. Forwarding and live baseline measurements still run
+cases from #1255 and `pm-draft-save`. A minute-precision local clock
+uses the settings zone when the feed saves the draft timestamp. Forwarding and live baseline measurements still run
 the Python handler.
 
 Only recording compares native web responses with Python in this suite.
