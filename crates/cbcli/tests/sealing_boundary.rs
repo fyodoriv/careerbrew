@@ -38,7 +38,11 @@ impl Home {
 
     /// Runs the binary: exit code and output.
     fn run(&self, args: &[&str]) -> (Option<i32>, String) {
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        self.run_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."), args)
+    }
+
+    /// `run` for the careerbrew checkout at `repo`.
+    fn run_in(&self, repo: &Path, args: &[&str]) -> (Option<i32>, String) {
         let done = Command::new(BIN)
             .args(args)
             .current_dir(repo)
@@ -46,6 +50,7 @@ impl Home {
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("HOME", self.base.join("home"))
             .env("CAREERBREW_HOME", &self.root)
+            .env("CAREERBREW_NATIVE_REPO", repo.canonicalize().unwrap())
             .env("CAREERBREW_KEY_FILE", &self.key)
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
@@ -258,11 +263,31 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
     )
     .unwrap();
     std::fs::remove_file(&home.key).unwrap();
+    // Exit 64: native hands the run over and writes nothing.
     let (code, text) = home.run(&["data", "decrypt", "--yes"]);
-    assert_eq!(code, Some(2), "{text}");
-    assert!(text.contains("is missing"), "{text}");
+    assert_eq!(code, Some(64), "{text}");
     assert!(!home.key.exists());
     assert!(sealed(&head));
+}
+
+/// A checkout with a built web app and nothing to scan, so that the only
+/// row of `checkup` that can fail is the one under test.
+fn passing_checkout(base: &Path) -> PathBuf {
+    let repo = base.join("checkout");
+    std::fs::create_dir_all(repo.join("web/src")).unwrap();
+    std::fs::create_dir_all(repo.join("web/dist")).unwrap();
+    for name in ["package-lock.json", "index.html", "package.json"] {
+        std::fs::write(repo.join("web").join(name), "{}\n").unwrap();
+    }
+    // The bundle is written last, so no source is newer than it.
+    std::fs::write(repo.join("web/dist/index.html"), "built\n").unwrap();
+    let init = Command::new("git")
+        .args(["init", "--quiet", "--template="])
+        .arg(&repo)
+        .status()
+        .unwrap();
+    assert!(init.success());
+    repo
 }
 
 #[test]
@@ -280,11 +305,9 @@ fn checkup_reports_plaintext_only_when_encryption_is_on() {
         if state == "off" {
             home.encryption_off();
         }
-        let (code, mut text) = home.run(&["checkup", "--offline"]);
-        assert!(matches!(code, Some(0 | 1)), "{state}: {text}");
-        if warns {
-            assert_eq!(code, Some(1), "{text}");
-        }
+        let repo = passing_checkout(&home.base);
+        let (code, mut text) = home.run_in(&repo, &["checkup", "--offline"]);
+        assert_eq!(code, Some(i32::from(warns)), "{state}: {text}");
         // The run page's summary file holds the same rows and fixes.
         for page in std::fs::read_dir(home.root.join("out/reports")).unwrap() {
             let page = page.unwrap().path();
@@ -300,4 +323,27 @@ fn checkup_reports_plaintext_only_when_encryption_is_on() {
             "{state}: {text}"
         );
     }
+}
+
+/// The store can only compare the text of a path that does not exist yet,
+/// so a folder it could misread goes to Python before any write.
+#[test]
+fn a_folder_with_dot_dot_or_a_symlink_writes_no_log() {
+    let home = home();
+    let notes = home.root.join("work/notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    home.ok(&["work", "project", "add", "synthetic"]);
+    let link = home.base.join("link");
+    std::os::unix::fs::symlink(&notes, &link).unwrap();
+    let dotted = format!("{}/work/../work/notes/", home.root.display());
+    for path in [dotted, format!("{}/", link.display())] {
+        for args in [
+            ["work", "project", "memory", "synthetic", path.as_str()].as_slice(),
+            &["work", "project", "add", "other", "--memory", path.as_str()],
+        ] {
+            let (code, text) = home.run(args);
+            assert_eq!(code, Some(64), "{args:?}: {text}");
+        }
+    }
+    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
 }

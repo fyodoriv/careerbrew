@@ -85,7 +85,7 @@ use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::json::J;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -1175,11 +1175,24 @@ struct Memory {
     log: Option<PathBuf>,
 }
 
+/// True when the store decides the seal of `log` as Python does: no `..`
+/// and no symlink on the way, and the data root spelled so that "inside
+/// it" reads the same from the text and from the real path. The log does
+/// not exist yet, so the store can only compare text.
+fn seal_is_certain(root: &Path, log: &Path) -> bool {
+    let real = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    !log.components().any(|part| part == Component::ParentDir)
+        && !log.ancestors().any(|step| {
+            std::fs::symlink_metadata(step).is_ok_and(|meta| meta.file_type().is_symlink())
+        })
+        && log.starts_with(root) == log.starts_with(&real)
+}
+
 /// The empty path, a file path kept as typed, or an absolute folder that
 /// gets `<project>-research-log.md`. None for every other path: a
-/// `MEMORY.md` index, `~`, a relative folder, or a spelling `pathlib`
-/// prints another way.
-fn memory_target(name: &str, path: &str) -> Option<Memory> {
+/// `MEMORY.md` index, `~`, a relative folder, a folder reached through
+/// `..` or a symlink, or a spelling `pathlib` prints another way.
+fn memory_target(root: &Path, name: &str, path: &str) -> Option<Memory> {
     if path.is_empty() {
         return Some(Memory {
             value: String::new(),
@@ -1216,6 +1229,9 @@ fn memory_target(name: &str, path: &str) -> Option<Memory> {
         return None;
     }
     let log = format!("{typed}/{name}-research-log.md");
+    if !seal_is_certain(root, Path::new(&log)) {
+        return None;
+    }
     Some(Memory {
         log: Some(PathBuf::from(&log)),
         value: log,
@@ -1241,7 +1257,7 @@ fn start_log(store: &Store, name: &str, memory: &Memory) -> Option<()> {
 /// `work project memory <name> <path>`: `projects.set_memory`.
 fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let memory = memory_target(name, args.text("path")?)?;
+    let memory = memory_target(&ctx.root, name, args.text("path")?)?;
     project_write(ctx, |store| {
         let mut every = load_projects(store, &ctx.root)?;
         if let Some(message) = unknown_text(&every, name)? {
@@ -2923,7 +2939,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a project name uses lowercase letters, digits, and dashes (max 40)",
         );
     }
-    let memory = memory_target(name, text("memory"));
+    let memory = memory_target(&ctx.root, name, text("memory"));
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()

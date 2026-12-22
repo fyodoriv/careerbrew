@@ -577,23 +577,6 @@ fn usable_key(context: &careerbrew_vault::transfer::Context) -> Option<String> {
     Some(key.to_owned())
 }
 
-/// True when a regular file under `dir` is sealed.
-fn holds_sealed(dir: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return false;
-    };
-    entries.flatten().any(|entry| {
-        let path = entry.path();
-        match std::fs::symlink_metadata(&path) {
-            Ok(meta) if meta.is_dir() => holds_sealed(&path),
-            Ok(meta) if meta.is_file() => {
-                std::fs::read(&path).is_ok_and(|raw| raw.starts_with(careerbrew_vault::MAGIC))
-            }
-            _ => false,
-        }
-    })
-}
-
 /// True when the data root holds no symlink, so the native file list is
 /// Python's. The vault list leaves replay checkouts out, as Python does.
 fn plain_tree(root: &Path) -> bool {
@@ -664,17 +647,6 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     let context = vault_context(ctx)?;
-    // A new key would not open the old files: name the fix, write nothing.
-    if matches!(context.key_file.try_exists(), Ok(false)) && holds_sealed(&ctx.root) {
-        return ctx.python_error(
-            "data.decrypt",
-            "vaulterror",
-            &format!(
-                "the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)",
-                context.key_file.display()
-            ),
-        );
-    }
     usable_key(&context)?;
     if !plain_tree(&ctx.root) {
         return None;

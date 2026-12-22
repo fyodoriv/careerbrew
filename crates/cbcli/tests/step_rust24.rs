@@ -610,6 +610,12 @@ fn work_project_add_and_check_write_as_python() {
         assert_eq!(native.0, Some(0), "{args:?}");
         assert_eq!(native, python, "{args:?}");
     }
+    // A file path is kept as typed, as Python keeps it.
+    let file = &["work", "project", "add", "zeta", "--memory", "notes.md"];
+    let python = added(&home, file, &Side::Python);
+    let native = added(&home, file, &Side::Native);
+    assert_eq!(native.0, Some(0), "{file:?}");
+    assert_eq!(native, python, "{file:?}");
     for args in [&["work", "project", "add", "zeta", "--kind", "prep"][..]] {
         // Python saves these with a random id, so only the refusal is checked.
         let direct = observe(&home, args, &Side::Native);
@@ -887,6 +893,27 @@ fn work_project_memory_matches_python() {
     ] {
         refused(&home, &["work", "project", "memory", "gamma", path], label);
     }
+    // A folder gets the research log: the same answer and the same bytes.
+    let notes = tempfile::tempdir().unwrap();
+    let folder = notes.path().canonicalize().unwrap();
+    let log = folder.join("gamma-research-log.md");
+    let args = &[
+        "work",
+        "project",
+        "memory",
+        "gamma",
+        folder.to_str().unwrap(),
+    ];
+    let written = |side: Side| {
+        let seen = observe(&home, args, &side);
+        let body = std::fs::read(&log).unwrap();
+        std::fs::remove_file(&log).unwrap();
+        (seen, body)
+    };
+    let python = written(Side::Python);
+    let native = written(Side::Native);
+    assert_eq!(native.0.code, Some(0));
+    assert_eq!(native, python);
 }
 
 #[test]
