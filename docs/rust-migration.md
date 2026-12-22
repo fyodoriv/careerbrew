@@ -4584,6 +4584,20 @@ saved queue. The owner CLI still uses Python for goal writes and replanning.
   a logarithmic lookup into a linear one. A full walk joins the quadratic
   and cubic negative controls.
 
+#### Exercise validation after an external change (#1508, #303)
+
+- **Hypothesis** — The native exercise gate rechecks a reference when the exercise stays the same but a runner input changes.
+- **Measurement** — Run `cargo test --locked -p careerbrew-exercises --test references` in hosted `native`. Count runner calls and compare the saved file byte for byte.
+- **Success** — Both cache settings must show a pass then a failure, two validations, zero saved-file changes and the same four ordered errors for duplicate rows. Retire one Python test file.
+- **Pivot** — Keep the suite if either mode skips one validation, writes one byte or reorders an error.
+- **Anchor** — The [exercise validator](../src/careerbrew/tutor/exercises.py) at `49a1ad70b` (2026).
+
+The native reference test starts with the real Sudoku reference. It then
+changes a marker outside the temporary checkout. The second validation
+must see the failing runner even though the exercise stayed the same.
+This checks validation results. The separate Python loading test still
+checks how often unchanged YAML files are parsed.
+
 ### rust-23: Port local voice, model routes and judge adapters
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-21`.

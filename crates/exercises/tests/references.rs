@@ -386,3 +386,93 @@ fn a_full_tree_walk_exceeds_the_lookup_budget_only_with_the_bst_floor() {
         true
     );
 }
+
+// Run the validator in a temporary checkout so even the old cache path is synthetic.
+#[test]
+fn changing_a_runner_input_revalidates_the_same_exercise() {
+    const NAME: &str = "changing_a_runner_input_revalidates_the_same_exercise";
+    if let Ok(mode) = std::env::var("CB_CHECK_EXERCISE_INPUT") {
+        probe_validation(mode == "bypass");
+        return;
+    }
+    for bypass in [false, true] {
+        let checkout = tempfile::tempdir().unwrap();
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
+            .current_dir(checkout.path())
+            .env_remove("NO_CACHE")
+            .env(
+                "CB_CHECK_EXERCISE_INPUT",
+                if bypass { "bypass" } else { "default" },
+            )
+            .args(["--exact", NAME]);
+        let out = command.output().unwrap();
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+            "{out:?}"
+        );
+    }
+}
+
+fn probe_validation(bypass: bool) {
+    use std::fs;
+    let dir = std::env::current_dir().unwrap();
+    let cache = dir.join(".metrics/exercise-check.json");
+    fs::create_dir(dir.join(".metrics")).unwrap();
+    let original = br#"{"synthetic-old-key": []}"#;
+    fs::write(&cache, original).unwrap();
+
+    // This exercise has no scale pass. Each validation must start exactly
+    // one child. A marker outside the checkout changes the runner result.
+    let external = tempfile::tempdir().unwrap();
+    let calls = external.path().join("calls");
+    let broken = external.path().join("broken");
+    let shim = r#"set -eu
+echo valid-sudoku >> "$1/calls"
+if [ -e "$1/broken" ]; then
+    cat >/dev/null
+    echo '{"results":[{"i":0,"ok":false}]}'
+else
+    exec "$2"
+fi"#;
+    let lang = runner::Language {
+        program: "/bin/sh".into(),
+        args: vec![
+            "-c".into(),
+            shim.into(),
+            "runner".into(),
+            external.path().to_str().unwrap().into(),
+            env!("CARGO_BIN_EXE_exercise-reference-runner").into(),
+        ],
+    };
+    let row = exercise("valid-sudoku");
+    let check = |rows: &[Value]| {
+        let mut errors = catalog::check_all(rows, &lang).unwrap();
+        // This one-row catalog omits the other registered exercises.
+        errors.retain(|e| !e.ends_with(": missing exercise"));
+        errors
+    };
+    assert!(check(std::slice::from_ref(&row)).is_empty());
+    assert_eq!(fs::read_to_string(&calls).unwrap(), "valid-sudoku\n");
+    fs::write(broken, "").unwrap();
+    // Only this case runs in the child. Start both modes with the cache enabled.
+    if bypass {
+        std::env::set_var("NO_CACHE", "1");
+    }
+    let failure = "valid-sudoku: reference solution fails tests [0]";
+    assert_eq!(check(std::slice::from_ref(&row)), [failure]);
+    assert_eq!(
+        fs::read_to_string(&calls).unwrap(),
+        "valid-sudoku\nvalid-sudoku\n"
+    );
+    assert_eq!(fs::read(&cache).unwrap().as_slice(), original);
+    assert_eq!(
+        check(&[row.clone(), row]),
+        [
+            failure,
+            "valid-sudoku: duplicate id",
+            "valid-sudoku: duplicate order 8",
+            failure
+        ]
+    );
+}
