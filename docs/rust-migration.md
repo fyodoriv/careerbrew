@@ -1445,6 +1445,14 @@ leaked value, file change or replay difference.
 **Anchor.** [Python 3.11 exception handling](https://docs.python.org/3.11/tutorial/errors.html#handling-exceptions)
 (2022) describes how an exception subclass reaches its parent handler.
 
+The public scrub examples run in `crates/policy/tests/controls.rs`.
+The queue cases run in `cargo test --locked -p careerbrew-cli --test storage_contracts approval`.
+They check the validator, readers, writers and unchanged file bytes.
+For a malformed queue, `approvals show` prints the fixed error, emits
+one `cli.error` event and exits 2. The recorded `step_rust05` case
+checks that result against Python. A failed store read or an unsupported
+profile still goes to Python, as do malformed list and guidance reads.
+
 - **Depends on:** `rust-02`, `rust-03`.
 - **Boundary:** all data exits and permission decisions.
 - **Change:**

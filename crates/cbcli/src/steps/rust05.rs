@@ -14,8 +14,9 @@
 //! Refusals (exit 64, Python runs the command), always before any write:
 //! a redaction source that could read differently from Python
 //! (`Ctx::say_terms`), a data root or key path the vault context cannot
-//! resolve the way Python does, any read or record error, a printed value
-//! that is not a string, or settings outside the shared YAML reader.
+//! resolve the way Python does, read errors, a non-string printed value
+//! or settings outside the shared YAML reader. Only `approvals show`
+//! reports queue validation errors directly.
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
@@ -610,31 +611,35 @@ fn simple_id(id: &str) -> bool {
 
 fn approvals_show(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let id = args.text("id")?;
-    let items = records(store)?;
-    let Some(item) = items.iter().find(|a| text(a, "id") == Some(id)) else {
-        if !simple_id(id) {
-            return None;
+    let item = match Receipts::new(store, &ReadRuntime).get(id) {
+        Ok(item) => item,
+        Err(ReceiptError::Store(_)) => return None,
+        Err(ReceiptError::Policy(error)) => {
+            let class = match error.class {
+                "ApprovalRecordError" => "approvalrecorderror",
+                "KeyError" if simple_id(id) => "keyerror",
+                _ => return None,
+            };
+            append_row(
+                ctx,
+                &row(
+                    &[
+                        ("command", "approvals.show"),
+                        ("error", class),
+                        ("event", "cli.error"),
+                    ],
+                    &[("via", ctx.env.caps.via)],
+                ),
+            );
+            return Some(Outcome {
+                stdout: format!("error: {}\n", error.message),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
         }
-        // `cli.main`: a KeyError prints `error: <repr>`, logs `cli.error`
-        // and exits 2 with no `cli.run` row.
-        append_row(
-            ctx,
-            &row(
-                &[
-                    ("command", "approvals.show"),
-                    ("error", "keyerror"),
-                    ("event", "cli.error"),
-                ],
-                &[("via", ctx.env.caps.via)],
-            ),
-        );
-        return Some(Outcome {
-            stdout: format!("error: 'unknown approval {id}'\n"),
-            stderr: String::new(),
-            code: 2,
-            emit_event: false,
-        });
     };
+    let item = &item;
     let (status, title) = (text(item, "status")?, text(item, "title")?);
     let mut out = format!("{id} {status}: {title}");
     match field(item, "note") {
