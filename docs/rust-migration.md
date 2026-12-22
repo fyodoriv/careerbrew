@@ -9595,3 +9595,13 @@ policy intersections, refresh order, machine guards, readiness, cloud
 folders and sign-in decisions. It also starts an isolated process for
 the home marker check. The rust-07c Python suite still compares
 the MCP probes with recorded facts.
+
+**Marker expansion (#303, #1380).** **Hypothesis.** A native detection
+must never miss a marker that Python uses to suggest a corporate role.
+**Measurement.** Run `scripts/setup-oracle.sh` from the repository root,
+then `cargo test --locked -p careerbrew-setup --test setup_contracts`.
+**Success.** Match the recorded decisions for empty markers, doubled
+slashes, account names and unset or empty HOME. Return the exact role
+refusal and cover every recorded reason for ending a sign-in.
+**Pivot.** Defer to Python on any unresolved account before printing a role.
+**Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
