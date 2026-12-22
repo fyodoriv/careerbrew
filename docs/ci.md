@@ -288,8 +288,8 @@ build the release CLI.
 
 Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay`.
 It requires a checkout without `.venv`. Cargo builds the selected tests, then
-each test executable and its CLI children run with only `cat` and `dirname`
-on PATH for the speech fixtures. The ordinary nextest run still follows.
+each test executable and its CLI children run with only `cat`, `dirname` and
+`git` on PATH for speech and repository fixtures. The ordinary nextest run still follows.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
 
@@ -454,6 +454,21 @@ For a new source file, add its printed `!/` line to the root
 `.gitignore`, then stage the rule and the source together. For a new
 subdirectory, follow the existing `xtask/src/bin` pattern: allow the
 directory, ignore its contents, then allow each intended source file.
+
+## New files at commit time
+
+The commit hook also runs `scripts/check-commit-files.sh`. It stops two
+mistakes that the hosted checks would report about 40 minutes later:
+
+- A `.rs` file or `Cargo.toml` under `crates/` or `xtask/` that Git
+  ignores (`target/` is left out). It prints the `.gitignore` lines to add.
+- An added file that the migration inventory covers and no row names. It
+  prints the fragment to edit under `docs/plans/rust-inventory.d/` and an
+  example row. It reads the covered kinds from `xtask/src/inventory.rs`.
+
+It reads the staged rows, so stage the row with the file. It does not check
+embedded sites, such as a new workflow line;
+`cargo xtask migration inventory --check` does.
 
 ## Tests run on hosted CI only
 

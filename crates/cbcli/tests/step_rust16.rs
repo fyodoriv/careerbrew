@@ -12,9 +12,8 @@
 //!
 //! Each served case runs Python and the native binary in the same fresh
 //! synthetic home and compares stdout, exit code, data-root files (with
-//! content digests) and event rows. Homes that a command writes to carry a
-//! `.plaintext` marker: an encrypted file differs on every write, on both
-//! sides.
+//! content digests for plaintext) and event rows. The sealed work suite
+//! also decrypts the records and compares their contents.
 mod common;
 
 use common::*;
@@ -808,7 +807,7 @@ fn work_promise_writers_refuse_what_they_cannot_match() {
     for (label, args) in cases {
         refuses(&prepare_setup(&PROMISES_REDACTION), args, label);
         refuses(&prepare_setup(&PROMISES_FLOW), args, label);
-        refuses(&prepare_setup(&PROMISES_SEALED), args, label);
+        assert_same(&prepare_setup(&PROMISES_SEALED), args, true, label);
     }
     // argparse's choices.
     refuses(
@@ -955,7 +954,7 @@ fn work_promise_scan_matches_python() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&PLAIN, &FEED_TRACKED, &SEALED_EMPTY] {
+    for setup in [&PLAIN, &FEED_TRACKED, &SEALED_EMPTY, &FEED_SEALED] {
         assert_same(&prepare_setup(setup), args, true, label);
     }
 }
@@ -965,7 +964,7 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&FEED_CRLF, &FEED_REDACTION, &FEED_SEALED] {
+    for setup in [&FEED_CRLF, &FEED_REDACTION] {
         refuses(&prepare_setup(setup), args, label);
     }
     // A new promise: Python writes a record with a random id.
@@ -1036,28 +1035,26 @@ fn work_promise_add_refuses_what_it_cannot_match() {
         &["work", "promise", "add", "   "],
         label,
     );
-    refuses(
+    assert_same(
         &prepare_setup(&PROMISES_SEALED),
         &["work", "promise", "add", "x", "--parent", "missing-proj"],
+        true,
         label,
     );
-    // A due form other than `YYYY-MM-DD`, and a sealed folder: Python
-    // writes a record with a random `incarnation_id` there.
+    // A compact date still needs Python.
     native_refuses(
         &prepare_setup(&PROMISES),
         &["work", "promise", "add", "x", "--due", "20261123"],
         label,
     );
-    native_refuses(
-        &prepare_setup(&PROMISES_SEALED),
-        &["work", "promise", "add", "send the synthetic report"],
-        label,
-    );
-    native_refuses(
-        &prepare_setup(&SEALED_EMPTY),
-        &["work", "promise", "add", "send the synthetic report"],
-        label,
-    );
+    for setup in [&PROMISES_SEALED, &SEALED_EMPTY] {
+        assert_same(
+            &prepare_setup(setup),
+            &["work", "promise", "add", "send the synthetic report"],
+            true,
+            label,
+        );
+    }
 }
 
 /// The saved `work/projects.yaml` with each 32-hex `incarnation_id` masked:
@@ -1818,9 +1815,10 @@ fn day_handoff_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "day.handoff";
     // A promise in a sealed project file.
-    native_refuses(
+    assert_same(
         &prepare_setup(&PROMISES_SEALED),
         &["day", "handoff", "done", "promise-aaaa1111"],
+        true,
         label,
     );
     // Redaction could change the lines.
@@ -2058,7 +2056,7 @@ const PLAN_SEXAGESIMAL: Setup = Setup {
 const PLAN_SEALED: Setup = Setup {
     id: "plan-sealed",
     cli: &[],
-    files: &[],
+    files: &[("settings.yaml", "run_pages: false\n")],
 };
 
 #[test]
@@ -2121,8 +2119,7 @@ fn day_next_refuses_what_it_cannot_match() {
     ] {
         refuses(&prepare_setup(setup), &["day", "next"], label);
     }
-    // Python writes the plan sealed, which differs on every run.
-    native_refuses(&prepare_setup(&PLAN_SEALED), &["day", "next"], label);
+    assert_same(&prepare_setup(&PLAN_SEALED), &["day", "next"], true, label);
 }
 
 #[test]
@@ -2178,7 +2175,7 @@ fn day_plan_refuses_what_it_cannot_match() {
     let label = "day.plan";
     // Run pages on (the default): the page holds the run's lines.
     native_refuses(&prepare_setup(&PLAIN), &["day", "plan"], label);
-    native_refuses(&prepare_setup(&PLAN_SEALED), &["day", "plan"], label);
+    assert_same(&prepare_setup(&PLAN_SEALED), &["day", "plan"], true, label);
     refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
     let zone = prepare_setup(&PLAN_ZONE);
     refuses(&zone, &["day", "plan", "--date", "2026-11-23"], label);

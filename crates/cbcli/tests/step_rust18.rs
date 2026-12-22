@@ -287,10 +287,9 @@ fn ladder_import_matches_python() {
         cli: &[],
         files: &[("import/good.yaml", IMPORT_LADDER)],
     });
-    // A sealed home refuses; either way the result must equal Python's.
     let args = import_args(&sealed, "good.yaml");
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    assert_same(&sealed, &words, false, "ladder.import sealed home");
+    assert_same(&sealed, &words, true, "ladder.import sealed home");
 }
 
 /// Tasks for the plan: tagged and untagged ones, a due date, a done task,
