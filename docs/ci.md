@@ -308,6 +308,8 @@ side by side, and run doctests with Cargo.
 The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
 It checks for missing rows and new refusals against `config/python-need.csv`
 in this checkout. Against the merge base it rejects only new dependencies.
+A web route that the merge base already sends to Python but does not list can
+still be added.
 Improvements pass with a refresh notice.
 macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
