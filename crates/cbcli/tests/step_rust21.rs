@@ -1074,7 +1074,10 @@ fn lines_are_redacted_as_say_does() {
     // Goals use plugin terms. The drill also reads its item.
     let plugin = prepare_setup(&Setup {
         id: "say-terms-plugin",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-acme"],
+            &["plugin", "add", "tests/fixtures/plugin-1249-rubric"],
+        ],
         files: &[PLAIN],
     });
     assert_same(&plugin, &["goals", "show"], true, "goals.show plugin");
