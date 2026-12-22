@@ -7158,7 +7158,8 @@ with a company, so it still reaches the Python handler.
 engine and voice grader that the CLI uses. A confirmed attempt is recorded
 once: after the first write or speech-to-text run the request never goes to
 Python. The body is Python's, byte for byte. Python does not redact these
-routes, so the native front does not either. Cases: `drill-*` in
+routes, so the native front does not either. A drill item that holds a
+nested map goes to Python, which keeps its key order. Cases: `drill-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
@@ -10182,6 +10183,8 @@ changed file is a miss. One web route fewer needs Python in each census home.
 **Pivot.** Send the route back to Python if one byte differs.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+An empty `project_priority` ranks no project, as in Python.
 
 The request still goes to Python for a stored shape the view does not read
 the same way. Examples are a damaged file, a task with the old `link` key, a

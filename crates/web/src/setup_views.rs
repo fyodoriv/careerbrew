@@ -180,3 +180,22 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     ]);
     Some((body, unresolved.take()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::POLICY_KEYS;
+    use std::collections::BTreeSet;
+
+    /// A key `merge_policy` adds must get its place in Python's order here.
+    #[test]
+    fn every_policy_key_has_its_place() {
+        let policy = careerbrew_setup::plugins::merge_policy(&[], &Default::default());
+        let keys: BTreeSet<&str> = policy
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, POLICY_KEYS.iter().copied().collect());
+    }
+}

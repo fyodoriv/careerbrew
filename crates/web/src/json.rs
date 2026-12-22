@@ -82,7 +82,6 @@ fn write(out: &mut String, value: &J) {
     }
 }
 
-/// `json.dumps(value)` with Python's default arguments.
 /// `value` with the keys of each object in the order of `order`, the others
 /// after them. `serde_json` sorts keys; Python keeps the order it built.
 pub(crate) fn keys_first(value: J, order: &[&str]) -> J {
@@ -106,6 +105,7 @@ pub(crate) fn keys_first(value: J, order: &[&str]) -> J {
     }
 }
 
+/// `json.dumps(value)` with Python's default arguments.
 pub fn dumps(value: &J) -> String {
     let mut out = String::new();
     write(&mut out, value);

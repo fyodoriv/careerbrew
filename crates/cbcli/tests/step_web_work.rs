@@ -324,6 +324,16 @@ fn variants(home: &Home) {
             },
         );
     }
+    for (key, ranking) in [
+        ("ranking-empty-list", "[]"),
+        ("ranking-empty-text", "''"),
+        ("ranking-null", "null"),
+    ] {
+        let settings = format!("project_priority: {ranking}\n");
+        with_file(home, "settings.yaml", &settings, || {
+            same(home, key);
+        });
+    }
     // A policy with allowed hosts, and sources the agent reads.
     let manifest = "plugins/acme/careerbrew-plugin.yaml";
     let text = std::fs::read_to_string(home.data.join(manifest)).unwrap();

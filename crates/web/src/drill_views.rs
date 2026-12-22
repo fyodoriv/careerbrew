@@ -61,6 +61,19 @@ fn out(value: &Value) -> J {
     }
 }
 
+/// Whether a value of the item holds a map. Only the order of the item's own
+/// keys is read from its file, so a nested map would come out sorted.
+fn nested_map(item: &Value) -> bool {
+    fn holds(value: &Value) -> bool {
+        match value {
+            Value::Object(_) => true,
+            Value::Array(items) => items.iter().any(holds),
+            _ => false,
+        }
+    }
+    item.as_object().is_some_and(|map| map.values().any(holds))
+}
+
 /// The tutor's data root must be the one this server serves.
 fn practice(ctx: &Context) -> Option<TutorPractice> {
     (careerbrew_voice::data_root().ok()? == ctx.root).then_some(())?;
@@ -93,6 +106,9 @@ fn view(ctx: &Context) -> Option<J> {
         Err(error) if error.class == "VoiceError" => false,
         Err(_) => return None,
     };
+    if nested_map(&item) {
+        return None;
+    }
     // The file's keys, then the two Python adds.
     let mut keys = match item.get("id") {
         Some(Value::String(id)) => practice.item_keys(id).ok()?,
@@ -246,4 +262,18 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         || voice::answer(&practice, item, Some(typed), None, None),
         false,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nested_map;
+    use serde_json::json;
+
+    #[test]
+    fn an_item_with_a_nested_map_goes_to_python() {
+        assert!(!nested_map(&json!(null)));
+        assert!(!nested_map(&json!({"id": "a", "tags": ["b"]})));
+        assert!(nested_map(&json!({"id": "a", "source": {"z": 1, "a": 2}})));
+        assert!(nested_map(&json!({"id": "a", "links": [[{"url": "x"}]]})));
+    }
 }
