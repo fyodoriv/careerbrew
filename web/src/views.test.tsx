@@ -544,7 +544,7 @@ describe("views", () => {
   it("Library writes a study topic that is an acronym in capitals (US-75 visual review)", async () => {
     mockApi({ pages: [{ id: "k1", title: "What is AutoML?", section: "knowledge:ai", file: "k1" }, { id: "k2", title: "What is a B-tree?", section: "knowledge:computer science", file: "k2" }, { id: "k3", title: "What is a token?", section: "knowledge:ai engineering", file: "k3" }] });
     render(<LibraryView />);
-    expect(await screen.findByRole("heading", { name: /^Interview knowledge · AI/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /^Interview knowledge · AI \d/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Interview knowledge · Computer science/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^Interview knowledge · AI engineering/ })).toBeInTheDocument();
   });
