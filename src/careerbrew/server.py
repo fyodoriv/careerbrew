@@ -1511,9 +1511,18 @@ def serve_in_thread(port: int, token: str | None = None) -> tuple[ThreadingHTTPS
     return srv, t
 
 
+def _stop_when_front_exits(stdin: int) -> None:
+    # This handler process owns the reader. Its front closes the only writer
+    # on exit. Stop even if a request or the warmer is still running.
+    if not os.read(stdin, 1):
+        os._exit(0)
+
+
 def run(port: int = 8765) -> None:
     import sys
 
+    if os.environ.pop("CAREERBREW_WEB_PARENT_PIPE", None) == "1":
+        threading.Thread(target=_stop_when_front_exits, args=(sys.stdin.fileno(),), name="careerbrew-web-parent", daemon=True).start()
     pinned = os.environ.get("CAREERBREW_SERVE_TOKEN") or None  # e2e runs pin it; otherwise the stable token
     stored = _stored_token()
     # start_background writes the token before it starts this process and holds the lock while it waits: read, never wait.

@@ -118,6 +118,7 @@ __pycache__/
 !/crates/voice/tests/
 /crates/voice/tests/*
 !/crates/voice/tests/fake_judge.rs
+!/crates/voice/tests/eval_limits.rs
 !/crates/vault/
 /crates/vault/*
 !/crates/vault/Cargo.toml
@@ -217,6 +218,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/parity.rs
+!/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
@@ -474,7 +476,10 @@ __pycache__/
 !/xtask/src/bin/release-tree.rs
 !/xtask/src/bin/release-tree/
 !/xtask/src/bin/release-tree/audit.rs
+!/xtask/src/bin/release-tree/identity.rs
 !/xtask/src/bin/release-tree/media.rs
+!/xtask/src/bin/release-tree/reviews.rs
+!/xtask/tests/release_reviews.rs
 !/xtask/tests/release_tree.rs
 !/xtask/tests/fixtures/linux-observer/supervisor.py
 

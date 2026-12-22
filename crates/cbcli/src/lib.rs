@@ -141,8 +141,16 @@ pub(crate) fn say(stdout: String, terms: &[String]) -> Option<String> {
 }
 
 fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
+    // The catalog has one optional name. Only accept the two exact forms
+    // emitted by the action builder, keeping dash-prefixed names on fallback.
+    let (args, mut name) = match args {
+        [sep, name] if sep == "--" && !name.starts_with('-') => (&args[..0], Some(name.as_str())),
+        [flag, sep, name] if flag == "--json" && sep == "--" && !name.starts_with('-') => {
+            (&args[..1], Some(name.as_str()))
+        }
+        _ => (args, None),
+    };
     let mut json = false;
-    let mut name: Option<&str> = None;
     let mut unknown: Vec<&str> = Vec::new();
     let mut help = false;
     for arg in args {

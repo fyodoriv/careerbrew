@@ -239,6 +239,24 @@ fn a_home_with_tasks_is_served_for_work_focus() {
     }
 
     a_home_with_tasks_is_served_for_the_pm_grade_and_send();
+    strict("2026-11-30T12:00:00");
+    let home = prepare_setup(&Setup {
+        id: "rust28c-812-urgent",
+        cli: &[],
+        files: &[
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t001, title: Synthetic refactor, estimate_h: 2}\n- {id: t002, title: Synthetic reply, estimate_h: 0.5, due: '2026-11-30'}\n",
+            ),
+            (
+                "day/plan-2026-11-30.json",
+                r#"{"schedule":[{"task":"t001","reason":"impact 3"}]}"#,
+            ),
+        ],
+    });
+    for args in [&["day", "next"], &["work", "focus"]] {
+        assert!(assert_same(&home, args, true, "rust28c-812-urgent"));
+    }
 }
 
 /// A synthetic task list with plain titles: work for today and the next

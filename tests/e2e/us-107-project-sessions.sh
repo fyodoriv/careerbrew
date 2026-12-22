@@ -10,6 +10,7 @@ cb config set work_session_cap 2 >/dev/null
 expect "$(cb work session open billing --id sess-a1)" "session sess-a1 opened and recorded as a session loop" "the agent opens a project's session"
 cb work session open ledger --id sess-b2 >/dev/null
 expect "$(cb work session open billing)" "session sess-a1 reused" "later the same day the project gets its live session back"
+expect "$(cb work session open billing --id sess-a1)" "session sess-a1 reused" "the same id again is a reuse with exit 0, not a refusal (#221)"
 out="$(cb work session open billing --id sess-two 2>&1 || true)"
 expect "$out" "already has a live session today" "error case: a second session for one project"
 expect "$out" 'careerbrew work session handoff sess-a1 "<status and next step>"' "the conflict explains how to record a handoff"
