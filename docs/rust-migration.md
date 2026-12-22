@@ -9473,3 +9473,15 @@ and `cargo test --locked -p careerbrew-sources transport`.
 **Pivot.** More than 0 requests that carry a token to another address: remove the redirect support.
 
 **Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+## The setup view in the web server (#1280)
+
+`GET /api/setup` is native.
+It reads the role, the plugins, the policy and each connector's state through the setup and sources libraries.
+`connectors::status_with` holds the whole Python rule: the token steps of all seven connector kinds, the Outlook reconnect and the Keychain check.
+The answer has private terms redacted, which the Python view did not do.
+`step_web_setup` compares it with the recorded Python answers on an empty, an `init`, a filled and a sealed home.
+
+A damaged settings file, machine policy or plugin lock, a locked key, and a plugin entry with no version go to Python, which gives its own status and body.
+A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
+The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.
