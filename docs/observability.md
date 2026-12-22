@@ -357,4 +357,6 @@ are skipped. Older CLI refusals without a reason appear under `legacy`.
 A hand-over counts once at dispatch, even if Python then fails.
 A native answer, a direct Python invocation, a disabled native route and
 a web request with no reachable handler do not count. Logging off leaves
-no observations. A zero only describes the recorded window.
+no observations. A failed hand-over log write also leaves a gap and
+does not stop dispatch. Starting the Rust CLI directly skips the console
+counter. A zero only describes the recorded window.

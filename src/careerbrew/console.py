@@ -97,11 +97,19 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     """
     from . import events, paths
 
-    via = via or _ran_via
+    source = via or _ran_via
+
+    def count(event: str, command: str, reason: str) -> None:
+        # Observing a transfer must never prevent Python from taking over.
+        try:
+            events.emit(event, command=command, reason=reason, via=source())
+        except (OSError, RuntimeError, ValueError):
+            pass
+
     if os.environ.get("CAREERBREW_NATIVE", "").strip().lower() == "off":
         delegated = os.environ.pop("CAREERBREW_PYTHON_HANDOFF", None)
         if delegated in NATIVE_HANDOFF and argv and delegated == argv[0]:
-            events.emit("cli.native_unsupported", command=delegated, reason="delegate", via=via())
+            count("cli.native_unsupported", delegated, "delegate")
         return None
     rest = list(argv)
     if rest and all(word in ("--no-watch", "--no-web", "--no-refresh") for word in rest):
@@ -131,7 +139,7 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
         return None
     binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or NATIVE_BIN)
     if not (binary.is_file() and os.access(binary, os.X_OK)):
-        events.emit("cli.native_fallback", command=name, reason="binary", via=via())
+        count("cli.native_fallback", name, "binary")
         return None
     import subprocess
 
@@ -152,17 +160,17 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
             try:
                 os.execve(str(binary), [str(binary), *argv], child_env)  # noqa: S606 -- same pid: the binary execs Python in turn
             except OSError:
-                events.emit("cli.native_fallback", command=name, reason="binary", via=via())
+                count("cli.native_fallback", name, "binary")
                 return None
         try:
             rc = subprocess.run([str(binary), *argv], check=False, env=child_env).returncode
         except KeyboardInterrupt:
             return 130
         except OSError:
-            events.emit("cli.native_fallback", command=name, reason="binary", via=via())
+            count("cli.native_fallback", name, "binary")
             return None
         if rc == NATIVE_UNSUPPORTED:  # it refuses before printing anything
-            events.emit("cli.native_unsupported", command=name, reason="stream", via=via())
+            count("cli.native_unsupported", name, "stream")
             return None
         return 128 - rc if rc < 0 else rc
     # An action that reads a piped stdin gets it read here first: a refusal (exit 64) then hands the same text to Python.
@@ -180,11 +188,11 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     except KeyboardInterrupt:
         return 130  # Ctrl-C reached the child too; exit as a shell would, with no traceback
     except OSError:  # present and executable, but it cannot start (wrong architecture, bad interpreter)
-        events.emit("cli.native_fallback", command=name, reason="binary", via=via())
+        count("cli.native_fallback", name, "binary")
         return None
     if done.returncode == NATIVE_UNSUPPORTED:  # nothing it printed is shown, so Python never runs after native output
         reason = next((word for word in events.HANDOVER_REASONS if done.stderr == word.encode()), "legacy")
-        events.emit("cli.native_unsupported", command=name, reason=reason, via=via())
+        count("cli.native_unsupported", name, reason)
         if piped is not None:
             import io
 
