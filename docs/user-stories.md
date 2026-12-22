@@ -2546,7 +2546,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given MCP servers, agent memory, LLM gateways or cloud AI hosting, when I take my daily lessons, then their cards come without my asking and their minutes count; the reading course goes deeper, and a work move matches each one (tests: `each_agent_platform_topic_has_a_lesson_and_a_work_move`, `test_the_whole_course_on_a_corporate_machine`, `tests/e2e/us-133-corporate-growth.sh`).
   - Given everything the lane can show on a corporate machine, when the shared work-safe word list checks it, then it finds no job-search word (test: `tests/e2e/us-133-corporate-growth.sh`).
 - **Metric**: AI share of finished work hours over 28 days (`careerbrew work growth --json`, `share.now`). **Target**: at or above `share.target` three months after the goal is set.
-- **Skill**: `skills/careerbrew-work-day`, `skills/careerbrew-ai-lessons` (the lesson lane)
+- **Skill**: `skills/careerbrew-ai-lessons` (the lesson lane), with `skills/careerbrew-work-day`
 - **Web views**: Goals
 
 | Case | Test | Log event |
