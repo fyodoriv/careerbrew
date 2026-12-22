@@ -370,18 +370,16 @@ fn data_show_matches_python() {
         true,
         "data.show offers hidden",
     );
-    let unknown = prepare_setup(&Setup {
-        id: "show-offers-keys",
-        cli: &[],
-        files: &[(
-            "jobs/market.yaml",
-            "exampleco:\n  pay: 1\npay:\n  - id: a\n    examplefield: {low: 1}\n",
-        )],
-    });
-    assert_same(
-        &unknown,
+    refuses(
+        &Setup {
+            id: "show-offers-keys",
+            cli: &[],
+            files: &[(
+                "jobs/market.yaml",
+                "exampleco:\n  pay: 1\npay:\n  - id: a\n    examplefield: {low: 1}\n",
+            )],
+        },
         &["data", "show", "jobs/market.yaml", "--keys"],
-        true,
         "data.show offers keys",
     );
     let sealed = prepare_setup(&Setup {
