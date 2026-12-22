@@ -129,19 +129,38 @@ def in_country(location: str, country: str, remote: bool) -> bool:
     return country in countries_in(location) or bool(remote and re.search(f"{COUNTRIES[country][4]}|{_WORLD}", location))
 
 
+_TAIL = r"(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,120}"  # to the end of the sentence; "U.S." does not end one
 _WHO = re.compile(
-    r"(?:\bopen (?:only )?to (?:candidates|applicants|residents|people)|\b(?:candidates|applicants) (?:residing|based|located|living|who (?:reside|live|are (?:based|located)))"
-    r"|\bmust (?:currently )?(?:reside|live|be (?:currently )?(?:based|located|residing|a resident)|be (?:legally )?(?:authori[sz]ed|eligible) to work)|\b(?:only|exclusively) (?:hiring|considering|accepting)|\bresidents of)\b[^.;\n]{0,120}",
+    r"\bopen (?:only )?to (?:candidates|applicants|residents|people|those)\b"
+    + _TAIL
+    + r"|\bmust (?:currently )?(?:reside|live|be (?:currently )?(?:based|located|residing|a resident)|be (?:legally )?(?:authori[sz]ed|eligible) to work|be (?:physically )?(?:present )?(?:in|on)|be an?\s(?:\S+\s){0,3}(?:citizen|national|permanent resident))\b"
+    + _TAIL
+    + rf"(?:;\s*or\b{_TAIL})?"
+    + r"|\b(?:only|exclusively) (?:be )?(?:hiring|considering|accepting)\b"
+    + _TAIL
+    # "US-based candidates only", but not a pay label: "US based applicants only $1 - $2".
+    + r"|(?:\bU\.S\.(?:A\.)?|[^.;\n]){0,60}\b(?:residents|citizens|candidates|applicants) only\b(?!\s*:?\s*(?:[$€£\d]|CAD|USD))",
     re.I,
 )
+_NOT_YOU = re.compile(r"\b(?:customers?|clients?|users?|partners?|vendors?|suppliers?|data|servers?|members)\s*$", re.I)  # "our customers must be based in the US"
+_ABOUT_PAY = re.compile(r"\b(?:pay|salary|compensation|range|benefits?)\b", re.I)
+_PURPOSE = re.compile(r"\bto (?:join|support|help|serve|collaborate|partner|work (?:with|closely))\b.*", re.I | re.S)  # "... to join our global team" says nothing about where you live
+_ANYWHERE = r"(?i:\bworldwide\b|\banywhere\b(?! in)|\bglobal (?:candidates|applicants|talent)\b)"
 
 
 def who_can_apply(text: str, country: str) -> str:
     """The sentence that opens the job to other countries only, or "". A board label can say Canada while the text says US residents."""
-    said = [m.group(0) for m in _WHO.finditer(text or "")]
+    text, said = text or "", []
+    for m in _WHO.finditer(text):
+        words = m.group(0)
+        if _NOT_YOU.search(text[max(0, m.start() - 30) : m.start()]) or (words.lower().endswith(" only") and _ABOUT_PAY.search(words)):
+            continue
+        if words.rstrip().endswith(":") or text[m.end() : m.end() + 2].strip() == ":":
+            words += text[m.end() : m.end() + 300]  # the places are the lines of a list
+        said.append(_PURPOSE.sub("", words))
     named = [s for s in said if countries_in(s)]
-    here = any(country in countries_in(s) or re.search(f"{COUNTRIES[country][4]}|{_WORLD}", s) for s in said)
-    return "" if here or not named else " ".join(named[0].split())
+    here = any(country in countries_in(s) or re.search(f"{COUNTRIES[country][4]}|{_ANYWHERE}", s) for s in said)
+    return "" if here or not named else " ".join(named[0].split())[:300]
 
 
 def place_ok(row: dict[str, Any], country: str, place: str) -> tuple[bool, str]:
@@ -439,11 +458,11 @@ def wilson(k: float, n: int, z: float = 1.96) -> tuple[float, float]:
     return max(0.0, mid - half), min(1.0, mid + half)
 
 
-def checked(found: int, rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
+def checked(found: int, rows: Sequence[dict[str, Any]], limit: float = WRONG_MAX) -> dict[str, Any]:
     """A count with its check. Until every sampled row has a label, the status is "not checked" and there is no value."""
     right, labelled = sum(r["label"] == "right" for r in rows), sum(r["label"] in ("right", "wrong") for r in rows)
     base = {"found": found, "sampled": len(rows), "labelled": labelled, "right": right}
-    status = "not checked" if labelled < len(rows) or found and not rows else "too many wrong" if labelled - right >= WRONG_MAX else ""
+    status = "not checked" if labelled < len(rows) or found and not rows else "too many wrong" if labelled - right >= limit else ""
     if status:
         return {**base, "status": status, "value": None, "low": None, "high": None, "share_low": None}
     if len(rows) == found:  # every row was read: the count is exact
@@ -452,12 +471,15 @@ def checked(found: int, rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     return {**base, "status": "checked", "value": round(found * share), "low": math.floor(found * low), "high": math.ceil(found * high), "share_low": low}
 
 
-def count_text(c: dict[str, Any]) -> str:
+def count_text(c: dict[str, Any], reopened: int = 0, ask: int = 0) -> str:
+    """The count in words. Jobs to "ask first" make it a range: the low end leaves them out, the high end counts them."""
     if c["status"] == "too many wrong":
         return f"not shown ({c['labelled'] - c['right']} of {c['sampled']} sample rows wrong)"
     if c["status"] != "checked":
         return f"not checked ({c['labelled']} of {c['sampled']} sample rows labeled)"
-    return f"{c['value']} ({c['right']} of {c['sampled']} sample rows right)"
+    value = c["value"] + reopened
+    notes = [f"{c['right']} of {c['sampled']} sample rows right"] * bool(c["sampled"] or not (reopened or ask)) + [f"{reopened} open again after your mark"] * bool(reopened) + [f"{ask} ask first"] * bool(ask)
+    return f"{value}{f' to {value + ask}' if ask else ''} ({'; '.join(notes)})"
 
 
 # ---------- likelihood ----------
@@ -494,6 +516,11 @@ def estimate(inputs: dict[str, Any]) -> dict[str, Any]:
     return {"label": "estimate", "low": round(low, 3), "high": round(high, 3), "planned": planned, "n_low": n_low, "n_high": n_high, "limited_by_jobs": n_high < planned or n_low < planned, "formula": "1 - (1 - p) ** n"}
 
 
+def range_text(est: dict[str, Any]) -> str:
+    """The range as every page and the command line write it, so two places never round it differently."""
+    return f"{est['low']:.0%} to {est['high']:.0%}"
+
+
 def verdict_text(name: str, est: dict[str, Any], inputs: dict[str, Any]) -> str:
     """The verdict sentence, one clause for each condition that has an input and none for the rest."""
     where = COUNTRIES[inputs["country"]][0]
@@ -503,7 +530,7 @@ def verdict_text(name: str, est: dict[str, Any], inputs: dict[str, Any]) -> str:
         clauses.append("counting only jobs that accept the education you have now")
     if inputs.get("pay_floor"):
         clauses.append("posted base pay at or above your floor")
-    text = f"Estimate: {est['low']:.0%} to {est['high']:.0%} chance of at least one offer as {name} ({'; '.join(clauses)})."
+    text = f"Estimate: {range_text(est)} chance of at least one offer as {name} ({'; '.join(clauses)})."
     if missing := unmodelled(text.replace(name, ""), inputs):
         raise ValueError(f"the verdict states {', '.join(missing)} but no input models it")
     return text

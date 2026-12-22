@@ -756,7 +756,7 @@ def _amount(value: float | None) -> str:
 def profession_switch(rep: dict[str, Any]) -> Run:
     """The profession-switch report (US-131). Names, pay and posting text are in the tables only; the labels are careerbrew's own words."""
     from .jobs.profession import ask_first, claim
-    from .jobs.profession_rules import ASK_FIRST
+    from .jobs.profession_rules import ASK_FIRST, range_text
 
     q, result = rep["question"], rep["result"]
     r = Run("profession-switch", "Is this profession switch realistic?")
@@ -764,13 +764,13 @@ def profession_switch(rep: dict[str, Any]) -> Run:
     for v in result["verdicts"]:
         est, i, edu = v["estimate"], v["inputs"], v["education"]
         enough = f"{edu['enough']} of {edu['read']} postings" if edu["own"] and edu["checked"] else "not checked"
-        verdicts.append([v["name"], f"{est['low']:.0%} to {est['high']:.0%} (estimate)" if est else "not shown" if v["stopped"] else "not checked" if v["waiting"] else "no estimate", v["openings_text"], v["text"]])
+        verdicts.append([v["name"], f"{range_text(est)} (estimate)" if est else v["state"], v["openings_text"], v["text"]])
         gaps = "; ".join(f"{g['what']} ({g['share']:.0%} of {g['of']} postings)" if "share" in g else f"{g['what']} (O*NET importance +{g['points']:g})" for g in v["gaps"])
-        meanings.append([v["name"], enough, gaps or "none found yet", v["first_step"], f"{v['stop_after']} applications with no interview" if v["stop_after"] else "-"])
+        rest = [enough, gaps or "none found yet", v["first_step"], f"{v['stop_after']} applications with no interview" if v["stop_after"] else "-"]
+        meanings.append([v["name"], *(["not shown"] * len(rest) if v["state"] == "not shown" else rest)])
         for basis in ("base", "total"):
             p = v["pay"][basis]
             change = f"{p['change_pct']:+.1f}%" if p["change_pct"] is not None else "-"
-            status = result["checks"]["pay"]["status"]
             pay.append(
                 [
                     v["name"],
@@ -782,7 +782,7 @@ def profession_switch(rep: dict[str, Any]) -> Run:
                     _amount(p["high"]),
                     _amount(p["current"]),
                     change,
-                    status,
+                    v["pay"]["status"],
                 ]
             )
         if est:

@@ -95,6 +95,12 @@ def set_input(pair: str) -> str:
     if not sep or key not in (*NUMBERS, *TEXTS):
         raise ProfessionError(f"use KEY=VALUE with one of: {', '.join((*NUMBERS, *TEXTS))}")
     allowed = {"education": rules.LEVELS, "country": tuple(rules.COUNTRIES), "place": rules.PLACES}
+    path = paths.sub(*INPUTS_FILE)
+    kept = store.read_yaml(path, {}) or {}
+    if not value:  # an empty value removes the old one
+        kept.pop(key, None)
+        store.write_yaml(path, kept)
+        return f"{key} (removed)"
     clean: Any = value.upper() if key in ("country", "currency") else value.lower()
     if key in NUMBERS:
         try:
@@ -107,8 +113,7 @@ def set_input(pair: str) -> str:
         raise ProfessionError(f"{key} must be one of: {', '.join(allowed[key])}")
     elif key == "currency" and not re.fullmatch(r"[A-Z]{3}", clean):
         raise ProfessionError("currency must be a three-letter code, such as CAD")
-    path = paths.sub(*INPUTS_FILE)
-    store.write_yaml(path, {**(store.read_yaml(path, {}) or {}), key: clean})
+    store.write_yaml(path, {**kept, key: clean})
     return key
 
 
@@ -307,14 +312,25 @@ def _jobs(rows: Sequence[dict[str, Any]], country: str) -> list[dict[str, Any]]:
     return list({(strategy.company_key(r["company"]), rules.title_key(r["title"])): r for r in ranked}.values())
 
 
+def _ask_jobs(rows: Sequence[dict[str, Any]], country: str) -> list[dict[str, Any]]:
+    return _jobs([r for r in rows if r["why_not"].startswith(rules.ASK_FIRST)], country)
+
+
+def _ask_companies(rows: Sequence[dict[str, Any]], country: str, meaning: str, open_rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One "ask first" job for each company that has no open job of this meaning, so no company counts twice."""
+    known = {strategy.company_key(r["company"]) for r in open_rows}
+    return _companies([r for r in _ask_jobs(rows, country) if r["meaning"] == meaning and strategy.company_key(r["company"]) not in known])
+
+
 def _rule_rows(report: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """The rows each keyword rule found: what its sample is drawn from."""
     rows, country = report["rows"], report["question"]["country"]
     here = _jobs([r for r in rows if r["open_here"]], country)
     out = {f"openings:{m['slug']}": _companies([r for r in here if r["meaning"] == m["slug"]]) for m in report["question"]["meanings"]}
+    out["ask-first"] = [r for m in report["question"]["meanings"] for r in _ask_companies(rows, country, m["slug"], out[f"openings:{m['slug']}"])]
     # One row per job in every country, so a repost or a job in nine cities counts once.
     out["education"] = _jobs([r for r in rows if r["has_text"]], country)
-    out["pay"] = [r for r in here if any(rules.pay_here(r["pay"], country, basis) for basis in ("base", "total"))]
+    out["pay"] = [r for r in [*here, *out["ask-first"]] if any(rules.pay_here(r["pay"], country, basis) for basis in ("base", "total"))]
     out["tools"] = [r for r in out["education"] if r["tools"]]
     return out
 
@@ -418,18 +434,23 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
     """Every number of the report, from the saved rows and labels alone."""
     q, me = report["question"], report["private"]
     found = _rule_rows(report)
-    checks = {rule: rules.checked(len(found[rule]), rows) for rule, rows in report["samples"].items()}
+    # A wrong "ask first" row is an open job, not a bad count, so no number of them withholds a verdict.
+    checks = {rule: rules.checked(len(found[rule]), rows, math.inf if rule == "ask-first" else rules.WRONG_MAX) for rule, rows in report["samples"].items()}
     offer = _rate(me["funnel"]["offer"], me["funnel"]["applied"], ASSUMED["offer_rate"])
     screen = _rate(me["funnel"]["screen"], me["funnel"]["applied"], ASSUMED["screen_rate"])
     switch = ASSUMED["switch"]
     now_ms = datetime.fromisoformat(report["at"]).timestamp() * 1000
     wrong = _wrong(report)
-    open_jobs = [r for r in _jobs([r for r in report["rows"] if r["open_here"]], q["country"]) if r["id"] not in wrong["openings"]]
+    reopened = [r for r in found["ask-first"] if r["id"] in wrong["ask-first"]]
+    open_jobs = [r for r in _jobs([r for r in report["rows"] if r["open_here"]], q["country"]) if r["id"] not in wrong["openings"]] + reopened
     verdicts = []
     for m in q["meanings"]:
         mine = [r for r in open_jobs if r["meaning"] == m["slug"]]
         texted = [r for r in found["education"] if r["meaning"] == m["slug"] and r["id"] not in wrong["education"]]
         openings = checks[f"openings:{m['slug']}"]
+        good = [r for r in found[f"openings:{m['slug']}"] if r["id"] not in wrong["openings"]]
+        again = [r for r in reopened if r["meaning"] == m["slug"]]
+        ask = [r for r in _ask_companies(report["rows"], q["country"], m["slug"], good) if r["id"] not in wrong["ask-first"]]
         needed = [f"openings:{m['slug']}"]
         inputs: dict[str, Any] = {"country": q["country"], "place": q["place"], **{k: me[k] for k in ("hours_week", "weeks", "hours_application")}}
         inputs |= {"offer_rate_low": offer["low"], "offer_rate_high": offer["high"], "offer_rate_from": offer["from"], "switch_low": switch[0], "switch_high": switch[1], "switch_from": "assumption"}
@@ -447,12 +468,14 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
             low, high = pay["floor_share"]
             shares.append((_spread(low, checks["pay"])[0], _spread(high, checks["pay"])[1]))
         waiting = [r for r in needed if checks[r]["status"] != "checked"]
-        stopped = [r for r in needed if checks[r]["status"] == "too many wrong"]
-        if checks["pay"]["status"] != "checked":  # no number before its sample is checked
+        stopped = [r for r in needed if checks[r]["status"] == "too many wrong" and (openings["found"] or again or ask)]
+        withheld = openings["status"] == "too many wrong"
+        pay["status"] = "not shown" if withheld else checks["pay"]["status"]
+        if pay["status"] != "checked":  # no number before its sample is checked, or from rows that are not openings
             pay |= {basis: {**dict.fromkeys(pay[basis]), "note": "", "current": pay[basis]["current"]} for basis in ("base", "total")}
             pay.pop("floor_share", None)
         read = checks["education"]["status"] == "checked"
-        out = {**m, "openings": openings, "openings_text": rules.count_text(openings), "pay": pay, "waiting": waiting, "stopped": stopped, "estimate": None, "text": ""}
+        out = {**m, "openings": openings, "openings_text": rules.count_text(openings, len(again), len(ask)), "pay": pay, "waiting": waiting, "stopped": stopped, "estimate": None, "text": ""}
         out["education"] = {
             "own": own,
             "read": len(texted),
@@ -461,7 +484,7 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
             "checked": read,
             "onet": report["occupations"].get(m["soc"], {}).get("education", {}),
         }
-        if not openings["found"]:
+        if not (openings["found"] or again or ask):
             # No posting found is a limit of the sources, never a 0% chance.
             out["text"] = f"{m['name']}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs."
         elif stopped:
@@ -469,34 +492,38 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
         elif waiting:
             out["text"] = f"{m['name']}: not checked. Label the samples first: {', '.join(waiting)}."
         else:
-            here = [r for r in found[f"openings:{m['slug']}"] if r["id"] not in wrong["openings"]]
+            here = [*good, *again, *ask]
+            most = openings["high"] + len(again) + len(ask)  # the low end leaves the "ask first" jobs out
             recent = sum(1 for r in here if r["posted_ms"] and now_ms - r["posted_ms"] <= 30 * DAY * 1000) / len(here) if here else 0
-            new = openings["high"] * recent * inputs["weeks"] / (52 / 12)
+            new = most * recent * inputs["weeks"] / (52 / 12)
             low = high = 1.0
             for a, b in shares:
                 low, high = low * a, high * b
-            inputs |= {"jobs_low": int(openings["low"] * low), "jobs_high": math.ceil((openings["high"] + new) * high - 1e-9)}
-            if not inputs["jobs_high"] and any(_may_fit(r, report) for r in mine):
+            inputs |= {"jobs_low": int((openings["low"] + len(again)) * low), "jobs_high": math.ceil((most + new) * high - 1e-9)}
+            if not inputs["jobs_high"] and any(_may_fit(r, report) for r in [*mine, *ask]):
                 inputs["jobs_high"] = 1  # the shares come from all countries; an opening here that fits still counts
-            if not openings["high"]:
+            if not most:
                 out["text"] = f"{m['name']}: every sample row was wrong, so no opening counts here. Change the job titles of this meaning and check again."
             elif inputs["jobs_high"]:
                 out["estimate"] = rules.estimate(inputs)
                 out["text"] = rules.verdict_text(m["name"], out["estimate"], inputs)
             else:
                 limits = [words for key, words in (("education", "the education you have now"), ("pay_floor", "your pay floor")) if key in inputs]
-                out["text"] = f"{m['name']}: {rules.count_text(openings)} openings here, and none fits {' and '.join(limits) or 'the place you asked for'}."
+                out["text"] = f"{m['name']}: openings here: {out['openings_text']}, and none fits {' and '.join(limits) or 'the place you asked for'}."
         out["inputs"] = inputs
         out["gaps"] = _gaps(m, texted, report, {rule for rule, c in checks.items() if c["status"] == "checked"})
         out["first_step"] = _first_step(m["name"], out["gaps"])
         out["stop_after"] = rules.stop_line(screen["low"] * switch[0], screen["high"] * switch[1])
+        out["state"] = "estimate" if out["estimate"] else "not shown" if stopped else "not checked" if waiting else "no estimate"
+        if stopped:  # nothing that rests on the withheld value looks finished
+            out |= {"gaps": [], "first_step": "", "stop_after": None}
         verdicts.append(out)
     return {"verdicts": verdicts, "checks": checks, "screen_rate": screen, "unread": _unread(report)}
 
 
 def ask_first(report: dict[str, Any]) -> list[dict[str, Any]]:
-    """Jobs whose label and text disagree about who can apply."""
-    return _jobs([r for r in report["rows"] if r["why_not"].startswith(rules.ASK_FIRST)], report["question"]["country"])
+    """Jobs whose label and text disagree about who can apply, without those a person marked wrong."""
+    return [r for r in _ask_jobs(report["rows"], report["question"]["country"]) if r["id"] not in _wrong(report)["ask-first"]]
 
 
 def _unread(report: dict[str, Any]) -> list[str]:
@@ -511,7 +538,8 @@ def _unread(report: dict[str, Any]) -> list[str]:
     if biggest and biggest[0][1] * 4 > len(jobs):
         out.append(f"One company wrote {biggest[0][1]} of the {len(jobs)} jobs read, so the education and tool shares lean toward it.")
     if ask := ask_first(report):
-        out.append(f"{len(ask)} jobs are open here by their label, but their text opens them to another country only. They are not counted. Ask the employer first.")
+        words = "1 job is open here by its label, but its text opens it" if len(ask) == 1 else f"{len(ask)} jobs are open here by their label, but their text opens them"
+        out.append(f"{words} to another country only. The low end of a count leaves such a job out and the high end counts it. Ask the employer first.")
     bare = sum(any(not p["currency"] for p in r["pay"]) for r in rows)
     if bare:
         out.append(f'{bare} postings give pay with a bare "$". The currency is unknown, so that pay is not used.')
@@ -637,6 +665,18 @@ def label(ref: str, rule: str, letters: str) -> dict[str, Any]:
     return save(report)
 
 
+def mark(ref: str, rule: str, marks: dict[str, str]) -> dict[str, Any]:
+    """Marks by row id. A row that is not named keeps its label, so a page that was read earlier erases nothing."""
+    rows = load(ref)["samples"].get(rule, [])
+    if not marks:
+        raise ProfessionError("mark at least one row first")
+    if set(marks) - {r["id"] for r in rows}:
+        raise ProfessionError("the sample changed since this page was read; load the page again, then mark the rows")
+    if set(marks.values()) - set("rw-"):
+        raise ProfessionError("a mark is r (right), w (wrong) or - (not read)")
+    return label(ref, rule, "".join(marks.get(r["id"], {"right": "r", "wrong": "w"}.get(r["label"], "-")) for r in rows))
+
+
 def claim(rule: str, row: dict[str, Any], country: str) -> str:
     """What the rule says about this row: the sentence a person marks right or wrong."""
     if rule == "education":
@@ -645,6 +685,8 @@ def claim(rule: str, row: dict[str, Any], country: str) -> str:
     if rule == "pay":
         found = [(basis, p) for basis in ("base", "total") if (p := rules.pay_here(row["pay"], country, basis))]
         return " | ".join(f'{basis} pay here: {p["low"]:,} to {p["high"]:,} {p["currency"]} | "{p["quote"]}"' for basis, p in found)
+    if rule == "ask-first":
+        return f'closed to you, another country only | "{row["why_not"].removeprefix(rules.ASK_FIRST)}"'
     if rule == "tools":
         return f"asks for: {', '.join(row['tools'])}"
     return f"an opening for {rule.partition(':')[2]} here, {row['workplace'] or 'workplace not stated'} | {row['location'][:120]}"
@@ -675,7 +717,9 @@ def view() -> dict[str, Any]:
         "id": rep["id"],
         "at": rep["at"],
         "question": {k: q[k] for k in ("from", "to", "country", "place")} | {"meanings": [f"{m['name']}={','.join(m['titles'])}" + (f"@{m['soc']}" if m["soc"] else "") for m in q["meanings"]]},
-        "verdicts": [{"name": v["name"], "text": v["text"], "first_step": v["first_step"], "stop_after": v["stop_after"], "estimate": v["estimate"] and {k: v["estimate"][k] for k in ("low", "high")}} for v in rep["result"]["verdicts"]],
+        "verdicts": [
+            {"name": v["name"], "text": v["text"], "first_step": v["first_step"], "stop_after": v["stop_after"], "state": v["state"], "estimate": v["estimate"] and rules.range_text(v["estimate"])} for v in rep["result"]["verdicts"]
+        ],
         "tables": [{"title": t.title, "headers": t.headers, "rows": t.rows, "empty": t.empty} for t in runs.profession_switch(rep).tables if not t.title.startswith("Sample for ")],
         "samples": [
             {
@@ -683,7 +727,7 @@ def view() -> dict[str, Any]:
                 "status": checks[rule]["status"],
                 "right": checks[rule]["right"],
                 "labelled": checks[rule]["labelled"],
-                "rows": [{**{k: r[k] for k in ("company", "title", "url", "label")}, "claim": claim(rule, r, q["country"])} for r in rows],
+                "rows": [{**{k: r[k] for k in ("id", "company", "title", "url", "label")}, "claim": claim(rule, r, q["country"])} for r in rows],
             }
             for rule, rows in rep["samples"].items()
         ],
@@ -692,7 +736,7 @@ def view() -> dict[str, Any]:
 
 
 def act(body: dict[str, Any]) -> dict[str, Any]:
-    """The page's two controls: `check` asks the question (your side is saved first), `label` saves one sample."""
+    """The page's two controls: `check` asks the question (your side is saved first), `label` saves the marked rows of one sample."""
     if body.get("action") == "check":
         for key, value in dict(body.get("me") or {}).items():
             if key not in WEB_INPUTS:
@@ -700,7 +744,7 @@ def act(body: dict[str, Any]) -> dict[str, Any]:
             set_input(f"{key}={value}")
         check(str(body.get("from") or ""), str(body.get("to") or ""), str(body.get("country") or "CA"), str(body.get("place") or "any"), [str(m) for m in body.get("meanings") or []], bool(body.get("fresh")))
     elif body.get("action") == "label":
-        label(str(body.get("id") or "latest"), str(body.get("rule") or ""), str(body.get("labels") or ""))
+        mark(str(body.get("id") or "latest"), str(body.get("rule") or ""), {str(k): str(v) for k, v in dict(body.get("marks") or {}).items()})
     else:
         raise ProfessionError("send action check or label")
     return view()

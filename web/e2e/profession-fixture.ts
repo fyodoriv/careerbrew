@@ -2,7 +2,7 @@ import type { ProfessionSwitch } from "../src/api";
 
 // US-131: a synthetic profession report, before and after its last sample is marked. No real company, pay or person.
 // The numbers themselves are computed and tested in tests/unit/test_profession.py.
-const row = (n: number, claim: string, label: string) => ({ company: `Sample Co ${n}`, title: "AI Engineer", url: `https://jobs.example.com/${n}`, label, claim });
+const row = (n: number, claim: string, label: string) => ({ id: `row-${n}`, company: `Sample Co ${n}`, title: "AI Engineer", url: `https://jobs.example.com/${n}`, label, claim });
 
 export function profession(checked: boolean): ProfessionSwitch {
   const label = checked ? "right" : "";
@@ -16,7 +16,7 @@ export function profession(checked: boolean): ProfessionSwitch {
           ? "Estimate: 4% to 31% chance of at least one offer as Product AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now)."
           : "Product AI engineer: not checked. Label the samples first: openings:product-ai-engineer.",
         first_step: "Build one small project with Python and Docker, then show it in each application.", stop_after: 58,
-        estimate: checked ? { low: 0.04, high: 0.31 } : null,
+        state: checked ? "estimate" : "not checked", estimate: checked ? "4% to 31%" : null,
       }],
       tables: [
         { title: "Posted yearly pay against yours", headers: ["Meaning", "Kind", "Currency", "Middle", "Change"], rows: [["Product AI engineer", "base", "CAD", "170,000 (without Sample Co 2: 158,000, -7.1%)", "+6.3%"], ["Product AI engineer", "total", "CAD", "-", "-"]], empty: "Nothing here." },

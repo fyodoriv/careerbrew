@@ -335,11 +335,11 @@ export interface DrillVoiceRecorded { row: { met: string[]; missed: string[]; sc
 
 // US-131: the profession-switch report (`/api/jobs/profession`, careerbrew.jobs.profession.view). A link cell is [text, url].
 export type ProfessionCell = string | [string, string];
-export interface ProfessionSample { rule: string; status: string; right: number; labelled: number; rows: { company: string; title: string; url: string; label: string; claim: string }[] }
+export interface ProfessionSample { rule: string; status: string; right: number; labelled: number; rows: { id: string; company: string; title: string; url: string; label: string; claim: string }[] }
 export interface ProfessionSwitch {
   report: {
     id: string; at: string; question: { from: string; to: string; country: string; place: string; meanings: string[] };
-    verdicts: { name: string; text: string; first_step: string; stop_after: number | null; estimate: { low: number; high: number } | null }[];
+    verdicts: { name: string; text: string; first_step: string; stop_after: number | null; state: string; estimate: string | null }[];
     tables: { title: string; headers: string[]; rows: ProfessionCell[][]; empty: string }[];
     samples: ProfessionSample[];
   } | null;

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { useAct } from "./act";
 import { ActStatus } from "./act-status";
 import { api, webUrl } from "./api";
@@ -13,9 +14,10 @@ type Letter = "r" | "w" | "-";
 const LETTER: Record<string, Letter> = { right: "r", wrong: "w" };
 const PLACE_NAMES: Record<string, string> = { remote: "Remote", hybrid: "Hybrid", office: "Office", any: "Any" };
 const LEVEL_NAMES: Record<string, string> = { none: "No degree", diploma: "Diploma", bachelor: "Bachelor's", master: "Master's", phd: "PhD" };
-const percent = (v: number) => `${Math.round(v * 100)}%`;
+const STATES: Record<string, string> = { "not shown": "Not shown", "not checked": "No estimate yet" };
 
 function ruleName(rule: string): string {
+  if (rule === "ask-first") return "Ask first";
   const [kind, meaning] = rule.split(":");
   return meaning ? `Openings for ${meaning.replace(/-/g, " ")}` : `${kind[0].toUpperCase()}${kind.slice(1)}`;
 }
@@ -64,28 +66,45 @@ function Ask({ d, busy, onAsk }: { d: ProfessionSwitch; busy: boolean; onAsk: (b
   );
 }
 
-// One sample: each row says what careerbrew read, and the owner marks it. The marks stay here until Save.
-function Sample({ s, busy, onSave }: { s: ProfessionSample; busy: boolean; onSave: (labels: string) => void }) {
-  const [marks, setMarks] = useState<Letter[]>(() => s.rows.map((r) => LETTER[r.label] ?? "-"));
-  const mark = (i: number, letter: Letter) => setMarks(marks.map((m, j) => (j === i ? (m === letter ? "-" : letter) : m)));
+type Marks = Record<string, Letter>;
+interface SampleProps { s: ProfessionSample; busy: boolean; status: ReactNode; onSave: (marks: Marks) => void }
+
+// The rows of one sample: each says what careerbrew read, and the owner marks it. Only the marks made here are kept and
+// sent; every other row shows its saved label, so a mark made in the CLI or in another tab is never overwritten.
+// State scope: component-instance; the key in Sample starts it again when a saved label or a row changes.
+function SampleRows({ s, busy, status, onSave }: SampleProps) {
+  const [marks, setMarks] = useState<Marks>({});
   const name = ruleName(s.rule);
+  const shown = (r: ProfessionSample["rows"][number]): Letter => marks[r.id] ?? LETTER[r.label] ?? "-";
   return (
-    <details className="row-details">
-      <summary>{name}: {s.status === "checked" ? `checked, ${s.right} of ${s.labelled} right` : s.status === "too many wrong" ? `not shown, ${s.labelled - s.right} of ${s.labelled} wrong` : `${s.labelled} of ${s.rows.length} rows marked`}</summary>
+    <>
       <ol className="rows">{s.rows.map((r, i) => {
         const url = webUrl(r.url);
+        const mark = (letter: Letter) => setMarks({ ...marks, [r.id]: shown(r) === letter ? "-" : letter });
         return (
-          <li key={`${r.url}-${i}`}>
+          <li key={r.id}>
             <strong>{r.company}</strong>: {url ? <a href={url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}
             <div className="small">{r.claim}</div>
             <div className="buttons">
-              <button type="button" className="chip" aria-label={`${name} row ${i + 1}: right`} aria-pressed={marks[i] === "r"} disabled={busy} onClick={() => mark(i, "r")}>Right</button>
-              <button type="button" className="chip" aria-label={`${name} row ${i + 1}: wrong`} aria-pressed={marks[i] === "w"} disabled={busy} onClick={() => mark(i, "w")}>Wrong</button>
+              <button type="button" className="chip" aria-label={`${name} row ${i + 1}: right`} aria-pressed={shown(r) === "r"} disabled={busy} onClick={() => mark("r")}>Right</button>
+              <button type="button" className="chip" aria-label={`${name} row ${i + 1}: wrong`} aria-pressed={shown(r) === "w"} disabled={busy} onClick={() => mark("w")}>Wrong</button>
             </div>
           </li>
         );
       })}</ol>
-      <div className="buttons"><button type="button" aria-label={`Save marks: ${name}`} disabled={busy} onClick={() => onSave(marks.join(""))}>Save marks</button></div>
+      <div className="buttons"><button type="button" aria-label={`Save marks: ${name}`} disabled={busy} onClick={() => onSave(marks)}>Save marks</button></div>
+      {status}
+    </>
+  );
+}
+
+function Sample(props: SampleProps) {
+  const { s } = props;
+  const name = ruleName(s.rule);
+  return (
+    <details className="row-details">
+      <summary>{name}: {s.status === "checked" ? `checked, ${s.right} of ${s.labelled} right` : s.status === "too many wrong" ? `not shown, ${s.labelled - s.right} of ${s.labelled} wrong` : `${s.labelled} of ${s.rows.length} rows marked`}</summary>
+      <SampleRows key={s.rows.map((r) => `${r.id}:${r.label}`).join()} {...props} />
     </details>
   );
 }
@@ -93,9 +112,9 @@ function Sample({ s, busy, onSave }: { s: ProfessionSample; busy: boolean; onSav
 export function ProfessionSwitchBlock() {
   const q = useData(api.professionSwitch);
   const act = useAct();
-  const [doing, setDoing] = useState("");
-  const send = (body: Record<string, unknown>, label: string) => {
-    setDoing(label);
+  const [where, setWhere] = useState("ask");  // the sample being saved, or the question: its status shows beside its button
+  const send = (body: Record<string, unknown>, at: string) => {
+    setWhere(at);
     void act.run(() => api.askProfession(body)).then((r) => r && q.reload());
   };
   return (
@@ -103,24 +122,26 @@ export function ProfessionSwitchBlock() {
       {(d) => {
         const r = d.report;
         const waiting = r?.samples.filter((s) => s.rows.length > 0 && s.status === "not checked").length ?? 0;
+        const withheld = r?.verdicts.filter((v) => v.state === "not shown").length ?? 0;
+        const count = [waiting && `${waiting} to check`, withheld && `${withheld} not shown`].filter(Boolean).join(", ") || "checked";
         return (
-          <Section title="Is another profession realistic?" block="profession" action={r ? <span className="count">{waiting ? `${waiting} to check` : "checked"}</span> : undefined}>
+          <Section title="Is another profession realistic?" block="profession" action={r ? <span className="count">{count}</span> : undefined}>
             <div className="stack">
               {r ? (
                 <>
                   <p><strong>{r.question.from} to {r.question.to}</strong></p>
                   <ul className="tiles">{r.verdicts.map((v) => (
                     <li key={v.name} className="tile">
-                      <div className="row-head"><strong>{v.name}</strong><span className="tag">{v.estimate ? `Estimate: ${percent(v.estimate.low)} to ${percent(v.estimate.high)}` : "No estimate yet"}</span></div>
+                      <div className="row-head"><strong>{v.name}</strong><span className="tag">{v.estimate ? `Estimate: ${v.estimate}` : STATES[v.state] ?? "No estimate"}</span></div>
                       <div>{v.text}</div>
-                      <div className="small">First step: {v.first_step}</div>
+                      {v.first_step && <div className="small">First step: {v.first_step}</div>}
                       {v.stop_after !== null && <div className="small">Change course after {v.stop_after} applications with no interview.</div>}
                     </li>
                   ))}</ul>
                   {waiting > 0 && <p className="callout">Mark each sample row right or wrong. An estimate shows only after its samples are complete.</p>}
                   <h3>Check the samples</h3>
                   {r.samples.filter((s) => s.rows.length > 0).map((s) => (
-                    <Sample key={`${r.id}-${s.rule}`} s={s} busy={act.busy} onSave={(labels) => send({ action: "label", id: r.id, rule: s.rule, labels }, "Saving your marks…")} />
+                    <Sample key={`${r.id}-${s.rule}`} s={s} busy={act.busy} status={where === s.rule && <ActStatus act={act} label="Saving your marks…" />} onSave={(marks) => send({ action: "label", id: r.id, rule: s.rule, marks }, s.rule)} />
                   ))}
                   <h3>Behind the answer</h3>
                   {r.tables.map((t) => (
@@ -137,8 +158,8 @@ export function ProfessionSwitchBlock() {
                   <h3>Ask again</h3>
                 </>
               ) : <Empty>Ask one question: can you move from your job to another one? careerbrew counts live postings and shows the rows behind each number.</Empty>}
-              <Ask key={r ? `${r.id}-${r.at}` : "first"} d={d} busy={act.busy} onAsk={(body) => send(body, "Reading public job sites. This can take a few minutes…")} />
-              <ActStatus act={act} label={doing} />
+              <Ask key={r ? `${r.id}-${r.at}` : "first"} d={d} busy={act.busy} onAsk={(body) => send(body, "ask")} />
+              {where === "ask" && <ActStatus act={act} label="Reading public job sites. This can take a few minutes…" />}
             </div>
           </Section>
         );
