@@ -802,7 +802,7 @@
         ],
         "stdout": "error: 'unknown card no-such-card'\n"
       },
-      "served": false,
+      "served": true,
       "start": "a88c056c8f6a3ab2c63d6954a97bc9e6f053948cd707f7726947abab7b174803"
     },
     "cards_grade_refuses_what_python_must_run#3": {
@@ -1408,7 +1408,7 @@
         ],
         "stdout": "error: 'unknown card mine-0000000000'\n"
       },
-      "served": false,
+      "served": true,
       "start": "7e045efd7597b70e448a6bdc721979fdb62a8ee3923e69e75d2afff8bfdd502c"
     },
     "cards_unsuspend_matches_python#6": {
@@ -1504,6 +1504,150 @@
       },
       "served": false,
       "start": "25537a1fba909a734d1187959539699c22a50fbd8a67e807927c412f4f1f3870"
+    },
+    "drill_matches_python_in_an_initialized_home#1": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "drill next",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "de29d7e9e92f71b5f28c80025a2aedd8f1171e63929c7b67778eefbabda12779"
+    },
+    "drill_matches_python_in_an_initialized_home#2": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill session",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true,
+      "start": "e6c3ea02353de31dd6838412cb0c4e2299c74316ea6d14350c0ffe3656eddf99"
+    },
+    "drill_matches_python_in_an_initialized_home#4": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "drill-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 13 65c52cf90cee614c",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "8b24a6997210d23d89cc82fb0954483d0594970b23b1555eb5a287cb749a55f4"
+    },
+    "drill_matches_python_in_an_initialized_home#5": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 13 65c52cf90cee614c",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true,
+      "start": "bb6d30490599c531e3eee17b0218c0a42a205aa7245e0f5e50e87de8c21eaed6"
+    },
+    "drill_matches_python_in_an_initialized_home#7": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "drill-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "c1419e55829562c469cd4de645858cac3bda7d16fa1c3778f63b9197e0275eea"
+    },
+    "drill_matches_python_in_an_initialized_home#8": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "staff topics",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 29 2b46d7671307982f"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": false,
+      "start": "e1d38ee2a4416c7fe2703e565429e03b741989ab104d6c4792e4ead4e7ec280b"
     },
     "drill_next_matches_python#0": {
       "args": [
@@ -1775,6 +1919,26 @@
       "served": false,
       "start": "85f3206912f78a22b73fdd8553370f8b5356ea674b965f8865f84b1acf332072"
     },
+    "drill_next_serves_a_senior_target#0": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "senior target",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 21 eae20e8804b037f7"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
+      },
+      "served": true,
+      "start": "94c72be2452836069932b7d6cb211d701d3cb94de9b556b4634b0f4e1d303419"
+    },
     "drill_reads_the_last_plugin_rubric_and_the_overridden_base_item#1": {
       "args": [
         "drill",
@@ -1802,6 +1966,86 @@
       },
       "served": true,
       "start": "22b516ba6aea845a8178ae5cbabd4482077c78fb2830e76e5f606fb22ee05982"
+    },
+    "drill_refuses_an_ai_goal_and_a_damaged_goals_file#0": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "AI goal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 71 bcdf6e06c01cd371"
+        ],
+        "stdout": "[learn] ai-sd-support-1-worked · topic: llm system design · round: system-design\nLesson: Worked example, a support assistant over company documents. 1 Scope: it answers from the documents only; it takes no actions; a wrong policy claim is the worst error. 2 Scoring: 200 real questions with the right section marked; pass means every claim is in that section; a judge is checked against 100 human labels; launch at 95% passing. 3 Data: 2,000 pages cut by heading into 20,000 chunks; search only the chunks this user may read, keyword plus vector, rerank, keep 5. 4 Flow: search, one model call that must cite or say 'not found', a code check that each cited chunk was retrieved, a second check that the chunk supports the claim, then show the answer; 'not found' or a failed check goes to a person. 5 Numbers: 10,000 questions a day is about 0.12 a second, peak 5x is about 0.6; 3,000 input and 300 output tokens each is 30M input and 3M output tokens a day; at example prices of 1 and 5 dollars per million that is 30 + 15 = 45 dollars a day; 0.5 s search plus 3 s model plus about 1 s check gives about 4.5 s; show a progress note, not unchecked text. 6 Failure: model down shows the search results alone; a failed check goes to a person; every thumbs-down becomes a test case.\nQuestion: Close the lesson. From memory, retell the support assistant in its six steps: scope, scoring, data, flow, numbers, failure. Then say which number would change your design first if it grew 100 times, and why.\nRubric (binary): scope: Stated the goal, what counts as a failure, and what is out of scope; scoring: Said how answers are scored before and after launch; data: Said which data the model sees, how it is fetched, and how to check it; flow: Drew the model and tool flow with limits on steps, tools and permissions; numbers: Gave cost and speed numbers that change a decision; failure: Covered failure, fallback and when a person reviews or takes over\ngrade with: careerbrew drill answer ai-sd-support-1-worked --met <criterion,ids>\n"
+      },
+      "served": false,
+      "start": "13e31cffeee61d7729b78ac608863a6695747a7e2930df5f611f9d4adc1882f1"
+    },
+    "drill_refuses_an_ai_goal_and_a_damaged_goals_file#1": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "AI goal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 71 bcdf6e06c01cd371"
+        ],
+        "stdout": "[learn] ai-sd-support-1-worked · topic: llm system design · round: system-design\nLesson: Worked example, a support assistant over company documents. 1 Scope: it answers from the documents only; it takes no actions; a wrong policy claim is the worst error. 2 Scoring: 200 real questions with the right section marked; pass means every claim is in that section; a judge is checked against 100 human labels; launch at 95% passing. 3 Data: 2,000 pages cut by heading into 20,000 chunks; search only the chunks this user may read, keyword plus vector, rerank, keep 5. 4 Flow: search, one model call that must cite or say 'not found', a code check that each cited chunk was retrieved, a second check that the chunk supports the claim, then show the answer; 'not found' or a failed check goes to a person. 5 Numbers: 10,000 questions a day is about 0.12 a second, peak 5x is about 0.6; 3,000 input and 300 output tokens each is 30M input and 3M output tokens a day; at example prices of 1 and 5 dollars per million that is 30 + 15 = 45 dollars a day; 0.5 s search plus 3 s model plus about 1 s check gives about 4.5 s; show a progress note, not unchecked text. 6 Failure: model down shows the search results alone; a failed check goes to a person; every thumbs-down becomes a test case.\nQuestion: Close the lesson. From memory, retell the support assistant in its six steps: scope, scoring, data, flow, numbers, failure. Then say which number would change your design first if it grew 100 times, and why.\nRubric (binary): scope: Stated the goal, what counts as a failure, and what is out of scope; scoring: Said how answers are scored before and after launch; data: Said which data the model sees, how it is fetched, and how to check it; flow: Drew the model and tool flow with limits on steps, tools and permissions; numbers: Gave cost and speed numbers that change a decision; failure: Covered failure, fallback and when a person reviews or takes over\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": false,
+      "start": "a00e504a3b4c9a56147ce851fc576538ece1d77ea0916e4ae61b4e4ed3371cbe"
+    },
+    "drill_refuses_an_ai_goal_and_a_damaged_goals_file#2": {
+      "args": [
+        "drill",
+        "next"
+      ],
+      "label": "damaged goals",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.next\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 9 e443a33f1d57bb33"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "c016e42438b103c26eb1d82d3f5d5f0fce8541f6c7f0b71c724aaae54f62923d"
+    },
+    "drill_refuses_an_ai_goal_and_a_damaged_goals_file#3": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "damaged goals",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.session\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 9 e443a33f1d57bb33"
+        ],
+        "stdout": ""
+      },
+      "served": false,
+      "start": "61e0409cb820daee490e40bc72386ab272cc27addae626ae1851f40100e5d1cc"
     },
     "grade/cards_grade_first_reviews_match_python#1": {
       "answer": {
@@ -2884,7 +3128,7 @@
         ],
         "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
       },
-      "served": false,
+      "served": true,
       "start": "39ce2198077f590ac2bc995c5794678787fb4a3c3c6a2717c2a0b15c442861a7"
     },
     "library_matches_python#5": {
@@ -4015,6 +4259,131 @@
         }
       },
       "start": "b8618b17c36d0fd4f2d945c754e3d10a7cc7008552a07d0af292175f47ab2904"
+    },
+    "setup/drill_matches_python_in_an_initialized_home#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "c51ac965e0875113a8fe5e1c696a56f2b0e75f8a09d9be192cf49bbf483e0906"
+    },
+    "setup/drill_matches_python_in_an_initialized_home#3": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "PROJECTZEBRA\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "282c56a2083c3afd2b3f46b33d2117d2eb1f1cb5fe317c952e0477d79e5fed43"
+        }
+      },
+      "start": "b56b4702295d6ee2534311ec0c118157b6794418b6706b31d430f874f11bc301"
+    },
+    "setup/drill_matches_python_in_an_initialized_home#6": {
+      "answer": {
+        "files": {
+          "day/calendars.yaml": {
+            "sealed": true,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": true,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": true,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": true,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": true,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": true,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "4bd25c5a88cac7135fd1497d18fac076d93aa6884aeafe4c18e5f0c0d52e1df9"
     },
     "setup/drill_next_matches_python#7": {
       "answer": {

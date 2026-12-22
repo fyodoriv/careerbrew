@@ -7,7 +7,7 @@ mod oracle;
 use oracle::assert_same;
 #[path = "common/seed.rs"]
 pub mod seed;
-use common::{strict, Setup};
+use common::{assert_parity_after_init_with, strict, Setup};
 use seed::prepare_setup;
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -1915,4 +1915,112 @@ fn broken_plugin_inputs_refuse_before_writing() {
             assert!(!plugin.exists());
         }
     }
+}
+
+#[test]
+fn drill_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-init",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    assert!(assert_same(&home, &["drill", "next"], true, "drill next"));
+    let session = ["drill", "session"];
+    assert!(assert_same(&home, &session, true, "drill session"));
+    let next: &[&str] = &["drill", "next"];
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["drill-terms", "drill-sealed"],
+        &[next, &session],
+        &[next],
+    );
+    let staff = prepare_setup(&Setup {
+        id: "drill-staff",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: Staff-Engineer\n")],
+    });
+    let args = ["drill", "next"];
+    assert!(!assert_same(&staff, &args, false, "staff topics"));
+    common::assert_refused_unwritten(&staff, &args, "staff topics");
+}
+
+/// `target_level` and the team can come from a plugin, and Python stops on a
+/// `settings.yaml` that is not a map: both are refused before any write.
+#[test]
+fn drill_refuses_a_plugin_default_and_settings_that_are_not_a_map() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "drill-plugin-level",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {target_level: staff, selected_team: team-a}\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
+        ],
+    });
+    let listed = prepare_setup(&Setup {
+        id: "drill-settings-list",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "- target_level\n")],
+    });
+    for (home, label) in [(&plugin, "plugin default"), (&listed, "settings list")] {
+        for args in [["drill", "next"], ["drill", "session"]] {
+            common::assert_refused_unwritten(home, &args, label);
+        }
+    }
+}
+
+/// `next_item` loads the goals on each pass: an AI engineering goal picks
+/// other topics, and Python stops on a damaged file.
+#[test]
+fn drill_refuses_an_ai_goal_and_a_damaged_goals_file() {
+    strict(NOW);
+    let ai = prepare_setup(&Setup {
+        id: "drill-ai-goal",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "goals.yaml",
+                "queue: [{id: g, kind: job-search, title: x, topics: [ai engineering]}]\n",
+            ),
+        ],
+    });
+    let damaged = prepare_setup(&Setup {
+        id: "drill-damaged-goals",
+        cli: &[],
+        files: &[PLAIN, ("goals.yaml", "queue: [\n")],
+    });
+    for (home, label) in [(&ai, "AI goal"), (&damaged, "damaged goals")] {
+        for args in [["drill", "next"], ["drill", "session"]] {
+            assert!(!assert_same(home, &args, false, label), "{label}");
+            common::assert_refused_unwritten(home, &args, label);
+        }
+    }
+}
+
+/// A level below staff keeps the core topics.
+#[test]
+fn drill_next_serves_a_senior_target() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-senior",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: senior\n")],
+    });
+    assert!(assert_same(
+        &home,
+        &["drill", "next"],
+        true,
+        "senior target"
+    ));
 }

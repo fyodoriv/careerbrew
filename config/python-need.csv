@@ -77,9 +77,9 @@ draft.route,init,python,exit-64
 draft.show,init,native,handled
 drill.answer,init,native,handled
 drill.list,init,native,handled
-drill.next,init,python,exit-64
+drill.next,init,native,handled
 drill.progress,init,native,handled
-drill.session,init,python,exit-64
+drill.session,init,native,handled
 drill.speak,init,native,handled
 exercises.check,init,native,handled
 exercises.list,init,native,handled
@@ -152,7 +152,7 @@ ops.coverage,init,native,handled
 ops.install,init,native,handled
 ops.mode,init,native,handled
 ops.run,init,native,handled
-ops.status,init,python,exit-64
+ops.status,init,native,handled
 pair.init,init,native,handled
 pair.join,init,python,exit-64
 peer.experiment,init,native,handled
@@ -174,7 +174,7 @@ report.list,init,native,handled
 report.public,init,native,handled
 research.page,init,native,handled
 research.stale,init,native,handled
-review,init,python,exit-64
+review,init,native,handled
 secret.set,init,native,handled
 serve,init,python,python-exec
 settings.team,init,python,exit-64
@@ -207,7 +207,7 @@ work.feed.links,init,native,handled
 work.feed.mark,init,native,handled
 work.feed.open,init,native,handled
 work.feed.pending,init,native,handled
-work.feed.pull,init,python,exit-64
+work.feed.pull,init,native,handled
 work.feed.research,init,python,exit-64
 work.feed.retriage,init,native,handled
 work.feed.rules,init,native,handled
@@ -266,7 +266,7 @@ work.proofs.list,init,native,handled
 work.proofs.retire,init,native,handled
 work.proofs.save,init,python,exit-64
 work.proofs.view,init,python,exit-64
-work.review-ask,init,python,exit-64
+work.review-ask,init,native,handled
 work.session.ask,init,native,handled
 work.session.end,init,native,handled
 work.session.handoff,init,native,handled
@@ -277,7 +277,7 @@ work.standup,init,native,handled
 work.task,init,native,handled
 work.task-set,init,native,handled
 work.team.add,init,native,handled
-work.team.feed,init,python,exit-64
+work.team.feed,init,native,handled
 work.team.list,init,native,handled
 work.team.remove,init,native,handled
 GET /api/changes,init,native,native-route
@@ -425,9 +425,9 @@ draft.route,plugin,python,exit-64
 draft.show,plugin,native,handled
 drill.answer,plugin,native,handled
 drill.list,plugin,native,handled
-drill.next,plugin,python,exit-64
+drill.next,plugin,native,handled
 drill.progress,plugin,native,handled
-drill.session,plugin,python,exit-64
+drill.session,plugin,native,handled
 drill.speak,plugin,native,handled
 exercises.check,plugin,native,handled
 exercises.list,plugin,native,handled
@@ -773,9 +773,9 @@ draft.route,tty,python,exit-64
 draft.show,tty,python,exit-64
 drill.answer,tty,native,handled
 drill.list,tty,native,handled
-drill.next,tty,python,exit-64
+drill.next,tty,native,handled
 drill.progress,tty,native,handled
-drill.session,tty,python,exit-64
+drill.session,tty,native,handled
 drill.speak,tty,native,handled
 exercises.check,tty,native,handled
 exercises.list,tty,native,handled
@@ -848,7 +848,7 @@ ops.coverage,tty,native,handled
 ops.install,tty,native,handled
 ops.mode,tty,native,handled
 ops.run,tty,native,handled
-ops.status,tty,python,exit-64
+ops.status,tty,native,handled
 pair.init,tty,python,exit-64
 pair.join,tty,python,exit-64
 peer.experiment,tty,native,handled
@@ -870,7 +870,7 @@ report.list,tty,native,handled
 report.public,tty,native,handled
 research.page,tty,native,handled
 research.stale,tty,native,handled
-review,tty,python,exit-64
+review,tty,native,handled
 secret.set,tty,native,handled
 serve,tty,python,python-exec
 settings.team,tty,python,exit-64
@@ -903,7 +903,7 @@ work.feed.links,tty,native,handled
 work.feed.mark,tty,native,handled
 work.feed.open,tty,python,exit-64
 work.feed.pending,tty,native,handled
-work.feed.pull,tty,python,exit-64
+work.feed.pull,tty,native,handled
 work.feed.research,tty,python,exit-64
 work.feed.retriage,tty,native,handled
 work.feed.rules,tty,native,handled
@@ -962,7 +962,7 @@ work.proofs.list,tty,python,exit-64
 work.proofs.retire,tty,native,handled
 work.proofs.save,tty,python,exit-64
 work.proofs.view,tty,python,exit-64
-work.review-ask,tty,python,exit-64
+work.review-ask,tty,native,handled
 work.session.ask,tty,native,handled
 work.session.end,tty,native,handled
 work.session.handoff,tty,native,handled
@@ -973,7 +973,7 @@ work.standup,tty,python,exit-64
 work.task,tty,native,handled
 work.task-set,tty,native,handled
 work.team.add,tty,python,exit-64
-work.team.feed,tty,python,exit-64
+work.team.feed,tty,native,handled
 work.team.list,tty,python,exit-64
 work.team.remove,tty,native,handled
 GET /api/changes,tty,native,native-route

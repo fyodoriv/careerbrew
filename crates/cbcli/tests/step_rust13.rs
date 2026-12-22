@@ -1914,6 +1914,59 @@ fn inbox_values_python_reads_another_way_refuse() {
     }
 }
 
+#[test]
+fn team_feed_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-feed-init",
+        cli: &[&["init"]],
+        files: &[(".plaintext", "")],
+    });
+    let args = ["work", "team", "feed"];
+    assert!(assert_same(&home, &args, true, "team feed after init"));
+    let all: &[&[&str]] = &[&args];
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["team-feed-terms", "team-feed-sealed"],
+        all,
+        all,
+    );
+}
+
+/// The setting is refused before any write: a team or priority setting is
+/// Python's to read, and Python stops on a zone it does not know.
+#[test]
+fn team_feed_refuses_the_settings_it_does_not_read() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 4] = [
+        (
+            "team-feed-priority",
+            &[PLAIN, ("settings.yaml", "project_priority: [parsers]\n")],
+        ),
+        (
+            "team-feed-team",
+            &[PLAIN, ("settings.yaml", "selected_team: platform\n")],
+        ),
+        (
+            "team-feed-zone-name",
+            &[PLAIN, ("settings.yaml", "timezone: Not/AZone\n")],
+        ),
+        (
+            "team-feed-zone-number",
+            &[PLAIN, ("settings.yaml", "timezone: 5\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused_unwritten(&home, &["work", "team", "feed"], id);
+    }
+}
+
 /// Runs one group decision on both sides while `folder` cannot be written,
 /// then again when it can, and checks the codes, files and events of each run.
 /// The error line names Python's own temporary file, so it is not compared.
@@ -2013,4 +2066,35 @@ fn a_group_keeps_the_members_saved_before_a_failed_write() {
     // The first member stays decided, and no task is added twice.
     assert_eq!(inbox.matches("\"accepted\"").count(), 1, "{inbox}");
     assert_eq!(tasks.matches("title: synthetic ").count(), 3, "{tasks}");
+}
+
+/// A scenario id, its files, and whether native serves it.
+type ZoneCase = (&'static str, &'static [(&'static str, &'static str)], bool);
+
+/// A pin without a zone makes Python read the `timezone` setting.
+#[test]
+fn team_feed_reads_the_zone_as_python_does() {
+    strict(NOW);
+    let cases: [ZoneCase; 2] = [
+        (
+            "team-feed-naive-zone",
+            &[PLAIN, ("settings.yaml", "timezone: Europe/Paris\n")],
+            true,
+        ),
+        (
+            "team-feed-naive-bad-zone",
+            &[PLAIN, ("settings.yaml", "timezone: Not/AZone\n")],
+            false,
+        ),
+    ];
+    for (id, files, served) in cases {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+        let args = ["work", "team", "feed"];
+        assert_eq!(assert_same(&home, &args, served, id), served);
+    }
 }

@@ -304,6 +304,32 @@ fn privacy_scan_files_matches_python() {
     same(&home, &scan(&["LICENSE"], &[]), true, "privacy.scan");
 }
 
+/// A plugin's sensitive terms reach the leak guard, and no output repeats one.
+#[test]
+fn privacy_scan_finds_a_plugin_term() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "scan-plugin-term",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    let cases = [
+        ("term.md", "notes on PROJECTZEBRA\n", 1, "1 finding(s)"),
+        ("no-term.md", "notes on the team\n", 0, "0 finding(s)"),
+    ];
+    for (name, text, code, count) in cases {
+        let draft = outside(&home, name, text.as_bytes());
+        let args = ["privacy", "scan", "--file", draft.as_str()];
+        // `compare_live` holds Python and Rust to the same answer.
+        let (got, served) = compare_live(&home, &args, true, "privacy.scan");
+        assert!(served);
+        assert_eq!(got.code, Some(code), "{name}: {}", got.stdout);
+        assert!(got.stdout.contains(count), "{name}: {}", got.stdout);
+        assert!(!got.stdout.contains("PROJECTZEBRA"), "{name}");
+        assert!(got.events.iter().all(|row| !row.contains("PROJECTZEBRA")));
+    }
+}
+
 #[test]
 fn privacy_scan_refuses_what_it_cannot_match() {
     strict(NOW);

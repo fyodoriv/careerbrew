@@ -2,7 +2,7 @@
 //! errors to CLI errors. A run exposes raw script exits, including 64,
 //! so Python still runs scripts to avoid a second invocation.
 use super::rust16::out;
-use super::rust18::{read_map_yaml, same_repo};
+use super::rust18::{peek_map_yaml, read_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
@@ -231,10 +231,12 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             // The daily scan history and custom scan policy belong to the scan reader.
             if ctx.root.join("jobs/daily-scan.json").exists()
                 || data.join("data/scan-history.tsv").is_file()
-                || ctx.root.join("settings.yaml").exists()
+                || peek_map_yaml(&ctx.root.join("settings.yaml"))?.contains_key("jobs_scan_daily")
             {
                 return None;
             }
+            // Python stops on a time zone it does not know.
+            zone_file_name(ctx)?;
             let result = status(true)?;
             fs::create_dir_all(ctx.root.join("jobs")).ok()?;
             Some(result)

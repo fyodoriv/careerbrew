@@ -1642,7 +1642,7 @@ fn pin_shape(pin: &str) -> Option<bool> {
 
 /// A zone name that Python's `ZoneInfo` (the system zone files) and the
 /// domain crate both resolve to the same zone.
-fn zone_ok(name: &str, resolved: &str) -> bool {
+pub(super) fn zone_ok(name: &str, resolved: &str) -> bool {
     let plain = !name.is_empty()
         && !name.starts_with('/')
         && name.split('/').all(|part| {
@@ -1815,6 +1815,30 @@ fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
     Some(out)
 }
 
+/// True when `tutor.engine.target_topics()` surely gives `CORE_TOPICS` for
+/// the saved settings: a map or no file, no saved team, and no staff word in
+/// `target_level`. A plugin's defaults are refused before this
+/// (`team_defaults_present`).
+pub(super) fn core_target(settings: &Canon) -> bool {
+    if !matches!(settings, Canon::Null | Canon::Map(_)) || get(settings, "selected_team").is_some()
+    {
+        return false;
+    }
+    match get(settings, "target_level") {
+        None => true,
+        Some(Canon::Str(level)) if level.is_ascii() => !level
+            .to_ascii_lowercase()
+            .split(|c: char| c == '-' || c == '_' || c.is_whitespace() || c < ' ')
+            .any(|word| {
+                matches!(
+                    word,
+                    "staff" | "staff+" | "principal" | "distinguished" | "fellow"
+                )
+            }),
+        Some(_) => false,
+    }
+}
+
 /// `careerbrew drill next` while no item has a card yet (no
 /// `tutor/cards.json` and no `tutor/attempts.jsonl`): every mastery is 0,
 /// so the next item is the new focus item with the smallest id.
@@ -1833,10 +1857,11 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     if format!("{:?}", files.yaml("goals.yaml")?).contains("\"ai engineering\"") {
         return None;
     }
+    super::rust21::goals_readable(files.vault)?;
     let plan = files.json("jobs/strategy.json")?;
     // Python resolves configured targets, including team settings.
     let settings = files.yaml("settings.yaml")?;
-    if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+    if !core_target(&settings) {
         return None;
     }
     let mut focus: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();

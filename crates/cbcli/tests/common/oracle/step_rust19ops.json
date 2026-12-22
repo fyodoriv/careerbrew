@@ -18,6 +18,120 @@
       },
       "start": "499820a521c49164c79d6c6c1328b806ff039a37793416df2c4fe85c92fc2aaa"
     },
+    "ops_status_matches_python_in_an_initialized_home#0": {
+      "args": [
+        "ops",
+        "status"
+      ],
+      "label": "after init",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): not installed\n  code: <home>/.local/share/careerbrew/career-ops/career-ops-v1.41.0-1c5d53d72725\n  data: <root>/live/data/career-ops\n  node: missing (needs Node 22.13+ on 22.x, or 23.4+)\n  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\nnext: careerbrew ops install\n"
+      },
+      "served": true,
+      "start": "477d72361e6acae8ccc8fdd3b5442744494ae099b9b960ff1082f79bd37d68c9"
+    },
+    "ops_status_matches_python_in_an_initialized_home#1": {
+      "args": [
+        "ops",
+        "status"
+      ],
+      "label": "ops-terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 13 65c52cf90cee614c",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): not installed\n  code: <home>/.local/share/careerbrew/career-ops/career-ops-v1.41.0-1c5d53d72725\n  data: <root>/live/data/career-ops\n  node: missing (needs Node 22.13+ on 22.x, or 23.4+)\n  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\nnext: careerbrew ops install\n"
+      },
+      "served": true,
+      "start": "a326ed798be6232047df3cf29796b684ee2065fa1127b961f7186307dd792424"
+    },
+    "ops_status_matches_python_in_an_initialized_home#2": {
+      "args": [
+        "ops",
+        "status"
+      ],
+      "label": "ops-sealed",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): not installed\n  code: <home>/.local/share/careerbrew/career-ops/career-ops-v1.41.0-1c5d53d72725\n  data: <root>/live/data/career-ops\n  node: missing (needs Node 22.13+ on 22.x, or 23.4+)\n  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\nnext: careerbrew ops install\n"
+      },
+      "served": true,
+      "start": "c3fc82b4eceb8332cc20f4d90f527379296dd0ce7dee5f088754294533eb9c83"
+    },
+    "ops_status_reads_the_zone_as_python_does#0": {
+      "args": [
+        "ops",
+        "status"
+      ],
+      "label": "ops-naive-zone",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"ops.status\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 23 45d0e59e440b7394"
+        ],
+        "stdout": "career-ops career-ops-v1.41.0 (1c5d53d72725): not installed\n  code: <home>/.local/share/careerbrew/career-ops/career-ops-v1.41.0-1c5d53d72725\n  data: <root>/live/data/career-ops\n  node: missing (needs Node 22.13+ on 22.x, or 23.4+)\n  daily scan: off (turn on: careerbrew config set jobs_scan_daily true)\n  last 7 days: 0 ok, 0 failed; no dated postings yet\nnext: careerbrew ops install\n"
+      },
+      "served": true,
+      "start": "474db185afc6bcf175947e0ef5ae104f965f97664378e31a126765cbccde7d65"
+    },
+    "ops_status_reads_the_zone_as_python_does#1": {
+      "args": [
+        "ops",
+        "status"
+      ],
+      "label": "ops-naive-bad-zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ops.status\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 20 4c84911a46ed291b"
+        ],
+        "stdout": "error: 'No time zone found with key Not/AZone'\n"
+      },
+      "served": false,
+      "start": "4060054c5274decaa8f9203f3d4e30ba2800fbeec37c1b98b8991266ac593fc8"
+    },
     "profile_terms_apply_to_say_only#0": {
       "args": [
         "ops",

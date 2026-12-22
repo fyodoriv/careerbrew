@@ -1556,6 +1556,101 @@
       "served": true,
       "start": "64be8430ba709342e9393533129be1885879a83e5cff3efa8c5cdadafc9f667a"
     },
+    "review_matches_python_in_an_initialized_home#0": {
+      "args": [
+        "review"
+      ],
+      "label": "review after init",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2870 cf299fa3c66040bb",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "profile.yaml 605 2c500a10fd5da562",
+          "review.jsonl 885 79dca48c08daceab",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "a20cad599ddd349cf380c1fcd1e40d40712166d5dd3c61a43b2969738dd867f4"
+    },
+    "review_matches_python_in_an_initialized_home#1": {
+      "args": [
+        "review"
+      ],
+      "label": "review-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2870 cf299fa3c66040bb",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "profile.yaml 605 2c500a10fd5da562",
+          "review.jsonl 885 79dca48c08daceab",
+          "sensitive-terms.txt 13 65c52cf90cee614c",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "9cb1335bf965b16558c62fc651bc9d891d281d64d5c7fb299e946ecb1a7e3bfb"
+    },
+    "review_matches_python_in_an_initialized_home#2": {
+      "args": [
+        "review"
+      ],
+      "label": "review-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2870 cf299fa3c66040bb",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "profile.yaml 893",
+          "review.jsonl 1277",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "aec82132119c1148485f635b0c1129cda1c3be1f9e770c44a535eb2796d9593b"
+    },
     "review_refuses_what_it_cannot_prove#0": {
       "args": [
         "review",
@@ -1664,23 +1759,28 @@
       "args": [
         "review"
       ],
-      "label": "review other setting",
+      "label": "review pages setting that is not a flag",
       "python": {
         "code": 0,
         "events": [
           "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
           "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2870 cf299fa3c66040bb",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
           "review.jsonl 885 79dca48c08daceab",
-          "settings.yaml 37 da28cf850bb1287d"
+          "settings.yaml 13 aa1f47771a3b4848"
         ],
-        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
       },
       "served": false,
-      "start": "372372cb726daa41852084b648a1218aad058ba0d373ccdcb3a237b3bb83dc7a"
+      "start": "5802adf292621217ab4cd402fb80b94c4a874d13791ec1647971d16bb07e68eb"
     },
     "review_refuses_what_it_cannot_prove#5": {
       "args": [
@@ -1708,6 +1808,33 @@
       },
       "served": false,
       "start": "c1d46b7228996fe4d1a947c2f49067f97eacea36b5de69d63aaa3a30602c0ca9"
+    },
+    "review_serves_a_setting_it_does_not_read#0": {
+      "args": [
+        "review"
+      ],
+      "label": "ignored setting",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2870 cf299fa3c66040bb",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "review.jsonl 885 79dca48c08daceab",
+          "settings.yaml 20 16de93f6d81298f0"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "0ef975b08bf1e2866ee50d07b971b5808538f518c7690f2633607c68a0542395"
     },
     "the_comparison_detects_a_planted_difference#0": {
       "answer": {
