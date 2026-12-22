@@ -80,7 +80,7 @@ fn text(s: &str) -> Canon {
 
 /// `str(body.get(name, ""))` for a missing field, a string, an integer, a
 /// bool or null; None otherwise (a float's `repr`, a list, an object).
-fn text_field(body: &Body, name: &str) -> Option<String> {
+pub(crate) fn text_field(body: &Body, name: &str) -> Option<String> {
     Some(match body.get(name) {
         None => String::new(),
         Some(Value::String(s)) => s.clone(),
@@ -92,7 +92,7 @@ fn text_field(body: &Body, name: &str) -> Option<String> {
 }
 
 /// `repr(s)` for printable ASCII with no quote or backslash; None else.
-fn plain_repr(s: &str) -> Option<String> {
+pub(crate) fn plain_repr(s: &str) -> Option<String> {
     s.chars()
         .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
         .then(|| format!("'{s}'"))
@@ -126,7 +126,7 @@ fn type_name(value: &Value) -> &'static str {
 
 /// Python's `int(value)`: Ok, Err(Some(message)) for its `ValueError` or
 /// `TypeError`, Err(None) to forward.
-fn py_int(value: &Value) -> Result<i64, Option<String>> {
+pub(crate) fn py_int(value: &Value) -> Result<i64, Option<String>> {
     match value {
         Value::Bool(b) => Ok(i64::from(*b)),
         Value::Number(n) if big(n) => Err(None),
@@ -180,7 +180,7 @@ fn value_repr(value: &Value) -> Option<String> {
 }
 
 /// A conversion's refusal as the handler's 400, or a forward.
-fn refusal(error: Option<String>) -> Option<Answer> {
+pub(crate) fn refusal(error: Option<String>) -> Option<Answer> {
     error.map(|message| bad_request(&message))
 }
 
@@ -190,7 +190,7 @@ fn in_range(h: f64) -> bool {
 }
 
 /// `f"bad request: {exc}"[:300]`: a `ValueError` the handler turns into 400.
-fn bad_request(message: &str) -> Answer {
+pub(crate) fn bad_request(message: &str) -> Answer {
     Err((
         400,
         format!("bad request: {message}")

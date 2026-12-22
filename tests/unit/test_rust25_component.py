@@ -10,7 +10,9 @@ import subprocess
 import sys
 import time
 from contextlib import suppress
+from datetime import datetime
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -253,6 +255,35 @@ def test_native_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path
         finally:
             proc.terminate()
             proc.communicate(timeout=10)
+
+
+def test_a_good_review_of_a_learned_card_gets_an_interval_python_gives(candidate: Path, tmp_path: Path) -> None:
+    """#1073: a Review interval is fuzzed at random, so the native one must be one of the intervals py-fsrs gives."""
+    from fsrs import Card, Rating, Scheduler
+
+    oracle = _oracle_module()
+    token = "synthetic-interval-token"
+    env = synthetic_env(tmp_path) | {"CAREERBREW_SERVE_TOKEN": token}
+    tutor = tmp_path / "data" / "tutor"
+    (tutor / "decks").mkdir(parents=True)
+    (tutor / "decks" / "mine.yaml").write_text("cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n", encoding="utf-8")
+    learned = {"card_id": 1, "state": 2, "step": None, "stability": 12.0, "difficulty": 5.0, "due": "2026-11-20T09:00:00+00:00", "last_review": "2026-11-08T09:00:00+00:00"}
+    (tutor / "card-state.json").write_text(json.dumps({"c1": learned}), encoding="utf-8")
+    at = datetime.fromisoformat(env["CAREERBREW_NOW"])
+    python_due = {Scheduler().review_card(Card.from_dict(cast("Any", learned)), Rating.Good, review_datetime=at)[0].due.isoformat(timespec="seconds") for _ in range(300)}
+    port = oracle._free_port()
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port)], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and b"(native)" in proc.stdout.readline()
+            case = {"method": "POST", "path": "/api/cards/c1/review", "body": '{"rating":"good"}', "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            answer = oracle.normalize("interval", oracle.send_raw(port, oracle.request_bytes(case, port, token)), port)
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+    assert answer["status"] == 200
+    body = answer["body"] if isinstance(answer["body"], dict) else json.loads(answer["body"])
+    assert len(python_due) > 1
+    assert body["review"]["due"] in python_due
 
 
 def _oracle_module():
@@ -710,11 +741,18 @@ TUTOR_CASES = {
     "explanations-flag-ok": 200,
     "explanations-flag-private-no-note": 200,
     "explanations-flag-unknown": 404,
+    "cards-review-new": 200,
+    "cards-review-leech": 200,
+    "cards-review-bad-rating": 400,
+    "cards-review-bad-seconds": 400,
+    "cards-review-unknown": 404,
+    "cards-review-suspended": 400,
+    "cards-review-negative-base": 200,
 }
 
 
 def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
-    """rust-29e: each tutor view and the explanation flag answer and write like Python, with no Python on hand."""
+    """rust-29e: each tutor view, the explanation flag and the card review answer and write like Python, with no Python on hand."""
     assert set(TUTOR_CASES) <= NATIVE
     env = synthetic_env(tmp_path)
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
@@ -746,6 +784,11 @@ def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, t
     assert set(flags) == {"kb-older", "kb-b34d21ae5816"}
     assert body["explanations-flag-private-no-note"]["flag"]["note"] == "unclear or wrong"
     assert body["explanations-flag-unknown"] == {"error": "unknown explanation no-such-card"}
+    assert (body["cards-review-new"]["review"]["first"], body["cards-review-new"]["review"]["seconds"]) == (True, 12)
+    assert (body["cards-review-leech"]["review"]["lapses"], body["cards-review-leech"]["review"]["leech"]) == (8, True)
+    assert body["cards-review-bad-rating"] == {"error": "bad request: rating must be one of ['again', 'hard', 'good', 'easy'], not 'great'"}
+    assert body["cards-review-unknown"] == {"error": "unknown card no-such-card"}
+    assert (body["cards-review-negative-base"]["review"]["lapses"], body["cards-review-negative-base"]["review"]["leech"]) == (3, True)
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

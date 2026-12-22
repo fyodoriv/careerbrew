@@ -539,9 +539,12 @@ pub fn review(
     let meta = read_json(root, meta_path(), json!({}))?;
     let base = field(&meta, "lapse_base")
         .and_then(|rows| rows.get(id))
-        .and_then(Value::as_u64);
-    let threshold = base.map_or(LEECH_LAPSES, |base| base + LEECH_LAPSES / 2);
-    let leech = lapse && lapses >= threshold;
+        .and_then(Value::as_i64);
+    // Python adds to a negative base too, so the threshold is signed.
+    let threshold = base.map_or(LEECH_LAPSES as i64, |base| {
+        base.saturating_add(LEECH_LAPSES as i64 / 2)
+    });
+    let leech = lapse && lapses as i64 >= threshold;
     if leech {
         let mut meta = meta;
         let ids = suspended(root)?
