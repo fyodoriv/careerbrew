@@ -61,11 +61,20 @@ fn short(url: &str) -> String {
         return url.into();
     }
     let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
+    // As `urlsplit`: a query or fragment is no part of the path, and
+    // `hostname` drops the user and the port and lowers the case.
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
     let mut parts = rest.split('/');
-    let host = parts.next().unwrap_or_default();
+    let netloc = parts.next().unwrap_or_default();
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    let host = match host.strip_prefix('[') {
+        Some(address) => address.split(']').next(),
+        None => host.split(':').next(),
+    };
+    let host = host.unwrap_or_default().to_lowercase();
     let path = parts.filter(|part| !part.is_empty()).collect::<Vec<_>>();
     match path.as_slice() {
-        [] => host.into(),
+        [] => host,
         [one] => format!("{host}/{one}"),
         many => format!("{host}/…/{}", many[many.len() - 1]),
     }

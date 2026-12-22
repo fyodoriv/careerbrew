@@ -10476,7 +10476,8 @@ The planner loader now takes the number of days, 1 to 14.
 
 These still hand over to Python:
 
-- a calendar that gives an error note, a remote calendar, or a plugin's Outlook connector;
+- a calendar that gives an error note, a remote calendar, or an Outlook source (the home's or a plugin's);
+- a clock change inside the working hours of a day the week covers;
 - a saved `selected_team`, a plugin with `team_settings`, or a plugin that replaces the `generic-swe` ladder;
 - a setting, task, project, goal or evidence field that the planner loader or the ladder port refuses;
 - a task link label over 80 characters or a link over 300;
@@ -10495,7 +10496,8 @@ The census moves `GET /api/week` to native in the three homes (3 rows).
 
 The native web server now answers `GET /api/focus/today`, `week`, `month` and `tomorrow` with Python's bytes.
 `careerbrew_day::focus` picks the items and writes each why text, and `plan_views.rs` adds the task labels.
-The three horizons log one `day.plan` row per minute and data version, as Python's shared build does.
+The four blocks share one build per minute and data version, as Python's do: it starts when the first block asks, and it logs one `day.plan` row.
+A POST that clears the caches also drops that build.
 They forward on the same inputs as `GET /api/week`, except a skipped or doubled schedule time: the blocks print no offset.
 The blocks load 7 days, as Python's week plan does; `tomorrow` loads 8, because the next workday can be a week away.
 `GET /api/focus/now` and `GET /api/focus` still use Python.

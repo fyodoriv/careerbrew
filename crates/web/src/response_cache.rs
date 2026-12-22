@@ -7,6 +7,7 @@ use crate::{
 };
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, FixedOffset};
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Mutex;
@@ -77,9 +78,10 @@ impl View {
             Self::DayLog => return day_views::daylog_get(ctx),
             Self::Week => plan_views::week(ctx, dist, target),
             Self::Plan(block) => {
-                let block = plan_views::block(ctx, dist, block)?;
+                let (key, at) = cache.focus_build(ctx)?;
+                let block = plan_views::block(ctx, dist, block, at)?;
                 if let Some((tasks, meetings)) = block.plan {
-                    cache.planned(ctx, tasks, meetings);
+                    cache.planned(ctx, &key, tasks, meetings);
                 }
                 Some(block.body)
             }
@@ -97,9 +99,16 @@ pub(crate) struct ResponseCache {
     work_rebuild: Mutex<()>,
     daylog_rebuild: Mutex<()>,
     week_rebuild: Mutex<()>,
-    /// The minute and data version of the last logged Today build.
-    planned: Mutex<String>,
+    shared: Mutex<Option<FocusBuild>>,
     focus_rebuild: Mutex<()>,
+}
+
+/// Python's one `focus.Build` for a minute and data version: when its first
+/// block asked, and whether its Today build logged `day.plan`.
+struct FocusBuild {
+    key: String,
+    at: DateTime<FixedOffset>,
+    logged: bool,
 }
 
 #[derive(Default)]
@@ -197,19 +206,34 @@ impl ResponseCache {
         Some((body, false))
     }
 
-    /// Python's blocks share one build per minute and data version, so its
-    /// `day.plan` row is logged once for them.
-    fn planned(&self, ctx: &Context, tasks: usize, meetings: usize) {
-        let key = format!(
-            "{} {}",
-            View::Week.clock(ctx),
-            version::cache_version(&ctx.root)
-        );
-        let mut last = self.planned.lock().expect("logged plan");
-        if *last == key {
-            return;
+    /// The key and start of the build that the planner blocks share.
+    fn focus_build(&self, ctx: &Context) -> Option<(String, DateTime<FixedOffset>)> {
+        let now = focus_views::clock(ctx)?;
+        let minute = now.format("%Y-%m-%dT%H:%M%:z");
+        let key = format!("{minute} {}", version::cache_version(&ctx.root));
+        let mut shared = self.shared.lock().expect("focus build");
+        let at = match shared.as_ref() {
+            Some(build) if build.key == key => build.at,
+            _ => {
+                let (key, logged) = (key.clone(), false);
+                *shared = Some(FocusBuild {
+                    key,
+                    at: now,
+                    logged,
+                });
+                now
+            }
+        };
+        Some((key, at))
+    }
+
+    /// The `day.plan` row of one shared build, logged once.
+    fn planned(&self, ctx: &Context, key: &str, tasks: usize, meetings: usize) {
+        if let Some(build) = self.shared.lock().expect("focus build").as_mut() {
+            if build.key == key && std::mem::replace(&mut build.logged, true) {
+                return;
+            }
         }
-        *last = key;
         emit(
             &ctx.root,
             "day.plan",
@@ -225,5 +249,7 @@ impl ResponseCache {
         let mut entries = self.entries.lock().expect("response cache entries");
         entries.rows.clear();
         entries.generation = entries.generation.wrapping_add(1);
+        // Python's clear also drops the shared build.
+        *self.shared.lock().expect("focus build") = None;
     }
 }

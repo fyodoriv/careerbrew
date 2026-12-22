@@ -108,6 +108,12 @@ fn timed(day: &str, start: &str, end: &str) -> String {
     )
 }
 
+/// A calendar source that only Python reads.
+const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
+/// A goal whose block, in `NIGHT` hours, starts at the doubled 01:00.
+const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topics: [graphs], \
+                    minutes_per_day: 30, date: '2026-11-01'}\n";
+
 fn cases() -> Vec<Case> {
     use Want::{Python, Same, WeekPython};
     let team = |case: Case| {
@@ -123,6 +129,9 @@ fn cases() -> Vec<Case> {
     let metrics = fs::read_to_string(here().join("home/metrics.jsonl")).unwrap();
     let selected = format!("{HOURS}selected_team: synthetic\n");
     let gone = "calendars:\n- {kind: ics, path: '~/none.ics'}\n";
+    let tasks = fs::read_to_string(here().join("home/work/tasks.yaml")).unwrap();
+    let linked = "- {id: t900, title: Synthetic link, impact: 5, urgency: 5, estimate_h: 1, \
+                  links: ['https://User@Docs.Example.com:8443/path?x=1#top']}\n";
     vec![
         case("base", Same),
         // Dates: before the March clock change, a window into the next year,
@@ -171,6 +180,15 @@ fn cases() -> Vec<Case> {
                 timed("20261120", "1100", "1400"),
             ]),
         ),
+        // A link with a user, a port and a query has Python's short label.
+        case("link-port", Same).file("work/tasks.yaml", tasks + linked),
+        // Calendar sources that only Python reads.
+        case("outlook-source", Python)
+            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n")),
+        case("outlook-connector", Python).file(
+            "work/connectors.yaml",
+            format!("connectors:\n- {OUTLOOK}\n"),
+        ),
         // Broken rows.
         case("plan-row", Python).file(
             "day/plan-2026-11-19.json",
@@ -205,6 +223,12 @@ fn cases() -> Vec<Case> {
             .bare()
             .file("settings.yaml", selected),
         team(case("bare-team-plugin", Python).bare()),
+        // Refused before the planner reads the gaps, which makes `work/`.
+        case("bare-doubled-goal", WeekPython)
+            .bare()
+            .pin("2026-11-01T00:30")
+            .file("settings.yaml", NIGHT)
+            .file("goals.yaml", GOAL),
         case("bare-skipped-pin", Python)
             .bare()
             .pin("2026-03-08T02:30"),
@@ -366,13 +390,23 @@ fn check(case: &Case, paths: &[&str]) {
     };
     let mut want = want.into_iter();
     let state = front(&vars(case, &ours));
+    let folders = || ["data/work", "data/day"].map(|dir| ours.join(dir).exists());
+    let mut answered = false;
     for path in paths {
         if !native(path) {
             assert_eq!(get(&state, path), None, "{name} {path}");
+            // A hand-over writes nothing. A case may hold a file under `day/`.
+            if case.bare && !answered {
+                assert!(!folders()[0], "{name} {path}: work/");
+                if !case.files.iter().any(|(file, _)| file.starts_with("day/")) {
+                    assert!(!folders()[1], "{name} {path}: day/");
+                }
+            }
             continue;
         }
         let (mark, body) =
             get(&state, path).unwrap_or_else(|| panic!("{name} {path} was forwarded"));
+        answered = true;
         assert_eq!(mark, "miss", "{name} {path}");
         assert_eq!(Some(&body), want.next().as_ref(), "{name} {path}");
         assert_eq!(
@@ -381,11 +415,10 @@ fn check(case: &Case, paths: &[&str]) {
             "{name} {path}"
         );
     }
-    if case.bare {
-        let made = ours.join("data/work").exists();
-        assert_eq!(made, !served.is_empty(), "{name}: work/");
-        if !served.is_empty() {
-            assert!(theirs.join("data/work").exists(), "{name}: Python work/");
+    if case.bare && !served.is_empty() {
+        for dir in ["data/work", "data/day"] {
+            assert!(ours.join(dir).exists(), "{name}: {dir}");
+            assert!(theirs.join(dir).exists(), "{name}: Python {dir}");
         }
     }
 }
@@ -412,8 +445,9 @@ fn grow_log(data: &Path) {
     writeln!(file, r#"{{"event": "synthetic.other"}}"#).unwrap();
 }
 
-/// The Python server's own path, with one cache: the `day.plan` rows after
-/// each `<pin> <path>` argument. It grows the log as `grow_log` does.
+/// The Python server's own path, with one cache: the `day.plan` rows and the
+/// body after each `<pin> <path>` argument, where the path `clear` is a POST's
+/// cache clear. It grows the log as `grow_log` does.
 const ROWS: &str = r#"
 import json, os, sys
 from urllib.parse import urlsplit
@@ -428,18 +462,42 @@ def rows():
 for step in sys.argv[1:]:
     pin, path = step.split(" ")
     os.environ["CAREERBREW_NOW"] = pin
-    server.respond(cache, urlsplit(path))
-    print(rows())
+    body = b""
+    if path == "clear":
+        cache.clear()
+    else:
+        body = server.respond(cache, urlsplit(path))[0]
+    print(rows(), body.decode())
     os.makedirs(os.path.dirname(log), exist_ok=True)
     with open(log, "a") as fh:
         fh.write('{"event": "synthetic.other"}\n')
 "#;
 
-/// The `day.plan` rows of each run of requests are the same as Python's: one
-/// minute, two minutes, and `tomorrow`. The log grows between the requests.
+/// A POST that changes no file: it asks for hours and clears the caches.
+fn post(state: &State) {
+    let request = Request {
+        method: "POST".into(),
+        target: "/api/tasks/none/done".into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:8765".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+            ("Content-Length".into(), "2".into()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(answer) = state.handle(&request, b"{}") else {
+        panic!("the POST was forwarded");
+    };
+    assert_eq!(answer.status, 400);
+}
+
+/// The `day.plan` rows and the bodies of each run of requests are the same as
+/// Python's: one minute, two minutes, `tomorrow`, a later second of the same
+/// build, and a POST between two requests. The log grows between them.
 fn day_plan_rows_match_python() {
     const LATER: &str = "2026-11-20T09:21";
-    let runs: [&[(&str, &str)]; 4] = [
+    const SECOND: &str = "2026-11-20T09:20:01";
+    let runs: [&[(&str, &str)]; 6] = [
         &[
             (PIN, "/api/focus/today"),
             (PIN, "/api/focus/week"),
@@ -448,6 +506,12 @@ fn day_plan_rows_match_python() {
         &[(PIN, "/api/focus/today"), (LATER, "/api/focus/today")],
         &[(PIN, "/api/focus/week"), (LATER, "/api/focus/month")],
         &[(PIN, "/api/focus/tomorrow")],
+        &[(PIN, "/api/focus/week"), (SECOND, "/api/focus/today")],
+        &[
+            (PIN, "/api/focus/today"),
+            (PIN, "clear"),
+            (PIN, "/api/focus/today"),
+        ],
     ];
     for steps in runs {
         let case = case("events", Want::Same);
@@ -465,21 +529,30 @@ fn day_plan_rows_match_python() {
             .map(|(pin, path)| format!("{pin} {path}"))
             .collect();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let want: Vec<usize> = python(ROWS, &env(&theirs), &args)
+        let want: Vec<(usize, String)> = python(ROWS, &env(&theirs), &args)
             .iter()
-            .map(|line| line.parse().unwrap())
+            .map(|line| {
+                let (rows, body) = line.split_once(' ').unwrap();
+                (rows.parse().unwrap(), body.to_owned())
+            })
             .collect();
         std::env::remove_var("CAREERBREW_EVENTS");
         let state = front(&env(&ours));
         let data = ours.join("data");
-        let got: Vec<usize> = steps
+        let got: Vec<(usize, String)> = steps
             .iter()
             .map(|(pin, path)| {
                 std::env::set_var("CAREERBREW_NOW", pin);
-                assert!(get(&state, path).is_some(), "{path} was forwarded");
+                let body = if *path == "clear" {
+                    post(&state);
+                    String::new()
+                } else {
+                    let answer = get(&state, path);
+                    answer.unwrap_or_else(|| panic!("{path} was forwarded")).1
+                };
                 let rows = plan_rows(&data);
                 grow_log(&data);
-                rows
+                (rows, body)
             })
             .collect();
         assert_eq!(got, want, "{steps:?}");
