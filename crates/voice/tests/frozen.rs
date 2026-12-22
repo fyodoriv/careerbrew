@@ -316,8 +316,21 @@ fn an_answer_with_an_address_is_never_shown_cached_or_saved() {
     }
     assert_eq!(repo.run(&["grade", "pass"], CLOSED).0, Some(1));
     assert!(!repo.path("labels.jsonl").exists());
-    let cached = fs::read_dir(repo.path("cache")).map(|d| d.count());
-    assert_eq!(cached.unwrap_or(0), 0);
+    // The cache keeps the refusal queue, and no answer.
+    for file in fs::read_dir(repo.path("cache")).into_iter().flatten() {
+        let path = file.unwrap().path();
+        assert!(path.extension().is_none_or(|e| e != "json"), "{path:?}");
+        let body = fs::read_to_string(&path).unwrap();
+        for leaked in ["synthetic.person", "corp.test", "about it"] {
+            assert!(!body.contains(leaked), "{path:?}: {body}");
+        }
+    }
+    let refused = repo.read("cache/refused");
+    assert!(!refused.is_empty());
+    assert!(
+        refused.lines().all(|id| ["one", "two"].contains(&id)),
+        "{refused}"
+    );
 }
 
 #[test]
