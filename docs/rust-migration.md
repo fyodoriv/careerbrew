@@ -2655,8 +2655,11 @@ The [native import test](../crates/memory/tests/component.rs) starts two
 project writers and one CSV import while the parent holds the project lock.
 The parent edits a title before it releases the lock. The test then reads
 the encrypted records and checks the title, updates, source statuses and
-imported project. This covers the three regressions from #230 alongside the
-recorded lock comparison.
+imported project. These checks cover nested writes and lock acquisition
+in the Rust library. [US-77](../tests/e2e/us-77-project-watch.sh) also runs
+two updates, two source checks and a local import through the shipped CLI.
+The CLI can still delegate to Python if the write plan changes under lock.
+All five edits must survive, whichever process acquires the lock first.
 
 ### rust-10: Port sessions, claims, agents and reply drafts
 
@@ -8983,7 +8986,7 @@ The table records the original assignments. The lists below track retirements.
 - `src/careerbrew/work/` (7): `__init__.py`, `focus.py`, `priorities.py`, `project_priority.py`, `projects.py`, `promises.py`, `team.py`
 - `tests/fixtures/projects/` (2): `cutline.json`, `team-goals.csv`
 - CLI handlers it ports out of `cli.py` (4): `cmd_work_done`, `cmd_work_impact`, `cmd_work_priority`, `cmd_work_task_set`
-- [Project lock checks](../crates/memory/tests/component.rs) now cover #230.
+- [Project lock checks](../crates/memory/tests/component.rs) cover the Rust library cases in #230. [US-77](../tests/e2e/us-77-project-watch.sh) checks concurrent commands through the launcher.
 - Native crate it adds (`keep-native` in the inventory): `crates/projects/` (`projects.rs`, `priorities.rs`, `project_priority.rs`, `promises.rs`, `focus.rs`, `team.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/projects-component.rs`), plus `tests/oracles/rust09.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust09.rs` and `xtask/tests/rust09.rs`.
 
 #### rust-10: Port sessions, claims, agents and reply drafts (4 files)
