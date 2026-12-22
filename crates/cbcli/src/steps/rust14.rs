@@ -79,8 +79,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- shared checks (also used by rust15) ----------
 
-/// The checks of a module that does not redact: no redaction input (Python's
-/// `say` would read it), a readable data context, and a clock and time
+/// The checks of a module that does not redact (`rust28b2`, `rust28b_day`):
+/// no redaction input (Python's `say` would read it), a readable data context, and a clock and time
 /// zone that Python and the domain crates read the same way.
 pub(super) fn inputs_ok(ctx: &Ctx) -> bool {
     !ctx.redact_inputs_present() && context_ok(ctx)
@@ -941,7 +941,8 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
 }
 
 pub(super) fn recorded_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !inputs_ok(ctx)
+    // The caller (`rust09`) refuses a plugin lock and redacts the result.
+    if !context_ok(ctx)
         || !event_version_ok()
         || ctx.terminal()
         || !Path::new(&std::env::var_os("CAREERBREW_HTTP_FIXTURES")?).is_dir()

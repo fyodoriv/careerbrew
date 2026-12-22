@@ -70,33 +70,32 @@ fn init_writes_plaintext_when_encryption_is_off() {
 }
 
 #[test]
-fn init_after_init_goes_to_python() {
+fn init_after_init_matches_python() {
     strict(NOW);
-    // A first `init` leaves profile.yaml behind, which Python's redaction
-    // reads: the second run must go to Python.
+    // A first `init` leaves profile.yaml behind, which `say` reads.
     let home = prepare_setup(&Setup {
         id: "init-twice",
         cli: &[&["init"]],
         files: &[],
     });
-    assert!(!assert_same(&home, &["init"], false, "init"));
+    assert!(assert_same(&home, &["init"], true, "init"));
 }
 
 #[test]
-fn init_refuses_when_redaction_inputs_exist() {
+fn init_redacts_as_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "init-terms",
         cli: &[],
-        files: &[("sensitive-terms.txt", "synthetic-codename\n")],
+        files: &[("sensitive-terms.txt", "created\ncareer-ops\n")],
     });
-    assert!(!assert_same(&home, &["init"], false, "init"));
+    assert!(assert_same(&home, &["init"], true, "init"));
     let home = prepare_setup(&Setup {
         id: "init-profile",
         cli: &[],
-        files: &[("profile.yaml", "name: Sam Example\n")],
+        files: &[("profile.yaml", "name: data root\n")],
     });
-    assert!(!assert_same(&home, &["init"], false, "init"));
+    assert!(assert_same(&home, &["init"], true, "init"));
 }
 
 /// Negative controls: a malformed machine file, where Python prints
@@ -276,12 +275,17 @@ fn machine_set_refuses_what_python_must_run() {
             "{id}"
         );
     }
+}
+
+#[test]
+fn machine_set_redacts_as_python() {
+    strict(NOW);
     let terms = prepare_setup(&Setup {
         id: "machine-set-profile",
         cli: &[],
-        files: &[("profile.yaml", "name: Sam Example\n")],
+        files: &[("profile.yaml", "name: personal\n")],
     });
-    assert!(!machine_set(&terms, &["machine", "set", "personal"], false));
+    assert!(machine_set(&terms, &["machine", "set", "personal"], true));
 }
 
 /// Negative controls: two labels give different files, an invalid role is
@@ -457,20 +461,25 @@ fn plugin_refresh_and_split_refuse_what_python_must_run() {
         });
         assert!(!split(&home, false, false), "{id}");
     }
-    // Redaction inputs present.
+}
+
+#[test]
+fn plugin_refresh_and_split_redact_as_python() {
+    strict(NOW);
     let terms = prepare_setup(&Setup {
         id: "split-terms",
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("sensitive-terms.txt", "synthetic-codename\n"),
+            ("sensitive-terms.txt", "nothing\nsources\n"),
         ],
     });
-    assert!(!split(&terms, true, false));
-    assert!(!assert_same(
+    assert!(split(&terms, true, true));
+    assert!(split(&terms, false, true));
+    assert!(assert_same(
         &terms,
         &["plugin", "refresh"],
-        false,
+        true,
         "plugin.refresh"
     ));
 }

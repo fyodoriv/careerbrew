@@ -95,13 +95,18 @@ fn sync_export_refuses_every_error_case() {
         files: &[("settings.yaml", "target_level: 2.5\n")],
     });
     assert!(!export(&float, &bundle(&float), false));
-    // Redaction inputs present: the output line goes to Python.
+}
+
+/// With terms to redact, the export line comes out as Python writes it.
+#[test]
+fn sync_export_redacts_as_python() {
+    strict(NOW);
     let terms = prepare_setup(&Setup {
         id: "sync-terms",
         cli: &[&["pair", "init"]],
-        files: &[("sensitive-terms.txt", "synthetic-codename\n")],
+        files: &[("sensitive-terms.txt", "settings\npersonal\n")],
     });
-    assert!(!export(&terms, &bundle(&terms), false));
+    assert!(export(&terms, &bundle(&terms), true));
 }
 
 /// Decrypts a bundle with the scenario's pairing key through the repo's
@@ -228,6 +233,15 @@ fn import_case(id: &'static str, files: &'static [(&'static str, &'static str)],
 #[test]
 fn sync_import_matches_python_on_a_paired_corporate_machine() {
     strict(NOW);
+    // With terms to redact.
+    import_case(
+        "import-terms",
+        &[
+            ("sensitive-terms.txt", "record\ncorporate\n"),
+            ("in.cbsync", FULL),
+        ],
+        true,
+    );
     import_case("import-full", &[("in.cbsync", FULL)], true);
     import_case(
         "import-full-plain",
@@ -328,8 +342,8 @@ fn sync_import_refuses_what_python_must_run() {
         &[(".plaintext", ""), ("in.cbsync", TAMPERED)],
         false,
     );
-    // A setting PyYAML writes as a number, a quoted word, a user ladder
-    // folder, and a redaction input.
+    // A setting PyYAML writes as a number, a quoted word and a user ladder
+    // folder.
     import_case(
         "import-int-setting",
         &[
@@ -353,14 +367,6 @@ fn sync_import_refuses_what_python_must_run() {
         &[
             (".plaintext", ""),
             ("ladders/readme.txt", "synthetic\n"),
-            ("in.cbsync", FULL),
-        ],
-        false,
-    );
-    import_case(
-        "import-terms",
-        &[
-            ("sensitive-terms.txt", "synthetic-codename\n"),
             ("in.cbsync", FULL),
         ],
         false,
@@ -689,17 +695,6 @@ fn backup_restore_refuses_what_python_must_run() {
         std::os::unix::fs::symlink("../elsewhere", &path).unwrap();
     }
     assert!(!restore_case(&home, &dest, false));
-    // Redaction inputs present.
-    let terms = prepare_setup(&Setup {
-        id: "restore-terms",
-        cli: BACKED_UP,
-        files: &[
-            (".plaintext", ""),
-            ("sensitive-terms.txt", "synthetic-codename\n"),
-        ],
-    });
-    let dest = terms.data.join("restored").display().to_string();
-    assert!(!restore_case(&terms, &dest, false));
     // A corporate machine checks job-hunt members and marks the folder.
     let corporate = prepare_setup(&Setup {
         id: "restore-corporate",
@@ -715,6 +710,22 @@ fn backup_restore_refuses_what_python_must_run() {
     );
     assert_eq!(native.code, Some(64));
     assert!(!corporate.data.join("restored").exists());
+}
+
+/// With terms to redact, both restore lines come out as Python writes them.
+#[test]
+fn backup_restore_redacts_as_python() {
+    strict(NOW);
+    let terms = prepare_setup(&Setup {
+        id: "restore-terms",
+        cli: BACKED_UP,
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "restored\nmachine role\n"),
+        ],
+    });
+    let dest = terms.data.join("restored").display().to_string();
+    assert!(restore_case(&terms, &dest, true));
 }
 
 /// Negative controls: two backups of different homes restore different
@@ -888,6 +899,25 @@ fn backup_create_comparison_detects_a_missing_file() {
     assert_ne!(got_files, want_files);
 }
 
+/// With terms to redact, each `backup create` line is redacted. Python's
+/// line names a random bundle, so only the native line is checked.
+#[test]
+fn backup_create_redacts_its_line() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "create-terms",
+        cli: &[],
+        files: &[(".plaintext", ""), ("sensitive-terms.txt", "verified\n")],
+    });
+    let native = observe(&home, &["backup", "create"], &Side::Native);
+    assert_eq!(native.code, Some(0));
+    assert!(
+        native.stdout.starts_with("backup written and [REDACTED]: "),
+        "{}",
+        native.stdout
+    );
+}
+
 /// Python's errors and every case the port does not read the same way
 /// refuse natively, before any write.
 #[test]
@@ -915,13 +945,6 @@ fn backup_create_refuses_what_python_must_run() {
             &[
                 (".plaintext", ""),
                 ("settings.yaml", "backup_icloud: true\n"),
-            ][..],
-        ),
-        (
-            "create-terms",
-            &[
-                (".plaintext", ""),
-                ("sensitive-terms.txt", "synthetic-codename\n"),
             ][..],
         ),
         (

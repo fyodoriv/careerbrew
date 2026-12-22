@@ -28,7 +28,7 @@
 //! of plain files whose manifest holds just `name` and `version`, under a
 //! pinned UTC clock (`installed_at`); `remove` refuses `--purge-data`.
 //! Git URLs, sealed homes, richer manifests and other plugins go to Python.
-use super::Ctx;
+use super::{say_text, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -254,12 +254,13 @@ fn parents_ok(root: &Path, target: &Path) -> bool {
 }
 
 fn init(ctx: &Ctx) -> Option<Outcome> {
-    // Python prints through `privacy.redact`, which reads these files. They
-    // are absent here, so the only terms it can read are the ones this run
-    // writes, which are checked below.
-    if ctx.redact_inputs_present() || !env_is_plain() {
+    // Python prints through `privacy.redact`. This run keeps every file that
+    // is already there and checks below that a file it writes adds no term,
+    // so the terms read now are the ones Python reads after the writes.
+    if ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let root_text = ctx.root.to_str()?;
     if !root_text.starts_with('/') || !plain_path(root_text) {
         return None;
@@ -332,10 +333,12 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         created.join(", ")
     };
     Some(Outcome {
-        stdout: format!(
-            "data root: {root_text}\ncreated {} file(s): {list}\n{next}\n",
-            created.len()
-        ),
+        stdout: say_text(&format!("data root: {root_text}"), &terms)
+            + &say_text(
+                &format!("created {} file(s): {list}", created.len()),
+                &terms,
+            )
+            + &say_text(next, &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -360,12 +363,13 @@ fn plain_word(text: &str) -> bool {
 
 /// `machine.set_role("personal", label)`: `{**info(), "role": "personal",
 /// "label": label or info().get("label") or "personal"}` written with
-/// `store.write_yaml`. The output line goes through `privacy.redact`, which
-/// reads nothing here (`redact_inputs_present` refuses otherwise).
+/// `store.write_yaml`. The output line goes through `privacy.redact`;
+/// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if role != "personal" || ctx.redact_inputs_present() || !env_is_plain() {
+    if role != "personal" || ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let label = args.text("label").unwrap_or("");
     if !label.is_empty() && !plain_word(label) {
         return None;
@@ -427,7 +431,7 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     store.write_text(&path, &text).ok()?;
     Some(Outcome {
-        stdout: format!("role set: {role}\n"),
+        stdout: say_text(&format!("role set: {role}"), &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -445,11 +449,8 @@ fn absent(path: &Path) -> Option<bool> {
 
 /// No plugin is installed and no agent command fragment exists, so
 /// Python's `plugins.installed()` is empty and `_sync_command_sources`
-/// writes nothing and runs no deployer. The lock is also a redaction input.
+/// writes nothing and runs no deployer. The caller redacts what it prints.
 fn no_plugins(ctx: &Ctx) -> Option<()> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     if !absent(&ctx.root.join("plugins.lock.json"))? || !absent(&ctx.root.join("agentbrew"))? {
         return None;
     }
@@ -461,8 +462,9 @@ fn plugin_refresh(ctx: &Ctx) -> Option<Outcome> {
     if no_plugins(ctx).is_none() {
         return refresh_installed(ctx);
     }
+    let terms = ctx.say_terms()?;
     Some(Outcome {
-        stdout: "refreshed 0 plugin(s): none installed\n".to_owned(),
+        stdout: say_text("refreshed 0 plugin(s): none installed", &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -537,6 +539,7 @@ fn split_row(dry_run: bool) -> String {
 /// and nothing is written except the `work` folder `paths.sub` makes.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     no_plugins(ctx)?;
+    let terms = ctx.say_terms()?;
     // Base evidence files would add to the count and the per-person check.
     if !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
         return None;
@@ -587,8 +590,9 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    // One `say` text per line.
     Some(Outcome {
-        stdout,
+        stdout: crate::say_lines(&stdout, &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
