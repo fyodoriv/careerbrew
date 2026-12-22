@@ -7,3 +7,7 @@ tests/e2e/us-131-profession-switch.sh,port,rust-27,Port each assertion/helper wi
 tests/fixtures/profession/career-ops/providers/_registry.mjs,port,rust-27,Synthetic career-ops provider registry for US-131
 tests/fixtures/profession/career-ops/providers/_http.mjs,port,rust-27,Synthetic career-ops HTTP layer for US-131
 tests/fixtures/profession/career-ops/providers/hackernews.mjs,port,rust-27,Synthetic career-ops comment parser for US-131
+web/e2e/profession-fixture.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/e2e/profession.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/src/profession.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+web/visual/us-131-profession-switch.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
