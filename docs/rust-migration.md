@@ -5350,6 +5350,22 @@ directly to the native dispatch function. The rust25 integration test runs
 the web binary without a Python handler and compares normalized responses
 and event sequences with a separate Python reference process.
 
+#### The work command and its session instructions (#303, #484, #882)
+
+**Hypothesis.** Rust can check the five places that direct people to
+`/work` and catch stale session instructions before a day run.
+**Measurement.** Run `cargo test --locked -p careerbrew-xtask --lib session_contract`,
+`cargo test --locked -p careerbrew-xtask --test catalog_successors work_indie`
+and `cargo test --locked -p careerbrew-cli --test step_registry work_indie`.
+**Success.** Check all five guidance strings, reproduce the two v22
+catalog edits and both HTTP responses, and compare both session contracts
+with the Python source. Reject a changed or missing literal.
+Retire two Python test files.
+**Pivot.** Keep a suite on any coverage gap. Keep the session check in
+the hosted checks job.
+**Anchor.** [Python 3.11 string literal concatenation](https://docs.python.org/3.11/reference/lexical_analysis.html#string-literal-concatenation)
+(2022) defines the value of the adjacent strings in the session source.
+
 ### rust-26: Complete native CLI coverage and default entry point
 
 - **Depends on:** `rust-25` and every step that ports a CLI handler: `rust-02`
