@@ -5,6 +5,9 @@
 //! a plugin's command), every checkout the day reads with its labels and
 //! duplicate remotes, and the MCP URLs and Codex TOML forms (macOS only).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -46,9 +49,18 @@ fn start_home(id: &'static str, files: &'static [(&'static str, &'static str)]) 
         cli: &[],
         files,
     });
+    // Check preflight with the same synthetic PATH on both hosts.
+    h.path = "/nonexistent".into();
     fake_tools(
         &mut h,
-        &[("git", GIT), ("uv", "exit 0"), ("bash", "exit 0")],
+        &[
+            ("git", GIT),
+            ("uv", "exit 0"),
+            ("bash", "exit 0"),
+            ("true", "exit 0"),
+            ("sed", "echo GNU"),
+            ("sh", r#"exec /bin/sh "$@""#),
+        ],
     );
     let bin = h._dir.path().join("launcher-bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -60,6 +72,9 @@ fn start_home(id: &'static str, files: &'static [(&'static str, &'static str)]) 
     .unwrap();
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
     let top = repo().display().to_string();
+    h.aliases.push((top.clone(), "<repo>"));
+    // The recorder uses the pinned checkout for both workflow inventories.
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", &top);
     with_env(&mut h, "FAKE_TOP", &top);
     with_env(
         &mut h,
@@ -89,12 +104,11 @@ fn home_file(h: &Home, rel: &str, text: &str) -> std::path::PathBuf {
     live
 }
 
-/// Runs the Python day start once and keeps the result as the state every
+/// Runs day start once and keeps the result as the state every
 /// later run restores, so the next case is a same-day rerun.
 fn after_one_start(h: &Home) {
     restore(h);
-    let done = python(h, &["day", "start", "--json"])
-        .env("CAREERBREW_NATIVE", "off")
+    let done = oracle::setup_command(h, &["day", "start", "--json"])
         .output()
         .unwrap();
     assert!(done.status.success(), "first day start: {done:?}");
@@ -255,6 +269,65 @@ const MCP_PLAIN: &str = r#"{"mcpServers": {"shell": {"command": "sh"}}}"#;
 const CODEX: &str = "# synthetic\nmodel = \"synthetic\"\n\n[mcp_servers.docs]\ncommand = \"sh\"\nargs = [\n  \"-c\",\n  \"true\",\n]\nenv = { SYNTH = \"1\" }\n\n[mcp_servers.\"loop back\"]\nurl = '''http://127.0.0.1:9/mcp'''\nenabled = true\n\n[[profiles]]\nname = \"synthetic\"\n";
 const CODEX_BROKEN: &str = "[mcp_servers.docs\ncommand = \"sh\"\n";
 
+/// The answers are recorded on macOS, the only system with MCP rows. On
+/// another system the command must serve the same answer without those rows.
+fn assert_without_mcp_rows(h: &Home, args: &[&str], label: &str) {
+    let case = oracle::read()["cases"][oracle::next_case()].take();
+    assert_eq!(case["label"], label, "stale case");
+    let want = &case["python"];
+    let strings =
+        |v: &serde_json::Value| -> Vec<String> { serde_json::from_value(v.clone()).unwrap() };
+    let text = want["stdout"].as_str().unwrap();
+    let traps = |events: &[String]| -> usize {
+        let events = events.concat();
+        let tail = events.split("traps\": ").nth(1).unwrap();
+        tail.split(';').next().unwrap().parse().unwrap()
+    };
+    let recorded_traps = traps(&strings(&want["events"]));
+    let is_mcp = |check: &serde_json::Value| check.as_str().unwrap().starts_with("mcp ");
+    let (stdout, dropped) = if args.contains(&"--json") {
+        let mut answer: serde_json::Value = serde_json::from_str(text).unwrap();
+        let rows = answer["preflight"].as_array_mut().unwrap();
+        let before = rows.len();
+        rows.retain(|row| !is_mcp(&row["check"]));
+        let dropped = before - rows.len();
+        (answer, dropped)
+    } else {
+        let (mcp, rest): (Vec<_>, Vec<_>) = text
+            .split_inclusive('\n')
+            .partition(|line| line.starts_with("  trap  mcp "));
+        let count = |n: usize| format!("; {n} shell trap(s);");
+        let rest = rest.concat();
+        assert!(rest.contains(&count(recorded_traps)), "{label}: {rest}");
+        let rest = rest.replace(&count(recorded_traps), &count(recorded_traps - mcp.len()));
+        (rest.into(), mcp.len())
+    };
+    assert!(dropped > 0, "{label}: record the MCP rows on macOS");
+    let direct = observe(h, args, &Side::Native);
+    let served = if args.contains(&"--json") {
+        serde_json::from_str(&direct.stdout).unwrap()
+    } else {
+        serde_json::Value::from(direct.stdout)
+    };
+    assert_eq!(direct.code, Some(0), "{label}");
+    assert_eq!(served, stdout, "{label}: {args:?}");
+    assert_eq!(
+        traps(&direct.events),
+        recorded_traps - dropped,
+        "{label}: {args:?}"
+    );
+    // The day record holds the rows too, so only its size and hash differ.
+    let names = |files: Vec<String>| -> Vec<String> {
+        let name = |line: String| line.rsplitn(3, ' ').last().unwrap().to_string();
+        files.into_iter().map(name).collect()
+    };
+    assert_eq!(
+        names(direct.files),
+        names(strings(&want["files"])),
+        "{label}: {args:?}"
+    );
+}
+
 /// The MCP rows (macOS only; elsewhere both sides print none): bracketed,
 /// userinfo and port URLs, a URL or port `urlsplit` refuses, launchd
 /// output that does not decode, and Codex TOML beyond plain tables.
@@ -308,7 +381,11 @@ fn day_start_reads_wider_mcp_configs_natively() {
             );
         }
         for args in PLAIN_FORMS {
-            assert_same(&h, args, true, id);
+            if cfg!(target_os = "macos") {
+                assert_same(&h, args, true, id);
+            } else {
+                assert_without_mcp_rows(&h, args, id);
+            }
         }
     }
 }

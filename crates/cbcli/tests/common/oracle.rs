@@ -4,7 +4,7 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
-const PIN: &str = "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c";
+const PIN: &str = "7a3aa98ffb12d28af038aab77113b62b2bfed486";
 const ZONE: &str = "UTC";
 // Each test runs on a named thread. Only the recorder writes the suite file.
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
@@ -16,7 +16,7 @@ fn file() -> PathBuf {
         .join(format!("{}.json", env!("CARGO_CRATE_NAME")))
 }
 
-pub(super) fn recording() -> bool {
+pub fn recording() -> bool {
     std::env::var("CAREERBREW_STEP_RECORD").as_deref() == Ok(PIN)
 }
 
@@ -40,6 +40,50 @@ pub(super) fn record(key: &str, value: Value) {
         "duplicate case {key}"
     );
     fs::write(file(), serde_json::to_string_pretty(&suite).unwrap() + "\n").unwrap();
+}
+
+/// Keep auxiliary Python probes behind the same pin as CLI answers.
+pub fn answer(key: &str, probe: impl FnOnce() -> Value) -> Value {
+    if recording() {
+        let value = probe();
+        record(key, value.clone());
+        return value;
+    }
+    read()["cases"]
+        .get(key)
+        .unwrap_or_else(|| panic!("missing probe {key}"))
+        .clone()
+}
+
+pub fn setup_command(home: &Home, args: &[&str]) -> Command {
+    if recording() {
+        let mut cmd = common::python(home, args);
+        cmd.env("CAREERBREW_NATIVE", "off");
+        return cmd;
+    }
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, home);
+    cmd.args(args);
+    if args.first() == Some(&"start") {
+        cmd.env("CAREERBREW_NOTIFY", "off");
+    }
+    cmd
+}
+
+#[allow(dead_code)]
+pub fn checkup_fixture(h: &mut Home) {
+    common::synthetic_index(h);
+    // macOS probes sysctl even for a matching CPU. Exercise the same
+    // successful architecture check as Linux with a restricted tool path.
+    common::fake_tools(h, &[("sysctl", "echo 0")]);
+    let cpu = match std::env::consts::ARCH {
+        "aarch64" if cfg!(target_os = "macos") => "arm64",
+        arch => arch,
+    };
+    h.aliases.push((
+        format!("venv architecture {cpu} on {cpu} hardware"),
+        "venv architecture on matching hardware",
+    ));
 }
 
 pub fn prepare_setup(setup: &Setup) -> Home {
@@ -67,15 +111,15 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                 // synthetic lock portable and reuse the original fixture tree.
                 let lock = home.data.join("plugins.lock.json");
                 let key = format!("plugin/{}", scenario.id);
-                if recording() {
+                let saved = answer(&key, || {
                     let contents = fs::read_to_string(&lock)
                         .unwrap()
                         .replace(common::repo().to_str().unwrap(), "<repo>");
                     fs::write(&lock, &contents).unwrap();
-                    record(&key, json!(contents));
-                } else {
-                    let suite = read();
-                    let contents = suite["cases"][&key].as_str().unwrap();
+                    json!(contents)
+                });
+                if !recording() {
+                    let contents = saved.as_str().unwrap();
                     let manifest: Value = serde_json::from_str(contents).unwrap();
                     let plugins = manifest["plugins"].as_object().unwrap();
                     assert_eq!(plugins.len(), 1, "expected one synthetic plugin");
@@ -89,7 +133,31 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                     fs::create_dir_all(&dir).unwrap();
                     common::copy_tree(&common::repo().join(source), &dir.join(name));
                 }
+            } else if let ["config", "set", "serve_port", port] = **args {
+                assert!(home.data.join(".plaintext").exists());
+                let path = home.data.join("settings.yaml");
+                let saved = answer(&format!("settings/{}", scenario.id), || {
+                    let text = fs::read_to_string(&path).unwrap();
+                    assert!(text.contains(&format!("serve_port: {port}")));
+                    json!(text.replace(&format!("serve_port: {port}"), "serve_port: <port>"))
+                });
+                if !recording() {
+                    fs::write(path, saved.as_str().unwrap().replace("<port>", port)).unwrap();
+                    fs::write(home.data.join(".settings.yaml.lock"), "").unwrap();
+                }
             } else if !recording() {
+                if *args == ["data", "encrypt"] {
+                    let keys = |create| {
+                        careerbrew_vault::synthetic::key_for_data(
+                            &home.data,
+                            std::path::Path::new(&home.key),
+                            create,
+                        )
+                    };
+                    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+                    careerbrew_vault::bulk::encrypt_all(&store).unwrap();
+                    continue;
+                }
                 if *args == ["machine", "set", "corporate"] {
                     let keys = |create| {
                         careerbrew_vault::synthetic::key_for_data(
@@ -119,9 +187,7 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                         }
                     }
                 }
-                let mut cmd = Command::new(common::BIN);
-                common::base(&mut cmd, home);
-                let output = cmd.args(*args).output().unwrap();
+                let output = setup_command(home, args).output().unwrap();
                 for (saved, target) in inputs {
                     fs::rename(saved, target).unwrap();
                 }
@@ -142,7 +208,7 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     home
 }
 
-pub(super) fn result(observed: &Observed) -> Value {
+pub fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
@@ -174,17 +240,56 @@ fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bo
 
 // A transfer or intake file lives under this case's random temporary
 // directory. Preserve every component below that directory in the record.
-// A home without aliases gets the same `<root>` form.
-fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
+pub fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
+    if let ["pair", "join", key] = args {
+        let marker = if key.len() == 44 {
+            "<pair-key>"
+        } else {
+            "<invalid-key>"
+        };
+        return vec!["pair".into(), "join".into(), marker.into()];
+    }
+    // Some inputs put the path after a source name or URL.
     args.iter()
         .map(|arg| {
-            let text = common::portable((*arg).into(), &home.aliases);
-            std::path::Path::new(&text)
-                .strip_prefix(home._dir.path())
-                .map(|path| format!("<root>/{}", path.display()))
-                .unwrap_or(text)
+            common::portable((*arg).into(), &home.aliases)
+                .replace(common::repo().to_str().unwrap(), "<repo>")
+                .replace(home._dir.path().to_str().unwrap(), "<root>")
         })
         .collect()
+}
+
+pub fn next_case() -> String {
+    let thread = std::thread::current();
+    let name = thread.name().expect("named test");
+    let n = CALL.with(|count| count.replace(count.get() + 1));
+    format!("{name}#{n}")
+}
+
+/// A planted difference uses a separate Python input as the control.
+#[allow(dead_code)]
+pub fn control(home: &Home, args: &[&str]) -> Observed {
+    let key = next_case();
+    let saved = answer(&key, || {
+        let want = common::observe(home, args, &Side::Python);
+        json!({"args":portable_args(home,args), "control":result(&want)})
+    });
+    assert_eq!(
+        saved["args"],
+        json!(portable_args(home, args)),
+        "{key}: stale control"
+    );
+    observed(saved["control"].clone())
+}
+
+#[allow(dead_code)]
+pub fn observed(mut value: Value) -> Observed {
+    Observed {
+        code: serde_json::from_value(value["code"].take()).unwrap(),
+        stdout: serde_json::from_value(value["stdout"].take()).unwrap(),
+        files: serde_json::from_value(value["files"].take()).unwrap(),
+        events: serde_json::from_value(value["events"].take()).unwrap(),
+    }
 }
 
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
@@ -194,10 +299,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
 /// During recording, return the observation from the live comparison.
 /// Replay checks and returns the native result without running Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
-    let thread = std::thread::current();
-    let name = thread.name().expect("named test");
-    let n = CALL.with(|count| count.replace(count.get() + 1));
-    let key = format!("{name}#{n}");
+    let key = next_case();
     if recording() {
         // These handlers require the console and binary to share a checkout
         // for local knowledge. The frozen console runs in a different tree.
@@ -229,8 +331,44 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     );
     assert_eq!(case["label"], label, "{key}: stale case");
     let direct = common::observe(home, args, &Side::Native);
+    if args.first() == Some(&"checkup") && common::repo().join("web/dist/index.html").is_file() {
+        return checkup_with_a_web_build(case, direct, label);
+    }
     let served = compare(case, &direct, must_serve, label);
     (direct, served)
+}
+
+/// `checkup` has a row for the web build of this checkout. The answers were
+/// recorded without a build, and the replay step of `native-cli` runs before
+/// one exists, so it compares every byte. The later nextest run has a build,
+/// which changes that row, the counts and the page. Compare the rest there.
+fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Observed, bool) {
+    let served = native.code != Some(64);
+    let was_served = case["served"].as_bool().expect("recorded dispatch");
+    assert!(!was_served || served, "{label}: native coverage regressed");
+    if !served {
+        return (native, false);
+    }
+    let names = |files: &[String]| -> Vec<String> {
+        let name = |line: &String| line.split(' ').next().unwrap().to_owned();
+        files.iter().map(name).collect()
+    };
+    let want = observed(case["python"].clone());
+    assert_eq!(names(&native.files), names(&want.files), "{label}: files");
+    assert_eq!(native.events.len(), want.events.len(), "{label}: events");
+    let rows = |text: &str| -> Vec<String> {
+        let row = |line: &&str| line.starts_with("pass  ") || line.starts_with("FAIL  ");
+        let web = |line: &str| line.contains("web app built (web/dist)");
+        let shown = |line: &str| (if web(line) { "web build" } else { line }).to_owned();
+        text.lines().filter(row).map(shown).collect()
+    };
+    let recorded = rows(&want.stdout);
+    assert_eq!(rows(&native.stdout), recorded, "{label}: rows");
+    // The web build row alone can turn exit 1 into exit 0.
+    if recorded.iter().any(|row| row.starts_with("FAIL  ")) {
+        assert_eq!(native.code, want.code, "{label}: exit");
+    }
+    (native, true)
 }
 
 #[test]

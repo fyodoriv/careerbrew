@@ -294,12 +294,20 @@ build the release CLI.
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
+Both checkup suites use one synthetic architecture probe. They compare the
+check name and outcome and replace only the matching CPU names in its detail.
+A missing probe or a failed check still changes the result.
+
 Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay`.
 It requires a checkout without `.venv`. Cargo builds the selected tests, then
 each test executable and its CLI children run with only `cat`, `dirname` and
 `git` on PATH for speech and repository fixtures. The ordinary nextest run still follows.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
+A former refusal may become native only when the result matches the recorded Python answer.
+The setup signature includes the initial files. A one-byte change must fail
+with `stale setup` before replay restores any file. Checkup compares the
+architecture check and its outcome across platforms, omitting the host CPU label.
 
 Linux tests three disjoint package groups. `xtask-nextest` and `cli-nextest`
 each select one package and `workspace-libs` selects every other package. The
@@ -460,7 +468,10 @@ left behind. To run the same check by hand, use
 Git lists ignored Rust files. If it finds one, the hook runs the locked
 offline Rust checker to report the exact path. A Git or Cargo error
 stops the commit. Before setup, CI runs `scripts/replay-source-guard.sh`
-in UTC and Asia/Tokyo with only Git and `dirname` on PATH.
+in UTC and Asia/Tokyo with only Git and `dirname` on PATH. The script
+also runs the [synthetic vector controls](rust-migration.md#synthetic-vector-controls-without-python-303-1236)
+in the same environment. Their temporary driver uses the system shell,
+`cat` and `cmp` by absolute path.
 
 For a new source file, add its printed `!/` line to the root
 `.gitignore`, then stage the rule and the source together. For a new

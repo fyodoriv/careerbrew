@@ -1120,12 +1120,25 @@ mod tests {
         assert!(canon_to_j(&Canon::Map(vec![(Canon::Int(1.into()), Canon::Null)])).is_none());
     }
 
+    /// A context on `root`. `from_env` reads `CAREERBREW_HOME`, so this sets
+    /// it for that one call and puts the old value back.
+    fn context_at(root: &std::path::Path) -> Context {
+        static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let old = std::env::var_os("CAREERBREW_HOME");
+        std::env::set_var("CAREERBREW_HOME", root);
+        let ctx = Context::from_env();
+        match old {
+            Some(value) => std::env::set_var("CAREERBREW_HOME", value),
+            None => std::env::remove_var("CAREERBREW_HOME"),
+        }
+        ctx.unwrap()
+    }
+
     #[test]
     fn effective_rows_follow_the_settings_vectors() {
-        // `from_env` needs a data root; this one holds no plugin lock.
-        std::env::set_var("CAREERBREW_HOME", "/nonexistent-root");
-        let mut ctx = Context::from_env().unwrap();
-        ctx.root = "/nonexistent-root".into();
+        // This data root holds no plugin lock.
+        let ctx = context_at("/nonexistent-root".as_ref());
         let J::Obj(top) = effective(&ctx, &Canon::Map(Vec::new())).unwrap() else {
             panic!("not an object");
         };
@@ -1161,10 +1174,7 @@ mod tests {
             "team-a: {work_start: '07:30'}\n",
         );
         write("settings.yaml", "selected_team: team-a\n");
-        // `from_env` needs a data root; the test then points it at its own.
-        std::env::set_var("CAREERBREW_HOME", "/nonexistent-root");
-        let mut ctx = Context::from_env().unwrap();
-        ctx.root = dir.path().to_path_buf();
+        let ctx = context_at(dir.path());
         let values = effective_values(&ctx).unwrap();
         let value = |key: &str| values.iter().find(|(k, _)| k == key).map(|(_, v)| v);
         assert_eq!(value("work_start"), Some(&json!("07:30")));

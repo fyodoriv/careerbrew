@@ -1,0 +1,821 @@
+{
+  "cases": {
+    "project_and_reset_writes_match_python#0": {
+      "args": [
+        "work",
+        "project",
+        "next",
+        "alpha",
+        "t001"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 174 566700013ab919c2",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "next step t001 linked to alpha\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#1": {
+      "args": [
+        "work",
+        "project",
+        "next",
+        "alpha",
+        "t001"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 174 566700013ab919c2",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "next step t001 linked to [REDACTED]\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#10": {
+      "args": [
+        "work",
+        "project",
+        "memory",
+        "alpha",
+        ""
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 297",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "memory for alpha set\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#11": {
+      "args": [
+        "work",
+        "project",
+        "memory",
+        "alpha",
+        ""
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 297",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "memory for [REDACTED] set\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#12": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--title",
+        "New title"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 187 06ba0664a68f11f8",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "alpha: parent none, links none, group none\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#13": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--title",
+        "New title"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 187 06ba0664a68f11f8",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "[REDACTED]: parent none, links none, group none\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#14": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--title",
+        "New title"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 337",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "alpha: parent none, links none, group none\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#15": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--title",
+        "New title"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 337",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "[REDACTED]: parent none, links none, group none\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#16": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "guide"
+      ],
+      "label": "out/explain-guide.md",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.explain\";problems\": -1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "out/explain-guide.md 481 ba91ce1a02d1a3c8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 166 f40fe2d8cb334966",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "wrote <root>/live/data/out/explain-guide.md: fill it from the sources, then: careerbrew work project explain guide --check <root>/live/data/out/explain-guide.md\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#17": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "guide"
+      ],
+      "label": "out/explain-guide.md",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.explain\";problems\": -1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "out/explain-guide.md 481 ba91ce1a02d1a3c8",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 166 f40fe2d8cb334966",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "wrote <root>/live/data/out/explain-[REDACTED].md: fill it from the sources, then: careerbrew work project explain [REDACTED] --check <root>/live/data/out/explain-[REDACTED].md\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#18": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "guide"
+      ],
+      "label": "out/explain-guide.md",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.explain\";problems\": -1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "out/explain-guide.md 481 ba91ce1a02d1a3c8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "wrote <root>/live/data/out/explain-guide.md: fill it from the sources, then: careerbrew work project explain guide --check <root>/live/data/out/explain-guide.md\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#19": {
+      "args": [
+        "work",
+        "project",
+        "explain",
+        "guide"
+      ],
+      "label": "out/explain-guide.md",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.explain\";problems\": -1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "out/explain-guide.md 481 ba91ce1a02d1a3c8",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "wrote <root>/live/data/out/explain-[REDACTED].md: fill it from the sources, then: careerbrew work project explain [REDACTED] --check <root>/live/data/out/explain-[REDACTED].md\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#2": {
+      "args": [
+        "work",
+        "project",
+        "next",
+        "alpha",
+        "t001"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "next step t001 linked to alpha\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#20": {
+      "args": [
+        "signals",
+        "reset",
+        "plugin",
+        "plugin:sample"
+      ],
+      "label": "day/signal-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 77 813817a479e10bfb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 166 f40fe2d8cb334966",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "plugin plugin:sample: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#21": {
+      "args": [
+        "signals",
+        "reset",
+        "plugin",
+        "plugin:sample"
+      ],
+      "label": "day/signal-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 77 813817a479e10bfb",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 166 f40fe2d8cb334966",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "plugin plugin:[REDACTED]: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#22": {
+      "args": [
+        "signals",
+        "reset",
+        "plugin",
+        "plugin:sample"
+      ],
+      "label": "day/signal-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 189",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "plugin plugin:sample: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#23": {
+      "args": [
+        "signals",
+        "reset",
+        "plugin",
+        "plugin:sample"
+      ],
+      "label": "day/signal-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 189",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "plugin plugin:[REDACTED]: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#24": {
+      "args": [
+        "signals",
+        "reset",
+        "cut",
+        "Alpha"
+      ],
+      "label": "day/pm-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 42 d60c1e71c823d6d1",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 166 f40fe2d8cb334966",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "cut Alpha: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#25": {
+      "args": [
+        "signals",
+        "reset",
+        "cut",
+        "Alpha"
+      ],
+      "label": "day/pm-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 42 d60c1e71c823d6d1",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 166 f40fe2d8cb334966",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "cut [REDACTED]: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#26": {
+      "args": [
+        "signals",
+        "reset",
+        "cut",
+        "Alpha"
+      ],
+      "label": "day/pm-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 145",
+          "day/signal-resets.json 105",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "cut Alpha: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#27": {
+      "args": [
+        "signals",
+        "reset",
+        "cut",
+        "Alpha"
+      ],
+      "label": "day/pm-resets.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 1;event\": \"signals.reset\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 145",
+          "day/signal-resets.json 105",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "cut [REDACTED]: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#3": {
+      "args": [
+        "work",
+        "project",
+        "next",
+        "alpha",
+        "t001"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "next step t001 linked to [REDACTED]\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#4": {
+      "args": [
+        "work",
+        "project",
+        "reference",
+        "alpha",
+        "https://example.com/synthetic"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 1c01eb3d73f470ef",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "alpha: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#5": {
+      "args": [
+        "work",
+        "project",
+        "reference",
+        "alpha",
+        "https://example.com/synthetic"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 1c01eb3d73f470ef",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "[REDACTED]: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#6": {
+      "args": [
+        "work",
+        "project",
+        "reference",
+        "alpha",
+        "https://example.com/synthetic"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 337",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "alpha: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#7": {
+      "args": [
+        "work",
+        "project",
+        "reference",
+        "alpha",
+        "https://example.com/synthetic"
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"reference\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 273",
+          "day/pm-edits.jsonl 253",
+          "day/pm-resets.json 105",
+          "day/signal-resets.json 105",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 337",
+          "work/tasks.yaml 169"
+        ],
+        "stdout": "[REDACTED]: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#8": {
+      "args": [
+        "work",
+        "project",
+        "memory",
+        "alpha",
+        ""
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 157 df7c0a88fa2fe36b",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "memory for alpha set\n"
+      },
+      "served": true
+    },
+    "project_and_reset_writes_match_python#9": {
+      "args": [
+        "work",
+        "project",
+        "memory",
+        "alpha",
+        ""
+      ],
+      "label": "work/projects.yaml",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 143 b8ce6b563654f3b3",
+          "day/pm-edits.jsonl 114 0f39249f797345b0",
+          "day/pm-resets.json 2 08f44b07b5901a25",
+          "day/signal-resets.json 13 644e61135ada98db",
+          "sensitive-terms.txt 25 134d857a107c9b20",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 157 df7c0a88fa2fe36b",
+          "work/tasks.yaml 62 e14b26564776205b"
+        ],
+        "stdout": "memory for [REDACTED] set\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

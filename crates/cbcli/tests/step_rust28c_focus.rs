@@ -1,0 +1,124 @@
+//! The focus build of `careerbrew_day::focus` (#1073), through the commands
+//! that print it: `work focus` names each horizon's first id, and the day log
+//! that `day pm-grade` and `day send` keep holds the focus advice. One home per
+//! input group, then homes with all of them. All cases live in one test:
+//! `strict` sets the clock for the whole test binary.
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use common::{strict, Setup};
+use oracle::{assert_same, prepare_setup};
+
+const FOCUS: &[&[&str]] = &[&["work", "focus"]];
+const ALL: &[&[&str]] = &[&["work", "focus"], &["day", "pm-grade"], &["day", "send"]];
+
+const PLAIN: (&str, &str) = (".plaintext", "");
+const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\n");
+const HOURS: (&str, &str) = (
+    "settings.yaml",
+    "run_pages: false\nwork_start: '08:00'\nwork_end: '13:00'\nwork_days: [0, 1, 2, 3]\n",
+);
+/// One task per horizon: today's, a later day's, and a large one.
+const TASKS: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:
+- id: t001
+  title: Ship the synthetic billing export
+  impact: 5
+  estimate_h: 3
+  due: '2026-12-02'
+- id: t002
+  title: Write a design doc for the synthetic cache
+  impact: 4
+  estimate_h: 2
+- id: t003
+  title: Review the synthetic change
+  estimate_h: 2
+- id: t004
+  title: Migrate the synthetic queue
+  estimate_h: 5
+- id: t005
+  title: Tidy the synthetic notes
+  impact: 1
+  estimate_h: 4
+",
+);
+const RATIOS: (&str, &str) = (
+    "metrics.jsonl",
+    "{\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
+{\"metric\": \"estimate_ratio\", \"value\": 1.5, \"task\": \"t002\"}
+{\"metric\": \"estimate_ratio\", \"value\": 1.5, \"task\": \"t003\"}
+",
+);
+const YESTERDAY: (&str, &str) = (
+    "day/plan-2026-11-29.json",
+    "{\"schedule\": [{\"task\": \"t005\", \"start\": \"09:00\"}]}\n",
+);
+const KEPT: (&str, &str) = (
+    "day/plan-2026-11-30.json",
+    "{\"schedule\": [{\"task\": \"t003\", \"title\": \"Review the synthetic change\", \"reason\": \"impact 3\", \"start\": \"2026-11-30T09:00\", \"end\": \"2026-11-30T11:00\"}]}\n",
+);
+const EVENT: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:
+  synthetic-loop:
+    memory: ''
+    created_at: '2026-11-01T09:00:00+00:00'
+    stale_after_days: 7
+    sources: []
+    kind: prep
+    event_on: '2026-12-01T14:00'
+    tasks: [t001]
+",
+);
+const LEARN: (&str, &str) = (
+    "goals.yaml",
+    "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
+);
+const ZONE: (&str, &str) = (
+    "settings.yaml",
+    "run_pages: false\ntimezone: America/Toronto\nwork_days: [0, 1, 2, 3, 4, 5, 6]\n",
+);
+
+fn serve(id: &'static str, files: &'static [(&'static str, &'static str)], forms: &[&[&str]]) {
+    for args in forms {
+        // Each form starts from the same home: the first one keeps a plan.
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_same(&home, args, true, id);
+    }
+}
+
+#[test]
+fn the_focus_build_matches_python() {
+    strict("2026-11-30T10:00:00");
+    serve("focus-tasks", &[PLAIN, SETTINGS, TASKS], ALL);
+    serve("focus-ratios", &[PLAIN, SETTINGS, TASKS, RATIOS], ALL);
+    serve("focus-carry", &[PLAIN, SETTINGS, TASKS, YESTERDAY], ALL);
+    serve("focus-kept", &[PLAIN, SETTINGS, TASKS, KEPT], ALL);
+    serve("focus-hours", &[PLAIN, HOURS, TASKS], ALL);
+    serve(
+        "focus-log-all",
+        &[PLAIN, HOURS, TASKS, RATIOS, YESTERDAY, KEPT],
+        ALL,
+    );
+    serve("focus-gates", &[PLAIN, SETTINGS, TASKS, EVENT], FOCUS);
+    serve("focus-study", &[PLAIN, SETTINGS, TASKS, LEARN], FOCUS);
+    serve(
+        "focus-all",
+        &[PLAIN, HOURS, TASKS, RATIOS, YESTERDAY, EVENT, LEARN],
+        FOCUS,
+    );
+
+    // The day the clocks go forward in that zone.
+    strict("2027-03-14T09:00:00");
+    serve("focus-clock-change", &[PLAIN, ZONE, TASKS], ALL);
+    serve(
+        "focus-clock-change-study",
+        &[PLAIN, ZONE, TASKS, LEARN],
+        FOCUS,
+    );
+}

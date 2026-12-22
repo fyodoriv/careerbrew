@@ -6,6 +6,7 @@
 //!   `sensitive` list, then each plugin's terms file, longest first.
 //! - `plugin_terms`: `machine.plugin_terms()`, the terms the repo privacy
 //!   scan uses.
+//! - `terms_or_reason`: the same list, or why there is none.
 //! - `plugin_resources`: the plugin part of `plugins.resources(kind)`.
 //! - `verify`: `plugins.verify()`, each plugin's files against the hash
 //!   the lock keeps.
@@ -18,10 +19,12 @@
 //!
 //! Every reader returns None when an input could read differently from
 //! Python; the caller then refuses (exit 64) and Python runs the command:
-//! - a terms file with a line break `str.splitlines` reads and `lines` does
-//!   not, or a plugin terms file that looks sealed;
-//! - a profile that is not a map, or a `sensitive` value Python iterates
-//!   another way;
+//! - a plugin terms file that looks sealed (`plugin_terms` only);
+//! - a profile that is not a map, or a `sensitive` value Python cannot
+//!   iterate;
+//! - a plugin whose manifest names a terms file that is gone (`gone_terms`
+//!   names the plugin: Python reads that as no terms, so no caller may hand
+//!   the command over);
 //! - a `provides` pattern other than a plain path or one `*` in its last
 //!   part, a match that is a folder, a symlink or a hidden name;
 //! - a plugin tree with a symlink or a name that is not UTF-8 (Python's
@@ -74,29 +77,33 @@ fn read_text(path: &Path) -> Option<String> {
     )
 }
 
-/// True when `str.splitlines` would split where `split_terminator('\n')`
-/// does not.
-fn odd_breaks(text: &str) -> bool {
-    text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
+/// Where `str.splitlines` splits. A `\r\n` pair gives one empty part more,
+/// which the blank filter drops.
+fn line_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{1c}'
+            | '\u{1d}'
+            | '\u{1e}'
+            | '\u{85}'
+            | '\u{2028}'
+            | '\u{2029}'
+    )
 }
 
 /// The stripped lines of a terms file that are not blank or comments, with
 /// at least `min` characters (`privacy._read_terms` keeps 3 and up,
 /// `machine.plugin_terms` keeps every length).
-pub fn term_lines(text: &str, min: usize) -> Option<Vec<String>> {
-    if odd_breaks(text) {
-        return None;
-    }
-    Some(
-        text.split_terminator('\n')
-            .map(|line| line.trim_matches(py_space))
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .filter(|line| line.chars().count() >= min)
-            .map(str::to_owned)
-            .collect(),
-    )
+pub fn term_lines(text: &str, min: usize) -> Vec<String> {
+    text.split(line_break)
+        .map(|line| line.trim_matches(py_space))
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter(|line| line.chars().count() >= min)
+        .map(str::to_owned)
+        .collect()
 }
 
 /// A plugin's terms file (`sensitive_terms_path`): `str(root / terms) if
@@ -112,10 +119,102 @@ pub fn terms_path(plugin: &Installed) -> Option<Option<PathBuf>> {
 
 /// `privacy._read_terms(path)` through the store.
 fn read_terms(path: &Path) -> Option<Vec<String>> {
-    if !path.exists() {
+    if !path.try_exists().ok()? {
         return Some(Vec::new());
     }
-    term_lines(&read_text(path)?, 3)
+    Some(term_lines(&read_text(path)?, 3))
+}
+
+/// The first plugin whose manifest names a terms file that is not there.
+pub fn gone_terms(plugins: &[Installed]) -> Option<&str> {
+    plugins
+        .iter()
+        .find(|plugin| {
+            matches!(terms_path(plugin), Some(Some(path)) if matches!(path.try_exists(), Ok(false)))
+        })
+        .map(|plugin| plugin.name.as_str())
+}
+
+/// Why nothing may run while a plugin's terms file is gone, with the two
+/// commands that repair it. None when every named file is there.
+pub fn gone_message(plugins: &[Installed]) -> Option<String> {
+    let name = gone_terms(plugins)?;
+    let entry = &plugins.iter().find(|plugin| plugin.name == name)?.entry;
+    let text = |key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+    };
+    let quoted = |value: &str| match value.contains(char::is_whitespace) {
+        true => format!("'{value}'"),
+        false => value.to_owned(),
+    };
+    let source =
+        text("local_path").or_else(|| text("source").filter(|source| *source != "local-folder"));
+    let mut add = match (source, text("tag"), text("signer")) {
+        (Some(source), Some(tag), Some(signer)) => format!(
+            "careerbrew plugin add {} --signer {}",
+            quoted(&format!("{source}@{tag}")),
+            quoted(signer)
+        ),
+        (Some(source), _, _) => format!("careerbrew plugin add {}", quoted(source)),
+        _ => "careerbrew plugin add <its folder>".to_owned(),
+    };
+    if entry.get("exec_allowed") == Some(&Value::Bool(true)) {
+        add.push_str(" --allow-exec");
+    }
+    Some(format!(
+        "installed plugin {name} names a terms file that is gone, so nothing ran (fix: `{add}` to install it again, or `careerbrew plugin remove {name}`)"
+    ))
+}
+
+/// `sensitive_terms` over the installed plugins of `root`, or why there is no
+/// list: which input failed and what repairs it. A reason never holds a term.
+pub fn terms_or_reason(root: &Path) -> Result<Vec<String>, String> {
+    // The plugins are read from `CAREERBREW_HOME`, so it must be `root`.
+    let home = std::env::var_os("CAREERBREW_HOME").map(PathBuf::from);
+    if home.as_deref() != Some(root) {
+        return Err(
+            "the data folder is not CAREERBREW_HOME (fix: set CAREERBREW_HOME to the data folder)"
+                .to_owned(),
+        );
+    }
+    let plugins =
+        crate::plugins::installed().map_err(|error| plugins_reason(root, &error.message))?;
+    read_all(root, &plugins)
+}
+
+/// Why one input file gave no text. A sealed file needs its key.
+fn unread(path: &Path, name: &str, fix: &str) -> String {
+    match std::fs::read(path) {
+        Ok(bytes) if bytes.starts_with(careerbrew_vault::MAGIC) => format!(
+            "{name} is sealed and no key opens it (fix: restore the key from your password manager)"
+        ),
+        _ => format!("cannot read {name} (fix: {fix})"),
+    }
+}
+
+/// Why the installed plugins cannot be read. The loader's own message can
+/// quote a path from a manifest, so only the plugin's name is taken from it.
+fn plugins_reason(root: &Path, message: &str) -> String {
+    let lock_reads = crate::context().is_ok_and(|ctx| crate::plugins::lock(&ctx).is_ok());
+    if !lock_reads {
+        return unread(
+            &root.join("plugins.lock.json"),
+            "plugins.lock.json",
+            "`careerbrew data edit plugins.lock.json`",
+        );
+    }
+    match message
+        .strip_prefix("installed plugin ")
+        .and_then(|rest| rest.split_once(" has an invalid manifest"))
+    {
+        Some((name, _)) => format!(
+            "installed plugin {name} has an invalid manifest (fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove {name}`)"
+        ),
+        None => "cannot read an installed plugin's manifest (fix: `careerbrew plugin list`, then add or remove the plugin again)".to_owned(),
+    }
 }
 
 /// YAML reads an unquoted day as a date, not as text, so Python's
@@ -128,14 +227,44 @@ fn without_dates(value: Canon) -> Canon {
     }
 }
 
-/// `store.read_yaml(profile.yaml, {}) or {}` as a map; None for a value
-/// Python would not read as one.
-fn profile(root: &Path) -> Option<serde_json::Map<String, Value>> {
+/// The items `for extra in profile.get("sensitive", []) or []` gives that are
+/// text: a list's items or a map's keys. A text gives single characters, all
+/// too short. None for a value Python cannot iterate.
+fn extras(value: &Canon) -> Option<Vec<String>> {
+    let text = |item: &Canon| match item {
+        Canon::Str(text) => Some(text.clone()),
+        _ => None,
+    };
+    match value {
+        Canon::Null | Canon::Bool(false) | Canon::Str(_) => Some(Vec::new()),
+        Canon::List(items) => Some(items.iter().filter_map(text).collect()),
+        Canon::Map(pairs) => Some(pairs.iter().filter_map(|(key, _)| text(key)).collect()),
+        _ if matches!(crate::value::from_canon(value).as_f64(), Some(n) if n == 0.0) => {
+            Some(Vec::new())
+        }
+        _ => None,
+    }
+}
+
+/// `store.read_yaml(profile.yaml, {}) or {}`: the map, and the terms of its
+/// `sensitive` value. None for a value Python would not read as a map.
+fn profile(root: &Path) -> Option<(serde_json::Map<String, Value>, Vec<String>)> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let raw = context
         .store()
         .read_yaml(&root.join("profile.yaml"), Canon::Map(Vec::new()), false)
         .ok()?;
+    let sensitive = match &raw {
+        Canon::Map(pairs) => match pairs
+            .iter()
+            .rev()
+            .find(|(key, _)| matches!(key, Canon::Str(key) if key == "sensitive"))
+        {
+            Some((_, value)) => extras(value)?,
+            None => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
     let raw = match raw {
         Canon::Map(pairs) => Canon::Map(
             pairs
@@ -145,21 +274,43 @@ fn profile(root: &Path) -> Option<serde_json::Map<String, Value>> {
         ),
         other => other,
     };
-    match crate::value::from_canon(&raw) {
-        Value::Object(map) => Some(map),
-        Value::Null | Value::Bool(false) => Some(Default::default()),
-        Value::String(text) if text.is_empty() => Some(Default::default()),
-        Value::Array(items) if items.is_empty() => Some(Default::default()),
-        _ => None,
-    }
+    let map = match crate::value::from_canon(&raw) {
+        Value::Object(map) => map,
+        Value::Null | Value::Bool(false) => Default::default(),
+        Value::String(text) if text.is_empty() => Default::default(),
+        Value::Array(items) if items.is_empty() => Default::default(),
+        _ => return None,
+    };
+    Some((map, sensitive))
 }
 
 /// `privacy.sensitive_terms()` for the data root `root` and the installed
 /// `plugins`: every term once, longest first. Python sorts a set, so terms
 /// of one length keep no set order there; here they keep file order.
 pub fn sensitive_terms(root: &Path, plugins: &[Installed]) -> Option<Vec<String>> {
-    let mut terms = read_terms(&root.join("sensitive-terms.txt"))?;
-    let profile = profile(root)?;
+    read_all(root, plugins).ok()
+}
+
+/// `sensitive_terms`, with the input that failed.
+fn read_all(root: &Path, plugins: &[Installed]) -> Result<Vec<String>, String> {
+    if let Some(reason) = gone_message(plugins) {
+        return Err(reason);
+    }
+    let list = root.join("sensitive-terms.txt");
+    let mut terms = read_terms(&list).ok_or_else(|| {
+        unread(
+            &list,
+            "sensitive-terms.txt",
+            "`careerbrew data edit sensitive-terms.txt`",
+        )
+    })?;
+    let (profile, sensitive) = profile(root).ok_or_else(|| {
+        unread(
+            &root.join("profile.yaml"),
+            "profile.yaml",
+            "`careerbrew data edit profile.yaml`; it must be a map, and `sensitive` a list",
+        )
+    })?;
     for key in ["name", "employer", "email"] {
         if let Some(Value::String(text)) = profile.get(key) {
             if text.chars().count() >= 3 && !PLACEHOLDERS.contains(&text.as_str()) {
@@ -167,36 +318,35 @@ pub fn sensitive_terms(root: &Path, plugins: &[Installed]) -> Option<Vec<String>
             }
         }
     }
-    match profile.get("sensitive") {
-        None | Some(Value::Null) | Some(Value::Bool(false)) => {}
-        // A string iterates as one-character items, all too short.
-        Some(Value::String(_)) => {}
-        Some(Value::Object(map)) if map.is_empty() => {}
-        Some(Value::Array(items)) => {
-            for item in items {
-                if let Value::String(text) = item {
-                    if text.chars().count() >= 3 {
-                        terms.push(text.clone());
-                    }
-                }
-            }
-        }
-        Some(_) => return None,
-    }
+    terms.extend(
+        sensitive
+            .into_iter()
+            .filter(|text| text.chars().count() >= 3),
+    );
     for plugin in plugins {
-        if let Some(path) = terms_path(plugin)? {
-            terms.extend(read_terms(&path)?);
+        let name = &plugin.name;
+        let repair = format!(
+            "`careerbrew plugin add <its folder>` again, or `careerbrew plugin remove {name}`"
+        );
+        let path = terms_path(plugin).ok_or_else(|| {
+            format!("cannot read the terms file of plugin {name} (fix: {repair})")
+        })?;
+        if let Some(path) = path {
+            let input = format!("the terms file of plugin {name}");
+            terms.extend(read_terms(&path).ok_or_else(|| unread(&path, &input, &repair))?);
         }
     }
     let mut seen = std::collections::BTreeSet::new();
     terms.retain(|term| seen.insert(term.clone()));
     terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
-    Some(terms)
+    Ok(terms)
 }
 
-/// `machine.plugin_terms()`: every plugin's terms (any length), in lock
-/// order, read as plain text. A missing file raises in Python: None.
-pub fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
+/// `machine.plugin_terms()`: the terms of each plugin's file with at least
+/// `min` characters (Python keeps every length), in lock order, read as
+/// plain text. A missing file raises in Python, and a sealed one reads as
+/// noise there: None.
+pub fn plugin_terms(plugins: &[Installed], min: usize) -> Option<Vec<String>> {
     let mut out = Vec::new();
     for plugin in plugins {
         if let Some(path) = terms_path(plugin)? {
@@ -204,7 +354,7 @@ pub fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
             if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
                 return None;
             }
-            out.extend(term_lines(&text, 1)?);
+            out.extend(term_lines(&text, min));
         }
     }
     Some(out)

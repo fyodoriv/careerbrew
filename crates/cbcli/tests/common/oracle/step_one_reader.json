@@ -1,0 +1,26 @@
+{
+  "cases": {
+    "reader": {
+      "shown": [
+        "[REDACTED] left",
+        "[REDACTED] left",
+        "[REDACTED] left",
+        "[REDACTED] left",
+        "[REDACTED] left",
+        "[REDACTED] left"
+      ],
+      "terms": [
+        "Brindlemoss",
+        "Cinderholt",
+        "Fennimore",
+        "Hollowmere",
+        "Marrowgate",
+        "Orla Vantrell",
+        "Quillfeather",
+        "Ravenscar",
+        "Thistlewick"
+      ]
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

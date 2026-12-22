@@ -645,80 +645,14 @@ pub fn read(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
     Ok(items)
 }
 
-pub fn sensitive_terms(root: &Path) -> Result<Vec<String>> {
-    let mut terms = Vec::new();
-    let context = crate::context()?;
-    let stored = context.store();
-    if let Some(text) = stored.read_text(&root.join("sensitive-terms.txt"), None, true)? {
-        terms.extend(
-            text.lines()
-                .map(str::trim)
-                .filter(|line| {
-                    !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3
-                })
-                .map(str::to_owned),
-        );
-    }
-    let profile = read_yaml(root, "profile.yaml", json!({}))?;
-    for key in ["name", "employer", "email"] {
-        let value = text(field(&profile, key));
-        if value.chars().count() >= 3 && !["Your Name", "Your Employer"].contains(&value.as_str()) {
-            terms.push(value);
-        }
-    }
-    terms.extend(
-        field(&profile, "sensitive")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|value| text(Some(value)))
-            .filter(|value| value.chars().count() >= 3),
-    );
-    for plugin in careerbrew_setup::plugins::installed()? {
-        let relative = text(field(&plugin.manifest, "sensitive_terms"));
-        if relative.is_empty() {
-            continue;
-        }
-        let candidate = plugin.root.join(&relative);
-        if !careerbrew_setup::inside(&candidate, &plugin.root) {
-            return Err(FeedError::new(
-                "PluginError",
-                "sensitive terms escape the plugin root",
-            ));
-        }
-        let path = match candidate.canonicalize() {
-            Ok(path) if careerbrew_setup::inside(&path, &plugin.root) => path,
-            Ok(_) => {
-                return Err(FeedError::new(
-                    "PluginError",
-                    "sensitive terms escape the plugin root",
-                ));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(error.into()),
-        };
-        if let Some(text) = stored.read_text(&path, None, true)? {
-            terms.extend(
-                text.lines()
-                    .map(str::trim)
-                    .filter(|line| {
-                        !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3
-                    })
-                    .map(str::to_owned),
-            );
-        }
-    }
-    let mut terms = terms
-        .into_iter()
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
-    Ok(terms)
+/// The private terms every outgoing text is redacted with, from the shared
+/// reader. An error, and no shorter list, when it cannot read one input.
+pub fn redaction_terms(root: &Path) -> Result<Vec<String>> {
+    careerbrew_setup::redaction::terms_or_reason(root).map_err(FeedError::value)
 }
 
 fn redacted_reason(root: &Path, error: &FeedError) -> Result<String> {
-    let terms = sensitive_terms(root)?;
+    let terms = redaction_terms(root)?;
     Ok(careerbrew_policy::redact(&error.message, &terms)
         .chars()
         .take(200)

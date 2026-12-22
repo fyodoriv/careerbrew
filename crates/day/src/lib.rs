@@ -7,6 +7,7 @@
 
 pub mod difflib;
 pub mod done_elsewhere;
+pub mod focus;
 pub mod handoff;
 pub mod inbox;
 pub mod log_detail;
@@ -15,6 +16,7 @@ pub mod log_view;
 pub mod planner;
 pub mod pm_checks;
 pub mod pm_learn;
+pub mod pm_report;
 pub mod pm_text;
 mod promise_target;
 pub mod promises;

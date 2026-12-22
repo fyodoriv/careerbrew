@@ -641,7 +641,7 @@ pub fn drill_speak(
     seconds: Option<i64>,
     aloud: bool,
 ) -> Result<(i32, String)> {
-    let terms = careerbrew_feed::sources::sensitive_terms(&data_root()?)?;
+    let terms = careerbrew_feed::sources::redaction_terms(&data_root()?)?;
     let mut printed = String::new();
     let mut say = |line: &str| {
         printed.push_str(&careerbrew_policy::redact(line, &terms));
