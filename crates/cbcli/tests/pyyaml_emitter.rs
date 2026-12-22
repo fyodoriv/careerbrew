@@ -1,9 +1,11 @@
 //! Differential test of the native PyYAML emitter (`careerbrew_cli::pyyaml`)
-//! against real PyYAML: seeded random synthetic values, each dumped by both
+//! against pinned PyYAML output: seeded synthetic values dumped by both
 //! sides. Every value the native side writes must match byte for byte, and
 //! the native side must write at least 90% of the corpus.
 use careerbrew_cli::pyyaml::safe_dump;
+use careerbrew_day::sha256_hex;
 use careerbrew_vault::canon::Canon;
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -371,23 +373,18 @@ fn framed(mut bytes: &[u8]) -> Vec<String> {
     out
 }
 
-#[test]
-fn native_emitter_matches_pyyaml() {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let cases: Vec<Canon> = SEEDS
-        .iter()
-        .flat_map(|seed| {
-            let mut rng = Rng(*seed);
-            (0..CASES).map(move |_| value(&mut rng, 0))
-        })
-        .collect();
-    let dir = tempfile::tempdir().unwrap();
-    let input = dir.path().join("cases.json");
-    let typed: Vec<String> = cases.iter().map(|c| c.to_json().to_string()).collect();
-    std::fs::write(&input, format!("[{}]", typed.join(","))).unwrap();
-    let run = Command::new(repo.join(".venv/bin/python"))
-        .arg(repo.join("tests/oracles/pyyaml_emitter.py"))
-        .arg(&input)
+const PIN: &str = "ef2375a11e52777c4610d95a2a34db77ccded8bb";
+
+fn record(root: &Path, input: &str) -> Vec<String> {
+    assert_eq!(
+        fs::read_to_string(root.join("revision")).unwrap().trim(),
+        PIN
+    );
+    let path = root.join("cases.json");
+    fs::write(&path, input).unwrap();
+    let run = Command::new(root.join(".venv/bin/python"))
+        .arg(root.join("emitter.py"))
+        .arg(&path)
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .output()
@@ -397,16 +394,78 @@ fn native_emitter_matches_pyyaml() {
         "oracle failed: {}",
         String::from_utf8_lossy(&run.stderr)
     );
-    let want = framed(&run.stdout);
-    assert_eq!(want.len(), cases.len());
+    framed(&run.stdout)
+        .iter()
+        .map(|text| sha256_hex(text))
+        .collect()
+}
+
+fn replay<'a>(file: &'a str, corpus: &str) -> Vec<&'a str> {
+    let mut lines = file.lines();
+    assert_eq!(lines.next(), Some(PIN), "wrong Python revision");
+    assert_eq!(
+        lines.next(),
+        Some(corpus),
+        "changed YAML corpus, record again"
+    );
+    lines.collect()
+}
+
+fn check(case: &Canon, want: &str, i: usize) -> bool {
+    let Some(got) = safe_dump(case) else {
+        return false;
+    };
+    assert_eq!(
+        sha256_hex(&got),
+        want,
+        "wrong YAML answer for case {i}: {case:?}"
+    );
+    true
+}
+
+#[test]
+#[should_panic(expected = "wrong YAML answer")]
+fn changed_answer_fails() {
+    check(&Canon::Null, &sha256_hex("wrong"), 0);
+}
+
+#[test]
+#[should_panic(expected = "changed YAML corpus")]
+fn changed_input_fails() {
+    replay(&format!("{PIN}\nold\n"), "new");
+}
+
+#[test]
+fn native_emitter_matches_pyyaml() {
+    let cases: Vec<Canon> = SEEDS
+        .iter()
+        .flat_map(|seed| {
+            let mut rng = Rng(*seed);
+            (0..CASES).map(move |_| value(&mut rng, 0))
+        })
+        .collect();
+    let typed: Vec<String> = cases.iter().map(|c| c.to_json().to_string()).collect();
+    let input = format!("[{}]", typed.join(","));
+    let corpus = sha256_hex(&input);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/common/pyyaml");
+    let recording = std::env::var_os("CB_YAML_RECORD");
+    if let Some(dir) = &recording {
+        let answers = record(Path::new(dir), &input);
+        assert_eq!(answers.len(), cases.len());
+        for (seed, rows) in SEEDS.iter().zip(answers.as_chunks::<CASES>().0) {
+            let file = format!("{PIN}\n{corpus}\n{}\n", rows.join("\n"));
+            fs::write(Path::new(dir).join(format!("seed-{seed:x}.txt")), file).unwrap();
+        }
+    }
+    let dir = recording.as_deref().map_or(root.as_path(), Path::new);
     let mut written = 0;
-    let mut differ = Vec::new();
-    for (i, (case, want)) in cases.iter().zip(&want).enumerate() {
-        if let Some(got) = safe_dump(case) {
-            written += 1;
-            if &got != want {
-                differ.push(format!("case {i}: {case:?}\n want {want:?}\n  got {got:?}"));
-            }
+    for (index, seed) in SEEDS.iter().enumerate() {
+        let file = fs::read_to_string(dir.join(format!("seed-{seed:x}.txt"))).unwrap();
+        let rows = replay(&file, &corpus);
+        assert_eq!(rows.len(), CASES);
+        for (offset, want) in rows.iter().enumerate() {
+            let i = index * CASES + offset;
+            written += usize::from(check(&cases[i], want, i));
         }
     }
     let share = written as f64 / cases.len() as f64;
@@ -414,17 +473,6 @@ fn native_emitter_matches_pyyaml() {
         "pyyaml emitter: {written}/{} written natively ({:.1}%)",
         cases.len(),
         share * 100.0
-    );
-    assert!(
-        differ.is_empty(),
-        "{} of {written} differ; first:\n{}",
-        differ.len(),
-        differ
-            .iter()
-            .take(5)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
     );
     assert!(
         share >= MIN_SHARE,
