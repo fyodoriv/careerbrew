@@ -9578,7 +9578,7 @@ The Keychain user falls back to the password database, as Python's `getpass.getu
 
 **Hypothesis.** Rust can check the confirmation change from study-hours
 to indie-confirm-v24 without starting Python.
-**Measurement.** Run `cargo test --locked -p careerbrew-xtask --test indie_confirm`
+**Measurement.** Run `cargo test --locked -p careerbrew-xtask --test catalog_successors indie_confirm`
 and compare the assertions with the original Python test on the same files.
 **Success.** All 281 names stay in order. Only the three indie actions
 change. The flag order and confirmation checks pass and one Python file goes.
