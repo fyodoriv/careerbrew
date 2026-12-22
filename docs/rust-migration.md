@@ -1506,6 +1506,13 @@ answers through a temporary executable. It checks that the driver receives
 the generated file unchanged. The real vector harness still launches
 each process and checks the file after every run.
 
+**Concurrency prediction.** If every case uses the same preinstalled
+driver, parallel child processes cannot inherit a writable descriptor
+for a new executable. Run `heavy-run cargo test --locked -p careerbrew-xtask --test vecdriver`.
+Require one shared executable, separate response directories and zero
+launch errors in ten parallel test runs. Revisit the launch protocol
+if a single run fails.
+
 #### Oracle and generator (rust-04c)
 
 - Generator: `python -I tests/oracles/rust04_vectors.py <new-file>` writes
