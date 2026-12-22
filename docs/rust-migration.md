@@ -67,6 +67,59 @@ Python answer. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
+## Python dependency census (#1236, #1237)
+
+**Hypothesis.** A checked table of actual refusals will catch a new Python
+dependency even when the command still has a native route.
+**Measurement.** Run `cargo xtask python-need` on main each Monday. Count
+CLI refusals, web routes forwarded to Python and the watcher for each home.
+**Success.** All 281 commands have results in three synthetic homes within
+five minutes on hosted Linux. One planted regression must fail the check.
+**Pivot.** Above 40 commands needing a person or network, list their names
+and reasons and count them until an offline test proves otherwise.
+**Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
+
+**Parallel port check (#1246).** A reduction should pass without a table
+edit. Run `cargo xtask python-need` and check the planted comparisons in
+the hosted CLI job. Expect one improvement to pass and a new refusal, a
+swap or missing coverage to fail. Any misclassification means the guard
+must change. Issue #1237 (2026) defines the limit.
+
+**Command changes (#1246).** The current checkout must cover both sides.
+The merge base and the previous file during a refresh must accept one new
+native row and one removed row, and reject one new Python row. Run
+`cargo xtask python-need` and revise the comparison for any wrong outcome.
+Issue #1237 (2026) defines the regression rule.
+
+Run `cargo xtask python-need` to compare with `config/python-need.csv`.
+Use the `init` total for S15. The other two totals show the cost of a
+signed plugin and terminal output separately. Each home starts with native
+`init`. Each command gets a fresh copy so a write cannot affect the next
+measurement. The plugin fixture uses a temporary SSH key, a verified local
+Git tag and an encrypted release lock. The terminal case uses a PTY for
+standard output. No home output goes into the table.
+
+The CLI integration test reads argument arrays from tracked `step_*.rs`
+tests. It prefers literal, short, parser-accepted cases and substitutes a
+synthetic value for test variables. The bare routes use the parity harness.
+The census measures one invocation per command. A native domain error still
+counts as handled. Exit 64 and an attempted Python launch both count as
+refusals, even when the parent exits successfully. The web count includes
+each method and path marked `Owner::Python` in the server table. A ported
+route may still forward some requests. The watcher row measures
+`day watch on` separately from the CLI status request.
+
+An improvement passes and prints the command, home and refresh command.
+Run `cargo xtask python-need --write` to record reductions. State the
+number of refusals removed in the PR. The hosted CLI tests reject new
+dependencies, even when another command improves. They require one row
+per command and home in both directions in this checkout. The merge base
+and `--write` allow removed commands and new native commands. Both reject
+a new command that needs Python. Exit 2 stays in the native count.
+The census lists these commands by home so a reviewer can check the
+arguments. See #1236 for the cutover
+targets. Paired timing is no longer a condition for merging a port.
+
 ## Ports resumed (2026-12-14)
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route

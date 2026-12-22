@@ -297,6 +297,10 @@ Linux tests three disjoint package groups. `xtask-nextest` and `cli-nextest`
 each select one package and `workspace-libs` selects every other package. The
 `xtask` and CLI parts run their tests with pinned nextest, so test files run
 side by side, and run doctests with Cargo.
+The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
+It checks for missing rows and new refusals against `config/python-need.csv`
+in this checkout. Against the merge base it rejects only new dependencies.
+Improvements pass with a refresh notice.
 macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
