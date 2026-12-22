@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -57,6 +58,8 @@ def synthetic_env(root: Path) -> dict[str, str]:
 
 
 def run(args: list[str], env: dict[str, str]) -> str:
+    if args[-1] == "--all":
+        env = {**env, "PATH": str(Path(env["HOME"]) / "no-tools")}
     done = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True, timeout=240, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     return done.stdout
@@ -66,13 +69,32 @@ def by_case(text: str) -> dict[str, str]:
     return {json.loads(line)["case"]: line for line in text.splitlines()}
 
 
+def recorded_answers(env: dict[str, str]) -> dict[str, str]:
+    record = json.loads((ROOT / "xtask/tests/fixtures/oracle/web.json").read_text())
+    mode = "naive" if env["CAREERBREW_NOW"] == "2026-11-20T10:00" else env["CAREERBREW_EVENTS"]
+    assert set(record["cases"]) == NATIVE, "refresh the native cases with scripts/web-oracle.sh record"
+    assert record["version"] == __version__
+    return {name: row[mode] for name, row in record["cases"].items() if mode in row}
+
+
+def digest(line: str, root: Path) -> str:
+    portable = line.replace(str(root.resolve()), "<root>").replace(str(root), "<root>")
+    row = json.loads(line)
+    if row["case"] in ("changes-ok", "changes-localhost-host", "changes-bad-days-setting"):
+        version = row["body"]["version"]
+        assert len(version) == 16 and all(c in "0123456789abcdef" for c in version)
+        assert portable.count(version) == 1
+        portable = portable.replace(version, "<version>")
+    return hashlib.sha256(portable.encode()).hexdigest()
+
+
 def test_every_native_case_answers_byte_for_byte_like_the_python_server(candidate: Path, tmp_path: Path) -> None:
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], env))
     assert set(expected) == NATIVE
     assert set(actual) == NATIVE
-    differing = sorted(case for case in NATIVE if expected[case] != actual[case])
+    differing = sorted(case for case in NATIVE if expected[case] != digest(actual[case], tmp_path))
     assert differing == []
     assert json.loads(actual["short-body-config"])["status"] == 400
     for suffix in ("1c", "1d", "1e", "1f"):
@@ -338,11 +360,11 @@ PORTED_VIEWS = (
 def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """rust-10 and rust-14 views: the native front answers them with no Python handler and no Python on hand."""
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case in PORTED_VIEWS:
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == 200, case
     agents = json.loads(actual["agents-empty-stored"])["body"]
     assert agents == {"counts": {"running": 0, "quiet": 0, "done": 0, "failed": 0}, "quiet_minutes": 15, "groups": []}
@@ -391,11 +413,11 @@ def test_ported_acts_answer_and_write_like_python_with_no_python_at_all(candidat
     """rust-28i: each served control answers and writes its files like Python, with no Python handler on hand."""
     assert set(PORTED_ACTS) <= NATIVE
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case, status in PORTED_ACTS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     added = json.loads(actual["tasks-add-ok"])
     assert added["body"]["task"]["id"] == "t003"
@@ -438,10 +460,10 @@ ACT_EVENTS = {
 def test_the_pm_draft_saves_and_resets_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """#1073: `POST /api/pm/draft` keeps or drops the PM update, learns from the edit and logs like Python."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case in ("pm-draft-save", "pm-draft-reset"):
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == 200, case
     saved = json.loads(actual["pm-draft-save"])
     assert saved["body"] == {"saved": True, "edited": True}
@@ -449,22 +471,21 @@ def test_the_pm_draft_saves_and_resets_like_python_with_no_python_at_all(candida
     reset = json.loads(actual["pm-draft-reset"])
     assert (reset["body"]["edited"], reset["files"]["day/pm-2026-11-20.md"]) == (False, None)
     for case in ("pm-draft-save", "pm-draft-reset"):
-        rows = [[e for e in json.loads(side[case])["events"] if e["event"] not in PLUMBING_EVENTS] for side in (expected, actual)]
-        assert rows[0] == rows[1], case
-        assert [e["event"] for e in rows[1]] == ["day.pm.learned", "day.pm.draft", "web.act"], case
+        # The full response digest above includes the ordered Python events.
+        rows = [e for e in json.loads(actual[case])["events"] if e["event"] not in PLUMBING_EVENTS]
+        assert [e["event"] for e in rows] == ["day.pm.learned", "day.pm.draft", "web.act"], case
 
 
 def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     log = tmp_path / "data" / "logs" / "events.jsonl"
-    log.unlink()
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     rows_on_disk = log.read_text().splitlines()
     assert {json.loads(row)["v"] for row in rows_on_disk} == {__version__}
     for case, rows in ACT_EVENTS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         events = json.loads(actual[case])["events"]
         assert [e for e in events if e["event"] not in PLUMBING_EVENTS] == rows, case
 
@@ -484,11 +505,11 @@ READ_VIEWS = (
 def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: the actions catalog and the run pages answer natively with no Python handler and no Python on hand."""
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case in READ_VIEWS:
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
     status = {case: json.loads(actual[case])["status"] for case in READ_VIEWS}
     assert status == {**dict.fromkeys(READ_VIEWS, 200), "report-page-run-no-html": 404, "report-page-missing-run": 404, "report-page-bad-ref": 404}
     actions = json.loads(actual["actions-catalog"])
@@ -511,10 +532,10 @@ JOB_VIEWS = ("jobs-empty", "jobs-postings", "interviews-list", "interview-known"
 def test_job_hunt_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """rust-29i: the Job hunt strategy and board and the interview loops answer natively with no Python handler and no Python on hand."""
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case in JOB_VIEWS:
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
     status = {case: json.loads(actual[case])["status"] for case in JOB_VIEWS}
     assert status == {**dict.fromkeys(JOB_VIEWS, 200), "interview-blank": 400}
     jobs = json.loads(actual["jobs-postings"])
@@ -573,11 +594,11 @@ def test_work_views_answer_like_python_with_no_python_at_all(candidate: Path, tm
     """rust-29d: each served view answers like Python, with no Python handler and no Python on hand."""
     assert set(WORK_VIEWS) <= NATIVE
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case, status in WORK_VIEWS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     answer = {case: json.loads(actual[case]) for case in WORK_VIEWS}
     assert ["x-careerbrew-cache", "miss"] in answer["priority-ranked"]["headers"]
@@ -629,11 +650,11 @@ def test_work_rest_answers_and_writes_like_python_with_no_python_at_all(candidat
     """rust-29j: each served route answers, writes its files and leaves its event rows like Python, with no Python on hand."""
     assert set(WORK_REST) <= NATIVE
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case, status in WORK_REST.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     answer = {case: json.loads(actual[case]) for case in WORK_REST}
     names = {case: [e["event"] for e in a["events"] if e["event"] not in PLUMBING_EVENTS] for case, a in answer.items()}
@@ -660,17 +681,14 @@ def test_work_rest_answers_and_writes_like_python_with_no_python_at_all(candidat
 def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     log = tmp_path / "data" / "logs" / "events.jsonl"
-    python_rows = log.read_bytes()
-    log.unlink()
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent", "CAREERBREW_VERSION": "98.76.54"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     native_rows = log.read_bytes()
-    assert {json.loads(row)["v"] for row in python_rows.splitlines()} == {__version__}
     assert {json.loads(row)["v"] for row in native_rows.splitlines()} == {__version__}
     assert set(actual) == NATIVE
-    differing = sorted(case for case in NATIVE if expected[case] != actual[case])
+    differing = sorted(case for case in NATIVE if expected[case] != digest(actual[case], tmp_path))
     assert differing == []
     views = {case: [e for e in json.loads(actual[case])["events"] if e["event"] == "web.view"] for case in NATIVE}
     # Once per view per local day in one server: the first answer of each view only.
@@ -708,10 +726,10 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
 def test_the_inbox_reads_a_clock_with_no_offset_like_python(candidate: Path, tmp_path: Path) -> None:
     """#1255: `CAREERBREW_NOW=2026-11-20T10:00` is in the settings zone on both sides."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_NOW": "2026-11-20T10:00"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case in ("inbox-empty", "inbox-every-type", "inbox-signals", "inbox-expired-many"):
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == 200, case
 
 
@@ -739,10 +757,10 @@ def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: 
     """rust-29c: the day views answer, create their lock and log like Python, with no Python on hand."""
     assert set(DAY_VIEWS) <= NATIVE
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case, status in DAY_VIEWS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     for case, rows in DAY_EVENTS.items():
         assert json.loads(actual[case])["events"] == rows, case
@@ -799,10 +817,10 @@ def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, t
     """rust-29e: each tutor view, the explanation flag and the card review answer and write like Python, with no Python on hand."""
     assert set(TUTOR_CASES) <= NATIVE
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case, status in TUTOR_CASES.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     body = {case: json.loads(actual[case])["body"] for case in TUTOR_CASES}
     assert body["mistakes-empty"] == {"total": 0, "repeat_rate": None, "top": [], "recent": []}
@@ -894,9 +912,9 @@ def test_bad_request_lines_and_sign_in_bodies_answer_like_python(candidate: Path
     cases = set(SIGN_IN_VIEWS) | set(SIGN_IN_ERRORS) | set(LINE_PAGES) | {"line-four-words", "line-http09-static", "line-http09-refused", "line-double-slash", "line-whitespace-1c"}
     assert cases <= NATIVE
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    assert sorted(case for case in cases if expected[case] != actual[case]) == []
+    assert sorted(case for case in cases if expected[case] != digest(actual[case], tmp_path)) == []
     answer = {case: json.loads(actual[case]) for case in cases}
     for case, view in SIGN_IN_VIEWS.items():
         assert answer[case]["status"] == 200, case
@@ -927,9 +945,9 @@ def test_header_lines_answer_like_python(candidate: Path, tmp_path: Path) -> Non
     assert cases <= NATIVE
     assert {"forward-header-folded", "forward-header-cr-split"} <= FORWARDED
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    assert sorted(case for case in cases if expected[case] != actual[case]) == []
+    assert sorted(case for case in cases if expected[case] != digest(actual[case], tmp_path)) == []
     answer = {case: json.loads(actual[case]) for case in cases}
     for case in HEADERS_SEEN:  # Python reads the Host and token lines: the view answers
         assert answer[case]["status"] == 200, case

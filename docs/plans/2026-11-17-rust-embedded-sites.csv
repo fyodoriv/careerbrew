@@ -201,6 +201,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/component-oracle.sh replay",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: scripts/web-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/replay-source-guard.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/step-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/yaml-oracle.sh replay",rust-27

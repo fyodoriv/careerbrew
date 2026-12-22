@@ -8866,6 +8866,24 @@ an existing assertion would be lost or a planted fault passes.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+After adding a native case to `tests/fixtures/web/rust25-cases.json`,
+run `heavy-run scripts/web-oracle.sh record` in a checkout with the
+pinned commit. Review the changes to `xtask/tests/fixtures/oracle/web.json`.
+The recorder supplies the current cases to the pinned handler. If the
+reference itself changes, move the pin in the script and
+`xtask/tests/support/web_answers.rs` together. Replay needs no Python.
+
+The recorder compares the full normalized lines in one synthetic home.
+The record stores digests of requests, the seed and case order, and
+responses including files and events. A new home has different inodes
+and modification times. Replay checks that the three successful
+`/api/changes` versions agree and contain 16 lowercase hex digits before
+replacing that field. The shared-home comparison still compares those
+values exactly. Both Linux and macOS use a browser stub and a path with
+no desktop applications. The no-offset clock applies to the four inbox
+cases from #1255. Forwarding and live baseline measurements still run
+the Python handler.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
