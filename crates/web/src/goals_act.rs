@@ -349,15 +349,98 @@ fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -
     Some(Ok(answer))
 }
 
+/// Owner CLI edits use the same planner and commit as the Goals page.
+/// A refusal is possible only before the first write.
+pub fn set_owner_goal(
+    ctx: &Context,
+    repo: &Path,
+    goal: &Value,
+) -> Option<Result<String, (u16, String)>> {
+    let teacher = teacher(repo)?;
+    if teacher.root != ctx.root || !plain_goal(goal) {
+        return None;
+    }
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let path = ctx.root.join("goals.yaml");
+    let data = load(ctx, &path, now.date_naive())?;
+    let queue = data
+        .queue
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect::<Vec<_>>();
+    let mut ids = HashSet::new();
+    for row in &queue {
+        let id = row["id"].as_str()?;
+        if id.is_empty() || !ids.insert(id) || !plain_goal(row) || !row["title"].is_string() {
+            return None;
+        }
+    }
+    let current = data
+        .upcoming
+        .as_ref()
+        .map(careerbrew_setup::value::from_canon)
+        .unwrap_or(Value::Null);
+    let edit = goals::queue_edit(&teacher, goal, &current, queue).ok()?;
+    apply_queue(
+        ctx,
+        &teacher,
+        &path,
+        data,
+        &edit.queue,
+        &now,
+        |saved, _, study| {
+            let Some(upcoming) = &saved.upcoming else {
+                return Some("Goal saved. There is no upcoming goal.".to_owned());
+            };
+            let mut line = if !edit.kept.is_null() {
+                let title = goal["title"]
+                    .as_str()?
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let kept = edit.kept["title"].as_str()?;
+                let until = edit.kept["date"].as_str()?;
+                format!("goal added to the queue: {title}. {kept} stays current until {until}; to switch sooner, remove it in Goals in the web app.")
+            } else {
+                let title = text_of(upcoming, "title")?;
+                let mut line = format!("upcoming goal set: {title}.");
+                if !edit.replaced.is_null() {
+                    let gone = edit.replaced["title"].as_str()?;
+                    line.push_str(&format!(" It replaced: {gone} (kept in history)."));
+                }
+                line
+            };
+            line.push_str(&format!(" Today re-planned: {study} study block(s) first."));
+            Some(line)
+        },
+    )
+}
+
 /// `goals.set_queue`.
 fn set_queue(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    path: &Path,
+    data: Saved,
+    queue: &[Value],
+    now: &DateTime<FixedOffset>,
+) -> Option<Answer> {
+    apply_queue(ctx, teacher, path, data, queue, now, |saved, answer, _| {
+        let mut fields = saved_fields(saved)?;
+        fields.push(("plan", answer));
+        Some(json::obj(fields))
+    })
+}
+
+fn apply_queue<T>(
     ctx: &Context,
     teacher: &careerbrew_teacher::Ctx,
     path: &Path,
     mut data: Saved,
     queue: &[Value],
     now: &DateTime<FixedOffset>,
-) -> Option<Answer> {
+    respond: impl FnOnce(&Saved, J, usize) -> Option<T>,
+) -> Option<Result<T, (u16, String)>> {
     let mut rows = queue
         .iter()
         .map(|goal| clean(teacher, goal).map(Canon::Map))
@@ -404,9 +487,7 @@ fn set_queue(
     // The file keeps 20 history rows, and the answer reads it back.
     let keep = data.history.len().saturating_sub(20);
     data.history.drain(..keep);
-    let mut fields = saved_fields(&data)?;
-    fields.push(("plan", plan.answer));
-    let answer = json::obj(fields);
+    let answer = respond(&data, plan.answer, plan.study)?;
     let text = file_text(&data)?;
     if let Err(e) = save(ctx, path, &text) {
         return Some(Err(e));
@@ -468,6 +549,7 @@ struct DayPlan {
     /// The plan file to write; None when the saved plan holds the same work.
     write: Option<Canon>,
     blocks: usize,
+    study: usize,
 }
 
 /// Study blocks never reach the teacher's runner, loops or planner, except
@@ -666,7 +748,15 @@ fn day_plan(
         Ok(saved) => same_plan(&saved, &file)?,
         Err(_) => false,
     };
+    let Canon::List(schedule) = get(&file, "schedule")? else {
+        return None;
+    };
+    let study = schedule
+        .iter()
+        .filter(|block| get(block, "goal").is_some_and(truthy))
+        .count();
     Some(DayPlan {
+        study,
         answer: plan_answer(&file)?,
         path,
         blocks: built.len(),

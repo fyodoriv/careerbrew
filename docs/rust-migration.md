@@ -10661,3 +10661,11 @@ The key file has mode 600 before it holds the key.
 - **Success** — All six cases match, zero files change on hand-over and one Python test file retires.
 - **Pivot** — Keep the Python suite if any case still needs Python. Forward unsupported plans before writing.
 - **Anchor** — [Python queue decisions](../src/careerbrew/goals.py) at `011bda764` (2026).
+
+The owner command shares the teacher's queue edit and the Goals page's planner.
+The [planner comparison](../crates/cbcli/tests/step_rust16.rs) covers all six
+#828 cases, a sealed queue and plan, and a calendar that requires Python.
+The native writer needs a personal home and either plaintext mode or an
+existing key. It hands unsupported calendars, plugins and project homes to
+Python before saving. It stops on a write error because a second attempt
+could apply the edit twice.

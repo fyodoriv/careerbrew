@@ -23,9 +23,8 @@
 //! - `teach.complete`: every step, on a corporate machine too. It refuses
 //!   where the web view refuses, and for an exercise without the checkout's
 //!   Python. Standard input is read last, after every other refusal.
-//! - `goals.add-long-term` and `goals.set`: only the refusal for a caller
-//!   with no terminal (agents). The owner's own write replans the day
-//!   (`day.planner.build`, rust-24); that stays in Python.
+//! - Both goal writers refuse agents. Owner `goals.set` uses the same
+//!   queue and planner as the Goals page. Long-term writes stay in Python.
 //! - `drill.answer`: only the two errors `tutor.record` raises before any
 //!   write (an unknown item, unknown criteria). A graded attempt writes
 //!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
@@ -116,7 +115,14 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
-        "goals.add-long-term" | "goals.set" => (not_owner()?, Said::One),
+        "goals.add-long-term" => (not_owner()?, Said::One),
+        "goals.set" => (
+            match not_owner() {
+                Some(refusal) => refusal,
+                None => owner_goal(args, ctx, &vault)?,
+            },
+            Said::One,
+        ),
         // Only the `error:` line of `cli.main` is served.
         "drill.answer" => (drill_answer(args, ctx, &vault)?, Said::One),
         // These two redact each `say` text inside.
@@ -372,6 +378,55 @@ fn not_owner() -> Option<Outcome> {
         "only you set goals: run this in your own terminal, or use Goals in the web app\n".into(),
         1,
     )
+}
+
+/// Keep the two writes inside an ordinary home. Do not create a key on
+/// a path that may still need the Python planner.
+fn owner_goal(
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<Outcome> {
+    if ctx.plugins_present() || ctx.team_defaults_present() || !ctx.root.is_absolute() {
+        return None;
+    }
+    let day = today(vault)?;
+    zone_valid(vault)?;
+    for rel in [
+        ".plaintext",
+        "goals.yaml",
+        "day",
+        &format!("day/plan-{day}.json"),
+    ] {
+        match ctx.root.join(rel).symlink_metadata() {
+            Ok(meta) if (rel == "day" && meta.is_dir()) || (rel != "day" && meta.is_file()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+    }
+    if vault.store().encryption_enabled() {
+        careerbrew_vault::synthetic::key_for_data(&ctx.root, &vault.key_file, false).ok()?;
+    }
+    let raw = args.text("topics").unwrap_or_default();
+    if raw.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+        return None;
+    }
+    let goal = serde_json::json!({
+        "title":args.text("title")?,
+        "kind":args.text("kind")?,
+        "date":args.text("date"),
+        "company":args.text("company"),
+        "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
+        "minutes_per_day":args.int("minutes")?,
+    });
+    match careerbrew_web::goals_act::set_owner_goal(vault, &repo()?, &goal)? {
+        Ok(line) => ok(format!("{line}\n"), 0),
+        // The queue may already be saved. Do not repeat this edit.
+        Err(_) => ok(
+            "error: could not save the goal and today's plan\n".to_owned(),
+            1,
+        ),
+    }
 }
 
 // ---------- goals show ----------

@@ -2398,3 +2398,207 @@ fn a_plugin_that_grants_business_reading_refuses() {
     ));
     assert_refused_unwritten(&home, &["day", "question", "list"], "plugin grant");
 }
+
+/// Owner edits replan today. Compare each step, including intermediate
+/// history, saved plan bytes and both events, in the same synthetic home.
+#[test]
+fn owner_goal_edits_preserve_the_nearer_plan() {
+    strict(NOW);
+    const ONSITE: &[&str] = &[
+        "goals",
+        "set",
+        "Onsite",
+        "--kind",
+        "interview",
+        "--date",
+        "2026-12-14",
+    ];
+    const SEARCH: &[&str] = &[
+        "goals",
+        "set",
+        "Staff engineer",
+        "--kind",
+        "job-search",
+        "--date",
+        "2027-06-01",
+    ];
+    const EDIT: &[&str] = &[
+        "goals",
+        "set",
+        "Staff engineer",
+        "--kind",
+        "job-search",
+        "--date",
+        "2027-07-01",
+    ];
+    const LATER: &[&str] = &[
+        "goals",
+        "set",
+        "Staff engineer",
+        "--kind",
+        "job-search",
+        "--date",
+        "2027-08-01",
+    ];
+    const SOONER: &[&str] = &[
+        "goals",
+        "set",
+        "Staff engineer",
+        "--kind",
+        "job-search",
+        "--date",
+        "2026-12-10",
+    ];
+    const LEARN: &[&str] = &["goals", "set", "Learn graphs", "--kind", "learn"];
+    let mut home = prepare_setup(&PLAIN);
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    with_env(&mut home, "CAREERBREW_NOW", "2026-12-07T09:00");
+    with_env(&mut home, "TZ", "UTC");
+    let run = |side: &Side, steps: &[&[&str]]| {
+        restore(&home);
+        steps
+            .iter()
+            .map(|args| {
+                let seen = observe_current(&home, args, side);
+                assert_eq!(seen.code, Some(0), "{args:?} {seen:?}");
+                assert!(seen.stdout.contains("Today re-planned:"));
+                assert!(home.data.join("day/plan-2026-12-07.json").is_file());
+                seen
+            })
+            .collect::<Vec<_>>()
+    };
+    let check = |steps: &[&[&str]],
+                 expected: &[(&str, &str, Option<&str>)],
+                 history: &[&str],
+                 message: &str| {
+        let python = run(&Side::Python, steps);
+        assert_eq!(run(&Side::Console, steps), python);
+        assert_eq!(run(&Side::Native, steps), python);
+        assert!(python.last().unwrap().stdout.contains(message));
+        let raw = std::fs::read_to_string(home.data.join("goals.yaml")).unwrap();
+        let saved = careerbrew_setup::value::from_canon(
+            &careerbrew_vault::json_yaml::yaml_read(&raw).unwrap(),
+        );
+        let queue = saved["queue"].as_array().unwrap();
+        assert_eq!(queue.len(), expected.len());
+        for (goal, &(title, kind, date)) in queue.iter().zip(expected) {
+            assert_eq!(goal["title"], title);
+            assert_eq!(goal["kind"], kind);
+            assert_eq!(goal["date"].as_str(), date);
+        }
+        let prior = saved["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["title"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(prior, history);
+    };
+    let onsite = ("Onsite", "interview", Some("2026-12-14"));
+    let search = |date| ("Staff engineer", "job-search", Some(date));
+    let kept = "Onsite stays current until 2026-12-14";
+    check(
+        &[ONSITE, SEARCH],
+        &[onsite, search("2027-06-01")],
+        &[],
+        &format!("Staff engineer. {kept}"),
+    );
+    check(
+        &[ONSITE, LEARN],
+        &[onsite, ("Learn graphs", "learn", None)],
+        &[],
+        kept,
+    );
+    check(
+        &[SEARCH, ONSITE],
+        &[onsite],
+        &["Staff engineer"],
+        "upcoming goal set: Onsite. It replaced: Staff engineer",
+    );
+    check(
+        &[SEARCH, EDIT],
+        &[search("2027-07-01")],
+        &[],
+        "upcoming goal set: Staff engineer. Today",
+    );
+    check(
+        &[ONSITE, SEARCH, LATER],
+        &[onsite, search("2027-08-01")],
+        &[],
+        kept,
+    );
+    check(
+        &[ONSITE, SEARCH, SOONER],
+        &[search("2026-12-10")],
+        &["Onsite"],
+        "It replaced: Onsite",
+    );
+}
+
+#[test]
+fn owner_goal_handover_leaves_the_queue_and_plan_alone() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "goal-calendar",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/calendars.yaml", "calendars: [{name: example}]\n"),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    restore(&home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let seen = observe_current(&home, &["goals", "set", "Learn graphs"], &Side::Native);
+    assert_eq!(seen.code, Some(64));
+    assert_eq!(seen.files, before);
+    assert!(seen.stdout.is_empty() && seen.events.is_empty());
+}
+
+#[test]
+fn owner_goal_and_plan_stay_sealed() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "sealed-goal",
+        cli: &[],
+        files: &[("settings.yaml", "{}\n")],
+    });
+    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    with_env(&mut home, "TZ", "UTC");
+    let snap = home._dir.path().join("snap");
+    let key = careerbrew_vault::synthetic::key_for_data(
+        &snap.join("data"),
+        &snap.join("home/backup.key"),
+        true,
+    )
+    .unwrap();
+    let run = |side: &Side| {
+        let seen = observe(
+            &home,
+            &[
+                "goals",
+                "set",
+                "Learn graphs",
+                "--kind",
+                "learn",
+                "--minutes",
+                "30",
+                "--topics",
+                "graphs, trees",
+            ],
+            side,
+        );
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        let files = ["goals.yaml", "day/plan-2026-11-20.json"].map(|name| {
+            let bytes = std::fs::read(home.data.join(name)).unwrap();
+            assert!(bytes.starts_with(careerbrew_vault::MAGIC));
+            careerbrew_vault::open(Some(&key), &bytes).unwrap()
+        });
+        (seen, files)
+    };
+    let python = run(&Side::Python);
+    assert_eq!(run(&Side::Native), python);
+    assert_eq!(run(&Side::Console), python);
+}
