@@ -1035,6 +1035,14 @@ mod tests {
             assert_eq!(row["value"], format!("{count} missing legacy step(s)"));
         };
         check(&[]);
+        for (body, issue) in [
+            ("workSteps: {}", "invalid workSteps"),
+            ("workSteps: ['bad name']", "invalid step name"),
+            ("workSteps: [", "unreadable Agentfile"),
+        ] {
+            fs::write(&path, body).unwrap();
+            check(&[&format!("unplanned Agentfile step: {issue}")]);
+        }
         fs::write(&path, "workSteps: [/careerbrew, /lost]").unwrap();
         check(&["unplanned Agentfile step: /lost"]);
         fs::remove_file(&path).unwrap();
@@ -1042,10 +1050,14 @@ mod tests {
         fs::write(&outside, "workSteps: [/careerbrew]").unwrap();
         symlink(&outside, &path).unwrap();
         check(&["unplanned Agentfile step: unreadable Agentfile"]);
+        fs::remove_file(&outside).unwrap();
+        check(&["unplanned Agentfile step: unreadable Agentfile"]);
         fs::remove_file(&path).unwrap();
         fs::write(real.join("local.yaml"), "workSteps: [/lost, {step: lost}]").unwrap();
         symlink("local.yaml", &path).unwrap();
         check(&["unplanned Agentfile step: /lost"]);
+        fs::remove_file(real.join("local.yaml")).unwrap();
+        check(&[]);
     }
 
     #[test]

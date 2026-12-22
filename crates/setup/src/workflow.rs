@@ -163,8 +163,18 @@ pub(crate) fn agentfile(path: &Path) -> Result<Option<Value>, String> {
         parent
     };
     let selected = owned(path.file_name().ok_or(ERROR)?.as_ref(), owner)?;
-    if !selected.is_file() {
-        return Err(ERROR.into());
+    match selected.metadata() {
+        Ok(meta) if meta.is_file() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // A dangling link could not be canonicalized by owned().
+            // Only skip it if its target also belongs to this folder.
+            let target = selected.read_link().map_err(|_| ERROR)?;
+            if !crate::inside(&owner.join(target), owner) {
+                return Err(ERROR.into());
+            }
+            return Ok(None);
+        }
+        _ => return Err(ERROR.into()),
     }
     let text = std::fs::read_to_string(selected).map_err(|_| ERROR)?;
     value::yaml_read(&text).map(Some)
@@ -198,16 +208,25 @@ pub fn repository(checkout: &Path) -> crate::Result<Inventory> {
     let checkout = checkout
         .canonicalize()
         .map_err(|_| crate::SetupError::value("owning checkout is unreadable"))?;
+    // Repository declarations follow is_file(). Only their selected
+    // command and skill sources must belong to the checkout.
     let config_path = checkout.join("Agentfile.yaml");
-    let data = match agentfile(&config_path) {
-        Ok(None) => Value::Object(Default::default()),
-        Ok(Some(data @ Value::Object(_))) => data,
-        _ => {
-            return Ok(Inventory {
-                problems: vec!["owning Agentfile workflow declarations are unreadable".into()],
-                ..Default::default()
-            })
+    let data = if config_path.is_file() {
+        match std::fs::read_to_string(&config_path)
+            .ok()
+            .and_then(|text| value::yaml_read(&text).ok())
+        {
+            Some(data @ Value::Object(_)) => data,
+            Some(Value::Null) => Value::Object(Default::default()),
+            _ => {
+                return Ok(Inventory {
+                    problems: vec!["owning Agentfile workflow declarations are unreadable".into()],
+                    ..Default::default()
+                })
+            }
         }
+    } else {
+        Value::Object(Default::default())
     };
     let mut inventory = Inventory::default();
     for (kind, field, default) in [
@@ -286,4 +305,37 @@ pub fn repository(checkout: &Path) -> crate::Result<Inventory> {
         }
     }
     Ok(inventory)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, os::unix::fs::symlink};
+
+    #[test]
+    fn repository_agentfile_selects_commands_by_file_type() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(repo.join("commands")).unwrap();
+        fs::write(repo.join("commands/work.md"), "default").unwrap();
+        fs::write(repo.join("work.md"), "selected").unwrap();
+        let path = repo.join("Agentfile.yaml");
+        let check = |body: &str| {
+            assert!(super::repository(&repo).unwrap().problems.is_empty());
+            assert_eq!(super::work_command(&repo).unwrap().unwrap().1, body);
+        };
+        fs::create_dir(&path).unwrap();
+        check("default");
+        fs::remove_dir(&path).unwrap();
+        let external = tmp.path().join("configuration.yaml");
+        symlink(&external, &path).unwrap();
+        check("default");
+        fs::write(&external, "null").unwrap();
+        check("default");
+        fs::write(&external, "commands: [./work.md]").unwrap();
+        check("selected");
+        // The declaration can be linked. The source must still be owned.
+        fs::write(tmp.path().join("work.md"), "outside").unwrap();
+        fs::write(&external, "commands: [../work.md]").unwrap();
+        assert!(super::work_command(&repo).unwrap().is_none());
+    }
 }
