@@ -846,7 +846,11 @@ Known gaps for `fsrs` (rejected meanings until a later PR covers them):
 vectors pin fuzzing off on both sides, and the Rust port needs its own fuzz
 with the same ranges; the crate computes in `f32` and py-fsrs in `f64`, so
 values agree to 2 decimals here but long histories can drift; the crate caps
-stability at 36,500 days and py-fsrs does not.
+stability at 36,500 days and py-fsrs does not. These gaps are the crate's: the
+shipped card and drill reviews (CLI and web) use the `f64` port of py-fsrs in
+`crates/tutor/src/fsrs.rs` instead (#1073). The crate stays in this vector set
+and in `crates/learn/src/cards.rs` (project decks), which only the
+`learn-component` harness reaches.
 
 **Set `runtime` (38 vectors):** `http-fixture-path` (the
 `connectors._fixture_path` key: netloc as written, path runs outside
@@ -4700,6 +4704,26 @@ with redaction inputs or unsupported YAML.
     above 1.10 keeps the previous handler in place.
   - **Anchor**: Kalibera and Jones (2013),
     https://doi.org/10.1145/2464157.2464160.
+- **Web card review (rust-25, #1073):** pre-registered before the hosted run.
+  - **Hypothesis**: The native front can record a card review with the shared
+    FSRS code, so `POST /api/cards/<id>/review` needs no Python handler. Web
+    routes sent to Python fall from 25 to 24.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on hosted Linux.
+  - **Success**: 6 of 6 `cards-review-*` cases match Python in status, headers,
+    body, events and written files, with no Python on hand. 0 other cases
+    change.
+  - **Pivot**: 1 or more differences keeps the route on Python.
+  - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+  - A Review interval gets a random fuzz, as in py-fsrs, so the byte cases
+    cover the new, lapse, leech and refusal paths, which have none. A separate
+    test checks a fuzzed interval against the ones py-fsrs gives.
+  - The `fsrs` crate computes in `f32`, so card difficulty differed from Python.
+    The CLI's `f64` port moved to `crates/tutor/src/fsrs.rs`, and both routes
+    use it.
+  - A native POST that started a data write never forwards: a panic or a
+    failure after it answers 500 (`careerbrew_vault::write_mark`, thread
+    scope). `server::tests::a_card_review_never_runs_twice` plants the panic.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front
@@ -6642,9 +6666,9 @@ Notion page file that is not a plain relative name, and an interview goal
 that names a company (its focus reads the company's loop). Still answered
 by the Python handler: `GET /api/teach` (the step timer and the next-step
 seams), `GET /api/drill` (FSRS mastery of every drill item),
-`POST /api/cards/<id>/review` (py-fsrs fuzzes intervals with `random()`),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
-re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
+re-plans the day). `POST /api/cards/<id>/review` was on this list; #1073
+ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
 `test_tutor_views_answer_like_python_with_no_python_at_all`, with their

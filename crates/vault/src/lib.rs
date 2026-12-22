@@ -24,6 +24,7 @@ pub mod synthetic;
 mod synthetic_bulk;
 pub mod synthetic_transfer;
 pub mod transfer;
+pub mod write_mark;
 
 pub const MAGIC: &[u8] = b"CBV1\n";
 

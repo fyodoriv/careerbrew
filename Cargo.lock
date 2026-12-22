@@ -487,7 +487,6 @@ dependencies = [
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
- "fsrs",
  "glob",
  "icu_casemap",
  "regex",

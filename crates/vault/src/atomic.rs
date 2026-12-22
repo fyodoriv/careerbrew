@@ -134,6 +134,7 @@ pub fn write_text_with(
     at: impl FnMut(WritePoint) -> std::io::Result<()>,
 ) -> Result<(), StoreError> {
     let bytes = encode(key, seal, text)?;
+    crate::write_mark::mark();
     write_bytes_with(path, &bytes, at)?;
     Ok(())
 }
