@@ -580,10 +580,11 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
-        // Manual saves clear receipts and can update promises before the
-        // history is read. Check all those keys before taking the first lock.
+        // Manual saves can clear receipts and update promises before
+        // learning reads the history or looks up a sent message in the feed.
         let check_records = || -> careerbrew_day::Result<()> {
             if store.encryption_enabled() {
+                use careerbrew_feed::feed;
                 for relative in [
                     pm_learn::sent_relative(&day).as_str(),
                     pm_learn::receipt_relative(&day).as_str(),
@@ -594,6 +595,9 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     "work/connectors.yaml",
                 ] {
                     store.read_bytes(&root.join(relative), false)?;
+                }
+                for path in [feed::events_path(root), feed::originals_path(root)] {
+                    store.read_bytes(&path, false)?;
                 }
             }
             Ok(())

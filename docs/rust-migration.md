@@ -8406,8 +8406,10 @@ on train D in each home.
 
 When a draft was shown, `day pm-sent` checks the existing records before
 taking the sent-day lock. It checks the transaction inputs again under the
-lock. The four recorded updates matched Python. Missing and incorrect keys
-left all ten selected inputs unchanged. The empty-home probe has no shown
+lock. The four recorded updates matched Python. The key check includes
+both feed logs because clearing a manual update can make learning read
+the feed. The test compares all paths and bytes
+in the data folder, including locks. The empty-home probe has no shown
 draft, so it cannot measure this write.
 
 Feed key checks before saving a PM update

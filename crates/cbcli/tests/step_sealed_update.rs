@@ -3,8 +3,11 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
+use careerbrew_feed::feed;
 use common::{strict, Home, Setup, Side};
+use std::collections::BTreeMap;
 use std::fs;
+use std::path::{Path, PathBuf};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const SHOWN: &str = "day/pm-shown-2026-11-20.json";
@@ -61,13 +64,32 @@ fn shown_updates_match_python() {
     }
 }
 
+// Include empty folders, locks and the CLI event log. The usual command
+// comparison normalizes event rows and skips directories.
+fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+    let mut entries = BTreeMap::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            entries.extend(snapshot(&path));
+            entries.insert(path, None);
+        } else {
+            let bytes = fs::read(&path).unwrap();
+            entries.insert(path, Some(bytes));
+        }
+    }
+    entries
+}
+
 #[test]
 fn bad_key_preserves_sent_history_and_receipts() {
     strict(NOW);
     let other = home(true, false);
     common::restore(&other);
     let wrong = fs::read_to_string(&other.key).unwrap();
-    for name in [
+    let root = Path::new("");
+    let feeds = [feed::events_path(root), feed::originals_path(root)];
+    let files = [
         SHOWN,
         SENT,
         HISTORY,
@@ -78,35 +100,51 @@ fn bad_key_preserves_sent_history_and_receipts() {
         "work/sources.yaml",
         "work/connectors.yaml",
         "settings.yaml",
-    ] {
+    ];
+    for path in files
+        .map(Path::new)
+        .into_iter()
+        .chain(feeds.iter().map(PathBuf::as_path))
+    {
+        let name = path.display();
         for missing in [true, false] {
             let h = home(true, false);
             common::restore(&h);
             // Only the selected file needs a key. Exercise late reads too.
             fs::write(h.data.join(SHOWN), DRAFT).unwrap();
-            let path = h.data.join(name);
+            if feeds.iter().any(|file| file == path) {
+                // Clearing a manual update falls back to the feed when
+                // pm_slack is set and there is no receipt.
+                fs::write(
+                    h.data.join("settings.yaml"),
+                    "pm_slack: synthetic-recipient\n",
+                )
+                .unwrap();
+                fs::write(h.data.join(SENT), "Previous update\n").unwrap();
+                fs::write(h.home.join("update.txt"), "").unwrap();
+            }
+            let path = h.data.join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             let old = careerbrew_vault::seal(wrong.trim(), b"old record").unwrap();
             fs::write(&path, &old).unwrap();
             if missing {
                 fs::remove_file(&h.key).unwrap();
             }
+            let before = snapshot(&h.data);
             let file = h.home.join("update.txt");
             let got = common::observe_current(
                 &h,
                 &["day", "pm-sent", file.to_str().unwrap()],
                 &Side::Native,
             );
+            assert!(
+                snapshot(&h.data) == before,
+                "{name}, missing={missing}, exit={:?}",
+                got.code
+            );
             assert_eq!(got.code, Some(64), "{name}, missing={missing}");
             assert!(got.events.is_empty() && got.stdout.is_empty());
-            assert_eq!(fs::read(&path).unwrap(), old);
-            assert_eq!(std::path::Path::new(&h.key).exists(), !missing, "{name}");
-            assert!(!h.data.join("day/.pm-sent-2026-11-20.lock").exists());
-            for output in [SENT, HISTORY, "work/projects.yaml"] {
-                if output != name {
-                    assert!(!h.data.join(output).exists(), "{name} changed {output}");
-                }
-            }
+            assert_eq!(Path::new(&h.key).exists(), !missing, "{name}");
         }
     }
 }
