@@ -41,6 +41,19 @@ week with no drop in the Python count for two weeks, stop and ask the owner.
 **Anchor.** Issue #547 (baseline 7.62 Rust-path commits per week); revamp plan
 M11; issue #887.
 
+### Profile-aware CLI output (#1250)
+
+**Hypothesis.** Reading terms before a write and matching each Python
+print call lets native handlers run with a profile and keeps stored data
+intact. **Measurement.** Compare the step tests with and without terms.
+Run `git grep -n 'redact_inputs_present()' -- crates/cbcli/src/steps`
+and `cargo xtask python-need` after the parallel ports reach main.
+**Success.** All six remaining guarded files in this lane lose the
+profile-only check. After all four ports, zero such calls remain and the
+initialized-home total falls from 183 to 110 or less. **Pivot.** Above
+130, classify the remaining guards before choosing more ports.
+**Anchor.** McKeeman, [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
