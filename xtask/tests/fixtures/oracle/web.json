@@ -1297,5 +1297,9 @@
   },
   "revision": "d5063e453e83d958945032f394fca2f7dbc64111",
   "seed": "d4a0d793fee36edcb502fa7a51b0a5ad3ab76ffcaa24b1545f7d3ed12350ab75",
+  "sources": {
+    "src/careerbrew/server.py": "e4f8fd9ce91211677920a6e759a5f4f274dfc9159080c220a0ab26fed9b12900",
+    "tests/oracles/rust25.py": "4f9975f4e6f1e029bee7a65231b63eb80cb5474715f6897514770512be4fcbb0"
+  },
   "version": "0.1.0"
 }

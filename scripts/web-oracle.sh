@@ -28,6 +28,13 @@ if [[ $1 == record ]]; then
     cp "$scratch/answers.json" "$record"
 else
     mkdir "$scratch/tools"
-    env -i HOME="$scratch" PATH="$scratch/tools" TZ="${TZ:-UTC}" CB_WEB_BINS="$bins" "$binary" web_answers:: | tee "$scratch/output"
-    grep -Eq '^test web_answers::action_dispatch_matches_responses_and_event_order \.\.\. ok$' "$scratch/output"
+    zones=(UTC Asia/Tokyo)
+    if [[ -n ${TZ:-} ]]; then zones=("$TZ"); fi
+    for zone in "${zones[@]}"; do
+        echo "web replay TZ=$zone"
+        env -i HOME="$scratch" PATH="$scratch/tools" TZ="$zone" CB_WEB_BINS="$bins" "$binary" web_answers:: | tee "$scratch/output"
+        for test in action_dispatch_matches_responses_and_event_order changes_track_a_write_but_not_a_second_read; do
+            grep -Fxq "test web_answers::$test ... ok" "$scratch/output"
+        done
+    done
 fi

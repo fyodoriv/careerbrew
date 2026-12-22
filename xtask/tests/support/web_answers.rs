@@ -126,7 +126,7 @@ fn action_rows(
         )
         .env("PYTHONHASHSEED", "0")
         .env("CAREERBREW_NATIVE", "off")
-        .env("TZ", "UTC")
+        .env("TZ", std::env::var_os("TZ").unwrap_or_else(|| "UTC".into()))
         .env("LC_ALL", "C")
         .env("PATH", scratch.join("tools"))
         .stdin(Stdio::null())
@@ -163,10 +163,9 @@ fn action_rows(
     rows
 }
 
-#[test]
-fn action_dispatch_matches_responses_and_event_order() {
+fn web_bins() -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let bins = std::env::var_os("CB_WEB_BINS")
+    std::env::var_os("CB_WEB_BINS")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             let built = Command::new("cargo")
@@ -188,7 +187,13 @@ fn action_dispatch_matches_responses_and_event_order() {
                 .unwrap();
             assert!(built.success());
             root.join("target/debug")
-        });
+        })
+}
+
+#[test]
+fn action_dispatch_matches_responses_and_event_order() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let bins = web_bins();
     let tmp = tempfile::tempdir().unwrap();
     let scratch = tmp.path();
     for name in ["home", "keys", "tools"] {
@@ -205,6 +210,12 @@ fn action_dispatch_matches_responses_and_event_order() {
         );
     }
     let mut record = inputs(&fixture);
+    if let Some(dir) = &reference {
+        for name in ["src/careerbrew/server.py", "tests/oracles/rust25.py"] {
+            let bytes = std::fs::read(dir.join(name)).unwrap();
+            record["sources"][name] = format!("{:x}", Sha256::digest(&bytes)).into();
+        }
+    }
     let mut runs = Vec::new();
     for mode in ["off", "on", "naive"] {
         for name in ["data", "tmp"] {
@@ -349,4 +360,86 @@ fn rejects_drift_and_omissions() {
     let mut extra = record.clone();
     extra["cases"]["extra"] = json!({});
     assert!(std::panic::catch_unwind(|| check_replay(&extra, &record)).is_err());
+}
+
+// The port belongs to this server from bind until drop, including panics.
+struct Front(std::process::Child);
+
+impl Drop for Front {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn check_versions(before: &str, repeated: &str, written: &str) {
+    assert_eq!(before, repeated, "change token moved without a write");
+    assert_ne!(repeated, written, "change token ignored a watched write");
+}
+
+#[test]
+fn changes_track_a_write_but_not_a_second_read() {
+    use std::io::{BufRead, BufReader};
+    use std::time::Duration;
+    let scratch = tempfile::tempdir().unwrap();
+    let home = scratch.path();
+    let work = home.join("work");
+    std::fs::create_dir(&work).unwrap();
+    let token = "synthetic-web-probe";
+    let mut front = Front(
+        Command::new(web_bins().join("web-component"))
+            .args(["serve", "--port", "0"])
+            .env_clear()
+            .env("HOME", home)
+            .env("CAREERBREW_HOME", home)
+            .env("CAREERBREW_SERVE_TOKEN", token)
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+            .env("TZ", std::env::var_os("TZ").unwrap_or_else(|| "UTC".into()))
+            .env("PATH", home)
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let stdout = front.0.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(BufReader::new(stdout).lines().next());
+    });
+    let line = rx
+        .recv_timeout(Duration::from_secs(15))
+        .expect("web startup timed out")
+        .expect("web server exited")
+        .unwrap();
+    let port: u16 = line
+        .split_once("http://127.0.0.1:")
+        .unwrap()
+        .1
+        .split('/')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let read = || {
+        let response = ureq::get(&format!("http://127.0.0.1:{port}/api/changes"))
+            .set("X-Careerbrew-Token", token)
+            .timeout(Duration::from_secs(5))
+            .call()
+            .unwrap();
+        let body: Value = serde_json::from_str(&response.into_string().unwrap()).unwrap();
+        body["version"].as_str().unwrap().to_owned()
+    };
+    let before = read();
+    let repeated = read();
+    std::fs::write(work.join("probe.txt"), "changed").unwrap();
+    let written = read();
+    check_versions(&before, &repeated, &written);
+    assert_eq!(written, read());
+}
+
+#[test]
+fn reject_constant_and_unstable_change_tokens() {
+    for values in [("a", "a", "a"), ("a", "b", "c")] {
+        assert!(std::panic::catch_unwind(|| check_versions(values.0, values.1, values.2)).is_err());
+    }
 }

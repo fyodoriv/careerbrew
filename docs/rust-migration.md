@@ -8967,6 +8967,17 @@ no desktop applications. The no-offset clock applies to the four inbox
 cases from #1255. Forwarding and live baseline measurements still run
 the Python handler.
 
+Only recording compares native web responses with Python in this suite.
+The recorder saves SHA-256 digests of the pinned `src/careerbrew/server.py`
+and `tests/oracles/rust25.py`. The `pinned_web_sources_still_match` test in
+`repository_checks`, run by `scripts/replay-source-guard.sh`, fails on a
+one-byte change to either file. Review the change, update both pins and
+record again. The check covers those two sources, not every imported module.
+
+A second test starts the native server on an OS-assigned port. Two reads
+of `/api/changes` must agree. A write under the synthetic work directory
+must change the version. A final read must keep that new version.
+
 #### Check the replay environment and source files
 
 **Hypothesis.** Passing TZ to the web child, probing changes around a write
