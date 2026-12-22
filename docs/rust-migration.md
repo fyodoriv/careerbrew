@@ -8995,6 +8995,10 @@ destination inside the data folder.
 - **Pivot**: If fewer than 10 rows improve, stop and report the next reason for refusal. Keep any case with 1 mismatch on Python.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+**Measured on F2 in #1346**. All 17 eligible commands in these files became
+native. The plugin count fell from 158 to 141. The original target of 25
+included commands outside these files.
+
 The seven modules read installed terms before writing. A broken lock,
 manifest, policy or terms file hands the command to Python. The following
 checks cover the other inputs.
@@ -9012,6 +9016,14 @@ checks cover the other inputs.
 The recorded tests use the signed census plugin and synthetic restrictions.
 Keep the redaction term inside the temporary report. If it appears in
 recorded arguments, the repository scan finds it in the fixture itself.
+
+### Feed, live work and day plugin inputs (#1248)
+
+- **Hypothesis**: Reading the policy, installed names, resources and workflow settings each command uses will remove at least 20 more plugin-only Python dependencies without disclosing a blocked term.
+- **Measurement**: Run `cargo xtask python-need --write` after combining #1333 with #1346. Compare the plugin rows against that baseline. Record `step_plugin_inputs` under the default clock zone and with `CAREERBREW_TEST_ZONE=America/New_York`. Check output, status, files and events.
+- **Success**: At least 20 additional native commands, 0 new dependencies, 0 parity differences and 0 disallowed exports.
+- **Pivot**: Retain a narrow refusal before writing for any unsupported input. Report the next cause if fewer than 10 commands improve.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## The focus build in the day library (#1256)
 
