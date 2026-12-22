@@ -34,7 +34,7 @@ pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
     match body.get("action").and_then(Value::as_str) {
         Some("check") => return None,
         Some("label") => {}
-        _ => return Some(crate::acts::bad_request("send action check or label")),
+        _ => return Some(refusal("send action check or label".to_owned())),
     }
     let text = |key: &str, default: &'static str| match body.get(key) {
         Some(value) if truthy(value) => value.as_str().map(str::to_owned),
@@ -53,7 +53,7 @@ pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
     // A panic leaves no state behind the lock.
     let _one = MARKS.lock().unwrap_or_else(PoisonError::into_inner);
     match profession::mark(&ctx.root, ctx, &reference, &rule, &marks)? {
-        Marked::Refused(message) => Some(crate::acts::bad_request(&message)),
+        Marked::Refused(message) => Some(refusal(message)),
         Marked::Saved {
             view,
             rows,
@@ -77,6 +77,11 @@ pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
             Some(answer(&view).ok_or_else(|| (500, "server error: the mark is saved".to_owned())))
         }
     }
+}
+
+/// A `ProfessionError`: Python answers 400 with its text alone.
+fn refusal(message: String) -> Answer {
+    Err((400, message))
 }
 
 fn truthy(value: &Value) -> bool {
