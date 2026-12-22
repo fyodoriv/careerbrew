@@ -146,9 +146,10 @@ fn cards_add_matches_python() {
         cli: SEED,
         files: &[],
     };
-    refuses(
-        &sealed,
+    assert_same(
+        &prepare_setup(&sealed),
         &["cards", "add", "A question", "An answer"],
+        true,
         "cards.add encrypted folder",
     );
     let blank = Setup {
@@ -1306,17 +1307,13 @@ fn import_notion_matches_python() {
         "import.notion with fixes",
     );
 
-    // An encrypted folder seals every write: Python runs it.
     let sealed_files: &'static [(&str, &str)] = Box::leak(with(&[]).into_boxed_slice());
-    refuses(
-        &Setup {
-            id: "import-sealed",
-            cli: &[],
-            files: sealed_files,
-        },
-        &["import", "notion"],
-        "import.notion sealed",
-    );
+    let sealed = prepare_setup(&Setup {
+        id: "import-sealed",
+        cli: &[],
+        files: sealed_files,
+    });
+    assert_same(&sealed, &["import", "notion"], true, "import.notion sealed");
     let mut corporate = with(&[]);
     corporate.extend([PLAIN, CORPORATE]);
     refuses(

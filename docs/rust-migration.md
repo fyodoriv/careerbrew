@@ -6100,6 +6100,34 @@ passes to `say`. A term can match across a line break inside one field.
 It cannot match across two calls. The levels command sends its JSON to
 one `say` call. The day command prints its JSON directly.
 
+#### Sealed settings, learning and import records (#1277)
+
+- **Hypothesis**: Reusing Store for the other nine probes will let at least five run natively in an initialized home. The import must seal its input bundle as Python does.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_settings` and `cargo xtask python-need --write`. Compare the nine rows with train #1272, whose initialized home still needed Python for 120 probes.
+- **Success**: At least 5 of 9 probes improve with 0 unsealed writes or key failures that change existing records. Across both groups, the target is at most 6 remaining refusals out of 28.
+- **Pivot**: Stop on any unsafe write. If more than 14 of the original 28 probes still refuse, classify their next guards before broadening support.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
+On train `5530e8432`, cards, exercise sync and prep account for 3 fewer
+initialized-home fallbacks. Seven rows change across all three homes.
+The 36 successful cases cover all nine commands with and without terms
+and with and without encryption. Import checks the old records before
+deleting library pages, then seals both the output and the source bundle.
+Ladder and prep use checkout-local knowledge. For those commands the
+recorder requires direct native parity and verifies that the console
+from the frozen checkout defers to Python.
+
+The two groups remove 10 of the original 28 initialized-home fallbacks.
+The 18 remaining cases exceed the pivot threshold. They need separate work.
+
+| Probes | Count | Remaining check |
+| --- | ---: | --- |
+| Day commands | 9 | Extra files or settings in the planner (#1256) |
+| Priority commands | 3 | The initial inline list changes when YAML is written again |
+| Config set, telemetry off, time baseline | 3 | The settings writer rejects the home-relative backup path |
+| Ladder and Notion imports | 2 | The probe home lacks the input file or bundle |
+| Telemetry on | 1 | A new opt-in needs a consent timestamp |
+
 #### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
 
 - **Hypothesis**: 22 commands print the same bytes as Python in a home with a profile or a terms file: the 11 of `rust10.rs` (draft fit, check, show and replace, work claims, work agent events, mail scan, research page), the 10 of `rust19.rs` (jobs log, choose, unchoose, strategy and interview gaps, prep story and check, interview, interview patterns, research stale) and `day watch status` (`rust23.rs`). Before this change each one refused there (exit 64), and Python ran the command.

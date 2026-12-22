@@ -8,7 +8,7 @@ approvals.show,init,native,handled
 backup.create,init,python,exit-64
 backup.restore,init,python,exit-64
 backup.verify,init,python,exit-64
-cards.add,init,python,exit-64
+cards.add,init,native,handled
 cards.explain-queue,init,native,handled
 cards.grade,init,python,exit-64
 cards.next,init,native,handled
@@ -84,7 +84,7 @@ drill.speak,init,native,handled
 exercises.check,init,native,handled
 exercises.list,init,native,handled
 exercises.submit,init,native,handled
-exercises.sync,init,python,exit-64
+exercises.sync,init,native,handled
 goals.add-long-term,init,native,handled
 goals.set,init,native,handled
 goals.show,init,native,handled
@@ -166,7 +166,7 @@ plugin.refresh,init,native,handled
 plugin.remove,init,python,exit-64
 plugin.update,init,python,exit-64
 plugin.verify,init,native,handled
-prep.check,init,python,exit-64
+prep.check,init,native,handled
 prep.story,init,native,handled
 privacy.scan,init,native,handled
 report.latest,init,native,handled
@@ -430,7 +430,7 @@ drill.speak,plugin,python,exit-64
 exercises.check,plugin,native,handled
 exercises.list,plugin,native,handled
 exercises.submit,plugin,native,handled
-exercises.sync,plugin,python,exit-64
+exercises.sync,plugin,native,handled
 goals.add-long-term,plugin,python,exit-64
 goals.set,plugin,python,exit-64
 goals.show,plugin,python,exit-64
@@ -700,7 +700,7 @@ approvals.show,tty,native,handled
 backup.create,tty,python,exit-64
 backup.restore,tty,python,exit-64
 backup.verify,tty,python,exit-64
-cards.add,tty,python,exit-64
+cards.add,tty,native,handled
 cards.explain-queue,tty,native,handled
 cards.grade,tty,python,exit-64
 cards.next,tty,native,handled
@@ -776,7 +776,7 @@ drill.speak,tty,native,handled
 exercises.check,tty,native,handled
 exercises.list,tty,native,handled
 exercises.submit,tty,native,handled
-exercises.sync,tty,python,exit-64
+exercises.sync,tty,native,handled
 goals.add-long-term,tty,native,handled
 goals.set,tty,native,handled
 goals.show,tty,native,handled
@@ -858,7 +858,7 @@ plugin.refresh,tty,native,handled
 plugin.remove,tty,python,exit-64
 plugin.update,tty,python,exit-64
 plugin.verify,tty,native,handled
-prep.check,tty,python,exit-64
+prep.check,tty,native,handled
 prep.story,tty,native,handled
 privacy.scan,tty,native,handled
 report.latest,tty,native,handled

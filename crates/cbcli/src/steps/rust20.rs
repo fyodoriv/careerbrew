@@ -23,10 +23,8 @@
 //!   of 0 or less, an empty queue, or standard input at `/dev/null` (the
 //!   first prompt reads end of file and the session stops). Any other
 //!   input may grade a card, which Python does.
-//! - `import.notion` is served with `--check`, and without it in a
-//!   plaintext data folder only (`rust20_import.rs`, issue 294): an
-//!   encrypted folder seals every store it writes and the bundle, so Python
-//!   runs it there.
+//! - The Notion import seals both the output records and the input bundle
+//!   when encryption is enabled (rust20_import.rs).
 //! - `cards.stats` is served here, not through the domain crate's `stats`:
 //!   Python orders tied topics by first card in deck-file order, while the
 //!   domain crate sorts topics, so this module counts in Python's order
@@ -749,11 +747,7 @@ fn cards_add(args: &Parsed, files: &Files) -> Option<Outcome> {
     }
     // `store.write_yaml` is `yaml.safe_dump(sort_keys=False,
     // allow_unicode=True)`; a value the port cannot prove identical refuses.
-    // A sealed write differs on every run, so an encrypted folder refuses.
     let yaml = crate::pyyaml::safe_dump(&Canon::Map(pairs))?;
-    if files.vault.store().encryption_enabled() {
-        return None;
-    }
     std::fs::create_dir_all(path.parent()?).ok()?;
     files.vault.store().write_text(&path, &yaml).ok()?;
     emit(&files.root, "cards.add", "ok");
@@ -2245,71 +2239,13 @@ fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
     ok(format!("{line}\n"), i32::from(have != want))
 }
 
-/// `privacy.sensitive_terms()` (in no set order) when every input reads the
-/// way Python reads it; None refuses. An installed plugin's term file is not
-/// read here: a plugin lock refuses.
+/// Import has a separate plugin guard. Use the same profile and file
+/// terms as the rest of the CLI.
 fn sensitive_terms(files: &Files) -> Option<Vec<String>> {
     if files.root.join("plugins.lock.json").exists() {
         return None;
     }
-    let mut terms = Vec::new();
-    let path = files.root.join("sensitive-terms.txt");
-    if path.exists() {
-        let raw = files.vault.store().read_text(&path, None, false).ok()??;
-        // `str.splitlines` also splits on these; a file with one goes to
-        // Python.
-        let odd = |ch: char| {
-            matches!(
-                ch,
-                '\r' | '\u{b}'
-                    | '\u{c}'
-                    | '\u{1c}'
-                    | '\u{1d}'
-                    | '\u{1e}'
-                    | '\u{85}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-            )
-        };
-        if raw.chars().any(odd) {
-            return None;
-        }
-        for line in raw.split_terminator('\n') {
-            let line = line.trim_matches(careerbrew_policy::text::is_space);
-            if !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3 {
-                terms.push(line.to_owned());
-            }
-        }
-    }
-    let profile = files.yaml("profile.yaml")?;
-    if empty_doc(&profile) {
-        return Some(terms);
-    }
-    if !plain_map(&profile) {
-        return None;
-    }
-    for key in ["name", "employer", "email"] {
-        if let Some(Canon::Str(value)) = get(&profile, key) {
-            if value.chars().count() >= 3 && value != "Your Name" && value != "Your Employer" {
-                terms.push(value.clone());
-            }
-        }
-    }
-    match get(&profile, "sensitive") {
-        None => {}
-        Some(value) if falsy(value) => {}
-        Some(Canon::List(items)) => {
-            for item in items {
-                if let Canon::Str(value) = item {
-                    if value.chars().count() >= 3 {
-                        terms.push(value.clone());
-                    }
-                }
-            }
-        }
-        Some(_) => return None,
-    }
-    Some(terms)
+    careerbrew_setup::redaction::sensitive_terms(&files.root, &[])
 }
 
 // ---------- cards grade (rust-28d) ----------
