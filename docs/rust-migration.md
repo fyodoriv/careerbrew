@@ -47,6 +47,10 @@ two launchers before changing the recording.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+Each test that signs the startup environment must call `strict(NOW)`
+before preparing its home. Nextest starts a fresh process for each test,
+so a clock set by another test is unavailable.
+
 ### Adding a recorded suite
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
