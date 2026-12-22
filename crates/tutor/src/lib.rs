@@ -157,7 +157,31 @@ fn parse_pinned(value: &str, zone: chrono_tz::Tz) -> Result<DateTime<FixedOffset
     Ok(local.with_timezone(&Utc).fixed_offset())
 }
 
+thread_local! {
+    static AS_OF: std::cell::Cell<Option<DateTime<FixedOffset>>> = const { std::cell::Cell::new(None) };
+}
+
+/// `calendar.as_of`: `work` reads the clock as `at`, on this thread only.
+pub fn as_of<T>(at: DateTime<FixedOffset>, work: impl FnOnce() -> T) -> T {
+    struct Restore(Option<DateTime<FixedOffset>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            AS_OF.set(self.0);
+        }
+    }
+    let _restore = Restore(AS_OF.replace(Some(at)));
+    work()
+}
+
+/// The time `as_of` set, if any.
+pub fn earlier() -> Option<DateTime<FixedOffset>> {
+    AS_OF.get()
+}
+
 pub fn now() -> DateTime<FixedOffset> {
+    if let Some(at) = earlier() {
+        return at;
+    }
     let Ok(value) = std::env::var("CAREERBREW_NOW") else {
         return Utc::now().fixed_offset();
     };
