@@ -1036,21 +1036,17 @@ fn wave4_commands_refuse_what_they_do_not_port() {
     for (words, label) in refused {
         assert!(!check(&home, &words, false, label), "{label}: served");
     }
-    // An encrypted data root: the replace write is not ported.
     let sealed = prepare_setup(&Setup {
         id: "draft-sealed",
         cli: &[],
         files: &[("in/draft.txt", "Thanks.\n")],
     });
     let sealed_draft = path(&sealed, "in/draft.txt");
-    assert!(
-        !check(
-            &sealed,
-            &["draft", "replace", TARGET, "--file", &sealed_draft],
-            false,
-            "draft.replace: encrypted data root",
-        ),
-        "sealed: served"
+    check(
+        &sealed,
+        &["draft", "replace", TARGET, "--file", &sealed_draft],
+        true,
+        "draft.replace encrypted",
     );
     let redacted = prepare_setup(&Setup {
         id: "wave4-redaction",

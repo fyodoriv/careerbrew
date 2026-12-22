@@ -740,13 +740,14 @@ fn data_set_matches_python() {
         &unicode,
         "data.set non-ASCII value",
     );
-    refuses(
-        &Setup {
+    assert_same(
+        &prepare_setup(&Setup {
             id: "set-encrypted",
             cli: &[],
             files: &[PROFILE],
-        },
+        }),
         &both,
+        true,
         "data.set encrypted folder",
     );
     refuses(
@@ -831,13 +832,14 @@ fn review_refuses_what_it_cannot_prove() {
         &["review", "--html"],
         "review --html",
     );
-    refuses(
-        &Setup {
+    assert_same(
+        &prepare_setup(&Setup {
             id: "review-encrypted",
             cli: &[],
             files: &[("settings.yaml", "run_pages: false\n")],
-        },
+        }),
         &["review"],
+        true,
         "review encrypted folder",
     );
     refuses(

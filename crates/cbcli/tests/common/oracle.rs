@@ -16,18 +16,18 @@ fn file() -> PathBuf {
         .join(format!("{}.json", env!("CARGO_CRATE_NAME")))
 }
 
-fn recording() -> bool {
+pub(super) fn recording() -> bool {
     std::env::var("CAREERBREW_STEP_RECORD").as_deref() == Ok(PIN)
 }
 
-fn read() -> Value {
+pub(super) fn read() -> Value {
     let suite: Value =
         serde_json::from_slice(&fs::read(file()).expect("recorded step suite")).unwrap();
     assert_eq!(suite["revision"], PIN);
     suite
 }
 
-fn record(key: &str, value: Value) {
+pub(super) fn record(key: &str, value: Value) {
     let _guard = WRITE.lock().unwrap();
     let mut suite = if file().exists() {
         read()
@@ -142,7 +142,7 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     home
 }
 
-fn result(observed: &Observed) -> Value {
+pub(super) fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
@@ -174,13 +174,26 @@ fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bo
 
 // A transfer or intake file lives under this case's random temporary
 // directory. Preserve every component below that directory in the record.
+// A home without aliases gets the same `<root>` form.
 fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
     args.iter()
-        .map(|arg| common::portable((*arg).into(), &home.aliases))
+        .map(|arg| {
+            let text = common::portable((*arg).into(), &home.aliases);
+            std::path::Path::new(&text)
+                .strip_prefix(home._dir.path())
+                .map(|path| format!("<root>/{}", path.display()))
+                .unwrap_or(text)
+        })
         .collect()
 }
 
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
+    compare_live(home, args, must_serve, label).1
+}
+
+/// During recording, return the observation from the live comparison.
+/// Replay checks and returns the native result without running Python.
+pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let thread = std::thread::current();
     let name = thread.name().expect("named test");
     let n = CALL.with(|count| count.replace(count.get() + 1));
@@ -205,7 +218,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
             &key,
             json!({"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),
         );
-        return served;
+        return (want, served);
     }
     let suite = read();
     let case = &suite["cases"][&key];
@@ -215,12 +228,9 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
         "{key}: missing or stale arguments"
     );
     assert_eq!(case["label"], label, "{key}: stale case");
-    compare(
-        case,
-        &common::observe(home, args, &Side::Native),
-        must_serve,
-        label,
-    )
+    let direct = common::observe(home, args, &Side::Native);
+    let served = compare(case, &direct, must_serve, label);
+    (direct, served)
 }
 
 #[test]

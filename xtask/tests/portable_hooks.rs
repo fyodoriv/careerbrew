@@ -273,7 +273,7 @@ exec {git} "$@"
             ("repo/scripts/leak-check.sh", "leaks", "--staged", 0),
             ("repo/scripts/check-docs.sh", "docs", "", 0),
             (
-                "repo/scripts/check-xtask-sources.py",
+                "repo/scripts/check-xtask-sources.sh",
                 "xtask-sources",
                 "",
                 0,
