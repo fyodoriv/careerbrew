@@ -5,7 +5,6 @@
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
-use careerbrew_teacher::seams::AI_PATTERNS;
 use common::{assert_refused, observe, strict, Setup, Side};
 use oracle::{assert_same, prepare_setup};
 
@@ -65,7 +64,7 @@ const EDITED: (&str, &str) = (
     kind: prep
     archived_at: 0
     event_on: '2026-12-01T09:00:00'
-    tasks: [t001]
+    tasks: [t001, t002]
   synthetic-bare:
     memory: ''
     created_at: '2026-11-01T09:00:00+00:00'
@@ -94,6 +93,9 @@ const RATIOS: (&str, &str) = (
     "{\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
 {\"metric\": \"estimate_ratio\", \"value\": 2, \"task\": \"t001\"}
 {\"metric\": \"estimate_ratio\", \"value\": 1.5, \"task\": \"t001\"}
+{\"metric\": \"estimate_ratio\", \"value\": 4, \"task\": \"t002\"}
+{\"metric\": \"estimate_ratio\", \"value\": 4, \"task\": \"t002\"}
+{\"metric\": \"estimate_ratio\", \"value\": 4, \"task\": \"t002\"}
 ",
 );
 
@@ -177,20 +179,24 @@ fn study_blocks_follow_the_gates() {
     });
     assert_same(&kept, &["day", "next"], true, "study-kept");
 
-    // The goal with the AI topic. The pinned Python is older than that rule
-    // (#1232) and the plan file holds the pattern, so this home is not
-    // compared with the pin.
-    let topic = prepare_setup(&Setup {
-        id: "study-ai",
+    serve("study-ai", &[PLAIN, SETTINGS, TASKS, AI]);
+
+    // A date with no quotes: a known difference, Python stops with an error.
+    let unquoted = prepare_setup(&Setup {
+        id: "study-unquoted-date",
         cli: &[],
-        files: &[PLAIN, SETTINGS, TASKS, AI],
+        files: &[
+            PLAIN,
+            SETTINGS,
+            TASKS,
+            (
+                "goals.yaml",
+                "queue:\n- {id: g, kind: learn, title: Synthetic, date: 2026-12-11}\n",
+            ),
+        ],
     });
-    observe(&topic, &["day", "plan"], &Side::Native);
-    let plan = std::fs::read_to_string(topic.data.join("day/plan-2026-11-30.json")).unwrap();
-    let title = format!("in {}", AI_PATTERNS[0]);
-    assert!(plan.contains(&title), "{plan}");
-    let next = observe(&topic, &["day", "next"], &Side::Native);
-    assert!(next.stdout.contains("Study now"), "{}", next.stdout);
+    let plan = observe(&unquoted, &["day", "plan"], &Side::Native);
+    assert_eq!(plan.code, Some(0), "{}", plan.stdout);
 
     refuse(
         "study-company",
@@ -234,6 +240,9 @@ fn study_blocks_follow_the_gates() {
     serve("study-zone-eve", &[PLAIN, ZONE, TASKS, GRAPHS]);
     strict("2027-03-14T09:00:00");
     serve("study-clock-change", &[PLAIN, ZONE, TASKS, GRAPHS]);
+    // Work from 01:00: the first block crosses the hour that the clock skips.
+    strict("2027-03-14T00:30:00");
+    serve("block-over-the-change", &[PLAIN, NIGHT, TASKS]);
 }
 
 /// A goal with no date.
@@ -245,4 +254,9 @@ const GRAPHS: (&str, &str) = (
 const ZONE: (&str, &str) = (
     "settings.yaml",
     "run_pages: false\ntimezone: America/Toronto\nwork_days: [0, 1, 2, 3, 4, 5, 6]\n",
+);
+
+const NIGHT: (&str, &str) = (
+    "settings.yaml",
+    "run_pages: false\ntimezone: America/Toronto\nwork_start: '01:00'\nwork_days: [0, 1, 2, 3, 4, 5, 6]\n",
 );

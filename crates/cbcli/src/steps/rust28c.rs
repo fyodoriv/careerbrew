@@ -705,34 +705,24 @@ fn study_end(root: &Path, end: &str) -> Option<i64> {
         .map(|at| at.and_utc().timestamp_micros())
 }
 
-/// Each project's name and linked task ids, in file order. Refuses a field
-/// of a type Python would read otherwise.
-fn project_tasks(file: &Canon) -> Option<Vec<(String, Vec<String>)>> {
+/// Refuses a project field of a type Python would read otherwise.
+fn plain_projects(file: &Canon) -> Option<()> {
     let empty = |v: &Canon| matches!(v, Canon::Null) || matches!(v, Canon::Str(s) if s.is_empty());
     let Canon::Map(top) = file else {
-        return matches!(file, Canon::Null).then(Vec::new);
+        return matches!(file, Canon::Null).then_some(());
     };
     let projects = match field(top, "projects") {
-        None | Some(Canon::Null) => return Some(Vec::new()),
+        None | Some(Canon::Null) => return Some(()),
         Some(Canon::Map(projects)) => projects,
         Some(_) => return None,
     };
-    let mut out = Vec::new();
     for (name, project) in projects {
-        let (Canon::Str(name), Canon::Map(fields)) = (name, project) else {
+        let (Canon::Str(_), Canon::Map(fields)) = (name, project) else {
             return None;
         };
-        let mut linked = Vec::new();
         match field(fields, "tasks") {
             None => {}
-            Some(Canon::List(tasks)) => {
-                for task in tasks {
-                    let Canon::Str(task) = task else {
-                        return None;
-                    };
-                    linked.push(task.clone());
-                }
-            }
+            Some(Canon::List(tasks)) if tasks.iter().all(|t| matches!(t, Canon::Str(_))) => {}
             Some(_) => return None,
         }
         let plain = fields.iter().all(|(key, value)| match key {
@@ -750,9 +740,8 @@ fn project_tasks(file: &Canon) -> Option<Vec<(String, Vec<String>)>> {
         if !plain {
             return None;
         }
-        out.push((name.clone(), linked));
     }
-    Some(out)
+    Some(())
 }
 
 /// Python's week plan reads every day's gates: false when this port cannot.
@@ -809,13 +798,9 @@ fn planner(
         let every = store
             .read_yaml(&ctx.root.join(PROJECTS), Canon::Null, false)
             .ok()?;
-        for (project, tasks) in project_tasks(&every)? {
-            for task in tasks {
-                inputs
-                    .projects
-                    .entry(task)
-                    .or_insert_with(|| project.clone());
-            }
+        plain_projects(&every)?;
+        for (task, project) in careerbrew_projects::projects::task_projects(&ctx.root).ok()? {
+            inputs.projects.insert(task, project.as_str()?.to_string());
         }
         // `day next` also reports stale project sources.
         if has_sources(&careerbrew_setup::value::from_canon(&every)) {

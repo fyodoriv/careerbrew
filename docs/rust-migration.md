@@ -6473,8 +6473,10 @@ Study blocks (#1256): the same three commands read `goals.yaml`. The blocks of
 `goals::study_blocks` follow the prep gates, take the same free minutes, and
 `day next` says "Study now" while a kept block is still open. An interview goal
 that names a company is refused, because its loop lookup is not connected.
-The pinned Python is older than the AI engineering topic (#1232), so that home
-is checked without the pin. Test: `crates/cbcli/tests/step_rust28c_study.rs`.
+Test: `crates/cbcli/tests/step_rust28c_study.rs`.
+
+Known difference: a goal `date` with no quotes in `goals.yaml` gives a plan in
+Rust and an error in Python.
 
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
