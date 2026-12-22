@@ -7019,7 +7019,7 @@ plugin sources), and a record shape Python would read another way. Cases:
 `checklist-*` (with `checklist-connected` and `checklist-legacy-goal`) and
 `time-saved-*` in `tests/fixtures/web/rust25-cases.json`, checked with no
 Python at all in `test_work_views_answer_like_python_with_no_python_at_all`.
-Still answered by the Python handler: `/api/focus` and every
+Still answered by the Python handler at that step (four focus blocks are native since #1256): `/api/focus` and every
 `/api/focus/<block>`, `/api/setup` (the plugin list, merged policy and
 connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
 `/api/jobs`, `/api/jobs/search`, `/api/interviews` and
@@ -9535,7 +9535,7 @@ recorded arguments, the repository scan finds it in the fixture itself.
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
 The day log's advice now comes from this build, not from a fixed ladder line.
 It returns ids and titles only.
-The `why` texts, `tomorrow`, `stale` and the ladder line of `/api/focus` stay in Python.
+The `why` texts and `tomorrow` stay in Python.
 `work focus` refuses, before the first write, when a ladder horizon has no item.
 An unassessable ladder also refuses.
 
@@ -9603,7 +9603,7 @@ These still hand over to Python before the first write:
 - `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
 - as before, `day next` when no planned task fits.
 
-The web routes of #1256 (`/api/today`, `/api/week`, `/api/focus`) still use Python.
+`/api/today`, `/api/week`, `/api/focus` and the planner blocks still use Python.
 No census row changes: the three commands were already native, for fewer homes.
 
 - **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
@@ -9659,7 +9659,7 @@ These still hand over to Python before the first write:
 - `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
 - as before, `day next` when no planned task fits.
 
-The web routes of #1256 (`/api/today`, `/api/week`, `/api/focus`) still use Python.
+`/api/today`, `/api/week`, `/api/focus` and the planner blocks still use Python.
 No census row changes: the three commands were already native, for fewer homes.
 
 - **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
@@ -9916,3 +9916,26 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+## Dashboard blocks with no planner (#1256)
+
+The native web server now answers `GET /api/focus/quarter`, `year`, `company` and `stale` (`crates/web/src/focus_views.rs`).
+The bytes are Python's. The ladder maths is `careerbrew_career::promo`.
+
+These still hand over to Python:
+
+- `GET /api/focus` and the blocks `now`, `today`, `week`, `month` and `tomorrow`: they need the day planner with its `why` texts;
+- a saved `selected_team`, or a plugin with `team_settings`;
+- an unknown ladder or level, and ladder, evidence, goal or task fields of an unexpected type;
+- a ladder item whose id is also a task id;
+- in `stale`, a link that is not a plain lower-case `http` or `https` address, and a stamp with no offset;
+- a pinned time that a clock change skips.
+
+The census moves `GET /api/focus/*` to native in the three homes (3 rows).
+The row is for the route prefix: five of its nine blocks still forward.
+
+- **Hypothesis**: the four blocks can be answered without the planner, with Python's bytes and writes.
+- **Measurement**: `heavy-run scripts/step-oracle.sh record step_web_focus`, then the suite on hosted Linux.
+- **Success**: 100% of the recorded answers match byte for byte.
+- **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
