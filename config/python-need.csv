@@ -41,7 +41,7 @@ day.answer,init,native,handled
 day.check,init,native,handled
 day.dismiss,init,native,handled
 day.dismiss-all,init,native,handled
-day.end,init,python,exit-64
+day.end,init,native,handled
 day.handoff,init,native,handled
 day.history,init,native,handled
 day.inbox,init,native,handled
@@ -737,7 +737,7 @@ day.answer,tty,native,handled
 day.check,tty,native,handled
 day.dismiss,tty,native,handled
 day.dismiss-all,tty,native,handled
-day.end,tty,python,exit-64
+day.end,tty,native,handled
 day.handoff,tty,python,exit-64
 day.history,tty,python,exit-64
 day.inbox,tty,python,exit-64
