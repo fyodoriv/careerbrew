@@ -56,7 +56,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 
-Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. The `day plan` report lists tasks that need to be split or moved.
+Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
 **Setup (2/5)** — Projects and calendar improve the plan.
 

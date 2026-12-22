@@ -10677,3 +10677,8 @@ could apply the edit twice.
 - **Success** — All four cases agree with Python. Zero changed files on an unsupported date or malformed list. No plan rewrite.
 - **Pivot** — Keep unsupported inputs in Python before any write. Retain the shared goals suite while it covers other Python commands.
 - **Anchor** — [Python owner commands](../src/careerbrew/cli.py) at `011bda764` (2026).
+
+The native owner command appends to the list the Goals page edits.
+It keeps Python's two counts. The message includes the requested entry,
+even if it was blank. The event counts only the saved entries.
+An invalid date or malformed list goes to Python before any write.

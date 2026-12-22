@@ -366,6 +366,27 @@ pub fn set_owner_goal(
     )
 }
 
+/// Append to the same list that the Goals page replaces. The command
+/// counts the requested entries, while the event counts saved entries.
+pub fn append_owner_goal(
+    ctx: &Context,
+    text: &str,
+    by: Option<&str>,
+) -> Option<Result<usize, (u16, String)>> {
+    let today = careerbrew_teacher::today(&ctx.root);
+    let path = ctx.root.join("goals.yaml");
+    let data = load(ctx, &path, today)?;
+    let Canon::List(saved) = &data.long_term else {
+        return None;
+    };
+    let mut items = saved
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect::<Vec<_>>();
+    items.push(serde_json::json!({"text":text,"by":by}));
+    Some(set_long_term(ctx, &path, data, &items)?.map(|_| items.len()))
+}
+
 /// `goals.set_long_term`.
 fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -> Option<Answer> {
     let mut rows = Vec::new();

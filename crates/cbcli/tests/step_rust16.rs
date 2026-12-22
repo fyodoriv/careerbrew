@@ -2557,9 +2557,7 @@ fn owner_goal_handover_leaves_the_queue_and_plan_alone() {
     assert!(seen.stdout.is_empty() && seen.events.is_empty());
 }
 
-#[test]
-fn owner_goal_and_plan_stay_sealed() {
-    strict(NOW);
+fn sealed_goal_home() -> (Home, String) {
     let mut home = prepare_setup(&Setup {
         id: "sealed-goal",
         cli: &[],
@@ -2574,6 +2572,13 @@ fn owner_goal_and_plan_stay_sealed() {
         true,
     )
     .unwrap();
+    (home, key)
+}
+
+#[test]
+fn owner_goal_and_plan_stay_sealed() {
+    strict(NOW);
+    let (home, key) = sealed_goal_home();
     let run = |side: &Side| {
         let seen = observe(
             &home,
@@ -2597,6 +2602,81 @@ fn owner_goal_and_plan_stay_sealed() {
             careerbrew_vault::open(Some(&key), &bytes).unwrap()
         });
         (seen, files)
+    };
+    let python = run(&Side::Python);
+    assert_eq!(run(&Side::Native), python);
+    assert_eq!(run(&Side::Console), python);
+}
+
+/// Appending a long-term goal leaves the schedule and queue alone. The
+/// owner sees the input count even if the writer drops a blank entry.
+#[test]
+fn long_term_owner_edits_leave_the_plan_alone() {
+    strict(NOW);
+    const PLAN: &str = "day/plan-2026-11-20.json";
+    const SAVED: &str = "long_term:\n- id: first\n  text: Keep studying\n  by: null\nqueue: [{id: soon, title: Soon, date: '2026-11-27'}]\nhistory: [{id: past, title: Past}]\n";
+    const ADD: &[&str] = &[
+        "goals",
+        "add-long-term",
+        "  Learn   graphs ",
+        "--by",
+        "2027-06-30",
+    ];
+    let mut h = prepare_setup(&Setup {
+        id: "long-term",
+        cli: &[],
+        files: &[(".plaintext", ""), (PLAN, "{}\n")],
+    });
+    with_env(&mut h, "CAREERBREW_TEST_OWNER", "1");
+    let (new, _) = compare_live(&h, ADD, true, "new long-term list");
+    assert_eq!(new.code, Some(0));
+    assert_eq!(new.stdout, "long-term goals: 1\n");
+    let seed =
+        |text: &str| std::fs::write(h._dir.path().join("snap/data/goals.yaml"), text).unwrap();
+    seed(SAVED);
+    for (args, expected) in [(ADD, 2), (&["goals", "add-long-term", "   "][..], 1)] {
+        let (seen, _) = compare_live(&h, args, true, "append to the owner's list");
+        assert_eq!(seen.code, Some(0));
+        assert_eq!(seen.stdout, "long-term goals: 2\n");
+        let count = format!(r#"items": {expected};"#);
+        assert!(seen
+            .events
+            .iter()
+            .any(|row| row.contains("goals.update") && row.contains(&count)));
+        assert!(!seen.events.iter().any(|row| row.contains("day.plan")));
+        assert_eq!(std::fs::read_to_string(h.data.join(PLAN)).unwrap(), "{}\n");
+        let yaml = std::fs::read_to_string(h.data.join("goals.yaml")).unwrap();
+        let saved = careerbrew_setup::value::from_canon(
+            &careerbrew_vault::json_yaml::yaml_read(&yaml).unwrap(),
+        );
+        assert_eq!(saved["queue"][0]["id"], "soon");
+        assert_eq!(saved["history"][0]["id"], "past");
+        assert_eq!(saved["long_term"].as_array().unwrap().len(), expected);
+        assert_eq!(saved["long_term"][0]["text"], "Keep studying");
+        if expected == 2 {
+            assert_eq!(saved["long_term"][1]["text"], "Learn graphs");
+            assert_eq!(saved["long_term"][1]["by"], "2027-06-30");
+        }
+    }
+    assert_refused_unwritten(
+        &h,
+        &["goals", "add-long-term", "Learn", "--by", "2027-02-29"],
+        "invalid date",
+    );
+    seed("long_term: {}\n");
+    assert_refused_unwritten(&h, ADD, "malformed saved list");
+}
+
+#[test]
+fn long_term_goals_stay_sealed() {
+    strict(NOW);
+    let (home, key) = sealed_goal_home();
+    let run = |side: &Side| {
+        let seen = observe(&home, &["goals", "add-long-term", "Learn graphs"], side);
+        assert_eq!(seen.code, Some(0));
+        let bytes = std::fs::read(home.data.join("goals.yaml")).unwrap();
+        assert!(bytes.starts_with(careerbrew_vault::MAGIC));
+        (seen, careerbrew_vault::open(Some(&key), &bytes).unwrap())
     };
     let python = run(&Side::Python);
     assert_eq!(run(&Side::Native), python);
