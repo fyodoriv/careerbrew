@@ -507,7 +507,7 @@ fn hidden_view(ctx: &Ctx) -> Option<bool> {
 /// None when a plugin replaces the `generic-swe` ladder: Python then ranks
 /// and grades with the plugin's.
 fn own_ladder(ctx: &Ctx) -> Option<()> {
-    if !ctx.root.join("plugins.lock.json").is_file() {
+    if !ctx.root.join(super::PLUGIN_LOCK).is_file() {
         return Some(());
     }
     let ladders = careerbrew_career::promo::ladders().ok()?;

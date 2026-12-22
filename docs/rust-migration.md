@@ -10672,8 +10672,13 @@ A plugin goes to Python where Python would read something the binary does not:
 
 `day send --yes` still goes to Python.
 
+A plugin that Python cannot read goes to Python too: a broken lock or manifest, a bad team default or a bad selected team.
+
+Rust does not merge team work hours with the user's own settings.
+It sends every home with a team work-hour default to Python, also when a personal setting sits beside the team one.
+
 `crates/cbcli/tests/step_plugin_day.rs` compares both sides live.
-It also holds the refusal cases for a team's settings (#1483).
+It also holds the refusal cases for a team's settings (#1483) and for plugin files that cannot be read.
 
 - **Hypothesis**: a company-plugin user needs Python for five fewer day commands.
 - **Measurement**: `cargo xtask python-need`, rows with home `plugin`, and `cargo test --locked -p careerbrew-cli --test step_plugin_day` on hosted CI.
