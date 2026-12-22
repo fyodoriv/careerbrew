@@ -258,6 +258,12 @@ def next_new(tags: list[str], at: datetime | None = None) -> dict[str, Any] | No
     return None
 
 
+def unseen(tag: str) -> int:
+    """How many cards with `tag` were never reviewed and are not suspended."""
+    seen, sus = _states(), _suspended()
+    return sum(1 for i, c in all_cards().items() if i not in seen and i not in sus and tag in (c.get("tags") or []))
+
+
 def _new_slots(at: datetime, cap: int) -> int:
     """How many new cards may still start on the day of `at`."""
     introduced = {r["card"] for r in reviews() if r.get("first") and _day(r["at"]) == _day(at)}

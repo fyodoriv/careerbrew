@@ -6,6 +6,10 @@ browser_story  # own port and output folder: browser stories run in parallel
 expect "$(cb teach next)" "next: Set a goal first" "with no goal, the teacher asks for one instead of a lesson (#54)"
 cb goals set "Practice" >/dev/null
 expect "$(cb teach next)" "next: Lesson: arrays and hashing" "first step teaches the first pattern"
+# #1310: an agent finishes the step it was given; the same id a second time is refused
+id="$(cb teach next --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+expect "$(cb teach complete "$id" --confirm yes --seconds 60)" "next: " "a lesson is finished from the command line"
+expect "$(cb teach complete "$id" --confirm yes --seconds 60 2>&1 || true)" "is not the current step" "a repeated id records nothing"
 out="$(cb approvals request "Rebase the feature branch" --detail "three commits behind main" --by claude)"
 expect "$out" "waiting for the owner" "an agent can only request"
 id="$(cb approvals list | awk '/Rebase/{print $1}')"

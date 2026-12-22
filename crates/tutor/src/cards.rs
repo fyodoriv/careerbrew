@@ -553,6 +553,57 @@ pub fn queue(
         .collect()
 }
 
+/// `cards.next_new`: the first unseen card with one of `tags`, in the order of
+/// `tags`, or None when today's share of new cards is used.
+pub fn next_new(
+    root: &Path,
+    public_dir: &Path,
+    tags: &[String],
+    at: DateTime<FixedOffset>,
+) -> Result<Option<Value>> {
+    let today = day(root, at);
+    let introduced = reviews(root)?
+        .iter()
+        .filter(|row| {
+            field(row, "first") == Some(&Value::Bool(true)) && review_day(root, row) == Some(today)
+        })
+        .map(|row| text(field(row, "card")))
+        .collect::<BTreeSet<_>>();
+    if new_per_day(root)? - (introduced.len() as i64) < 1 {
+        return Ok(None);
+    }
+    let states = states(root)?;
+    let suspended = suspended(root)?;
+    let cards = all_cards(root, public_dir)?;
+    for tag in tags {
+        let found = cards.iter().find(|(id, card)| {
+            !states.contains_key(*id)
+                && !suspended.contains(*id)
+                && strings(field(card, "tags")).contains(tag)
+        });
+        if let Some((_, card)) = found {
+            let mut card = card.clone();
+            card["mode"] = json!("new");
+            return Ok(Some(with_explanation(root, public_dir, card)?));
+        }
+    }
+    Ok(None)
+}
+
+/// `cards.unseen`: cards with `tag` that were never reviewed and are not suspended.
+pub fn unseen(root: &Path, public_dir: &Path, tag: &str) -> Result<usize> {
+    let states = states(root)?;
+    let suspended = suspended(root)?;
+    Ok(all_cards(root, public_dir)?
+        .iter()
+        .filter(|(id, card)| {
+            !states.contains_key(*id)
+                && !suspended.contains(*id)
+                && strings(field(card, "tags")).iter().any(|t| t == tag)
+        })
+        .count())
+}
+
 pub fn review(
     root: &Path,
     public_dir: &Path,

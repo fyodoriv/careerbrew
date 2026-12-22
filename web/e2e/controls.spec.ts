@@ -128,6 +128,7 @@ const STEPS: Record<string, Record<string, unknown>> = {
   lesson: { kind: "lesson", title: "Lesson: arrays", why: "learn the idea first", pattern: "arrays", lesson: "Use a set.", prompt: "When would you use a set?", example: { title: "Example", statement: "Find a repeat.", solution: "set()" } },
   exercise: { kind: "exercise", title: "Contains duplicate", why: "next in the curriculum", exercise, attempts: 2 },
   card: { kind: "card", title: card.question, why: "due cards first", card },
+  drill: { kind: "drill", title: "Drill: ai debugging", why: "one AI drill a week", drill: { id: "inventory-drill", topic: "ai debugging", teach: "Read the trace.", prompt: "Why does the agent repeat a search?", minutes: 15, criteria: [{ id: "scope", text: "Stated the goal" }] } },
   validate: { kind: "validate", title: `Check your card: ${card.question}`, why: "cards you wrote are checked once", card },
   approve: { kind: "approve", title: "Approve or reject: publish the notes", why: "an agent is waiting", approval: { id: "inventory-approval", title: "publish the notes", detail: "Publish the notes.", by: "agent", at: `${STARTED}`, status: "pending", note: "" } },
   resume: { kind: "resume", tier: "target", title: "Send your resume to Northwind", why: "you chose this job", job: { company: "Northwind", title: "Engineer", want: 5, p_offer: 0.2, ev: 1, url: "https://careers.example.com/1", posting_id: "inventory-job" }, checklist: ["Open the posting."] },
@@ -145,7 +146,9 @@ const VISITS: Visit[] = [
   ...Object.entries(STEPS).map(([kind, step]): Visit => ({
     view: "Teach me", state: `${kind} step`, hash: "teach", ready: heading(kind === "card" ? "Recall this card" : String(step.title)),  // a card shows its question once, in the card
     before: (_page, ctx) => ctx.patch("**/api/teach", (t) => ({ ...t, step: { ...step, started: `${STARTED}Z` } })),
-    after: kind === "card" ? async (page, snap) => { await snap(); await page.getByRole("button", { name: "Show answer (Space)" }).click(); } : undefined,
+    after: kind === "card" ? async (page, snap) => { await snap(); await page.getByRole("button", { name: "Show answer (Space)" }).click(); }
+      : kind === "drill" ? async (page, snap) => { await snap(); await page.getByLabel("Your answer").fill("A step limit."); await page.getByRole("button", { name: "Send answer" }).click(); }
+      : undefined,
   })),
   { view: "Goals", state: "as seeded", hash: "goals", ready: heading("Upcoming goals") },
   {

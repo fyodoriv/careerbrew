@@ -182,6 +182,7 @@ signals,init,native,handled
 start,init,python,python-exec
 sync.export,init,python,exit-64
 sync.import,init,python,exit-64
+teach.complete,init,native,handled
 teach.feedback,init,native,handled
 teach.improvements,init,native,handled
 teach.next,init,native,handled
@@ -530,6 +531,7 @@ signals,plugin,native,handled
 start,plugin,python,python-exec
 sync.export,plugin,python,exit-64
 sync.import,plugin,python,exit-64
+teach.complete,plugin,native,handled
 teach.feedback,plugin,native,handled
 teach.improvements,plugin,native,handled
 teach.next,plugin,native,handled
@@ -878,6 +880,7 @@ signals,tty,python,exit-64
 start,tty,python,python-exec
 sync.export,tty,python,exit-64
 sync.import,tty,python,exit-64
+teach.complete,tty,native,handled
 teach.feedback,tty,native,handled
 teach.improvements,tty,native,handled
 teach.next,tty,native,handled

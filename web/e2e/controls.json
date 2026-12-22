@@ -99,13 +99,17 @@
     "Teach me: button Report": "inputs.spec.ts › Teach me: a card step: Show answer, report its explanation, grade Again and Good",
     "Teach me: button Retry": "blocks.spec.ts › Teach me: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
     "Teach me: button Run and submit": "app.spec.ts › Teach me: confirm a lesson, then solve an exercise with tests, time, and a graded result",
+    "Teach me: button Save score": "inputs.spec.ts › Teach me: a drill: send your answer, then tick what it covered; or skip it",
     "Teach me: button Save my fix": "inputs.spec.ts › Teach me: your own card: keep it, fix it, or drop it",
+    "Teach me: button Send answer": "inputs.spec.ts › Teach me: a drill: send your answer, then tick what it covered; or skip it",
     "Teach me: button Send feedback": "inputs.spec.ts › Teach me: written feedback reaches the teacher's list",
     "Teach me: button Show answer (Space)": "inputs.spec.ts › Teach me: a card step: Show answer, report its explanation, grade Again and Good",
+    "Teach me: button Skip this drill": "inputs.spec.ts › Teach me: a drill: send your answer, then tick what it covered; or skip it",
     "Teach me: button Skip for now": "inputs.spec.ts › Teach me: a chosen job's resume: I sent it, or Skip for now",
     "Teach me: form submits \"Report\"": "inputs.spec.ts › Teach me: a card step: Show answer, report its explanation, grade Again and Good",
     "Teach me: form submits \"Send feedback\"": "inputs.spec.ts › Teach me: written feedback reaches the teacher's list",
     "Teach me: textbox Corrected answer": "inputs.spec.ts › Teach me: your own card: keep it, fix it, or drop it",
+    "Teach me: textbox Your answer": "inputs.spec.ts › Teach me: a drill: send your answer, then tick what it covered; or skip it",
     "Teach me: textbox Explain it back": "app.spec.ts › Teach me: confirm a lesson, then solve an exercise with tests, time, and a graded result",
     "Teach me: textbox Feedback for the teacher": "inputs.spec.ts › Teach me: written feedback reaches the teacher's list",
     "Teach me: textbox Note for the agent": "inputs.spec.ts › Teach me: an agent's request is approved with a note, or rejected",
@@ -161,6 +165,11 @@
     "Job hunt: textbox Your job now": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server"
   },
   "generated": [
+    {
+      "match": "^Teach me: checkbox .+$",
+      "test": "inputs.spec.ts › Teach me: a drill: send your answer, then tick what it covered; or skip it",
+      "why": "one per rubric criterion of the drill step, named after the criterion"
+    },
     {
       "match": "^Interviews: checkbox .+$",
       "test": "app.spec.ts › Interviews: practice by voice records an answer, transcribes it locally, and grades it",

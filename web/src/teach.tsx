@@ -153,6 +153,32 @@ function CardStep({ step, onDone }: { step: Step; onDone: (r: Record<string, unk
   );
 }
 
+// A drill: read, answer, then tick what your answer covered. The criteria show only after the answer is sent.
+function DrillStep({ step, onDone }: { step: Step; onDone: (r: Record<string, unknown>) => Promise<void> }) {
+  const d = step.drill!;
+  const [answer, setAnswer] = useState("");
+  const [sent, setSent] = useState(false);
+  const [met, setMet] = useState<string[]>([]);
+  const tick = (id: string) => setMet((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
+  return (
+    <div className="stack">
+      {d.teach && <Markdown text={d.teach} />}
+      <label className="field-block">{d.prompt}<textarea aria-label="Your answer" readOnly={sent} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder={`Answer in your own words (about ${d.minutes} min)`} /></label>
+      {sent ? (
+        <>
+          <fieldset className="plain stack">
+            <legend>Tick each point your answer covered</legend>
+            {d.criteria.map((c) => <label key={c.id}><input type="checkbox" checked={met.includes(c.id)} onChange={() => tick(c.id)} /> {c.text}</label>)}
+          </fieldset>
+          <div className="buttons"><button className="primary" onClick={() => void onDone({ answer, met })}>Save score</button></div>
+        </>
+      ) : (
+        <div className="buttons"><button className="primary" disabled={!answer.trim()} onClick={() => setSent(true)}>Send answer</button><button onClick={() => void onDone({ skip: true })}>Skip this drill</button></div>
+      )}
+    </div>
+  );
+}
+
 function StepBody({ step, onDone }: { step: Step; onDone: (r: Record<string, unknown>) => Promise<void> }) {
   const [text, setText] = useState("");
   switch (step.kind) {
@@ -177,6 +203,8 @@ function StepBody({ step, onDone }: { step: Step; onDone: (r: Record<string, unk
       );
     case "exercise":
       return <ExerciseStep key={step.exercise!.id} step={step} onDone={onDone} />;
+    case "drill":
+      return <DrillStep key={step.drill!.id} step={step} onDone={onDone} />;
     case "card":
       return <CardStep key={step.card!.id} step={step} onDone={onDone} />;
     case "validate":
@@ -220,7 +248,7 @@ function StepBody({ step, onDone }: { step: Step; onDone: (r: Record<string, unk
 
 // What a step is, without the time the server read it: the cached and the fresh answer of one step share it.
 function stepId(s: Step): string {
-  return `${s.kind}:${s.card?.id ?? s.exercise?.id ?? s.approval?.id ?? s.mistake?.at ?? s.job?.posting_id ?? s.pattern ?? s.title}`;
+  return `${s.kind}:${s.card?.id ?? s.exercise?.id ?? s.approval?.id ?? s.mistake?.at ?? s.drill?.id ?? s.job?.posting_id ?? s.pattern ?? s.title}`;
 }
 
 export function TeachView() {

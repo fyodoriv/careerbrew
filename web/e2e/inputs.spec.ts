@@ -565,6 +565,32 @@ test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) =>
   expect((await get<{ stats: { total: number } }>(page, "/api/cards")).stats.total).toBe(before);
 });
 
+test("Teach me: a drill: send your answer, then tick what it covered; or skip it", async ({ page }) => {
+  await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
+  const criteria = [
+    { id: "scope", text: "Stated the goal, what counts as a failure, and what is out of scope" },
+    { id: "scoring", text: "Said how answers are scored before and after launch" },
+  ];
+  const drill = { id: "ai-debug-loop-1", topic: "ai debugging", teach: "Read the trace first.", prompt: "An agent repeats one search. How do you fix it?", minutes: 15, criteria };
+  const step = { kind: "drill", title: "Drill: ai debugging", why: "one AI drill a week", drill };
+  await showStep(page, step);
+  const send = page.getByRole("button", { name: "Send answer" });
+  await expect(send).toBeDisabled();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await page.getByLabel("Your answer").fill("Find the first wrong step, then add a step limit.");
+  await send.click();
+  await page.getByRole("checkbox", { name: criteria[0].text }).check();
+  const scored = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
+  await page.getByRole("button", { name: "Save score" }).click();
+  expect(body(await scored).result).toEqual({ answer: "Find the first wrong step, then add a step limit.", met: ["scope"] });
+  await expect(page.locator(".teacher-says")).toBeVisible();
+
+  await showStep(page, step);
+  const skipped = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
+  await page.getByRole("button", { name: "Skip this drill" }).click();
+  expect(body(await skipped).result).toEqual({ skip: true });
+});
+
 test("Teach me: a chosen job's resume: I sent it, or Skip for now", async ({ page }) => {
   const job = { company: "Fabrikam", title: "Platform engineer", want: 4, p_offer: 0.2, ev: 1, url: "https://careers.example.com/f-1", posting_id: "ashby:Fabrikam:f-1", skills: ["python"] };
   const step = { kind: "resume", tier: "target", title: "Send your resume to Fabrikam", why: "you chose this target job", job, checklist: ["Open the posting and re-read the requirements."] };

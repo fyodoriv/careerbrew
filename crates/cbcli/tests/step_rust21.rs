@@ -501,11 +501,15 @@ fn teach_next_matches_python() {
         files: &[],
     };
     // Python's JSON holds the wall clock (`started`), so two Python runs may
-    // differ: check only the native refusal here.
+    // differ: check only that Rust serves it, with the step's id.
     let json = prepare_setup(&json);
     let native = common::observe(&json, &["teach", "next", "--json"], &common::Side::Native);
-    assert_eq!(native.code, Some(64), "teach.next --json served");
-    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.code, Some(0), "teach.next --json");
+    assert!(
+        native.stdout.contains("\n \"id\": \"goal:"),
+        "{}",
+        native.stdout
+    );
     let refused: [(&str, &'static [(&str, &str)]); 9] = [
         ("next-corp", &[CORPORATE]),
         ("next-terms", &[TERMS, ("approvals.json", APPROVALS)]),
@@ -552,6 +556,99 @@ fn teach_next_matches_python() {
             &["teach", "next"],
             id,
         );
+    }
+}
+
+/// A lesson comes first: no new cards today.
+const LESSON_FIRST: &[(&str, &str)] = &[
+    ("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n"),
+    ("goals.yaml", SHORT_GOAL),
+];
+
+#[test]
+fn teach_complete_matches_python() {
+    strict(NOW);
+    // Route key: "teach.complete". The text answer holds no wall clock.
+    let cases: [(&str, &[&str]); 6] = [
+        (
+            "complete-lesson",
+            &[
+                "teach",
+                "complete",
+                "lesson:graphs",
+                "--confirm",
+                "yes",
+                "--seconds",
+                "60",
+            ],
+        ),
+        (
+            "complete-not-yet",
+            &[
+                "teach",
+                "complete",
+                "lesson:graphs",
+                "--confirm",
+                "not-yet",
+                "--seconds",
+                "60",
+            ],
+        ),
+        (
+            "complete-skip",
+            &[
+                "teach",
+                "complete",
+                "lesson:graphs",
+                "--skip",
+                "--seconds",
+                "5",
+            ],
+        ),
+        (
+            "complete-stale",
+            &[
+                "teach",
+                "complete",
+                "lesson:graphs#3",
+                "--confirm",
+                "yes",
+                "--seconds",
+                "60",
+            ],
+        ),
+        (
+            "complete-wrong-flag",
+            &[
+                "teach",
+                "complete",
+                "lesson:graphs",
+                "--rating",
+                "good",
+                "--seconds",
+                "60",
+            ],
+        ),
+        (
+            "complete-bad-seconds",
+            &[
+                "teach",
+                "complete",
+                "lesson:graphs",
+                "--confirm",
+                "yes",
+                "--seconds",
+                "-1",
+            ],
+        ),
+    ];
+    for (id, args) in cases {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: LESSON_FIRST,
+        });
+        common::compare_live(&home, args, true, id);
     }
 }
 

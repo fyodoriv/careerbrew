@@ -1,0 +1,265 @@
+"""Teach me offers drills, gives design cards on time, and finishes a step from an agent (#1310, #1329, #1330)."""
+
+import datetime as dt
+import json
+import re
+
+import pytest
+import yaml
+
+from careerbrew import calendar, cli, goals, paths, server, store, teacher
+from careerbrew.jobs import search
+from careerbrew.tutor import cards, engine, exercises
+
+AREAS = yaml.safe_load((paths.REPO_ROOT / "knowledge/curricula/ai-engineering/areas.yaml").read_text(encoding="utf-8"))["areas"]
+PATTERNS = [a["pattern"] for a in AREAS if a["pattern"]]
+TAGS = [a["card_tag"] for a in AREAS]
+DESIGN = next(a["card_tag"] for a in AREAS if not a["pattern"])
+JOB_WORDS = re.compile(r"interview|recruiter|hiring|résumé|job search|job hunt|job offer|linkedin|applicant", re.IGNORECASE)
+
+
+@pytest.fixture(autouse=True)
+def course(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-04T09:00+00:00")  # a Monday
+    monkeypatch.setenv("CAREERBREW_PUBLIC_CARDS", str(paths.REPO_ROOT / "knowledge" / "cards"))
+    monkeypatch.delenv("CAREERBREW_EXERCISES")
+    paths.data_root().mkdir(parents=True, exist_ok=True)
+
+
+def _goal(minutes=600):
+    goals.set_upcoming({"kind": "learn", "title": "AI engineering", "topics": ["ai engineering"], "minutes_per_day": minutes})
+
+
+def _corporate():
+    store.write_yaml(paths.data_root() / "machine.yaml", {"role": "corporate"})
+
+
+def _confirm(*patterns):
+    store.write_json(teacher._state_path(), {"confirmed_patterns": list(patterns)})
+
+
+def _row(kind, outcome, ref, at="2027-01-04T09:00:00+00:00", seconds=0):
+    store.append_jsonl(teacher._log_path(), [{"at": at, "kind": kind, "outcome": outcome, "seconds": seconds, "ref": ref, "rules": "x"}])
+
+
+def _plan(item):
+    weeks = [{"date": "2027-01-04", "main": f"drill {item}"}]
+    store.write_json(paths.sub("out", "reports") / "job-switch-2027-01-04.json", {"version": 1, "weeks": weeks})
+
+
+def _given(step):
+    if step["kind"] == "lesson":
+        return {"confirm": "yes"}
+    if step["kind"] == "card":
+        return {"rating": "easy"}
+    if step["kind"] == "exercise":
+        return {"code": exercises.get(step["exercise"]["id"])["solution"]}
+    if step["kind"] == "drill":
+        return {"answer": "a synthetic answer", "met": [c["id"] for c in step["drill"]["criteria"]]}
+    return {}
+
+
+def _finish(step, seconds=60):
+    return teacher.finish(teacher.step_id(step), _given(step), seconds)
+
+
+def test_the_first_drill_comes_after_the_days_exercise_and_is_scored_once():
+    _goal()
+    _confirm(*PATTERNS)
+    step = teacher.next_step()
+    for _ in range(6):
+        if step["kind"] == "drill":
+            break
+        _finish(step)
+        step = teacher.next_step()
+    assert step["kind"] == "drill"
+    assert step["drill"]["topic"] in engine.AI_DRILL_TOPICS and step["drill"]["criteria"]
+    assert any(r["kind"] == "exercise" for r in teacher.log()), "exercises come first"
+    before = teacher.summary()["minutes"]
+    _finish(step, seconds=600)
+    assert teacher.summary()["minutes"] == before + 10
+    assert [a["item"] for a in engine.attempts()] == [step["drill"]["id"]]
+    assert teacher.next_step()["kind"] != "drill", "one AI drill a week"
+
+
+def test_the_drill_the_plan_names_this_week_is_offered_once():
+    _goal()
+    _plan("ai-sd-evals-1")
+    step = teacher.next_step()
+    assert (step["kind"], step["drill"]["id"]) == ("drill", "ai-sd-evals-1"), "a day with no study yet has room"
+    _finish(step)
+    assert teacher.next_step()["kind"] != "drill"
+
+
+def test_a_drill_that_did_not_fit_is_first_on_the_next_day(monkeypatch):
+    _goal(minutes=30)
+    _plan("ai-sd-evals-1")
+    _confirm(PATTERNS[0])
+    _row("exercise", "pass", "x", at="2027-01-04T09:00:00+00:00", seconds=1500)
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-05T09:00+00:00")
+    assert teacher.next_step()["kind"] == "drill"
+
+
+def test_a_corporate_machine_never_reads_the_plan_and_gets_only_ai_drills(monkeypatch):
+    _corporate()
+    _goal()
+    _plan("sd-rate-limiter")
+    _confirm(*PATTERNS)
+    items = engine.items()
+    served = []
+    for week in range(20):
+        day = dt.date(2027, 1, 4) + dt.timedelta(weeks=week)
+        monkeypatch.setenv("CAREERBREW_NOW", f"{day}T09:00+00:00")
+        if picked := teacher._week_drill(goals.load()["upcoming"]):
+            served.append(picked[0]["id"])
+            engine.record(picked[0]["id"], [], seconds=60)
+    assert served and {items[i]["topic"] for i in served} <= set(engine.AI_DRILL_TOPICS)
+
+
+def test_the_first_design_drill_opens_the_design_cards():
+    _goal()
+    _plan("ai-sd-evals-1")
+    step = teacher.next_step()
+    assert step["kind"] == "drill"
+    done = _finish(step)
+    following = done["next"]
+    for _ in range(3):
+        if DESIGN in ((following.get("card") or {}).get("tags") or []):
+            return
+        following = _finish(following)["next"]
+    pytest.fail("no design card within 3 steps of the first design drill")
+
+
+def test_finish_refuses_a_stale_id_and_writes_nothing():
+    _goal()
+    step = teacher.next_step()
+    sid = teacher.step_id(step)
+    _finish(step)
+    rows = teacher.log()
+    with pytest.raises(ValueError, match="is not the current step"):
+        teacher.finish(sid, {"confirm": "yes"}, 60)
+    assert teacher.log() == rows
+
+
+def test_finish_names_the_right_flag():
+    _goal()
+    step = teacher.next_step()
+    with pytest.raises(ValueError, match="--confirm"):
+        teacher.finish(teacher.step_id(step), {"rating": "good"}, 60)
+    assert not teacher.log()
+
+
+def test_a_card_that_falls_due_while_you_work_does_not_refuse_the_step(monkeypatch):
+    _goal()
+    _finish(teacher.next_step())  # the lesson
+    exercise = teacher.next_step()
+    assert exercise["kind"] == "exercise"
+    sid = teacher.step_id(exercise)
+    card = cards.next_new([TAGS[0]])
+    assert card
+    cards.review(card["id"], "again", at=calendar.now_utc())  # due again within minutes
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-04T09:40+00:00")
+    assert teacher.next_step()["kind"] == "card", "the card is due now"
+    teacher.finish(sid, _given(exercise), 40 * 60)
+    assert teacher.log()[-1]["kind"] == "exercise"
+
+
+def test_cli_finishes_a_lesson_with_its_time(capsys):
+    _goal()
+    assert cli.main(["teach", "next", "--json"]) in (0, None)
+    step = json.loads(capsys.readouterr().out)
+    assert cli.main(["teach", "complete", step["id"], "--confirm", "yes", "--seconds", "600", "--json"]) in (0, None)
+    done = json.loads(capsys.readouterr().out)
+    assert done["next"]["id"] == f"exercise:{done['next']['exercise']['id']}"
+    assert teacher.summary()["minutes"] == 10
+
+
+def test_the_cli_and_the_web_app_end_in_the_same_step_with_the_same_hours(tmp_path, monkeypatch, capsys):
+    """#1310: a lesson, an exercise and a card, once through `POST /api/teach/complete` and once through `teach complete`."""
+
+    def run(home, finish):
+        monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / home))
+        paths.data_root().mkdir(parents=True)
+        _goal()
+        kinds = []
+        for _ in range(3):
+            step = teacher.next_step()
+            kinds.append(step["kind"])
+            finish(step)
+        return kinds, teacher.step_id(teacher.next_step()), sum(float(r["hours"]) for r in search.hour_rows())
+
+    def web(step):
+        step["started"] = (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=600)).isoformat()
+        server.post("/api/teach/complete", {"step": step, "result": _result(step)})
+
+    def terminal(step):
+        args = ["teach", "complete", teacher.step_id(step), "--seconds", "600"]
+        if step["kind"] == "lesson":
+            args += ["--confirm", "yes"]
+        elif step["kind"] == "card":
+            args += ["--rating", "easy"]
+        else:
+            code = tmp_path / "solution.py"
+            code.write_text(_given(step)["code"], encoding="utf-8")
+            args += ["--code-file", str(code)]
+        assert cli.main(args) in (0, None), capsys.readouterr().err
+
+    by_web, by_cli = run("web", web), run("cli", terminal)
+    assert by_web[0] == ["lesson", "exercise", "card"]
+    assert by_cli == by_web
+
+
+def _scan(value, hits, where):
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            _scan(inner, hits, f"{where}.{key}")
+    elif isinstance(value, list):
+        for inner in value:
+            _scan(inner, hits, where)
+    elif isinstance(value, str) and (found := JOB_WORDS.search(value)):
+        hits.add(f"{where}: {value[max(0, found.start() - 40) : found.end() + 20]!r}")
+
+
+def _result(step):
+    """What the web app sends for a step done right."""
+    given = _given(step)
+    return {"confirmed": True} if step["kind"] == "lesson" else given
+
+
+def test_the_whole_course_on_a_corporate_machine(monkeypatch):
+    """Walks every step: 6 of 6 cards of each area by the last exercise, a second card never breaks the limit, no job-search wording."""
+    _corporate()
+    _goal(minutes=90)
+    seconds = {"lesson": 600, "card": 60, "exercise": 1200}
+    ai = {e["id"] for e in exercises.load() if e["pattern"] in PATTERNS}
+    solved, seen, hits, crossed, days = set(), {tag: set() for tag in TAGS}, set(), set(), 0
+    day = dt.date(2027, 1, 4)
+    while solved != ai and days < 120:
+        now = dt.datetime.combine(day, dt.time(13, 0), tzinfo=dt.UTC)
+        monkeypatch.setenv("CAREERBREW_NOW", now.isoformat())
+        step, spent, previous = teacher.next_step(), 0, ""
+        for _ in range(60):
+            _scan(step, hits, step["kind"])
+            kind = step["kind"]
+            if kind == "done" or solved == ai:
+                break
+            took = step["drill"]["minutes"] * 60 if kind == "drill" else seconds.get(kind, 30)
+            now += dt.timedelta(seconds=took)
+            monkeypatch.setenv("CAREERBREW_NOW", now.isoformat())
+            step["started"] = (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=took)).isoformat()
+            done = teacher.complete(step, _result(step))
+            _scan(done["message"], hits, f"reply.{kind}")
+            if kind == "card":
+                for tag in set(step["card"].get("tags") or []) & set(TAGS):
+                    seen[tag].add(step["card"]["id"])
+                if previous == "card" and spent < 90 * 60 <= spent + took:
+                    crossed.add(day)
+            if kind == "exercise" and step["exercise"]["id"] in ai:
+                solved.add(step["exercise"]["id"])
+            spent, previous, step = spent + took, kind, done["next"]
+        days += 1
+        day += dt.timedelta(days=1)
+    assert solved == ai
+    assert {tag: len(ids) for tag, ids in seen.items()} == {tag: 6 for tag in TAGS}
+    assert len(crossed) <= days / 10
+    assert not hits, "\n".join(sorted(hits))

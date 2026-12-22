@@ -5,6 +5,7 @@
 //! clock, as in Python; every other stamp uses the pinned clock.
 
 use crate::seams;
+use crate::study;
 use crate::{err, field, goals, now_local, now_utc, or, stamp, text, truthy, Ctx, Result};
 use careerbrew_policy::vectors::Out;
 use careerbrew_vault::canon::Canon;
@@ -66,7 +67,7 @@ pub fn log(ctx: &Ctx) -> Result<Vec<Value>> {
     crate::read_jsonl(&ctx.root, LOG)
 }
 
-fn zone(ctx: &Ctx) -> chrono_tz::Tz {
+pub(crate) fn zone(ctx: &Ctx) -> chrono_tz::Tz {
     // Planted defect for the negative control: count days in UTC. Only the
     // synthetic driver turns it on, through its seams (issue #349).
     if ctx.seams.plant_utc_day {
@@ -101,7 +102,7 @@ pub fn save_state(ctx: &Ctx, value: &Value) -> Result<()> {
     careerbrew_tutor::write_json(&ctx.root, STATE, value)
 }
 
-fn seconds_of(row: &Value) -> i64 {
+pub(crate) fn seconds_of(row: &Value) -> i64 {
     match field(row, "seconds") {
         Some(Value::Number(number)) => number
             .as_i64()
@@ -112,7 +113,7 @@ fn seconds_of(row: &Value) -> i64 {
     }
 }
 
-fn today_minutes(ctx: &Ctx) -> Result<i64> {
+pub(crate) fn today_minutes(ctx: &Ctx) -> Result<i64> {
     Ok(today_rows(ctx)?
         .iter()
         .map(seconds_of)
@@ -120,7 +121,7 @@ fn today_minutes(ctx: &Ctx) -> Result<i64> {
         .div_euclid(60))
 }
 
-fn list_of(value: &Value, key: &str) -> Vec<String> {
+pub(crate) fn list_of(value: &Value, key: &str) -> Vec<String> {
     careerbrew_tutor::strings(field(value, key))
 }
 
@@ -136,7 +137,12 @@ fn sent_jobs(ctx: &Ctx) -> Result<BTreeSet<String>> {
     Ok(out)
 }
 
-fn step(kind: &str, title: impl Into<String>, why: impl Into<String>, data: Value) -> Value {
+pub(crate) fn step(
+    kind: &str,
+    title: impl Into<String>,
+    why: impl Into<String>,
+    data: Value,
+) -> Value {
     // The step timer runs on the wall clock: it measures real seconds.
     let mut out = json!({
         "kind": kind,
@@ -274,8 +280,12 @@ pub fn mistake_step(rep: &Value) -> Value {
     )
 }
 
-/// `next_step`: the single most useful thing to do now.
+/// `next_step`: the single most useful thing to do now, worded for this machine.
 pub fn next_step(ctx: &Ctx) -> Result<Value> {
+    study::for_machine(ctx, next_any(ctx)?)
+}
+
+fn next_any(ctx: &Ctx) -> Result<Value> {
     let goal = goals::load(ctx)?["upcoming"].clone();
     let has_goal = truthy(Some(&goal));
     let focus = goals::focus(ctx, if has_goal { Some(&goal) } else { None })?;
@@ -314,6 +324,12 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
             json!({"summary": summary(ctx)?}),
         ));
     }
+    let drill = study::week_drill(ctx, &goal)?;
+    if let Some(drill) = drill.as_ref() {
+        if study::drill_waited(ctx, budget, study::drill_minutes(&drill.item))? {
+            return study::drill_step(ctx, drill);
+        }
+    }
     let topics = list_of(&focus, "card_topics");
     let due = careerbrew_tutor::cards::queue(
         &ctx.root,
@@ -339,6 +355,16 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
             json!({"card": card}),
         ));
     }
+    if !(low.contains("card") && !low.contains("exercise")) {
+        if let Some(card) = study::new_area_card(ctx, &list_of(&focus, "patterns"))? {
+            return Ok(step(
+                "card",
+                text(field(&card, "question")),
+                "One new card from an area you have started. It comes back later, so you keep it.",
+                json!({"card": card}),
+            ));
+        }
+    }
     let activities = list_of(&focus, "activities");
     let retry_later = list_of(&s, "retry_later");
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
@@ -347,6 +373,19 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
         None
     };
     let confirmed = list_of(&s, "confirmed_patterns");
+    if let Some(drill) = drill.as_ref() {
+        let rows = today_rows(ctx)?;
+        let solved = rows.iter().any(|row| {
+            text(field(row, "kind")) == "exercise" && text(field(row, "outcome")) == "pass"
+        });
+        // After the day's exercises, when it still fits; a day with no study yet always has room.
+        if (ex.is_none() || solved)
+            && (today_minutes(ctx)? + study::drill_minutes(&drill.item) <= budget
+                || rows.is_empty())
+        {
+            return study::drill_step(ctx, drill);
+        }
+    }
     if let Some(ex) = ex.as_ref() {
         let pattern = text(field(ex, "pattern"));
         if !confirmed.contains(&pattern) {
@@ -441,6 +480,14 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
             format!("Check your card: {}", text(field(&card, "question"))),
             "Cards you wrote are checked once against the explanation, so you never memorise a wrong answer.",
             json!({"card": card}),
+        ));
+    }
+    if study::corporate(ctx)? {
+        return Ok(step(
+            "done",
+            "Nothing is waiting. You are ahead of your plan.",
+            "Set a new upcoming goal or add cards.",
+            json!({"summary": summary(ctx)?}),
         ));
     }
     let plan = crate::read_json(&ctx.root, "jobs/strategy.json", json!({}))?;
@@ -590,7 +637,26 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
     let seconds = started_seconds(step);
     let mut s = state(ctx)?;
     let (mut message, mut outcome) = (String::new(), "done".to_owned());
-    match kind.as_str() {
+    let action = if truthy(field(result, "skip")) {
+        "skip"
+    } else {
+        kind.as_str()
+    };
+    match action {
+        "skip" => {
+            if kind == "resume" {
+                set_union(
+                    &mut s,
+                    "skipped_jobs",
+                    text(field(&step["job"], "posting_id")),
+                );
+            }
+            message = "Skipped for now.".into();
+            outcome = "skipped".into();
+        }
+        "drill" => {
+            (message, outcome) = study::record_drill(ctx, step, result, seconds)?;
+        }
         "approve" => {
             let id = text(field(&step["approval"], "id"));
             let note = text(field(result, "note"));
@@ -712,7 +778,7 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
     }
     save_state(ctx, &s)?;
     record(ctx, &kind, &outcome, seconds, step)?;
-    Ok(json!({"message": message, "next": next_step(ctx)?}))
+    study::for_machine(ctx, json!({"message": message, "next": next_step(ctx)?}))
 }
 
 /// `strategy.log_application` (rust-19 owns it; this is its record side).
@@ -819,20 +885,196 @@ fn complete_exercise(
     };
     save_state(ctx, &s)?;
     record(ctx, "exercise", outcome, seconds, step)?;
-    Ok(json!({"message": message, "result": r, "next": next_step(ctx)?}))
+    study::for_machine(
+        ctx,
+        json!({"message": message, "result": r, "next": next_step(ctx)?}),
+    )
 }
 
-fn record(ctx: &Ctx, kind: &str, outcome: &str, seconds: i64, step: &Value) -> Result<()> {
-    let reference = [
+/// `_ref`: the item a log row is about.
+fn step_ref(step: &Value) -> String {
+    [
         or(field(step, "exercise")).and_then(|e| or(e.get("id"))),
         or(field(step, "card")).and_then(|c| or(c.get("id"))),
+        or(field(step, "drill")).and_then(|d| or(d.get("id"))),
         or(field(step, "pattern")),
     ]
     .into_iter()
     .flatten()
     .next()
     .map(|value| text(Some(value)))
-    .unwrap_or_default();
+    .unwrap_or_default()
+}
+
+/// Whether `id` names a drill item the engine can score.
+pub fn item_exists(ctx: &Ctx, id: &str) -> Result<bool> {
+    let knowledge = careerbrew_tutor::engine::resources(&ctx.root, &ctx.repo, "knowledge")?;
+    Ok(careerbrew_tutor::engine::items(&ctx.root, &ctx.repo, &knowledge)?.contains_key(id))
+}
+
+/// `step_id`: kind and item, plus how many times that pair is already recorded.
+pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
+    let kind = text(field(step, "kind"));
+    let logged = step_ref(step);
+    let item = [
+        Some(logged.clone()),
+        or(field(step, "approval")).map(|a| text(field(a, "id"))),
+        or(field(step, "mistake")).map(|m| text(field(m, "at"))),
+        or(field(step, "job")).map(|j| text(field(j, "posting_id"))),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|item| !item.is_empty())
+    .unwrap_or_default()
+    .replace(' ', "-");
+    let seen = log(ctx)?
+        .iter()
+        .filter(|row| text(field(row, "kind")) == kind && text(field(row, "ref")) == logged)
+        .count();
+    let count = if seen > 0 {
+        format!("#{seen}")
+    } else {
+        String::new()
+    };
+    Ok(format!("{kind}:{item}{count}"))
+}
+
+/// The values a `teach complete` command gave. None means the flag was not set.
+#[derive(Default)]
+pub struct Given {
+    pub confirm: Option<String>,
+    pub rating: Option<String>,
+    pub code: Option<String>,
+    pub answer: Option<String>,
+    pub met: Option<Vec<String>>,
+    pub explain: Option<String>,
+}
+
+impl Given {
+    /// The flags that were set, as `(key, flag)`.
+    fn set(&self) -> Vec<(&'static str, &'static str)> {
+        [
+            ("confirm", "--confirm", self.confirm.is_some()),
+            ("rating", "--rating", self.rating.is_some()),
+            ("code", "--code-file", self.code.is_some()),
+            ("answer", "--answer-file", self.answer.is_some()),
+            ("met", "--met", self.met.is_some()),
+            ("explain", "--explain-file", self.explain.is_some()),
+        ]
+        .into_iter()
+        .filter(|(_, _, set)| *set)
+        .map(|(key, flag, _)| (key, flag))
+        .collect()
+    }
+}
+
+fn flag_name(key: &str) -> &'static str {
+    match key {
+        "confirm" => "--confirm",
+        "rating" => "--rating",
+        "code" => "--code-file",
+        "answer" => "--answer-file",
+        "met" => "--met",
+        _ => "--explain-file",
+    }
+}
+
+fn takes(kind: &str) -> Option<&'static [&'static str]> {
+    Some(match kind {
+        "lesson" => &["confirm", "explain"],
+        "card" => &["rating"],
+        "exercise" => &["code"],
+        "drill" => &["answer", "met"],
+        "validate" => &["confirm", "answer"],
+        "resume" => &["confirm"],
+        "mistake" | "approve" => &[],
+        _ => return None,
+    })
+}
+
+fn refusal(message: String) -> crate::TutorError {
+    err("ValueError", message)
+}
+
+/// `_result_for`: the web app's `result`, refusing a flag this step does not take.
+pub fn result_for(step: &Value, given: &Given, skip: bool) -> Result<Value> {
+    let kind = text(field(step, "kind"));
+    let Some(allowed) = takes(&kind) else {
+        let title = text(field(step, "title"));
+        return Err(refusal(format!("this step has nothing to finish: {title}")));
+    };
+    let allowed: &[&str] = if skip { &[] } else { allowed };
+    let wrong = given
+        .set()
+        .into_iter()
+        .filter(|(key, _)| !allowed.contains(key))
+        .map(|(_, flag)| flag)
+        .collect::<Vec<_>>();
+    if !wrong.is_empty() {
+        let names = allowed.iter().map(|key| flag_name(key)).collect::<Vec<_>>();
+        let right = if skip {
+            "--skip alone".to_owned()
+        } else if names.is_empty() {
+            "no answer flag".to_owned()
+        } else {
+            names.join(" and ")
+        };
+        let wrong = wrong.join(", ");
+        return Err(refusal(format!("a {kind} step takes {right}, not {wrong}")));
+    }
+    if skip {
+        return Ok(json!({"skip": true}));
+    }
+    if kind == "approve" {
+        let id = text(field(&step["approval"], "id"));
+        return Err(refusal(format!(
+            "only you approve: run `careerbrew approvals decide {id} approved|rejected` in a terminal"
+        )));
+    }
+    let need: &[&str] = match kind.as_str() {
+        "lesson" | "resume" => &["confirm"],
+        "card" => &["rating"],
+        "exercise" => &["code"],
+        "drill" => &["answer", "met"],
+        _ => &[],
+    };
+    let set = given.set();
+    let missing = need
+        .iter()
+        .filter(|key| !set.iter().any(|(k, _)| k == *key))
+        .map(|key| flag_name(key))
+        .collect::<Vec<_>>();
+    if !missing.is_empty() {
+        let missing = missing.join(" and ");
+        return Err(refusal(format!("a {kind} step needs {missing}")));
+    }
+    let yes = given.confirm.as_deref() == Some("yes");
+    Ok(match kind.as_str() {
+        "lesson" => {
+            json!({"confirmed": yes, "explanation": given.explain.clone().unwrap_or_default()})
+        }
+        "card" => json!({"rating": given.rating}),
+        "exercise" => json!({"code": given.code}),
+        "drill" => json!({"answer": given.answer, "met": given.met}),
+        "resume" => json!({"sent": yes}),
+        "validate" => {
+            if given.answer.as_deref().is_some_and(|a| !a.is_empty()) {
+                json!({"decision": "fix", "answer": given.answer})
+            } else if yes {
+                json!({"decision": "keep"})
+            } else {
+                return Err(refusal(
+                    "a validate step needs --confirm yes, or the fix in --answer-file, or --skip"
+                        .into(),
+                ));
+            }
+        }
+        _ => json!({}),
+    })
+}
+
+fn record(ctx: &Ctx, kind: &str, outcome: &str, seconds: i64, step: &Value) -> Result<()> {
+    let reference = step_ref(step);
     let mut row = json!({"at": stamp(&ctx.root), "kind": kind, "outcome": outcome, "seconds": seconds, "ref": reference, "rules": rules_version(ctx)?});
     if step["card"]["mode"] == "new" {
         row["new"] = json!(true);
