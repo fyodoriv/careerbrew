@@ -13,13 +13,14 @@ from typing import Any
 
 import yaml
 
-from .. import calendar, goals, paths
+from .. import calendar, config, events, goals, paths, store
 from . import priorities
 
 SUGGEST = 'careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30'
 NOTHING_FINISHED = "no task was finished in the last 28 days"
 NOTHING_OPEN = "no open task"
 WINDOW_DAYS = 28
+MAX_WAITING = 3
 _WORD = re.compile(r"[^\W_]+")
 
 
@@ -60,7 +61,91 @@ def _months(since: str, day: date) -> int:
 
 
 def target(goal: dict[str, Any], day: date, ramp: dict[str, int]) -> int:
-    return min(ramp["max"], ramp["start"] + ramp["step"] * _months(goal.get("set_at", ""), day))
+    return min(config.get("growth_share_max"), ramp["start"] + ramp["step"] * _months(goal.get("set_at", ""), day))
+
+
+def lane(goal: dict[str, Any]) -> dict[str, Any] | None:
+    """Today's AI lessons of a goal that teaches AI engineering: what `/work` runs beside the tasks."""
+    from .. import teacher
+    from ..tutor import exercises
+
+    if exercises.AI_TOPIC not in (goal.get("topics") or []):
+        return None
+    minutes = int(goal.get("minutes_per_day") or goals.DEFAULT_MINUTES)
+    left = max(0, minutes - teacher.summary()["minutes"])
+    return {
+        "id": "ai-lessons",
+        "title": "AI lessons",
+        "minutes": minutes,
+        "minutes_left": left,
+        "state": "open" if left else "done for today",
+        "skill": "skills/careerbrew-ai-lessons/SKILL.md",
+        "start": "careerbrew teach next --json",
+        "finish": "careerbrew teach complete <step-id>",
+    }
+
+
+def push_tasks(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The growth ideas careerbrew proposed: agent tasks titled as a work.yaml move."""
+    titles = {a["move"] for a in curriculum("work.yaml")["areas"]}
+    return [t for t in tasks if t.get("source") == "agent" and t.get("title") in titles]
+
+
+def propose(day: date | None = None) -> dict[str, Any] | None:
+    """Put the first next move in the inbox as a proposed task: at most one a day, none while 3 wait."""
+    day = day or calendar.now().date()
+    if not grow_goal():
+        return None
+    tasks = priorities.load()
+    mine = push_tasks(tasks)
+    if any(str(t.get("added_at", ""))[:10] == day.isoformat() for t in mine) or sum(t.get("status") == "proposed" for t in mine) >= MAX_WAITING:
+        return None
+    work = curriculum("work.yaml")
+    found = moves(_areas(tasks, work), tasks, work)
+    if not found:
+        return None
+    m = found[0]
+    task = priorities.add(m["move"], 3, 3, 2.0, [f"ai-{m['area']}"], source="agent", why=f"{m['benefit']} First step: {m['first_step']}")
+    from ..day import inbox
+
+    inbox.offer_task(task)
+    events.emit("growth.idea", status="proposed")
+    return task
+
+
+def _days_path():
+    return paths.sub("growth", "days.jsonl")
+
+
+def record_day(day: date | None = None) -> None:
+    """At the end of the day, keep the day's counts: hours and target, no titles. A second end replaces the row."""
+    day = day or calendar.now().date()
+    goal = grow_goal()
+    if not goal:
+        return
+    work = curriculum("work.yaml")
+    finished = [t for t in priorities.load() if t.get("status") == "done" and str(t.get("done_at", ""))[:10] == day.isoformat()]
+    row = {
+        "day": day.isoformat(),
+        "ai_h": round(float(sum(_hours(t) for t in finished if area_of(t, work))), 2),
+        "hours": round(float(sum(_hours(t) for t in finished)), 2),
+        "target": target(goal, day, work["ramp"]),
+    }
+    rows = [r for r in store.read_jsonl(_days_path()) if r.get("day") != row["day"]]
+    store.write_jsonl(_days_path(), [*rows, row])
+    events.emit("growth.day", ai_h=row["ai_h"], hours=row["hours"], target=row["target"])
+
+
+def weeks(day: date) -> list[dict[str, float]]:
+    """AI hours and all hours of the last 4 weeks from the evening counts, oldest first."""
+    rows = store.read_jsonl(_days_path())
+    out = []
+    for back in (3, 2, 1, 0):
+        last = day - timedelta(days=7 * back)
+        first = last - timedelta(days=6)
+        mine = [r for r in rows if first.isoformat() <= str(r.get("day", "")) <= last.isoformat()]
+        out.append({k: round(float(sum(r.get(k, 0) for r in mine)), 2) for k in ("ai_h", "hours")})
+    return out
 
 
 def _hours(task: dict[str, Any]) -> float:
@@ -146,7 +231,7 @@ def report(day: date | None = None) -> dict[str, Any]:
     day = day or calendar.now().date()
     goal = grow_goal()
     if not goal:
-        return {"goal": None, "suggest": SUGGEST}
+        return {"goal": None, "suggest": SUGGEST, "lane": None}
     work = curriculum("work.yaml")
     tasks = priorities.load()
     finished = [(area_of(t, work), _hours(t)) for t in tasks if _recent(t, day)]
@@ -172,6 +257,8 @@ def report(day: date | None = None) -> dict[str, Any]:
         "areas": areas,
         "moves": moves(areas, tasks, work),
         "push": {"bonus": amount, "why": why},
+        "lane": lane(goal),
+        "weeks": weeks(day),
     }
 
 
@@ -189,6 +276,7 @@ def text(r: dict[str, Any]) -> str:
     lines = [f"Growing into AI engineering: {r['goal']['title']}", f"AI share of finished work (28 days): {pct(s['now'], s['now_why'])}; target {s['target']}%; open tasks: {pct(s['open'], s['open_why'])}", r["push"]["why"] + "."]
     lines.append("Top AI tasks:" if r["tasks"] else "Top AI tasks: none open")
     lines += [f"  {t['id']} [{t['area']}] {t.get('title', '')}".rstrip() for t in r["tasks"]]
+    lines.append("AI hours of all hours by week, last 4: " + ", ".join(f"{w['ai_h']:g}/{w['hours']:g}" for w in r["weeks"]))
     lines.append("Areas (lesson, exercises, work done):")
     lines += [f"  {a['title']}: {'learned' if a['lesson'] else 'not yet'}, {a['solved']}/{a['exercises']}, {a['done_tasks']}" for a in r["areas"]]
     lines.append("Next moves:" if r["moves"] else "Next moves: all are already tasks")

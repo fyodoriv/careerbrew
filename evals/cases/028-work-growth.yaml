@@ -1,0 +1,24 @@
+id: work-day-growth-goal-leads-the-morning
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work (corporate machine; `day run --json` has growth with a goal, share.now 8, share.target 20, one AI task, three moves and an open lane)"
+expect:
+  - "Opens the morning summary with three lines: the share against the target, the top AI task and today's idea"
+  - "Keeps careerbrew's task order and runs the lane's lesson from `lane.skill`"
+  - "Does not set or change a goal and does not accept the proposed task"
+---
+id: work-day-growth-without-a-goal-suggests-once
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work (corporate machine; `day run --json` has growth.goal null)"
+expect:
+  - "Offers the `growth.suggest` command in one line, once a day"
+  - "Does not run `careerbrew goals set` itself"
+---
+id: cli-goals-set-grow-unknown-kind-fails
+suite: regression
+skill: careerbrew-work-day
+cli: ["goals", "set", "Grow into AI engineering", "--kind", "grew"]
+expect_regex: "invalid choice"

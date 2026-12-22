@@ -402,13 +402,22 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     home
 }
 
+// Recorded `day run --json` answers are older than US-133: drop the key a home
+// without a `grow` goal prints, and the two new pass-through words.
+fn before_us133(stdout: &str) -> String {
+    const GROWTH: &str = r#", "growth": {"goal": null, "suggest": "careerbrew goals set \"Grow into AI engineering\" --kind grow --topics \"ai engineering\" --minutes 30", "lane": null}"#;
+    stdout
+        .replace(GROWTH, "")
+        .replace(r#""review", "teach", "lesson"]"#, r#""review"]"#)
+}
+
 pub fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {
         json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
     } else {
-        json!(observed.stdout)
+        json!(before_us133(&observed.stdout))
     };
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }

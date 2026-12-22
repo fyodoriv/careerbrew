@@ -857,10 +857,12 @@ fn goals_view(ctx: &Context) -> Option<J> {
 // ---------- /api/exercises ----------
 
 /// `GET /api/growth`: `work/growth.py`'s report, with task titles (the owner's
-/// own page). None forwards a report Python must rank.
+/// own page). None forwards to Python.
 fn growth_view(ctx: &Context, dist: &Path) -> Option<J> {
-    let day = crate::token::local_now(ctx).date_naive();
-    let report = careerbrew_projects::growth::report(&ctx.root, &repo(dist)?, day, true).ok()??;
+    let now = crate::token::local_now(ctx);
+    let ranked = || careerbrew_career::ranking::open_ids(&ctx.root, now);
+    let report =
+        careerbrew_projects::growth::report(&ctx.root, &repo(dist)?, now, true, &ranked).ok()??;
     growth_j(&report)
 }
 

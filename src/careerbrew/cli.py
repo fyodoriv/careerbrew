@@ -1920,6 +1920,10 @@ def cmd_work_growth(a: argparse.Namespace) -> int:
     """How much of the work is AI engineering, against the grow goal's target, and the next moves (US-133)."""
     from .work import growth
 
+    proposed = growth.propose() if a.propose else None
+    if a.propose and not a.json:
+        say(f"proposed {proposed['id']}: {proposed['title']} (waits in your inbox)" if proposed else "no new growth idea today")
+        return 0
     r = growth.report()
     if not may_show_business():
         r = growth.public(r)
@@ -3538,6 +3542,10 @@ def cmd_day_run(a: argparse.Namespace) -> int:
             out["pm_promises"] = pm_promises.public(out["pm_promises"])
             out["question_records"] = [workday_questions.public(q) for q in p["question_records"]]  # a question's text is business data (#261)
             out = workday_start.redact(out, workday_start.labels(p["steps"], lookup=lookup))  # a plugin's folder name may name the company (#260)
+        from .work import growth
+
+        grown = growth.report()  # computed on every run, so a goal change steers the next one (US-133)
+        out["growth"] = grown if show else growth.public(grown)
         print(json.dumps(out))
         return 0
     c = p["dashboard"]["counts"]
@@ -3713,6 +3721,9 @@ def cmd_day_start(a: argparse.Namespace) -> int:
         declared = workday_plan.build()["steps"]
         got = workday_start.run(declared)
         swept = sessions.sweep()  # issue #47: earlier-day records leave the cap; those with a handoff are archived
+        from .work import growth
+
+        growth.propose()  # one idea a day while a grow goal exists (US-133)
     except StepError as e:
         return _workday_fail(str(e), "US-102")
     if swept["ended"] or swept["stale"]:  # absent when there was nothing to sweep: the native start hands over to Python for these stores
@@ -3946,6 +3957,9 @@ def cmd_day_end(a: argparse.Namespace) -> int:
         got = workday_end.finish()
     except StepError as e:
         return _workday_fail(str(e), "US-106")
+    from .work import growth
+
+    growth.record_day()  # counts only, for the report's four weeks (US-133)
     pm, h, loops = got["pm"], got["handoff"], got["loops"]
     if not may_show_business():  # a plugin's step name may name the company (#260)
         from .workday import plan as workday_plan
@@ -5386,7 +5400,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("title")
     sp.add_argument("--tags", default="")
     sp.add_argument("--impact", default="")
-    add(work, "growth", cmd_work_growth, "how much of your work is AI engineering, and the next moves (a grow goal)").add_argument("--json", action="store_true")
+    sp = add(work, "growth", cmd_work_growth, "how much of your work is AI engineering, and the next moves (a grow goal)")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--propose", action="store_true", help="put today's growth idea in your inbox as a proposed task (at most one a day)")
     for name, fn, h in (("promo", cmd_work_promo, "write the promotion doc"), ("gaps", cmd_work_gaps, "what is missing, by priority"), ("plan", cmd_work_plan, "plan today's work")):
         sp = add(work, name, fn, h)
         sp.add_argument("--ladder")

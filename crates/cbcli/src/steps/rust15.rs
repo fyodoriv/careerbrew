@@ -2112,6 +2112,13 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
 /// first end (it saves the day log, reads the PM draft and writes a page)
 /// and `--json` stay with Python.
 fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // With a `grow` goal, Python runs it: it also keeps the growth records.
+    if careerbrew_projects::growth::grow_goal(&ctx.root)
+        .ok()?
+        .is_some()
+    {
+        return None;
+    }
     if args.flag("json") || !business_hidden(ctx) {
         return None;
     }

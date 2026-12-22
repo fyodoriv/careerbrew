@@ -5267,6 +5267,16 @@
     "many": false,
     "help": "",
     "default": null
+   },
+   {
+    "name": "propose",
+    "flag": "--propose",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "put today's growth idea in your inbox as a proposed task (at most one a day)",
+    "default": null
    }
   ],
   "ui": true,

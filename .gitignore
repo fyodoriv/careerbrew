@@ -82,6 +82,9 @@ __pycache__/
 !/crates/sources/
 !/crates/career/
 /crates/career/*
+!/crates/career/src/
+/crates/career/src/*
+!/crates/career/src/*.rs
 !/crates/career/tests/
 /crates/career/tests/*
 !/crates/career/tests/claim_audit.rs

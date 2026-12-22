@@ -2,8 +2,8 @@
 //! report of a `grow` goal (US-133).
 //!
 //! The report is read-only. A terminal shows task titles; an agent sees ids,
-//! areas and counts. With a plugin installed, or with two or more open AI
-//! tasks, the handler refuses and Python prints the report.
+//! areas and counts. With a plugin that grants business data, the handler
+//! refuses and Python prints the report.
 use super::{said, Ctx, Said};
 use crate::args::Parsed;
 use crate::render::py_string;
@@ -24,7 +24,7 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// Python's `json.dumps(value)` for the report.
-fn dumps(value: &Canon, out: &mut String) -> Option<()> {
+pub(super) fn dumps(value: &Canon, out: &mut String) -> Option<()> {
     match value {
         Canon::Null => out.push_str("null"),
         Canon::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -58,15 +58,25 @@ fn dumps(value: &Canon, out: &mut String) -> Option<()> {
     Some(())
 }
 
+/// The growth report as it stands now.
+pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Canon> {
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let ranked = || careerbrew_career::ranking::open_ids(&ctx.root, now);
+    growth::report(&ctx.root, repo, now, show, &ranked).ok()?
+}
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name != "work.growth" || ctx.plugins_grant_business() {
         return None;
     }
+    // `--propose` writes a task and an inbox item: Python does that.
+    if args.flag("propose") {
+        return None;
+    }
     let terms = ctx.say_terms()?;
     let repo = super::unowned::repo_root()?;
-    let day = careerbrew_teacher::today(&ctx.root);
-    let report = growth::report(&ctx.root, &repo, day, ctx.terminal()).ok()??;
+    let report = report(ctx, &repo, ctx.terminal())?;
     let json = args.flag("json");
     let mut stdout = String::new();
     if json {

@@ -44,6 +44,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// does `--fix` when it changes nothing (`rust28b_fix.rs`) and the plain
 /// day start in a plan home (`rust28b_day.rs`).
 fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // With a `grow` goal, Python runs it: it also keeps the growth records.
+    if careerbrew_projects::growth::grow_goal(&ctx.root)
+        .ok()?
+        .is_some()
+    {
+        return None;
+    }
     if args.flag("force") && !args.flag("update_only") {
         return Some(Outcome {
             stdout: "error: --force requires --update-only (breaks US-102)\n".to_string(),

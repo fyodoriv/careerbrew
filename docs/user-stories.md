@@ -2526,6 +2526,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given ordinary engineering titles that use `agent`, `model`, `context`, `safety`, `evaluation` or `search`, when the report reads them, then they do not count as AI work; an `ai-<area>` tag wins over the title (tests: `test_ordinary_engineering_titles_are_not_ai_work`, `test_an_ai_tag_wins_over_the_title`).
   - Given a corporate-role machine, when I set the goal, then it drives lessons and study blocks even while a promotion or custom goal is current, and job-hunt goals stay refused (test: `test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine`).
   - Given an agent that may not read business data, when it runs `work growth`, then it gets task ids and areas, not titles.
+  - Given a `grow` goal, when careerbrew ranks my tasks, then an AI task gets 1.5 points plus up to 1.0 for the gap to the target, always less than a due date gets; with no goal every score is unchanged (test: `test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task`).
+  - Given a `grow` goal, when `day start` or `work growth --propose` runs, then at most one idea a day waits in my inbox as a proposed task, none while 3 wait, and nothing is planned until I accept it (test: `test_one_idea_a_day_waits_in_the_inbox_until_accepted`).
+  - Given a `grow` goal, when `day end` runs, then the day's AI hours, all hours and target are kept, with no titles, and the report shows the last 4 weeks (test: `test_the_evening_counts_hold_no_titles_and_show_as_four_weeks`).
+  - Given `growth_share_max` set from 10 to 100, when the target climbs, then it stops there (default 50).
+  - Given `/work` on any day, when it reads `day run --json`, then `growth` is computed again from the goal: absent goal, a suggestion and no lane; a goal, its share, tasks, moves and the AI lesson lane (tests: `test_the_lane_follows_the_goal`, `tests/e2e/us-133-corporate-growth.sh`).
 - **Metric**: AI share of finished work hours over 28 days (`careerbrew work growth --json`, `share.now`). **Target**: at or above `share.target` three months after the goal is set.
 - **Skill**: `skills/careerbrew-work-day`
 - **Web views**: Goals

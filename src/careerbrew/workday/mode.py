@@ -77,7 +77,7 @@ ARGUMENTS: dict[str, str] = {
     "plan": "plan",
 }
 # Words that pass through to the running track (the skill reads `$ARGUMENTS`), never pick one.
-PASS_THROUGH = ("end of day", "review")
+PASS_THROUGH = ("end of day", "review", "teach", "lesson")
 
 
 def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, argument: str = "") -> dict[str, Any]:

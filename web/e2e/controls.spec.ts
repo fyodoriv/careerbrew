@@ -153,6 +153,8 @@ const VISITS: Visit[] = [
     before: (_page, ctx) => ctx.patch("**/api/goals", (g) => ({ ...g, queue: [{ id: "g1", kind: "interview", title: "Onsite", date: null, company: "Northwind", topics: [], minutes_per_day: 60 }], long_term: [{ id: "l1", text: "Staff engineer" }] })),
     after: (page) => page.getByRole("button", { name: "Add a goal" }).click(),
   },
+  // US-133: a corporate machine with no grow goal offers to fill one in.
+  { view: "Goals", state: "a corporate machine with no growth goal", hash: "goals", ready: heading("Growing into AI engineering"), before: (_page, ctx) => ctx.patch("**/api/overview", (o) => ({ ...o, role: "corporate" })) },
   { view: "Today", state: "as seeded", hash: "today", ready: heading("Update for your PM") },
   { view: "Today", state: "two ranked projects", hash: "today", ready: heading("Active now"), before: (_page, ctx) => ctx.patch("**/api/priority", () => RANKED) },
   // Issue #275: more open asks than one answer holds shows "Showing N of M" and Show all.

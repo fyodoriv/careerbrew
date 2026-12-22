@@ -5270,6 +5270,16 @@
               "many": false,
               "help": "",
               "default": null
+            },
+            {
+              "name": "propose",
+              "flag": "--propose",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "put today's growth idea in your inbox as a proposed task (at most one a day)",
+              "default": null
             }
           ],
           "ui": true,
@@ -10165,7 +10175,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "186975",
+      "content-length": "187189",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -15515,6 +15525,16 @@
               "many": false,
               "help": "",
               "default": null
+            },
+            {
+              "name": "propose",
+              "flag": "--propose",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "put today's growth idea in your inbox as a proposed task (at most one a day)",
+              "default": null
             }
           ],
           "ui": true,
@@ -20410,7 +20430,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "186975",
+      "content-length": "187189",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

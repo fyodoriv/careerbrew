@@ -130,7 +130,7 @@ def test_the_work_areas_are_the_taught_areas():
 
 
 def test_without_a_grow_goal_the_report_only_says_how_to_set_one(home):
-    assert growth.report(DAY) == {"goal": None, "suggest": growth.SUGGEST}
+    assert growth.report(DAY) == {"goal": None, "suggest": growth.SUGGEST, "lane": None}
 
 
 def test_only_the_owner_sets_a_grow_goal(home, monkeypatch, capsys):
@@ -189,3 +189,48 @@ def test_a_grow_goal_teaches_the_ai_track():
     assert focus["patterns"] == list(exercises.AI_PATTERNS)
     assert focus["activities"] == ["exercise", "lesson", "cards"]
     assert focus["why"] == "growing at your current job"
+
+
+def test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task(home, monkeypatch):
+    from datetime import timedelta
+
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
+    plain = priorities.add("Rename a table", 3, 3, 2.0, [])
+    ai = priorities.add("Add vector search to the docs", 3, 3, 2.0, [])
+    before = {t["id"]: (t["score"], t["parts"]) for t in priorities.rank({}, today=DAY)}
+    _grow(monkeypatch)
+    after = {t["id"]: t for t in priorities.rank({}, today=DAY)}
+    assert after[plain["id"]]["score"] == before[plain["id"]][0]
+    assert after[plain["id"]]["parts"] == before[plain["id"]][1]
+    assert after[ai["id"]]["score"] > before[ai["id"]][0]
+    assert after[ai["id"]]["parts"]["growth_area"] == "retrieval"
+    due = priorities.add("Fix the login redirect", 3, 3, 2.0, [], due=(DAY + timedelta(days=1)).isoformat())
+    assert priorities.rank({}, today=DAY)[0]["id"] == due["id"]
+
+
+def test_one_idea_a_day_waits_in_the_inbox_until_accepted(home, monkeypatch):
+    _grow(monkeypatch)
+    task = growth.propose(DAY)
+    assert task and task["status"] == "proposed" and task["competencies"] == ["ai-python"]
+    assert growth.propose(DAY) is None
+    assert not priorities.is_open(task)
+
+
+def test_the_evening_counts_hold_no_titles_and_show_as_four_weeks(home, monkeypatch):
+    _grow(monkeypatch)
+    done = priorities.add("Add LLM timeouts and retries", 3, 3, 1.0, [])
+    priorities.done(done["id"], 1.0)
+    growth.record_day(DAY)
+    growth.record_day(DAY)
+    assert growth.weeks(DAY) == [{"ai_h": 0.0, "hours": 0.0}] * 3 + [{"ai_h": 1.0, "hours": 1.0}]
+    from careerbrew import paths, store
+
+    assert store.read_jsonl(paths.sub("growth", "days.jsonl")) == [{"day": "2026-11-02", "ai_h": 1.0, "hours": 1.0, "target": 10}]
+
+
+def test_the_lane_follows_the_goal(home, monkeypatch):
+    _grow(monkeypatch)
+    lane = growth.report(DAY)["lane"]
+    assert (lane["id"], lane["minutes"], lane["minutes_left"], lane["state"]) == ("ai-lessons", 30, 30, "open")
+    goals.set_queue([])
+    assert growth.report(DAY)["lane"] is None

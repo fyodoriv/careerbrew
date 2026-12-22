@@ -65,6 +65,8 @@ pub struct Inputs {
     pub gates: BTreeMap<i64, Vec<Gate>>,
     /// `projects.task_projects()`: task id to the first project linking it.
     pub projects: BTreeMap<String, String>,
+    /// `growth.push`: the bonus of an open AI task while a `grow` goal exists.
+    pub growth: Option<careerbrew_projects::growth::Push>,
 }
 
 /// A block placed before the tasks: an open prep gate of an event
@@ -249,6 +251,7 @@ impl Default for Inputs {
             ratios: Vec::new(),
             gates: BTreeMap::new(),
             projects: BTreeMap::new(),
+            growth: None,
         }
     }
 }
@@ -477,15 +480,21 @@ impl Planner {
                     urgency += 3.0;
                 }
             }
-            let dims: Vec<String> = if t.competencies.is_empty() {
+            let tags = careerbrew_projects::growth::ladder_tags(t.competencies.iter().cloned());
+            let dims: Vec<String> = if tags.is_empty() {
                 careerbrew_career::ladder_grade::dims_of(&t.title, Some("generic-swe"))
                     .ok()?
                     .into_iter()
                     .map(|v| v.as_str().map(str::to_string))
                     .collect::<Option<Vec<_>>>()?
             } else {
-                t.competencies.clone()
+                tags
             };
+            let grown = inputs
+                .growth
+                .as_ref()
+                .filter(|push| push.area(&t.title, &t.competencies).is_some())
+                .map_or(0.0, |push| push.bonus);
             let best = dims
                 .iter()
                 .map(|c| gp.get(c).copied().unwrap_or(0.0))
@@ -495,7 +504,7 @@ impl Planner {
                 .unwrap_or(0.0);
             let bonus = 3.0 * best / top;
             let size = t.est.max(0.25);
-            let s = (t.impact_n + urgency + bonus + 0.0) / size.sqrt();
+            let s = (t.impact_n + urgency + bonus + grown) / size.sqrt();
             ranked.push(Ranked {
                 task: i,
                 score: careerbrew_projects::python_round(s, 2),

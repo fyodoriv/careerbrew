@@ -771,6 +771,8 @@ fn planner(
         Vec::new()
     };
     let mut inputs = inputs(store, &ctx.root, day_plan.day, home, cfg_inputs)?;
+    let today = careerbrew_teacher::today(&ctx.root);
+    inputs.growth = careerbrew_projects::growth::push(&ctx.root, today).ok()?;
     // Only the plan commands accept this file (`home`).
     if ctx.root.join(PROJECTS).exists() {
         let day = day_plan.day.0;

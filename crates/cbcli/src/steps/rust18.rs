@@ -771,7 +771,9 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         return None;
     }
     let lid = target(ctx)?.0;
-    let today = civil_days(&when::strftime(&py_now(ctx)?, "%Y-%m-%d"))??;
+    let day = when::strftime(&py_now(ctx)?, "%Y-%m-%d");
+    let today = civil_days(&day)??;
+    let push = careerbrew_projects::growth::push(&ctx.root, day.parse().ok()?).ok()?;
     let top = py_max(gaps.iter().map(|(_, p)| *p));
     let top = if top == 0.0 { 1.0 } else { top };
     let file = read_map_yaml(&ctx.root.join("work").join("tasks.yaml"))?;
@@ -823,18 +825,26 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
                 }
             }
         }
-        let dims: Vec<String> = match task.get("competencies") {
+        let tags: Vec<String> = match task.get("competencies") {
             Some(value) if careerbrew_career::truthy(Some(value)) => value
                 .as_array()?
                 .iter()
                 .map(|c| c.as_str().map(str::to_owned))
                 .collect::<Option<_>>()?,
-            _ => ladder_grade::dims_of(&title, Some(&lid))
+            _ => Vec::new(),
+        };
+        let grown = push
+            .as_ref()
+            .filter(|push| push.area(&title, &tags).is_some())
+            .map_or(0.0, |push| push.bonus);
+        let mut dims = careerbrew_projects::growth::ladder_tags(tags);
+        if dims.is_empty() {
+            dims = ladder_grade::dims_of(&title, Some(&lid))
                 .ok()?
                 .iter()
                 .map(|c| c.as_str().map(str::to_owned))
-                .collect::<Option<_>>()?,
-        };
+                .collect::<Option<_>>()?;
+        }
         let best = py_max(dims.iter().map(|c| {
             gaps.iter()
                 .rev()
@@ -845,7 +855,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         let impact = py_num(task.get("impact"), 3.0)?;
         let estimate = py_estimate(task)?;
         let size = if estimate > 0.25 { estimate } else { 0.25 };
-        let score = (impact + urgency + bonus + 0.0) / size.sqrt();
+        let score = (impact + urgency + bonus + grown) / size.sqrt();
         if !score.is_finite() || !bonus.is_finite() {
             return None;
         }

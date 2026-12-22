@@ -8,12 +8,17 @@ cb init >/dev/null
 seen=""
 say() { seen="$seen
 $1"; }
+# the plan /work reads each time: only its `growth` key
+growth() { cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["growth"]))'; }
 
 # 1. no goal: the report only names the command that sets one
 out="$(cb work growth)"; say "$out"
 expect "$out" "No growth goal yet" "no goal, no report"
 expect "$out" "careerbrew goals set" "it names the command"
 expect "$(cb work growth --json)" '"goal": null' "the JSON says there is no goal"
+out="$(growth)"; say "$out"
+expect "$out" '"goal": null' "the day plan says there is no goal"
+expect "$out" '"lane": null' "no goal, no lesson lane"
 out="$(CAREERBREW_TEST_OWNER= cb goals set "Grow into AI engineering" --kind grow </dev/null 2>&1 || true)"; say "$out"
 expect "$out" "only you set goals" "an agent (no terminal) cannot set the goal"
 
@@ -34,7 +39,43 @@ cb day plan >/dev/null
 out="$(cb report latest)"; say "$out"
 expect "$out" "goal:exercise" "the day plan has the goal's study block"
 
-# 3. job-hunt data stays blocked on this machine
+# 3. the same plan command follows the goal: the lane, then the changed minutes
+out="$(growth)"; say "$out"
+expect "$out" '"id": "ai-lessons"' "the goal opens the lesson lane"
+expect "$out" '"minutes": 30' "the lane holds the goal's minutes"
+expect "$out" '"state": "open"' "nothing studied yet"
+expect "$out" '"finish": "careerbrew teach complete <step-id>"' "the lane names how a lesson ends"
+
+# a task due tomorrow stays first; the AI task moves above the other open one
+cb work task "Call back about the outage" --hours 1 --due 2026-11-03 >/dev/null
+cb work task "Tidy the build notes" --hours 1 >/dev/null
+cb day plan >/dev/null
+out="$(cb report latest)"; say "$out"
+order="$(grep -oE 't00[345]:' <<<"$out" | tr '\n' ' ')"
+expect "$order" "t004: t003: t005:" "due tomorrow first, then the AI task, then the rest"
+
+# one idea a day, waiting until the owner accepts it
+out="$(cb work growth --propose)"; say "$out"
+expect "$out" "proposed t006:" "one idea"
+expect "$out" "waits in your inbox" "not planned until accepted"
+expect "$(cb work growth --propose)" "no new growth idea today" "one a day"
+cb day plan >/dev/null
+refute "$(cb report latest)" "t006:" "a proposed task is not planned"
+
+# the evening keeps counts, never titles
+cb day end >/dev/null
+out="$(data_cat growth/days.jsonl)"; say "$out"
+expect "$out" '"day"' "the evening counts are saved"
+refute "$out" "vector search" "no task title in the counts"
+
+cb goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 45 >/dev/null
+expect "$(growth)" '"minutes": 45' "the lane follows the changed goal"
+"$ROOT/.venv/bin/python" -c 'from careerbrew import goals; goals.remove(goals.load()["queue"][0]["id"])'
+out="$(growth)"; say "$out"
+expect "$out" '"goal": null' "the removed goal is gone on the next run"
+expect "$out" '"lane": null' "and so is the lane"
+
+# 4. job-hunt data stays blocked on this machine
 out="$(cb goals set "Onsite" --kind interview 2>&1 || true)"
 expect "$out" "corporate" "a job-hunt goal is still refused"
 

@@ -193,6 +193,17 @@ pub fn insert_task(root: &Path, mut task: Value) -> Result<Value> {
 }
 
 pub fn rank(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
+    rank_with(root, day, &|_, _| 0.0)
+}
+
+/// `priorities.rank`, with the caller's promotion bonus for a task's title and
+/// ladder tags (the career crate has the ladder).
+pub fn rank_with(
+    root: &Path,
+    day: NaiveDate,
+    promo: &dyn Fn(&str, &[String]) -> f64,
+) -> Result<Vec<Value>> {
+    let push = crate::growth::push(root, day)?;
     let entries = project_priority::entries(root)?;
     let linked = projects::task_projects(root)?;
     let mut out = Vec::new();
@@ -230,21 +241,41 @@ pub fn rank(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
                 )
             })
             .unwrap_or(0.0);
-        let score = crate::python_round((impact + urgency + project_bonus) / size.sqrt(), 2);
+        let tags = crate::growth::ladder_tags(
+            field(&task, "competencies")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|tag| text(Some(tag))),
+        );
+        let promo_bonus = promo(&text(field(&task, "title")), &tags);
+        let area = push.as_ref().and_then(|p| p.area_of(&task));
+        let growth_bonus = match (&push, &area) {
+            (Some(push), Some(_)) => push.bonus,
+            _ => 0.0,
+        };
+        let score = crate::python_round(
+            (impact + urgency + promo_bonus + project_bonus + growth_bonus) / size.sqrt(),
+            2,
+        );
         let mut row = task.clone();
         row["score"] = json!(score);
-        row["promo_bonus"] = json!(0.0);
+        row["promo_bonus"] = json!(crate::python_round(promo_bonus, 2));
         row["parts"] = json!({
             "impact": impact,
             "urgency": urgency,
             "due_days": due_days,
-            "bonus": 0.0,
+            "bonus": crate::python_round(promo_bonus, 2),
             "size_h": size,
             "project": project.as_ref().map(|entry| text(field(entry, "name"))),
             "project_rank": project.as_ref().and_then(|entry| field(entry, "rank")).cloned().unwrap_or(Value::Null),
             "projects": entries.len(),
             "project_bonus": project_bonus,
         });
+        if let Some(area) = area {
+            row["parts"]["growth_bonus"] = json!(growth_bonus);
+            row["parts"]["growth_area"] = json!(area);
+        }
         out.push(row);
     }
     out.sort_by(|a, b| {

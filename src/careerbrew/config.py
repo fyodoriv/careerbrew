@@ -290,6 +290,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     "indie_agent_time_command": ("", lambda v: v, "a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)"),
     "indie_session_model": ("opus", _session_model, "the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)"),
     "indie_session_effort": ("low", _choice(*SESSION_EFFORTS), "the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max"),
+    "growth_share_max": (50, _int(10, 100), "the highest share of AI engineering work, in percent, a `grow` goal's target climbs to (US-133)"),
     "work_claim_minutes": (30, _int(1, 480), "minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)"),
     "agent_keep_days": (7, _int(1, 90), "days Agent activity keeps each background agent's events (`work agent event`, issue #272)"),
     "outlook_client_id": ("", _text, "the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id"),
