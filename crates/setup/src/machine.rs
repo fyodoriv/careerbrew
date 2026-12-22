@@ -716,13 +716,20 @@ pub fn suggest_decision(
 }
 
 fn marker_path(path: &str) -> Result<PathBuf> {
-    if path.is_empty() {
+    // pathlib folds separators and single dots before expanding a home.
+    // Leave parent components to the filesystem so links keep their meaning.
+    let folded: PathBuf = Path::new(path)
+        .components()
+        .filter(|part| *part != std::path::Component::CurDir)
+        .collect();
+    if folded.as_os_str().is_empty() {
         return Ok(PathBuf::from("."));
     }
-    if !path.starts_with('~') {
-        return Ok(PathBuf::from(path));
-    }
     let unresolved = || SetupError::new("RuntimeError", "could not determine home directory");
+    let path = folded.to_str().ok_or_else(unresolved)?;
+    if !path.starts_with('~') {
+        return Ok(folded);
+    }
     // On Unix Python treats an explicit empty HOME as the filesystem root.
     // Only an absent HOME needs the current account's password database entry.
     let home = std::env::var_os("HOME")

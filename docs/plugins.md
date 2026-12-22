@@ -53,6 +53,8 @@ policy:
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
+The check drops repeated separators, trailing slashes and single dots.
+It keeps `..` so links still resolve through the filesystem.
 The setup check resolves `~` and `~/` against HOME. If HOME is unset,
 it uses the account's home. An explicitly empty HOME means the root
 directory. A named home such as `~user` uses the account database.

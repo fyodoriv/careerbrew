@@ -26,7 +26,8 @@ fn detect_under_home() {
 
     let answers = answers();
     let cases = answers["markers"].as_array().unwrap();
-    assert_eq!(cases.len(), 11);
+    assert_eq!(cases.len(), 17);
+    // Both ~@account/. and ~ with HOME unset require an existing account home.
     let (user, _) = careerbrew_vault::keyfile::current_user().unwrap();
     let mut failed = Vec::new();
     for (index, case) in cases.iter().enumerate() {
@@ -395,6 +396,17 @@ fn sign_in_classifiers_distinguish_retry_and_refusal() {
     for (reason, expected) in ended {
         assert_eq!(classify_refresh(&json!({"error": reason})), *expected);
     }
+    // Python returns the provider refusal here, not a reconnect instruction.
+    use sha2::{Digest, Sha256};
+    let outside = &answers["outside"];
+    let reason = outside["reason"].as_str().unwrap();
+    assert!(!ended.contains_key(reason));
+    let refusal = classify_refresh(&json!({"error":reason}));
+    assert_ne!(refusal, "reconnect");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(refusal)),
+        outside["refusal_sha256"]
+    );
     assert!(classify_refresh(&json!({"error":"synthetic_refusal"}))
         .contains("refused the token (synthetic_refusal)"));
 }

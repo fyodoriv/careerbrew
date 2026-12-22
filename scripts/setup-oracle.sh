@@ -8,6 +8,7 @@ git archive "$pin" -- src/careerbrew pyproject.toml uv.lock README.md LICENSE | 
 uv sync --quiet --locked --no-dev --directory "$scratch"
 mkdir "$scratch/home"
 env -i HOME="$scratch/home" PATH=/usr/bin:/bin "$scratch/.venv/bin/python" -I - "$pin" >"$scratch/answers" <<'PY'
+import hashlib
 import json
 import os
 import pwd
@@ -27,6 +28,12 @@ for location, path, flag in [
     ("fixture", "", ""),
     ("fixture", "~//.setup-marker", ""),
     ("fixture", "~/.setup-marker", ""),
+    ("fixture", "~/.setup-marker/", ""),
+    ("fixture", ".setup-marker/", ""),
+    ("fixture", "~/.setup-marker/.", ""),
+    ("fixture", ".setup-marker/.", ""),
+    ("fixture", "~/./.setup-marker", ""),
+    ("fixture", ".//.setup-marker", ""),
     ("fixture", "~@account/.", ""),
     ("fixture", "~@account/missing-marker-303", ""),
     ("fixture", "~unknown-setup-account-303/x", "1"),
@@ -49,10 +56,14 @@ for location, path, flag in [
         except RuntimeError:
             answer = "refuse"
     cases.append(dict(home=location, path=path, flag=flag, present=(home / ".setup-marker").exists(), answer=answer))
+outside = "temporarily_unavailable"
+assert outside not in msauth.ENDED
+refusal = msauth.classify_refresh({"error": outside})
 print(json.dumps({
     "pin": sys.argv[1],
     "markers": cases,
     "guard": machine.guard_decision("jobs", "corporate"),
+    "outside": {"reason": outside, "refusal_sha256": hashlib.sha256(refusal.encode()).hexdigest()},
     "ended": {reason: msauth.classify_refresh({"error": reason}) for reason in msauth.ENDED},
 }, indent=2))
 PY
