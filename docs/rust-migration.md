@@ -8956,3 +8956,31 @@ clock and usage masks. Record the notification case on macOS so the record
 includes the arguments to the simulated pop-up. Linux replay expects no
 pop-up. Pairing records contain argument markers. The native tests still
 check the written key and file mode.
+
+#### Day rows in an initialized home (#1277)
+
+- **Hypothesis**: The nine `day` rows refuse a home made by `init` mostly because the guards do not know the files and settings that `init` writes. Accepting them unchanged will let at least seven run natively.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_day` and `cargo xtask python-need --write` in UTC.
+- **Success**: At least 7 of 9 `init` rows run natively, and every recorded case matches Python.
+- **Pivot**: A list with one entry, or another ladder, level or backup type, stays with Python. If fewer than 7 rows improve, classify the next guards first.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The three lists (`day/calendars.yaml`, `mail.yaml`, `work/sources.yaml`)
+pass only while they hold no entry, so no calendar event is read here
+(#1256 owns events). `ladder`, `target_level` and `backup_targets` pass
+only for commands that are not `day start`. A naive `CAREERBREW_NOW` in
+UTC now counts as a UTC clock, as `calendar.now` reads it.
+
+Seven rows now run natively: `check`, `next`, `update` and
+`question add`, `recheck`, `check-text` and `stamp`. `day run` improves
+too. Its output shows a commit tag from the checkout, so the recording
+cannot hold it. It was compared once: output, files and events matched
+apart from that tag. Two rows stay with Python:
+
+| Row | Why |
+| --- | --- |
+| `day end` | A day that has not ended needs the whole end flow |
+| `day plan` | With `run_pages` on, the command writes the day page |
+
+The planner also still hands a seeded day record to Python, and so does a
+second ask when both asks have a recheck.

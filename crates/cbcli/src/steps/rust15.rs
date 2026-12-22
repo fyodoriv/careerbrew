@@ -153,7 +153,11 @@ fn one_line(text: &str) -> String {
 /// zone at offset zero now.
 fn utc_clock() -> bool {
     match std::env::var("CAREERBREW_NOW") {
-        Ok(value) => iso(&value) == Some(Some(0)) && value.ends_with("+00:00"),
+        // A naive pin is local time, as in `calendar.now`.
+        Ok(value) => match iso(&value) {
+            Some(None) => careerbrew_workday::now().offset().local_minus_utc() == 0,
+            offset => offset == Some(Some(0)) && value.ends_with("+00:00"),
+        },
         Err(std::env::VarError::NotPresent) => {
             careerbrew_feed::now().offset().local_minus_utc() == 0
         }
@@ -884,6 +888,29 @@ fn plan_file_ok(rel: &str) -> bool {
     dated("work-", ".json") || dated(".work-", ".json.lock") || dated(".pm-sent-", ".lock")
 }
 
+/// A list file that still says what `careerbrew init` wrote: no entry.
+/// Python reads it the same way as a missing file.
+pub(super) fn initial_list_ok(root: &Path, rel: &str) -> bool {
+    let key = match rel {
+        "day/calendars.yaml" => "calendars",
+        "mail.yaml" => "accounts",
+        "work/sources.yaml" => "sources",
+        _ => return false,
+    };
+    careerbrew_projects::read_yaml(root, rel, Default::default())
+        .is_ok_and(|data| data == serde_json::json!({ key: [] }))
+}
+
+/// A settings value `careerbrew init` writes; no day command reads it.
+pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
+    match key {
+        "ladder" => value.as_str() == Some("generic-swe"),
+        "target_level" => value.as_str() == Some("senior"),
+        "backup_targets" => value.is_array() && strings_ok(value),
+        _ => false,
+    }
+}
+
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
@@ -923,7 +950,7 @@ fn plan_home_with(root: &Path, dir: &Path, extra: &dyn Fn(&str) -> bool) -> Opti
             continue;
         }
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        if !plan_file_ok(rel) && !extra(rel) {
+        if !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
             return None;
         }
     }
@@ -976,7 +1003,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.started && value.is_string(),
         "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
-        _ => false,
+        _ => !opts.started && initial_setting_ok(key, value),
     })
 }
 
