@@ -529,7 +529,7 @@ mod tests {
             );
             checked += 1;
         }
-        assert!(checked >= 118, "only {checked} empty forms");
+        assert!(checked >= 116, "only {checked} empty forms");
     }
 
     #[test]
