@@ -10470,6 +10470,8 @@ Left for #1256: serve the planner focus blocks and `GET /api/focus` with their `
 
 ## `work focus` on a fresh home (#1256)
 
+An Outlook source in `work/sources.yaml` or `work/connectors.yaml` is a calendar, so the planner hands it over to Python.
+
 `work focus` now answers natively on a home that `init` made.
 The home guard of the `rust28c` step accepts `mail.yaml` and `work/sources.yaml` for this command, because the focus horizons read neither.
 The census moves `work.focus` in the `init` home to native (1 row).

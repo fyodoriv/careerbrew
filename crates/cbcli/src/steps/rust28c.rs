@@ -117,7 +117,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let plugin_lock = ctx.root.join("plugins.lock.json");
+    // Presence only: no lock file means no plugin, so no plugin ladder.
+    let plugin_lock = ctx.root.join(super::PLUGIN_LOCK);
     if plugin_lock.is_file()
         && careerbrew_career::promo::ladders()
             .ok()?
@@ -809,8 +810,13 @@ fn focus_tasks(
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
 
+    // Each line is one `say` text; `said` redacts them at the end. Legacy task
+    // IDs can span lines.
+    if !terms.is_empty() && planner.tasks.iter().any(|task| task.id.contains('\n')) {
+        return None;
+    }
     let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
-    let say = |text: &str| super::say_text(text, terms);
+    let say = |text: &str| format!("{text}\n");
     let mut out = say(&format!(
         "Right now: {}",
         parts.now_task.map_or_else(
@@ -865,7 +871,7 @@ fn focus_tasks(
         "work.focus",
         &[("horizons", F::I(horizons)), ("status", F::S("ok"))],
     );
-    Some(done(out, 0, true))
+    super::said(done(out, 0, true), terms, super::Said::Lines)
 }
 
 /// The calendar days `focus.build` reads after `focus_writes`: the week plan

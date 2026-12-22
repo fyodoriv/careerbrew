@@ -71,6 +71,11 @@ const EVENT: (&str, &str) = (
     tasks: [t001]
 ",
 );
+/// A calendar source that only Python reads.
+const OUTLOOK: (&str, &str) = (
+    "work/sources.yaml",
+    "sources:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+);
 /// A ladder no native command serves.
 const OTHER_LADDER: (&str, &str) = ("settings.yaml", "run_pages: false\nladder: other\n");
 const LEARN: (&str, &str) = (
@@ -126,6 +131,13 @@ fn the_focus_build_matches_python() {
         });
         assert!(!assert_same(&home, args, false, "focus-refused"));
     }
+    // An Outlook source is a calendar: Python runs the command, before any write.
+    let home = common::prepare_setup(&Setup {
+        id: "focus-outlook",
+        cli: &[],
+        files: &[PLAIN, SETTINGS, TASKS, OUTLOOK],
+    });
+    common::assert_refused_unwritten(&home, &["work", "focus"], "focus-outlook");
     strict("2026-11-30T18:00:00");
     serve("focus-after-hours", &[PLAIN, SETTINGS, TASKS], ALL);
     strict("2026-12-05T10:00:00");

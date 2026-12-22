@@ -473,12 +473,46 @@ fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> 
             return None;
         }
     }
+    // An Outlook source is a calendar too (`connectors.graph_sources`), and
+    // this port cannot read it.
+    for (file, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        if outlook_source(store, &root.join(file), key)? {
+            return None;
+        }
+    }
     if !root.join(meetings::FILE).exists() {
         return Some(meetings::Calendar::default());
     }
     let zone = careerbrew_tutor::local_zone(root);
     let home = std::env::var_os("HOME")?;
     meetings::load(store, root, Path::new(&home), zone.name(), day..day + 7)
+}
+
+/// Whether the list `key` of a source file names an Outlook source; None for
+/// a shape that Python reads another way.
+fn outlook_source(store: &Store, path: &Path, key: &str) -> Option<bool> {
+    let top = match store.read_yaml(path, Canon::Null, false).ok()? {
+        Canon::Null => return Some(false),
+        Canon::Map(top) => top,
+        _ => return None,
+    };
+    let rows = match field(&top, key) {
+        None => return Some(false),
+        Some(Canon::List(rows)) => rows,
+        Some(_) => return None,
+    };
+    for row in rows {
+        let Canon::Map(row) = row else {
+            return None;
+        };
+        if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 /// The planner over the task list and the home's other inputs. `repo` is the
