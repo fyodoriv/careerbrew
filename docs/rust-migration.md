@@ -3849,6 +3849,26 @@ validated before saving either record. Python still handles stdin, non-JSON
 input, terminal output, expired-note cleanup, offset changes and unsupported
 records. This does not retire Python or change the route list.
 
+#### Standup windows and speaking notes (#303, #200, #307)
+
+**Hypothesis.** Rust can preserve the comparison date, the report rows and
+the spoken bullets, including the repair hint for invalid notes.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test standup_contracts`
+and compare the 16 examples from the two Python suites.
+**Success.** Match all six clock readings and all six input refusals.
+Keep three separate items in HTML and exclude a row without proof.
+Retire two suites.
+**Pivot.** Keep a suite on any lost assertion, changed date, missing hint,
+or extra published row. Publishing on a live cycle stays out of this check.
+**Anchor.** The [W3C HTML 5.2 list specification](https://www.w3.org/TR/2017/REC-html52-20171214/grouping-content.html#the-ul-element)
+(2017) defines list items as separate elements.
+
+`crates/cbcli/tests/standup_contracts.rs` checks the report window through
+the native command. It checks note validation, evidence, proof failures
+and rendered sections through the report builder. The parser returns a
+repair hint. The CLI still sends invalid input to Python for the full
+diagnostic. The separate live publishing tests remain in Python.
+
 ### rust-19: Port job search, interview prep and public research
 
 - **Depends on:** `rust-08`, `rust-09`, `rust-12`, `rust-20`.
