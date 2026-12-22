@@ -6,6 +6,7 @@
 pub mod goals;
 pub mod interview;
 pub mod seams;
+pub mod study;
 pub mod synthetic;
 pub mod teacher;
 
@@ -43,6 +44,9 @@ impl Ctx {
 /// `datetime.fromisoformat`; a naive pin takes the settings zone.
 pub fn now_local(root: &Path) -> DateTime<FixedOffset> {
     let zone = careerbrew_tutor::local_zone(root);
+    if let Some(at) = careerbrew_tutor::earlier() {
+        return at.with_timezone(&zone).fixed_offset();
+    }
     let Ok(value) = std::env::var("CAREERBREW_NOW") else {
         return Utc::now().with_timezone(&zone).fixed_offset();
     };

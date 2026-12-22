@@ -260,18 +260,25 @@ def next_new(tags: list[str], at: datetime | None = None) -> dict[str, Any] | No
     return None
 
 
+def unseen(tag: str) -> int:
+    """How many cards with `tag` were never reviewed and are not suspended."""
+    seen, sus = _states(), _suspended()
+    return sum(1 for i, c in all_cards().items() if i not in seen and i not in sus and tag in (c.get("tags") or []))
+
+
 def _new_slots(at: datetime, cap: int) -> int:
     """How many new cards may still start on the day of `at`."""
     introduced = {r["card"] for r in reviews() if r.get("first") and _day(r["at"]) == _day(at)}
     return max(0, cap - len(introduced))
 
 
-def queue(at: datetime | None = None, new_per_day: int | None = None, limit: int = 50, topics: list[str] | None = None) -> list[dict[str, Any]]:
+def queue(at: datetime | None = None, new_per_day: int | None = None, limit: int = 50, topics: list[str] | None = None, tags: set[str] | None = None) -> list[dict[str, Any]]:
     """Due reviews first (oldest due first), then today's share of new cards, interleaved by topic. New cards on the
-    goal's `topics` come first (issue #185: the owner's goal steers practice); due reviews keep their order."""
+    goal's `topics` come first (issue #185: the owner's goal steers practice); due reviews keep their order. `tags` limits the cards."""
     at = at or now()
     cap = _new_per_day() if new_per_day is None else new_per_day
-    cs, st, sus = all_cards(), _states(), _suspended()
+    cs = {i: c for i, c in all_cards().items() if tags is None or tags & set(c.get("tags") or [])}
+    st, sus = _states(), _suspended()
     due = sorted((st[i].due, i) for i in cs if i in st and i not in sus and st[i].due <= at)
     due_rows = _interleave([{**cs[i], "mode": "review"} for _, i in due])
     slots = _new_slots(at, cap)

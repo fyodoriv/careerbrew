@@ -36,6 +36,18 @@ tests:
     stuck: true, at: 1, kind: repeat}, note: argument order does not matter}
 - {args: [[{name: a, args: {}, result: x}, {name: b, args: {}, result: y}, {name: c, args: {}, result: z},
       {name: a, args: {}, result: x}], 2], expected: {stuck: false, at: null, kind: null}}
+- {args: [[{name: a, args: {}, result: a}, {name: a, args: {}, result: a}, {name: b, args: {}, result: b}],
+      2], expected: {stuck: true, at: 1, kind: repeat}, note: the repeat is found before a different call}
+- {args: [[{name: a, args: {}, result: a}, {name: b, args: {}, result: b}, {name: a, args: {}, result: a}],
+      2], expected: {stuck: false, at: null, kind: null}, note: three calls are not yet a cycle}
+- {args: [[{name: a, args: {}, result: a}, {name: b, args: {}, result: b}, {name: a, args: {}, result: a},
+        {name: b, args: {}, result: b}, {name: c, args: {}, result: c}], 2], expected: {stuck: true, at: 3,
+      kind: cycle}, note: a cycle followed by a new call}
+- {args: [[{name: a, args: {}, result: a}, {name: b, args: {}, result: b}, {name: c, args: {}, result: c},
+        {name: b, args: {}, result: b}], 2], expected: {stuck: false, at: null, kind: null}, note: one repeated
+      name is not a cycle}
+- {args: [[{name: a, args: {}, result: a}, {name: b, args: {}, result: b}, {name: a, args: {}, result: a}, {name: c, args: {}, result: c}], 2], expected: {stuck: false, at: null,
+      kind: null}, note: the fourth call breaks the cycle}
 hints:
 - Dicts compare equal whatever their key order, so compare the call dicts directly.
 - For the cycle, every call in the window must equal the one two places earlier, and the first two must

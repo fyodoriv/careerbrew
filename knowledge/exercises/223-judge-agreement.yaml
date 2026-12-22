@@ -29,6 +29,7 @@ tests:
 - {args: [[y, y, y, y, n], [y, y, y, y, y]], expected: 0.0, note: a judge that always says yes}
 - {args: [[a, b, c], [a, b, c]], expected: 1.0}
 - {args: [[y, n], [n, y]], expected: -1.0, note: always disagrees}
+- {args: [[y, y, y, n, n, n, n], [y, y, n, n, n, n, y]], expected: 0.4167, note: rounded to 4 decimals}
 hints:
 - collections.Counter gives how often each rater used each label.
 - Sum count_a[label] * count_b[label] and divide by n squared.

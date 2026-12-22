@@ -114,6 +114,7 @@ YES_FROM_CONFIRM = {
 }
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
+    "teach.complete": "agents: take the id from `teach next --json`; pass the learner's own answer and the time they spent; never answer for them; only the owner approves",
     "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
     "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
     "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
