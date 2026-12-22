@@ -46,6 +46,8 @@
 //! Python does; a `--json` text is printed with `print` and stays as it is.
 //! `day render` is served only with pages off and `day end` only on an ended
 //! day, so neither cuts a redacted text to a length.
+#[path = "rust15_day_end.rs"]
+mod end_first;
 use super::rust14::{
     cli_error, context_ok, event_version_ok, get, int, iso, list, printable, read_json, read_yaml,
     string, written,
@@ -1206,6 +1208,8 @@ pub(super) struct Opts {
     pub(super) started: bool,
     /// Questions may hold `questions.stamp`'s `checkedAt` and `evidence`.
     pub(super) stamped: bool,
+    /// The folder may hold the files `end_first::end_file_ok` names.
+    pub(super) ending: bool,
 }
 
 /// Keep the explicit marker requirement when encryption is disabled.
@@ -1220,7 +1224,9 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     if !opts.started && !plan_store_ok(root)? {
         return None;
     }
-    plan_home_with(root, root, &|rel| opts.started && start_file_ok(rel))?;
+    plan_home_with(root, root, &|rel| {
+        (opts.started && start_file_ok(rel)) || (opts.ending && end_first::end_file_ok(rel))
+    })?;
     let settings = pin_clock(root)?;
     if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
@@ -2289,16 +2295,26 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-/// `day end` on a day that already ended, with no loop running, while
-/// business data is hidden: `finish` finds the `end` record under the day
-/// file's lock and changes nothing, and the command prints one line. A
-/// first end (it saves the day log, reads the PM draft and writes a page)
-/// and `--json` stay with Python.
+/// `day end`. A day with no `end` record is `end_first`. One that already
+/// ended, with no loop running, while business data is hidden: `finish`
+/// finds the record under the day file's lock and changes nothing, and the
+/// command prints one line (`--json` stays with Python there).
 fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let root = ctx.root.as_path();
+    let settings = pin_clock(root)?;
+    let day = careerbrew_workday::today();
+    let rel = format!("day/work-{day}.json");
+    let ended = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default()))
+        .ok()?
+        .get("end")
+        .is_some_and(|end| end.as_object().is_none_or(|end| !end.is_empty()));
+    if !ended {
+        let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
+        return end_first::first_end(args, ctx, pages);
+    }
     if args.flag("json") || !business_hidden(ctx) {
         return None;
     }
-    let root = ctx.root.as_path();
     let plan = plan_with(
         ctx,
         Opts {
@@ -2307,11 +2323,6 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ..Opts::default()
         },
     )?;
-    let day = careerbrew_workday::today();
-    let rel = format!("day/work-{day}.json");
-    if !root.join(&rel).is_file() {
-        return None;
-    }
     let data = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default())).ok()?;
     let end = data.get("end")?.as_object()?;
     let at = end.get("at")?.as_str()?;

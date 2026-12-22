@@ -1,0 +1,645 @@
+{
+ "cases": [
+  {
+   "args": [],
+   "events": [
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "event": "work.ladder_grade",
+     "lines": 1,
+     "none": 7,
+     "status": "ok",
+     "strong": 0
+    },
+    {
+     "event": "workday.loop",
+     "left": 0,
+     "status": "ended",
+     "stopped": 0
+    },
+    {
+     "blockers": 0,
+     "command": "work-day",
+     "done": 0,
+     "event": "report.write",
+     "next": 1,
+     "status": "ok"
+    },
+    {
+     "action": "end",
+     "by_clock": false,
+     "event": "workday.end",
+     "loops_left": 0,
+     "needs_you": 0,
+     "pm_edited": false,
+     "prs": 0,
+     "questions": 0,
+     "status": "ended",
+     "steps_blocked": 0,
+     "steps_done": 0,
+     "steps_failed": 0,
+     "steps_running": 0,
+     "steps_waiting": 1
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: America/New_York\n"
+   },
+   "name": "new",
+   "now": "2026-11-05T17:40:00",
+   "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <base>/data/out/reports/work-day-20261105-174000.html\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+   "written": {
+    "day/handoff-2026-11-05.json": {
+     "day": "2026-11-05",
+     "items": []
+    },
+    "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/work-2026-11-05.json": {
+     "day": "2026-11-05",
+     "end": {
+      "at": "2026-11-05T17:40-05:00",
+      "by": "owner",
+      "handoff": {
+       "other": 0,
+       "prs": 0,
+       "questions": 0
+      },
+      "loops": {
+       "running": 0,
+       "stopped": 0
+      },
+      "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+      "pm": {
+       "checks": 0,
+       "edited": false,
+       "lines": 1,
+       "unlinked": 0,
+       "updated_at": ""
+      }
+     },
+     "handled": {},
+     "rows": [],
+     "wrapup": {
+      "at": "2026-11-05T17:40-05:00",
+      "handoff": {
+       "other": 0,
+       "prs": 0,
+       "questions": 0
+      },
+      "reminded": "not needed"
+     }
+    }
+   }
+  },
+  {
+   "args": [],
+   "events": [
+    {
+     "event": "day.log",
+     "items": 1,
+     "status": "ok"
+    },
+    {
+     "event": "work.ladder_grade",
+     "lines": 1,
+     "none": 7,
+     "status": "ok",
+     "strong": 0
+    },
+    {
+     "event": "workday.loop",
+     "left": 0,
+     "status": "ended",
+     "stopped": 0
+    },
+    {
+     "blockers": 0,
+     "command": "work-day",
+     "done": 0,
+     "event": "report.write",
+     "next": 1,
+     "status": "ok"
+    },
+    {
+     "action": "end",
+     "by_clock": false,
+     "event": "workday.end",
+     "loops_left": 0,
+     "needs_you": 0,
+     "pm_edited": false,
+     "prs": 3,
+     "questions": 0,
+     "status": "ended",
+     "steps_blocked": 0,
+     "steps_done": 0,
+     "steps_failed": 0,
+     "steps_running": 0,
+     "steps_waiting": 1
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/2026-11-05.jsonl": "{\"noun\": \"pr\", \"kind\": \"pr\", \"id\": \"pr:acme/atlas#3\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n",
+    "day/handoff-2026-11-05.json": "{\"day\": \"2026-11-05\", \"items\": [{\"id\": \"h-11111111\", \"section\": \"gotchas\", \"text\": \"Restart the watcher\"}, {\"id\": \"h-22222222\", \"section\": \"prs\", \"text\": \"Old PR\", \"owner\": \"end-of-day\"}]}",
+    "day/work-2026-11-05.json": "{\"day\": \"2026-11-05\", \"rows\": [{\"step\": \"/inbox\", \"status\": \"done\", \"at\": \"2026-11-05T10:00:00-05:00\", \"summary\": \"\", \"link\": \"https://github.com/acme/atlas/pull/3\"}, {\"step\": \"/review\", \"status\": \"blocked\", \"at\": \"2026-11-05T11:00:00-05:00\", \"summary\": \"\", \"needs_you\": \"Approve the plan\", \"link\": \"https://github.com/Acme/Atlas/pull/3/files\"}], \"handled\": {\"pr:zed/app#2\": \"/inbox\", \"pr:acme/ledger#9\": \"/review\", \"pr:acme/atlas#3\": \"/inbox\", \"ticket:DEMO-4\": \"/inbox\"}}",
+    "settings.yaml": "timezone: America/New_York\n"
+   },
+   "name": "busy",
+   "now": "2026-11-05T17:40:00",
+   "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 3 open PR(s), 0 open question(s), 1 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <base>/data/out/reports/work-day-20261105-174000.html\nend of day: PM draft ready (not sent), 4 handoff item(s), 0 loop(s) stopped, 0 running\n",
+   "written": {
+    "day/handoff-2026-11-05.json": {
+     "day": "2026-11-05",
+     "items": [
+      {
+       "id": "h-11111111",
+       "section": "gotchas",
+       "text": "Restart the watcher"
+      },
+      {
+       "id": "h-22fa83e7",
+       "link": "https://github.com/Acme/Atlas/pull/3/files",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' https://github.com/Acme/Atlas/pull/3/files",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR Acme/Atlas#3 from /review"
+      },
+      {
+       "id": "h-a11805cd",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 9 acme/ledger",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR acme/ledger#9 from /review"
+      },
+      {
+       "id": "h-c67e2af2",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 2 zed/app",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR zed/app#2 from /inbox"
+      }
+     ]
+    },
+    "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/work-2026-11-05.json": {
+     "day": "2026-11-05",
+     "end": {
+      "at": "2026-11-05T17:40-05:00",
+      "by": "owner",
+      "handoff": {
+       "other": 1,
+       "prs": 3,
+       "questions": 0
+      },
+      "loops": {
+       "running": 0,
+       "stopped": 0
+      },
+      "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+      "pm": {
+       "checks": 0,
+       "edited": false,
+       "lines": 1,
+       "unlinked": 0,
+       "updated_at": ""
+      }
+     },
+     "handled": {
+      "pr:acme/atlas#3": "/inbox",
+      "pr:acme/ledger#9": "/review",
+      "pr:zed/app#2": "/inbox",
+      "ticket:DEMO-4": "/inbox"
+     },
+     "rows": [
+      {
+       "at": "2026-11-05T10:00:00-05:00",
+       "link": "https://github.com/acme/atlas/pull/3",
+       "status": "done",
+       "step": "/inbox",
+       "summary": ""
+      },
+      {
+       "at": "2026-11-05T11:00:00-05:00",
+       "link": "https://github.com/Acme/Atlas/pull/3/files",
+       "needs_you": "Approve the plan",
+       "status": "blocked",
+       "step": "/review",
+       "summary": ""
+      }
+     ],
+     "wrapup": {
+      "at": "2026-11-05T17:40-05:00",
+      "handoff": {
+       "other": 1,
+       "prs": 3,
+       "questions": 0
+      },
+      "reminded": "not needed"
+     }
+    }
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "events": [
+    {
+     "event": "day.log",
+     "items": 1,
+     "status": "ok"
+    },
+    {
+     "event": "work.ladder_grade",
+     "lines": 1,
+     "none": 7,
+     "status": "ok",
+     "strong": 0
+    },
+    {
+     "event": "workday.loop",
+     "left": 0,
+     "status": "ended",
+     "stopped": 0
+    },
+    {
+     "blockers": 0,
+     "command": "work-day",
+     "done": 0,
+     "event": "report.write",
+     "next": 1,
+     "status": "ok"
+    },
+    {
+     "action": "end",
+     "by_clock": false,
+     "event": "workday.end",
+     "loops_left": 0,
+     "needs_you": 0,
+     "pm_edited": false,
+     "prs": 3,
+     "questions": 0,
+     "status": "ended",
+     "steps_blocked": 0,
+     "steps_done": 0,
+     "steps_failed": 0,
+     "steps_running": 0,
+     "steps_waiting": 1
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/2026-11-05.jsonl": "{\"noun\": \"pr\", \"kind\": \"pr\", \"id\": \"pr:acme/atlas#3\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n",
+    "day/handoff-2026-11-05.json": "{\"day\": \"2026-11-05\", \"items\": [{\"id\": \"h-11111111\", \"section\": \"gotchas\", \"text\": \"Restart the watcher\"}, {\"id\": \"h-22222222\", \"section\": \"prs\", \"text\": \"Old PR\", \"owner\": \"end-of-day\"}]}",
+    "day/work-2026-11-05.json": "{\"day\": \"2026-11-05\", \"rows\": [{\"step\": \"/inbox\", \"status\": \"done\", \"at\": \"2026-11-05T10:00:00-05:00\", \"summary\": \"\", \"link\": \"https://github.com/acme/atlas/pull/3\"}, {\"step\": \"/review\", \"status\": \"blocked\", \"at\": \"2026-11-05T11:00:00-05:00\", \"summary\": \"\", \"needs_you\": \"Approve the plan\", \"link\": \"https://github.com/Acme/Atlas/pull/3/files\"}], \"handled\": {\"pr:zed/app#2\": \"/inbox\", \"pr:acme/ledger#9\": \"/review\", \"pr:acme/atlas#3\": \"/inbox\", \"ticket:DEMO-4\": \"/inbox\"}}",
+    "settings.yaml": "timezone: America/New_York\n"
+   },
+   "name": "busy-json",
+   "now": "2026-11-05T17:40:00",
+   "stdout": "{\"at\": \"2026-11-05T17:40-05:00\", \"by\": \"owner\", \"handoff\": {\"prs\": 3, \"questions\": 0, \"other\": 1}, \"page\": \"<base>/data/out/reports/work-day-20261105-174000.html\", \"dashboard\": \"careerbrew open --view dashboard\", \"pm\": {\"edited\": false, \"lines\": 1, \"checks\": 0, \"unlinked\": 0, \"updated_at\": \"\"}, \"loops\": {\"stopped\": [], \"running\": []}}\n",
+   "written": {
+    "day/handoff-2026-11-05.json": {
+     "day": "2026-11-05",
+     "items": [
+      {
+       "id": "h-11111111",
+       "section": "gotchas",
+       "text": "Restart the watcher"
+      },
+      {
+       "id": "h-22fa83e7",
+       "link": "https://github.com/Acme/Atlas/pull/3/files",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' https://github.com/Acme/Atlas/pull/3/files",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR Acme/Atlas#3 from /review"
+      },
+      {
+       "id": "h-a11805cd",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 9 acme/ledger",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR acme/ledger#9 from /review"
+      },
+      {
+       "id": "h-c67e2af2",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 2 zed/app",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR zed/app#2 from /inbox"
+      }
+     ]
+    },
+    "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/work-2026-11-05.json": {
+     "day": "2026-11-05",
+     "end": {
+      "at": "2026-11-05T17:40-05:00",
+      "by": "owner",
+      "handoff": {
+       "other": 1,
+       "prs": 3,
+       "questions": 0
+      },
+      "loops": {
+       "running": 0,
+       "stopped": 0
+      },
+      "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+      "pm": {
+       "checks": 0,
+       "edited": false,
+       "lines": 1,
+       "unlinked": 0,
+       "updated_at": ""
+      }
+     },
+     "handled": {
+      "pr:acme/atlas#3": "/inbox",
+      "pr:acme/ledger#9": "/review",
+      "pr:zed/app#2": "/inbox",
+      "ticket:DEMO-4": "/inbox"
+     },
+     "rows": [
+      {
+       "at": "2026-11-05T10:00:00-05:00",
+       "link": "https://github.com/acme/atlas/pull/3",
+       "status": "done",
+       "step": "/inbox",
+       "summary": ""
+      },
+      {
+       "at": "2026-11-05T11:00:00-05:00",
+       "link": "https://github.com/Acme/Atlas/pull/3/files",
+       "needs_you": "Approve the plan",
+       "status": "blocked",
+       "step": "/review",
+       "summary": ""
+      }
+     ],
+     "wrapup": {
+      "at": "2026-11-05T17:40-05:00",
+      "handoff": {
+       "other": 1,
+       "prs": 3,
+       "questions": 0
+      },
+      "reminded": "not needed"
+     }
+    }
+   }
+  },
+  {
+   "args": [],
+   "events": [
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    },
+    {
+     "event": "work.ladder_grade",
+     "lines": 1,
+     "none": 7,
+     "status": "ok",
+     "strong": 0
+    },
+    {
+     "event": "workday.loop",
+     "left": 0,
+     "status": "ended",
+     "stopped": 0
+    },
+    {
+     "action": "end",
+     "by_clock": false,
+     "event": "workday.end",
+     "loops_left": 0,
+     "needs_you": 0,
+     "pm_edited": false,
+     "prs": 0,
+     "questions": 0,
+     "status": "ended",
+     "steps_blocked": 0,
+     "steps_done": 0,
+     "steps_failed": 0,
+     "steps_running": 0,
+     "steps_waiting": 1
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: America/New_York\nrun_pages: false\n"
+   },
+   "name": "no-pages",
+   "now": "2026-11-05T17:40:00",
+   "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n  handoff for tomorrow: 0 open PR(s), 0 open question(s), 0 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\nend of day: PM draft ready (not sent), 0 handoff item(s), 0 loop(s) stopped, 0 running\n",
+   "written": {
+    "day/handoff-2026-11-05.json": {
+     "day": "2026-11-05",
+     "items": []
+    },
+    "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/work-2026-11-05.json": {
+     "day": "2026-11-05",
+     "end": {
+      "at": "2026-11-05T17:40-05:00",
+      "by": "owner",
+      "handoff": {
+       "other": 0,
+       "prs": 0,
+       "questions": 0
+      },
+      "loops": {
+       "running": 0,
+       "stopped": 0
+      },
+      "page": "",
+      "pm": {
+       "checks": 0,
+       "edited": false,
+       "lines": 1,
+       "unlinked": 0,
+       "updated_at": ""
+      }
+     },
+     "handled": {},
+     "rows": [],
+     "wrapup": {
+      "at": "2026-11-05T17:40-05:00",
+      "handoff": {
+       "other": 0,
+       "prs": 0,
+       "questions": 0
+      },
+      "reminded": "not needed"
+     }
+    }
+   }
+  },
+  {
+   "args": [],
+   "events": [
+    {
+     "event": "day.log",
+     "items": 1,
+     "status": "ok"
+    },
+    {
+     "event": "work.ladder_grade",
+     "lines": 1,
+     "none": 7,
+     "status": "ok",
+     "strong": 0
+    },
+    {
+     "event": "workday.loop",
+     "left": 0,
+     "status": "ended",
+     "stopped": 0
+    },
+    {
+     "blockers": 0,
+     "command": "work-day",
+     "done": 0,
+     "event": "report.write",
+     "next": 1,
+     "status": "ok"
+    },
+    {
+     "action": "end",
+     "by_clock": false,
+     "event": "workday.end",
+     "loops_left": 0,
+     "needs_you": 0,
+     "pm_edited": false,
+     "prs": 3,
+     "questions": 0,
+     "status": "ended",
+     "steps_blocked": 0,
+     "steps_done": 0,
+     "steps_failed": 0,
+     "steps_running": 0,
+     "steps_waiting": 1
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/2026-11-05.jsonl": "{\"noun\": \"pr\", \"kind\": \"pr\", \"id\": \"pr:acme/atlas#3\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n",
+    "day/handoff-2026-11-05.json": "{\"day\": \"2026-11-05\", \"items\": [{\"id\": \"h-11111111\", \"section\": \"gotchas\", \"text\": \"Restart the watcher\"}, {\"id\": \"h-22222222\", \"section\": \"prs\", \"text\": \"Old PR\", \"owner\": \"end-of-day\"}]}",
+    "day/work-2026-11-05.json": "{\"day\": \"2026-11-05\", \"rows\": [{\"step\": \"/inbox\", \"status\": \"done\", \"at\": \"2026-11-05T10:00:00-05:00\", \"summary\": \"\", \"link\": \"https://github.com/acme/atlas/pull/3\"}, {\"step\": \"/review\", \"status\": \"blocked\", \"at\": \"2026-11-05T11:00:00-05:00\", \"summary\": \"\", \"needs_you\": \"Approve the plan\", \"link\": \"https://github.com/Acme/Atlas/pull/3/files\"}], \"handled\": {\"pr:zed/app#2\": \"/inbox\", \"pr:acme/ledger#9\": \"/review\", \"pr:acme/atlas#3\": \"/inbox\", \"ticket:DEMO-4\": \"/inbox\"}}",
+    "settings.yaml": "timezone: America/New_York\n"
+   },
+   "name": "terminal",
+   "now": "2026-11-05T17:40:00",
+   "stdout": "  PM draft (generated, 1 line(s), not sent): edit or send it on the Dashboard: careerbrew open --view dashboard\n\nDaily update 2026-11-05\natlas: add atlas export (1 PR). Open PR\n\n  handoff for tomorrow: 3 open PR(s), 0 open question(s), 1 other item(s), each rechecked by tomorrow's careerbrew day start: careerbrew day handoff show --today\npage: <base>/data/out/reports/work-day-20261105-174000.html\nend of day: PM draft ready (not sent), 4 handoff item(s), 0 loop(s) stopped, 0 running\n",
+   "terminal": true,
+   "written": {
+    "day/handoff-2026-11-05.json": {
+     "day": "2026-11-05",
+     "items": [
+      {
+       "id": "h-11111111",
+       "section": "gotchas",
+       "text": "Restart the watcher"
+      },
+      {
+       "id": "h-22fa83e7",
+       "link": "https://github.com/Acme/Atlas/pull/3/files",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' https://github.com/Acme/Atlas/pull/3/files",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR Acme/Atlas#3 from /review"
+      },
+      {
+       "id": "h-a11805cd",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 9 acme/ledger",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR acme/ledger#9 from /review"
+      },
+      {
+       "id": "h-c67e2af2",
+       "owner": "end-of-day",
+       "recheck": "sh -c 's=$(gh pr view \"$0\" --repo \"$1\" --json state -q .state) || exit 0; case \"$s\" in MERGED|CLOSED) exit 1 ;; esac' 2 zed/app",
+       "section": "prs",
+       "source": "careerbrew",
+       "text": "PR zed/app#2 from /inbox"
+      }
+     ]
+    },
+    "day/log-2026-11-05.md": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+    "day/work-2026-11-05.json": {
+     "day": "2026-11-05",
+     "end": {
+      "at": "2026-11-05T17:40-05:00",
+      "by": "owner",
+      "handoff": {
+       "other": 1,
+       "prs": 3,
+       "questions": 0
+      },
+      "loops": {
+       "running": 0,
+       "stopped": 0
+      },
+      "page": "<base>/data/out/reports/work-day-20261105-174000.html",
+      "pm": {
+       "checks": 0,
+       "edited": false,
+       "lines": 1,
+       "unlinked": 0,
+       "updated_at": ""
+      }
+     },
+     "handled": {
+      "pr:acme/atlas#3": "/inbox",
+      "pr:acme/ledger#9": "/review",
+      "pr:zed/app#2": "/inbox",
+      "ticket:DEMO-4": "/inbox"
+     },
+     "rows": [
+      {
+       "at": "2026-11-05T10:00:00-05:00",
+       "link": "https://github.com/acme/atlas/pull/3",
+       "status": "done",
+       "step": "/inbox",
+       "summary": ""
+      },
+      {
+       "at": "2026-11-05T11:00:00-05:00",
+       "link": "https://github.com/Acme/Atlas/pull/3/files",
+       "needs_you": "Approve the plan",
+       "status": "blocked",
+       "step": "/review",
+       "summary": ""
+      }
+     ],
+     "wrapup": {
+      "at": "2026-11-05T17:40-05:00",
+      "handoff": {
+       "other": 1,
+       "prs": 3,
+       "questions": 0
+      },
+      "reminded": "not needed"
+     }
+    }
+   }
+  }
+ ],
+ "pin": "3f5ac0e74d9e5c65a51ca0fc5e542a5732d50e48"
+}

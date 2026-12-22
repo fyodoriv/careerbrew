@@ -69,7 +69,7 @@ use std::io::Write;
 use std::path::Path;
 
 #[path = "rust28c_daylog.rs"]
-mod daylog;
+pub(super) mod daylog;
 #[path = "rust28c_daylog_web.rs"]
 mod daylog_web;
 pub use daylog_web::web_daylog;
@@ -1085,7 +1085,7 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
 
 /// The clock of a run. Python keeps the offset of a pin, so a pin whose
 /// offset is not the local one could name another day: it is Python's.
-fn wall_now(ctx: &Ctx) -> Option<i64> {
+pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let pin = std::env::var("CAREERBREW_NOW").ok();
     let Some(at) = pin.and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok()) else {
         return local_now(&ctx.root);
@@ -1234,7 +1234,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
 pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall).day;
-    let Some((saved, ())) = daylog::save_today(ctx, wall, show, |_| Some(()))? else {
+    let Some((saved, ())) = daylog::save_today(ctx, wall, show, &|_| false, |_| Some(()))? else {
         return Some((String::new(), false));
     };
     let built = &saved.day;

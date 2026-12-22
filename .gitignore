@@ -246,9 +246,11 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_log.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
+!/crates/cbcli/tests/fixtures/day_end.json
 !/crates/cbcli/tests/fixtures/day_log.json
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs

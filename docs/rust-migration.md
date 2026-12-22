@@ -10101,3 +10101,24 @@ The row is for the route prefix: five of its nine blocks still forward.
 - **Success**: 100% of the recorded answers match byte for byte.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## The first day end of a day (#1401)
+
+`careerbrew day end` now ends the day without Python (`crates/cbcli/src/steps/rust15_day_end.rs`).
+It writes tomorrow's handoff, saves the day log, keeps the PM draft, stops the loops and writes the day's page.
+Every check runs before it claims the day, so a refusal leaves no `end` record.
+
+It still hands over to Python for:
+
+- a loop or session store, a plugin, or a file the day plan does not read;
+- the owner's own edit of the PM draft, or a saved PM edit history it cannot read;
+- settings, rows or calendar data that the day log or the day plan refuses;
+- `--json` on a day that already ended.
+
+The census moves `day.end` to native in the init and tty homes (2 rows).
+
+- **Hypothesis**: a first `day end` needs no Python in a home that `careerbrew init` wrote.
+- **Measurement**: `cargo xtask python-need`, and `cargo test --locked -p careerbrew-cli --test day_end` on hosted Linux.
+- **Success**: `day.end` is native in init and tty, and 100% of the recorded cases match.
+- **Pivot**: 1 mismatch after 2 fix rounds keeps `day end` in Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
