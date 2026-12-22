@@ -45,6 +45,7 @@ mod start;
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
+pub(super) use checkup::decode_error;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in

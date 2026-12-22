@@ -10556,3 +10556,62 @@ The request still goes to Python for a stored shape the view does not read
 the same way. Examples are a damaged file, a task with the old `link` key, a
 time without an offset, team settings in a plugin, or a ladder file that does
 not validate. A forwarded request writes no file and no event.
+
+### Six more commands after `init` (#1278)
+
+Six commands went to Python in a home that `careerbrew init` wrote.
+They now run natively there, with Python's text, exit code and stream.
+
+- **Hypothesis**: these six need no Python in an `init` home for the census input.
+- **Measurement**: `heavy-run cargo xtask python-need --write`, and `cargo test --locked -p careerbrew-cli --test step_rust1278`.
+- **Success**: 6 rows turn native in each of the 3 homes (18 rows) and 0 rows get worse.
+- **Pivot**: 1 recorded answer that differs after one fix round. That command stays on Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### `import notion`
+
+A bundle folder with no `manifest.json` gets Python's error line and exit 2, with and without `--check`.
+A manifest that is wrong in another way still goes to Python.
+
+#### `ladder import`
+
+A missing file, or YAML with no `id`, `levels` or `competencies`, gets Python's error line and exit 2.
+Every other ladder error still goes to Python.
+
+#### `peer import`
+
+A lesson file that is missing, is a folder, or is inside the data folder gets Python's line on stderr and exit 2.
+
+#### `backup create`
+
+A leading `~` in a backup folder expands to the home, as `os.path.expanduser` does.
+This holds for `backup_targets` and for `CAREERBREW_BACKUP_DIRS`.
+A `~user` folder still goes to Python.
+
+#### `backup restore`
+
+A relative path starts at the working folder.
+A `~` expands in the destination only, as in Python.
+A file that is empty, has a length that is not a multiple of 4, or holds a byte that is not base64 gets Python's verification error.
+Other damaged backups and missing files still go to Python.
+
+#### `pair join`
+
+With no key and no terminal, the binary reads one line from stdin.
+A line cannot be read twice, so every check that hands over to Python comes before the read.
+The binary then decides the line as Python's `Fernet(key.encode())` does, and writes the same key.
+It never prints the key.
+A terminal with no key still goes to Python, which shows a hidden prompt.
+
+Stdin text that is not UTF-8 gets Python's answer for the locale.
+In the C and POSIX locales and in UTF-8 mode, the key is not valid.
+In another UTF-8 locale, the line is the codec error, with class `unicodedecodeerror`.
+The binary refuses before the read when `PYTHONIOENCODING` is set or the locale has another codeset.
+It also refuses before the read when this user cannot write the key file or its folder, or does not own an older key file.
+The key file has mode 600 before it holds the key.
+
+#### Day review points
+
+- `day render` redacts its page lines once.
+- A day row with a summary, link or step text that is not a string goes to Python.
+- A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.

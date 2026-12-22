@@ -915,15 +915,20 @@ pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
 /// Settings with a key `careerbrew init` writes are served only with its
 /// values, in the machine's own time zone.
 pub(super) fn init_settings_ok(settings: &Value) -> bool {
-    let mut present = false;
-    for key in ["ladder", "target_level", "backup_targets"] {
-        if let Some(value) = settings.get(key) {
-            if !initial_setting_ok(key, value) {
-                return false;
-            }
-            present = true;
-        }
-    }
+    let values = INIT_KEYS.iter().all(|key| {
+        settings
+            .get(key)
+            .is_none_or(|value| initial_setting_ok(key, value))
+    });
+    values && init_zone_ok(settings)
+}
+
+const INIT_KEYS: [&str; 3] = ["ladder", "target_level", "backup_targets"];
+
+/// The zone half of `init_settings_ok`. A promotion plan has a ladder and a
+/// level of its own, and still needs this.
+pub(super) fn init_zone_ok(settings: &Value) -> bool {
+    let present = INIT_KEYS.iter().any(|key| settings.get(key).is_some());
     let zone = settings
         .get("timezone")
         .and_then(Value::as_str)
@@ -2041,10 +2046,15 @@ fn work_day_run(
         Some(value) if value.is_null() => Some(None),
         Some(value) => value.as_i64().map(Some),
     };
+    // A missing or null text is empty, as Python drops it. Any other type
+    // goes to Python.
+    let text = |row: &Value, key: &str| match row.get(key) {
+        None | Some(Value::Null) => Some(String::new()),
+        Some(value) => value.as_str().map(str::to_owned),
+    };
     let mut abouts = std::collections::BTreeMap::new();
     for step in &plan.steps {
-        let about = step.get("about").and_then(Value::as_str).unwrap_or("");
-        abouts.insert(field(step, "step")?, about.to_owned());
+        abouts.insert(field(step, "step")?, text(step, "about")?);
     }
     let detail = |row: &Value| -> Option<String> {
         let needs = field(row, "needs_you")?;
@@ -2053,13 +2063,13 @@ fn work_day_run(
                 .get(&field(row, "step")?)
                 .cloned()
                 .unwrap_or_default(),
-            field(row, "summary").unwrap_or_default(),
+            text(row, "summary")?,
             if needs.is_empty() {
                 needs
             } else {
                 format!("Needs you: {needs}")
             },
-            field(row, "link").unwrap_or_default(),
+            text(row, "link")?,
         ];
         let kept: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
         Some(kept.join(" \u{b7} "))
@@ -2314,12 +2324,9 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
         ],
     );
     let line = format!("{} (agents: careerbrew report latest --json)", written.line);
+    // Raw text: the caller redacts it once.
     Some(out(
-        format!(
-            "{}\n{}\n",
-            redact(&format!("page: {}", written.page.display())),
-            redact(&line)
-        ),
+        format!("page: {}\n{line}\n", written.page.display()),
         0,
     ))
 }

@@ -5,8 +5,8 @@ approvals.guidance,init,native,handled
 approvals.list,init,native,handled
 approvals.request,init,native,handled
 approvals.show,init,native,handled
-backup.create,init,python,exit-64
-backup.restore,init,python,exit-64
+backup.create,init,native,handled
+backup.restore,init,native,handled
 backup.verify,init,native,handled
 cards.add,init,native,handled
 cards.explain-queue,init,native,handled
@@ -88,7 +88,7 @@ exercises.sync,init,native,handled
 goals.add-long-term,init,native,handled
 goals.set,init,native,handled
 goals.show,init,native,handled
-import.notion,init,python,exit-64
+import.notion,init,native,handled
 indie.bet,init,native,handled
 indie.bets,init,native,handled
 indie.dashboard,init,native,handled
@@ -114,7 +114,7 @@ jobs.search-start,init,native,handled
 jobs.strategy,init,native,handled
 jobs.unchoose,init,native,handled
 jobs.week,init,native,handled
-ladder.import,init,python,exit-64
+ladder.import,init,native,handled
 ladder.levels,init,native,handled
 ladder.list,init,native,handled
 learn.answer,init,native,handled
@@ -154,10 +154,10 @@ ops.mode,init,native,handled
 ops.run,init,native,handled
 ops.status,init,native,handled
 pair.init,init,native,handled
-pair.join,init,python,exit-64
+pair.join,init,native,handled
 peer.experiment,init,native,handled
 peer.export,init,native,handled
-peer.import,init,python,exit-64
+peer.import,init,native,handled
 peer.status,init,native,handled
 plugin.add,init,native,handled
 plugin.list,init,native,handled
@@ -353,8 +353,8 @@ approvals.guidance,plugin,native,handled
 approvals.list,plugin,native,handled
 approvals.request,plugin,native,handled
 approvals.show,plugin,native,handled
-backup.create,plugin,python,exit-64
-backup.restore,plugin,python,exit-64
+backup.create,plugin,native,handled
+backup.restore,plugin,native,handled
 backup.verify,plugin,native,handled
 cards.add,plugin,native,handled
 cards.explain-queue,plugin,native,handled
@@ -436,7 +436,7 @@ exercises.sync,plugin,native,handled
 goals.add-long-term,plugin,native,handled
 goals.set,plugin,native,handled
 goals.show,plugin,native,handled
-import.notion,plugin,python,exit-64
+import.notion,plugin,native,handled
 indie.bet,plugin,native,handled
 indie.bets,plugin,native,handled
 indie.dashboard,plugin,native,handled
@@ -462,7 +462,7 @@ jobs.search-start,plugin,native,handled
 jobs.strategy,plugin,native,handled
 jobs.unchoose,plugin,native,handled
 jobs.week,plugin,native,handled
-ladder.import,plugin,python,exit-64
+ladder.import,plugin,native,handled
 ladder.levels,plugin,native,handled
 ladder.list,plugin,native,handled
 learn.answer,plugin,native,handled
@@ -502,10 +502,10 @@ ops.mode,plugin,native,handled
 ops.run,plugin,native,handled
 ops.status,plugin,native,handled
 pair.init,plugin,native,handled
-pair.join,plugin,python,exit-64
+pair.join,plugin,native,handled
 peer.experiment,plugin,native,handled
 peer.export,plugin,native,handled
-peer.import,plugin,python,exit-64
+peer.import,plugin,native,handled
 peer.status,plugin,python,exit-64
 plugin.add,plugin,native,handled
 plugin.list,plugin,native,handled
@@ -701,8 +701,8 @@ approvals.guidance,tty,native,handled
 approvals.list,tty,native,handled
 approvals.request,tty,native,handled
 approvals.show,tty,native,handled
-backup.create,tty,python,exit-64
-backup.restore,tty,python,exit-64
+backup.create,tty,native,handled
+backup.restore,tty,native,handled
 backup.verify,tty,native,handled
 cards.add,tty,native,handled
 cards.explain-queue,tty,native,handled
@@ -784,7 +784,7 @@ exercises.sync,tty,native,handled
 goals.add-long-term,tty,native,handled
 goals.set,tty,native,handled
 goals.show,tty,native,handled
-import.notion,tty,python,exit-64
+import.notion,tty,native,handled
 indie.bet,tty,native,handled
 indie.bets,tty,native,handled
 indie.dashboard,tty,native,handled
@@ -810,7 +810,7 @@ jobs.search-start,tty,native,handled
 jobs.strategy,tty,native,handled
 jobs.unchoose,tty,native,handled
 jobs.week,tty,native,handled
-ladder.import,tty,python,exit-64
+ladder.import,tty,native,handled
 ladder.levels,tty,native,handled
 ladder.list,tty,native,handled
 learn.answer,tty,native,handled
@@ -850,10 +850,10 @@ ops.mode,tty,native,handled
 ops.run,tty,native,handled
 ops.status,tty,native,handled
 pair.init,tty,python,exit-64
-pair.join,tty,python,exit-64
+pair.join,tty,native,handled
 peer.experiment,tty,native,handled
 peer.export,tty,native,handled
-peer.import,tty,python,exit-64
+peer.import,tty,native,handled
 peer.status,tty,native,handled
 plugin.add,tty,native,handled
 plugin.list,tty,native,handled
