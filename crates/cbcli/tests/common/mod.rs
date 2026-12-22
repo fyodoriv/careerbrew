@@ -1,5 +1,5 @@
 //! The parity harness every native CLI test shares (`parity.rs` and each
-//! `step_<module>.rs`): fresh synthetic homes built by the Python CLI, and
+//! `step_<module>.rs`): fresh synthetic homes built by each suite, and
 //! one observation (stdout, exit code, data-root files, event rows) per side.
 #![allow(dead_code)]
 use std::path::{Path, PathBuf};
@@ -8,6 +8,10 @@ use std::process::Command;
 pub const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 
 pub fn repo() -> PathBuf {
+    // The recorder runs today's Rust binary against a frozen Python tree.
+    if let Some(root) = std::env::var_os("CAREERBREW_STEP_RECORD_ROOT") {
+        return PathBuf::from(root).canonicalize().unwrap();
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -85,7 +89,7 @@ pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
         std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    home.path = format!("{}:/usr/bin:/bin", bin.display());
+    home.path = format!("{}:{}", bin.display(), home.path);
 }
 
 /// Sets one extra environment variable for every side.
@@ -156,14 +160,21 @@ pub struct Setup {
 
 /// Builds a home for a step scenario (no refusal rules: `Setup` has none).
 pub fn prepare_setup(setup: &Setup) -> Home {
-    prepare(&Scenario {
-        id: setup.id,
-        cli: setup.cli,
-        files: setup.files,
-        serves: &[],
-        must_refuse: false,
-        odd_key_path: false,
-    })
+    prepare_step(setup, python_setup)
+}
+
+pub fn prepare_step(setup: &Setup, init: impl FnOnce(&Home, &Scenario)) -> Home {
+    prepare_with(
+        &Scenario {
+            id: setup.id,
+            cli: setup.cli,
+            files: setup.files,
+            serves: &[],
+            must_refuse: false,
+            odd_key_path: false,
+        },
+        init,
+    )
 }
 
 /// Checks only that the native binary refuses one argv (exit 64, no output,
@@ -183,6 +194,11 @@ pub fn assert_refused(home: &Home, args: &[&str], label: &str) {
 /// (when `must_serve`) and match Python, and the console script with the
 /// committed routes must match Python too. Returns true when it served.
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
+    compare_live(home, args, must_serve, label).1
+}
+
+/// Only the live checks and recorder start Python.
+pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let want = observe(home, args, &Side::Python);
     let direct = observe(home, args, &Side::Native);
     let served = direct.code != Some(64);
@@ -208,7 +224,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
         }
     }
     assert_eq!(console, want, "{label}: {args:?} via the console script");
-    served
+    (want, served)
 }
 
 pub fn python(home: &Home, args: &[&str]) -> Command {
@@ -222,25 +238,12 @@ pub fn python(home: &Home, args: &[&str]) -> Command {
 /// `<dir>/snap`: every run restores it to the same paths, so each side sees
 /// the same bytes and prints the same paths (a key path, a backup name).
 pub fn prepare(scenario: &Scenario) -> Home {
-    let dir = tempfile::tempdir().unwrap();
-    let live = dir.path().join("live");
-    let sep = if scenario.odd_key_path { "//" } else { "/" };
-    let home = Home {
-        home: live.join("home"),
-        data: live.join("data"),
-        key: format!("{}{sep}backup.key", live.join("home").display()),
-        path: "/usr/bin:/bin".to_owned(),
-        env: Vec::new(),
-        _dir: dir,
-    };
-    std::fs::create_dir_all(&home.home).unwrap();
-    for (name, text) in scenario.files {
-        let path = home.data.join(name);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    }
+    prepare_with(scenario, python_setup)
+}
+
+pub fn python_setup(home: &Home, scenario: &Scenario) {
     for args in scenario.cli {
-        let done = python(&home, args)
+        let done = python(home, args)
             .env("CAREERBREW_NATIVE", "off")
             .output()
             .unwrap();
@@ -250,6 +253,28 @@ pub fn prepare(scenario: &Scenario) -> Home {
             scenario.id
         );
     }
+}
+
+fn prepare_with(scenario: &Scenario, init: impl FnOnce(&Home, &Scenario)) -> Home {
+    let dir = tempfile::tempdir().unwrap();
+    let live = dir.path().join("live");
+    let sep = if scenario.odd_key_path { "//" } else { "/" };
+    let home = Home {
+        home: live.join("home"),
+        data: live.join("data"),
+        key: format!("{}{sep}backup.key", live.join("home").display()),
+        path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
+            .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
+        env: Vec::new(),
+        _dir: dir,
+    };
+    std::fs::create_dir_all(&home.home).unwrap();
+    for (name, text) in scenario.files {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    init(&home, scenario);
     let log = home.data.join("logs/events.jsonl");
     let _ = std::fs::remove_file(log);
     let live = home.home.parent().unwrap();
