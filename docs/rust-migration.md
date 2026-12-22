@@ -5058,6 +5058,14 @@ redaction inputs and estimate calibration rows. To roll back this
 capability, restore the plaintext-marker check in `plan_ctx` for the
 promotion case.
 
+#### Project rules under the writer lock (#1582, #303)
+
+- **Hypothesis** — The native project writer can replace or clear one project's standing rules without showing their contents or changing another project.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-project-rules -f part=native-cli`. Compare the launcher, Rust and Python on create, replace, clear and the length boundary.
+- **Success** — All four edits match. Zero rule text in output or events, zero changes on handover and zero changes to other projects.
+- **Pivot** — Forward any text whose Python validation Rust cannot match before writing. Keep the #438 tests while session reuse and owner actions can call Python.
+- **Anchor** — [Python standing rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
 #### Confirmed project removal (#1576, #303)
 
 - **Hypothesis** — Rechecking references under the project lock lets Rust remove a confirmed project without deleting notes or leaving a broken link.
