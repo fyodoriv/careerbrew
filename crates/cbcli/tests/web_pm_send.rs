@@ -1,34 +1,51 @@
-//! `POST /api/pm/send` on the native web front (#1280), with a fake sender
-//! that counts its calls: no test reaches Slack. Synthetic data only.
+//! `POST /api/pm/send` on the native web front (#1280). The recorded cases
+//! replay what `tests/oracles/record_web_pm_send.py` saw Python do, with a
+//! fake sender that counts its calls. The hand-over tests call `decide`, which
+//! cannot send. No test reaches Slack. Synthetic data only.
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::json;
-use careerbrew_web::pm_send::{post_with, URL};
-use careerbrew_web::views::Answer;
-use serde_json::{json, Value};
+use careerbrew_web::pm_send::{decide, deliver, Message, Route, URL};
+use serde_json::{json, Map, Value};
 use std::path::Path;
 
-/// Run `call` with `CAREERBREW_HOME` on `root`, as the server has it: the
-/// context and the learning step both read it. The old value goes back.
-fn at<T>(root: &Path, call: impl FnOnce(&Context) -> T) -> T {
+const FIXTURE: &str = include_str!("fixtures/web_pm_send.json");
+const SETTINGS: &str = "pm_slack: '#synthetic'\n";
+const SLACK: &str = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n";
+
+/// Run `call` with the environment the recorder used and `CAREERBREW_HOME` on
+/// `root`: the context and the learning step both read it.
+fn at<T>(root: &Path, now: &str, call: impl FnOnce(&Context) -> T) -> T {
     static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _held = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let old = std::env::var_os("CAREERBREW_HOME");
-    std::env::set_var("CAREERBREW_HOME", root);
+    let set = [
+        ("CAREERBREW_HOME", root.to_str().unwrap()),
+        ("CAREERBREW_NOW", now),
+        ("CAREERBREW_EVENTS", "on"),
+        ("CAREERBREW_LLM", "off"),
+        ("CAREERBREW_NOTIFY", "off"),
+        ("TZ", "UTC"),
+    ];
+    let old: Vec<_> = set
+        .iter()
+        .map(|(name, _)| (*name, std::env::var_os(name)))
+        .collect();
+    for (name, value) in set {
+        std::env::set_var(name, value);
+    }
     let out = call(&Context::from_env().unwrap());
-    match old {
-        Some(value) => std::env::set_var("CAREERBREW_HOME", value),
-        None => std::env::remove_var("CAREERBREW_HOME"),
+    for (name, value) in old {
+        match value {
+            Some(value) => std::env::set_var(name, value),
+            None => std::env::remove_var(name),
+        }
     }
     out
 }
 
-const SETTINGS: &str = "pm_slack: '#synthetic'\n";
-const SLACK: &str = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n";
-
-fn home(files: &[(&str, &str)]) -> tempfile::TempDir {
+fn home<'a>(files: impl IntoIterator<Item = (&'a str, &'a str)>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    for (name, text) in [(".plaintext", "")].iter().chain(files) {
+    for (name, text) in files {
         let path = dir.path().join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -36,137 +53,182 @@ fn home(files: &[(&str, &str)]) -> tempfile::TempDir {
     dir
 }
 
-fn connected() -> tempfile::TempDir {
-    home(&[("settings.yaml", SETTINGS), ("work/connectors.yaml", SLACK)])
+fn secret(reference: &str) -> Option<String> {
+    (reference == "env:CB_SYNTH_SLACK").then(|| "synthetic".into())
 }
 
-/// The answer, and each message the fake sender got.
-fn send_to(root: &Path, text: &str, reply: &Result<Value, String>) -> (Option<Answer>, Vec<Value>) {
-    let mut calls = Vec::new();
-    let body = json!({"text": text});
-    let answer = at(root, |ctx| {
-        post_with(
-            ctx,
-            body.as_object().unwrap(),
-            &|reference| (reference == "env:CB_SYNTH_SLACK").then(|| "synthetic".into()),
-            &mut |url, token, message| {
-                assert_eq!((url, token), (URL, "synthetic"));
-                calls.push(message.clone());
-                reply.clone()
-            },
-        )
-    });
-    (answer, calls)
+fn open_route() -> Route {
+    Route {
+        proxied: false,
+        allowed: Some(None),
+    }
 }
 
-fn sent_files(root: &Path) -> usize {
-    std::fs::read_dir(root.join("day")).map_or(0, |day| {
-        day.filter(|entry| {
-            let name = entry.as_ref().unwrap().file_name();
-            name.to_string_lossy().starts_with("pm-sent-")
+/// The random outcome revision, as the recorder hides it.
+fn still(text: &str) -> String {
+    match text.split_once("\"revision\"") {
+        Some((head, tail)) => {
+            let open = tail.find('"').unwrap() + 1;
+            let close = open + tail[open..].find('"').unwrap();
+            format!(
+                "{head}\"revision\"{}<random>{}",
+                &tail[..open],
+                &tail[close..]
+            )
+        }
+        None => text.to_owned(),
+    }
+}
+
+/// Every data file but the event log and the lock files.
+fn files(root: &Path, folder: &Path, found: &mut Map<String, Value>) {
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+        if path.is_dir() {
+            if name != "logs" {
+                files(root, &path, found);
+            }
+        } else if !name.ends_with(".lock") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            found.insert(name.to_owned(), still(&text).into());
+        }
+    }
+}
+
+/// The send's own event rows, without their clocks.
+fn events(root: &Path) -> Vec<Value> {
+    let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap_or_default();
+    log.lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| {
+            let event = row["event"].as_str().unwrap_or("");
+            event.starts_with("day.") || event.starts_with("secret.")
         })
-        .count()
+        .map(|mut row| {
+            let held = row.as_object_mut().unwrap();
+            for name in ["ts", "ms", "v"] {
+                held.remove(name);
+            }
+            row
+        })
+        .collect()
+}
+
+/// What the fake sender answers for one recorded reply.
+fn answer_of(reply: &Value) -> Result<Vec<u8>, String> {
+    if let Some(status) = reply.get("status") {
+        return Err(format!("HTTP Error {status}: Internal Server Error"));
+    }
+    Ok(match reply.get("raw") {
+        Some(raw) => raw.as_str().unwrap().into(),
+        None => reply["json"].to_string().into_bytes(),
     })
 }
 
-fn message(answer: Option<Answer>) -> (u16, String) {
-    match answer {
-        Some(Err(refusal)) => refusal,
-        _ => panic!("not a refusal"),
+#[test]
+fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
+    let record: Value = serde_json::from_str(FIXTURE).unwrap();
+    let now = record["now"].as_str().unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 11);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let dir = home(
+            case["home"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(name, text)| (name.as_str(), text.as_str().unwrap())),
+        );
+        let root = dir.path();
+        let body = json!({"text": case["text"]});
+        let mut sent = Vec::new();
+        let answer = at(root, now, |ctx| {
+            let decided = decide(ctx, body.as_object().unwrap(), &open_route(), &secret);
+            let message: Message = match decided.expect(name) {
+                Ok(message) => message,
+                Err(refusal) => return Err(refusal),
+            };
+            deliver(ctx, &message, &mut |url, token, bytes| {
+                assert_eq!((url, token), (URL, "synthetic"));
+                sent.push(bytes.to_owned());
+                answer_of(&case["reply"])
+            })
+        });
+        let (status, text) = match answer {
+            Ok(body) => (200, json::dumps(&body)),
+            Err((status, message)) => (status, json::dumps(&json::error(message))),
+        };
+        assert_eq!(json!(status), case["status"], "{name}");
+        assert_eq!(json!(text), case["answer"], "{name}");
+        assert_eq!(json!(sent), case["sent"], "{name}");
+        let mut held = Map::new();
+        files(root, root, &mut held);
+        assert_eq!(Value::Object(held), case["files"], "{name}");
+        assert_eq!(json!(events(root)), case["events"], "{name}");
     }
 }
 
+/// `decide` on a connected home with `extra` written over it.
+fn decided(extra: &[(&str, &str)], text: &str, route: &Route) -> Option<bool> {
+    let mut held = vec![
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ];
+    held.extend_from_slice(extra);
+    let dir = home(held);
+    let body = json!({"text": text});
+    at(dir.path(), "2026-11-20T10:00", |ctx| {
+        decide(ctx, body.as_object().unwrap(), route, &secret).map(|out| out.is_ok())
+    })
+}
+
 #[test]
-fn a_send_calls_slack_once_and_keeps_the_text() {
-    let dir = connected();
-    let reply = Ok(json!({"ok": true, "channel": "C0SYNTH", "ts": "1.2"}));
-    let (answer, calls) = send_to(dir.path(), "  the synthetic update\n", &reply);
-    let Some(Ok(body)) = answer else {
-        panic!("not sent");
+fn a_proxy_or_a_host_policy_is_handed_over() {
+    let route = |proxied, allowed: Option<Option<&str>>| Route {
+        proxied,
+        allowed: allowed.map(|hosts| hosts.map(|host| vec![host.to_owned()])),
     };
-    assert_eq!(
-        json::dumps(&body),
-        r##"{"sent": {"via": "slack", "to": "#synthetic", "ts": "1.2"}}"##
-    );
-    assert_eq!(
-        calls,
-        [json!({"channel": "#synthetic", "text": "the synthetic update"})]
-    );
-    assert!(sent_files(dir.path()) > 0);
-}
-
-#[test]
-fn a_slack_failure_answers_after_one_call_and_never_forwards() {
-    for (reply, words) in [
-        (
-            Ok(json!({"ok": false, "error": "not_in_channel"})),
-            "Slack refused the message: not_in_channel",
-        ),
-        (
-            Err("no route".to_owned()),
-            "Slack could not be reached: no route",
-        ),
+    // The control: an allowed host is served.
+    let served = route(false, Some(Some("slack.com")));
+    assert_eq!(decided(&[], "update", &served), Some(true));
+    for (why, route) in [
+        ("proxy", route(true, Some(None))),
+        ("host policy", route(false, Some(Some("example.com")))),
+        ("unreadable policy", route(false, None)),
     ] {
-        let dir = connected();
-        let (answer, calls) = send_to(dir.path(), "the synthetic update", &reply);
-        let (code, text) = message(answer);
-        assert_eq!(code, 400);
-        assert!(text.starts_with(words), "{text}");
-        assert_eq!(calls.len(), 1);
-        assert_eq!(sent_files(dir.path()), 0);
+        assert_eq!(decided(&[], "update", &route), None, "{why}");
     }
 }
 
 #[test]
-fn a_refusal_sends_nothing() {
-    let reply = Ok(json!({"ok": true}));
-    for (files, text, words) in [
-        (
-            &[("settings.yaml", SETTINGS), ("work/connectors.yaml", SLACK)][..],
-            " \n",
-            "the update is empty",
-        ),
-        (
-            &[("work/connectors.yaml", SLACK)][..],
-            "update",
-            "no Slack destination",
-        ),
-        (
-            &[("settings.yaml", SETTINGS)][..],
-            "update",
-            "Slack is not connected",
-        ),
-    ] {
-        let dir = home(files);
-        let (answer, calls) = send_to(dir.path(), text, &reply);
-        let (code, got) = message(answer);
-        assert_eq!(code, 400);
-        assert!(got.starts_with(words), "{got}");
-        assert!(calls.is_empty());
-        assert_eq!(sent_files(dir.path()), 0);
-    }
-}
-
-#[test]
-fn what_python_must_do_is_forwarded_with_nothing_sent() {
-    let reply = Ok(json!({"ok": true}));
+fn what_python_must_do_is_handed_over() {
     let ranked = "pm_slack: '#synthetic'\nproject_priority: [synthetic]\n";
     let unset = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_OTHER'}\n";
+    let number = "connectors:\n- {kind: slack, token: 5}\n";
+    let sources = "sources:\n- {kind: slack, token: 'env:CB_SYNTH_OTHER'}\n";
     for (extra, text) in [
         (None, "shipped #12"),
         (None, "a\u{2028}b"),
+        (None, "update\u{1c}"),
+        (None, "\u{1f}"),
         (Some(("plugins.lock.json", "{}")), "update"),
         (Some(("work/projects.yaml", "projects: {}\n")), "update"),
         (Some(("settings.yaml", ranked)), "update"),
+        (Some(("settings.yaml", "pm_slack: 5\n")), "update"),
+        (Some(("settings.yaml", "pm_slack: \"\\x1f\"\n")), "update"),
         (Some(("work/connectors.yaml", unset)), "update"),
+        (Some(("work/connectors.yaml", number)), "update"),
+        // The source row comes first, and its token does not resolve.
+        (Some(("work/sources.yaml", sources)), "update"),
     ] {
-        let dir = connected();
-        if let Some((name, held)) = extra {
-            std::fs::write(dir.path().join(name), held).unwrap();
-        }
-        let (answer, calls) = send_to(dir.path(), text, &reply);
-        assert!(answer.is_none(), "{extra:?} {text}");
-        assert!(calls.is_empty());
-        assert_eq!(sent_files(dir.path()), 0);
+        let extra: Vec<_> = extra.into_iter().collect();
+        assert_eq!(
+            decided(&extra, text, &open_route()),
+            None,
+            "{extra:?} {text:?}"
+        );
     }
 }

@@ -592,3 +592,4 @@ __pycache__/
 !/crates/cbcli/tests/one_reader.rs
 !/crates/cbcli/tests/gone_terms.rs
 !/crates/cbcli/tests/web_pm_send.rs
+!/crates/cbcli/tests/fixtures/web_pm_send.json

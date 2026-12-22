@@ -10665,4 +10665,6 @@ A request goes to Python, before anything is sent, when:
 - a proxy or a host policy applies to `slack.com`, or the token does not resolve.
 
 After the send call nothing forwards, so a message is never posted twice.
-The unit tests use a fake sender and count its calls.
+The request body is what `json.dumps` writes, so non-ASCII text goes as `\uXXXX`.
+`tests/oracles/record_web_pm_send.py` records Python's answers, files, events and sent bytes, with a fake opener in place of the network.
+The Rust tests replay them with a fake sender and count its calls.

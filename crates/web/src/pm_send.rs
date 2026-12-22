@@ -12,44 +12,60 @@ use careerbrew_day::{pm_checks, pm_learn, promises::ProsePromises};
 use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 /// Where the update is posted.
 pub const URL: &str = "https://slack.com/api/chat.postMessage";
 
 /// The token a `token:` reference names; None when it does not resolve.
 pub type Secret<'a> = &'a dyn Fn(&str) -> Option<String>;
-/// One POST with a bearer token. The error is the text the answer shows.
-pub type Sender<'a> = &'a mut dyn FnMut(&str, &str, &Value) -> Result<Value, String>;
+/// One POST of these bytes with a bearer token. The answer is the response
+/// bytes; the error is the text the refusal shows.
+pub type Sender<'a> = &'a mut dyn FnMut(&str, &str, &str) -> Result<Vec<u8>, String>;
+
+/// What the machine says about the way to Slack.
+pub struct Route {
+    pub proxied: bool,
+    /// The host policy; None when it could not be read.
+    pub allowed: Option<Option<Vec<String>>>,
+}
+
+/// A send that passed every check.
+pub struct Message {
+    pub token: String,
+    /// The request body, byte for byte what Python sends.
+    pub body: String,
+    target: String,
+    text: String,
+    day: String,
+}
 
 pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     let network = Transport::from_env();
-    let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    // Python words a proxy or a host policy refusal.
-    if network.proxied("slack.com")
-        || careerbrew_sources::http::check_host(URL, allowed.as_deref()).is_err()
-    {
-        return None;
-    }
-    let mut send = |url: &str, token: &str, message: &Value| {
+    let route = Route {
+        proxied: network.proxied("slack.com"),
+        allowed: careerbrew_sources::allowed_hosts().ok(),
+    };
+    let secret = |reference: &str| transport::secret(reference).ok();
+    let message = match decide(ctx, body, &route, &secret)? {
+        Ok(message) => message,
+        Err(refusal) => return Some(Err(refusal)),
+    };
+    let allowed = route.allowed.flatten();
+    let mut send = |url: &str, token: &str, sent: &str| {
         network
-            .post_json(
+            .post_text(
                 url,
                 &[("Authorization", format!("Bearer {token}"))],
-                message,
+                sent,
                 allowed.as_deref(),
             )
             .map_err(|error| error.message)
     };
-    post_with(
-        ctx,
-        body,
-        &|reference| transport::secret(reference).ok(),
-        &mut send,
-    )
+    Some(deliver(ctx, &message, &mut send))
 }
 
-fn refused(message: impl Into<String>) -> Option<Answer> {
+fn refused<T>(message: impl Into<String>) -> Option<Result<T, (u16, String)>> {
     Some(Err((400, message.into())))
 }
 
@@ -101,13 +117,20 @@ fn slack_token(ctx: &Context) -> Option<Option<String>> {
     Some(None)
 }
 
-/// `post` with the token reader and the sender given, so a test counts sends.
-pub fn post_with(
+/// Everything before the send, and no way to send. None hands the request to
+/// Python; an error is the refusal to answer with.
+pub fn decide(
     ctx: &Context,
     body: &Map<String, Value>,
+    route: &Route,
     secret: Secret,
-    send: Sender,
-) -> Option<Answer> {
+) -> Option<Result<Message, (u16, String)>> {
+    // Python words a proxy or a host policy refusal.
+    if route.proxied
+        || careerbrew_sources::http::check_host(URL, route.allowed.as_ref()?.as_deref()).is_err()
+    {
+        return None;
+    }
     let sent = text_field(body, "text")?;
     if !reads_like_python(&sent) || sent.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
@@ -141,7 +164,12 @@ pub fn post_with(
         return None;
     }
     pm_learn::rules(&ctx.root, None).ok()?;
-    let target = value("pm_slack")?.as_str()?.trim().to_owned();
+    let target = value("pm_slack")?.as_str()?;
+    // `str.strip` takes these too, and `trim` does not.
+    if target.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+        return None;
+    }
+    let target = target.trim().to_owned();
     if target.is_empty() {
         return refused(
             "no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)",
@@ -154,19 +182,41 @@ pub fn post_with(
     };
     let token = secret(&reference)?;
     let day = crate::token::local_now(ctx).format("%Y-%m-%d").to_string();
+    // `json.dumps`: non-ASCII goes as `\uXXXX`.
+    let sent = json::dumps(&json::obj(vec![
+        ("channel", json::s(target.as_str())),
+        ("text", json::s(text)),
+    ]));
+    Some(Ok(Message {
+        token,
+        body: sent,
+        target,
+        text: text.to_owned(),
+        day,
+    }))
+}
 
-    // From here a failure answers; it never forwards.
+/// Send a decided message, then learn from it. A failure answers; nothing
+/// forwards from here.
+pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
+    let failed = |text: String| Err((400, text));
     careerbrew_vault::write_mark::mark();
-    let answer = match send(URL, &token, &json!({"channel": target, "text": text})) {
-        Ok(answer) => answer,
-        Err(error) => return refused(format!("Slack could not be reached: {error}")),
+    let raw = match send(URL, &message.token, &message.body) {
+        Ok(raw) => raw,
+        Err(error) => return failed(format!("Slack could not be reached: {error}")),
+    };
+    // Python's `json.loads` error reaches the handler's bad-input answer.
+    let answer = match serde_json::from_slice::<Value>(&raw) {
+        Ok(answer) if answer.is_object() => answer,
+        Ok(_) => return failed("bad request: the Slack answer is not an object".into()),
+        Err(_) => return failed("bad request: Expecting value: line 1 column 1 (char 0)".into()),
     };
     if answer.get("ok").and_then(Value::as_bool) != Some(true) {
         let error = answer
             .get("error")
             .and_then(Value::as_str)
             .unwrap_or("unknown");
-        return refused(format!(
+        return failed(format!(
             "Slack refused the message: {error} (fix: check pm_slack and that the token has chat:write)"
         ));
     }
@@ -180,9 +230,10 @@ pub fn post_with(
         channel: held("channel"),
         ts: held("ts"),
     };
+    let (day, text) = (message.day.as_str(), message.text.as_str());
     // The lesson is extra: a failure here never fails a send that worked.
-    if pm_learn::save_sent(&ctx.root, &day, text, Some(&receipt), &ProsePromises)
-        .and_then(|()| pm_learn::learn_sent(&ctx.root, &day, &ProsePromises))
+    if pm_learn::save_sent(&ctx.root, day, text, Some(&receipt), &ProsePromises)
+        .and_then(|()| pm_learn::learn_sent(&ctx.root, day, &ProsePromises))
         .is_err()
     {
         emit(
@@ -191,12 +242,12 @@ pub fn post_with(
             &[("source_kind", "pm-sent"), ("error", "OSError")],
         );
     }
-    Some(Ok(json::obj(vec![(
+    Ok(json::obj(vec![(
         "sent",
         json::obj(vec![
             ("via", json::s("slack")),
-            ("to", json::s(target)),
+            ("to", json::s(message.target.as_str())),
             ("ts", J::Str(receipt.ts.to_owned())),
         ]),
-    )])))
+    )]))
 }

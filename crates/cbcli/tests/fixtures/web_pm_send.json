@@ -1,0 +1,355 @@
+{
+ "cases": [
+  {
+   "answer": "{\"sent\": {\"via\": \"slack\", \"to\": \"#synthetic\", \"ts\": \"1700000000.000100\"}}",
+   "events": [
+    {
+     "event": "day.pm.send",
+     "source_kind": "slack",
+     "status": "ok"
+    },
+    {
+     "added": 0,
+     "count": 0,
+     "cut": 0,
+     "event": "day.pm.learned",
+     "parts": 0,
+     "rename": 0,
+     "source_kind": "sent",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/pm-sent-2026-11-20.md": "the synthetic update\n",
+    "day/pm-sent-outcome-2026-11-20.json": "{\n  \"digest\": \"1fd03f91722c7f9c369b2b34\",\n  \"revision\": \"<random>\"\n}",
+    "day/pm-sent-receipt-2026-11-20.json": "{\n  \"id\": \"slack:C0SYNTH01:1700000000.000100\"\n}",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "sent",
+   "reply": {
+    "json": {
+     "channel": "C0SYNTH01",
+     "ok": true,
+     "ts": "1700000000.000100"
+    }
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"the synthetic update\"}"
+   ],
+   "status": 200,
+   "text": "  the synthetic update\n"
+  },
+  {
+   "answer": "{\"sent\": {\"via\": \"slack\", \"to\": \"#synthetic\", \"ts\": \"1700000000.000100\"}}",
+   "events": [
+    {
+     "event": "day.pm.send",
+     "source_kind": "slack",
+     "status": "ok"
+    },
+    {
+     "added": 0,
+     "count": 0,
+     "cut": 0,
+     "event": "day.pm.learned",
+     "parts": 0,
+     "rename": 0,
+     "source_kind": "sent",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/pm-sent-2026-11-20.md": "Zo\u00eb said \"done\" \ud83d\ude80\ttab \\ \u007f\n",
+    "day/pm-sent-outcome-2026-11-20.json": "{\n  \"digest\": \"1a27b2ba5b7dd654257abae2\",\n  \"revision\": \"<random>\"\n}",
+    "day/pm-sent-receipt-2026-11-20.json": "{\n  \"id\": \"slack:C0SYNTH01:1700000000.000100\"\n}",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "non-ascii",
+   "reply": {
+    "json": {
+     "channel": "C0SYNTH01",
+     "ok": true,
+     "ts": "1700000000.000100"
+    }
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"Zo\\u00eb said \\\"done\\\" \\ud83d\\ude80\\ttab \\\\ \\u007f\"}"
+   ],
+   "status": 200,
+   "text": "Zo\u00eb said \"done\" \ud83d\ude80\ttab \\ \u007f"
+  },
+  {
+   "answer": "{\"sent\": {\"via\": \"slack\", \"to\": \"#synthetic\", \"ts\": \"\"}}",
+   "events": [
+    {
+     "event": "day.pm.send",
+     "source_kind": "slack",
+     "status": "ok"
+    },
+    {
+     "added": 0,
+     "count": 0,
+     "cut": 0,
+     "event": "day.pm.learned",
+     "parts": 0,
+     "rename": 0,
+     "source_kind": "sent",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/pm-sent-2026-11-20.md": "update\n",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "no-receipt",
+   "reply": {
+    "json": {
+     "ok": true
+    }
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"update\"}"
+   ],
+   "status": 200,
+   "text": "update"
+  },
+  {
+   "answer": "{\"error\": \"Slack refused the message: not_in_channel (fix: check pm_slack and that the token has chat:write)\"}",
+   "events": [],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "refused",
+   "reply": {
+    "json": {
+     "error": "not_in_channel",
+     "ok": false
+    }
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"update\"}"
+   ],
+   "status": 400,
+   "text": "update"
+  },
+  {
+   "answer": "{\"error\": \"Slack refused the message: unknown (fix: check pm_slack and that the token has chat:write)\"}",
+   "events": [],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "refused-without-error",
+   "reply": {
+    "json": {
+     "ok": false
+    }
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"update\"}"
+   ],
+   "status": 400,
+   "text": "update"
+  },
+  {
+   "answer": "{\"error\": \"bad request: Expecting value: line 1 column 1 (char 0)\"}",
+   "events": [],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "not-json",
+   "reply": {
+    "raw": "<html>synthetic</html>"
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"update\"}"
+   ],
+   "status": 400,
+   "text": "update"
+  },
+  {
+   "answer": "{\"error\": \"Slack could not be reached: HTTP Error 500: Internal Server Error\"}",
+   "events": [],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "http-error",
+   "reply": {
+    "status": 500
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"update\"}"
+   ],
+   "status": 400,
+   "text": "update"
+  },
+  {
+   "answer": "{\"error\": \"the update is empty\"}",
+   "events": [],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "empty",
+   "reply": {
+    "json": {
+     "channel": "C0SYNTH01",
+     "ok": true,
+     "ts": "1700000000.000100"
+    }
+   },
+   "sent": [],
+   "status": 400,
+   "text": " \n"
+  },
+  {
+   "answer": "{\"error\": \"no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)\"}",
+   "events": [],
+   "files": {
+    ".plaintext": "",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "no-target",
+   "reply": {
+    "json": {
+     "channel": "C0SYNTH01",
+     "ok": true,
+     "ts": "1700000000.000100"
+    }
+   },
+   "sent": [],
+   "status": 400,
+   "text": "update"
+  },
+  {
+   "answer": "{\"error\": \"Slack is not connected (fix: careerbrew connect slack, with a user token that has chat:write)\"}",
+   "events": [],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n"
+   },
+   "name": "not-connected",
+   "reply": {
+    "json": {
+     "channel": "C0SYNTH01",
+     "ok": true,
+     "ts": "1700000000.000100"
+    }
+   },
+   "sent": [],
+   "status": 400,
+   "text": "update"
+  },
+  {
+   "answer": "{\"sent\": {\"via\": \"slack\", \"to\": \"#synthetic\", \"ts\": \"1700000000.000100\"}}",
+   "events": [
+    {
+     "event": "day.pm.send",
+     "source_kind": "slack",
+     "status": "ok"
+    },
+    {
+     "added": 0,
+     "count": 0,
+     "cut": 0,
+     "event": "day.pm.learned",
+     "parts": 0,
+     "rename": 0,
+     "source_kind": "sent",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/pm-sent-2026-11-20.md": "update\n",
+    "day/pm-sent-outcome-2026-11-20.json": "{\n  \"digest\": \"a70402541d1893980ddf7107\",\n  \"revision\": \"<random>\"\n}",
+    "day/pm-sent-receipt-2026-11-20.json": "{\n  \"id\": \"slack:C0SYNTH01:1700000000.000100\"\n}",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_UNSET'}\n",
+    "work/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_UNSET'}\n",
+    "work/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "sources-first",
+   "reply": {
+    "json": {
+     "channel": "C0SYNTH01",
+     "ok": true,
+     "ts": "1700000000.000100"
+    }
+   },
+   "sent": [
+    "{\"channel\": \"#synthetic\", \"text\": \"update\"}"
+   ],
+   "status": 200,
+   "text": "update"
+  }
+ ],
+ "now": "2026-11-20T10:00"
+}
