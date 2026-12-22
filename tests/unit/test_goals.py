@@ -126,3 +126,22 @@ def test_piped_owner_switch_cannot_authorize_an_unmarked_home(home, monkeypatch,
     assert reason in out and "TEST_OWNER" not in out and "test-owner" not in out
     assert records() == before
     assert not root.with_name(".ordinary.careerbrew-test-owner").exists()
+
+
+def test_owner_fixture_requires_both_switch_and_regular_marker(home, monkeypatch):
+    marker = home.with_name(".data.careerbrew-test-owner")
+    monkeypatch.delenv("CAREERBREW_TEST_OWNER", raising=False)
+    assert not cli._test_owner()
+    monkeypatch.setenv("CAREERBREW_TEST_OWNER", "1")
+    assert cli._test_owner()
+    marker.write_text("unrelated")
+    assert not cli._test_owner()
+    marker.unlink()
+    empty = home.with_name("empty")
+    empty.touch()
+    marker.symlink_to(empty)
+    assert not cli._test_owner()
+    marker.unlink()
+    marker.touch()
+    home.symlink_to(home.parent, target_is_directory=True)
+    assert not cli._test_owner()

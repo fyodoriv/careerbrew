@@ -70,6 +70,27 @@ pub struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
+    /// Fixtures mark one home beside its records so a backup cannot carry
+    /// this permission. Match cli._test_owner without creating either path.
+    fn owner_input(&self) -> bool {
+        use std::io::IsTerminal;
+        if std::io::stdin().is_terminal() {
+            return true;
+        }
+        if std::env::var("CAREERBREW_TEST_OWNER").as_deref() != Ok("1") {
+            return false;
+        }
+        let Some(name) = self.root.file_name().and_then(|s| s.to_str()) else {
+            return false;
+        };
+        !self.root.with_file_name(name).is_symlink()
+            && self
+                .root
+                .with_file_name(format!(".{name}.careerbrew-test-owner"))
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.len() == 0)
+    }
+
     pub fn team_defaults_present(&self) -> bool {
         careerbrew_career::strategy::team_defaults_present(&self.root)
     }

@@ -10958,3 +10958,11 @@ before merging. If fixture changes take more than one day, migrate one
 shared fixture at a time.
 
 **Anchor.** Saltzer and Schroeder, [fail-safe defaults](https://web.mit.edu/Saltzer/www/publications/protection/), 1975.
+
+The Python and Rust CLI check a fixture-owned empty file beside the
+explicit data folder. Its name includes the folder name so a second home
+in the same directory gets no permission. A symlink cannot substitute for
+the home or the marker. Keeping it outside the folder lets tests start
+with no records and keeps the marker out of backups. The application
+never creates it. This check protects against the environment switch
+alone. It cannot isolate a caller with write access to the parent folder.

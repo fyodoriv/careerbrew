@@ -73,6 +73,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(plugins, "_run_agentbrew", lambda folder: None)  # external deployment has its own scratch fixture
     monkeypatch.setenv("CAREERBREW_CODEX_CONFIG", str(tmp_path / "no-codex.toml"))
     root = tmp_path / "data"
+    (tmp_path / ".data.careerbrew-test-owner").touch()
     monkeypatch.setenv("CAREERBREW_HOME", str(root))
     monkeypatch.setenv("CAREERBREW_EVENTS", "off")
     monkeypatch.setenv("CAREERBREW_EXTRA_KNOWLEDGE", "0")  # only the base knowledge set: the same result with or without the optional batch files

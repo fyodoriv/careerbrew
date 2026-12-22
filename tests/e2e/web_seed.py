@@ -23,15 +23,18 @@ from pathlib import Path
 
 def cb(*argv: str, stdin: str = "", **env: str) -> None:
     """One CLI call, as `cb` in the shell seed: output dropped, a nonzero exit stops the seed."""
-    from careerbrew import cli
+    from careerbrew import actions, cli
 
     saved = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
     sys.stdin = io.StringIO(stdin)
+    # This seeder can receive an external home. Never mark it as a test folder.
+    token = actions.OWNER_UI.set(argv[:2] == ("work", "task"))
     try:
         with contextlib.redirect_stdout(io.StringIO()):
             rc = cli.main(list(argv))
     finally:
+        actions.OWNER_UI.reset(token)
         sys.stdin = sys.__stdin__
         for k, v in saved.items():
             if v is None:
@@ -69,7 +72,6 @@ SEED_REPORTS = [
 
 
 def main(fix: Path) -> None:
-    os.environ["CAREERBREW_TEST_OWNER"] = "1"
     home = Path(os.environ["CAREERBREW_HOME"])
     cb("init")
     # career-ops evaluation reports (docs/career-ops.md): the strategy and the Command center rank them by score.

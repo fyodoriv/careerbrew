@@ -2058,17 +2058,14 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
 }
 
 /// `work task TITLE ...` (`cmd_work_task`) when the caller is not the
-/// owner (stdin is not a terminal, no `CAREERBREW_TEST_OWNER=1`): an agent
+/// owner (no terminal or marked owner fixture): an agent
 /// proposal (`priorities.add` with `source="agent"`, then
 /// `inbox.offer_task`), the `--source user` refusal, and the missing
 /// `--why` error. Every text
 /// must be printable ASCII. Anything else refuses before any write.
 fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust10::work;
-    use std::io::IsTerminal;
-    if std::io::stdin().is_terminal()
-        || std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1")
-    {
+    if ctx.owner_input() {
         return None;
     }
     let source = args.text("source").unwrap_or("agent");
