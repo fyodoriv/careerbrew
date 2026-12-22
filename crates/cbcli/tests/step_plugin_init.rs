@@ -7,6 +7,7 @@ use common::{assert_same, copy_tree, observe, observe_current, restore, Home, Sc
 
 /// A synthetic employer name the profile marks as sensitive.
 const TERM: &str = "zyxquo-works";
+const PLUGIN_LOCK: &str = "plugins.lock.json";
 
 /// Runs `args` on the saved home and saves what they left.
 fn prepare(h: &Home, args: &[&str]) {
@@ -107,10 +108,27 @@ fn sealed(path: &std::path::Path) -> bool {
     bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n")
 }
 
+/// Change one field of the synthetic signed release in the saved home.
+fn change_release(h: &Home, field: &str, value: serde_json::Value) {
+    use careerbrew_vault::{store::Store, synthetic::key_for_data};
+    let saved = h._dir.path().join("snap");
+    let root = saved.join("records");
+    let key = saved.join("home/key");
+    let keys = |create| key_for_data(&root, &key, create);
+    let store = Store::new(&root, true, &keys);
+    let path = root.join(PLUGIN_LOCK);
+    let mut lock: serde_json::Value =
+        serde_json::from_str(&store.read_text(&path, None, false).unwrap().unwrap()).unwrap();
+    lock["plugins"]["demo"][field] = value;
+    store.write_text(&path, &lock.to_string()).unwrap();
+}
+
 #[test]
 fn scaffold_retains_the_signed_release_and_its_terms() {
     common::strict("2026-12-03T10:00:00");
     let h = signed_home::snapshot(true);
+    let serial = "18446744073709551617";
+    change_release(&h, "serial", serde_json::from_str(serial).unwrap());
     let args = ["plugin", "new", "Samplekit", "--no-prompt"];
     let (out, _) = common::compare_live(&h, &args, true, "second plugin");
     assert_eq!(out.code, Some(0), "{}", out.stdout);
@@ -119,6 +137,45 @@ fn scaffold_retains_the_signed_release_and_its_terms() {
     assert!(listed.stdout.contains("tag=v1"), "{}", listed.stdout);
     assert!(h.data.join("plugins/demo/terms.txt").is_file());
     assert!(h.data.join("plugins/samplekit").is_dir());
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+    let lock = store
+        .read_text(&h.data.join(PLUGIN_LOCK), None, false)
+        .unwrap()
+        .unwrap();
+    assert!(lock.contains(serial));
+}
+
+#[test]
+fn overlapping_prior_term_stops_the_scaffold_before_writes() {
+    let h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "Testword5\n")],
+    );
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    common::assert_refused_unwritten(&h, &args, "equal length overlap");
+    assert!(!h.home.join("careerbrew-plugins").exists());
+}
+
+#[test]
+fn a_failure_after_writing_the_scaffold_never_hands_off() {
+    let mut h = home();
+    // The copy refuses a symlink introduced by Git after the files exist.
+    common::fake_tools(&mut h, &[("git", "ln -s README.md \"$5/unexpected\"")]);
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let out = observe(&h, &args, &Side::Native);
+    assert_eq!(out.code, Some(1));
+    assert_eq!(
+        out.stdout,
+        "plugin creation failed, check the installed copy before retrying\n"
+    );
+    assert!(h
+        .home
+        .join("careerbrew-plugins/careerbrew-samplekit/unexpected")
+        .is_symlink());
+    assert!(!h.data.join("plugins/samplekit").exists());
 }
 
 #[test]
@@ -160,6 +217,49 @@ fn missing_plugin_tree_stays_missing() {
         &["plugin", "refresh"],
     ] {
         common::assert_refused_unwritten(&h, args, "missing plugin folder");
+    }
+}
+
+#[test]
+fn signed_refresh_hands_off_uncertain_sources_and_verifiers() {
+    common::strict("2026-12-03T10:00:00");
+    let mut h = signed_home::snapshot(true);
+    common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+    let path = h.path.clone();
+    let saved = h._dir.path().join("snap/records").join(PLUGIN_LOCK);
+    let original = std::fs::read(&saved).unwrap();
+    let exec = h._dir.path().join("exec");
+    std::fs::create_dir(&exec).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/ssh-keygen", exec.join("ssh-keygen")).unwrap();
+    let args = ["plugin", "refresh"];
+    for case in [
+        "relative PATH",
+        "Git verifier",
+        "remote",
+        "local path",
+        "relative signer",
+        "invalid tag",
+    ] {
+        h.path.clone_from(&path);
+        h.env.retain(|(key, _)| key != "GIT_EXEC_PATH");
+        std::fs::write(&saved, &original).unwrap();
+        match case {
+            "relative PATH" => h.path.push_str(":."),
+            "Git verifier" => common::with_env(&mut h, "GIT_EXEC_PATH", exec.to_str().unwrap()),
+            "remote" => change_release(&h, "source", "https://example.com/plugin.git".into()),
+            "local path" => change_release(&h, "local_path", h.home.to_str().unwrap().into()),
+            "relative signer" => change_release(&h, "signer", "signers".into()),
+            "invalid tag" => {
+                h.path = "/usr/bin:/bin".into();
+                change_release(&h, "tag", "-invalid".into());
+                let (out, _) = common::compare_live(&h, &args, true, case);
+                assert_eq!(out.code, Some(2));
+                assert!(out.stdout.contains("release verification failed"));
+                continue;
+            }
+            _ => unreachable!(),
+        }
+        common::assert_refused_unwritten(&h, &args, case);
     }
 }
 

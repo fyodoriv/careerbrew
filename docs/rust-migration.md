@@ -280,6 +280,9 @@ invalid tag or unavailable verifier for a local release. Python still
 verifies signatures and installs signed releases. A native error never
 accepts a release or fetches a remote source.
 
+Once scaffold writes begin, an installation failure exits 1 and asks the
+user to check the installed copy. Handing off then would repeat the install.
+
 ## Native commands with an installed plugin (#1249)
 
 The first part removes four lock-only refusals. Exercise commands and the

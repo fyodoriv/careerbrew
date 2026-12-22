@@ -388,6 +388,32 @@ fn option<'a>(args: &'a Parsed, name: &str) -> Option<Option<&'a str>> {
     }
 }
 
+fn check_prior_plugins(
+    name: &str,
+    entry_count: usize,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<()> {
+    if entry_count != plugins.len() {
+        return None;
+    }
+    for plugin in plugins {
+        // Anything else can change conflict checks, defaults or deployment.
+        if plugin.name == name
+            || plugin.manifest.get("name")?.as_str()? != plugin.name
+            || !plugin.entry.get("commands")?.as_array()?.is_empty()
+            || !plugin.entry.get("extends")?.is_null()
+            || plugin
+                .manifest
+                .as_object()?
+                .keys()
+                .any(|key| !matches!(key.as_str(), "name" | "version" | TERMS_FIELD))
+        {
+            return None;
+        }
+    }
+    Some(())
+}
+
 pub(super) fn plugin_new(
     args: &Parsed,
     ctx: &Ctx,
@@ -459,6 +485,8 @@ fn scaffold(
     }
     let store = vault.store();
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
+    // Keep Canon for the rewrite. Rebuilding installed entries through
+    // value::to_canon rounds integers outside the i64/u64 range to f64.
     let mut lock = store
         .read_json(
             &lock_path,
@@ -472,25 +500,14 @@ fn scaffold(
     let [(Canon::Str(key), Canon::Map(entries))] = top.as_mut_slice() else {
         return None;
     };
-    let plugins = careerbrew_setup::redaction::installed()?;
-    if key != "plugins" || entries.len() != plugins.len() {
+    if key != "plugins" {
         return None;
     }
-    for plugin in &plugins {
-        // Anything else can change conflict checks, defaults or deployment.
-        if plugin.name == name
-            || plugin.manifest.get("name")?.as_str()? != plugin.name
-            || !plugin.entry.get("commands")?.as_array()?.is_empty()
-            || !plugin.entry.get("extends")?.is_null()
-            || plugin
-                .manifest
-                .as_object()?
-                .keys()
-                .any(|key| !matches!(key.as_str(), "name" | "version" | TERMS_FIELD))
-        {
-            return None;
-        }
-    }
+    check_prior_plugins(
+        &name,
+        entries.len(),
+        &careerbrew_setup::redaction::installed()?,
+    )?;
     let installed = ctx.root.join("plugins").join(&name);
     for path in [
         installed.clone(),
@@ -924,4 +941,45 @@ fn scaffold(
         run.next.len()
     )));
     ok(printable(stdout)?, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{check_prior_plugins, TERMS_FIELD};
+    use careerbrew_setup::plugins::Installed;
+    use serde_json::json;
+
+    #[test]
+    fn only_independent_terms_only_plugins_can_share_the_lock() {
+        for case in [
+            "valid",
+            "name collision",
+            "commands",
+            "extends",
+            "policy",
+            "changed count",
+        ] {
+            let mut prior = Installed {
+                name: "demo".into(),
+                entry: json!({"commands": [], "extends": null}),
+                manifest: json!({"name":"demo","version":"1", (TERMS_FIELD):"terms.txt"}),
+                root: Default::default(),
+            };
+            let mut name = "samplekit";
+            let mut count = 1;
+            match case {
+                "name collision" => name = "demo",
+                "commands" => prior.entry["commands"] = json!(["demo.md"]),
+                "extends" => prior.entry["extends"] = json!("base"),
+                "policy" => prior.manifest["policy"] = json!({"public_metrics":false}),
+                "changed count" => count = 2,
+                _ => {}
+            }
+            assert_eq!(
+                check_prior_plugins(name, count, &[prior]).is_some(),
+                case == "valid",
+                "{case}"
+            );
+        }
+    }
 }
