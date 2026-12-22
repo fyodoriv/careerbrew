@@ -1651,7 +1651,7 @@ pub(crate) mod work {
         )
     }
 
-    /// `cmd_draft_replace` without `--session`, in a plaintext data root,
+    /// `cmd_draft_replace` without `--session`,
     /// for a draft file of printable ASCII lines.
     pub(super) fn draft_replace(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let file = args.text("file")?;
@@ -1679,10 +1679,6 @@ pub(crate) mod work {
         }
         let vault = vault()?;
         let store = vault.store();
-        // A sealed write differs on every run: Python writes it.
-        if store.encryption_enabled() {
-            return None;
-        }
         // `drafts._claim(target, "")`: `sessions.holder(res)`.
         let res = resource(&format!("slack-draft:{target}"))?;
         let b = base(&store, ctx)?;
@@ -1703,22 +1699,24 @@ pub(crate) mod work {
             return draft_fail(&format!("slack-draft:(hidden) is claimed by session {session} until {hhmm}: skip it, or pass that session's --session"), 1);
         }
         let path = draft_path(&ctx.root, &target);
+        // A missing or incorrect key must not discard the saved draft.
+        if store.encryption_enabled() {
+            store.read_bytes(&path, false).ok()?;
+        }
         let lock = careerbrew_sessions::drafts::locked(
             &target,
             std::time::Duration::from_secs(10),
             &ctx.root.join("drafts"),
         )
         .ok()?;
-        match std::fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return None,
-        }
-        if path.exists() {
-            return None;
+        // Recheck under the draft lock and replace atomically through Store.
+        if store.encryption_enabled() {
+            store.read_bytes(&path, false).ok()?;
         }
         store.write_text(&path, &body).ok()?;
-        let back = store.read_text(&path, None, false).ok()?;
+        let Ok(back) = store.read_text(&path, None, false) else {
+            return draft_fail("could not read the saved draft", 1);
+        };
         drop(lock);
         let row = careerbrew_sessions::drafts::compare(&body, back.as_deref());
         let sent = row["sent_chars"].as_u64()?;

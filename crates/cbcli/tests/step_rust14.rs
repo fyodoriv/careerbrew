@@ -119,7 +119,6 @@ fn broken_redaction_inputs_refuse_before_stopping_the_feed() {
     strict("2026-11-20T09:00:00");
     for (file, bytes) in [
         ("sensitive-terms.txt", &[0xff][..]),
-        ("plugins.lock.json", b"{"),
         ("profile.yaml", b"sensitive: ["),
     ] {
         let home = prepare_setup(&Setup {

@@ -1527,6 +1527,55 @@ mod tests {
     use super::iso;
 
     #[test]
+    fn recorded_review_checks_the_lock_without_dispatch() {
+        use crate::steps::Ctx;
+        use std::{env, fs, process::Command};
+        // Isolate the vault and fixtures from parallel tests.
+        let Ok(dir) = env::var("REVIEW_TEST_HOME") else {
+            let home = tempfile::tempdir().unwrap();
+            let status = Command::new(env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("REVIEW_TEST_HOME", home.path())
+                .env("CAREERBREW_HOME", home.path().join("records"))
+                .env("CAREERBREW_HTTP_FIXTURES", home.path())
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert!(home.path().join("records/plugins.lock.json").exists());
+            return;
+        };
+        let root = std::path::Path::new(&dir).join("records");
+        fs::create_dir_all(root.join("work")).unwrap();
+        fs::write(root.join("work/connectors.yaml"), "connectors: []\n").unwrap();
+        let ctx = Ctx {
+            root,
+            env: &crate::Env {
+                columns: None,
+                stdout_is_terminal: false,
+                caps: crate::events::Caps::from_env(|_| None),
+            },
+            reg: &crate::registry::Registry::load().unwrap(),
+        };
+        let args = crate::args::parse(ctx.reg, "work.review-ask", &["invalid-url".into()]).unwrap();
+        // Even a local URL validation error is a served review.
+        assert!(super::recorded_review(&args, &ctx).is_some());
+        let lock = ctx.root.join("plugins.lock.json");
+        fs::write(&lock, r#"{"plugins":{}}"#).unwrap();
+        assert!(super::recorded_review(&args, &ctx).is_none());
+
+        let profile = ctx.root.join("profile.yaml");
+        fs::write(&profile, "sensitive: [2026-11-20, '2026-11-21']\n").unwrap();
+        let terms = super::super::machine_facts::sensitive_terms(&ctx, &[]).unwrap();
+        assert_eq!(terms, ["2026-11-21"]);
+        assert_eq!(ctx.say_terms().unwrap(), terms);
+        // Exercise the reader itself. The dispatcher rejects even a valid lock.
+        fs::write(lock, "{").unwrap();
+        assert!(ctx.say_terms().is_none());
+    }
+
+    #[test]
     fn iso_reads_only_forms_both_parsers_share() {
         assert_eq!(iso("2026-11-20T09:00:00"), Some(None));
         assert_eq!(iso("2026-11-20T09:00:00.123456+00:00"), Some(Some(0)));

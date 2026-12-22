@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_sealed_settings.rs,keep-native,rust-00,Recorded parity of settings and import writes in encrypted homes
+crates/cbcli/tests/step_sealed_work.rs,keep-native,rust-00,Recorded parity of work and day writes in encrypted homes

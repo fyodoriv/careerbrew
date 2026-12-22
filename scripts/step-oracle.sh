@@ -45,8 +45,8 @@ record)
 replay)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
     mkdir "$scratch/bin"
-    # Only the synthetic speech scripts need these tools.
-    for tool in cat dirname; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
+    # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
+    for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
     for suite in "${suites[@]}"; do
         binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"

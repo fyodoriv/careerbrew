@@ -1109,9 +1109,9 @@ fn day_question_add_matches_python() {
 fn the_work_day_plan_refuses_what_it_cannot_copy() {
     strict(NOW);
     let sealed = prepare_setup(&Setup {
-        id: "plan-refuse-sealed",
+        id: "plan-sealed",
         cli: &[],
-        files: &[],
+        files: &[("sensitive-terms.txt", "")],
     });
     let verify = prepare_setup(&Setup {
         id: "plan-refuse-verify",
@@ -1134,18 +1134,14 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
         cli: &[],
         files: PLAIN,
     });
+    for args in [
+        &["day", "check"][..],
+        &["day", "update", "/careerbrew", "--status", "running"],
+        &["day", "question", "add", "/careerbrew", "q"],
+    ] {
+        assert_same(&sealed, args, true, "sealed workday");
+    }
     let cases: &[(&str, &Home, &[&str])] = &[
-        ("sealed check", &sealed, &["day", "check"]),
-        (
-            "sealed update",
-            &sealed,
-            &["day", "update", "/careerbrew", "--status", "running"],
-        ),
-        (
-            "sealed question",
-            &sealed,
-            &["day", "question", "add", "/careerbrew", "q"],
-        ),
         (
             "verify step",
             &verify,
@@ -1432,12 +1428,17 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         files: PAGES_OFF,
     });
     let sealed = prepare_setup(&Setup {
-        id: "wave9-refuse-sealed",
+        id: "wave9-sealed",
         cli: ASKED,
         files: &[],
     });
+    assert_same(
+        &sealed,
+        &["day", "question", "recheck"],
+        true,
+        "sealed recheck",
+    );
     let cases: &[(&str, &Home, &[&str])] = &[
-        ("sealed recheck", &sealed, &["day", "question", "recheck"]),
         (
             "a command recheck",
             &command,

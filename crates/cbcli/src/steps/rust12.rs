@@ -996,18 +996,14 @@ fn model_kept(root: &Path, slug: &str, ids: &[&str]) -> Option<()> {
 
 /// What a successful import writes, worked out before anything is written:
 /// the `concepts.yaml` and deck texts. None when Python would write
-/// anything else (a stale list to clear, retests to drop), when the data
-/// folder is sealed, or when a text cannot be proven identical.
+/// anything else (a stale list to clear, retests to drop), or when a text
+/// cannot be proven identical.
 fn import_plan(
     root: &Path,
     slug: &str,
     rows: &[Canon],
     manifest: &Canon,
 ) -> Option<(String, String)> {
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if context.store().encryption_enabled() {
-        return None;
-    }
     if !matches!(manifest, Canon::Null) {
         let map = str_map(manifest)?;
         match lookup(&map, "stale") {
@@ -1097,8 +1093,8 @@ fn emit_concepts(ctx: &Ctx, count: usize) {
 }
 
 /// `learn concepts PROJECT FILE [--check] [--consume]`: the check (any data
-/// folder), the import's "not imported" error, and an import in a plaintext
-/// folder that writes only `concepts.yaml` and the deck.
+/// folder), the import's "not imported" error, and an import
+/// that writes only `concepts.yaml` and the deck.
 fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let project = args.text("project")?;
     let file = args.text("file")?;
@@ -1160,6 +1156,13 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let folder = root.join("learn").join(&slug);
     let manifest = manifest_ok(root, &slug)?;
     notes_ok(&folder.join("notes"))?;
+    if sealed && !check {
+        // Validate both destinations before replacing either record.
+        let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+        for name in ["concepts.yaml", "srs/decks/concepts.yaml"] {
+            context.store().read_bytes(&folder.join(name), false).ok()?;
+        }
+    }
     // An import that may succeed must know its writes first; when it cannot
     // and the project folder is new, the check below would make the folder
     // before the refusal.

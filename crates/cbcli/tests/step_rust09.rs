@@ -1,6 +1,6 @@
 //! rust-09 native handlers: `"work.task-set"` and `"work.done"` must match
 //! the Python console script byte for byte (stdout, exit code, data-root
-//! files, event rows) in synthetic plaintext homes, and refuse every input
+//! files, event rows) in synthetic homes, and refuse every input
 //! they do not port. All task text here is synthetic.
 mod common;
 
@@ -112,6 +112,12 @@ fn work_task_commands_refuse_what_they_do_not_port() {
         cli: &[],
         files: &[("work/tasks.yaml", TASKS)],
     });
+    assert_same(
+        &sealed,
+        &["work", "task-set", "t001", "--impact", "2"],
+        true,
+        "work-tasks-sealed",
+    );
     let odd = prepare_setup(&Setup {
         id: "work-tasks-odd",
         cli: &[],
@@ -131,7 +137,7 @@ fn work_task_commands_refuse_what_they_do_not_port() {
             ),
         ],
     });
-    for home in [&sealed, &odd, &linked] {
+    for home in [&odd, &linked] {
         for (words, label) in [
             (
                 vec!["work", "task-set", "t001", "--impact", "2"],
@@ -391,6 +397,12 @@ fn work_priority_refuses_what_it_does_not_port() {
         cli: &[],
         files: &[],
     });
+    assert_same(
+        &sealed,
+        &["work", "priority", "show"],
+        true,
+        "priority-sealed",
+    );
     let projects = prepare_setup(&Setup {
         id: "priority-projects",
         cli: RANKED,
@@ -417,7 +429,7 @@ fn work_priority_refuses_what_it_does_not_port() {
         cli: &[&["config", "set", "project_priority", "acme=[ab]*"]],
         files: &[(".plaintext", "")],
     });
-    for home in [&sealed, &projects, &results, &ticket, &bracket] {
+    for home in [&projects, &results, &ticket, &bracket] {
         for (words, label) in [
             (
                 vec!["work", "priority", "show"],
@@ -644,6 +656,12 @@ fn work_impact_refuses_what_it_does_not_port() {
         cli: &[],
         files: &[("work/tasks.yaml", IMPACT_TASKS)],
     });
+    assert_same(
+        &sealed,
+        &["work", "impact", "t001", "--result", "ok"],
+        true,
+        "impact-sealed",
+    );
     let odd = prepare_setup(&Setup {
         id: "impact-odd",
         cli: &[],
@@ -672,17 +690,12 @@ fn work_impact_refuses_what_it_does_not_port() {
         true,
         "work.impact: redacted"
     ));
-    for home in [&sealed, &odd] {
-        assert!(
-            !check(
-                home,
-                &["work", "impact", "t001", "--result", "ok"],
-                false,
-                "work.impact: refused"
-            ),
-            "work.impact: served"
-        );
-    }
+    assert!(!check(
+        &odd,
+        &["work", "impact", "t001", "--result", "ok"],
+        false,
+        "work.impact: refused"
+    ));
     let home = impact_home("impact-unicode", &[]);
     assert!(!check(
         &home,
