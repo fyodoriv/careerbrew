@@ -9807,3 +9807,9 @@ PM save case. Replay with `TZ=UTC` and `TZ=Asia/Tokyo`.
 stay unchanged.
 **Pivot.** Investigate any other changed answer before shipping the fix.
 **Anchor.** Python 3.12 (2023), [datetime.fromisoformat](https://docs.python.org/3.12/library/datetime.html#datetime.datetime.fromisoformat).
+
+**Review library (#1280, step A):** the goals, the KEEP / WATCH / PIVOT status
+and six metrics (`readiness`, `retention`, `promo_coverage`, `gap_closure`,
+`estimate_ratio`, `evidence_freshness_days`) moved from
+`crates/cbcli/src/steps/rust28e3.rs` to `crates/reports/src/review.rs`, so the
+CLI and the coming web route share them. Behavior does not change.
