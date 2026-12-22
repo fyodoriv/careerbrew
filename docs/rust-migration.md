@@ -5066,6 +5066,11 @@ promotion case.
 - **Pivot** — Forward any text whose Python validation Rust cannot match before writing. Keep the #438 tests while session reuse and owner actions can call Python.
 - **Anchor** — [Python standing rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
 
+The owner can replace or clear one line of standing rules with
+`work project rules-set --yes`. Rust accepts printable ASCII, trims
+outer spaces and enforces the 1,000-character limit. It hands other
+text to Python before saving. The confirmation and event omit the rule.
+
 #### Confirmed project removal (#1576, #303)
 
 - **Hypothesis** — Rechecking references under the project lock lets Rust remove a confirmed project without deleting notes or leaving a broken link.
