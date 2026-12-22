@@ -85,6 +85,7 @@ fn batch(native: bool, share: &str, variant: &str, jobs: &str, gate: bool) -> Re
             "scripts/check.sh"
         })
         .env("CHECK_STEPS", "e2e")
+        .env("CHECK_EVALS", "0")
         .env("RUST_TEST_GROUP", "xtask");
     } else if coverage {
         if !native {
