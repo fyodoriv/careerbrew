@@ -29,6 +29,7 @@ tests:
 - {args: [{a: 0.1, b: 0.2, c: 0.7}, 1.0], expected: {c: 0.7, b: 0.2, a: 0.1}, note: p of 1 keeps all}
 - {args: [{x: 0.3, y: 0.3}, 0.9], expected: {x: 0.5, y: 0.5}, note: the probabilities do not add to 1}
 - {args: [{a: 0.2, b: 0.1}, 1.0], expected: {a: 0.6667, b: 0.3333}, note: rounded to 4 decimals}
+- {args: [{a: 0.749999999, b: 0.250000001}, 0.75], expected: {a: 1.0}, note: a sum at p - 1e-9 is enough}
 hints:
 - 'sorted(probs.items(), key=lambda kv: (-kv[1], kv[0])).'
 - Add the token first, then test the running sum.

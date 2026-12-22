@@ -8,7 +8,7 @@ import subprocess
 import pytest
 import yaml
 
-from careerbrew import paths
+from careerbrew import paths, teacher
 from careerbrew.tutor import exercises
 
 START = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "start.sh"
@@ -80,20 +80,21 @@ def test_the_tests_of_an_ai_exercise_refuse_a_nearly_right_answer(order, monkeyp
 
 
 # The course is also read at work, so its text does not talk about interviews or a job hunt.
-JOB_HUNT = re.compile(r"\b(interview(?:ed|ing|ers?)?s?|recruiters?|hiring|résumés?|job (?:search|hunt|offer)s?|linkedin|applicants?)\b", re.IGNORECASE)
+JOB_HUNT = re.compile(r"\b(interview(?:ed|ing|ers?)?s?|recruiters?|hiring|résumés?|job\s+(?:search|hunt|offer)s?|linkedin|applicants?)\b", re.IGNORECASE)
 SOURCE_FIELDS = {"url", "cites", "repo", "source"}
+SHARED_HEADING = re.compile(r"^## In the interview[ \t]*$", re.MULTILINE)  # every card explanation has it
 
 
-def _words(value):
+def _words(value, field=None):
     if isinstance(value, dict):
         for key, child in value.items():
             if key not in SOURCE_FIELDS:
-                yield from _words(child)
+                yield from _words(child, key)
     elif isinstance(value, list):
         for child in value:
-            yield from _words(child)
+            yield from _words(child, field)
     elif isinstance(value, str):
-        yield from JOB_HUNT.findall(value.replace("## In the interview", ""))  # every deck shares this heading
+        yield from JOB_HUNT.findall(SHARED_HEADING.sub("", value) if field == "explanation" else value)
 
 
 def _course_texts():
@@ -115,4 +116,21 @@ def _course_texts():
 
 def test_the_ai_course_does_not_talk_about_a_job_hunt():
     assert JOB_HUNT.findall("Interviewers ask in an interview about a job search on LinkedIn.") and not JOB_HUNT.findall("Resume the run for each candidate.")
+    assert list(_words("Plan your job\nhunt")) == ["job\nhunt"]
+    assert list(_words({"explanation": "Ask about ## In the interview today."})) == ["interview"]
+    assert list(_words({"answer": "## In the interview"})) == ["interview"]
+    assert list(_words({"explanation": "Text.\n## In the interview\nMore."})) == []
     assert {name: found for name, text in _course_texts() if (found := list(_words(text)))} == {}
+
+
+@pytest.mark.parametrize(
+    "areas",
+    [None, "", "areas: null", "areas: [{pattern: python for ai work}]", "areas: [{pattern: python for ai work, title: null}]", "areas: [{pattern: python for ai work, title: 3}]"],
+)
+def test_a_lesson_without_a_usable_course_title_keeps_the_pattern_name(areas, tmp_path, monkeypatch):
+    if areas is not None:
+        course = tmp_path / "knowledge" / "curricula" / "ai-engineering"
+        course.mkdir(parents=True)
+        (course / "areas.yaml").write_text(areas, encoding="utf-8")
+    monkeypatch.setattr(paths, "REPO_ROOT", tmp_path)
+    assert teacher._lesson_name("python for ai work") == "python for ai work"

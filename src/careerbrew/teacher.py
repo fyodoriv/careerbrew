@@ -151,8 +151,9 @@ def _lesson_name(pattern: str) -> str:
     """The course's own name for an AI engineering pattern, with its capitals; else the pattern."""
     if pattern not in exercises.AI_PATTERNS:
         return pattern
-    areas = yaml.safe_load((paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml").read_text(encoding="utf-8"))["areas"]
-    return next((a["title"] for a in areas if a["pattern"] == pattern), pattern)
+    path = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
+    return next((a["title"] for a in (data or {}).get("areas") or [] if a.get("pattern") == pattern and isinstance(a.get("title"), str)), pattern)
 
 
 def _step(kind: str, title: str, why: str, **data: Any) -> dict[str, Any]:

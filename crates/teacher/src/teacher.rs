@@ -141,7 +141,11 @@ pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
     if !seams::AI_PATTERNS.contains(&pattern) {
         return Ok(pattern.to_string());
     }
-    let data = std::fs::read_to_string(repo.join("knowledge/curricula/ai-engineering/areas.yaml"))?;
+    let path = repo.join("knowledge/curricula/ai-engineering/areas.yaml");
+    if !path.is_file() {
+        return Ok(pattern.to_string());
+    }
+    let data = std::fs::read_to_string(path)?;
     let canon = careerbrew_vault::json_yaml::yaml_read(&data)
         .map_err(|_| err("ValueError", "invalid areas file"))?;
     let areas = careerbrew_setup::value::from_canon(&canon);

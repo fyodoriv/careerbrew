@@ -6,10 +6,6 @@ average-by-group:
 bm25-score:
 - {line: "avg = sum(len(d) for d in docs) / total if total else 0", change: "0 -> 1", why: "with no documents the average is never read"}
 - {line: "avg = sum(len(d) for d in docs) / total if total else 0", change: "0 -> -1", why: "with no documents the average is never read"}
-fuse-rankings:
-- {line: "totals[doc_id] = totals.get(doc_id, 0.0) + 1 / (k + rank)", change: "1 -> 2", why: "every total doubles, so the order stays"}
-- {line: "return sorted(totals, key=lambda i: (-round(totals[i], 10), i))", change: "10 -> 11", why: "float noise is far below both precisions"}
-- {line: "return sorted(totals, key=lambda i: (-round(totals[i], 10), i))", change: "10 -> 9", why: "float noise is far below both precisions"}
 spot-stuck-agent:
 - {line: "if all(c == window[0] for c in window):", change: "0 -> 1", why: "all equal to one item means all equal to any item"}
 - {line: "if all(c == window[0] for c in window):", change: "0 -> -1", why: "all equal to one item means all equal to any item"}
@@ -23,8 +19,6 @@ token-bucket:
 - {line: "if self.last is None or now > self.last:", change: "> -> >=", why: "it stores the time it already holds"}
 latency-percentiles:
 - {line: "return {str(p): ordered[max(1, -(-p * n // 100)) - 1] if n else None for p in points}", change: "1 -> 0", why: "the rank is already 1 or more for every percentile from 1"}
-top-p-filter:
-- {line: "if total >= p - 1e-9:", change: ">= -> >", why: "the 1e-9 is slack for float noise, not a limit a test can state"}
 attention-by-hand:
 - {line: "scale = math.sqrt(len(k[0]))", change: "0 -> -1", why: "every key vector has the same length"}
 - {line: "out.append([round(sum(w * v[j][c] for j, w in enumerate(weights)) / total, 4) for c in range(len(v[0]))])", change: "0 -> -1", why: "every value vector has the same length"}

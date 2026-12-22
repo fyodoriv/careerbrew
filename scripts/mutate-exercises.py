@@ -128,8 +128,7 @@ def measure(ex: dict[str, Any], equivalent: list[dict[str, str]]) -> tuple[int, 
             survivors.append(f"{change} in `{line}`")
         else:
             killed += 1
-    stale = [f"{change} in `{line}`" for line, change in sorted(listed - used)]
-    return counted, killed, survivors, stale
+    return counted, killed, survivors, [f"{change} in `{line}`" for line, change in sorted(listed - used)]
 
 
 def main(ids: list[str]) -> int:

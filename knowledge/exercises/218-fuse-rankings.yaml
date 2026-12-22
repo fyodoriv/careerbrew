@@ -39,6 +39,8 @@ tests:
           ff, a], [f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f,
           f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, ff,
           ff, a]]], expected: [f, ff, m, a], note: 'k is 60: two 63rd places lose to one first place'}
+- {args: [[[z, a]], 100222], expected: [a, z], note: 'equal to 10 decimals, so the id decides'}
+- {args: [[[z, a]], 31795], expected: [z, a], note: the tenth decimal still counts}
 hints:
 - Use enumerate(ranking, start=1) to get ranks.
 - Keep a set of ids already counted for the current list.
