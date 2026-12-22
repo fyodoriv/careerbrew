@@ -7069,6 +7069,15 @@ The answer keeps Python's bytes: a stored record keeps the key order of its
 file, and a float keeps Python's text. A goal company that is blank or not
 text goes to Python.
 
+**Teach complete (#1280):** the front also answers `POST /api/teach/complete`.
+It checks the files and the values a step needs before the first write, and
+hands any other request to Python. After a write it never hands over: a
+refused act is 400 and a failure is 500, with the status and `web.api` row
+Python gives. Learner code runs in the checkout's
+`.venv/bin/python` through the isolated runner. The Rust teacher now keeps the
+lesson explanation and marks a new card's row, as Python does. No kind of step
+calls `goals.replan`.
+
 **rust-29e, tutor views (2026-12-03, #452):** the native web front now
 answers seven tutor GET routes and one control itself
 (`crates/web/src/tutor_views.rs`): `/api/mistakes`, `/api/goals`,
