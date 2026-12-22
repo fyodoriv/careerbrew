@@ -229,11 +229,20 @@ fn full_page_matches_python() {
 /// refreshed, because the copy has no Git folder.
 fn start_matches_python() {
     let mut h = home(true);
-    // The trap rows name this machine's shell tools. Fix them, so an answer
-    // recorded on macOS holds on Linux.
-    h.path = "/usr/bin:/bin".to_owned();
+    // The trap rows name this machine's shell tools. Fake them, so an answer
+    // recorded on macOS holds on Linux. The rest of the path stays the
+    // suite's own, which the signature writes as `<tools>`.
     let gnu = "echo 'sed (GNU sed) 4.9'";
-    common::fake_tools(&mut h, &[("sed", gnu), ("bash", "echo 5")]);
+    common::fake_tools(
+        &mut h,
+        &[
+            ("sed", gnu),
+            ("bash", "echo 5"),
+            ("python3", "exit 0"),
+            // `command -v python3` runs in `sh`, which the replay path lacks.
+            ("sh", "exec /bin/sh \"$@\""),
+        ],
+    );
     common::with_env(&mut h, "SHELL", "/bin/zsh");
     let settings =
         "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nwork_checkouts: []\n";

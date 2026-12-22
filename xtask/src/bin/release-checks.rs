@@ -522,7 +522,10 @@ mod tests {
         .map(str::trim)
         .collect();
         for name in DEFAULT_CHECKS {
-            assert!(!name.to_lowercase().contains("macos") && jobs.contains(&name));
+            // ci.yml names its summary by expression; a push gets the `|| 'local-gate'` fallback.
+            let fallback = format!("|| '{name}' }}}}");
+            assert!(!name.to_lowercase().contains("macos"));
+            assert!(jobs.iter().any(|j| *j == name || j.ends_with(&fallback)));
         }
     }
 }

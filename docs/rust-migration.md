@@ -1,7 +1,5 @@
 # Rust migration plan
 
-New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
-
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests

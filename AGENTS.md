@@ -21,12 +21,6 @@ non-goals and kill criteria decide every trade-off.
 - Litmus test: if it reads or writes the user's career data, it is careerbrew.
 - So a new career workflow is a careerbrew CLI action, skill, or command in this repo (or in a company plugin, [`docs/plugins.md`](docs/plugins.md)). Never write it into agentbrew config or by hand into an agent config folder such as `~/.claude/commands/`.
 
-## No new Python features
-
-Until 8 February 2027, do not add Python features: careerbrew must run without Python by then, and each new line is written twice (#1236, owner decision of 22 December 2026).
-Write new work in Rust or TypeScript.
-The hosted `python-growth` step allows net new lines in `*.py` outside the top-level `tests/` folder only in a `fix:` or `security:` pull request, at most 150 ([`docs/ci.md`](docs/ci.md), "No new Python").
-
 ## Commands
 
 Run commands from the repo root.
@@ -101,7 +95,7 @@ Keep one sentence per line in this section, so two PRs that edit different sente
 
 1. Branch `type/short-description` from `main`.
 2. Write the task's Hypothesis, Measurement, Success, and Pivot before the code.
-3. Make the change with its tests and docs. Run lint, format and type checks while you work; tests run on hosted CI only. Push as soon as the change is reviewable: a push runs only the leak and secret scans (seconds), and the hosted checks run the full gate on clean runners ([`docs/ci.md`](docs/ci.md)). A local gate (`scripts/check.sh`, or `scripts/batch-gate.sh`) runs only with the opt-out, when the hosted checks are unavailable.
+3. Make the change with its tests and docs. Run lint, format and type checks while you work; tests run on hosted CI only. Push as soon as the change is reviewable: a push runs only the leak and secret scans (seconds), and the hosted checks run on clean runners: keep the PR a draft while you work and mark it ready once, to run the full gate ([`docs/ci.md`](docs/ci.md), "Which event runs which jobs"). A local gate (`scripts/check.sh`, or `scripts/batch-gate.sh`) runs only with the opt-out, when the hosted checks are unavailable.
 4. Commit with a conventional header (`feat:`, `fix:`, `docs:`, `chore:`).
 5. Open a PR with `## Summary`, `## Details`, `## Docs`, and Predicted / Observed / Lesson. The lesson goes in the PR body under Predicted / Observed / Lesson; add no file to the learnings folder under `docs/` (the public tree leaves that folder out, and the `public-readiness` check fails a pull request that adds one). Merge when the hosted checks are green (`gh pr checks <pr>`); read a red check with `gh run view <run-id> --log-failed` before any fix.
 6. A merge that users notice (`feat:`, `fix:` or `perf:`, or a breaking change) is released automatically by `.github/workflows/release-on-need.yml` once CI and `public-readiness` are green on `main` ([`docs/ci.md`](docs/ci.md), "Automatic releases"). It tags `vX.Y.Z` without committing to `main`; run `scripts/release.sh <x.y.z>` on a branch and merge it when the installed `pyproject.toml` version (and the version tiles in `docs/telemetry-tiles.md`) should move.
