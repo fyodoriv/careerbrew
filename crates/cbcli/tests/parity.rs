@@ -665,6 +665,62 @@ fn a_perfect_first_grade_matches_python_within_the_scheduler_window() {
     compare_first_grade("clarify,approach,correct,complexity,test", true);
 }
 
+#[test]
+fn weekly_drill_confirmations_also_record_through_python() {
+    let mut home = prepare_setup(&Setup {
+        id: "weekly-python",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let attempts = || {
+        let path = home.data.join("tutor/attempts.jsonl");
+        if !path.exists() {
+            return Vec::new();
+        }
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .collect()
+    };
+    for item in [
+        "sd-staff-feed-1-worked",
+        "beh-staff-scope-1",
+        "deep-dive-overview-1",
+    ] {
+        let before = attempts();
+        let proposal = observe_current(
+            &home,
+            &[
+                "drill",
+                "speak",
+                item,
+                "--text",
+                "requirements and tradeoffs",
+            ],
+            &Side::Native,
+        );
+        assert_eq!(proposal.code, Some(0), "{proposal:?}");
+        assert_eq!(attempts(), before);
+        let line = proposal
+            .stdout
+            .lines()
+            .find_map(|s| s.trim().strip_prefix("careerbrew drill answer "))
+            .unwrap();
+        let words = careerbrew_voice::shlex::split(line).unwrap();
+        assert_eq!(words[0], item);
+        assert_eq!(words[1], "--met");
+        let mut args = vec!["drill", "answer"];
+        args.extend(words.iter().map(String::as_str));
+        let confirmed = observe_current(&home, &args, &Side::Python);
+        assert_eq!(confirmed.code, Some(0), "{confirmed:?}");
+        let rows = attempts();
+        assert_eq!(rows.len(), before.len() + 1);
+        assert_eq!(rows[before.len()]["item"], item);
+    }
+}
+
 fn compare_first_grade(met: &str, easy: bool) {
     use serde_json::Value;
     let mut home = prepare_setup(&Setup {
