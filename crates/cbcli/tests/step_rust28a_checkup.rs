@@ -4,6 +4,9 @@
 //! sides. The native side runs with no Python (`CAREERBREW_NATIVE_PYTHON`
 //! names a missing file), so a hand-over could not hide a native mismatch.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -25,6 +28,7 @@ fn home_cli(
     files: &'static [(&'static str, &'static str)],
 ) -> Home {
     let mut h = prepare_setup(&Setup { id, cli, files });
+    synthetic_index(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }

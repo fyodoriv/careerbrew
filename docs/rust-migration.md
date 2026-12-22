@@ -8236,6 +8236,19 @@ or need for Python during replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+Setup for a command that still refuses runs once under the pinned
+recorder. The test stores its synthetic files and inputs separately
+from the expected CLI output. Replay rejects changed inputs. It restores
+sealed files with a fresh home key and keeps the eight deliberately
+different inputs as independent controls.
+
+The study project uses a fixed synthetic source. A product README change
+therefore cannot affect the expected learning results. The day fixture
+pins setup timestamps and resource samples before either CLI sees the
+home. It checks the contents of the decrypted files after each run.
+The plugin checks replace only the generated plugin name in paths and
+keep the policy and tamper tests.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
