@@ -177,7 +177,8 @@ fn clock(now: &str, zone: &str) {
 
 /// The pinned Python view's response body, recorded.
 fn python_view(home: &Home, key: &str) -> String {
-    let body = oracle::answer(&format!("{key}/work"), || {
+    let start = oracle::start(home, &["GET", "/api/work"]);
+    let body = oracle::answer(&format!("{key}/work"), start, || {
         let code = "from careerbrew import server; print(server._encode(server.work()).decode())";
         let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
         base(&mut cmd, home);

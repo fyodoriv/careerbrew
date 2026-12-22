@@ -10,6 +10,8 @@
 //! 2. selection: a planted binary runs only when it is current, never when a
 //!    source file is newer, when `CAREERBREW_NATIVE_TOOLS=0`, or for the
 //!    leading `--` that only the old input-key code hashes.
+#[path = "support/release_oracle.rs"]
+mod reference;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -198,10 +200,11 @@ fn receipts(dir: &Path, discovery: &Value, execution: &Value) -> Output {
     std::fs::write(dir.join("d.json"), serde_json::to_vec(discovery).unwrap()).unwrap();
     std::fs::write(dir.join("e.json"), serde_json::to_vec(execution).unwrap()).unwrap();
     // Relative paths: the wrapper must keep the caller's folder.
-    let s = root().join("scripts/browser-test-receipts.sh");
-    let run = |native: Option<&Path>| {
+    let run = |checkout: &Path, native: Option<&Path>| {
         let mut cmd = Command::new("bash");
-        cmd.arg(&s).args(["d.json", "e.json"]).current_dir(dir);
+        cmd.arg(checkout.join("scripts/browser-test-receipts.sh"))
+            .args(["d.json", "e.json"])
+            .current_dir(dir);
         clean(&mut cmd);
         match native {
             Some(bin) => cmd.env("CAREERBREW_XTASK_BIN", bin),
@@ -209,12 +212,39 @@ fn receipts(dir: &Path, discovery: &Value, execution: &Value) -> Output {
         };
         cmd.output().unwrap()
     };
-    let native = run(Some(Path::new(XTASK)));
-    let old = run(None);
+    let native = run(root(), Some(Path::new(XTASK)));
+    let old = reference::answer(
+        dir,
+        &[
+            "browser-test-receipts.sh",
+            "d.json",
+            "e.json",
+            "CAREERBREW_NATIVE_TOOLS=0",
+        ],
+        || run(&reference::pinned(), None),
+    );
     assert_eq!(native.stdout, old.stdout);
     assert_eq!(native.stderr, old.stderr);
     assert_eq!(native.status.code(), old.status.code());
     native
+}
+
+#[test]
+fn changing_either_receipt_script_invalidates_the_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    let scripts = [
+        "scripts/browser-test-receipts.sh",
+        "scripts/browser-test-receipts.py",
+    ];
+    for path in scripts {
+        write(dir.path(), path, "a");
+    }
+    let before = reference::receipt_sources(dir.path());
+    for path in scripts {
+        write(dir.path(), path, "b");
+        assert_ne!(before, reference::receipt_sources(dir.path()), "{path}");
+        write(dir.path(), path, "a");
+    }
 }
 
 #[test]

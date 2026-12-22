@@ -7,7 +7,10 @@ mod oracle;
 use oracle::assert_same;
 use oracle::prepare_setup;
 
-use common::{observe, observe_current, restore, strict, Home, Observed, Setup, Side};
+use common::{
+    assert_parity_after_init_with, assert_refused_unwritten, observe, observe_current, restore,
+    strict, Home, Observed, Setup, Side,
+};
 use std::io::Write;
 use std::path::Path;
 use std::process::Command;
@@ -265,11 +268,15 @@ fn data_decrypt_preserves_appended_terms() {
         result
     };
 
-    let expected = oracle::answer("appended-terms", || {
-        let python = decrypt(Side::Python);
-        assert_eq!(decrypt(Side::Console), python);
-        oracle::result(&python)
-    });
+    let expected = oracle::answer(
+        "appended-terms",
+        oracle::start(&home, &["data", "decrypt", "--yes", "encryption"]),
+        || {
+            let python = decrypt(Side::Python);
+            assert_eq!(decrypt(Side::Console), python);
+            oracle::result(&python)
+        },
+    );
     assert_eq!(oracle::result(&decrypt(Side::Native)), expected);
 }
 
@@ -509,9 +516,22 @@ fn observe_repo(home: &Home, repo: &Path, args: &[&str], native: bool) -> Observ
     if native {
         return probe();
     }
-    let saved = oracle::answer(&format!("public/{}", oracle::next_case()), || {
-        oracle::result(&probe())
+    let files = [
+        "scripts/check.sh",
+        ".metrics/events.jsonl",
+        ".metrics/e2e-results.json",
+    ]
+    .map(|path| {
+        let file = repo.join(path);
+        file.try_exists()
+            .unwrap()
+            .then(|| std::fs::read(file).unwrap())
     });
+    let saved = oracle::answer(
+        &format!("public/{}", oracle::next_case()),
+        serde_json::json!([oracle::start(home, args), files]),
+        || oracle::result(&probe()),
+    );
     oracle::observed(saved)
 }
 
@@ -893,14 +913,17 @@ fn review_refuses_what_it_cannot_prove() {
         &Setup {
             id: "review-setting",
             cli: &[],
-            files: &[
-                PLAIN,
-                ("settings.yaml", "run_pages: false\nwork_start: '09:00'\n"),
-            ],
+            files: &[PLAIN, ("settings.yaml", "run_pages: 1\n")],
         },
         &["review"],
-        "review other setting",
+        "review pages setting that is not a flag",
     );
+    let setting = prepare_setup(&Setup {
+        id: "review-setting-files",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "run_pages: 1\n")],
+    });
+    assert_refused_unwritten(&setting, &["review"], "review pages setting");
     refuses(
         &Setup {
             id: "review-goals",
@@ -948,4 +971,35 @@ fn review_comparison_detects_outcome_data() {
         "{}",
         python.stdout
     );
+}
+
+#[test]
+fn review_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "review-init",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    assert!(assert_same(&home, &["review"], true, "review after init"));
+    let all: &[&[&str]] = &[&["review"]];
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["review-terms", "review-sealed"],
+        all,
+        all,
+    );
+}
+
+/// `review` ignores the settings keys that Python ignores.
+#[test]
+fn review_serves_a_setting_it_does_not_read() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "review-ignored-setting",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "work_start: '09:00'\n")],
+    });
+    assert!(assert_same(&home, &["review"], true, "ignored setting"));
 }

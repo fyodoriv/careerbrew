@@ -1,0 +1,2 @@
+crates/day/src/page.rs,keep-native,rust-00,Render a day run page and write its summary as report.py does
+crates/day/src/page.css,keep-native,rust-00,The inline style of a day run page

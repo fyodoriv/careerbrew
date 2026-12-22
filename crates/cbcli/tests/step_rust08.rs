@@ -214,9 +214,11 @@ fn pair_negative_controls() {
         files: &[],
     });
     let a = observe(&personal, &["pair", "init"], &Side::Native);
-    let b = oracle::answer("pair/corporate", || {
-        oracle::result(&observe(&corporate, &["pair", "init"], &Side::Python))
-    });
+    let b = oracle::answer(
+        "pair/corporate",
+        oracle::start(&corporate, &["pair", "init"]),
+        || oracle::result(&observe(&corporate, &["pair", "init"], &Side::Python)),
+    );
     assert!(a.stdout.starts_with("pairing key written to "), "{a:?}");
     assert!(
         b["stdout"]

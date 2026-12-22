@@ -123,7 +123,7 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Ported("rust-18")),
     get("/api/work/projects", Ported("rust-09")),
-    get("/api/standup", Python("rust-18")),
+    get("/api/standup", Ported("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
     get_prefix("/api/focus/", Python("rust-09")),
@@ -139,13 +139,13 @@ pub const ROUTES: &[Route] = &[
     get("/api/time-saved", Ported("rust-24")),
     get("/api/config", Ported("rust-02")),
     get("/api/actions", Ported("rust-26")),
-    get("/api/setup", Python("rust-07")),
+    get("/api/setup", Ported("rust-07")),
     get("/api/cards", Ported("rust-20")),
     get("/api/library", Ported("rust-20")),
     get_prefix("/api/library/", Ported("rust-20")),
-    get("/api/teach", Python("rust-21")),
+    get("/api/teach", Ported("rust-21")),
     get("/api/teach/improvements", Ported("rust-21")),
-    get("/api/drill", Python("rust-21")),
+    get("/api/drill", Ported("rust-21")),
     get("/api/goals", Ported("rust-21")),
     get("/api/mistakes", Ported("rust-21")),
     get("/api/exercises", Ported("rust-22")),
@@ -162,8 +162,8 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/actions/", Ported("rust-26")),
     post("/api/timing", Ported("rust-24")),
     post("/api/config", Ported("rust-02")),
-    post("/api/drill/voice", Python("rust-23")),
-    post("/api/teach/complete", Python("rust-21")),
+    post("/api/drill/voice", Ported("rust-23")),
+    post("/api/teach/complete", Ported("rust-21")),
     post("/api/teach/draft", Ported("rust-21")),
     post("/api/teach/feedback", Ported("rust-21")),
     post("/api/goals", Python("rust-21")),
@@ -758,6 +758,9 @@ impl State {
         if path == "/api/jobs" || path.starts_with("/api/interviews") {
             return crate::jobs_views::read(&self.ctx, &self.dist, path);
         }
+        if path == "/api/drill" {
+            return crate::drill_views::read(&self.ctx);
+        }
         if let Some(answer) = crate::tutor_views::read(&self.ctx, &self.dist, path) {
             return Some(answer);
         }
@@ -775,9 +778,11 @@ impl State {
         }
         match path {
             "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
+            "/api/setup" => crate::setup_views::setup(&self.ctx),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
+            "/api/standup" => crate::standup_view::read(&self.ctx),
             _ => self.native_get(path).map(Ok),
         }
     }
@@ -908,7 +913,7 @@ impl State {
     fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
         let t0 = Instant::now();
         let length = content_length(req).ok()?;
-        if !(0..=POST_MAX_BYTES).contains(&length) || body.len() > length as usize {
+        if !(0..=post_limit(path)).contains(&length) || body.len() > length as usize {
             return None;
         }
         let parsed: serde_json::Value = if body.is_empty() {
@@ -918,6 +923,7 @@ impl State {
         };
         let answer = once(|| match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed),
+            "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
             _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)

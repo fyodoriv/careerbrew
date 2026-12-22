@@ -434,6 +434,12 @@ fn notify_act_refuses_what_it_cannot_copy() {
             ("day/inbox.json", INBOX),
         ],
     });
+    assert_same(
+        &home,
+        &["notify", "act", "n-9999", "read"],
+        true,
+        &format!("{NOTIFY_ACT} unknown id"),
+    );
     for argv in [
         // Accept and Dismiss of a suggestion decide the inbox item.
         &["notify", "act", "n-0001", "accept"][..],
@@ -441,7 +447,6 @@ fn notify_act_refuses_what_it_cannot_copy() {
         // Python's own errors: a closed row, an unknown id, a bad action.
         &["notify", "act", "n-0005", "dismiss"][..],
         &["notify", "act", "n-0004", "accept"][..],
-        &["notify", "act", "n-9999", "read"][..],
         &["notify", "act", "n-0004", "open"][..],
     ] {
         assert!(
@@ -1238,4 +1243,5 @@ fn a_plugin_that_grants_business_reading_refuses() {
         false,
         "plugin grant"
     ));
+    assert_refused_unwritten(&home, &["work", "session", "list"], "plugin grant");
 }

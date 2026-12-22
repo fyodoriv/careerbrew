@@ -1,9 +1,66 @@
 //! Native rust-13 normalization and identity controls; open asks (#228,
 //! #374) and calendar replies (#316).
 
-use careerbrew_feed::{feed, transcript, ComponentProvider, Declaration, Result};
+use careerbrew_feed::{feed, sources, transcript, ComponentProvider, Declaration, Result};
 use serde_json::{json, Value};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+
+/// Issue #1281: with no recorded fixtures, a pull reads its source over real
+/// HTTP (a loopback server here) and stores the events.
+#[test]
+fn a_pull_without_fixtures_reads_the_source_over_http() {
+    let workspace = workspace();
+    let root = &workspace.root;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let api = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let server = std::thread::spawn(move || {
+        [
+            json!({"user": {"id": "PME"}}),
+            json!({"incidents": [{"id": "PINC", "title": "Synthetic page",
+                "created_at": "2026-10-21T12:00:00Z", "status": "triggered"}]}),
+            json!({"log_entries": [], "more": false}),
+        ]
+        .into_iter()
+        .map(|body| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
+                head.push(byte[0]);
+            }
+            let body = body.to_string();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            String::from_utf8(head).unwrap().to_ascii_lowercase()
+        })
+        .collect::<Vec<_>>()
+    });
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::set_var("CB_PULL_TOKEN", "synthetic");
+    std::fs::create_dir_all(root.join("work")).unwrap();
+    std::fs::write(
+        root.join("work/connectors.yaml"),
+        format!("connectors:\n  - {{kind: pagerduty, token: 'env:CB_PULL_TOKEN', api: '{api}'}}\n"),
+    )
+    .unwrap();
+
+    let stats = sources::pull(root, &NoTools).unwrap();
+
+    assert_eq!(stats["errors"], 0, "{stats}");
+    assert_eq!(stats["new"], 1);
+    let rows = feed::load(root).unwrap();
+    assert_eq!(rows[0]["id"], "pagerduty:PINC");
+    let requests = server.join().unwrap();
+    assert!(requests[0].starts_with("get /users/me "));
+    assert!(requests
+        .iter()
+        .all(|head| head.contains("authorization: token token=synthetic")));
+}
 
 #[test]
 fn raw_reply_identities_and_skips_match_the_contract() {

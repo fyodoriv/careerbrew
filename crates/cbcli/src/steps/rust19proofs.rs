@@ -1,5 +1,5 @@
 //! US-129. Only the public projection leaves the store on a pipe.
-//! Owner output and the LinkedIn privacy scan still use Python.
+//! Owner output still uses Python.
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -21,7 +21,8 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
+    // The native renderer only implements the restricted view.
+    if matches!(name, "work.proofs.list" | "work.proofs.view") && ctx.plugins_grant_business() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -29,10 +30,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let path = ctx.root.join("work/proofs/records.jsonl");
     if name == "work.proofs.list" || name == "work.proofs.view" {
-        if ctx.terminal() || args.text("view") == Some("linkedin") {
+        if ctx.terminal() {
             return None;
         }
-        let result = query(args, ctx, load(&store, &path)?)?;
+        let result = query(args, ctx, load(&store, &path)?, &terms)?;
         return if args.flag("json") {
             Some(result)
         } else {
@@ -259,7 +260,7 @@ fn public(row: &Value) -> Option<Value> {
     }))
 }
 
-fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>) -> Option<Outcome> {
+fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>, terms: &[String]) -> Option<Outcome> {
     let view = args.text("view");
     let month = args.text("month").unwrap_or("");
     if !month.is_empty() {
@@ -298,7 +299,18 @@ fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>) -> Option<Outcome> {
         }
         let order = if start.is_empty() { "9999" } else { start };
         let sort = (order.to_owned(), row["id"].as_str()?.to_owned());
-        selected.push((sort, project.to_owned(), public(&row)?));
+        let mut shown = public(&row)?;
+        if view == Some("linkedin") {
+            // Only shipped or merged work, each row with its privacy scan.
+            if !matches!(row["status"].as_str(), Some("shipped" | "merged")) {
+                continue;
+            }
+            let found = scan(&row, terms)?;
+            let fields = shown.as_object_mut()?;
+            fields.insert("privacy_scan".into(), json!("required"));
+            fields.insert("findings".into(), json!(found));
+        }
+        selected.push((sort, project.to_owned(), shown));
     }
     selected.sort_by(|a, b| a.0.cmp(&b.0));
     let mut groups: Vec<(String, Vec<Value>)> = vec![];
@@ -327,10 +339,33 @@ fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>) -> Option<Outcome> {
                 groups[i].1.push(row);
             }
         }
+        Some("linkedin") => {
+            let rows: Vec<Value> = selected.into_iter().map(|r| r.2).collect();
+            if !rows.is_empty() {
+                // The group's name, "public", prints only to the owner.
+                groups.push(("group 1".into(), rows));
+            }
+        }
         None => groups.push((String::new(), selected.into_iter().map(|r| r.2).collect())),
         _ => return None,
     }
     render(args, ctx, groups, month)
+}
+
+/// `len(privacy.find_leaks(...))` over the text a LinkedIn post could take.
+fn scan(row: &Value, terms: &[String]) -> Option<usize> {
+    let mut parts = Vec::new();
+    for key in ["claim", "project", "metric", "metric_scope"] {
+        parts.push(row[key].as_str()?);
+    }
+    for owner in row["co_owners"].as_array()? {
+        parts.push(owner.as_str()?);
+    }
+    Some(
+        careerbrew_policy::canary::Rules::python()
+            .find_leaks(&parts.join("\n"), terms)
+            .len(),
+    )
 }
 
 fn render(
@@ -358,7 +393,7 @@ fn render(
                     .to_owned()
             };
             text.push_str(&format!(
-                "  {}  {:<22} {:<9} {:<8} {:<8} round {}  sources {}{}\n",
+                "  {}  {:<22} {:<9} {:<8} {:<8} round {}  sources {}{}{}\n",
                 row["id"].as_str()?,
                 when.as_str()
                     .filter(|s| !s.is_empty())
@@ -368,7 +403,10 @@ fn render(
                 row["verdict"].as_str()?,
                 row["round"],
                 row["sources"],
-                if retired(row)? { "  retired" } else { "" }
+                if retired(row)? { "  retired" } else { "" },
+                row.get("findings")
+                    .map(|n| format!("  privacy scan: required ({n} finding(s))"))
+                    .unwrap_or_default()
             ));
         }
         data.push(json!({"name":name,"rows":rows}));
@@ -377,6 +415,11 @@ fn render(
         text.push_str(&format!("{view} view: {count} judged proof(s)"));
         if !month.is_empty() {
             text.push_str(&format!(" in {month}"));
+        }
+        if view == "linkedin" {
+            text.push_str(
+                "; run careerbrew privacy scan --file <draft> before any of it leaves this machine",
+            );
         }
         text.push('\n');
         json!({"view":view,"month":month,"count":count,"groups":data})

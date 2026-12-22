@@ -307,10 +307,7 @@ store.write_text(root/"sensitive-terms.txt","zqxcanaryterm\n")
             .output()
             .unwrap()
     };
-    let oracle = |case: &str| {
-        let expected = reference::with_files(r.path(), &["<repo>", rel, case], &[rel], || {
-            let python = reference::pinned().join(".venv/bin/python");
-            isolated(&python,home.path()).arg("-c").arg(r#"
+    let generator = r#"
 import struct,zlib,sys,subprocess
 from argparse import Namespace
 from pathlib import Path
@@ -339,8 +336,20 @@ def png():
 Path(repo,rel).write_bytes(png())
 subprocess.run(["git","-C",repo,"add","--",rel],check=True)
 sys.exit(cmd_privacy_scan(Namespace(files=[],repo=repo,staged=True,show=False)))
-"#).arg(r.path()).arg(rel).arg(case).output().unwrap()
-        });
+"#;
+    let oracle = |case: &str| {
+        let expected =
+            reference::with_files(r.path(), &["<repo>", rel, case], &[rel], generator, || {
+                let python = reference::pinned().join(".venv/bin/python");
+                isolated(&python, home.path())
+                    .arg("-c")
+                    .arg(generator)
+                    .arg(r.path())
+                    .arg(rel)
+                    .arg(case)
+                    .output()
+                    .unwrap()
+            });
         if !reference::recording() {
             git(r.path(), &["add", "--", rel]);
         }

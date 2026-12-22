@@ -2236,6 +2236,13 @@ mod learnw {
         if text.contains('\r') || text.starts_with('\u{feff}') {
             return None;
         }
+        if crate::steps::no_json_at_start(&text) {
+            return ctx.python_error(
+                "learn.tour",
+                "jsondecodeerror",
+                "Expecting value: line 1 column 1 (char 0)",
+            );
+        }
         // The JSON reader keeps one value of a repeated key; `json.loads`
         // keeps the last one at the first one's place.
         if !unique_keys(&text)? {

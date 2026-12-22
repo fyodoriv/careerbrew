@@ -839,6 +839,18 @@ fn seal(h: &Home, rel: &str, text: &str) {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
+    // This snapshot carries one event from the previous failed import.
+    // Fix only its generated timing fields. Keep the rest byte for byte.
+    let log = snap.join("data/logs/events.jsonl");
+    let mut text = std::fs::read_to_string(&log).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for (field, value) in [("ts", serde_json::json!(NOW)), ("ms", serde_json::json!(0))] {
+        if let Some(old) = row.get(field) {
+            let key = format!(r#""{field}": "#);
+            text = text.replacen(&format!("{key}{old}"), &format!("{key}{value}"), 1);
+        }
+    }
+    std::fs::write(log, text).unwrap();
 }
 
 /// rust-29n: an initialized home (the example `profile.yaml` with a
@@ -953,15 +965,27 @@ fn import_control(
     read: impl FnOnce(&Home) -> String,
 ) -> (Observed, String) {
     let key = format!("import/{}", oracle::next_case());
-    let saved = oracle::answer(&key, || {
-        let mut out = observe(h, args, &Side::Python);
-        for line in &mut out.files {
-            if line.starts_with("work/projects.yaml ") {
-                *line = "work/projects.yaml".into();
+    // In-home sheets are already covered by the restored snapshot.
+    let path = std::path::Path::new(args[3]);
+    let sheet = if path.starts_with(&h.data) {
+        None
+    } else {
+        assert!(path.starts_with("tests/fixtures/rust28e") || path.starts_with(h._dir.path()));
+        Some(std::fs::read(repo().join(path)).unwrap())
+    };
+    let saved = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(h, args), sheet]),
+        || {
+            let mut out = observe(h, args, &Side::Python);
+            for line in &mut out.files {
+                if line.starts_with("work/projects.yaml ") {
+                    *line = "work/projects.yaml".into();
+                }
             }
-        }
-        serde_json::json!([oracle::result(&out), read(h)])
-    });
+            serde_json::json!([oracle::result(&out), read(h)])
+        },
+    );
     (
         oracle::observed(saved[0].clone()),
         saved[1].as_str().unwrap().to_owned(),

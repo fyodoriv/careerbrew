@@ -71,6 +71,8 @@ const EVENT: (&str, &str) = (
     tasks: [t001]
 ",
 );
+/// A ladder no native command serves.
+const OTHER_LADDER: (&str, &str) = ("settings.yaml", "run_pages: false\nladder: other\n");
 const LEARN: (&str, &str) = (
     "goals.yaml",
     "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topics: [graphs], minutes_per_day: 90}\n",
@@ -113,8 +115,27 @@ fn the_focus_build_matches_python() {
         FOCUS,
     );
 
-    // The day the clocks go forward in that zone.
-    strict("2027-03-14T09:00:00");
+    // With no task, with nothing left of the day, and on a day off.
+    serve("focus-no-tasks", &[PLAIN, SETTINGS], ALL);
+    // A setting only Python serves: no output, no event.
+    for args in FOCUS {
+        let home = prepare_setup(&Setup {
+            id: "focus-refused",
+            cli: &[],
+            files: &[PLAIN, OTHER_LADDER, TASKS],
+        });
+        assert!(!assert_same(&home, args, false, "focus-refused"));
+    }
+    strict("2026-11-30T18:00:00");
+    serve("focus-after-hours", &[PLAIN, SETTINGS, TASKS], ALL);
+    strict("2026-12-05T10:00:00");
+    serve("focus-day-off", &[PLAIN, SETTINGS, TASKS], ALL);
+
+    // The clocks go forward at 02:00 on 2027-03-14 in that zone: one run
+    // half an hour before, and one whose week crosses the change.
+    strict("2027-03-12T16:00:00");
+    serve("focus-clock-change-week", &[PLAIN, ZONE, TASKS], FOCUS);
+    strict("2027-03-14T01:30:00");
     serve("focus-clock-change", &[PLAIN, ZONE, TASKS], ALL);
     serve(
         "focus-clock-change-study",

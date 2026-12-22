@@ -1142,10 +1142,10 @@ export function SetupView() {
           <>
             <Section title="Connectors" block="connectors">
               {d.connectors.length ? (
-                <ul className="rows">{d.connectors.map((c) => (
-                  <li key={`${c.origin}-${c.kind}`}>
+                <ul className="rows">{d.connectors.map((c, i) => (
+                  <li key={i}>
                     <div className="row-head"><span>{c.kind} {c.ready ? <span className="tag">ready</span> : <span className="tag">needs setup</span>}</span><span className="muted small">{c.origin} · secret: {c.secret ?? "none"}</span></div>
-                    {!c.ready && <ol className="small">{c.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
+                    {!c.ready && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
               ) : <Empty>None connected.</Empty>}
@@ -1156,7 +1156,7 @@ export function SetupView() {
             </Section>
             <Section title="Plugins" block="plugins">
               {d.plugins.length ? (
-                <ul className="rows">{d.plugins.map((p) => <li key={p.name}><div className="row-head"><strong>{p.name}</strong><span className="muted small">{p.version}{p.extends ? ` · extends ${p.extends}` : ""}</span></div>{p.provides.length > 0 && <div className="muted small">{p.provides.join(", ")}</div>}</li>)}</ul>
+                <ul className="rows">{d.plugins.map((p, i) => <li key={i}><div className="row-head"><strong>{p.name}</strong><span className="muted small">{p.version}{p.extends ? ` · extends ${p.extends}` : ""}</span></div>{p.provides.length > 0 && <div className="muted small">{p.provides.join(", ")}</div>}</li>)}</ul>
               ) : <Empty>No plugins: <code>careerbrew plugin new "Company"</code>.</Empty>}
             </Section>
             <section className="card" aria-label="Policy" data-block="policy">
