@@ -40,7 +40,7 @@ def checkout(tmp_path, monkeypatch):
     for name in _sources():
         if (REPO / name).is_dir():
             (root / name).mkdir(parents=True, exist_ok=True)
-        else:
+        elif not (root / name).exists():  # keep the copied rust-toolchain.toml
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text("")
     (root / "crates" / "cbcli" / "Cargo.toml").write_text("")
