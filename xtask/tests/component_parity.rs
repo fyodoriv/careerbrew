@@ -648,7 +648,7 @@ fn observation(spec: &Value, args: &[&str], text: &str) -> Value {
     serde_json::json!({
         "start": digest(&serde_json::json!([spec, args]).to_string()),
         "code": 0,
-        "stdout": digest(text)
+        "stdout": component_replay::report_digest(spec["bin"].as_str(), text)
     })
 }
 
@@ -861,6 +861,7 @@ fn parity(step: &str) {
         if step == "rust12" {
             component_replay::prepare(&home, &entry.python, replay);
         }
+        let started = chrono::Utc::now();
         let stdout = entry.launch(engine, &home, &args, None);
         // Byte-level parity stays; only this run's own folder is hidden.
         let resolved = home.canonicalize().unwrap();
@@ -955,6 +956,9 @@ fn parity(step: &str) {
         }
         if step == "rust24" {
             answer = component_replay::portable_report(&answer, &report);
+        }
+        if step == "rust11" {
+            answer = component_replay::memory(&answer, started, chrono::Utc::now());
         }
         answers.push(answer);
         if entry.flag("trees") {
