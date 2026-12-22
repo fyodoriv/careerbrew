@@ -870,7 +870,6 @@ xtask/tests/fixtures/purevec/driver.py,port,rust-27,Retire the rust-02 Python pu
 xtask/tests/fixtures/purevec/settings.json,port,rust-27,Retire the rust-02 settings vectors with the Python migration oracle
 tests/unit/test_rust05b_storage_hardening.py,port,rust-05,Port rust-05b storage hardening controls for temp files and key and settings and append locks
 tests/unit/test_rust05a_provider_seams.py,port,rust-05,Port rust-05a key and settings and event seam controls
-tests/unit/test_rust07a_shapes.py,port,rust-07,Fixed refusals for malformed plugin policy and manifest shapes
 crates/policy/src/lib.rs,keep-native,rust-00,rust-04d policy core: pure privacy decisions over supplied inputs with no IO
 crates/policy/src/outputs.rs,keep-native,rust-00,rust-04e canary outputs: assert_clean with ids only and redact and _names_private_path
 crates/policy/src/text.rs,keep-native,rust-00,rust-04d Python str rules on Python Unicode tables: lower strip split splitlines and normalize
@@ -885,4 +884,3 @@ crates/policy/src/pyre.rs,keep-native,rust-00,rust-04e backtracking matcher for 
 crates/policy/src/scrub.rs,keep-native,rust-00,rust-04e scrub_public over supplied terms with the PUBLIC_PATTERNS and dangling-word rules
 crates/policy/src/approvals.rs,keep-native,rust-00,rust-04e approval decisions: validate_records request_item decide_items pending guidance and get
 crates/policy/src/access.rs,keep-native,rust-00,rust-04e access decisions: validate_directory blocker _topic owner existing route mentions and judge
-tests/unit/test_rust07b_pure.py,port,rust-07,Pure plugin and machine and sign-in decisions over supplied facts

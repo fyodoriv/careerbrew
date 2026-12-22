@@ -9076,3 +9076,11 @@ nonempty configured variable suggests the corporate role. Remove two
 Python test files with zero unassigned inventory entries.
 **Pivot.** Keep any suite with an unmatched assertion or a live probe.
 **Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
+
+`crates/setup/tests/setup_contracts.rs` replaces the rust-07a shape
+checks with fixed refusal messages and runtime canaries. It replaces
+the rust-07b checks with tests of supplied path and version facts,
+policy intersections, refresh order, machine guards, readiness, cloud
+folders and sign-in decisions. It also starts an isolated process for
+the home marker check. The rust-07c Python suite still compares
+the MCP probes with recorded facts.

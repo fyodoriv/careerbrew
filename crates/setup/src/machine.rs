@@ -700,19 +700,37 @@ pub fn readiness_rows(facts: &Value) -> Vec<Value> {
     rows
 }
 
-pub fn suggest() -> Result<Option<String>> {
-    for plugin in crate::plugins::installed()? {
-        let detect = value::get(&plugin.manifest, "detect")
-            .cloned()
-            .unwrap_or_else(|| json!({}));
-        if value::strings(value::get(&detect, "env"))
+/// Match a detector against the supplied environment and path facts.
+pub fn suggest_decision(
+    detect: &Value,
+    variable_set: impl Fn(&str) -> bool,
+    path_exists: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let matches = value::strings(detect.get("env"))
+        .iter()
+        .any(|name| variable_set(name))
+        || value::strings(detect.get("paths"))
             .iter()
-            .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
-            || value::strings(value::get(&detect, "paths"))
-                .iter()
-                .any(|path| Path::new(path).exists())
-        {
-            return Ok(Some("corporate".into()));
+            .any(|path| path_exists(path));
+    matches.then(|| "corporate".into())
+}
+
+pub fn suggest() -> Result<Option<String>> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    for plugin in crate::plugins::installed()? {
+        let Some(detect) = plugin.manifest.get("detect") else {
+            continue;
+        };
+        let decision = suggest_decision(
+            detect,
+            |name| std::env::var_os(name).is_some_and(|value| !value.is_empty()),
+            |path| match &home {
+                Some(home) => crate::expand_user(Path::new(path), home).exists(),
+                None => Path::new(path).exists(),
+            },
+        );
+        if decision.is_some() {
+            return Ok(decision);
         }
     }
     Ok(None)

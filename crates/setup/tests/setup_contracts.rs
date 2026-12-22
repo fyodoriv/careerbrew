@@ -1,0 +1,360 @@
+//! Setup decisions on synthetic inputs and one isolated installation.
+use careerbrew_setup::{machine, plugins};
+use serde_json::{json, Value};
+use std::{fs, process::Command};
+
+#[test]
+fn detect_under_home() {
+    // Keep the synthetic environment out of other tests in this binary.
+    if let Ok(expected) = std::env::var("CB_SETUP_CHILD") {
+        let want = (!expected.is_empty()).then_some(expected);
+        assert_eq!(machine::suggest().unwrap(), want);
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let plugin = root.join("plugins/sample");
+    fs::create_dir_all(&plugin).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    fs::write(
+        root.join("plugins.lock.json"),
+        r#"{"plugins":{"sample":{}}}"#,
+    )
+    .unwrap();
+    let manifest = json!({"name":"sample","version":"0.1.0","detect":{"env":["SETUP_FLAG"],"paths":["~/.setup-marker"]}});
+    fs::write(plugin.join(plugins::MANIFEST), manifest.to_string()).unwrap();
+    let check = |flag: &str, expected: &str| {
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "detect_under_home"])
+            .current_dir(root)
+            .env_clear()
+            .env("CB_SETUP_CHILD", expected)
+            .env("SETUP_FLAG", flag)
+            .env("HOME", root)
+            .env("CAREERBREW_HOME", root)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    check("", "");
+    check("1", "corporate");
+    fs::write(root.join(".setup-marker"), "").unwrap();
+    check("", "corporate");
+}
+
+#[test]
+fn suggestion_uses_only_supplied_facts() {
+    let detect = json!({"env":["SETUP_FLAG"],"paths":["~/.setup-marker"]});
+    let empty = |_: &str| false;
+    let env = |name: &str| name == "SETUP_FLAG";
+    let paths = |path: &str| path == "~/.setup-marker";
+    assert_eq!(machine::suggest_decision(&detect, empty, empty), None);
+    assert_eq!(
+        machine::suggest_decision(&detect, env, empty).as_deref(),
+        Some("corporate")
+    );
+    assert_eq!(
+        machine::suggest_decision(&detect, empty, paths).as_deref(),
+        Some("corporate")
+    );
+}
+
+fn manifest(fields: Value) -> Value {
+    let mut base = json!({"name":"sample","version":"0.1.0"});
+    base.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    base
+}
+
+#[test]
+fn malformed_fields_never_reveal_the_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let canary = format!("zq{}", dir.path().file_name().unwrap().to_string_lossy());
+    let letters: String = canary.chars().filter(char::is_ascii_alphabetic).collect();
+    for (fields, message) in [
+        (
+            json!({"policy": {"allowed_hosts": "CANARY"}}),
+            "policy.allowed_hosts must be a list of strings",
+        ),
+        (
+            json!({"policy": {"allowed_routes": ["local", 3]}}),
+            "policy.allowed_routes must be a list of strings",
+        ),
+        (
+            json!({"policy": {"backup_targets": "CANARY"}}),
+            "policy.backup_targets must be a list of strings",
+        ),
+        (
+            json!({"policy": {"agent_may_read_business": "false"}}),
+            "policy.agent_may_read_business must be true or false",
+        ),
+        (
+            json!({"policy": {"require_encrypted_backup": "yes-CANARY"}}),
+            "policy.require_encrypted_backup must be true or false",
+        ),
+        (
+            json!({"policy": {"export_to_personal": "CANARY"}}),
+            "policy.export_to_personal must be one of ['none', 'aggregates', 'redacted', 'full']",
+        ),
+        (
+            json!({"provides": ["CANARY"]}),
+            "provides must be a mapping of resource kind to paths",
+        ),
+        (
+            json!({"requires": ">=LETTERS"}),
+            "requires must name a version with ASCII digits, e.g. >=0.1.0",
+        ),
+        (
+            json!({"requires": ">=١.٢"}),
+            "requires must name a version with ASCII digits, e.g. >=0.1.0",
+        ),
+        (
+            json!({"sensitive_terms": ["CANARY"]}),
+            "sensitive_terms must be a relative file path inside the plugin folder",
+        ),
+        (
+            json!({"sensitive_terms": "../CANARY.txt"}),
+            "sensitive_terms must be a relative file path inside the plugin folder",
+        ),
+        (
+            json!({"detect": {"env": "CANARY"}}),
+            "detect.env must be a list of strings",
+        ),
+        (
+            json!({"detect": {"paths": "CANARY"}}),
+            "detect.paths must be a list of strings",
+        ),
+        (
+            json!({"detect": ["CANARY"]}),
+            "detect must be a mapping with env and paths lists",
+        ),
+    ] {
+        let text = fields
+            .to_string()
+            .replace("CANARY", &canary)
+            .replace("LETTERS", &letters);
+        let input = manifest(serde_json::from_str(&text).unwrap());
+        let error = plugins::validate_manifest(&input, dir.path()).unwrap_err();
+        assert_eq!(error.message, message);
+        assert!(!error.message.contains(&canary) && !error.message.contains(&letters));
+    }
+    let bad = manifest(json!({"name":"sample\n"}));
+    assert!(plugins::validate_manifest(&bad, dir.path())
+        .unwrap_err()
+        .message
+        .contains("plugin name must match"));
+}
+
+#[test]
+fn valid_manifests_keep_their_values() {
+    let dir = tempfile::tempdir().unwrap();
+    for fields in [
+        json!({"requires":">=0.1.0","sensitive_terms":"terms.txt",
+        "detect":{"env":["SETUP_FLAG"],"paths":["~/Library/sample"]},
+        "policy":{"allowed_routes":["local"],"allowed_hosts":[],"backup_targets":["~/backup"],
+        "agent_may_read_business":false,"require_encrypted_backup":true,"public_metrics":false,
+        "export_to_personal":"aggregates"}}),
+        json!({"requires":null,"provides":null,"policy":null}),
+        json!({"requires":0}),
+        json!({"requires":0.1}),
+    ] {
+        let data = manifest(fields);
+        assert_eq!(plugins::validate_manifest(&data, dir.path()).unwrap(), data);
+    }
+}
+
+#[test]
+fn manifest_facts_sort_symlinks_and_refuse_the_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("target");
+    fs::write(&target, "sample").unwrap();
+    for name in ["zz", "aa", "mm"] {
+        std::os::unix::fs::symlink(&target, dir.path().join(name)).unwrap();
+    }
+    let data = manifest(json!({}));
+    let mut facts = plugins::manifest_facts(&data, dir.path()).unwrap();
+    assert_eq!(facts["symlinks"], json!(["aa", "mm", "zz"]));
+    facts["symlinks"] = json!(["a/link", "b/link"]);
+    let refusal =
+        plugins::validate_manifest_data(&data, &facts, "1.0.0", &|_, _| None).unwrap_err();
+    assert!(refusal.message.contains("symlink (a/link)"));
+}
+
+#[test]
+fn supplied_facts_decide_paths_versions_and_steps() {
+    let check = |fields: Value, facts: Value, version: &str| {
+        let data = manifest(fields);
+        let result = plugins::validate_manifest_data(&data, &facts, version, &|_, _| None);
+        if let Ok(ref accepted) = result {
+            assert_eq!(accepted, &data);
+        }
+        result.map_err(|e| e.message)
+    };
+    let empty = json!({"symlinks":[],"provides":{},"live":{},"terms_inside":true});
+    check(json!({}), empty.clone(), "1.0.0").unwrap();
+    for (inside, exists, error) in [
+        (true, false, "missing path"),
+        (false, true, "escapes"),
+        (true, true, ""),
+    ] {
+        let result = check(
+            json!({"provides":{"ladders":"ladders"}}),
+            json!({"provides":{"ladders":{"inside":inside,"exists":exists}}}),
+            "1.0.0",
+        );
+        if error.is_empty() {
+            result.unwrap();
+        } else {
+            assert!(result.unwrap_err().contains(error));
+        }
+    }
+    let requires = json!({"requires":">=2.0.0"});
+    assert!(check(requires.clone(), empty.clone(), "1.9.9")
+        .unwrap_err()
+        .contains("this is 1.9.9"));
+    check(requires, empty.clone(), "2.0.0").unwrap();
+    assert!(check(
+        json!({"live":{"team":"live/team.yaml"}}),
+        json!({"live":{"live/team.yaml":{"inside":true,"is_file":false}}}),
+        "1.0.0"
+    )
+    .unwrap_err()
+    .contains("live.team"));
+    assert!(check(
+        json!({"sensitive_terms":"terms.txt"}),
+        json!({"terms_inside":false}),
+        "1.0.0"
+    )
+    .unwrap_err()
+    .contains("sensitive_terms"));
+    let step = manifest(json!({"work_steps":["bad"]}));
+    let error = plugins::validate_manifest_data(&step, &empty, "1.0.0", &|_, _| {
+        Some("synthetic step refusal".into())
+    })
+    .unwrap_err();
+    assert!(error.message.starts_with("synthetic step refusal (fix:"));
+}
+
+#[test]
+fn refresh_visits_each_plugin_once_and_places_the_base_first() {
+    let lock = json!({"plugins":{"child":{"extends":"base"},"base":{},"orphan":{"extends":"absent"},"x":{"extends":"y"},"y":{"extends":"x"}}});
+    let mut order = plugins::refresh_order(&lock);
+    assert!(order.iter().position(|v| v == "base") < order.iter().position(|v| v == "child"));
+    order.sort();
+    assert_eq!(order, ["base", "child", "orphan", "x", "y"]);
+}
+
+#[test]
+fn policies_use_intersections_and_keep_safe_defaults() {
+    let defaults = plugins::merge_policy(&[], &Default::default());
+    assert_eq!(defaults.get("allowed_hosts"), Some(&Value::Null));
+    assert_eq!(defaults["agent_may_read_business"], false);
+    assert_eq!(defaults["public_metrics"], true);
+    let inputs = [
+        json!({"policy":{"allowed_hosts":["a.example.com","b.example.com"],"export_to_personal":"full","agent_may_read_business":true}}),
+        json!({"policy":{"allowed_hosts":["b.example.com"],"export_to_personal":"aggregates","public_metrics":false,"backup_targets":["~/synthetic-backup"]}}),
+    ];
+    let target = "/synthetic-home/synthetic-backup";
+    let policy = plugins::merge_policy(
+        &inputs,
+        &[("~/synthetic-backup".into(), target.into())].into(),
+    );
+    assert_eq!(policy["allowed_hosts"], json!(["b.example.com"]));
+    assert_eq!(policy["export_to_personal"], "aggregates");
+    assert_eq!(policy["public_metrics"], false);
+    assert_eq!(policy["agent_may_read_business"], true);
+    assert_eq!(policy["backup_targets"], json!([target]));
+}
+
+#[test]
+fn guards_and_personal_fields_use_supplied_facts() {
+    assert!(machine::guard_decision("jobs", "corporate").is_some());
+    assert_eq!(machine::guard_decision("jobs", "personal"), None);
+    assert_eq!(machine::guard_decision("day", "corporate"), None);
+    assert!(machine::per_user(&json!({"email":"x"})));
+    assert!(machine::per_user(&json!({"path":"~/synthetic"})));
+    assert!(!machine::per_user(&json!({"path":"shared/synthetic"})));
+}
+
+#[test]
+fn cloud_services_depend_on_path_parts_and_sync_settings() {
+    for (parts, synced, want) in [
+        (
+            vec!["Library", "Mobile Documents", "x"],
+            false,
+            "iCloud Drive",
+        ),
+        (
+            vec!["Library", "CloudStorage", "SyntheticDrive-acct", "x"],
+            false,
+            "SyntheticDrive",
+        ),
+        (vec!["Dropbox", "x"], false, "Dropbox"),
+        (
+            vec!["OneDrive - Synthetic", "x"],
+            false,
+            "OneDrive - Synthetic",
+        ),
+        (vec!["Documents", "x"], true, "iCloud Desktop & Documents"),
+        (vec!["Documents", "x"], false, ""),
+        (vec!["careerbrew-data"], false, ""),
+        (vec![], false, ""),
+    ] {
+        let dirs = synced.then(|| "Documents".to_owned()).into_iter().collect();
+        let path = parts.into_iter().map(String::from).collect::<Vec<_>>();
+        assert_eq!(machine::cloud_service(&path, &dirs), want);
+    }
+}
+
+#[test]
+fn readiness_marks_only_failed_facts() {
+    let mut facts = json!({"role":"corporate","profile_exists":true,"job_hunt_fields":false,
+        "profile_name":"sample","profile_employer":"set","personal_data":false,
+        "installed":true,"verified":true,"real_ladder":true,"active_origin":"plugin:sample",
+        "target_level":"senior","active_levels":["mid","senior"],"cloud":"",
+        "synced_targets":[],"shared":[],"terms_count":2,"scan_ok":true,"files_scanned":3,"scan_files":[]});
+    let rows = machine::readiness_rows(&facts);
+    assert_eq!(rows.len(), 14);
+    assert!(rows.iter().all(|r| r["ok"] == true && r["fix"] == ""));
+    facts["role"] = json!("personal");
+    facts["cloud"] = json!("Dropbox");
+    facts["target_level"] = json!("staff");
+    let rows = machine::readiness_rows(&facts);
+    let failed = rows
+        .iter()
+        .filter(|r| r["ok"] == false)
+        .map(|r| r["check"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        failed,
+        [
+            "machine role is corporate",
+            "target_level 'staff' is a level of the active ladder",
+            "the data folder is not uploaded by a cloud service (found: Dropbox)"
+        ]
+    );
+}
+
+#[test]
+fn sign_in_classifiers_distinguish_retry_and_refusal() {
+    use careerbrew_setup::oauth::{classify_poll, classify_refresh};
+    assert_eq!(
+        classify_poll(&json!({"access_token":"a","refresh_token":"r"})),
+        "done"
+    );
+    assert_eq!(
+        classify_poll(&json!({"error":"authorization_pending"})),
+        "wait"
+    );
+    assert_eq!(classify_poll(&json!({"error":"slow_down"})), "slow");
+    assert!(classify_poll(&json!({"error":"authorization_declined"}))
+        .contains("you declined the sign-in"));
+    assert!(classify_poll(&json!({})).contains("with no token"));
+    assert_eq!(classify_refresh(&json!({"access_token":"a"})), "token");
+    for reason in ["invalid_grant", "interaction_required"] {
+        assert_eq!(classify_refresh(&json!({"error":reason})), "reconnect");
+    }
+    assert!(classify_refresh(&json!({"error":"synthetic_refusal"}))
+        .contains("refused the token (synthetic_refusal)"));
+}

@@ -51,6 +51,10 @@ policy:
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
 ```
 
+A nonempty variable in `detect.env` or an existing path in
+`detect.paths` suggests the corporate role. The setup check expands
+`~/` against the user's home folder before checking a path.
+
 ## Team settings file
 
 A plugin author can declare `team_settings: teams.yaml` in the manifest. The path must point to a regular file inside the plugin. Each team name maps to setting names and their proposed defaults.
