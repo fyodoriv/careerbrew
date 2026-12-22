@@ -72,7 +72,7 @@ def test_hours_add_the_owners_log_and_careerbrews_clocks():
     store.append_jsonl(search.tutor._attempts_path(), [{"item": "x", "score": 0.5, "seconds": 1800, "at": "2026-12-02T15:00:00+00:00"}])
     got = search.compute(date(2026, 12, 3))
     assert got["values"]["hours-total"] == 2.5
-    assert got["sources"] == {"log": 2.0, "cards": 0.0, "drills": 0.5}
+    assert got["sources"] == {"log": 2.0, "cards": 0.0, "drills": 0.5, "exercises": 0.0, "lessons": 0.0}
     assert got["values"]["drill-score"] == 0.5
 
 
@@ -361,6 +361,44 @@ def test_a_saved_plan_of_24_weeks_at_5_hours_sets_the_target_in_the_metric_json(
     got = json.loads(capsys.readouterr().out)["baseline"]
     assert (got["target_hours"], got["target_weeks"], got["target_source"]) == (120, 24, "plan")
     assert (got["pivot_hours"], got["pivot_weeks"]) == (120, 24), "the pivot never sits before the saved plan's target (issue 763)"
+
+
+def test_exercises_and_lessons_count_as_hours_once():
+    from careerbrew import teacher
+    from careerbrew.tutor import exercises
+
+    search.start(START)
+    at = "2026-12-02T15:00:00+00:00"
+    store.append_jsonl(exercises._attempts_path(), [{"exercise": "x", "at": at, "seconds": 3600, "correct": True}])
+    # The teach log repeats the exercise and the card. Only its lesson is new time.
+    store.append_jsonl(teacher._log_path(), [{"at": at, "kind": k, "outcome": "done", "seconds": s, "ref": "x"} for k, s in (("lesson", 1800), ("exercise", 3600), ("card", 60), ("approve", 900))])
+    got = search.compute(date(2026, 12, 3))
+    assert got["sources"] == {"log": 0, "cards": 0, "drills": 0, "exercises": 1.0, "lessons": 0.5}
+    assert got["values"]["hours-week"] == got["values"]["hours-total"] == 1.5
+
+
+def test_the_weekly_target_is_the_saved_plans_hours_for_that_week():
+    """A plan that grows from 5 to 8 hours: the target follows it, and the weekly limit stays the owner's."""
+    from careerbrew import paths
+    from careerbrew.jobs import center
+
+    search.start(START, hours_per_week=8)
+    _switch_plan(4, 5)
+    page = paths.data_root() / "out" / "reports" / "job-switch-2026-11-30.json"
+    saved = json.loads(page.read_text(encoding="utf-8"))
+    for week in saved["weeks"][2:]:
+        week["hours"] = 8
+    page.write_text(json.dumps(saved), encoding="utf-8")
+    first = date.fromisoformat(START)
+    for days, hours in ((-3, 5), (0, 5), (13, 5), (14, 8), (60, 8)):
+        got = search.compute(date.fromordinal(first.toordinal() + days))
+        assert (got["comparisons"]["hours-week"]["target"], got["pace"]["plan"]) == (hours, hours), f"day {days}"
+        assert got["comparisons"]["hours-week"]["pivot"] == 8
+    assert [p for p in center.build(first)["switch"]["plan_problems"] if "over your limit" in p] == []
+    saved["weeks"][0]["hours"] = 10
+    page.write_text(json.dumps(saved), encoding="utf-8")
+    assert search.compute(first)["comparisons"]["hours-week"]["target"] == 8, "a target never passes the weekly limit"
+    assert [p for p in center.build(first)["switch"]["plan_problems"] if "over your limit" in p], "Command center names the week instead"
 
 
 def test_with_no_saved_plan_the_target_stays_3x_the_baseline(capsys):

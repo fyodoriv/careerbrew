@@ -8,10 +8,10 @@
 //! Refused (exit 64, Python runs them):
 //! - `jobs week` and `jobs plan` without `--json`: they end with a run page
 //!   (`report.finish`), which stays Python.
-//! - a folder with any `tutor/` file: card reviews and drill attempts add
-//!   hours and practice numbers through the tutor modules, which stay
-//!   Python. With no tutor file both clocks are empty and both practice
-//!   numbers are 0.
+//! - a folder with any `tutor/` file or a teach log: card reviews, drill and
+//!   exercise attempts and lessons add hours and practice numbers through the
+//!   tutor modules, which stay Python. With neither, every clock is empty and
+//!   both practice numbers are 0.
 //! - plans with owner drill or funnel settings, and the funnel comparison metric;
 //! - every error path (a bad date or number, a cap under the plan's week),
 //!   a corporate machine, and any value Python would read or print in a way
@@ -930,8 +930,12 @@ fn funnel_json(f: [i64; 4]) -> J {
     J::map(FUNNEL.iter().zip(f).map(|(k, v)| (*k, J::Int(v))).collect())
 }
 
-/// A folder with any tutor file: the tutor clocks stay Python.
+/// A folder with any tutor file or a teach log: the tutor clocks and the
+/// lesson clock stay Python.
 fn tutor_blank(ctx: &Ctx) -> Option<()> {
+    if ctx.root.join("teach/steps.jsonl").exists() {
+        return None;
+    }
     let dir = ctx.root.join("tutor");
     if !dir.exists() {
         return Some(());
@@ -1237,6 +1241,8 @@ fn compute(ctx: &Ctx, io: &Io) -> Option<J> {
                 ("log", total.clone()),
                 ("cards", J::Int(0)),
                 ("drills", J::Int(0)),
+                ("exercises", J::Int(0)),
+                ("lessons", J::Int(0)),
             ]),
         ),
         ("weeks", J::List(weeks)),
