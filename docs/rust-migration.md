@@ -7261,9 +7261,9 @@ with a company, so it still reaches the Python handler.
 `POST /api/drill/voice` (`crates/web/src/drill_views.rs`) with the tutor
 engine and voice grader that the CLI uses. A confirmed attempt is recorded
 once: after the first write or speech-to-text run the request never goes to
-Python. Unlike the Python view, every text in an answer passes
-`privacy.redact`, so an answer that holds a private term shows
-`[REDACTED]`; ids stay. Cases: `drill-*` in
+Python. The body is Python's, byte for byte. Python does not redact these
+routes, so the native front does not either. A drill item that holds a
+nested map goes to Python, which keeps its key order. Cases: `drill-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
@@ -10092,8 +10092,8 @@ and refuses plain HTTP outside this machine.
 `GET /api/setup` is native.
 It reads the role, the plugins, the policy and each connector's state through the setup and sources libraries.
 `connectors::status_with` holds the whole Python rule: the token steps of all seven connector kinds, the Outlook reconnect and the Keychain check.
-The answer has private terms redacted, which the Python view did not do.
-`step_web_setup` compares it with the recorded Python answers on an empty, an `init`, a filled and a sealed home.
+The body is Python's, byte for byte. Python does not redact this view, so the native view does not either.
+`step_web_setup` compares it with the recorded Python bytes on an empty, an `init`, a filled and a sealed home.
 
 A damaged settings file, machine policy or plugin lock, a locked key, and a plugin entry with no version go to Python, which gives its own status and body.
 A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
@@ -10142,7 +10142,10 @@ web server. The CLI and the server share `crates/career/src/strategy.rs`.
 The server builds the new strategy before the first write. It forwards to
 Python when it cannot build that strategy as Python would, for example a
 non-ASCII company name, a staff target level or a damaged picks file.
-The server handles one pick at a time, so two requests sent at once both stay.
+One choose or unchoose request runs at a time: the next one waits until the
+plan is saved, so two requests sent at once both stay.
+When `out/strategy.md` cannot be written after the picks are saved, the answer
+is Python's 500 text.
 
 **Hypothesis.** Both routes can answer and write as the Python handler does.
 
@@ -10497,3 +10500,27 @@ because a record is not there yet:
   recorded case matches.
 - **Pivot**: leave a command with Python when its record cannot match.
 - **Anchor**: issue #1250, group "Missing record or setup".
+
+## Native `GET /api/work` (#1280)
+
+**Hypothesis.** The native web server can answer the Work page without
+Python. The body is Python's, byte for byte, with the same cache header.
+Python does not redact this view, so the native view does not either.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` in a clean
+checkout, and `cargo xtask python-need`.
+
+**Success.** `step_web_work` matches the recorded Python bytes on empty,
+initialized, plugin and sealed homes. A second request is a cache hit and a
+changed file is a miss. One web route fewer needs Python in each census home.
+
+**Pivot.** Send the route back to Python if one byte differs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+An empty `project_priority` ranks no project, as in Python.
+
+The request still goes to Python for a stored shape the view does not read
+the same way. Examples are a damaged file, a task with the old `link` key, a
+time without an offset, team settings in a plugin, or a ladder file that does
+not validate. A forwarded request writes no file and no event.

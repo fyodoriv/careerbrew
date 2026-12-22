@@ -1,7 +1,7 @@
 //! Cached native responses. Each server owns its entries and rebuild locks;
 //! requests and the warmer share them until that server stops.
 
-use crate::{day_views, focus_views, json, token, version, work_rest, work_views};
+use crate::{day_views, focus_views, json, token, version, work_page, work_rest, work_views};
 use careerbrew_vault::transfer::Context;
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -14,6 +14,7 @@ const MAX_ENTRIES: usize = 64;
 pub(crate) enum View {
     Asks,
     Projects,
+    Work,
     DayLog,
     /// One of `focus_views::BLOCKS`.
     Focus(&'static str),
@@ -22,12 +23,14 @@ pub(crate) enum View {
 impl View {
     const ASKS: &str = "/api/feed/asks";
     const PROJECTS: &str = "/api/work/projects";
+    const WORK: &str = "/api/work";
     const DAY_LOG: &str = "/api/daylog";
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
             Self::ASKS => Some(Self::Asks),
             Self::PROJECTS => Some(Self::Projects),
+            Self::WORK => Some(Self::Work),
             Self::DAY_LOG => Some(Self::DayLog),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
@@ -41,7 +44,7 @@ impl View {
         let now = token::local_now(ctx);
         match self {
             Self::Asks | Self::DayLog => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
-            Self::Projects | Self::Focus(_) => now.date_naive().to_string(),
+            Self::Projects | Self::Work | Self::Focus(_) => now.date_naive().to_string(),
         }
     }
 
@@ -49,6 +52,7 @@ impl View {
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx),
             Self::Projects => work_views::work_projects(ctx),
+            Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
             Self::Focus(block) => focus_views::block(ctx, block),
         }?;
@@ -61,6 +65,7 @@ pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
     asks_rebuild: Mutex<()>,
     projects_rebuild: Mutex<()>,
+    work_rebuild: Mutex<()>,
     daylog_rebuild: Mutex<()>,
     focus_rebuild: Mutex<()>,
 }
@@ -94,6 +99,7 @@ impl ResponseCache {
         let lock = match view {
             View::Asks => &self.asks_rebuild,
             View::Projects => &self.projects_rebuild,
+            View::Work => &self.work_rebuild,
             View::DayLog => &self.daylog_rebuild,
             View::Focus(_) => &self.focus_rebuild,
         };
