@@ -1511,9 +1511,18 @@ def serve_in_thread(port: int, token: str | None = None) -> tuple[ThreadingHTTPS
     return srv, t
 
 
+def _stop_when_front_exits(stdin: int) -> None:
+    # This handler process owns the reader. Its front closes the only writer
+    # on exit. Stop even if a request or the warmer is still running.
+    if not os.read(stdin, 1):
+        os._exit(0)
+
+
 def run(port: int = 8765) -> None:
     import sys
 
+    if os.environ.pop("CAREERBREW_WEB_PARENT_PIPE", None) == "1":
+        threading.Thread(target=_stop_when_front_exits, args=(sys.stdin.fileno(),), name="careerbrew-web-parent", daemon=True).start()
     pinned = os.environ.get("CAREERBREW_SERVE_TOKEN") or None  # e2e runs pin it; otherwise the stable token
     stored = _stored_token()
     # start_background writes the token before it starts this process and holds the lock while it waits: read, never wait.
@@ -1643,14 +1652,12 @@ def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """
     import sys
 
-    from . import __version__
-
     if config.get("web_server") != "native":
         return [sys.executable, "-m", "careerbrew", "serve", "--port", str(port)], {}
     binary = native_binary()
     if binary is None or not (binary.is_file() and os.access(binary, os.X_OK)):
         raise RuntimeError("web_server is native, but CAREERBREW_WEB_BIN does not name a built native web server (fix: docs/web.md, Native front; or careerbrew config set web_server python)")
-    return [str(binary), "serve", "--port", str(port), "--python", sys.executable, "--dist", str(DIST)], {"CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_VERSION": __version__}
+    return [str(binary), "serve", "--port", str(port), "--python", sys.executable, "--dist", str(DIST)], {"CAREERBREW_HOME": str(paths.data_root())}
 
 
 def start_background(port: int) -> str:

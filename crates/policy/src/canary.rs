@@ -190,15 +190,43 @@ pub fn term_pattern_source(term: &str) -> String {
     if text::len(&core) >= 5 {
         core.chars()
             .filter(|&c| !text::is_space(c))
-            .map(|c| match leet(c) {
-                Some(row) => row.1.to_owned(),
-                None => re_escape(c.encode_utf8(&mut [0; 4])),
-            })
+            .map(term_atom_source)
             .collect::<Vec<_>>()
             .join(SEP)
     } else {
         re_escape(&core)
     }
+}
+
+fn term_atom_source(c: char) -> String {
+    match leet(c) {
+        Some(row) => row.1.to_owned(),
+        None => re_escape(c.encode_utf8(&mut [0; 4])),
+    }
+}
+
+/// The narrower replacement pattern from `privacy._public_term_pattern`.
+pub(crate) fn public_term_pattern_source(term: &str) -> Option<String> {
+    let core = text::normalize(term);
+    let words = text::split(&core);
+    if words.is_empty() {
+        return None;
+    }
+    let body = if text::len(&core) >= 5 {
+        words
+            .iter()
+            .map(|word| {
+                word.chars()
+                    .map(term_atom_source)
+                    .collect::<Vec<_>>()
+                    .join(r"[_\-.]*")
+            })
+            .collect::<Vec<_>>()
+            .join(SEP)
+    } else {
+        re_escape(&core)
+    };
+    Some(format!(r"(?:\b(?:the|a|an)\s+)?(?<!\w)(?:{body})(?!\w)"))
 }
 
 enum Atom {

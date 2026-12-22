@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -66,7 +68,6 @@ def home(tmp_path, monkeypatch):
     helper = bin_dir / "agentbrew"
     helper.write_text('#!/bin/sh\n[ "$*" = "sync --only commands" ] || exit 2\n[ -f Agentfile.yaml ] || exit 3\n')
     helper.chmod(0o755)
-    import os
 
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
     monkeypatch.setattr(plugins, "_run_agentbrew", lambda folder: None)  # external deployment has its own scratch fixture
@@ -101,8 +102,28 @@ def job_home(home):
     return home
 
 
+@pytest.fixture(scope="session")
+def native_fixture_binary():
+    """Build once per pytest worker before the function-scoped home replaces HOME."""
+    root = FIXTURES.parents[1]
+    subprocess.run(["cargo", "build", "--quiet", "--locked", "-p", "careerbrew-xtask", "--bin", "synthetic-fixture"], cwd=root, check=True)
+    return root / os.environ.get("CARGO_TARGET_DIR", "target") / "debug" / "synthetic-fixture"
+
+
 @pytest.fixture
-def acme_plugin(tmp_path):
+def native_fixture_tool(home, tmp_path, native_fixture_binary):
+    """Only this test's PATH sees the selected command."""
+
+    def link(name):
+        (tmp_path / ".agentbrew-test-bin" / name).symlink_to(native_fixture_binary)
+        return name
+
+    return link
+
+
+@pytest.fixture
+def acme_plugin(tmp_path, native_fixture_tool):
+    native_fixture_tool("careerbrew-fixture-tickets")
     dest = tmp_path / "plugin-acme"
     shutil.copytree(FIXTURES / "plugin-acme", dest)
     return dest

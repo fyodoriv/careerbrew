@@ -2,7 +2,50 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 281
+  "rows": 281,
+  "list_options": {
+   "learn.start": {
+    "repo": "append",
+    "doc": "append",
+    "web": "append",
+    "context": "append",
+    "file": "append"
+   },
+   "work.project.add": {
+    "link": "extend"
+   },
+   "work.project.set": {
+    "link": "extend",
+    "unlink": "extend"
+   },
+   "work.priority.set": {
+    "match": "extend"
+   },
+   "work.session.ask": {
+    "option": "append"
+   },
+   "work.review-ask": {
+    "reviewer": "append"
+   },
+   "work.impact": {
+    "evidence": "append"
+   },
+   "work.task": {
+    "link": "append"
+   },
+   "privacy.scan": {
+    "files": "append"
+   },
+   "day.update": {
+    "handled": "append"
+   },
+   "day.question.add": {
+    "option": "append"
+   },
+   "indie.end": {
+    "hours": "append"
+   }
+  }
  },
  "notes": {
   "terminal_only": {

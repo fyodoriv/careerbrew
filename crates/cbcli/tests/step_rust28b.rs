@@ -34,7 +34,8 @@ fn day_start_refuses_fix_with_update_only() {
 }
 
 /// A fake git for careerbrew's own checkout. Every `-C <dir>` is skipped;
-/// `FAKE_MODE` picks the state (`behind`, `current`, `dirty`, `detached`),
+/// `FAKE_MODE` picks the state (`behind`, `current`, `dirty` (the upstream
+/// misses the edit), `conflict` (git refuses the merge), `detached`),
 /// and `merge` leaves `$HOME/.fake-merged`, so the next HEAD and count read
 /// the fast-forwarded checkout. Any other git call fails.
 const START_GIT: &str = r#"merged="$HOME/.fake-merged"
@@ -44,11 +45,11 @@ case "$*" in
 "rev-parse --short=12 HEAD") if [ -f "$merged" ]; then echo 222222222222; else echo 111111111111; fi ;;
 "symbolic-ref --quiet --short HEAD") if [ "$FAKE_MODE" = detached ]; then exit 1; fi; echo main ;;
 "rev-parse --abbrev-ref --symbolic-full-name @{u}") echo origin/main ;;
-"status --porcelain --untracked-files=no") if [ "$FAKE_MODE" = dirty ]; then echo ' M notes.md'; fi ;;
-"status --porcelain=v2 --branch --untracked-files=no") oid=1111111111111111111111111111111111111111; if [ -f "$merged" ]; then oid=2222222222222222222222222222222222222222; fi; printf '# branch.oid %s\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n' "$oid"; if [ "$FAKE_MODE" = dirty ]; then echo "1 .M N... 100644 100644 100644 $oid $oid notes.md"; fi ;;
+"status --porcelain --untracked-files=no") if [ "$FAKE_MODE" = dirty ] || [ "$FAKE_MODE" = conflict ]; then echo ' M notes.md'; fi ;;
+"status --porcelain=v2 --branch --untracked-files=no") oid=1111111111111111111111111111111111111111; if [ -f "$merged" ]; then oid=2222222222222222222222222222222222222222; fi; printf '# branch.oid %s\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\n' "$oid"; if [ "$FAKE_MODE" = dirty ] || [ "$FAKE_MODE" = conflict ]; then echo "1 .M N... 100644 100644 100644 $oid $oid notes.md"; fi ;;
 "fetch --quiet --no-tags") exit 0 ;;
 "rev-list --left-right --count HEAD...@{u}") if [ -f "$merged" ] || [ "$FAKE_MODE" = current ]; then printf '0\t0\n'; else printf '0\t2\n'; fi ;;
-"merge --ff-only --quiet @{u}") : > "$merged" ;;
+"merge --ff-only --quiet @{u}") if [ "$FAKE_MODE" = conflict ]; then exit 1; fi; : > "$merged" ;;
 "diff --name-only 111111111111 222222222222") printf 'commands/work.md\nscripts/tool.sh\nskills/careerbrew-work-day/SKILL.md\n' ;;
 *) exit 1 ;;
 esac"#;
@@ -116,6 +117,12 @@ fn day_start_update_only_runs_natively() {
         ("rust28b-update-current", &[ZONE, PLAIN][..], "current", "0"),
         ("rust28b-update-dirty", &[ZONE, PLAIN][..], "dirty", "0"),
         (
+            "rust28b-update-conflict",
+            &[ZONE, PLAIN][..],
+            "conflict",
+            "0",
+        ),
+        (
             "rust28b-update-detached",
             &[ZONE, PLAIN][..],
             "detached",
@@ -147,6 +154,118 @@ fn day_start_update_only_runs_natively() {
         for args in forms {
             assert_same(&h, args, true, id);
         }
+    }
+}
+
+/// A failed repair reports its exit code and the last 3 non-empty output
+/// lines (issue 1137), scrubbed the same way on both sides: no escapes, no
+/// blank lines, and the home folder shown as `~`.
+#[test]
+fn day_start_update_only_reports_failed_repair_output() {
+    strict(NOW);
+    let mut h = start_home(
+        "rust28b-repair-output",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    fake_tools(
+        &mut h,
+        &[
+            ("git", START_GIT),
+            (
+                "uv",
+                r#"printf 'first\nsecond\r\n\033[31mthird\033[0m\n\n'; echo "fourth $HOME/private" 1>&2; echo fifth; exit 3"#,
+            ),
+            ("bash", "exit 0"),
+        ],
+    );
+    for args in [
+        &["day", "start", "--update-only", "--json"][..],
+        &["day", "start", "--update-only"][..],
+    ] {
+        assert_same(&h, args, true, "failed repair output");
+    }
+}
+
+#[test]
+fn day_start_update_only_isolates_agentbrew_environment() {
+    strict(NOW);
+    let mut h = start_home(
+        "rust28b-agentbrew-env",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    with_claude_folder(&h);
+    let keep_env = r#"[ "$VIRTUAL_ENV" = "$TEST_VENV" ] && [ "$PATH" = "$TEST_PARENT_PATH" ]"#;
+    fake_tools(
+        &mut h,
+        &[
+            ("git", START_GIT),
+            ("uv", keep_env),
+            ("bash", keep_env),
+            (
+                "agentbrew",
+                r#"[ "$#" -eq 1 ] && [ "$1" = sync ] && [ "${VIRTUAL_ENV+x}" != x ] && [ "$PATH" = "$TEST_AGENT_PATH" ]"#,
+            ),
+        ],
+    );
+    let venv = h._dir.path().join("test venv");
+    let venv_bin = venv.join("bin");
+    std::fs::create_dir_all(&venv_bin).unwrap();
+    std::fs::rename(
+        h._dir.path().join("fake-bin/agentbrew"),
+        venv_bin.join("agentbrew"),
+    )
+    .unwrap();
+    let agent_path = h.path.clone();
+    h.path = format!(
+        "test venv/bin:{agent_path}:{bin}/",
+        bin = venv_bin.display()
+    );
+    let parent_path = h.path.clone();
+    with_env(&mut h, "VIRTUAL_ENV", venv.to_str().unwrap());
+    with_env(&mut h, "TEST_VENV", venv.to_str().unwrap());
+    with_env(&mut h, "TEST_AGENT_PATH", &agent_path);
+    with_env(&mut h, "TEST_PARENT_PATH", &parent_path);
+
+    let args = ["day", "start", "--update-only", "--json"];
+    for (name, side) in [
+        ("Python", Side::Python),
+        ("native", Side::Native),
+        ("console", Side::Console),
+    ] {
+        restore(&h);
+        let mut cmd = match side {
+            Side::Python => {
+                let mut cmd = python(&h, &args);
+                cmd.env("CAREERBREW_NATIVE", "off");
+                cmd
+            }
+            Side::Native => {
+                let mut cmd = std::process::Command::new(BIN);
+                base(&mut cmd, &h);
+                cmd.args(args);
+                cmd
+            }
+            Side::Console => {
+                let mut cmd = python(&h, &args);
+                cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+                cmd
+            }
+        };
+        let result = cmd.current_dir(h._dir.path()).output().unwrap();
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
+        let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(
+            rows["repairs"][3],
+            serde_json::json!({"check": "agent commands", "ok": true}),
+            "{name}"
+        );
     }
 }
 
@@ -312,7 +431,7 @@ const PLAIN_FORMS: [&[&str]; 2] = [&["day", "start", "--json"], &["day", "start"
 #[test]
 fn day_start_plain_runs_natively() {
     strict(NOW);
-    for mode in ["behind", "current", "dirty", "detached"] {
+    for mode in ["behind", "current", "dirty", "conflict", "detached"] {
         let h = plain_home("rust28k-start", &[ZONE, PLAIN], mode);
         for args in PLAIN_FORMS {
             assert_same(&h, args, true, mode);

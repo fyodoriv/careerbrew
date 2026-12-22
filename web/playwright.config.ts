@@ -48,7 +48,7 @@ export default defineConfig({
     timeout: 180_000,
     gracefulShutdown: { signal: "SIGINT", timeout: 3_000 },
   }, {
-    command: 'exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C ../.venv/bin/python -I -B ../tests/e2e/live_health_seed.py',
+    command: 'cd .. && cargo build --quiet --offline --locked -p careerbrew-xtask --bin live-health-fixture && exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C LC_ALL=C "${CARGO_TARGET_DIR:-target}/debug/live-health-fixture"',
     wait: { stdout: /careerbrew live health fixture: http:\/\/127\.0\.0\.1:(?<careerbrew_live_health_port>[0-9]+)\/ root=(?<careerbrew_live_health_root>[^\r\n]+)/ },
     reuseExistingServer: false,
     timeout: 180_000,

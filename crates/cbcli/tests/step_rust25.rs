@@ -2,7 +2,9 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
-use common::{assert_same, observe, prepare_setup, strict, Home, Setup, Side};
+use careerbrew_vault::{canon::Canon, store::Store, synthetic::key_for_data};
+use common::{assert_same, observe, observe_current, prepare_setup, strict, Home, Setup, Side};
+use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
@@ -85,6 +87,65 @@ fn web_rotate_token_matches_python() {
         &["web", "rotate-token"],
         "web.rotate-token redaction",
     );
+}
+
+fn stored_web_token(home: &Home) -> (String, String) {
+    let path = careerbrew_web::token::web_token_path(&home.data);
+    let sealed = std::fs::read(&path).unwrap();
+    assert!(sealed.starts_with(b"gAAAAA") || sealed.starts_with(b"CBV1\n"));
+    let keys = |create| key_for_data(&home.data, Path::new(&home.key), create);
+    let store = Store::new(&home.data, true, &keys);
+    let Canon::Map(fields) = store.read_json(&path, Canon::Null, false).unwrap() else {
+        panic!("expected a sealed token record");
+    };
+    let field = |name: &str| {
+        fields
+            .iter()
+            .find_map(|(key, value)| match (key, value) {
+                (Canon::Str(key), Canon::Str(value)) if key == name => Some(value.clone()),
+                _ => None,
+            })
+            .expect("token record field is present")
+    };
+    let token = field("token");
+    assert!(careerbrew_web::token::token_shape(&token));
+    (token, field("created"))
+}
+
+#[test]
+fn web_rotate_token_confirmed_matches_python_and_replaces_the_sealed_token() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rotate-confirmed",
+        cli: &[],
+        files: &[("settings.yaml", "web_token_max_days: 21\n")],
+    });
+    let args = &["web", "rotate-token", "--yes"];
+    let python = observe(&home, args, &Side::Python);
+    assert_eq!(python.code, Some(0));
+    let (_, python_created) = stored_web_token(&home);
+    let native = observe(&home, args, &Side::Native);
+    assert_eq!(native.code, Some(0), "confirmed rotation must run natively");
+    assert_eq!(native, python);
+    assert!(native.stdout.contains("the new token lasts 21 days"));
+    let (previous_token, native_created) = stored_web_token(&home);
+    assert_eq!(native_created, python_created);
+    assert!(!native.stdout.contains(&previous_token));
+
+    let lock = std::fs::File::open(home.data.join("day/web.lock")).unwrap();
+    lock.lock().unwrap();
+    let refused = observe_current(&home, args, &Side::Native);
+    assert_eq!(refused.code, Some(64));
+    assert_eq!(refused.events, native.events);
+    assert!(stored_web_token(&home).0 == previous_token);
+    drop(lock);
+
+    let next = observe_current(&home, args, &Side::Native);
+    assert_eq!(next.code, Some(0));
+    assert_eq!(next.events.len(), 2 * native.events.len());
+    let (next_token, _) = stored_web_token(&home);
+    assert!(next_token != previous_token);
+    assert!(!next.stdout.contains(&next_token));
 }
 
 #[test]
@@ -1422,4 +1483,279 @@ fn changes_ladder_pivot_refuses_what_python_assesses() {
         assert!(native.stdout.is_empty() && native.events.is_empty());
         assert_eq!(native.files, before);
     }
+}
+
+#[test]
+fn changes_ladder_replan_matches_python() {
+    strict(NOW);
+    for files in [
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "work/evidence.jsonl",
+                "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\"]}\n",
+            ),
+        ] as &[(&str, &str)],
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "settings.yaml",
+                "ladder: synthetic-ladder\ntarget_level: two\nwork_end: '16:00'\n",
+            ),
+        ],
+    ] {
+        let mut home = ladder_home(files);
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        common::with_env(&mut home, "TZ", "UTC");
+        assert_same(&home, &["changes"], true, "offline ladder replan");
+        let trace = home._dir.path().join("writes");
+        common::with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", trace.to_str().unwrap());
+        let first = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(first.code, Some(0));
+        assert_eq!(first.stdout.matches("today's plan rebuilt").count(), 3);
+        let metrics = std::fs::read_to_string(home.data.join("metrics.jsonl")).unwrap();
+        assert_eq!(metrics.matches("promo_coverage").count(), 3);
+        for event in ["work.promo", "day.plan"] {
+            assert_eq!(
+                first
+                    .events
+                    .iter()
+                    .filter(|row| row.contains(event))
+                    .count(),
+                3
+            );
+        }
+        let writes = std::fs::read_to_string(&trace).unwrap();
+        let paths: Vec<_> = writes.lines().collect();
+        assert_eq!(paths.len(), 2);
+        assert!(paths[0].ends_with("/changes/snapshot.json"));
+        assert!(paths[1].ends_with("/day/plan-2026-11-20.json"));
+        let again = common::observe_current(&home, &["changes"], &Side::Native);
+        assert_eq!(again.code, Some(0));
+        assert!(again.stdout.starts_with("no changes"));
+        assert_eq!(again.files, first.files);
+        assert_eq!(std::fs::read_to_string(&trace).unwrap(), writes);
+    }
+}
+
+#[test]
+fn changes_ladder_replan_refuses_before_writing() {
+    strict(NOW);
+    for files in [
+        &[PLAIN, LADDER, ("work/tasks.yaml", "tasks: []\n")] as &[(&str, &str)],
+        &[PLAIN, LADDER, SAY_TERMS],
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "metrics.jsonl",
+                "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
+            ),
+        ],
+        &[
+            PLAIN,
+            LADDER,
+            ("work/evidence.jsonl", "{\"at\":\"2026-11-19T10:30:00\"}\n"),
+        ],
+    ] {
+        let mut home = ladder_home(files);
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        common::with_env(&mut home, "TZ", "UTC");
+        let data = home._dir.path().join("snap/data");
+        let mut before = Vec::new();
+        common::walk(&data, &data, &mut before);
+        before.sort();
+        let native = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(native.code, Some(64));
+        assert!(native.stdout.is_empty() && native.events.is_empty());
+        assert_eq!(native.files, before);
+    }
+}
+
+// ---------- changes: ladder replanning in a sealed home ----------
+
+/// Seals plaintext fixtures of a prepared home with its key, so the run
+/// reads ciphertext, as it does after `careerbrew config set` or `work note`.
+fn seal_fixtures(home: &common::Home, rels: &[&str]) {
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    for rel in rels {
+        let path = home._dir.path().join("snap/data").join(rel);
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!raw.starts_with(careerbrew_vault::MAGIC), "{rel}");
+        std::fs::write(&path, careerbrew_vault::seal(key.trim(), &raw).unwrap()).unwrap();
+    }
+}
+
+/// The records one replan writes. Each sealed record is decrypted; the
+/// promotion document sits in `out/`, which is plaintext by design.
+fn sealed_replan_records(home: &common::Home) -> Vec<Vec<u8>> {
+    let key = std::fs::read_to_string(&home.key).unwrap();
+    let mut out: Vec<Vec<u8>> = [
+        "changes/snapshot.json",
+        "changes/events.jsonl",
+        "metrics.jsonl",
+        "day/plan-2026-11-20.json",
+    ]
+    .iter()
+    .map(|rel| {
+        let raw = std::fs::read(home.data.join(rel)).unwrap();
+        assert!(raw.starts_with(careerbrew_vault::MAGIC), "{rel} not sealed");
+        careerbrew_vault::open(Some(key.trim()), &raw).unwrap()
+    })
+    .collect();
+    let doc = std::fs::read(home.data.join("out/promo-synthetic-ladder-two.md")).unwrap();
+    assert!(!doc.starts_with(careerbrew_vault::MAGIC));
+    out.push(doc);
+    out
+}
+
+const SEALED_REPLAN: &[(&str, &str)] = &[
+    LADDER,
+    (
+        "settings.yaml",
+        "ladder: synthetic-ladder\ntarget_level: two\nwork_end: '16:00'\n",
+    ),
+    (
+        "work/evidence.jsonl",
+        "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\",\"quality\"]}\n",
+    ),
+];
+
+const SEALED_FIXTURES: [&str; 3] = [
+    "ladders/synthetic.yaml",
+    "settings.yaml",
+    "work/evidence.jsonl",
+];
+
+fn sealed_replan_home(
+    files: &'static [(&'static str, &'static str)],
+    seal: &[&str],
+) -> common::Home {
+    let mut home = ladder_home(files);
+    seal_fixtures(&home, seal);
+    common::with_env(&mut home, "CAREERBREW_LLM", "off");
+    common::with_env(&mut home, "TZ", "UTC");
+    home
+}
+
+/// Added, changed and removed ladders replan natively in a sealed home with
+/// the document, decrypted metrics, decrypted day plan and private pivot
+/// rows Python writes.
+#[test]
+fn changes_ladder_replan_sealed_matches_python() {
+    strict(NOW);
+    let mut home = sealed_replan_home(SEALED_REPLAN, &SEALED_FIXTURES);
+    assert!(assert_same(
+        &home,
+        &["changes"],
+        true,
+        "sealed ladder replan"
+    ));
+    observe(&home, &["changes"], &Side::Python);
+    let python = sealed_replan_records(&home);
+    let first = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(first.code, Some(0));
+    assert_eq!(first.stdout.matches("today's plan rebuilt").count(), 3);
+    assert_eq!(sealed_replan_records(&home), python);
+    let metrics = String::from_utf8(python[2].clone()).unwrap();
+    assert_eq!(metrics.matches("promo_coverage").count(), 3);
+    for event in ["work.promo", "day.plan"] {
+        assert_eq!(
+            first
+                .events
+                .iter()
+                .filter(|row| row.contains(event))
+                .count(),
+            3
+        );
+    }
+    // No plaintext copy of any private record outside `out/` and `logs/`.
+    let mut seen = Vec::new();
+    common::walk(&home.data, &home.data, &mut seen);
+    for line in &seen {
+        let rel = line.split(' ').next().unwrap();
+        if rel.starts_with("out/") || rel.ends_with(".lock") {
+            continue;
+        }
+        let raw = std::fs::read(home.data.join(rel)).unwrap();
+        assert!(
+            raw.starts_with(careerbrew_vault::MAGIC),
+            "{rel} is plaintext"
+        );
+    }
+    // Each record is written once per change, and a repeat writes nothing.
+    let trace = home._dir.path().join("writes");
+    common::with_env(
+        &mut home,
+        "CAREERBREW_RUST13_WRITE_TRACE",
+        trace.to_str().unwrap(),
+    );
+    let first = observe(&home, &["changes"], &Side::Native);
+    let writes = std::fs::read_to_string(&trace).unwrap();
+    let count = |end: &str| writes.lines().filter(|path| path.ends_with(end)).count();
+    assert_eq!(count("/changes/snapshot.json"), 1, "{writes}");
+    assert_eq!(count("/metrics.jsonl"), 3, "{writes}");
+    assert_eq!(count("/day/plan-2026-11-20.json"), 1, "{writes}");
+    assert_eq!(count("/changes/events.jsonl"), 1, "{writes}");
+    assert_eq!(writes.lines().count(), 6, "{writes}");
+    let again = common::observe_current(&home, &["changes"], &Side::Native);
+    assert_eq!(again.code, Some(0));
+    assert!(again.stdout.starts_with("no changes"));
+    assert_eq!(again.files, first.files);
+    assert_eq!(std::fs::read_to_string(&trace).unwrap(), writes);
+}
+
+/// A sealed home with an input the native planner cannot read the way
+/// Python does refuses before any write.
+#[test]
+fn changes_ladder_replan_sealed_refuses_before_writing() {
+    strict(NOW);
+    for (files, seal) in [
+        (
+            &[LADDER, ("work/tasks.yaml", "tasks: []\n")] as &[(&str, &str)],
+            &["ladders/synthetic.yaml", "work/tasks.yaml"] as &[&str],
+        ),
+        (
+            &[
+                LADDER,
+                (
+                    "metrics.jsonl",
+                    "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
+                ),
+            ],
+            &["ladders/synthetic.yaml", "metrics.jsonl"],
+        ),
+        (&[LADDER, SAY_TERMS], &["ladders/synthetic.yaml"]),
+    ] {
+        let home = sealed_replan_home(files, seal);
+        let data = home._dir.path().join("snap/data");
+        let mut before = Vec::new();
+        common::walk(&data, &data, &mut before);
+        before.sort();
+        let native = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(native.code, Some(64), "{seal:?}");
+        assert!(native.stdout.is_empty() && native.events.is_empty());
+        assert_eq!(native.files, before);
+    }
+}
+
+/// A lost key with sealed data refuses before any write and before any read
+/// can create a new key.
+#[test]
+fn changes_ladder_replan_sealed_refuses_without_the_key() {
+    strict(NOW);
+    let home = sealed_replan_home(SEALED_REPLAN, &SEALED_FIXTURES);
+    let snap = home._dir.path().join("snap");
+    std::fs::remove_file(snap.join("home/backup.key")).unwrap();
+    let data = snap.join("data");
+    let mut before = Vec::new();
+    common::walk(&data, &data, &mut before);
+    before.sort();
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.files, before);
+    assert!(!std::path::Path::new(&home.key).exists());
 }

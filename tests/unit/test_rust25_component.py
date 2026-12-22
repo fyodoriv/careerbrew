@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
+
+from careerbrew import __version__
 
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = ROOT / "tests" / "oracles" / "rust25.py"
@@ -88,7 +94,14 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
             for side in ("python", "native"):
                 row[side]["body"].pop("warm", None)
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "content-length"]
+        if row["case"] in {"feed-asks-empty", "feed-asks-limit"}:
+            # The two processes warm independently. The cache has its own lifecycle test below.
+            for side in ("python", "native"):
+                assert dict(row[side]["headers"])["x-careerbrew-cache"] in {"hit", "miss"}
+                row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "x-careerbrew-cache"]
         assert row["python"] == row["native"], row["case"]
+    prep = next(row for row in rows if row["case"] == "work-projects-prep")
+    assert prep["native"]["body"]["projects"][0]["prep"]["total"] == 4
     statuses = {r["case"]: r["native"]["status"] for r in rows}
     assert statuses["config-get"] == 200
     assert statuses["config-post-ok"] == 200
@@ -134,8 +147,7 @@ def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytes
     command, extra = server.serve_command(8999)
     assert command[:4] == [str(fake), "serve", "--port", "8999"]
     assert command[command.index("--python") + 1] == sys.executable
-    assert extra["CAREERBREW_HOME"] == str(tmp_path / "data")
-    assert "CAREERBREW_SERVE_TOKEN" not in extra
+    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data")}
 
 
 def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> None:
@@ -157,6 +169,90 @@ def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Pat
         out, err = proc.communicate(timeout=10)
     assert "careerbrew web app (native): http://127.0.0.1:" in line
     assert "synthetic-pinned-token" not in line + out + err
+
+
+@pytest.mark.parametrize("stop_signal", [signal.SIGKILL, signal.SIGTERM])
+def test_front_shutdown_stops_python_handler(candidate: Path, tmp_path: Path, stop_signal: signal.Signals) -> None:
+    oracle = _oracle_module()
+    port = oracle._free_port()
+    token = "synthetic-handler-lifetime-token"
+    env = synthetic_env(tmp_path) | {"CAREERBREW_SERVE_TOKEN": token}
+    proc = subprocess.Popen(  # noqa: S603
+        [str(candidate), "serve", "--port", str(port), "--python", sys.executable],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    try:
+        oracle._wait(port, token, proc)
+        # Signal only the front. Python inherits stderr, so EOF also requires
+        # the handler to release its copy. Waiting on the front alone can pass.
+        proc.send_signal(stop_signal)
+        proc.communicate(timeout=5)
+    except BaseException:
+        # Clean up the synthetic process group even if the handler is orphaned.
+        with suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate(timeout=5)
+        raise
+    assert proc.returncode == (-signal.SIGKILL if stop_signal == signal.SIGKILL else 0)
+
+
+def test_native_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path: Path) -> None:
+    oracle = _oracle_module()
+    token = "synthetic-cache-token"
+    env = synthetic_env(tmp_path) | {"CAREERBREW_SERVE_TOKEN": token}
+    port = oracle._free_port()
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port)], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and b"(native)" in proc.stdout.readline()
+
+            def ask(path: str, *, cache_token: str = token, body: str | None = None) -> tuple[int, str | None]:
+                case = {
+                    "method": "GET" if body is None else "POST",
+                    "path": path,
+                    "body": body or "",
+                    "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]],
+                }
+                raw = oracle.send_raw(port, oracle.request_bytes(case, port, cache_token))
+                row = oracle.normalize("asks-cache", raw, port)
+                return row["status"], dict(row["headers"]).get("x-careerbrew-cache")
+
+            # Only the warmer requests the unqualified path before this call.
+            # A query is a separate response cache entry.
+            marker = tmp_path / "data" / "work" / "feed"
+            deadline = time.monotonic() + 5
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert marker.exists(), "the native warmer did not visit open asks"
+            # A concurrent GET waits for the warmer's first build to finish.
+            assert ask("/api/feed/asks") == (200, "hit")
+            view = "/api/feed/asks?limit=5"
+            assert ask(view) == (200, "miss")
+            assert ask(view, cache_token="wrong-token") == (401, None)
+            assert ask(view) == (200, "hit")
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
+            config_body = '{"key":"no_such_setting","value":"1"}'
+            assert ask("/api/config", cache_token="wrong-token", body=config_body) == (401, None)
+            assert ask("/api/timing", body='{"saves":"pm_update","step":"copy","seconds":2}') == (200, None)
+            assert ask(view) == (200, "hit")
+            assert ask("/api/config", body=config_body) == (400, None)
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
+            assert ask(view) == (200, "miss")
+            assert ask(view) == (200, "hit")
+            (tmp_path / "data" / "synthetic-cache-input.txt").write_text("changed", encoding="utf-8")
+            assert ask(view) == (200, "miss")
+            assert ask(view) == (200, "hit")
+            assert ask("/api/config", body='{"key":"web_cache_seconds","value":"0"}') == (200, None)
+            assert ask(view) == (200, "miss")
+            assert ask(view) == (200, "miss")
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
 
 
 def _oracle_module():
@@ -308,7 +404,11 @@ def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_pat
     """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    log = tmp_path / "data" / "logs" / "events.jsonl"
+    log.unlink()
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    rows_on_disk = log.read_text().splitlines()
+    assert {json.loads(row)["v"] for row in rows_on_disk} == {__version__}
     for case, rows in ACT_EVENTS.items():
         assert expected[case] == actual[case], case
         events = json.loads(actual[case])["events"]
@@ -383,6 +483,22 @@ def test_job_hunt_views_answer_like_python_with_no_python_at_all(candidate: Path
 
 
 # rust-29d: the Work and Dashboard views the native front answers itself (crates/web/src/work_views.rs).
+def test_native_work_projects_keeps_project_status_and_source_counts(candidate: Path, tmp_path: Path) -> None:
+    env = synthetic_env(tmp_path)
+    actual = by_case(run([str(candidate), "--all"], env))
+    assert json.loads(actual["work-projects-empty"])["body"] == {"projects": []}
+    assert json.loads(actual["work-projects-no-token"])["status"] == 401
+    rows = json.loads(actual["work-projects-stored"])["body"]["projects"]
+    assert [(r["name"], r["status"], r["sources"], r["stale"]) for r in rows] == [
+        ("active-project", "active", 3, 1),
+        ("archived-project", "inactive", 1, 0),
+        ("inactive-project", "inactive", 0, 0),
+    ]
+    assert rows[0]["last_update"] == "2026-11-19T08:00:00+00:00"
+    assert (rows[1]["status_reason"], rows[1]["status_since"]) == ("archived", "2026-11-12")
+    assert (rows[2]["parent"], rows[2]["status_reason"], rows[2]["last_update"]) == ("active-project", "Synthetic pause", "2026-11-17T08:00:00+00:00")
+
+
 WORK_VIEWS = {
     "priority-empty": 200,
     "priority-ranked": 200,
@@ -491,8 +607,14 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
-    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    log = tmp_path / "data" / "logs" / "events.jsonl"
+    python_rows = log.read_bytes()
+    log.unlink()
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent", "CAREERBREW_VERSION": "98.76.54"}
     actual = by_case(run([str(candidate), "--all"], native_env))
+    native_rows = log.read_bytes()
+    assert {json.loads(row)["v"] for row in python_rows.splitlines()} == {__version__}
+    assert {json.loads(row)["v"] for row in native_rows.splitlines()} == {__version__}
     assert set(actual) == NATIVE
     differing = sorted(case for case in NATIVE if expected[case] != actual[case])
     assert differing == []
@@ -516,6 +638,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("library-list", "library"),
             ("library-page-public", "library.page"),
             ("cards-public", "cards"),
+            ("work-projects-empty", "work.projects"),
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),

@@ -45,7 +45,7 @@ pub const PUBLIC_PATTERNS: &[(&str, bool)] = &[
         false,
     ),
     (
-        r"\b(?:room|rm|bldg|building|floor|desk)\s+\w+(?:\s+(?:bldg|building|floor)\s+\w+)?",
+        r"\b(?:room|rm|bldg|building|floor|desk)\s+(?=[\w-]*\d)\w+(?:-\w+)*\b(?:\s+(?:bldg|building|floor)\s+(?=[\w-]*\d)\w+(?:-\w+)*\b)?",
         true,
     ),
     (
@@ -77,11 +77,9 @@ pub fn scrub_public(
     }
     let mut out = text::normalize(text_in);
     for t in terms {
-        let src = format!(
-            r"(?:\b(?:the|a|an)\s+)?\w*(?:{})\w*",
-            canary::term_pattern_source(t)
-        );
-        out = compile(rules, &src, true)?.sub(&out, replacement);
+        if let Some(src) = canary::public_term_pattern_source(t) {
+            out = compile(rules, &src, true)?.sub(&out, replacement);
+        }
     }
     for (src, icase) in PUBLIC_PATTERNS {
         out = compile(rules, src, *icase)?.sub(&out, "");

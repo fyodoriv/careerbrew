@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from careerbrew import calendar, store
-from careerbrew.day import planner, results, watch
+from careerbrew.day import inbox, planner, results, watch
 from careerbrew.work import evidence, priorities
 
 from . import watch_gate_child
@@ -68,6 +68,33 @@ def test_plan_remaining_hours_start_at_the_next_full_minute(home, monkeypatch):
     plan = planner.build(persist=False)
     assert plan["free_minutes"] == 149
     assert plan["schedule"][0]["start"][11:16] == "15:01"
+
+
+def test_untimed_inbox_accepts_leave_calibration_unchanged(home):
+    for hours in (1.5, 1.8, 2.0):
+        task = priorities.add("Measured task", 3, 3, 1, [])
+        priorities.done(task["id"], hours)
+
+    metrics = home / "metrics.jsonl"
+    measured_rows = store.read_jsonl(metrics)
+    assert [row["value"] for row in measured_rows] == [1.5, 1.8, 2.0]
+    assert planner.calibration() == 1.8
+
+    proposals = []
+    for index in range(3):
+        task = priorities.add("Untimed task", 3, 3, 1, [])
+        proposals.append({"id": f"untimed-{index}", "type": "proposal", "kind": "task-done", "status": "open", "data": {"task": task["id"]}})
+    inbox._save(proposals)
+    for item in proposals:
+        assert inbox.accept(item["id"])["status"] == "accepted"
+
+    assert planner.calibration() == 1.8
+    assert store.read_jsonl(metrics) == measured_rows
+    tasks = {task["id"]: task for task in priorities.load()}
+    for item in proposals:
+        task = tasks[item["data"]["task"]]
+        assert task["status"] == "done" and task["done_at"]
+        assert "actual_h" not in task
 
 
 def test_plan_uses_free_blocks_calibration_and_carry_over(cal):

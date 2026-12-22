@@ -94,10 +94,17 @@ for color parsing and WCAG ratios, and real full-page browser pictures for the
 painted background. They include below-viewport text and disabled controls.
 Disabled controls keep their text opaque; their fill, cursor and native state
 still distinguish them without fading the label below the contrast budget.
-Fixed simple, gradient and group-opacity pass/fail controls run before every
-actual scan. An unsupported composition stays unknown; unknown and true ratios
-below 4.5:1 fail the proof. The pictures and temporary styles have browser-page
-scope, and the original DOM and synthetic data are restored before assertions.
+Fixed simple, gradient and group-opacity controls run before every actual scan.
+The controls also check inherited colors and require transparent, filtered, and
+gradient-filled glyphs to produce unknown records. The adapter reads authored
+colors before hiding glyphs, so nested labels keep their place in the scan and
+`currentColor` backgrounds keep their paint. Each report identifies the disabled
+Send button and text with a gradient on its element or an ancestor. The desktop
+scan requires at least seven such text records besides disabled Send.
+Unknown results and measured ratios below 4.5:1 fail the proof. Captures and
+temporary styles have browser-page scope. The original DOM and synthetic data
+are restored before assertions. Run the synthetic scan on its own with
+`heavy-run bash tests/safety/run_issue_373_ui.sh paint`.
 The geometry proof admits the same-origin, query-free source-health GET.
 Its boundary test rejects writes, other origins, queries and neighboring paths.
 The owned proof selects the checkout's Python and the installed Playwright
@@ -126,7 +133,7 @@ Nothing scrolls sideways at any width (issue #67): not the page, and not any par
 - `web/`: TypeScript, React 19, Vite. Hash routing (`#/dashboard` is the default, `#/today`, `#/interviews/<company>`). Typed client in `web/src/api.ts`.
 - `src/careerbrew/server.py`: stdlib HTTP server, with a listen backlog of 128 so a page's parallel reads are never reset (the stdlib default of 5 was not). JSON endpoints `/api/session` (POST with the token header: sets the sign-in cookie; GET: the token back from that cookie, for careerbrew's own pages only) and POST `/api/session/open` (the sign-in page's button: opens a signed-in tab in the default browser; needs `Sec-Fetch-Site: same-origin`, never returns the token), `/api/ping` (`{ok: true, warm}` behind the token: a start checks the tracked server with it; `warm` is `done`, `busy`, or `off`, see the warmer below), `/api/tab-key` (the key the page encrypts its per-tab cache with; `null` with `web_tab_cache` off), `/api/focus/<block>` (one Dashboard block: `now`, `today`, `week`, `month`, `quarter`, `year`, `company`, `tomorrow`, `stale`), `/api/inbox` (careerbrew's open suggestions and questions, the fast part of the day log, with `groups` of alike suggestions and the suggestions hidden as done elsewhere, `expired`; `/api/daylog` carries the same three), `/api/checklist` (Getting started: each step, done or not, and whether Dashboard shows it), `/api/changes` (a content-free version over file names, inodes, sizes, and mtimes in `work/` and `day/`, without the watcher's bookkeeping `day/watch.json` and `day/cursors.json` (`CHANGE_SKIP`); the page polls it every 5 s while visible and refetches Today, Week, Dashboard, and the day log when it moves; reading a view or a watcher cycle that finds nothing new never moves it), `/api/overview|focus|feed/asks|daylog|daylog/<date>|standup|config|actions|notifications|today|week|jobs|interviews|interviews/<company>|cards|library|library/<id>|work|work/projects|review|setup`, `/api/promises` (Dashboard's Commitments: open promises, overdue first; POST `/api/promises/<name>/done|dropped` closes one and returns the list), `/api/time-saved` (Dashboard's Time saved: `time_saved.compute()`, numbers and action ids only, never cached and never written), `/api/reports` (every kept run page's content-free summary) and `/api/reports/<id|latest|run>` (`{summary, html}`; any other name answers 404, so no path reaches the disk), and POST `/api/actions/<name>` (any action: `{values, confirm}`), `/api/notifications/<id>/read|accept|dismiss|snooze` (the same actions as a pop-up; returns the list), `/api/timing` (`{saves, step, seconds}`: one content-free `web.timing` event; anything else is 400; it keeps every cached view, since it changes no data), `/api/pm/send`, `/api/pm/draft` (`{day, text}`; empty text resets), `/api/inbox/<id>/accept|dismiss|answer|reopen`, `/api/inbox-group/<group>/accept|dismiss` (`{yes: true, ids}`, which the page sends only after you confirm, with the ids of the rows it showed; without either the answer is 400, and a row that joined the group since stays open, counted in `left`), `/api/config`, `/api/tasks`, `/api/tasks/<id>/done`, `/api/cards/<id>/review`, `/api/explanations/<id>/flag`, `/api/teach/complete`, `/api/teach/draft` (`{id, code}`: exercise code typed in the editor, saved to the encrypted `teach/drafts.json` so it survives a reload or restart), `/api/teach/feedback`, `/api/goals`, `/api/jobs/choose`, `/api/jobs/unchoose`, `/api/approvals/<id>/decide`, `/api/watch/<action>`. It serves `web/dist`.
 - All logic and privacy guards stay in the tested Python core (ADR 0006).
-- **Native front (opt-in, rust-25):** `careerbrew config set web_server native` makes `careerbrew` and `careerbrew open` start `web-component serve` instead of `careerbrew serve`. Build it with `cargo build --release -p careerbrew-web` and export `CAREERBREW_WEB_BIN=<checkout>/target/release/web-component` before the start. Setup does not rebuild it after a pull, so rebuild it yourself. It listens on the same port with the same backlog of 128 and answers the host check, the token and its expiry, the sign-in cookie and `/api/session*`, the corporate path block, the security headers, `/api/changes`, `/api/tab-key`, unknown GETs and the static files itself. Every other route goes, unchanged, to a `careerbrew serve` it starts on a private free port; the table `ROUTES` in `crates/web/src/server.rs` names the migration step that will port each one. The default stays `python`; `careerbrew config set web_server python` switches back on the next start. The parity checks are `cargo xtask migration verify --step rust-25` and `tests/unit/test_rust25_component.py` ([`rust-migration.md`](rust-migration.md), rust-25).
+- **Native front (opt-in, rust-25):** `careerbrew config set web_server native` makes `careerbrew` and `careerbrew open` start `web-component serve` instead of `careerbrew serve`. The native CLI also uses the front for foreground `careerbrew serve` when the built UI and front are available. Build it with `cargo build --release -p careerbrew-web` and export `CAREERBREW_WEB_BIN=<checkout>/target/release/web-component` before the start. Setup does not rebuild it after a pull, so rebuild it yourself. It listens on the same port with the same backlog of 128 and answers the host check, the token and its expiry, the sign-in cookie and `/api/session*`, the corporate path block, the security headers, `/api/changes`, `/api/tab-key`, unknown GETs and the static files itself. For supported Actions requests it runs `careerbrew-native` next to the web binary. These include the machine role, plugin listing and verification, connectors, encryption status and latest backup verification. Requests it cannot serve go to a `careerbrew serve` it starts on a private free port. The table `ROUTES` in `crates/web/src/server.rs` names the migration step that will port each one. The default stays `python`; `careerbrew config set web_server python` switches back on the next start. The parity checks are `cargo xtask migration verify --step rust-25` and `tests/unit/test_rust25_component.py` ([`rust-migration.md`](rust-migration.md), rust-25).
 
 ## Develop
 
@@ -145,7 +152,15 @@ The generated `day.start` repair form has a real-effect test in `web/e2e/mcp-rep
 
 The PM draft reload story waits for the matching save response and a fresh Day log before checking the saved text. Its controlled delay proves the reload does not outrun that test save; it does not promise that arbitrary navigation waits for a save.
 
-The gate runs the whole browser suite: `tests/e2e/us-72-every-control.sh` runs `npx playwright test` with no `-g` filter on its own seeded server and port (`browser_story` sets `CAREERBREW_E2E_PORT`), so a new test runs in the gate the moment it exists; `test_the_gate_runs_the_whole_browser_suite_on_its_own_port` (`tests/unit/test_e2e_lib.py`) fails if no story does. The visual tests have their own config and story, `tests/e2e/us-75-visual-stories.sh` (see Visual tests below). Other stories also run their own tests with a `-g` filter (or a spec file), some on another pinned day: a test needs its own story run only when it needs another day or seed. The whole suite shares one seeded server and runs the files in name order, so a test sets up the state it needs (through the API, as the Actions view does) and never relies on a seed item that an earlier file may have acted on.
+The gate runs the functional Playwright suite in the two US-72 stories.
+`tests/e2e/us-72-every-control.sh` and `tests/e2e/us-72-more-controls.sh`
+use Playwright's two file-level shards. Each story has its own seeded server,
+port and compile cache. Neither limits the set by title or spec name.
+`test_browser_shards_cover_full_discovery_once` checks that the two discoveries
+include every test exactly once. Each story compares its executed tests with
+its own discovery report. Specs must set up the state they need through the
+API or their fixtures. Visual tests use the separate US-75 story and config.
+Other stories can still run focused tests with a different seeded day or state.
 
 The seed also keeps the day before's log (for Today's "Earlier day"), and connects Slack with a synthetic token while the server reads recorded answers (`CAREERBREW_HTTP_FIXTURES=tests/fixtures/http`), so "Send to Slack" really sends.
 
@@ -204,7 +219,7 @@ A runner uploads no artifact, so the pictures come back through the run's log.
 1. Push the branch. Start the drawing run: `gh workflow run visual-pictures.yml --ref <branch>` (about 3 to 5 minutes). It redraws the pictures that differ or are missing, compares every screen again in a fresh run, and prints each new or changed picture as base64 with its SHA-256. Add `-f update=all` after a layout change (see the faint-edge trap in `AGENTS.md`), or `-f update=none` to compare only. Add `-f grep="US-117"` (a Playwright test name pattern) to draw only the tests of the changed screens.
 2. Find the run: `gh run list --workflow visual-pictures.yml --limit 3`. When it is green, run `scripts/visual-pictures.sh fetch <run-id>`. It checks each picture's path and SHA-256, writes the files, and writes the row file of each picture in `docs/proof/public-readiness-binaries.d/` (`<picture path>.tsv`: one file per picture, so two branches that draw different pictures change different files). A cut or changed log writes nothing.
 3. Open every picture it wrote (`git status web/visual/__screenshots__`) and read it for wrong content: wrong dates or times, repeated or reordered rows, empty blocks that should have data, text cut off at an edge, a date split over two lines. A picture is approved when you have read it.
-4. Commit the pictures and their row files with the change, and push. The drawing run already compared every screen twice (a drawing run, then a fresh one), so a picture that differs between runs fails it: that points to a wall-clock read (use `calendar.now()`; `tests/unit/test_clock_reads.py` catches a new one in Python), a list built from a set (sort it), or a value to pin in `helpers.ts`. A plain run never writes a picture (`updateSnapshots: "none"`): a missing or different one fails and names its file.
+4. Commit the pictures and their row files with the change, and push. The drawing run already compared every screen twice (a drawing run, then a fresh one), so a picture that differs between runs fails it: that points to a wall-clock read (use `calendar.now()`; `xtask/tests/clock_reads.rs` catches a new one in Python), a list built from a set (sort it), or a value to pin in `helpers.ts`. A plain run never writes a picture (`updateSnapshots: "none"`): a missing or different one fails and names its file.
 
 After a merge of `main` into your branch, run `scripts/visual-pictures.sh rows`: it writes the row of every Linux picture in the checkout from the picture's bytes and removes the row of a picture that is gone. When both sides drew the same picture, keep either side first, then start the drawing run again. If the merge kept `docs/proof/public-readiness-binaries.tsv` (the single inventory file of before 2026-12-15), delete it: nothing reads it, and the `S7` check counts it.
 
@@ -218,12 +233,22 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 
 - **Key**: a hash of the view and its query, the clock (the minute for views that count minutes: Today's next step, how long an ask waited, and the plans that start from the free time left today: Week, the day log, Tomorrow; the day for the rest), and a version of the whole data root (file names, inodes, sizes, and mtimes, without `logs/`). That version covers every folder `/api/changes` covers, so when the live views see new data on a poll, their refetch is a miss and shows it.
 - **Expiry**: `web_cache_seconds` (default 300; `careerbrew config set web_cache_seconds 0` turns the cache off; a hand-edited value that is not a number counts as 300) bounds inputs that no file shows, such as calendar feeds read over the network.
+- With `web_server native`, Projects reads standard saved active, inactive and
+  legacy archived records in Rust and uses the shared day-keyed response cache. Prep records and sources that need plugin
+  policy still go to Python.
+
 - **Writes**: any POST clears every entry. Reading a view never writes a file that changed nothing: today's plan and the day log are written only when their content changes (`store.write_text_if_changed`), so a read does not move `/api/changes` and the live views do not refetch in a loop. A watcher cycle that finds nothing new moves no version either: the notification list, the project memory sync state, and the hourly change snapshot are written only when they change, and the watcher's state and checkpoints (`day/watch.json`, `day/cursors.json`), which every cycle rewrites, are left out of both versions (`server.CHANGE_SKIP`). No cached or live view may read a file on that list (test: `test_no_cached_or_live_view_reads_a_file_the_versions_skip`).
 - **Not cached**: the watcher state (overview), keychain checks (Setup), the teacher's step timer, Review (it records history), Settings, the inbox (a fast file read), Getting started (`/api/checklist`: it reads the watcher state, which the change version skips, so the page reads it when Dashboard opens, not on each change), and `/api/changes`.
 - **Warm** (issue #142): `careerbrew serve` starts a warmer thread (`server.Warmer`, server-instance scope). At start, and whenever the data version moves (a watcher cycle, the CLI, a plugin; it looks every 2 s), it builds the work views a page opens first (`WARM_VIEWS`: the day log, Today, open asks, Week of 7 days, Work, and every Dashboard block), so the first open after a start or after new data answers from memory too. The day log and Today go first: their first rebuild can write a file, which moves the version the others are keyed by. Views keyed by the minute (Today's next step, open asks, Week, the day log, the first four Dashboard blocks, and Tomorrow) stay warm until the minute changes. `/api/ping` says `warm: done` once every warm view is built for the current data. With `web_cache_seconds 0` it does nothing. Each warm logs a content-free `web.warm` event (`status: fail` with a `failed` count when a warm view raised; that view's own request then answers 500, issue #840).
+- **Native open asks** (#1073) uses the same expiry, minute and data-root
+  version in a separate server-instance cache with at most 64 query variants.
+  The native warmer visits the base URL at startup and on data changes.
+  Python continues to warm its views and reports progress through
+  `/api/ping`. A non-empty or unsupported feed still uses Python.
+
 - **Dashboard blocks** (issue #142): the blocks a page asks for at once share one `focus.Build` (kept per minute and data version on the server's cache), which computes each shared input (the ranked tasks, the day and week plans, the ladder assessment) once, even for parallel requests.
 - **Lifecycle**: one `ResponseCache` per server (server-instance scope); it holds one entry per view and query (at most 64, oldest out first) and goes away with the server. Two requests for the same view wait for one rebuild. Responses stay `Cache-Control: no-store`, so nothing lands in the browser's disk cache.
-- **Measure**: `uv run python scripts/api-timing.py` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
+- **Measure**: `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
 
 ## Blocks: loading, errors, the page's cache, and spacing
 
@@ -328,3 +353,27 @@ The importer validates the drawing run and all picture paths, hashes
 and PNG signatures before writing. It refuses links at output paths.
 Review the pictures before committing them. The workflow stays on the
 existing script during migration.
+
+### API timing tool migration (#303)
+
+- **Hypothesis**: A Rust probe can check all 28 endpoints (19 fixed and nine focus blocks) and both watcher cycles without missing cache regressions or treating load-dependent latency as a pass criterion.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin api-timing` with planted misses and version changes. Compare `--json --check` from the old and new tools on separate synthetic seeds under `heavy-run --exclusive`. Check the table and count `git ls-files '*.py' | wc -l`.
+- **Success**: Preserve all endpoint names and ordering, HTTP statuses, cache decisions and report fields. Both first-open passes must hit all 14 warm views. Reads and the idle watcher must cause zero version changes. Require zero missed negative controls, no surviving server and one fewer Python file (459 to 458 at `65e9a2def`).
+- **Pivot**: Keep the Python probe for one lost assertion, different cache result, changed version, exposed token or surviving server. Inspect timings without asserting exact times or response sizes.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). Compare the US-64 probe at `65e9a2def` (2026).
+
+The hosted US-64 comparison in #1178 matched the stable fields of both
+reports on independent synthetic seeds. The story now runs the Rust table.
+For JSON, run the probe from the repository root with
+`heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing -- --json --check`.
+Omit `--json` for the table. Each run owns its temporary home, server process
+group and loopback token. The probe still calls the existing seed and CLI.
+The native tests check the JSON fields and endpoint order.
+
+#### Retire the reference probe (#303)
+
+- **Hypothesis**: US-64 can use the Rust table alone and preserve the JSON contract in a deterministic test.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin api-timing`, hosted US-64 and `git ls-files '*.py' | wc -l`.
+- **Success**: Keep 28 ordered endpoints, all eight report fields, all six fields per row, both 14-view warm checks and every negative control. Reduce the Python count from 457 to 456 at `12c8879e8`.
+- **Pivot**: Keep the reference if one field, endpoint or cache assertion loses coverage or the story fails.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). US-64 compared independent synthetic servers in #1178 (2026).

@@ -2,6 +2,8 @@
 # US-13: my private and business data never leaks: not to logs, outputs, git, or agents.
 source "$(dirname "$0")/lib.sh"
 seed_jobs
+fixture="$(xtask_tool synthetic-fixture)"
+ln -s "$fixture" "$SCRATCH/bin/careerbrew-fixture-tickets"
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-acme"
 cb plugin add "$SCRATCH/plugin-acme" --allow-exec >/dev/null
 cb work note "Worked with $CANARY_EMPLOYER on PROJECTZEBRA" --tags delivery >/dev/null
