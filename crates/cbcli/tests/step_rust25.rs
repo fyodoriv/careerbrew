@@ -1772,8 +1772,10 @@ fn changes_ladder_replan_sealed_matches_python() {
 #[test]
 fn changes_ladder_replan_sealed_with_terms_matches_python() {
     strict(NOW);
-    let terms = ("sensitive-terms.txt", "rebuilt\n");
-    let home = sealed_replan_home(&[LADDER, terms], &["ladders/synthetic.yaml"]);
+    let home = sealed_replan_home(
+        &[LADDER, ("sensitive-terms.txt", "rebuilt\n")],
+        &["ladders/synthetic.yaml"],
+    );
     assert_same(&home, &["changes"], true, "sealed ladder replan with terms");
     let native = observe(&home, &["changes"], &Side::Native);
     assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
