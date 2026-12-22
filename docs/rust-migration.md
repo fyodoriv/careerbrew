@@ -8902,6 +8902,20 @@ expected OS and architecture before replacing those two labels. Linux
 x86-64 expects `linux` and `x64`. An Apple silicon Mac expects `darwin`
 and `arm64`. Other fields, including the version, stay in the digest.
 
+#### Check the host before comparing feed and exercise reports
+
+**Hypothesis.** Checking the system offset and the two sandbox fields
+before signing the report will let Linux and macOS share both records.
+The feed case clears `TZ`. The exercise case reports the address-space
+limit and the signal that ended the CPU probe.
+
+**Measurement.** Run `scripts/component-oracle.sh record` and
+`scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+**Success.** Both records match in both zones, the other 17 stay unchanged
+and each of three wrong host values fails.
+**Pivot.** Keep a live comparison if even one wrong value passes.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
