@@ -43,13 +43,13 @@ day.dismiss,init,native,handled
 day.dismiss-all,init,native,handled
 day.end,init,python,exit-64
 day.handoff,init,native,handled
-day.history,init,python,exit-64
-day.inbox,init,python,exit-64
+day.history,init,native,handled
+day.inbox,init,native,handled
 day.log,init,python,exit-64
 day.loop,init,native,handled
 day.next,init,native,handled
 day.plan,init,native,handled
-day.pm-grade,init,python,exit-64
+day.pm-grade,init,native,handled
 day.pm-sent,init,native,handled
 day.question.add,init,native,handled
 day.question.check-text,init,python,exit-64
@@ -61,7 +61,7 @@ day.render,init,python,exit-64
 day.reopen,init,native,handled
 day.results,init,native,handled
 day.run,init,native,handled
-day.send,init,python,exit-64
+day.send,init,native,handled
 day.sessions-page,init,native,handled
 day.start,init,python,exit-64
 day.suggest,init,native,handled

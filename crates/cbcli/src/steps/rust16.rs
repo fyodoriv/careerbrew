@@ -1271,7 +1271,8 @@ fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
                     | "day/.work-history.json.lock"
                     | "work/feed/.lock"
             )
-            || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"));
+            || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"))
+            || super::rust15::initial_list_ok(root, &rel);
         if !known {
             return None;
         }
@@ -1349,9 +1350,12 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
+    // The command reads no setting but the zone; `init`'s own keys change nothing.
+    let init = |key: &str| matches!(key, "ladder" | "target_level" | "backup_targets");
     if settings
         .as_object()
-        .is_some_and(|map| map.keys().any(|key| key != "timezone"))
+        .is_some_and(|map| map.keys().any(|key| key != "timezone" && !init(key)))
+        || !super::rust15::init_settings_ok(&settings)
     {
         return None;
     }

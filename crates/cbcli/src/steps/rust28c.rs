@@ -133,6 +133,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let home = home(&ctx.root, day, true, true, &|rel| {
         (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
             || output_terms_file(rel)
+            // A plugin may set the title or the hours (team settings): Python.
+            || (!focus
+                && !ctx.root.join("plugins.lock.json").exists()
+                && super::rust15::initial_list_ok(&ctx.root, rel))
     })?;
     let planner = planner(
         ctx,
