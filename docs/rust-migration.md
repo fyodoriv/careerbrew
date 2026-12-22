@@ -9043,6 +9043,7 @@ These still hand over to Python before the first write:
 - an unreadable or relative path, and a file with `DURATION`, `RDATE`, `EXRULE`, `RANGE=`, an escaped title, a floating time or an unknown time zone;
 - a lower-case property name, and a repeated event with more instances than the expansion returns;
 - `work focus` with no workday (`work_days: []`);
+- an event that ends before it starts, and a repeated event whose ends name two zones, whose `UNTIL` is a date, or whose `EXDATE` is a date on a timed series;
 - `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
 - as before, `day next` when no planned task fits.
 
