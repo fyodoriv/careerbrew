@@ -20,7 +20,7 @@
 //!   a stamp and stays Python.
 //!
 //! Refused (exit 64, Python runs them): a corporate machine or one with no
-//! `machine.yaml`, unreadable redaction terms, a plugin lock, any value outside printable ASCII,
+//! `machine.yaml`, unreadable redaction terms, any value outside printable ASCII,
 //! and every case not listed above. Every refusal comes before any write.
 use super::Ctx;
 use crate::args::{Parsed, Value};
@@ -54,7 +54,7 @@ const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://g
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() {
         return None;
     }
     let terms = ctx.say_terms()?;

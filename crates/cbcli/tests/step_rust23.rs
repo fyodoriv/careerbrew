@@ -102,3 +102,22 @@ fn saved_cycle_and_counts_keep_result_order() {
     );
     assert_same(&h, &["day", "watch", "status"], true, "stored cycle");
 }
+
+#[test]
+fn day_watch_status_redacts_plugin_terms_in_the_summary() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "watch-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("day/2026-11-20.jsonl", "{\"kind\":\"PROJECTZEBRA\"}\n"),
+        ],
+    });
+    let args = ["day", "watch", "status"];
+    assert_same(&h, &args, true, "watcher reads plugin terms");
+    assert!(observe(&h, &args, &Side::Native)
+        .stdout
+        .contains("[REDACTED]"));
+}

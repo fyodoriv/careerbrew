@@ -27,9 +27,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// lock. A lock conflict means a running watcher, irrespective of its pid.
 fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
-    if args.text("action")? != "status" || ctx.redact_inputs_present() {
+    if args.text("action")? != "status" {
         return None;
     }
+    let terms = ctx.say_terms()?;
+    let say = |text: &str| super::say_text(text, &terms);
     let day = ctx.root.join("day");
     if day.exists() && !day.is_dir() {
         return None;
@@ -96,10 +98,17 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(false) => "False",
         Err(_) => {
             return Some(super::rust16::out(
-                "error: cannot check watcher lock (breaks US-26)\n".into(),
+                say("error: cannot check watcher lock (breaks US-26)"),
                 1,
             ))
         }
     };
-    Some(super::rust16::out(format!("state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}\nlast cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB\ntoday: {summary}\n"),0))
+    let mut stdout = say(&format!(
+        "state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}"
+    ));
+    stdout.push_str(&say(&format!(
+        "last cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB"
+    )));
+    stdout.push_str(&say(&format!("today: {summary}")));
+    Some(super::rust16::out(stdout, 0))
 }

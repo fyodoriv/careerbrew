@@ -255,7 +255,7 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() || !personal(ctx) {
+    if !personal(ctx) || (name == "jobs.plan" && ctx.team_defaults_present()) {
         return None;
     }
     let terms = ctx.say_terms()?;

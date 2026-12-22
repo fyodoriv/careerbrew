@@ -4,7 +4,7 @@
 //! Python's `cmd_metrics_field` (`src/careerbrew/cli.py`) and `field.py`
 //! are the reference; `careerbrew_reports::field::compute` holds the totals.
 //! The handler serves a run only when:
-//! - redaction terms can be read and no plugin lock exists;
+//! - redaction terms can be read and no team layer can change the time baselines;
 //! - `field-salt` already exists (Python writes a new random salt when it
 //!   is missing) and reads as printable ASCII;
 //! - the host name is printable ASCII;
@@ -40,7 +40,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() || !ctx.root.is_absolute() {
+    if ctx.team_defaults_present() || !ctx.root.is_absolute() {
         return None;
     }
     let terms = ctx.say_terms()?;
