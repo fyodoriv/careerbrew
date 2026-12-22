@@ -362,3 +362,38 @@ fn a_failure_after_a_write_answers_500() {
         (500, "could not update the inbox (breaks US-74)".to_owned())
     );
 }
+
+/// A second request mid-write leaves its temp files beside the data. The
+/// accept must still answer 200, and read none of them.
+#[test]
+fn another_writers_temp_file_does_not_stop_a_saved_accept() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    let temps = [
+        "day/.inbox.json.4242.0a1b2c3d.tmp",
+        "work/.tasks.yaml.4242.deadbeef.tmp",
+    ];
+    for name in temps {
+        home.write(name, "half a write");
+    }
+    let accept = format!("/api/inbox/{}/accept", ids[0]);
+    assert_eq!(served(&home.post(&accept, &json!({}))).0, 200);
+    for name in temps {
+        assert_eq!(
+            std::fs::read_to_string(home.data().join(name)).unwrap(),
+            "half a write"
+        );
+    }
+}
+
+#[test]
+fn a_lost_child_answers_500_and_is_never_forwarded() {
+    let lost = std::io::Error::other("synthetic wait failure");
+    let answer = careerbrew_web::day_views::inbox_answer(Err(lost)).expect("never forwarded");
+    let Err((status, message)) = answer else {
+        panic!("a lost child is an error");
+    };
+    assert_eq!(status, 500);
+    assert!(message.contains("check it before you repeat it"));
+}

@@ -265,7 +265,21 @@ pub(crate) fn inbox_post(ctx: &Context, path: &str, body: &str) -> Option<Answer
         let _ = child.wait();
         return None;
     }
-    let out = child.wait_with_output().ok()?;
+    inbox_answer(child.wait_with_output())
+}
+
+/// What the finished child says. It read the whole body, so it may have
+/// written: only its own refusal forwards, and a lost answer is an error.
+pub fn inbox_answer(out: std::io::Result<std::process::Output>) -> Option<Answer> {
+    let lost = || {
+        Some(Err((
+            500,
+            "the inbox command failed; check it before you repeat it".into(),
+        )))
+    };
+    let Ok(out) = out else {
+        return lost();
+    };
     // `careerbrew_cli::UNSUPPORTED`: refused before any write.
     if out.status.code() == Some(64) {
         return None;
@@ -282,10 +296,7 @@ pub(crate) fn inbox_post(ctx: &Context, path: &str, body: &str) -> Option<Answer
     Some(match answer {
         Some((200, body)) => Ok(J::Raw(body)),
         Some(error) => Err(error),
-        None => Err((
-            500,
-            "the inbox command failed; check it before you repeat it".into(),
-        )),
+        None => return lost(),
     })
 }
 

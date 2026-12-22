@@ -883,6 +883,14 @@ fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<usize> {
 fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
+        // Another writer's temp file holds no data yet, and may be gone next.
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(careerbrew_vault::atomic::is_tmp_name)
+        {
+            continue;
+        }
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
             if !skip_plugins || path != root.join("plugins") {
