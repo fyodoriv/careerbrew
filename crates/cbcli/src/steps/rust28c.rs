@@ -1090,7 +1090,9 @@ pub(super) fn wall_now(ctx: &Ctx) -> Option<i64> {
     let Some(at) = pin.and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok()) else {
         return local_now(&ctx.root);
     };
-    let local = at.with_timezone(&careerbrew_tutor::local_zone(&ctx.root)).naive_local();
+    let local = at
+        .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
+        .naive_local();
     (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
 }
 

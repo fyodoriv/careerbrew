@@ -1,10 +1,10 @@
 //! `jobs strategy` on the CLI: `careerbrew_career::strategy` builds the plan.
 use super::{knowledge, personal, Io};
-use careerbrew_career::career_ops::{report_files, ReportFile};
 use crate::args::Parsed;
 use crate::steps::rust18::{emit, ok, same_repo};
 use crate::steps::{say_text, Ctx};
 use crate::Outcome;
+use careerbrew_career::career_ops::{report_files, ReportFile};
 use careerbrew_career::stored::float_repr;
 use careerbrew_career::strategy::{self, TIERS};
 use careerbrew_vault::{atomic::StoreError, transfer::Context};

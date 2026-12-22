@@ -25,10 +25,10 @@
 //!   (`metrics_share`, `higher_is_better`) is not a bool;
 //! - the clock lands in a daylight-saving gap, or the output folder is in
 //!   the data root, or is not a plain absolute path.
-use careerbrew_career::career_ops::company_key;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_career::career_ops::company_key;
 use careerbrew_reports::review::{
     get, goals, learning, number, or_empty_map, plain_map, py_sum, round, status, str_of, upkeep,
     Clock, Metrics, Num, Pairs, Reader,
