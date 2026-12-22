@@ -8791,3 +8791,13 @@ the count drops from 52 to 47. No runtime refusal changes.
 native control, a path mismatch or a single failure in isolated replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+**Narrower plugin guards, second part (#1248).** A plugin lock alone no longer
+sends these to Python: the `rust04` commands, `draft` and `work claim` /
+`work agent` commands, `notify list` and `status`, `work live stop`, the `work
+session` commands, `day question list` and `close`, `day handoff`, and closing
+or stepping a promise. They refuse when a plugin grants business reading.
+`rust04` uses only the plugin terms, so a grant does not matter there.
+`research page`, `mail scan`, the live feed, `notify check` and `act`, the day
+plan and the inbox still refuse any plugin lock. `backup restore` refuses a
+destination inside the data folder.

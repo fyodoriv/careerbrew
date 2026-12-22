@@ -1869,3 +1869,31 @@ fn lines_are_redacted_as_say_does() {
         assert_eq!(native(&session, args), line, "{args:?}");
     }
 }
+
+#[test]
+fn a_plugin_without_a_business_grant_is_served() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-15-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    let args = ["work", "session", "open", "nothing"];
+    assert!(assert_same(&home, &args, true, "plugin home"));
+}
+
+#[test]
+fn a_plugin_that_grants_business_reading_refuses() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-15-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    assert!(!assert_same(
+        &home,
+        &["work", "session", "open", "nothing"][..],
+        false,
+        "plugin grant"
+    ));
+}
