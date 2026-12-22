@@ -181,6 +181,7 @@ signals
 start
 sync.export
 sync.import
+teach.complete
 teach.feedback
 teach.improvements
 teach.next
