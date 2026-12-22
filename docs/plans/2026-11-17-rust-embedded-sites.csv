@@ -198,6 +198,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: scripts/step-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/visual-pictures.sh failures",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: |",rust-27

@@ -1,5 +1,72 @@
 # Rust migration plan
 
+## Recorded step comparisons (#1236 package 1, #303)
+
+**Hypothesis.** Replaying Python observations lets the Rust 21 step tests
+check teaching, goals and drills in a checkout without Python. Preserve the
+served and refused cases, file checks, event rows and live console comparison
+during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
+compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
+environment setup in a clean checkout. Count step test files that can start
+Python in their default run, including calls through the common harness.
+
+**Success.** All 13 existing tests pass without a virtual environment or
+Python on PATH. One planted wrong observation fails comparison. Two recordings
+are byte-identical. Step files starting Python fall from 53 to 52. Runtime
+refusals and the tracked Python file count stay unchanged.
+
+**Pivot.** Keep the live comparison for any suite with one mismatch, unstable
+record, lost assertion or Python dependency in replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+**Prediction for parallel ports.** A recorded refusal can become a native
+answer with no fixture edit if the full observation matches. Run
+`heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 oracle::`
+and the replay command above. Require one accepted matching promotion, zero
+accepted regressions and zero accepted wrong answers. Named recording must
+touch only the named suites. Both a missing test file and an empty replay
+must fail. Revisit discovery or comparison on any exception.
+
+### Adding a recorded suite
+
+Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
+from `common/oracle.rs`. Pin the clock with `strict`. For a fallback case
+call `assert_same` with `must_serve = false` and allow either outcome.
+Keep explicit refusal controls for cases without stable Python answers.
+Use only synthetic inputs. Keep keys, machine paths and real payloads out of
+the records. Run `heavy-run scripts/step-oracle.sh record step_rust21` from
+the root, replacing the example with one or more Cargo test names. Each
+name needs a matching Rust test. Replay discovers every JSON file, and
+fails if there are none. With no names, `record` refreshes that same set.
+The script exports the pinned revision into scratch, then runs the current
+Rust binary and tests against the pinned Python and console entry points.
+It copies results back only after all selected tests pass.
+
+When Python on main changes the reference behavior after the pin, update
+`pin` in `scripts/step-oracle.sh` and `PIN` in `crates/cbcli/tests/common/oracle.rs`
+to the same reviewed full commit ID. Run `heavy-run scripts/step-oracle.sh record`
+to regenerate all suites. Review every changed answer and replay in a clean
+checkout before committing both pins and the regenerated records together.
+
+The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
+`revision` and a `cases` object. Each `<test name>#<zero-based call>`
+holds `args`, `label`, `served` and `python`. The latter holds the exit
+`code`, exact `stdout`, sorted `files` and ordered `events`. As in live
+parity, file rows contain path, size and plaintext digest. Randomized
+ciphertext uses size only. Event rows omit clock fields. A `plugin/<id>`
+entry holds the synthetic installation lock with the checkout path removed.
+
+In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
+runs the native binary against fresh homes. Changed arguments, labels or
+served observations fail. A formerly served command cannot refuse. A
+former refusal can be served if its entire observation matches the recorded
+Python answer. A refusal must return 64
+with no standard output or event. The console fallback is tested during
+recording because the console entry point still needs Python.
+
 ## Ports resumed (2026-12-14)
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
