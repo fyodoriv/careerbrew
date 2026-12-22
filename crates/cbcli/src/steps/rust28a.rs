@@ -200,7 +200,10 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
             return None;
         }
         let port16 = u16::try_from(port).ok()?;
-        if !listening_pids(port16).is_empty() {
+        // lsof may be missing from PATH; the bind sees a busy port anyway.
+        if !listening_pids(port16).is_empty()
+            || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
+        {
             return None;
         }
         let tok = match stored {
