@@ -9595,3 +9595,18 @@ must still run on all eleven sets and report the same failures.
 case, a Unicode mismatch and a stale input must each fail.
 **Pivot.** Keep the live driver for any uncovered set or missed fault.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Replay individual verification phases (#303)
+
+**Hypothesis.** A pinned Python run can preserve exact output digests,
+file changes, write counts and ordered operations for 68 cases across
+rust-07 through 10, 14 through 18 and 21. The candidate still runs once
+per case with the same home shared across the phases of each step.
+**Measurement.** Run `scripts/component-oracle.sh record-verify` twice,
+then `scripts/component-oracle.sh replay-verify` with UTC and Asia/Tokyo.
+Compare the live and replay receipts for every step.
+**Success.** All 68 cases agree, no Python runs during replay, and each
+planted write fails. A changed source or reordered case invalidates replay.
+**Pivot.** Keep the live reference for any step that differs across hosts,
+loses a check or accepts a planted fault.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
