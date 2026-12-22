@@ -1208,9 +1208,9 @@ fn cards_publish_refuses_what_it_cannot_prove() {
     let verdict = observe(&redact, &args, &Side::Python);
     assert_eq!(verdict.code, Some(1));
     assert!(verdict.stdout.contains("personal data ("));
-    let refused = observe(&redact, &args, &Side::Native);
-    assert_eq!(refused.code, Some(64));
-    assert!(refused.stdout.is_empty() && refused.events.is_empty());
+    let native = observe(&redact, &args, &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
     assert!(!redact.data.join("tutor").exists());
 
     let corporate = prepare_setup(&Setup {
