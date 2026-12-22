@@ -24,7 +24,7 @@
 //! any write when:
 //! - Python's `may_show_business()` could be true where the output depends
 //!   on it (stdout is a terminal, or a plugin grants it), or the command
-//!   reads more from a plugin than that and a plugin lock exists,
+//!   needs a team setting or plugin operation outside the native path,
 //! - the redaction terms cannot be read, or a reader's `say` texts are not
 //!   known and redact differently as one piece,
 //! - the clock or time zone is a form the components would read
@@ -80,21 +80,29 @@ pub const STEP: super::Step = super::Step {
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let blocked = if matches!(
-        name,
-        "day.question.list"
-            | "day.question.close"
-            | "work.promise.done"
-            | "work.promise.dropped"
-            | "work.promise.step"
-            | "day.handoff"
-    ) {
-        ctx.plugins_grant_business()
-    } else {
-        // The plan, the inbox and `agent_reads` read the plugin itself.
-        ctx.plugins_present()
-    };
-    if blocked {
+    if ctx.plugins_grant_business() {
+        return None;
+    }
+    // Python can default work hours and wrap time from the selected team.
+    if ctx.plugins_present() && matches!(name, "day.wrap" | "day.loop" | "day.next" | "day.plan") {
+        let layers = ctx.team_layers()?;
+        if ["work_start", "work_end", "work_days", "work_wrap_minutes"]
+            .iter()
+            .any(|key| layers.contains_key(*key))
+        {
+            return None;
+        }
+    }
+    // Competency answers use workflow_settings before editing the task.
+    // The native inbox reads only the saved ladder. Check before its lock.
+    if name == "day.answer" && ctx.plugins_present() && ctx.team_layers()?.contains_key("ladder") {
+        return None;
+    }
+    // The inbox view ranks projects from saved settings only.
+    if matches!(name, "day.accept-all" | "day.dismiss-all")
+        && ctx.plugins_present()
+        && ctx.team_layers()?.contains_key("project_priority")
+    {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -216,9 +224,9 @@ pub(crate) fn out(stdout: String, code: i32) -> Outcome {
 }
 
 /// True when Python's `may_show_business()` is false for sure: no terminal
-/// stdout and no plugin lock. The caller still redacts what it prints.
+/// stdout and no business grant. The caller still redacts what it prints.
 pub(crate) fn business_hidden(ctx: &Ctx) -> bool {
-    !ctx.terminal() && !ctx.plugins_present()
+    !ctx.terminal() && !ctx.plugins_grant_business()
 }
 
 fn digits(bytes: &[u8]) -> bool {
@@ -2204,9 +2212,8 @@ fn promise_add_record(
 // ---------- the day inbox (wave 7, #1255) ----------
 //
 // The inbox itself is `careerbrew_day::inbox`, shared with the web app.
-// `day suggest` is served only for its "not installed" error (no plugin
-// lock file exists here), and `day suggestions` only when no decision could
-// lower a weight.
+// `day suggest` serves the error for an unknown plugin. `day suggestions`
+// serves only when no decision could lower a weight.
 
 fn cstr<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     match get(value, key) {
@@ -2426,10 +2433,15 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     Some(out(stdout, i32::from(!result.failed.is_empty())))
 }
 
-/// `day suggest` with no plugin installed (no `plugins.lock.json`, which
-/// `run` refuses): Python raises before any write.
+/// Only the missing-plugin error is native. Python stores real suggestions.
 fn inbox_suggest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let plugin = args.text("plugin")?;
+    if careerbrew_setup::redaction::installed()?
+        .iter()
+        .any(|p| p.name == plugin)
+    {
+        return None;
+    }
     pin_clock(&ctx.root)?;
     Some(super::rust14::cli_error(
         ctx,

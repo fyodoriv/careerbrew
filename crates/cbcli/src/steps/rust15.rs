@@ -5,8 +5,8 @@
 //! The handler checks every input Python's `sessions.write_handoff` and
 //! `day/handoff.add` read before it writes anything: the text and link, the
 //! session store (Python's validation is wider than the crate's), the day's
-//! handoff file and the clock. It serves only a UTC clock: the crate stamps
-//! `handoff_at` and picks the handoff day in UTC, Python in the local zone.
+//! handoff file and the clock. The handoff uses the pinned local offset
+//! for both the timestamp and the day.
 //! The `Canon` and clock helpers are shared with `rust14`.
 //!
 //! Wave 6 adds `work session ask` for a new question: the session errors
@@ -21,15 +21,15 @@
 //! Wave 8 adds `day check`, `day update` and `day question add` over the
 //! `careerbrew_workday` and `careerbrew_workexec` components. Each one needs
 //! the steps of `workday/plan.build`; the handler builds them (careerbrew's
-//! step, the `work_steps` setting, no plugin) only in a plain-text data
+//! step and the `work_steps` setting) only in a checked data
 //! folder that holds nothing else the plan could read (`plan_home_ok`), and
 //! makes the two lock files `plan.build` leaves behind. A verify command, a
-//! plugin, a sign-in record, a command recheck and any form Python could read
+//! plugin step, a sign-in record, a command recheck and any form Python could read
 //! differently stay with Python.
 //!
 //! Wave 9 adds `day question recheck` (links and empty rechecks only: no
-//! command runs, nothing closes), `day render` with `run_pages` off (the
-//! summary line, no page) and `day end` on a day that already ended (one
+//! command runs, nothing closes), `day render` (the local page and summary
+//! or just a line with pages off) and `day end` on an already ended day (one
 //! line, no loop). Each reuses the plan home checks above.
 //!
 //! rust-28 adds the text of `day run` (`day_run`, routed from `rust28b2`)
@@ -44,8 +44,8 @@
 //! Every line goes through Python's `say`, which redacts it. The handler
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; a `--json` text is printed with `print` and stays as it is.
-//! `day render` is served only with pages off and `day end` only on an ended
-//! day, so neither cuts a redacted text to a length.
+//! The `day render` page keeps the owner's details. Its JSON summary
+//! and terminal output use the same terms, including plugin terms.
 #[path = "rust15_day_end.rs"]
 mod end_first;
 use super::rust14::{
@@ -92,17 +92,29 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    let blocked = if matches!(
-        name,
-        "work.session.pr-state" | "work.session.handoff" | "work.session.open" | "work.session.ask"
-    ) {
-        ctx.plugins_grant_business()
-    } else {
-        // `plan.build` reads plugin steps.
-        ctx.plugins_present()
-    };
-    if blocked {
+    if ctx.plugins_grant_business() {
         return None;
+    }
+    // Session operations and the active-day check do not build the plan.
+    if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
+        let plugins = careerbrew_setup::redaction::installed()?;
+        // plugin_preflight checks installed Agentfiles even without work_steps.
+        if name == "day.check" && !plugins.is_empty() {
+            return None;
+        }
+        if plugins.iter().any(|p| {
+            // plan.build also inspects local checkouts through start.view.
+            p.entry
+                .get("local_path")
+                .is_some_and(|v| !v.is_null() && v.as_str() != Some(""))
+                || p.manifest.get("work_steps").is_some()
+                || ["skills", "commands"]
+                    .iter()
+                    .any(|key| p.manifest["provides"].get(*key).is_some())
+        }) || ctx.team_layers()?.contains_key("work_days")
+        {
+            return None;
+        }
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
@@ -125,8 +137,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.question.recheck" => question_recheck(args, ctx, &terms),
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
-        // `day render` with pages off and a second `day end` print one `say`
-        // text each, and cut nothing (only a written page does).
         "day.render" => one(day_render(ctx)?),
         "day.end" => one(day_end(args, ctx)?),
         _ => None,
@@ -844,7 +854,7 @@ fn aware_stamp(text: &str) -> bool {
 }
 
 /// A data-root file `plan.build` and these commands may meet: anything else
-/// (a plugin, the machine record, a PM draft, a session, a project) is read
+/// (the machine record, a PM draft, a session, a project) is read
 /// by `plan.build` in ways not checked here, so the command goes to Python.
 fn plan_file_ok(rel: &str) -> bool {
     // Run pages are output: no command here reads them.
@@ -926,7 +936,13 @@ pub(super) fn init_settings_ok(settings: &Value) -> bool {
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
-    plan_home_with(root, dir, &|_| false)
+    plan_home_with(root, dir, &plugin_file)
+}
+
+// The dispatcher checks plugin steps and resources. Keep the separate
+// day start and day run callers on their own original input set.
+fn plugin_file(rel: &str) -> bool {
+    rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
 }
 
 /// The files only `day start` reads beyond the plan home: projects, the
@@ -1230,7 +1246,10 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         return None;
     }
     plan_home_with(root, root, &|rel| {
-        (opts.started && start_file_ok(rel)) || (opts.ending && end_first::end_file_ok(rel))
+        // A first `day end` with a plugin stays with Python (#1401).
+        (opts.started && start_file_ok(rel))
+            || (opts.ending && end_first::end_file_ok(rel))
+            || (!opts.started && !opts.ending && plugin_file(rel))
     })?;
     let settings = pin_clock(root)?;
     if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
@@ -1737,8 +1756,13 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             plan.names.join(", ")
         ));
     }
-    // No plugin is installed here: `plan_home_ok` allows no plugin lock.
     if !plugin.is_empty() {
+        if careerbrew_setup::redaction::installed()?
+            .iter()
+            .any(|p| p.name == plugin)
+        {
+            return None;
+        }
         return fail(format!(
             "plugin {plugin} is not installed (see `careerbrew plugin list`)"
         ));
@@ -2387,7 +2411,7 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let hours = args.int("window_hours")?;
-    if hours < 1 || ctx.team_defaults_present() {
+    if hours < 1 {
         return None;
     }
     pin_clock(&ctx.root)?;

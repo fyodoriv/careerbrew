@@ -9602,17 +9602,18 @@ sends these to Python: the `rust04` commands, `draft` and `work claim` /
 session` commands, `day question list` and `close`, `day handoff`, and closing
 or stepping a promise. They refuse when a plugin grants business reading.
 `rust04` uses only the plugin terms, so a grant does not matter there.
-The live feed, `notify check` and `act`, the day plan and the inbox still
-refuse a plugin lock. `backup restore` refuses a
-destination inside the data folder.
+The feed, notifications and day commands check the inputs listed below.
+`backup restore` refuses a destination inside the data folder.
 
 ### Seven plugin guard modules (#1248)
 
-- **Hypothesis**: Replacing lock presence checks with checks of the inputs each command reads will move at least 25 of 57 plugin-only Python dependencies to native dispatch.
-- **Measurement**: Run `cargo xtask python-need --write` on train F2 and compare plugin rows with the branch point. Record `scripts/step-oracle.sh record step_plugin_inputs` against pinned Python with the signed census plugin. Compare status, output, files and events.
-- **Success**: At least 25 plugin rows improve with 0 parity differences, 0 forbidden actions and 0 writes before handoff.
-- **Pivot**: If fewer than 10 rows improve, stop and report the next reason for refusal. Keep any case with 1 mismatch on Python.
-- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+**Measured on F2 in #1346**. All 17 eligible commands in these files became
+native. The plugin count fell from 158 to 141. The forecast in commit
+`46616d6a8` included commands outside those files.
+
+Run `cargo xtask python-need --write` to measure the plugin rows.
+Record `scripts/step-oracle.sh record step_plugin_inputs` for the signed
+plugin. Compare status, output, files and events with pinned Python.
 
 The seven modules read installed terms before writing. A broken lock,
 manifest, policy or terms file hands the command to Python. The following
@@ -9631,6 +9632,133 @@ checks cover the other inputs.
 The recorded tests use the signed census plugin and synthetic restrictions.
 Keep the redaction term inside the temporary report. If it appears in
 recorded arguments, the repository scan finds it in the fixture itself.
+
+### Feed, live work and day plugin inputs (#1248)
+
+- **Hypothesis**: Reading the policy, installed names, resources and workflow settings each command uses will remove at least 20 more plugin-only Python dependencies without disclosing a blocked term.
+- **Measurement**: Run `cargo xtask python-need --write` after combining #1333 with #1346. Compare the plugin rows against that baseline. Record `step_plugin_inputs` under the default clock zone and with `CAREERBREW_TEST_ZONE=America/New_York`. Check output, status, files and events.
+- **Success**: At least 20 additional native commands, 0 new dependencies, 0 parity differences and 0 disallowed exports.
+- **Pivot**: Retain a narrow refusal before writing for any unsupported input. Report the next cause if fewer than 10 commands improve.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The first measurement against #1333 and #1346 moved 31 rows in
+these modules. After #1369 the New York census moved 36, from 118 to
+82 plugin-home rows that need Python. Each of the 36 has a recorded
+case with business reading denied.
+
+The census counts a native answer to invalid input. Train H already
+handles missing sessions and handoff writes with a local clock. Against
+that baseline 38 more commands run natively in the plugin home.
+The total needing Python falls from 102 to 64. The combination also
+handles `day inbox` with the initial files and the two local-clock
+question commands, `check-text` and `stamp`.
+
+Train I adds the local page writer for `day render`. With the plugin
+checks, 39 more commands run in Rust. The count drops from 96 to 57
+in the plugin home. It stays at 35 after init and 65 on a terminal.
+Like Python, the owner’s local HTML page keeps row details. The JSON
+summary excludes those details and redacts the remaining fields.
+The paired test checks the page, summary and terminal output.
+
+The handlers read the plugin policy and redaction terms before writing.
+Python handles unreadable inputs and grants to read business text.
+
+| Commands | When Python still handles a plugin input |
+|---|---|
+| Feed and team edits | A plugin contributes a roster to a team edit, mark or retriage. Feed cycles and live start or status defer for plugin sources. Team feed defers for team project priority. |
+| Notifications | List, check, status and act defer for unreadable team settings or a team minimum priority. List also defers for a team project priority. |
+| Day checks, updates and questions | Day check needs Python to inspect the Agentfiles of installed plugins. Local checkout paths, plugin steps, skills, commands or team work days can change plan inputs. The active-day check does not build a plan. |
+| Day wrap and loop | Team settings supply work hours, days or wrap time. |
+| Inbox and suggestions | The inbox needs plugin evidence, proof resources or ranking defaults. A group decision needs team project priority. Single decisions load saved items directly. Answers defer for unreadable team settings or a team ladder. Python stores suggestions for an installed plugin. |
+
+The export cases put a plugin term in a public report and a peer lesson.
+The display cases check the replacement text in `data show` and
+`work proofs list`. The backup case checks which destination receives
+the archive and compares the restored files.
+
+### Plugin redaction and policy controls (#1248)
+
+- **Hypothesis**: A term in an argument, a saved row or a fixed message will expose a skipped redaction. Explicit denials will preserve Python's answer for every newly native command.
+- **Measurement**: Record `step_plugin_inputs` with the default zone and `CAREERBREW_TEST_ZONE=America/New_York`. Compare each answer, exit, file and event. Change only the term file in a control. Run `cargo xtask python-need --write` in New York.
+- **Success**: All 5 output probes hide the term, the control exposes it, all 31 newly native commands match with business reading denied, and 4 connector cases match. No new Python dependencies and 0 S3 findings.
+- **Pivot**: For 1 mismatch, hand the unsupported input to Python before writing and record the limit.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A plugin can have a legacy step in its installed Agentfile even without
+a local checkout. With one missing step Python returned 1 and listed it.
+Rust had reported ready and returned 0. The handler now hands this check
+to Python before taking a plan lock.
+
+The plugin cases use a synthetic term in an inbox id, plugin name, roster
+and proposed task. For commands that hide names or only print a fixed
+message, the term list also covers the visible text. Changing only the
+terms file makes the same output visible again. A damaged lock stops
+before writes. A stale hash does not remove the policy. As in Python,
+plugin verification checks the hash separately.
+
+### Portable plugin checks (#1248)
+
+- **Hypothesis**: A fixed test notifier will give the same notification events on Linux and macOS. A signed plugin with a task can use both native planner commands without exposing the task identifier.
+- **Measurement**: Record `step_plugin_inputs` and `step_rust1249`. Replay both on hosted Linux and run `step_one_reader` there.
+- **Success**: Both planner commands match Python and hide the identifier. All 3 suites pass with 0 changes to the reader limit.
+- **Pivot**: On 1 planner mismatch, keep that input in Python. On 1 event mismatch, compare the complete event and its inputs.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Team inputs before inbox and notification writes (#1248)
+
+- **Hypothesis**: The saved settings alone miss a plugin ladder and a broken team selection. Checking the layers first prevents a wrong answer or snooze. More output controls will detect missing redaction.
+- **Measurement**: Record `step_plugin_inputs` and count silent exit 64 results with unchanged files. Compare the same commands with and without the synthetic terms. Measure the plugin column again with `cargo xtask python-need --write`.
+- **Success**: 0 writes before fallback for a team ladder answer and an invalid team snooze, at least 16 paired redaction checks and at least 30 fewer plugin refusals than on G2.
+- **Pivot**: For 1 mismatch, hand that input to Python before writing and identify the unsupported case.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+With a plugin ladder and no saved ladder, Python accepted competency
+`c1`. Rust now leaves `day answer` to Python before opening the inbox
+lock when a team sets the ladder or the defaults cannot be read.
+Accepting a project source only reads project records and the inbox.
+
+`notify act` checks the same defaults as `notify check` and
+`notify status`. A valid unrelated ladder still lets Rust snooze.
+Bad defaults, a missing team file and an ambiguous selection must leave
+the notification and inbox files unchanged.
+
+The output checks pair each command with a control that changes only
+the plugin terms. They cover 38 newly native commands with visible
+output, the unknown-plugin error from `day suggest` and the missing
+session error from `work session handoff`. The other newly native
+command, `day active`, returns only an exit status.
+The test notifier gives the same backend name on both platforms.
+
+### Stable replay input checks (#1248)
+
+- **Hypothesis**: Another test can pin the process clock between two reads of the signature fixture. Giving this fixture its own clock and zone will keep identical inputs stable and still detect an explicit clock change.
+- **Measurement**: Record `step_rust28h` with a late clock pin between reads. Compare the signatures, then change the fixture clock. Check the hosted native CLI replay.
+- **Success**: 0 changes to the signature for an unchanged fixture, 1 detected clock change and 0 changes to the saved start answers.
+- **Pivot**: For 1 unstable signature after pinning the fixture, inspect the other environment inputs before changing any comparison.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Pinning the process clock between reads reproduced both signatures
+from the failed Linux run. The control now gives its own child process
+a fixed time and zone. Advancing that time by one minute changes the
+signature. Restoring it restores the original signature.
+
+### Notification lists and tied terms (#1248)
+
+- **Hypothesis**: Reading the team layers before listing notifications will catch a broken default. Two plugins can supply different terms to the same message. Equal-length matches that overlap need Python because it sorts a set by length.
+- **Measurement**: Record `step_plugin_inputs`. Check the exit code and files before fallback, then compare Python output, files and events for two plugins and for an empty term file.
+- **Success**: 0 writes on invalid settings or overlapping tied terms, 2 terms hidden in one answer, and 0 replacements with empty files.
+- **Pivot**: On 1 mismatch, keep the uncertain input in Python before writing.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Python reads effective settings before printing even an empty notification
+list. Rust checks the team layers before reading the view. A broken
+default or selected team now goes to Python without taking a lock.
+
+The CLI reads terms from each plugin. Empty files add no terms.
+When equal-length terms can match overlapping parts of the same text,
+the order of replacement can change the result. The CLI hands the
+command to Python before writing. Different lengths still run longest
+first, and independent matches can be redacted together.
 
 ## The focus build in the day library (#1073)
 
