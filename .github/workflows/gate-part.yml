@@ -177,6 +177,10 @@ jobs:
           TZ=UTC scripts/release-oracle.sh replay
           TZ=Asia/Tokyo scripts/release-oracle.sh replay
 
+      - name: Replay the xtask source guard without Python
+        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        run: scripts/replay-source-guard.sh
+
       - name: Restore Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
         id: playwright-cache
