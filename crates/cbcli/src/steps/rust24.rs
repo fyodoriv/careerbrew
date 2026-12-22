@@ -21,7 +21,8 @@
 //!   or label), after taking the same `work/.projects.yaml.lock` Python's
 //!   `@_writes` takes;
 //! - `work project source <name> <kind> <ref>` with a known kind: the add
-//!   (`rust28absorb::source`, #452) with its canonical ref and errors;
+//!   (`rust28absorb::source`, #452) with its canonical ref and errors,
+//!   plus exact removal and one undo per project (#424);
 //! - `work project check --since --status`, and `work project prd --slot`
 //!   out of range (Python's `SystemExit`);
 //! - wave 4 writers in plaintext and encrypted homes, saved with
@@ -499,7 +500,11 @@ pub(super) fn zone_safe(settings: &Pairs) -> bool {
 /// {}) or {}` as (name, record) pairs; None for any other shape or error.
 pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, Canon)>> {
     let top = read_map(store, &root.join("work").join("projects.yaml"))?;
-    let projects = match get(&top, "projects") {
+    project_pairs(&top)
+}
+
+fn project_pairs(top: &Pairs) -> Option<Vec<(String, Canon)>> {
+    let projects = match get(top, "projects") {
         None => return Some(Vec::new()),
         Some(value) if !truthy(value) => return Some(Vec::new()),
         Some(value) => plain_map(value)?,
@@ -722,7 +727,16 @@ fn writer_projects(store: &Store, ctx: &Ctx) -> Option<Vec<(String, Canon)>> {
     {
         return None;
     }
-    load_projects(store, &ctx.root)
+    // PyYAML mutates an aliased list in every project that shares it.
+    // Use the edit parser on the very bytes we plan to rewrite.
+    let path = ctx.root.join("work/projects.yaml");
+    let text = store.read_text(&path, Some(""), false).ok()??;
+    let doc = careerbrew_vault::json_yaml::settings_for_edit(&text).ok()?;
+    Some(if truthy(&doc) {
+        project_pairs(plain_map(&doc)?)?
+    } else {
+        Vec::new()
+    })
 }
 
 fn project_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -829,10 +843,31 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
 
 fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("remove").is_some() || args.text("undo_remove").is_some() {
-        return None;
+    let name = printable_name(args)?;
+    if let Some(reference) = args.text("remove") {
+        if args.text("ref").is_some() {
+            return project_error(ctx, "give only the saved ref after --remove");
+        }
+        // Both passes of project_write must see the same token.
+        return edit_source(
+            ctx,
+            name,
+            SourceEdit::Remove {
+                reference,
+                kind: args.text("kind"),
+                token: random_install_id()?,
+            },
+        );
     }
-    printable_name(args)?;
+    if let Some(token) = args.text("undo_remove") {
+        if args.text("kind").is_some() || args.text("ref").is_some() {
+            return project_error(
+                ctx,
+                "give only the project name and --undo-remove token to undo removal",
+            );
+        }
+        return edit_source(ctx, name, SourceEdit::Restore(token));
+    }
     let kind = args.text("kind")?;
     args.text("ref")?;
     if !printable(kind) {
@@ -848,6 +883,105 @@ fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             SOURCE_KINDS.join(", ")
         ),
     )
+}
+
+enum SourceEdit<'a> {
+    Remove {
+        reference: &'a str,
+        kind: Option<&'a str>,
+        token: String,
+    },
+    Restore(&'a str),
+}
+
+fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
+    use super::rust28absorb::kind_ref;
+    project_write(ctx, |store| {
+        let mut every = writer_projects(store, ctx)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        let out = match &edit {
+            SourceEdit::Remove {
+                reference,
+                kind,
+                token,
+            } => {
+                let Canon::List(sources) = get_mut(record, "sources")? else {
+                    return None;
+                };
+                let mut hits = Vec::new();
+                for (index, source) in sources.iter().enumerate() {
+                    let (saved_kind, saved_ref) = kind_ref(source)?;
+                    if saved_ref == *reference && kind.is_none_or(|k| k == saved_kind) {
+                        hits.push(index);
+                    }
+                }
+                if hits.len() > 1 {
+                    return Some(Change::Error("multiple sources share this ref; use work project source <name> <kind> --remove <ref>".into()));
+                }
+                let Some(index) = hits.pop() else {
+                    return Some(Change::Error(
+                        "no matching source; see work project show for the exact saved ref".into(),
+                    ));
+                };
+                let source = sources.remove(index);
+                put(
+                    record,
+                    "removed_source",
+                    Canon::Map(vec![
+                        (Canon::Str("token".into()), Canon::Str(token.clone())),
+                        (Canon::Str("index".into()), Canon::Int(index.into())),
+                        (Canon::Str("source".into()), source),
+                    ]),
+                );
+                let quoted_name = careerbrew_voice::shlex::quote(name);
+                format!("source removed from {name}\nundo: careerbrew work project source --undo-remove {token} -- {quoted_name}\n")
+            }
+            SourceEdit::Restore(token) => {
+                let stale = || {
+                    Some(Change::Error(
+                        "this removal is no longer available to undo".into(),
+                    ))
+                };
+                let Some(saved) = get(record, "removed_source").filter(|s| truthy(s)) else {
+                    return stale();
+                };
+                let fields = plain_map(saved)?;
+                let Canon::Str(saved_token) = get(fields, "token")? else {
+                    return None;
+                };
+                if saved_token != *token {
+                    return stale();
+                }
+                let Canon::Int(index) = get(fields, "index")? else {
+                    return None;
+                };
+                let index = usize::try_from(index).ok()?;
+                let source = get(fields, "source")?.clone();
+                let key = kind_ref(&source)?;
+                let Canon::List(sources) = get_mut(record, "sources")? else {
+                    return None;
+                };
+                for other in sources.iter() {
+                    if kind_ref(other)? == key {
+                        return Some(Change::Error(
+                            "this source has already been added again".into(),
+                        ));
+                    }
+                }
+                sources.insert(index.min(sources.len()), source);
+                pop(record, "removed_source");
+                format!("source restored to {name}\n")
+            }
+        };
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out,
+            event: None,
+        })
+    })
 }
 
 fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -986,19 +1120,34 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
         return None;
     }
     let first = plan(&store)?;
-    match &first {
-        Change::Error(message) if !printable(message) => return None,
-        Change::Save { .. } => store.prepare_write_key().ok()?,
-        Change::Error(_) => {}
+    if matches!(&first, Change::Error(message) if !printable(message)) {
+        return None;
     }
     let file = ctx.root.join("work").join("projects.yaml");
+    #[cfg(test)]
+    competing_writer::before_lock(&file);
     let done = under_lock(ctx, || -> Option<Change> {
         let again = plan(&store)?;
         if again != first {
             return None;
         }
         if let Change::Save { yaml, .. } = &again {
-            store.write_text(&file, yaml).ok()?;
+            // Only create a key under the lock. A trace receipt can fail
+            // after the atomic rename. Check the committed text under this
+            // same lock and never ask the launcher to repeat a write.
+            if store
+                .prepare_write_key()
+                .and_then(|()| store.write_text(&file, yaml))
+                .is_err()
+                && store
+                    .read_text(&file, None, false)
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    != Some(yaml.as_str())
+            {
+                return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
+            }
         }
         Some(again)
     })??;
@@ -5041,4 +5190,72 @@ fn indie_review_text(
         );
     }
     said(stdout, 0)
+}
+
+#[cfg(test)]
+mod competing_writer {
+    use super::*;
+    use std::{cell::Cell, env, fs, process::Command};
+
+    thread_local! {
+        static REPLACE: Cell<Option<&'static str>> = const { Cell::new(None) };
+    }
+
+    pub(super) fn before_lock(path: &Path) {
+        if let Some(text) = REPLACE.take() {
+            let next = path.with_extension("next");
+            fs::write(&next, text).unwrap();
+            fs::rename(next, path).unwrap();
+        }
+    }
+
+    fn check(command: &str, tail: &[&str], changed: &'static str) {
+        // Isolate the vault paths from the rest of the test binary.
+        if env::var_os("CB_PROJECT_WRITER_TEST").is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let output = Command::new(env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env_clear()
+                .env("HOME", home.path())
+                .env("CB_PROJECT_WRITER_TEST", "1")
+                .env("CAREERBREW_HOME", home.path().join("records"))
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert_eq!(
+                fs::read_to_string(home.path().join("records/work/projects.yaml")).unwrap(),
+                changed
+            );
+            return;
+        }
+        let root = PathBuf::from(env::var_os("CAREERBREW_HOME").unwrap());
+        fs::create_dir_all(root.join("work")).unwrap();
+        fs::write(root.join(".plaintext"), "").unwrap();
+        let path = root.join("work/projects.yaml");
+        fs::write(&path, "projects: {alpha: {}, beta: {}}\n").unwrap();
+        let ctx = Ctx {
+            root,
+            env: &crate::Env {
+                columns: None,
+                stdout_is_terminal: false,
+                caps: crate::events::Caps::from_env(|_| None),
+            },
+            reg: &crate::registry::Registry::load().unwrap(),
+        };
+        let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
+        let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();
+        REPLACE.set(Some(changed));
+        assert!(serve(command, &parsed, &ctx).is_none());
+        assert!(REPLACE.take().is_none(), "did not reach the lock");
+        assert_eq!(fs::read_to_string(path).unwrap(), changed);
+    }
+
+    #[test]
+    fn removal_preserves_a_new_reference() {
+        check(
+            "work.project.remove",
+            &["alpha", "--yes"],
+            "projects: {alpha: {}, beta: {links: [alpha]}}\n",
+        );
+    }
 }
