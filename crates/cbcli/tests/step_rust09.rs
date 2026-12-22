@@ -178,6 +178,34 @@ fn work_commands_redact_as_python() {
     }
 }
 
+/// A term with a line break. Its letters match inside one `say` line, and
+/// never across two: Python redacts each `say` text on its own.
+#[test]
+fn a_term_with_a_line_break_redacts_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-line-break-term",
+        cli: RANKED,
+        files: &[
+            (".plaintext", ""),
+            ("work/tasks.yaml", PRIORITY_TASKS),
+            (
+                "profile.yaml",
+                "sensitive:\n- \"rank\\n1 first\"\n- \"today\\nchange it\"\n",
+            ),
+        ],
+    });
+    let words = &["work", "priority", "show"];
+    check(&home, words, true, "line-break term");
+    let native = observe(&home, words, &Side::Native);
+    assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    assert!(
+        native.stdout.contains("today\nchange it"),
+        "{}",
+        native.stdout
+    );
+}
+
 /// Negative control: two grades differ in stdout and the stored file, so a
 /// wrong native answer could not pass as equal.
 #[test]

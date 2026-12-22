@@ -286,6 +286,8 @@ fn machine_set_redacts_as_python() {
         files: &[("profile.yaml", "name: personal\n")],
     });
     assert!(machine_set(&terms, &["machine", "set", "personal"], true));
+    let native = observe(&terms, &["machine", "set", "personal"], &Side::Native);
+    assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
 }
 
 /// Negative controls: two labels give different files, an invalid role is
@@ -471,7 +473,7 @@ fn plugin_refresh_and_split_redact_as_python() {
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("sensitive-terms.txt", "nothing\nsources\n"),
+            ("sensitive-terms.txt", "nothing\nsources\ninstalled\n"),
         ],
     });
     assert!(split(&terms, true, true));
@@ -482,6 +484,13 @@ fn plugin_refresh_and_split_redact_as_python() {
         true,
         "plugin.refresh"
     ));
+    for args in [
+        &["machine", "split-plugin-evidence"][..],
+        &["plugin", "refresh"],
+    ] {
+        let native = observe(&terms, args, &Side::Native);
+        assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    }
 }
 
 /// Negative controls: two homes with different counts print different

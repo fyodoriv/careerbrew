@@ -1216,59 +1216,24 @@ fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
     ))
 }
 
-fn supported_defaults(values: &serde_json::Value) -> Option<()> {
-    for (key, raw) in values.as_object()? {
-        let text = match raw {
-            serde_json::Value::String(s) => s.clone(),
-            v if v.is_i64() => v.to_string(),
-            _ => return None,
-        };
-        if !matches!(
-            key.as_str(),
-            "work_start"
-                | "work_end"
-                | "work_wrap_minutes"
-                | "target_level"
-                | "ladder"
-                | "feed_ask_overdue_hours"
-        ) || !super::rust05::valid_default(key, &text)
-        {
-            return None;
-        }
-    }
-    Some(())
-}
-
 fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let settings = ctx.root.join("settings.yaml");
     careerbrew_vault::lock::with_lock(&settings, || {
-        let mut matches = 0;
-        for p in checked_plugins(ctx, &vault)? {
-            let Some(relative) = p.manifest.get("team_settings") else {
-                continue;
-            };
-            if let Some(defaults) = p.manifest.get("settings_defaults") {
-                supported_defaults(defaults)?;
+        use careerbrew_setup::team_settings::{layers, LayerError};
+        checked_plugins(ctx, &vault)?;
+        let team = Canon::Str(name.into());
+        match layers(&vault, Some(&team), true) {
+            Ok(_) => {}
+            Err(LayerError::NoUniqueTeam) => {
+                let message = concat!(
+                    "team name must match exactly one installed plugin ",
+                    "(fix: choose a unique team from the plugin's team settings file)"
+                );
+                return Some(plugin_error(ctx, "settings", "valueerror", message));
             }
-            let file = p.root.join(relative.as_str()?).canonicalize().ok()?;
-            if !file.starts_with(p.root.canonicalize().ok()?) {
-                return None;
-            }
-            let teams =
-                careerbrew_setup::value::yaml_read(&std::fs::read_to_string(file).ok()?).ok()?;
-            if let Some(values) = teams.as_object()?.get(name) {
-                supported_defaults(values)?;
-                matches += 1;
-            }
-        }
-        if matches != 1 {
-            let message = concat!(
-                "team name must match exactly one installed plugin ",
-                "(fix: choose a unique team from the plugin's team settings file)"
-            );
-            return Some(plugin_error(ctx, "settings", "valueerror", message));
+            Err(LayerError::Unsupported) => return None,
         }
         let store = vault.store();
         let mut fields = super::rust24::read_map(&store, &settings)?;
