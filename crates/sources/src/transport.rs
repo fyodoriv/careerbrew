@@ -935,7 +935,7 @@ mod tests {
         let server = thread::spawn(move || {
             for _ in 0..3 {
                 // A client that gave up early sends no further hop.
-                let Some(mut stream) = accept_within(&listener, Duration::from_secs(5)) else {
+                let Some(mut stream) = accept_within(&listener, Duration::from_secs(2)) else {
                     return;
                 };
                 request(&mut stream);
