@@ -6031,6 +6031,14 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Sealed work and day records (#1277)
+
+- **Hypothesis**: Letting Store read and seal work and day records will reduce the 19 encryption refusals in the first group without exposing plaintext. Other guards can still return a command to Python.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_work` and `cargo xtask python-need --write`. Compare the initialized home with the 120 fallbacks on train #1272. Inspect synthetic writes for the vault header and verify the decrypted records. Exercise missing and incorrect keys.
+- **Success**: At least 10 of the 19 probes run natively, with 0 plaintext records written in sealed homes and 0 changed records after a key failure.
+- **Pivot**: Stop on any unsafe write. If fewer than 6 probes improve, identify the next guard for each remaining probe before extending the port.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
 #### Profile-aware CLI output (#1250)
 
 **Hypothesis.** Reading terms before a write and matching each Python
