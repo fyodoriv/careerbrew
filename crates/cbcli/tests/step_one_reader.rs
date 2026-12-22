@@ -200,8 +200,13 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/mod.rs",
-        [0, 0, 0, 2, 0],
+        [0, 0, 0, 1, 0],
         "refuses a home with plugins",
+    ),
+    (
+        "crates/career/src/strategy.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a team plugin",
     ),
     (
         "crates/cbcli/src/steps/plugin_install.rs",

@@ -5,12 +5,16 @@
 //! store (sealed at rest, like `store.py`); reports in `out/` are plaintext by
 //! design, like the Python modules. The standup report is a later slice.
 
+pub mod career_ops;
+pub mod clock;
 pub mod evidence;
 pub mod ladder_grade;
 pub mod linkedin;
 pub mod promo;
 pub mod py;
 pub mod standup;
+pub mod stored;
+pub mod strategy;
 pub mod synthetic;
 pub mod when;
 

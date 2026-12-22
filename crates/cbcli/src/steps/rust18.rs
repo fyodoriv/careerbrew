@@ -14,6 +14,7 @@
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+pub(super) use careerbrew_career::clock::read_map_yaml;
 use careerbrew_career::{evidence, ladder_grade, promo, py, standup, when};
 use careerbrew_vault::canon::Canon;
 use std::io::Write;
@@ -107,75 +108,16 @@ pub(super) fn same_repo() -> bool {
     }
 }
 
-/// `store.read_yaml(path, {}) or {}` as a mapping, or None when Python would
-/// crash on `.get` (a truthy value that is not a mapping) or the read fails.
-pub(super) fn read_map_yaml(path: &Path) -> Option<Map> {
-    let value = careerbrew_career::read_yaml(path, Map::new().into()).ok()?;
-    as_map(&value)
-}
-
-/// `value or {}` as a mapping (None for a truthy non-mapping).
-pub(super) fn as_map(value: &Value) -> Option<Map> {
-    if let Some(map) = value.as_object() {
-        Some(map.clone())
-    } else if !careerbrew_career::truthy(Some(value)) {
-        Some(Map::new())
-    } else {
-        None
-    }
-}
-
-/// The zone name `calendar.local_tz()` uses: the `timezone` setting, else
-/// `TZ`, else the `/etc/localtime` link. None when Python would raise or fall
-/// back to UTC with a warning, or when the name is not one the Rust zone
-/// table holds.
 pub(super) fn zone_name(ctx: &Ctx) -> Option<String> {
-    let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    let setting = settings.get("timezone");
-    let name = if careerbrew_career::truthy(setting) {
-        setting?.as_str()?.to_owned()
-    } else {
-        let env = std::env::var("TZ").unwrap_or_default();
-        let env = env.trim_start_matches(':').to_owned();
-        if env.is_empty() {
-            let link = std::fs::canonicalize("/etc/localtime").ok()?;
-            let link = link.to_str()?.to_owned();
-            link.split_once("/zoneinfo/")?.1.to_owned()
-        } else {
-            env
-        }
-    };
-    if name.is_empty() || when::zone(&name).is_err() {
-        return None;
-    }
-    Some(name)
+    careerbrew_career::clock::zone_name(&ctx.root)
 }
 
-/// `calendar.now()`, truncated to whole seconds (every caller here prints
-/// `isoformat(timespec="seconds")` or a date).
 pub(super) fn py_now(ctx: &Ctx) -> Option<when::At> {
-    let pinned = std::env::var("CAREERBREW_NOW")
-        .ok()
-        .filter(|value| !value.is_empty());
-    if let Some(pinned) = pinned {
-        let (naive, offset) = when::parse(&pinned).ok()?;
-        return Some(match offset {
-            Some(offset) => when::fixed(naive, offset),
-            None => when::attach(naive, when::zone(&zone_name(ctx)?).ok()?),
-        });
-    }
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
-    let (naive, offset) = when::parse(&crate::events::stamp(secs)).ok()?;
-    let utc = when::fixed(naive, offset?);
-    Some(when::into(&utc, when::zone(&zone_name(ctx)?).ok()?))
+    careerbrew_career::clock::py_now(&ctx.root)
 }
 
-/// `calendar.now_utc()`.
 pub(super) fn py_now_utc(ctx: &Ctx) -> Option<when::At> {
-    Some(when::into(&py_now(ctx)?, when::zone("UTC").ok()?))
+    careerbrew_career::clock::py_now_utc(&ctx.root)
 }
 
 /// Appends one `events.emit(event, **fields)` row (keys sorted, as
