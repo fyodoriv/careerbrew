@@ -4,6 +4,7 @@
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use serde_json::Value;
 use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -546,11 +547,6 @@ fn a_broken_state_file_ends_the_watcher_without_a_write() {
     );
 }
 
-/// A process that SIGUSR1 ends, as it would end a stranger.
-fn stranger() -> Watcher {
-    Watcher(Command::new("/bin/sleep").arg("30").spawn().unwrap())
-}
-
 fn alive(pid: &str) -> bool {
     Command::new("/bin/kill")
         .args(["-0", pid])
@@ -563,7 +559,18 @@ fn alive(pid: &str) -> bool {
 #[test]
 fn day_watch_on_signals_no_stranger() {
     let home = Home::new();
-    let mut other = stranger();
+    // It names SIGUSR1 if it gets one, and ends on a line of input.
+    let mut other = Watcher(
+        Command::new("/bin/sh")
+            .args(["-c", "trap 'echo usr1' USR1; echo ready; read x; echo end"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut out = BufReader::new(other.0.stdout.take().unwrap());
+    let mut said = String::new();
+    out.read_line(&mut said).unwrap();
     let pid = other.0.id();
     home.write(
         "day/watch.json",
@@ -573,10 +580,12 @@ fn day_watch_on_signals_no_stranger() {
     home.write("day/watch.loop.lock", &pid.to_string());
     let held = fs::File::create(home.data().join("day/watch.lock")).unwrap();
     held.lock().unwrap();
-    let out = home.run(&["day", "watch", "on"]);
-    assert!(out.status.success(), "{out:?}");
-    std::thread::sleep(Duration::from_millis(200));
-    assert!(other.0.try_wait().unwrap().is_none(), "it got a signal");
+    let done = home.run(&["day", "watch", "on"]);
+    assert!(done.status.success(), "{done:?}");
+    // A signal sent above reaches the child before this line.
+    other.0.stdin.take().unwrap().write_all(b"\n").unwrap();
+    out.read_to_string(&mut said).unwrap();
+    assert_eq!(said, "ready\nend\n", "it got a signal");
 }
 
 #[test]

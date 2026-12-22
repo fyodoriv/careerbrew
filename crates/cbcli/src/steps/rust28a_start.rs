@@ -760,6 +760,10 @@ fn watch_running(root: &Path) -> Option<bool> {
 /// `watch.start()`'s checks: Some(running). A watcher that must start
 /// needs the checkout's Python (the loop is still Python).
 fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
+    // Python words the refusal; nothing is written first (#1498).
+    if root.join(careerbrew_workexec::watch::LOOP_LOCK).is_dir() {
+        return None;
+    }
     let day = root.join("day");
     if std::fs::symlink_metadata(&day).is_ok_and(|m| !m.is_dir()) {
         return None;
@@ -822,20 +826,11 @@ extern "C" {
 }
 
 /// `watch._signal(SIGUSR1)`.
-fn wake_watcher(root: &Path, pairs: &[(Canon, Canon)]) {
-    let recorded = match get_pair(pairs, "pid") {
-        Some(Canon::Int(n)) => n.to_string().parse().ok(),
-        _ => None,
-    };
-    let Some(pid) = careerbrew_workexec::watch::signal_target(root, recorded) else {
-        return;
-    };
-    // SAFETY: kill only sends a signal; signal 0 checks that the pid lives.
-    unsafe {
-        if kill(pid, 0) == 0 {
-            let _ = kill(pid, SIGUSR1);
-        }
-    }
+fn wake_watcher(root: &Path) {
+    careerbrew_workexec::watch::signal_loop(root, |pid| {
+        // SAFETY: kill only sends a signal; `pid` is positive, so no group.
+        let _ = unsafe { kill(pid, SIGUSR1) };
+    });
 }
 
 /// `state` as `cmd_start` shows it: `st.get("state", "on")`.
@@ -869,8 +864,7 @@ fn start_loop(
     use std::process::Stdio;
     let st = update_state(store, root, vec![("state", key("on"))])?;
     if running {
-        let now = read_state(store, root).unwrap_or_else(|| st.clone());
-        wake_watcher(root, &now);
+        wake_watcher(root);
         return Some(state_word(&st));
     }
     let logs = root.join("logs");
