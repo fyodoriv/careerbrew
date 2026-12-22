@@ -481,14 +481,28 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let _ = front.exec();
     }
     serve_here(port, ctx);
-    handoff("serve", args)
+    handoff("serve", args).or_else(|| not_built(ctx))
 }
 
-/// Whether this CLI serves the web app itself: unless `web_server: python` is
-/// saved. None refuses a value Python must report.
+/// The Rust server with no built web app and no interpreter to take over:
+/// Python's own words for it, not an empty page.
+fn not_built(ctx: &Ctx) -> Option<Outcome> {
+    let vault = Context::from_env().ok()?;
+    let wanted = vault.root == ctx.root && rust_server(&token::settings(&vault)?)?;
+    if !wanted || checkout_root()?.join("web/dist/index.html").is_file() {
+        return None;
+    }
+    outcome(
+        "web app not built: cd web && npm ci && npm run build\n".into(),
+        1,
+    )
+}
+
+/// Whether the saved settings name the Rust server. An unset `web_server` is
+/// Python (#1499 changes that). None refuses a value Python must report.
 fn rust_server(saved: &Canon) -> Option<bool> {
     match field(saved, "web_server") {
-        None | Some(Canon::Null) => Some(true),
+        None | Some(Canon::Null) => Some(false),
         Some(Canon::Str(value)) if value == "native" => Some(true),
         Some(Canon::Str(value)) if value == "python" => Some(false),
         Some(_) => None,
@@ -518,6 +532,9 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
         return None;
     }
     let dist = checkout_root()?.join("web/dist");
+    if !dist.join("index.html").is_file() {
+        return None;
+    }
     let listener = server::bind(u16::try_from(port).ok()?).ok()?;
     let port = listener.local_addr().ok()?.port();
     let pinned = std::env::var("CAREERBREW_SERVE_TOKEN")
@@ -553,7 +570,8 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
         "{first}\nlocal only (127.0.0.1); the token stays until `careerbrew web rotate-token` or web_token_max_days. Ctrl-C stops it."
     )
     .and_then(|()| out.flush());
-    server::exit_on_signals();
+    // Python ends with 0 on Ctrl-C and by the signal on SIGTERM.
+    server::exit_on_signals(&[2]);
     state.start_asks_warmer();
     server::run(listener, state);
     std::process::exit(0)
@@ -566,7 +584,11 @@ fn background_serve_command(vault: &Context, ctx: &Ctx, port: u16) -> Option<Com
         if front_named(&saved) {
             return native_serve_command(i64::from(port), ctx);
         }
-        // This binary is the server (`serve_here`).
+        // This binary is the server (`serve_here`). With no built web app
+        // Python starts instead.
+        if !checkout_root()?.join("web/dist/index.html").is_file() {
+            return None;
+        }
         Command::new(std::env::current_exe().ok()?)
     } else {
         let mut python = Command::new(python()?);

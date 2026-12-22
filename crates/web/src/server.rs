@@ -12,6 +12,7 @@
 //! answers, so cached views behave exactly as before; a native POST asks it
 //! to clear its cache too (`clear_python_cache`).
 
+use crate::backend::{Backend, Limits};
 use crate::http::{self, Request, Response};
 use crate::json::{self, J};
 use crate::token::{self, TokenSource};
@@ -25,7 +26,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::os::fd::FromRawFd;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU16, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// The listen backlog. Python's stdlib default of 5 reset the extra
@@ -45,6 +46,9 @@ pub const JOB_PATHS: &[&str] = &[
 ];
 pub const VOICE_MAX_BYTES: i64 = 12_000_000;
 pub const POST_MAX_BYTES: i64 = 64_000;
+
+/// The 502 of a view only Python builds, where there is no interpreter.
+pub const NO_PYTHON: &str = "this view needs Python, which is not installed for this checkout (fix: run `uv sync` in the careerbrew folder, then restart the web app)";
 
 /// A session answer (body and extra headers) or an API error, or a bad-request text.
 type SessionResult = Result<(J, Vec<(String, String)>), Result<ApiError, String>>;
@@ -218,9 +222,9 @@ pub struct State {
     response_cache: crate::response_cache::ResponseCache,
     /// The Python handler's private port; 0 while none answers.
     pub backend: Arc<AtomicU16>,
-    /// The interpreter that starts the handler on the first forwarded
-    /// request; `None` when the caller starts it itself or has none.
-    on_demand: Mutex<Option<PathBuf>>,
+    /// Starts the handler on the first forwarded request; unset with no
+    /// interpreter.
+    on_demand: OnceLock<Backend>,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
     /// `State`, like the Python handler's module set in its own process.
@@ -435,43 +439,28 @@ impl State {
             dist,
             response_cache: Default::default(),
             backend: Arc::new(AtomicU16::new(0)),
-            on_demand: Mutex::new(None),
+            on_demand: OnceLock::new(),
             views_seen: Mutex::new(HashSet::new()),
         }
     }
 
     /// Start the Python handler only when a request needs it.
     pub fn handler_on_demand(&self, python: PathBuf) {
-        if let Ok(mut slot) = self.on_demand.lock() {
-            *slot = Some(python);
-        }
+        let _ = self.on_demand.set(Backend::new(
+            python,
+            self.ctx.root.clone(),
+            Arc::clone(&self.backend),
+            Limits::default(),
+        ));
     }
 
-    /// The handler's port, after starting it when it is not up. Requests
-    /// wait on one start; a handler that stopped is started again. 0 when
-    /// none answers.
+    /// The handler's port, after starting it when it is not up; 0 when none
+    /// answers.
     pub fn backend_port(&self) -> u16 {
-        let port = self.backend.load(Ordering::SeqCst);
-        if port != 0 {
-            return port;
+        match self.on_demand.get() {
+            Some(backend) => backend.port(),
+            None => self.backend.load(Ordering::SeqCst),
         }
-        let Ok(python) = self.on_demand.lock() else {
-            return 0;
-        };
-        let port = self.backend.load(Ordering::SeqCst);
-        let Some(python) = python.as_ref().filter(|_| port == 0) else {
-            return port;
-        };
-        let running = start_backend(python, &self.ctx.root, Arc::clone(&self.backend));
-        let deadline = Instant::now() + BACKEND_WAIT;
-        while Instant::now() < deadline {
-            let port = self.backend.load(Ordering::SeqCst);
-            if port != 0 || running.as_ref().is_none_or(|t| t.is_finished()) {
-                return port;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        0
     }
 
     /// `telemetry.note_view`: `web.view` for a view this server answered,
@@ -852,6 +841,7 @@ impl State {
 
     /// Warm open asks for this serving process. The thread is dropped on process exit.
     pub fn start_asks_warmer(self: &Arc<Self>) {
+        self.response_cache.warmer_starts();
         let state = Arc::downgrade(self);
         std::thread::spawn(move || {
             let mut last = None;
@@ -1207,15 +1197,16 @@ fn serve_one(state: &State, stream: TcpStream) {
                     let _ = stream.write_all(raw);
                 }
                 Err(_) => {
+                    let message = if state.on_demand.get().is_none() {
+                        NO_PYTHON.to_owned()
+                    } else {
+                        format!(
+                            "the Python handler behind the native web server did not answer ({SIGN_IN})"
+                        )
+                    };
                     let _ = write_answer(
                         &mut stream,
-                        &send_json(
-                            502,
-                            &json::error(format!(
-                                "the Python handler behind the native web server did not answer ({SIGN_IN})"
-                            )),
-                            &[],
-                        ),
+                        &send_json(502, &json::error(message), &[]),
                         req.http09,
                     );
                 }
@@ -1275,55 +1266,6 @@ pub fn bind(port: u16) -> std::io::Result<TcpListener> {
     }
 }
 
-/// How long one request waits for an on-demand handler (`server.START_WAIT_SECONDS`).
-const BACKEND_WAIT: Duration = Duration::from_secs(20);
-
-/// Start `careerbrew serve` on a private free port and record its port. The
-/// thread ends when the handler does; `None` when it did not start.
-fn start_backend(
-    python: &Path,
-    root: &Path,
-    backend: Arc<AtomicU16>,
-) -> Option<std::thread::JoinHandle<()>> {
-    let child = std::process::Command::new(python)
-        .args(["-m", "careerbrew", "serve", "--port", "0"])
-        // The front owns the sole writer for this child-instance pipe.
-        // It never writes. The OS closes it even if the front receives SIGKILL.
-        .env("CAREERBREW_WEB_PARENT_PIPE", "1")
-        .env("CAREERBREW_HOME", root)
-        // The handler must not route back into the native server.
-        .env("CAREERBREW_NATIVE", "off")
-        .env_remove("CAREERBREW_NATIVE_HANDOFF")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::inherit())
-        .spawn();
-    let Ok(mut child) = child else {
-        eprintln!("careerbrew web: the Python handler did not start; forwarded views answer 502");
-        return None;
-    };
-    let stdout = child.stdout.take()?;
-    Some(std::thread::spawn(move || {
-        use std::io::BufRead;
-        let marker = "careerbrew web app: http://127.0.0.1:";
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            if let Some(rest) = line.find(marker).map(|i| &line[i + marker.len()..]) {
-                let digits = rest
-                    .chars()
-                    .take_while(char::is_ascii_digit)
-                    .collect::<String>();
-                if let Ok(port) = digits.parse::<u16>() {
-                    backend.store(port, Ordering::SeqCst);
-                }
-            }
-        }
-        let _ = child.wait();
-        backend.store(0, Ordering::SeqCst);
-        eprintln!("careerbrew web: the Python handler stopped; forwarded views answer 502");
-    }))
-}
-
 extern "C" fn stop(_signal: libc::c_int) {
     // SAFETY: _exit is async-signal-safe. It also closes the handler's pipe.
     unsafe {
@@ -1331,11 +1273,11 @@ extern "C" fn stop(_signal: libc::c_int) {
     }
 }
 
-/// Stop with exit 0 on Ctrl-C, a hangup or a termination request.
-pub fn exit_on_signals() {
+/// Stop with exit 0 on each of `signals`. Others keep their default.
+pub fn exit_on_signals(signals: &[libc::c_int]) {
     // SAFETY: installs a handler that only calls async-signal-safe functions.
     unsafe {
-        for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+        for &signal in signals {
             libc::signal(
                 signal,
                 stop as extern "C" fn(libc::c_int) as libc::sighandler_t,

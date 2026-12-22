@@ -205,6 +205,32 @@ fn terminal() -> (File, File) {
     pair
 }
 
+/// Whether a server on `port` answers `/api/ping` to the stored token.
+fn pings(h: &Home, port: &u16) -> bool {
+    use std::io::{Read, Write};
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let store = Store::new(&h.data, true, &keys);
+    let path = h.data.join("day/web-token.json");
+    let Ok(Some(text)) = store.read_text(&path, None, false) else {
+        return false;
+    };
+    let saved: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    let Some(token) = saved["token"].as_str() else {
+        return false;
+    };
+    let Ok(mut stream) = std::net::TcpStream::connect(("127.0.0.1", *port)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let request = format!(
+        "GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\nConnection: close\r\n\r\n"
+    );
+    let mut answer = String::new();
+    stream.write_all(request.as_bytes()).is_ok()
+        && stream.read_to_string(&mut answer).is_ok()
+        && answer.contains("\"ok\": true")
+}
+
 /// Stops a web app a command left running, so the next one finds the port free.
 fn stop_web(h: &Home) {
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
@@ -244,13 +270,21 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
             let _ = io::copy(&mut master, &mut io::sink());
         })
     });
+    let port = cmd
+        .get_args()
+        .skip_while(|arg| *arg != "--port")
+        .nth(1)
+        .and_then(|port| port.to_str()?.parse::<u16>().ok())
+        .unwrap_or(8765);
     let mut child = cmd.spawn().unwrap();
     cmd.stdout(Stdio::null());
     // A suspended worker must not spend the whole child budget during
     // one queue pause. Wait for the same process in bounded intervals.
-    // `serve` runs until it is stopped: still up after this long, it serves.
+    // `serve` runs until it is stopped: after this long it must answer.
     let limit = if name == "serve" { 5 } else { 30 };
     let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
+    // Ask a running server before it is stopped.
+    let answers = name == "serve" && status.is_none() && pings(h, &port);
     if status.is_none() {
         let _ = child.kill();
         child.wait().unwrap();
@@ -259,7 +293,7 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         thread.join().unwrap();
     }
     stop_web(h);
-    if status.is_none() && name == "serve" && !marker.exists() {
+    if answers && !marker.exists() {
         return "ok";
     }
     let status = status.unwrap_or_else(|| panic!("timeout running {name} in {kind}"));

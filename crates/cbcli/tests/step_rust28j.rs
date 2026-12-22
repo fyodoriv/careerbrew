@@ -197,8 +197,8 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
     }
 }
 
-/// Python runs the rest: a watcher that must start when no checkout Python is
-/// there for it. A web app that must start no longer needs Python.
+/// Python runs the rest: a refresh (the default), and a watcher or a web
+/// app that must start when no checkout Python is there for the child.
 #[test]
 fn start_refuses_what_it_cannot_serve_alone() {
     strict(NOW);
@@ -216,19 +216,18 @@ fn start_refuses_what_it_cannot_serve_alone() {
         ],
     );
     assert_refused(&stale, &["start"], "refresh");
+    assert_refused(&stale, &["start", "--no-watch"], "refresh no watch");
     assert_refused(&stale, &["start", "--no-refresh"], "start both");
+    assert_refused(
+        &stale,
+        &["start", "--no-watch", "--no-refresh"],
+        "start web",
+    );
     assert_refused(
         &stale,
         &["start", "--no-web", "--no-refresh"],
         "start watcher",
     );
-    let _stop = Stop(&stale, port);
-    let out = observe(
-        &stale,
-        &["start", "--no-watch", "--no-refresh"],
-        &Side::Native,
-    );
-    assert_eq!(out.code, Some(0), "start web: {}", out.stdout);
 }
 
 /// Stops what one start left running: the watcher (`day watch off`) and the
@@ -460,22 +459,12 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
         restore(&h);
         let out = match side {
             Side::Native => {
-                // Only the Python server can be made to exit at once. The
-                // setting goes back before the files are compared.
-                let settings = h.data.join("settings.yaml");
-                let kept = std::fs::read(&settings).unwrap();
-                let mut python_web = kept.clone();
-                python_web.extend_from_slice(b"web_server: python\n");
-                std::fs::write(&settings, python_web).unwrap();
                 let mut cmd = Command::new(BIN);
                 cmd.args(args);
                 base(&mut cmd, &h);
-                let out = cmd
-                    .env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+                cmd.env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
                     .output()
-                    .unwrap();
-                std::fs::write(&settings, kept).unwrap();
-                out
+                    .unwrap()
             }
             _ => python(&h, &args)
                 .env("CAREERBREW_NATIVE", "off")

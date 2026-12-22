@@ -47,7 +47,7 @@ fn serve(args: &[String]) -> ExitCode {
         .ok()
         .filter(|t| !t.is_empty());
     let state = Arc::new(server::State::new(ctx, port, pinned, dist));
-    server::exit_on_signals();
+    server::exit_on_signals(&[libc::SIGTERM, libc::SIGINT, libc::SIGHUP]);
     if let Some(python) = python {
         state.handler_on_demand(python);
         // This front starts it at once; early requests wait for it.
