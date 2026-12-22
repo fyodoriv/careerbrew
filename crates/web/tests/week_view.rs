@@ -20,7 +20,11 @@ const ROUTES: &[&str] = &[
     "/api/focus/week",
     "/api/focus/month",
     "/api/focus/tomorrow",
+    // Last: it writes today's plan.
+    TODAY,
 ];
+
+const TODAY: &str = "/api/today";
 
 /// More requests for the first case.
 const EXTRA: &[&str] = &[
@@ -44,7 +48,8 @@ enum Want {
     Same,
     /// Every route goes to Python.
     Python,
-    /// The week goes to Python; the blocks, which print no offsets, answer.
+    /// The week and today go to Python; the blocks, which print no offsets,
+    /// answer.
     WeekPython,
 }
 
@@ -398,7 +403,7 @@ fn check(case: &Case, paths: &[&str]) {
     let native = |path: &str| match case.want {
         Want::Same => true,
         Want::Python => false,
-        Want::WeekPython => !path.starts_with("/api/week"),
+        Want::WeekPython => !path.starts_with("/api/week") && path != TODAY,
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();
     let want = if served.is_empty() {
@@ -427,6 +432,17 @@ fn check(case: &Case, paths: &[&str]) {
         answered = true;
         assert_eq!(mark, "miss", "{name} {path}");
         assert_eq!(Some(&body), want.next().as_ref(), "{name} {path}");
+        if *path == TODAY {
+            // A new plan file moves the data version, so this may rebuild.
+            let again = get(&state, path).map(|(_, body)| body);
+            assert_eq!(again, Some(body), "{name} {path}");
+            let plan = |top: &Path| {
+                let day = &case.pin[..10];
+                fs::read_to_string(top.join(format!("data/day/plan-{day}.json"))).ok()
+            };
+            assert_eq!(plan(&ours), plan(&theirs), "{name}: the saved plan");
+            continue;
+        }
         assert_eq!(
             get(&state, path),
             Some(("hit".into(), body)),
@@ -515,7 +531,9 @@ fn post(state: &State) {
 fn day_plan_rows_match_python() {
     const LATER: &str = "2026-11-20T09:21";
     const SECOND: &str = "2026-11-20T09:20:01";
-    let runs: [&[(&str, &str)]; 6] = [
+    let runs: [&[(&str, &str)]; 8] = [
+        &[(PIN, TODAY)],
+        &[(PIN, TODAY), (LATER, TODAY)],
         &[
             (PIN, "/api/focus/today"),
             (PIN, "/api/focus/week"),
@@ -577,6 +595,39 @@ fn day_plan_rows_match_python() {
     }
 }
 
+/// Homes that differ only in what `/api/today` reads: the next step, the
+/// day's results and the feed.
+fn today_cases() -> Vec<Case> {
+    use Want::{Python, Same};
+    // No task, gate or study block: nothing to plan.
+    let quiet = |case: Case| {
+        case.file("work/tasks.yaml", "tasks: []\n")
+            .file("work/projects.yaml", "projects: {}\n")
+            .file("goals.yaml", "queue: []\n")
+    };
+    const DAY: &str = "day/2026-11-20.jsonl";
+    let shipped = "{\"id\": \"a\", \"kind\": \"commit\", \"title\": \"Synthetic change\", \
+                   \"feed_source\": \"tool\"}\n";
+    let note = "{\"id\": \"b\", \"kind\": \"note\", \"title\": \"Synthetic note\"}\n";
+    let ask = "{\"id\": \"e\", \"triage\": \"act\", \"at\": \"2026-11-20T08:00:00+00:00\", \
+               \"title\": \"Synthetic ask\", \"url\": \"https://example.com/1\"}\n";
+    let sources = format!("{HOURS}feed_tool_sources: ['synthetic=tool']\n");
+    vec![
+        case("meeting", Same).file("cal.ics", ics(&[timed("20261120", "0900", "1000")])),
+        case("prepare", Same).file("cal.ics", ics(&[timed("20261120", "0930", "1000")])),
+        case("after-hours", Same).pin("2026-11-20T18:00"),
+        quiet(case("nothing", Same)),
+        quiet(case("study", Same)).file("goals.yaml", GOAL),
+        quiet(case("shipped", Same)).file(DAY, shipped),
+        quiet(case("noted", Same)).file(DAY, format!("{shipped}{note}")),
+        quiet(case("sources", Same))
+            .file("settings.yaml", sources)
+            .file(DAY, format!("{shipped}{note}")),
+        quiet(case("open-ask", Python)).file("work/feed/events.jsonl", ask),
+        quiet(case("odd-result", Python)).file(DAY, "[1]\n"),
+    ]
+}
+
 /// One test: the views read the data folder from the process environment.
 #[test]
 fn the_planner_views_answer_as_python_or_hand_over() {
@@ -597,6 +648,9 @@ fn the_planner_views_answer_as_python_or_hand_over() {
             }
         }
         check(&case, &paths);
+    }
+    for case in today_cases() {
+        check(&case, &[TODAY]);
     }
     day_plan_rows_match_python();
 }

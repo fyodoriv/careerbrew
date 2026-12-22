@@ -111,7 +111,7 @@ pub const ROUTES: &[Route] = &[
     // Python reports warm state while it still owns the other warm views.
     get("/api/ping", Python("rust-25")),
     get("/api/overview", Ported("rust-17")),
-    get("/api/today", Python("rust-17")),
+    get("/api/today", Ported("rust-17")),
     get("/api/week", Ported("rust-17")),
     get("/api/daylog", Ported("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),

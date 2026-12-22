@@ -674,9 +674,25 @@ fn day_plan(
     })
 }
 
+/// The plan's meetings, keys in `build`'s order.
+fn meetings(file: &Canon) -> Option<J> {
+    let Canon::List(rows) = get(file, "meetings")? else {
+        return None;
+    };
+    let row = |row| {
+        let value = |key| cj(get(row, key)?);
+        Some(json::obj(vec![
+            ("start", value("start")?),
+            ("end", value("end")?),
+            ("title", value("title")?),
+        ]))
+    };
+    Some(J::List(rows.iter().map(row).collect::<Option<_>>()?))
+}
+
 /// The plan with its keys in the order `build` makes them; the file sorts
 /// them.
-fn plan_answer(file: &Canon) -> Option<J> {
+pub(crate) fn plan_answer(file: &Canon) -> Option<J> {
     let Canon::List(blocks) = get(file, "schedule")? else {
         return None;
     };
@@ -690,6 +706,8 @@ fn plan_answer(file: &Canon) -> Option<J> {
             "end",
             "carry_over",
             "reason",
+            "gate",
+            "project",
             "goal",
         ] {
             if let Some(value) = get(block, key) {
@@ -713,6 +731,8 @@ fn plan_answer(file: &Canon) -> Option<J> {
     ] {
         let value = if key == "schedule" {
             schedule.take()?
+        } else if key == "meetings" {
+            meetings(file)?
         } else {
             cj(get(file, key)?)?
         };
@@ -723,7 +743,7 @@ fn plan_answer(file: &Canon) -> Option<J> {
 
 /// `planner._same_plan`: the same work, even when the clock moved both ends
 /// of every block. None for a saved time this cannot read as Python does.
-fn same_plan(saved: &Canon, plan: &Canon) -> Option<bool> {
+pub(crate) fn same_plan(saved: &Canon, plan: &Canon) -> Option<bool> {
     let Canon::Map(_) = saved else {
         return Some(false);
     };
