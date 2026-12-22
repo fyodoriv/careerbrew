@@ -226,6 +226,14 @@ def test_data_show_keys_and_other_job_files_keep_their_rule(home, capsys):
     assert "a lead" in capsys.readouterr().out
 
 
+def test_data_show_keys_names_only_known_offer_fields(home, capsys):
+    _write(home, "exampleco:\n  pay: 1\npay:\n  - id: a\n    canaryco: {low: 1}\n")
+    assert main(["data", "show", "jobs/market.yaml", "--keys"]) == 0
+    out = capsys.readouterr().out
+    assert "canary" not in out and "exampleco" not in out
+    assert "pay[].id: str" in out and "unknown keys not shown: 2" in out
+
+
 def test_data_show_prints_the_offers_when_the_policy_allows(home, capsys, monkeypatch):
     _canary(home)
     monkeypatch.setattr(plugins, "effective_policy", lambda: {"agent_may_read_business": True})

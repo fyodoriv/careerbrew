@@ -127,7 +127,7 @@ AGENT_NOTES = {
     "draft.judge": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send",
     "draft.fit": "agents: read the thread to its newest message first, pass --seen <its ts>, and follow the kind: none (no reply), emoji (suggest the reaction), ack or stop (use its text), reply (write or keep yours)",
     "draft.replace": "agents: every draft goes through this (or `draft check` after a chat tool save); a step that writes drafts declares `uses: slack-draft:<target>`; on a mismatch, tell the owner before anyone sends",
-    "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents; any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
+    "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
     "data.set": "agents: set profile name or employer when the owner supplies them; command arguments may appear in process listings and shell history, so never use it for secrets",
 }
 OWNER_UI: contextvars.ContextVar[bool] = contextvars.ContextVar("owner_ui", default=False)

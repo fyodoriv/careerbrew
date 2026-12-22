@@ -167,7 +167,43 @@ fn parse_json(text: &str) -> Result<Canon, OutlineError> {
     })
 }
 
+/// The value without the keys outside `known`, and without all that is under them.
+fn keep_known(value: Canon, known: &[&str], dropped: &mut usize) -> Canon {
+    match value {
+        Canon::List(items) => Canon::List(
+            items
+                .into_iter()
+                .map(|item| keep_known(item, known, dropped))
+                .collect(),
+        ),
+        Canon::Map(items) => {
+            let total = items.len();
+            let kept: Vec<_> = items
+                .into_iter()
+                .filter(|(key, _)| matches!(key, Canon::Str(key) if known.contains(&key.as_str())))
+                .collect();
+            *dropped += total - kept.len();
+            Canon::Map(
+                kept.into_iter()
+                    .map(|(key, value)| (key, keep_known(value, known, dropped)))
+                    .collect(),
+            )
+        }
+        other => other,
+    }
+}
+
 pub fn outline(store: &Store, path: &Path, strict: bool) -> Result<Outline, OutlineError> {
+    outline_known(store, path, strict, None)
+}
+
+/// `outline`, but with `known` a YAML file prints only those key names, then the number of other keys.
+pub fn outline_known(
+    store: &Store,
+    path: &Path,
+    strict: bool,
+    known: Option<&[&str]>,
+) -> Result<Outline, OutlineError> {
     let text = store.read_text(path, Some(""), true)?.unwrap_or_default();
     let kind = match path
         .extension()
@@ -183,6 +219,7 @@ pub fn outline(store: &Store, path: &Path, strict: bool) -> Result<Outline, Outl
     let lines = splitlines(&text);
     let mut count = lines.len();
     let mut types = Vec::new();
+    let mut dropped = 0;
     match kind {
         "jsonl" => {
             let mut rows = 0;
@@ -210,6 +247,10 @@ pub fn outline(store: &Store, path: &Path, strict: bool) -> Result<Outline, Outl
                 })
             })?;
             if value != Canon::Null {
+                let value = match known {
+                    Some(known) => keep_known(value, known, &mut dropped),
+                    None => value,
+                };
                 walk(&value, "", &mut types, strict, true);
             }
         }
@@ -225,6 +266,7 @@ pub fn outline(store: &Store, path: &Path, strict: bool) -> Result<Outline, Outl
         keys: types
             .into_iter()
             .map(|(path, kinds)| format!("{path}: {}", kinds.join("|")))
+            .chain((dropped > 0).then(|| format!("unknown keys not shown: {dropped}")))
             .collect(),
     })
 }

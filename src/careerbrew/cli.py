@@ -144,8 +144,7 @@ def cmd_jobs_levels(a: argparse.Namespace) -> int:
 
 def cmd_jobs_market(a: argparse.Namespace) -> int:
     """Pay, postings, hiring and permit facts by role, level and city; cashcast reads the JSON (docs/cashcast.md)."""
-    from datetime import date
-
+    from . import calendar
     from .jobs import market
 
     machine.guard("jobs")
@@ -159,7 +158,7 @@ def cmd_jobs_market(a: argparse.Namespace) -> int:
         else:
             say(text)
         return 0
-    for line in market.lines(facts, date.today()):
+    for line in market.lines(facts, calendar.now().date()):
         say(line)
     return 0
 
@@ -2051,14 +2050,17 @@ def _data_file(name: str) -> Path | None:
 
 def cmd_data_show(a: argparse.Namespace) -> int:
     """Print one data file decrypted (redacted), or with --keys only its structure. It writes nothing (issue #103)."""
+    from .jobs import market
+
     target = _data_file(a.file.removeprefix("private/"))
     if target is None:
         return 1
     rel = target.relative_to(paths.data_root().resolve())
     hidden = not _personal_data(rel) and not may_show_business()
+    offers = rel.as_posix().casefold() == OFFERS_FILE
     try:
         if a.keys:
-            o = store.outline(target, strict=hidden)
+            o = store.outline(target, strict=hidden, known=market.KEYS if hidden and offers else None)
             unit = "record(s)" if o["kind"] == "jsonl" else "line(s)"
             note = " (no keys: not YAML, JSON, or JSONL)" if o["kind"] == "text" else ""
             say(f"{rel.as_posix()}: {o['kind']}, {'encrypted' if o['sealed'] else 'plaintext'} on disk, {o['count']} {unit}{note}")
@@ -2067,7 +2069,7 @@ def cmd_data_show(a: argparse.Namespace) -> int:
             events.emit("data.show", status="keys", items=len(o["keys"]))
             return 0
         if hidden:
-            exception = f" {OFFERS_FILE} is the exception: it holds your offers." if rel.as_posix().casefold() == OFFERS_FILE else ""
+            exception = f" {OFFERS_FILE} is the exception: it holds your offers." if offers else ""
             say(
                 f"{rel.as_posix()} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business."
                 f" Agents can read files at the top of the data root and in {', '.join(f'{d}/' for d in machine.PERSONAL_DIRS)}.{exception} For its structure: careerbrew data show {rel.as_posix()} --keys"

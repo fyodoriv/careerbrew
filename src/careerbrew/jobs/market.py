@@ -29,6 +29,13 @@ _TEXT = {
     "permits": ("id", "country", "fact", "source"),
 }
 _NUMBERS = {"pay": ("low", "mid", "high"), "postings": ("low", "high")}
+# The only names `data show --keys` may print for your file: any other key can be a company name.
+# The Rust copy is OFFER_KEYS in crates/vault/src/cli.rs.
+KEYS = frozenset(
+    (*SECTIONS, "as_of", "review_by", "id", "city", "country", "currency", "role", "level", "company", "title", "date")
+    + ("low", "mid", "high", "base_low", "base_mid", "base_high", "salary_only", "reports", "basis", "confidence")
+    + ("fact", "notes", "source", "rule_source")
+)
 
 
 class UnknownValue(ValueError):

@@ -10,6 +10,39 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+/// The only names `data show --keys` may print for your offers file (KEYS in jobs/market.py).
+const OFFER_KEYS: &[&str] = &[
+    "pay",
+    "postings",
+    "hiring",
+    "permits",
+    "as_of",
+    "review_by",
+    "id",
+    "city",
+    "country",
+    "currency",
+    "role",
+    "level",
+    "company",
+    "title",
+    "date",
+    "low",
+    "mid",
+    "high",
+    "base_low",
+    "base_mid",
+    "base_high",
+    "salary_only",
+    "reports",
+    "basis",
+    "confidence",
+    "fact",
+    "notes",
+    "source",
+    "rule_source",
+];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub code: u8,
@@ -273,7 +306,8 @@ pub fn cmd_data_show_with_host(
 
     mediate_host(host, &mut attempt, HostChannel::Secret)?;
     if keys {
-        let outline = match helpers::outline(store, &target, hidden) {
+        let known = (hidden && offers).then_some(OFFER_KEYS);
+        let outline = match helpers::outline_known(store, &target, hidden, known) {
             Ok(outline) => outline,
             Err(OutlineError::Store(crate::atomic::StoreError::Utf8)) => {
                 return Ok(Outcome::line(1, format!("{rel} is not a text file")))

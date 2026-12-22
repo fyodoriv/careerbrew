@@ -200,19 +200,36 @@ def _outline_walk(value: Any, path: str, types: dict[str, dict[str, None]], stri
         types.setdefault(path or "(top)", {})[_SCALARS.get(type(value), type(value).__name__)] = None
 
 
-def outline(path: Path, strict: bool = False) -> dict[str, Any]:
+def _keep_known(value: Any, known: frozenset[str], dropped: list[None]) -> Any:
+    """The value without the keys outside `known`, and without all that is under them. `dropped` gets one item per key."""
+    if isinstance(value, list):
+        return [_keep_known(v, known, dropped) for v in value]
+    if not isinstance(value, dict):
+        return value
+    out = {}
+    for k, v in value.items():
+        if k in known:
+            out[k] = _keep_known(v, known, dropped)
+        else:
+            dropped.append(None)
+    return out
+
+
+def outline(path: Path, strict: bool = False, known: frozenset[str] | None = None) -> dict[str, Any]:
     """A data file's structure without one value, for `careerbrew data show --keys`: key paths and value types.
 
     Reads only. A map keyed by data (free text, dates, more than 30 keys) prints as `*`. Short,
     identifier-shaped names (a project, a username) look like field names, so `strict` (a business
     file shown to an agent) also prints every map under a named key as `*`; key names then come only
     from the top of the file, list items, and records in a data-keyed map. A file that does not parse
-    raises ValueError that names the line, never the text.
+    raises ValueError that names the line, never the text. With `known`, a YAML file prints only those
+    key names, then the number of other keys.
     """
     text = read_text(path) or ""
     kind = _OUTLINE_KINDS.get(path.suffix.lower(), "text")
     types: dict[str, dict[str, None]] = {}
     count = len(text.splitlines())
+    dropped: list[None] = []
     if kind == "jsonl":
         rows = []
         for n, line in enumerate(text.splitlines(), 1):
@@ -236,8 +253,13 @@ def outline(path: Path, strict: bool = False) -> dict[str, Any]:
             mark = getattr(e, "problem_mark", None)
             raise ValueError(f"cannot parse as yaml (line {mark.line + 1})" if mark else "cannot parse as yaml") from None
         if data is not None:
+            if known is not None:
+                data = _keep_known(data, known, dropped)
             _outline_walk(data, "", types, strict)
-    return {"kind": kind, "sealed": vault.is_sealed(path.read_bytes()[: len(vault.MAGIC)]), "count": count, "keys": [f"{p}: {'|'.join(t)}" for p, t in types.items()]}
+    keys = [f"{p}: {'|'.join(t)}" for p, t in types.items()]
+    if dropped:
+        keys.append(f"unknown keys not shown: {len(dropped)}")
+    return {"kind": kind, "sealed": vault.is_sealed(path.read_bytes()[: len(vault.MAGIC)]), "count": count, "keys": keys}
 
 
 def digest(*parts: Any) -> str:
