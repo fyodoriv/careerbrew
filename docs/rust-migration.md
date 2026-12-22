@@ -846,7 +846,11 @@ Known gaps for `fsrs` (rejected meanings until a later PR covers them):
 vectors pin fuzzing off on both sides, and the Rust port needs its own fuzz
 with the same ranges; the crate computes in `f32` and py-fsrs in `f64`, so
 values agree to 2 decimals here but long histories can drift; the crate caps
-stability at 36,500 days and py-fsrs does not.
+stability at 36,500 days and py-fsrs does not. These gaps are the crate's: the
+shipped card and drill reviews (CLI and web) use the `f64` port of py-fsrs in
+`crates/tutor/src/fsrs.rs` instead (#1073). The crate stays in this vector set
+and in `crates/learn/src/cards.rs` (project decks), which only the
+`learn-component` harness reaches.
 
 **Set `runtime` (38 vectors):** `http-fixture-path` (the
 `connectors._fixture_path` key: netloc as written, path runs outside
@@ -4700,6 +4704,40 @@ with redaction inputs or unsupported YAML.
     above 1.10 keeps the previous handler in place.
   - **Anchor**: Kalibera and Jones (2013),
     https://doi.org/10.1145/2464157.2464160.
+- **Web card review (rust-25, #1073):** pre-registered before the hosted run.
+  - **Hypothesis**: The native front can record a card review with the shared
+    FSRS code, so `POST /api/cards/<id>/review` needs no Python handler. Web
+    routes sent to Python fall from 25 to 24.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on hosted Linux.
+  - **Success**: 6 of 6 `cards-review-*` cases match Python in status, headers,
+    body, events and written files, with no Python on hand. 0 other cases
+    change.
+  - **Pivot**: 1 or more differences keeps the route on Python.
+  - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+  - A Review interval gets a random fuzz, as in py-fsrs, so the byte cases
+    cover the new, lapse, leech and refusal paths, which have none. A separate
+    test checks a fuzzed interval against the ones py-fsrs gives.
+  - The `fsrs` crate computes in `f32`, so card difficulty differed from Python.
+    The CLI's `f64` port moved to `crates/tutor/src/fsrs.rs`, and both routes
+    use it.
+  - A native POST that started a data write never forwards: a panic or a
+    failure after it answers 500 (`careerbrew_vault::write_mark`, thread
+    scope). `server::tests::a_card_review_never_runs_twice` plants the panic.
+- **Web PM draft (rust-25, #1073):** pre-registered before the hosted run.
+  - **Hypothesis**: The native front can save and reset the PM update draft
+    with the Rust learning step, so web routes sent to Python fall from 24 to
+    23.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on hosted Linux.
+  - **Success**: 2 of 2 native `pm-draft-*` cases match Python in status,
+    headers, body, events and written files. 0 other cases change.
+  - **Pivot**: 1 or more differences keeps the route on Python.
+  - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+  - A ranked project, an installed plugin or an unlinked PR or ticket still
+    goes to Python.
+  - So does a text with a line break only Python splits at, or a `#` before a
+    non-ASCII digit: Python may refuse it.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front
@@ -6283,6 +6321,13 @@ of the day before (`load_carry`) and the ratios (`load_ratios`), so the web
 server can call them. A whole-number ratio is served: an `int` median is
 written without a point, as Python writes it.
 
+Prep gates (#1256): `day plan`, `day next` and `work focus` also read
+`work/projects.yaml`. The open gates of events up to the next workday take
+the first free minutes (`planner.load_gates`), and a project's own ratio
+sets its tasks' estimates. A project with a source is refused (exit 64),
+because `day next` also reports stale sources. The day log and PM commands
+still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
+
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
 `day/cursors.json`, `day/notifications.json`, `day/web.json`,
@@ -6701,9 +6746,9 @@ Notion page file that is not a plain relative name, and an interview goal
 that names a company (its focus reads the company's loop). Still answered
 by the Python handler: `GET /api/teach` (the step timer and the next-step
 seams), `GET /api/drill` (FSRS mastery of every drill item),
-`POST /api/cards/<id>/review` (py-fsrs fuzzes intervals with `random()`),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
-re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
+re-plans the day). `POST /api/cards/<id>/review` was on this list; #1073
+ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
 `test_tutor_views_answer_like_python_with_no_python_at_all`, with their
@@ -8333,3 +8378,45 @@ existing publish step can create the tag or release.
 Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
+
+## Recorded plugin, connector and proof tests (#1236 package 1)
+
+**Hypothesis.** A fixed synthetic repository and explicit normalization
+of temporary paths and loopback addresses let plugin installation, new
+user setup, readiness, proof history and connector tests replay without
+Python. Keep the proof terminal refusal and the actual HTTP exchanges.
+
+**Measurement.** Record twice from the pinned tree. Compare the JSON bytes.
+Run replay in a clean checkout. Count live suites before and after.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_plugin_install step_rust19proofs step_rust28b_newuser step_rust28c_ready step_rust29b
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 33 existing tests pass, zero changed recording bytes,
+five fewer live suites, zero runtime refusal changes.
+
+**Pivot.** Keep a live test on any mismatch, lost negative control or
+dependency on a local Python installation.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Each case owns a fresh temporary directory. The canonical path length is
+fixed so sealed files that contain the path keep a stable size. In plain
+text and stdout the harness substitutes the case directory and, for the
+network tests, the loopback server address. It keeps the URL path, written
+file digests and event checks.
+
+The recorder replaces each test's home with `<home>` before replacing
+the parent with `<root>`. The new-user help names a public feedback
+destination. Compare the entire output by SHA-256 for that message so
+the fixture keeps no account name. The recorder compares the unmodified
+text against Python first.
+
+Machine readiness scans a temporary Git index with one tracked file. The
+plugin tests supply a synthetic machine role directly through the store.
+They create the local plugin before supplying the profile and redaction
+terms for the tested command. Proof history checks the native refusal on
+a real pseudoterminal. No Python PTY process runs in replay.

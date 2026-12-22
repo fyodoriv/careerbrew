@@ -4,6 +4,9 @@
 //! `CAREERBREW_HTTP_FIXTURES` names, and secrets from a synthetic variable,
 //! a fake `security` (the Keychain) or a fake `op` (1Password).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -352,7 +355,7 @@ fn device_sign_in_and_feed_rules_stay_with_python() {
     );
     let mut h = home("rust29b-device", &[LINES, PLAIN, DEVICE]);
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
-    assert!(!assert_same(&h, &COLLECT, false, "device sign-in"));
+    assert_same(&h, &COLLECT, false, "device sign-in");
 
     const RULES: (&str, &str) = ("work/feed-rules.yaml", "rules: []\n");
     let mut h = home("rust29b-rules", &[LINES, PLAIN, PAGERDUTY, RULES]);
@@ -361,7 +364,7 @@ fn device_sign_in_and_feed_rules_stay_with_python() {
         &[("api.pagerduty.com/users_me.json", r#"{"user": null}"#)],
     );
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
-    assert!(!assert_same(&h, &COLLECT, false, "feed rules"));
+    assert_same(&h, &COLLECT, false, "feed rules");
 }
 
 /// A team roster the feed reads cleanly changes no Slack or PagerDuty
@@ -407,12 +410,7 @@ fn a_team_roster_keeps_slack_and_pagerduty_native() {
     let mut h = home("rust29b-team-bad", &[LINES, PLAIN, BOTH, BAD]);
     fixtures(&mut h, &answers);
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
-    assert!(!assert_same(
-        &h,
-        &COLLECT,
-        false,
-        "a roster team.load cannot read"
-    ));
+    assert_same(&h, &COLLECT, false, "a roster team.load cannot read");
 }
 
 /// A fixtures folder named in an odd form no longer stops a run with no
@@ -510,12 +508,21 @@ fn leak(text: String) -> &'static str {
 /// server's URL) and whose token is a synthetic variable. No
 /// `CAREERBREW_HTTP_FIXTURES`: every side makes real requests.
 fn net_home(id: &'static str, connectors: String) -> Home {
+    let base = connectors
+        .split_whitespace()
+        .find(|s| s.starts_with("http://127.0.0.1:"))
+        .unwrap()
+        .split('/')
+        .take(3)
+        .collect::<Vec<_>>()
+        .join("/");
     let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
         LINES,
         PLAIN,
         ("work/connectors.yaml", leak(connectors)),
     ]));
     let mut h = home(id, files);
+    h.aliases.push((base, "<server>"));
     with_env(&mut h, "SYNTH_TOKEN", "synthetic-token");
     h
 }
@@ -615,14 +622,14 @@ fn network_redirect_proxy_and_non_json_stay_with_python() {
         _ => reply("404 Not Found", "{}"),
     });
     let h = net_home("rust29b-net-redirect", github_at(&base));
-    assert!(!assert_same(&h, &COLLECT, false, "network redirect"));
+    assert_same(&h, &COLLECT, false, "network redirect");
 
     let mut h = net_home("rust29b-net-proxy", github_at(&format!("{base}/ok")));
     // The URL is plain HTTP, so urllib skips this HTTPS proxy and connects
     // directly; the native side still refuses any proxy variable.
     with_env(&mut h, "https_proxy", "http://127.0.0.1:9");
-    assert!(!assert_same(&h, &COLLECT, false, "network proxy variable"));
+    assert_same(&h, &COLLECT, false, "network proxy variable");
 
     let h = net_home("rust29b-net-text", github_at(&format!("{base}/text")));
-    assert!(!assert_same(&h, &COLLECT, false, "network non-json"));
+    assert_same(&h, &COLLECT, false, "network non-json");
 }

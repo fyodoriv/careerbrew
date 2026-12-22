@@ -285,6 +285,7 @@ impl<'a> Store<'a> {
         let seal = self.encryption_enabled() && self.sealable(path);
         lock::with_lock(path, || -> Result<(), StoreError> {
             if !seal {
+                crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
                 file.write_all(new.as_bytes())?;
                 return Ok(());
@@ -355,6 +356,7 @@ impl<'a> Store<'a> {
                     .collect();
                 self.write_jsonl(path, &all)?;
             } else if !added.is_empty() {
+                crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
                 file.write_all(jsonl_text(&added)?.as_bytes())?;
             }

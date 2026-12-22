@@ -13,6 +13,9 @@
 //! - `GET /api/cards`: `cards.queue(limit=30)` and `cards.stats()`.
 //! - `GET /api/teach/improvements`: `teacher.improvements()`.
 //! - `POST /api/explanations/<id>/flag`: `public.flag`.
+//! - `POST /api/cards/<id>/review`: `cards.review`, through the same FSRS code
+//!   as the native CLI. py-fsrs draws a random fuzz for a Review interval, and
+//!   so does this: those due times differ between any two runs.
 //!
 //! Each one answers exactly like its Python view, or returns None, and the
 //! front forwards the request to the Python handler. None comes for any
@@ -26,11 +29,10 @@
 //! - `GET /api/teach`: `teacher.next_step()` starts the step timer and
 //!   reads the interview loop and the exercise runner's catalog state.
 //! - `GET /api/drill`: `engine.next_item` reads FSRS mastery of every item.
-//! - `POST /api/cards/<id>/review`: py-fsrs fuzzes a review interval with
-//!   `random()` and gives a first review a wall-clock card id.
 //! - `POST /api/teach/complete`: runs and grades learner code.
 //! - `POST /api/goals`: re-plans the day (`planner.build(persist=True)`).
 
+use crate::acts::{bad_request, plain_repr, py_int, refusal, text_field};
 use crate::json::{self, J};
 use crate::views::Answer;
 use careerbrew_vault::canon::Canon;
@@ -142,6 +144,7 @@ fn serve_post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<An
     let body = body.as_object()?;
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),
+        ["", "api", "cards", id, "review"] => card_review(ctx, dist, &unquote(id)?, body),
         _ => None,
     }
 }
@@ -1601,6 +1604,100 @@ fn cards_view(ctx: &Context, dist: &Path) -> Option<J> {
     let queue = queue(ctx, &d, &public)?;
     let stats = stats(&d)?;
     Some(json::obj(vec![("queue", queue), ("stats", stats)]))
+}
+
+// ---------- /api/cards/<id>/review ----------
+
+/// Where a test makes `card_review` panic.
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Plant {
+    BeforeWrite,
+    AfterWrite,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test-only, thread scope: the owning test sets and clears it.
+    pub(crate) static PLANT: std::cell::Cell<Option<Plant>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn planted_panic(at: Plant) {
+    assert!(
+        PLANT.with(std::cell::Cell::get) != Some(at),
+        "planted panic"
+    );
+}
+
+/// `cards.review`. Every file it reads is checked before the call, so a
+/// forwarded request never follows a partial native write. The refusals come
+/// before the first write; any later error answers 500 and never forwards.
+fn card_review(
+    ctx: &Context,
+    dist: &Path,
+    card_id: &str,
+    body: &serde_json::Map<String, Value>,
+) -> Option<Answer> {
+    // Python reads the rating, then `int(seconds)`, then checks the rating.
+    let rating = text_field(body, "rating")?;
+    let seconds = match body.get("seconds") {
+        None | Some(Value::Null) => None,
+        Some(value) => match py_int(value) {
+            Ok(seconds) => Some(seconds),
+            Err(error) => return refusal(error),
+        },
+    };
+    if careerbrew_tutor::fsrs::rating_of(&rating).is_err() {
+        return Some(bad_request(&format!(
+            "rating must be one of ['again', 'hard', 'good', 'easy'], not {}",
+            plain_repr(&rating)?
+        )));
+    }
+    let public = public_cards(dist)?;
+    deck(ctx, &public)?;
+    // The core writes into the meta map: any other shape is Python's. Python
+    // also fails on a `lapse_base` that is not a whole number.
+    let meta = read_json(ctx, &ctx.root.join("tutor/card-meta.json"))?;
+    if !matches!(meta, Canon::Map(_) | Canon::Null) {
+        return None;
+    }
+    if let Some(Canon::Map(base)) = field(&meta, "lapse_base") {
+        if base.iter().any(|(_, value)| int(value).is_none()) {
+            return None;
+        }
+    }
+    let public = public_dir(dist)?;
+    careerbrew_tutor::cards::all_cards(&ctx.root, &public).ok()?;
+    careerbrew_tutor::cards::states(&ctx.root).ok()?;
+    careerbrew_tutor::cards::reviews(&ctx.root).ok()?;
+    let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
+    #[cfg(test)]
+    planted_panic(Plant::BeforeWrite);
+    let outcome =
+        careerbrew_tutor::cards::review(&ctx.root, &public, card_id, &rating, at, seconds);
+    #[cfg(test)]
+    planted_panic(Plant::AfterWrite);
+    let row = match outcome {
+        Ok(row) => row,
+        // The unknown card and the suspended card are refused before any write.
+        Err(error) if error.class == "KeyError" => return key_error(error.message),
+        Err(error) if error.class == "ValueError" => return Some(bad_request(&error.message)),
+        Err(error) => return Some(Err((500, format!("server error: {}", error.message)))),
+    };
+    let fields = [
+        "card", "topic", "rating", "first", "at", "due", "seconds", "lapse", "lapses", "leech",
+    ]
+    .map(|key| {
+        let value = match row.get(key) {
+            Some(Value::String(text)) => json::s(text.as_str()),
+            Some(Value::Bool(flag)) => J::Bool(*flag),
+            Some(Value::Number(n)) => J::Num(n.to_string()),
+            _ => J::Null,
+        };
+        (key, value)
+    });
+    Some(Ok(json::obj(vec![("review", json::obj(fields.to_vec()))])))
 }
 
 // ---------- /api/teach/improvements ----------

@@ -419,6 +419,11 @@ fn run_native(name: &str, argv: Argv) -> Option<Answer> {
         .stderr(Stdio::piped())
         .output()
         .ok()?;
+    // The child ran the action unless it says it cannot: from here on the
+    // request must not run a second time.
+    if done.status.code() != Some(UNSUPPORTED) {
+        careerbrew_vault::write_mark::mark();
+    }
     let code = done.status.code()?;
     if code == UNSUPPORTED {
         return None;
