@@ -419,6 +419,8 @@ fn seeder_and_server_share_a_child_home_and_leave_parent_settings_alone() {
                 r#"printf '%s\n' "$HOME" "$CAREERBREW_CLAUDE_CONFIG" "$CAREERBREW_CODEX_CONFIG" >> "$SERVER_RECEIPT""#,
             );
         }
+        fs::create_dir(dir.join("browser-data")).unwrap();
+        fs::write(dir.join("browser-data/.records.careerbrew-test-owner"), "").unwrap();
         let (out, _) = run(
             cmd.env("CAREERBREW_HOME", dir.join("browser-data/records"))
                 .env("SERVER_RECEIPT", &receipt)
@@ -494,7 +496,8 @@ fn seeded_launcher_honors_both_backends() {
         );
         stub(&tools.join("careerbrew"), "echo python");
         let (out, _) = run(
-            cmd.env("PATH", "/usr/bin:/bin")
+            cmd.env_remove("CAREERBREW_HOME")
+                .env("PATH", "/usr/bin:/bin")
                 .env("CAREERBREW_E2E_WEB_SERVER", backend)
                 .args(["tests/e2e/web-seed-and-serve.sh", "8799"]),
             10,
