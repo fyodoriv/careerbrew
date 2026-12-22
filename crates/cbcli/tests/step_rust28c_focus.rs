@@ -160,29 +160,36 @@ fn the_focus_build_matches_python() {
     common::assert_refused_unwritten(&home, &["work", "focus"], "focus-outlook");
     // A ref over two lines would slip past the redaction of each line. With no
     // private word the same home is served, so the word is why it is refused.
-    serve("focus-split-task", &[PLAIN, SETTINGS, SPLIT_TASK], FOCUS);
-    serve(
-        "focus-split-gate",
-        &[PLAIN, SETTINGS, TASKS, SPLIT_EVENT],
-        FOCUS,
-    );
-    let refused: [(&str, &[(&str, &str)]); 2] = [
+    // Live Python, not the recorded answers: these homes are not recorded.
+    let split: [(&'static str, &'static [(&'static str, &'static str)], bool); 4] = [
+        ("focus-split-task", &[PLAIN, SETTINGS, SPLIT_TASK], true),
+        (
+            "focus-split-gate",
+            &[PLAIN, SETTINGS, TASKS, SPLIT_EVENT],
+            true,
+        ),
         (
             "focus-split-task-term",
             &[PLAIN, SETTINGS, SPLIT_TASK, TERMS],
+            false,
         ),
         (
             "focus-split-gate-term",
             &[PLAIN, SETTINGS, TASKS, SPLIT_EVENT, TERMS],
+            false,
         ),
     ];
-    for (id, files) in refused {
+    for (id, files, served) in split {
         let home = common::prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
-        common::assert_refused_unwritten(&home, &["work", "focus"], id);
+        if served {
+            common::assert_same(&home, &["work", "focus"], true, id);
+        } else {
+            common::assert_refused_unwritten(&home, &["work", "focus"], id);
+        }
     }
     strict("2026-11-30T18:00:00");
     serve("focus-after-hours", &[PLAIN, SETTINGS, TASKS], ALL);
