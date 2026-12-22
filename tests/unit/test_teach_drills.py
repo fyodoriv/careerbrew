@@ -200,7 +200,7 @@ AGAIN = "next: Lesson: graphs\nid: lesson:graphs#1\n"
         (["lesson:graphs", "--skip", "--seconds", "5"], 0, "Skipped for now.\n" + AGAIN),
         (["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"], 2, "error: lesson:graphs#3 is not the current step; it is lesson:graphs. Run `careerbrew teach next --json`.\n"),
         (["lesson:graphs", "--rating", "good", "--seconds", "60"], 2, "error: a lesson step takes --confirm and --explain-file, not --rating\n"),
-        (["lesson:graphs", "--confirm", "yes", "--seconds", "-1"], 2, "error: --seconds must be from 0 to 86400\n"),
+        (["lesson:graphs", "--confirm", "yes", "--seconds", "86401"], 2, "error: --seconds must be from 0 to 86400\n"),
     ],
 )
 def test_cli_complete_prints_what_the_native_command_prints(rest, code, out, capsys):

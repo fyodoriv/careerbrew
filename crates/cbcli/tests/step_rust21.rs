@@ -609,7 +609,7 @@ fn teach_complete_answers_like_python() {
         ),
         (
             "complete-bad-seconds",
-            &["lesson:graphs", "--confirm", "yes", "--seconds", "-1"],
+            &["lesson:graphs", "--confirm", "yes", "--seconds", "86401"],
             2,
             "error: --seconds must be from 0 to 86400\n",
         ),
