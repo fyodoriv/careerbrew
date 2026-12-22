@@ -3564,6 +3564,14 @@ installed files unchanged. Retire the third suite.
   handlers and the real verify and cycle subprocess runners. Production
   routes, shipped crates and activation are unchanged.
 
+#### Story outcomes and plugin suggestions (#1531, #303)
+
+- **Hypothesis** — The Rust suggestion list and story metrics can read the same file without counting each other's rows.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test story_outcomes` in hosted `native-cli`. Check the list, empty and populated metrics, review decisions and first install time.
+- **Success** — Show one plugin suggestion. Count one completed planner suggestion even across UTC midnight. Preserve all seven story metrics, both decisions and a nonnegative setup time after reinstall. Retire two Python files.
+- **Pivot** — Keep the corresponding suite for any missing check, wrong value or status, command refusal or change to the first install time.
+- **Anchor** — [Story metrics in the Python review](../src/careerbrew/review.py) at `011bda764` (2026).
+
 ### rust-17: Port daily planning, results and PM learning
 
 - **Depends on:** `rust-09`, `rust-13`, `rust-15`, `rust-16`.
