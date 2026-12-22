@@ -8288,6 +8288,12 @@ text and stdout the harness substitutes the case directory and, for the
 network tests, the loopback server address. It keeps the URL path, written
 file digests and event checks.
 
+The recorder replaces each test's home with `<home>` before replacing
+the parent with `<root>`. The new-user help names a public feedback
+destination. Compare the entire output by SHA-256 for that message so
+the fixture keeps no account name. The recorder compares the unmodified
+text against Python first.
+
 Machine readiness scans a temporary Git index with one tracked file. The
 plugin tests supply a synthetic machine role directly through the store.
 They create the local plugin before supplying the profile and redaction

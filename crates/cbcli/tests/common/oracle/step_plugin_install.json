@@ -4,7 +4,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin"
+        "<home>/zyxquo-plugin"
       ],
       "label": "plugin.add",
       "python": {
@@ -15,7 +15,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 483 d0ea9045a5b3bc44",
+          "plugins.lock.json 473 1cb7de2e8d8dc676",
           "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
           "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
@@ -30,7 +30,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin",
+        "<home>/zyxquo-plugin",
         "--allow-exec"
       ],
       "label": "plugin.add",
@@ -42,7 +42,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 482 fec34ba767849061",
+          "plugins.lock.json 472 9c7fe18d267e888b",
           "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
           "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
@@ -57,7 +57,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin"
+        "<home>/zyxquo-plugin"
       ],
       "label": "plugin.add",
       "python": {
@@ -82,7 +82,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin",
+        "<home>/zyxquo-plugin",
         "--allow-exec"
       ],
       "label": "plugin.add",
@@ -108,7 +108,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin"
+        "<home>/zyxquo-plugin"
       ],
       "label": "plugin.add",
       "python": {
@@ -119,7 +119,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 483 d0ea9045a5b3bc44",
+          "plugins.lock.json 473 1cb7de2e8d8dc676",
           "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
           "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
@@ -135,7 +135,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin",
+        "<home>/zyxquo-plugin",
         "--allow-exec"
       ],
       "label": "plugin.add",
@@ -147,7 +147,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 482 fec34ba767849061",
+          "plugins.lock.json 472 9c7fe18d267e888b",
           "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
           "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
@@ -163,7 +163,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin"
+        "<home>/zyxquo-plugin"
       ],
       "label": "plugin.add",
       "python": {
@@ -174,7 +174,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 498 574e3ac85beab93a",
+          "plugins.lock.json 488 7b6e41aa6336d8cc",
           "plugins/zyxquo-corp/careerbrew-plugin.yaml 469 412dbe7caf1d5cf4",
           "plugins/zyxquo-corp/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/zyxquo-corp/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
@@ -190,7 +190,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin"
+        "<home>/zyxquo-plugin"
       ],
       "label": "plugin.add",
       "python": {
@@ -201,7 +201,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 498 574e3ac85beab93a",
+          "plugins.lock.json 488 7b6e41aa6336d8cc",
           "plugins/zyxquo-corp/careerbrew-plugin.yaml 469 412dbe7caf1d5cf4",
           "plugins/zyxquo-corp/evidence.yaml 12 fd2d907f303b13ff",
           "plugins/zyxquo-corp/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
@@ -218,7 +218,7 @@
       "args": [
         "plugin",
         "add",
-        "<root>/live/home/zyxquo-plugin"
+        "<home>/zyxquo-plugin"
       ],
       "label": "plugin.add",
       "python": {

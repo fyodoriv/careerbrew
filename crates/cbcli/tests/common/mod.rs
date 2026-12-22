@@ -318,7 +318,7 @@ pub fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
     walk_with(root, dir, out, &[]);
 }
 
-fn portable(mut text: String, aliases: &[(String, &'static str)]) -> String {
+pub fn portable(mut text: String, aliases: &[(String, &'static str)]) -> String {
     for (value, label) in aliases {
         text = text.replace(value, label);
     }

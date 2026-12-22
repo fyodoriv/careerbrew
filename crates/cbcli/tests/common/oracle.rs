@@ -133,13 +133,24 @@ pub fn prepare_setup(setup: &Setup) -> Home {
             }
         }
     });
+    // Match the synthetic home before its parent. No recorded argument
+    // or output should look like a real user's home directory.
+    home.aliases
+        .push((home.home.display().to_string(), "<home>"));
     home.aliases
         .push((home._dir.path().display().to_string(), "<root>"));
     home
 }
 
 fn result(observed: &Observed) -> Value {
-    json!({"code": observed.code, "stdout": observed.stdout, "files": observed.files, "events": observed.events})
+    // The new-user help includes the public feedback destination. Compare
+    // the exact bytes without duplicating an account name in each record.
+    let stdout = if observed.stdout.contains("gh issue create -R ") {
+        json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
+    } else {
+        json!(observed.stdout)
+    };
+    json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
 
 fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
@@ -165,12 +176,7 @@ fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bo
 // directory. Preserve every component below that directory in the record.
 fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
     args.iter()
-        .map(|arg| {
-            std::path::Path::new(arg)
-                .strip_prefix(home._dir.path())
-                .map(|path| format!("<root>/{}", path.display()))
-                .unwrap_or_else(|_| (*arg).to_owned())
-        })
+        .map(|arg| common::portable((*arg).into(), &home.aliases))
         .collect()
 }
 

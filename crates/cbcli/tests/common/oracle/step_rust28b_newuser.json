@@ -27,7 +27,7 @@
           "out/reports/latest.json 4451 b2982e84282227c5",
           "out/reports/machine-new-user-20261130-090000.html 7379 390e9e00c4bc67eb",
           "out/reports/machine-new-user-20261130-090000.json 4451 b2982e84282227c5",
-          "plugins.lock.json 506 e1915691164fd022",
+          "plugins.lock.json 496 923eb7466f510554",
           "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
           "plugins/zyxquo/careerbrew-plugin.yaml 828 89cf904653c14efe",
           "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
@@ -37,7 +37,7 @@
           "sensitive-terms.txt 99 bfdd669f9a374511",
           "settings.yaml 37 d172ad5f97d6679c",
           "work/connectors.yaml 219 e4830d0ab8347962",
-          "work/sources.yaml 168 dc7c367bb8d4f1af"
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
       },
@@ -76,7 +76,9 @@
           "work/connectors.yaml 105",
           "work/sources.yaml 401"
         ],
-        "stdout": "set up for you with plugin [REDACTED]: 2 git repo(s) as evidence sources, connectors none\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\ncorporate readiness: 12/14\nIf careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine: `gh issue create -R fyodoriv/careerbrew`\n"
+        "stdout": {
+          "sha256": "ae6346e4d63ff5fc61d83df034b31706757dd299cbbb52eacc872f2254c3e72f"
+        }
       },
       "served": true
     },
@@ -91,7 +93,7 @@
         "--github-user",
         "synthetic-login",
         "--plugin",
-        "<root>/live/home/careerbrew-plugins/careerbrew-zyxquo"
+        "<home>/careerbrew-plugins/careerbrew-zyxquo"
       ],
       "label": "machine.new-user install",
       "python": {
@@ -108,7 +110,7 @@
           "out/reports/latest.json 4178 dc174ace8522c6a0",
           "out/reports/machine-new-user-20261130-090000.html 7116 f18f4aa9c12db274",
           "out/reports/machine-new-user-20261130-090000.json 4178 dc174ace8522c6a0",
-          "plugins.lock.json 506 544951cbc4d74aea",
+          "plugins.lock.json 496 3fec98c53e31b9b0",
           "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
           "plugins/zyxquo/careerbrew-plugin.yaml 817 de8bb915f0c341c0",
           "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
@@ -117,7 +119,7 @@
           "profile.yaml 40 6a87446fec528b17",
           "settings.yaml 37 d172ad5f97d6679c",
           "work/connectors.yaml 135 d8bfcd84bb9a611e",
-          "work/sources.yaml 168 dc7c367bb8d4f1af"
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 1 connector(s), 1 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-e5c691.jira (agents: careerbrew report latest --json)\n"
       },
@@ -153,7 +155,9 @@
           "work/connectors.yaml 105",
           "work/sources.yaml 401"
         ],
-        "stdout": "set up for you with plugin [REDACTED]: 2 git repo(s) as evidence sources, connectors none\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\ncorporate readiness: 12/14\nIf careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine: `gh issue create -R fyodoriv/careerbrew`\n"
+        "stdout": {
+          "sha256": "ae6346e4d63ff5fc61d83df034b31706757dd299cbbb52eacc872f2254c3e72f"
+        }
       },
       "served": true
     },
@@ -189,7 +193,9 @@
           "work/connectors.yaml 105",
           "work/sources.yaml 105"
         ],
-        "stdout": "set up for you with plugin [REDACTED]: 0 git repo(s) as evidence sources, connectors none\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\ncorporate readiness: 12/14\nIf careerbrew misbehaves, report it from here only if company policy allows, after `careerbrew privacy scan --file <draft>` passes (this clone is pull-only); else report it or open a PR from your personal machine: `gh issue create -R fyodoriv/careerbrew`\n"
+        "stdout": {
+          "sha256": "c7414a4d655bcc7461d7be0cc4b5f4472a7ec217ab774bd3af56313559d76e49"
+        }
       },
       "served": true
     },
@@ -218,7 +224,7 @@
           "out/reports/latest.json 3848 a55db5924ae8bfd6",
           "out/reports/machine-new-user-20261130-090000.html 6794 f1e0529db1325b6f",
           "out/reports/machine-new-user-20261130-090000.json 3848 a55db5924ae8bfd6",
-          "plugins.lock.json 506 3c3a4c4ae9e050a7",
+          "plugins.lock.json 496 5bdb498342f28621",
           "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
           "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
           "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
@@ -228,7 +234,7 @@
           "sensitive-terms.txt 4 876cd7616ff8bdf2",
           "settings.yaml 37 d172ad5f97d6679c",
           "work/connectors.yaml 15 7a1995188fb54a37",
-          "work/sources.yaml 168 dc7c367bb8d4f1af"
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 0 connector(s), 0 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 4 next action(s); next: edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
       },
@@ -259,7 +265,7 @@
           "out/reports/latest.json 4451 b2982e84282227c5",
           "out/reports/machine-new-user-20261130-090000.html 7379 390e9e00c4bc67eb",
           "out/reports/machine-new-user-20261130-090000.json 4451 b2982e84282227c5",
-          "plugins.lock.json 506 e1915691164fd022",
+          "plugins.lock.json 496 923eb7466f510554",
           "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
           "plugins/zyxquo/careerbrew-plugin.yaml 828 89cf904653c14efe",
           "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
@@ -268,7 +274,7 @@
           "profile.yaml 40 6a87446fec528b17",
           "settings.yaml 37 d172ad5f97d6679c",
           "work/connectors.yaml 219 e4830d0ab8347962",
-          "work/sources.yaml 168 dc7c367bb8d4f1af"
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
       },
@@ -287,11 +293,11 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "out/reports/latest.html 4937 202a48503951037d",
-          "out/reports/latest.json 1254 87cc91d3a5bd4c51",
-          "out/reports/plugin-new-20261130-090000.html 4937 202a48503951037d",
-          "out/reports/plugin-new-20261130-090000.json 1254 87cc91d3a5bd4c51",
-          "plugins.lock.json 506 3c3a4c4ae9e050a7",
+          "out/reports/latest.html 4917 ef9f08d1fc4a5ef9",
+          "out/reports/latest.json 1234 cf784044820081a1",
+          "out/reports/plugin-new-20261130-090000.html 4917 ef9f08d1fc4a5ef9",
+          "out/reports/plugin-new-20261130-090000.json 1234 cf784044820081a1",
+          "plugins.lock.json 496 5bdb498342f28621",
           "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
           "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
           "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
@@ -309,7 +315,7 @@
         "machine",
         "new-user",
         "--plugin",
-        "<root>/live/home/careerbrew-plugins/careerbrew-zyxquo"
+        "<home>/careerbrew-plugins/careerbrew-zyxquo"
       ],
       "label": "machine.new-user no email install",
       "python": {
@@ -320,7 +326,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 506 544951cbc4d74aea",
+          "plugins.lock.json 496 3fec98c53e31b9b0",
           "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
           "plugins/zyxquo/careerbrew-plugin.yaml 817 de8bb915f0c341c0",
           "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
