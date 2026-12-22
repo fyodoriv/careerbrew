@@ -1,0 +1,4 @@
+xtask/tests/browser_fixtures.rs,keep-native,rust-00,Check server readiness and observe one-process seed boundaries
+xtask/tests/repair_fixture.rs,keep-native,rust-00,Check browser repair cleanup and bounded diagnostic projections
+xtask/tests/story_controls.rs,keep-native,rust-00,Check browser story isolation and test discovery
+xtask/tests/support/browser.rs,keep-native,rust-00,Isolate browser fixture processes and bound waits

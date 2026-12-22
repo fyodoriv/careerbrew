@@ -671,6 +671,78 @@ fn jobs_choose_matches_python() {
 }
 
 #[test]
+fn jobs_choose_rejects_unusable_reports_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "choose-refusals",
+        cli: &[&["jobs", "log", "Synthetic Six", "practice", "screen"]],
+        files: &[
+            PLAINTEXT,
+            ("sensitive-terms.txt", "careerbrew\n"),
+            ("jobs/chosen.json", "{\"9\": \"target\"}\n"),
+            (
+                "career-ops/reports/004-a.md",
+                "# Synthetic Four — Lead\n**Score:** N/A\n",
+            ),
+            ("career-ops/reports/005-a.md", "# Synthetic Five — Lead\n"),
+            (
+                "career-ops/reports/5-b.md",
+                "# Synthetic Other — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/006-a.md",
+                "# Synthetic Six — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/007-a.md",
+                "# Synthetic Seven — Lead\n**Score:** 6/5\n",
+            ),
+            (
+                "career-ops/reports/008-a.md",
+                "# Synthetic Eight — Lead\n**Score:** 0/5\n",
+            ),
+            (
+                "career-ops/reports/010-a.md",
+                "# Synthetic Ten — Lead\n**Score:** 5/5\n",
+            ),
+            (
+                "career-ops/data/applications.md",
+                concat!(
+                    "| # | Status | Company | Report | Date |\n",
+                    "|---|---|---|---|---|\n",
+                    "| 21 | Interview | Alias | [#008] | 2025-11-20 |\n",
+                    "| 22 | Interview | Alias | [#010] | 2025-11-21 |\n",
+                ),
+            ),
+        ],
+    });
+    let chose = |row: &String| row.contains(r#"event": "jobs.choose""#);
+    for (id, reason) in [
+        ("004", "report 4 has no score yet"),
+        ("5", "005-a.md, 5-b.md share number 5"),
+        ("6", "used its interview loop this season"),
+        ("7", "report 7 has no score yet"),
+        ("10", "used its interview loop this season"),
+    ] {
+        let args = ["jobs", "choose", id, "dream"];
+        same(&home, &args, reason);
+        let result = observe(&home, &args, &Side::Native);
+        assert_eq!(result.code, Some(1));
+        assert!(result.stdout.contains(reason));
+        assert!(!result.events.iter().any(chose));
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("jobs/chosen.json")).unwrap(),
+            "{\"9\": \"target\"}\n"
+        );
+    }
+    let allowed = ["jobs", "choose", "8", "target"];
+    same(&home, &allowed, "zero score and expired cooldown");
+    let result = observe(&home, &allowed, &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert!(result.events.iter().any(chose));
+}
+
+#[test]
 fn jobs_unchoose_matches_python() {
     strict(NOW);
     let picked = prepare_setup(&Setup {
@@ -898,4 +970,207 @@ fn jobs_strategy_phase_gates() {
             .stdout
             .starts_with(&format!("phase: {phase}  readiness: 80%")));
     }
+}
+
+// ---------- redaction: the lines Python prints through `say` ----------
+
+/// A profile that is not a mapping: Python's `say` cannot read its terms
+/// and stops, so the native handler refuses.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+
+/// Terms that match the words these commands print.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "careerbrew\nsynthetic\nlogged\nchosen\nphase\nreadiness\ntiers\nsuggestions\nfull plan\nstory\nsourced\nresearch\nprep for\nanswer items\npractice\ncompanies\nbehavioral\nloop\n",
+);
+
+/// Three reports, a plan that names one company with no sourced loop, and
+/// the terms.
+const SAY_JOBS: &[(&str, &str)] = &[
+    PLAINTEXT,
+    (
+        "career-ops/reports/007-synthetic-co.md",
+        "# Evaluation: Synthetic Co — Staff Engineer\n\n**Score:** 4.2/5\n**URL:** https://jobs.example.com/7\n",
+    ),
+    (
+        "career-ops/reports/012-example-org.md",
+        "# Evaluation: Example Org -- Platform Lead\n\n**Score:** 3.5/5\n",
+    ),
+    (
+        "career-ops/reports/3-c.md",
+        "# Demo Labs - Analyst\n**Score:** 5/5\n",
+    ),
+    (
+        "jobs/strategy.json",
+        "{\"tiers\": {\"target\": [{\"company\": \"Synthetic Co\", \"want\": 72}]}}",
+    ),
+    SAY_TERMS,
+];
+
+fn native(home: &Home, args: &[&str]) -> String {
+    observe(home, args, &Side::Native).stdout
+}
+
+/// Every line prints through `say`, the `--json` texts too: with terms to
+/// redact, the native lines are Python's lines.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "say-jobs",
+        cli: &[&["jobs", "choose", "12", "target"]],
+        files: SAY_JOBS,
+    });
+    let cases: [(&[&str], &str); 6] = [
+        // A note after a write is one `say` text.
+        (
+            &["jobs", "log", "Synthetic Co", "practice", "applied"],
+            "[REDACTED] [REDACTED] applied\n",
+        ),
+        (
+            &["jobs", "choose", "7", "dream"],
+            "[REDACTED]: 7 as dream (2 job(s) [REDACTED]). Run `[REDACTED] jobs strategy` to re-plan.\n",
+        ),
+        // An error line is one `say` text too.
+        (
+            &["jobs", "choose", "99", "practice"],
+            "unknown career-ops report 99 (evaluate the job first: `[REDACTED] ops mode oferta`)\n",
+        ),
+        (
+            &["jobs", "unchoose", "12"],
+            "removed 12; 0 job(s) [REDACTED]\n",
+        ),
+        (
+            &[
+                "prep",
+                "story",
+                "Shipped synthetic thing",
+                "--competencies",
+                "design,,delivery",
+            ],
+            "[REDACTED] s01 saved (1 in the bank)\n",
+        ),
+        // A listing: served only when the result cannot depend on how
+        // Python groups its lines.
+        (
+            &["jobs", "interview-gaps"],
+            concat!(
+                "0/1 pipeline [REDACTED] have a [REDACTED] interview [REDACTED]\n",
+                "  [REDACTED] next: [REDACTED] Co (target, Want 72) -> ask your agent: [REDACTED] how [REDACTED] Co interviews (company-[REDACTED] skill)\n",
+            ),
+        ),
+    ];
+    for (args, text) in cases {
+        same(&home, args, "say-jobs");
+        assert_eq!(native(&home, args), text, "{args:?}");
+    }
+    // `jobs strategy` saves the plan, then prints one `say` text per line.
+    // The steps come from the tracked knowledge files and the last line
+    // names this home: pin the lines that do not.
+    let plan = ["jobs", "strategy"];
+    same(&home, &plan, "say-jobs strategy");
+    let text = native(&home, &plan);
+    assert!(
+        text.starts_with("[REDACTED]: learn  [REDACTED]: 0%\n- "),
+        "{text}"
+    );
+    for line in [
+        "\n[REDACTED]: dream=0, target=1, [REDACTED]=0\n",
+        "\n[REDACTED] (choose with `[REDACTED] jobs choose <report number> <tier>`):\n",
+        "\n  dream: 3 (Want 100.0)\n  target: 7 (Want 84.0)\n  [REDACTED]: 12 (Want 70.0)\n[REDACTED]: /",
+    ] {
+        assert!(text.contains(line), "{line:?} in {text}");
+    }
+    assert!(text.ends_with("/out/strategy.md\n"), "{text}");
+    // The JSON forms are `say` texts here: a term hides a key.
+    let json = ["jobs", "strategy", "--json"];
+    same(&home, &json, "say-jobs strategy json");
+    let text = native(&home, &json);
+    assert!(text.contains("\n  \"[REDACTED]\": \"learn\",\n"), "{text}");
+    assert!(!text.contains("\"phase\""), "{text}");
+    for args in [
+        &["interview-patterns"][..],
+        &["interview-patterns", "--json"],
+        &["research", "stale"],
+        &["research", "stale", "--days", "10", "--top", "3"],
+        &["interview", "Acme Co!"],
+        &["interview", "Acme Co!", "--show"],
+    ] {
+        same(&home, args, "say-jobs readers");
+    }
+    let text = native(&home, &["interview-patterns"]);
+    assert!(text.starts_with("shared across "), "{text}");
+    assert!(
+        text.contains(" [REDACTED] [REDACTED]:\n  how many [REDACTED] use each step: "),
+        "{text}"
+    );
+
+    // `prep check` saves its history, then prints: a gap is one text of
+    // two lines.
+    let prep = prepare_setup(&Setup {
+        id: "say-prep",
+        cli: &[],
+        files: &[PLAINTEXT, STORIES, ANSWERS, SAY_TERMS],
+    });
+    let check = ["prep", "check", "Acme Co!", "--top", "3"];
+    same(&prep, &check, "say-prep check");
+    let text = native(&prep, &check);
+    assert!(
+        text.starts_with("[REDACTED] Acme Co!: 0% ready (trend 0%); "),
+        "{text}"
+    );
+    assert!(
+        text.contains(" (now 0%)\n      → Run `[REDACTED] drill session` focused on "),
+        "{text}"
+    );
+    assert!(
+        text.ends_with("\n[REDACTED] non-interactively: [REDACTED] prep check <company> --yes id,id   (ids via --json)\n"),
+        "{text}"
+    );
+    let json = ["prep", "check", "Acme Co!", "--level", "5", "--json"];
+    same(&prep, &json, "say-prep check json");
+    let text = native(&prep, &json);
+    assert!(
+        text.contains("\n  \"known_[REDACTED]\": false,\n"),
+        "{text}"
+    );
+}
+
+/// A profile Python cannot read refuses, and so does a listing when a term
+/// matches only across two printed lines: Python redacts each text alone.
+#[test]
+fn redaction_refuses_what_it_cannot_copy() {
+    strict(NOW);
+    let odd = prepare_setup(&Setup {
+        id: "say-odd-profile",
+        cli: &[],
+        files: &[ODD_PROFILE],
+    });
+    refused(
+        &odd,
+        &["jobs", "log", "Synthetic Co", "practice", "applied"],
+        "a profile that is not a mapping",
+    );
+    let across = prepare_setup(&Setup {
+        id: "say-across-lines",
+        cli: &[],
+        files: &[("sensitive-terms.txt", "days re check\n")],
+    });
+    refused(
+        &across,
+        &["research", "stale", "--days", "10", "--top", "0"],
+        "a term across the count line and the hint line",
+    );
+    // With rows between the two lines, and with one line, it serves.
+    same(
+        &across,
+        &["research", "stale", "--days", "10", "--top", "3"],
+        "say-across rows",
+    );
+    same(&across, &["research", "stale"], "say-across none due");
+    same(
+        &across,
+        &["jobs", "log", "Synthetic Co", "practice", "applied"],
+        "say-across log",
+    );
 }

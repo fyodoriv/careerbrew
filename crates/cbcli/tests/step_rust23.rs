@@ -102,3 +102,88 @@ fn saved_cycle_and_counts_keep_result_order() {
     );
     assert_same(&h, &["day", "watch", "status"], true, "stored cycle");
 }
+
+const CYCLE: (&str, &str) = (
+    "day/watch.json",
+    r#"{"state":"paused","version":2,"pid":123,"reloads":2,"last_cycle":{"at":"2026-11-20T08:57:00","added":3,"cpu_ms":13,"rss_mb":11.5}}"#,
+);
+const RESULTS: (&str, &str) = (
+    "day/2026-11-20.jsonl",
+    "{\"kind\":\"pr\"}\n{\"kind\":\"mail\"}\n{\"kind\":\"pr\"}\n",
+);
+
+/// The three lines print through `say`, one text each: with terms to
+/// redact, the native lines are Python's lines.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let status = ["day", "watch", "status"];
+    let h = home(
+        "say-watch",
+        &[
+            ZONE,
+            PLAIN,
+            CYCLE,
+            RESULTS,
+            (
+                "sensitive-terms.txt",
+                "state\nrunning\ncycle\nmemory\ntoday\nreloads\n",
+            ),
+        ],
+    );
+    assert!(assert_same(&h, &status, true, "say-watch"));
+    assert_eq!(
+        observe(&h, &status, &Side::Native).stdout,
+        concat!(
+            "[REDACTED]: paused  [REDACTED]: False  pid: 123  code [REDACTED]: 2\n",
+            "last [REDACTED]: 2026-11-20T08:57:00  added 3  cpu 13 ms  [REDACTED] 11.5 MB\n",
+            "[REDACTED]: pr=2, mail=1\n",
+        )
+    );
+    // A term that matches only across two lines redacts nothing: Python
+    // redacts each text alone.
+    let h = home(
+        "say-watch-across",
+        &[
+            ZONE,
+            PLAIN,
+            CYCLE,
+            RESULTS,
+            ("sensitive-terms.txt", "mb today\nreloads 2 last\n"),
+        ],
+    );
+    assert!(assert_same(&h, &status, true, "say-watch across"));
+    assert_eq!(
+        observe(&h, &status, &Side::Native).stdout,
+        concat!(
+            "state: paused  running: False  pid: 123  code reloads: 2\n",
+            "last cycle: 2026-11-20T08:57:00  added 3  cpu 13 ms  memory 11.5 MB\n",
+            "today: pr=2, mail=1\n",
+        )
+    );
+    // A profile that is not a mapping stops Python's `say`.
+    let h = home(
+        "say-watch-odd",
+        &[ZONE, PLAIN, ("profile.yaml", "- one\n- two\n")],
+    );
+    assert!(!assert_same(&h, &status, false, "say-watch odd profile"));
+}
+
+#[test]
+fn day_watch_status_redacts_plugin_terms_in_the_summary() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "watch-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("day/2026-11-20.jsonl", "{\"kind\":\"PROJECTZEBRA\"}\n"),
+        ],
+    });
+    let args = ["day", "watch", "status"];
+    assert_same(&h, &args, true, "watcher reads plugin terms");
+    assert!(observe(&h, &args, &Side::Native)
+        .stdout
+        .contains("[REDACTED]"));
+}

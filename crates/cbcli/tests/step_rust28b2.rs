@@ -148,6 +148,8 @@ fn peer_status_with_known_markers() {
     strict(NOW);
     let h = peer_home("rust28b2-peer", INDIE_LESSONS, WORK_LESSONS, true);
     assert_same(&h, &["peer", "status"], true, "peer text");
+    add_data(&h, "profile.yaml", "sensitive: [work, indie, sides]\n");
+    assert_same(&h, &["peer", "status"], true, "peer text with profile");
     assert_same(&h, &["peer", "status", "--json"], true, "peer json");
     assert_same(&h, &["peer", "status", "--for", "work"], true, "peer work");
     assert_same(
@@ -520,6 +522,8 @@ fn indie_run_ranks_every_bet_and_writes_the_page() {
         "timezone: Etc/UTC\nindie_roots: ~/apps, /nonexistent-synthetic-a\n",
     );
     assert_same(&h, &["indie", "run"], true, "indie day page");
+    add_data(&h, "sensitive-terms.txt", "page\nindie\n");
+    assert_same(&h, &["indie", "run"], true, "indie summary with terms");
     assert_refused(&h, &["indie", "run", "--json"], "indie day json");
     let h = indie_home(
         "rust28b2-indie-text",

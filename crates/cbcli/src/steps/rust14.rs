@@ -83,7 +83,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// no redaction input (Python's `say` would read it), a readable data context, and a clock and time
 /// zone that Python and the domain crates read the same way.
 pub(super) fn inputs_ok(ctx: &Ctx) -> bool {
-    !ctx.redact_inputs_present() && context_ok(ctx)
+    !ctx.plugins_present() && context_ok(ctx)
 }
 
 /// `inputs_ok` without the redaction check, for a module that redacts what

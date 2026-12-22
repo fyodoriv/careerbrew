@@ -1,4 +1,10 @@
 //! Native CLI handlers owned by `rust-23` (see `steps/mod.rs`).
+//!
+//! `day watch status` prints three texts through Python's `say`, which
+//! redacts the terms of `sensitive-terms.txt` and `profile.yaml`. The
+//! handler reads those terms, and the terms of installed plugins, before it
+//! makes the probe lock and redacts each text the same way
+//! (`steps::say_text`).
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -27,9 +33,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// lock. A lock conflict means a running watcher, irrespective of its pid.
 fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
-    if args.text("action")? != "status" || ctx.redact_inputs_present() {
+    if args.text("action")? != "status" {
         return None;
     }
+    // Read before the probe lock is made: this refusal must come first.
+    let terms = ctx.say_terms()?;
+    let say = |text: &str| super::say_text(text, &terms);
     let day = ctx.root.join("day");
     if day.exists() && !day.is_dir() {
         return None;
@@ -96,10 +105,18 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(false) => "False",
         Err(_) => {
             return Some(super::rust16::out(
-                "error: cannot check watcher lock (breaks US-26)\n".into(),
+                say("error: cannot check watcher lock (breaks US-26)"),
                 1,
             ))
         }
     };
-    Some(super::rust16::out(format!("state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}\nlast cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB\ntoday: {summary}\n"),0))
+    // One `say` per line.
+    let mut out = say(&format!(
+        "state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}"
+    ));
+    out.push_str(&say(&format!(
+        "last cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB"
+    )));
+    out.push_str(&say(&format!("today: {summary}")));
+    Some(super::rust16::out(out, 0))
 }

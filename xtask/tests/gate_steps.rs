@@ -427,9 +427,16 @@ fn staged_inventory_and_rust_groups_run_again() {
     fs::write(tools.repo.path().join("unassigned.rs"), "// synthetic").unwrap();
     git(tools.repo.path(), &["add", "unassigned.rs"]);
     tools.compare("rust-inventory", "", "", false, false);
-    for group in ["xtask", "new-user", "workspace-rest", "xtask-new-user"] {
+    for group in [
+        "xtask",
+        "xtask-nextest",
+        "new-user",
+        "workspace-rest",
+        "xtask-new-user",
+    ] {
         let trace = tools.compare("rust-test", group, "", false, true);
         assert!(trace.contains("cargo test"));
+        assert_eq!(trace.contains("cargo nextest"), group == "xtask-nextest");
         let first = trace.lines().next().unwrap();
         assert_eq!(
             tools.compare("rust-test", group, first, false, false),

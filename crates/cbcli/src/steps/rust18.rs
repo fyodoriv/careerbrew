@@ -4,7 +4,8 @@
 //! imported ladder is written with `crate::pyyaml::safe_dump`.
 //!
 //! Every handler refuses (exit 64, Python runs it) before any write when:
-//! - Python's `privacy.redact` would read an input (`Ctx::redact_inputs_present`),
+//! - terms cannot be read, team defaults can change a setting, or plugin
+//!   policy allows business text this port does not render,
 //! - the clock or its zone cannot be read the way `calendar.now()` reads it,
 //! - a stored value has a shape Python could read differently or crash on,
 //! - or a domain call fails (Python prints its own `error:` line).
@@ -47,28 +48,40 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !same_repo() {
+    let reads_team = matches!(
+        name,
+        "work.gaps" | "ladder.levels" | "work.plan" | "work.standup"
+    ) || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
+    if !same_repo() || (reads_team && ctx.team_defaults_present()) {
         return None;
     }
-    // These read a workflow setting, so Python raises on a bad saved team.
-    if matches!(
-        name,
-        "work.gaps" | "work.plan" | "work.standup" | "ladder.levels"
-    ) && ctx.team_defaults_present()
+    let terms = ctx.say_terms()?;
+    let reads_business =
+        name == "work.plan" || (matches!(name, "work.standup" | "day.log") && args.flag("show"));
+    if reads_business
+        && careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?
     {
         return None;
     }
-    match name {
+    let out = match name {
         "work.note" => work_note(args, ctx),
-        "work.gaps" => work_gaps(args, ctx),
-        "ladder.list" => ladder_list(ctx),
-        "ladder.levels" => ladder_levels(args, ctx),
+        "work.gaps" => return work_gaps(args, ctx, &terms),
+        "ladder.list" => return ladder_list(&terms),
+        "ladder.levels" => return ladder_levels(args, ctx, &terms),
         "ladder.import" => ladder_import(args, ctx),
-        "work.plan" => work_plan(args, ctx),
-        "work.standup" => work_standup(args, ctx),
+        "work.plan" => return work_plan(args, ctx, &terms),
+        "work.standup" => return work_standup(args, ctx, &terms),
         "day.log" => day_log(args, ctx),
         _ => None,
-    }
+    }?;
+    let how = match name {
+        "work.note" | "ladder.import" => super::Said::One,
+        _ => super::Said::Lines,
+    };
+    super::said(out, &terms, how)
 }
 
 pub(super) fn ok(stdout: String, code: i32) -> Option<Outcome> {
@@ -256,12 +269,15 @@ fn ladders() -> Option<std::collections::BTreeMap<String, Value>> {
     Some(lads)
 }
 
-fn ladder_list(_ctx: &Ctx) -> Option<Outcome> {
+fn ladder_list(terms: &[String]) -> Option<Outcome> {
     let mut out = String::new();
     for (id, lad) in ladders()? {
         let levels = strings(lad.get("levels"))?.join(",");
         let origin = lad.get("origin")?.as_str()?;
-        out.push_str(&format!("{id:<20} levels={levels} origin={origin}\n"));
+        out.push_str(&super::say_text(
+            &format!("{id:<20} levels={levels} origin={origin}"),
+            terms,
+        ));
     }
     ok(out, 0)
 }
@@ -288,7 +304,7 @@ fn text_or_null(value: &Value) -> Option<Option<&str>> {
     }
 }
 
-fn ladder_levels(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn ladder_levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let (lid, lvl) = target(ctx)?;
     let lid = given(args, "ladder").map_or(lid, str::to_owned);
     let lvl = given(args, "level").map_or(lvl, str::to_owned);
@@ -296,12 +312,18 @@ fn ladder_levels(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(lad) = lads.get(&lid) else {
         let have: Vec<String> = lads.keys().cloned().collect();
         let msg = format!("unknown ladder {lid}; have {}", py::list_repr(&have));
-        return ok(format!("error: {msg} (breaks US-88)\n"), 2);
+        return ok(
+            super::say_text(&format!("error: {msg} (breaks US-88)"), terms),
+            2,
+        );
     };
     let names = strings(lad.get("levels"))?;
     if !names.contains(&lvl) {
         let msg = format!("level {lvl} not in {}", py::list_repr(&names));
-        return ok(format!("error: {msg} (breaks US-88)\n"), 2);
+        return ok(
+            super::say_text(&format!("error: {msg} (breaks US-88)"), terms),
+            2,
+        );
     }
     // The shapes `levels()` reads, checked so that a value Python would
     // list, crash on or print another way goes to Python.
@@ -339,11 +361,11 @@ fn ladder_levels(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for d in &dims {
         let id = d.get("id")?.as_str()?;
         let name = d.get("name")?.as_str()?;
-        out.push_str(&format!("{id:<14} {name}"));
+        let mut row = format!("{id:<14} {name}");
         if let Some(desc) = text_or_null(d.get("description")?)?.filter(|t| !t.is_empty()) {
-            out.push_str(&format!(" — {desc}"));
+            row.push_str(&format!(" — {desc}"));
         }
-        out.push('\n');
+        out.push_str(&super::say_text(&row, terms));
     }
     ok(out, 0)
 }
@@ -403,18 +425,19 @@ fn aware_stamp(text: &str) -> bool {
     matches!(when::parse(&text.replace('Z', "+00:00")), Ok((_, Some(_))))
 }
 
-fn work_gaps(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let assessment = assessment(args, ctx)?;
     let mut out = String::new();
     for (i, g) in promo::gaps(&assessment).iter().enumerate() {
-        out.push_str(&format!(
-            "{}. {:<14} coverage {}  priority {}  -> {}\n",
+        let row = format!(
+            "{}. {:<14} coverage {}  priority {}  -> {}",
             i + 1,
             g.id,
             py::percent(g.coverage),
             py::float_repr(g.priority),
             g.how_to_close
-        ));
+        );
+        out.push_str(&super::say_text(&row, terms));
     }
     ok(out, 0)
 }
@@ -835,7 +858,7 @@ fn plain_repr(value: f64) -> Option<String> {
     (value == 0.0 || (value.abs() >= 1e-4 && value.abs() < 1e15)).then(|| py::float_repr(value))
 }
 
-fn work_plan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // A terminal shows each title; that output stays Python.
     if ctx.terminal() {
         return None;
@@ -864,15 +887,19 @@ fn work_plan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             used += task.estimate;
         }
     }
-    let mut out = format!("plan: {}h of {}h\n", py_g(used)?, py_g(capacity)?);
+    let mut out = super::say_text(
+        &format!("plan: {}h of {}h", py_g(used)?, py_g(capacity)?),
+        terms,
+    );
     for task in &chosen {
-        out.push_str(&format!(
-            "- {} score {} promo+{} est {}h  (title hidden; run in your terminal)\n",
+        let row = format!(
+            "- {} score {} promo+{} est {}h  (title hidden; run in your terminal)",
             task.id,
             plain_repr(task.score)?,
             plain_repr(task.bonus)?,
             py_g(task.estimate)?
-        ));
+        );
+        out.push_str(&super::say_text(&row, terms));
     }
     emit_counts(
         ctx,
@@ -1214,9 +1241,9 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
 
 /// `work standup`: the report, then the `cli.run` row Python writes for it
 /// (with `saves`, which the shared row has no field for).
-fn work_standup(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let (stdout, code) = standup_report(args, ctx)?;
+    let (stdout, code) = standup_report(args, ctx, terms)?;
     let ms = started.elapsed().as_millis().to_string();
     let quote = |text: &str| {
         let mut out = String::new();
@@ -1242,7 +1269,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
+fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
     if ctx.terminal() {
         return None;
     }
@@ -1382,6 +1409,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
     let html = html.join("\n") + "\n";
 
     let mut out = String::new();
+    let mut say = |text: &str| out.push_str(&super::say_text(text, terms));
     let mut note_fields = vec![];
     if save_notes {
         let talk = notes["talk"].as_object()?.len();
@@ -1393,7 +1421,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
         } else {
             String::new()
         };
-        out.push_str(&format!("agent notes: {talk} talking point{}, {extra} extra action{}{proofs} (kept until the next standup)\n",plural(talk),plural(extra)));
+        say(&format!("agent notes: {talk} talking point{}, {extra} extra action{}{proofs} (kept until the next standup)",plural(talk),plural(extra)));
         note_fields = vec![
             ("event", "\"work.standup.notes\"".into()),
             ("status", "\"ok\"".into()),
@@ -1403,8 +1431,8 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
             ("proofs", checks.to_string()),
         ];
     }
-    out.push_str(&format!(
-        "standup since {} ({}), until {}; compares against the {} standup (standup_window {})\n",
+    say(&format!(
+        "standup since {} ({}), until {}; compares against the {} standup (standup_window {})",
         w.since, w.tz_name, w.until, w.compares, cfg.mode
     ));
     let tail = |sep: &str, close: &str| {
@@ -1415,37 +1443,34 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
         }
     };
     if has_rows {
-        out.push_str(&format!(
-            "rows: {shown} shown ({yours} yours, {} matched by your work), {hidden} with no update hidden{}\n",
+        say(&format!(
+            "rows: {shown} shown ({yours} yours, {} matched by your work), {hidden} with no update hidden{}",
             shown-yours,
             tail(", ", "")
         ));
     }
     if gated {
-        out.push_str(&format!("proof check: {passed} passed, {} failed (failed rows stay off the page; standup_proof_minutes {})\n",failed.len(),cfg.proof_minutes));
+        say(&format!("proof check: {passed} passed, {} failed (failed rows stay off the page; standup_proof_minutes {})",failed.len(),cfg.proof_minutes));
         for message in &failed {
-            out.push_str(message);
+            say(message.strip_suffix('\n').unwrap_or(message));
         }
     }
     if cleared {
-        out.push_str(&format!(
-            "no row passed the proof check{}\n",
-            tail(" (", ")")
-        ));
+        say(&format!("no row passed the proof check{}", tail(" (", ")")));
     } else if !has_rows {
-        out.push_str("no rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\n");
+        say("no rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)");
     }
-    out.push_str(&format!("your actions: {actions} ({on_rows} on rows"));
+    let mut action_line = format!("your actions: {actions} ({on_rows} on rows");
     for (label, n) in groups {
-        out.push_str(&format!(", {n} in {label}"));
+        action_line.push_str(&format!(", {n} in {label}"));
     }
-    out.push_str(")\n");
-    out.push_str(&format!(
-        "page: {page_text} (or the Standup view in the web app)\n"
+    action_line.push(')');
+    say(&action_line);
+    say(&format!(
+        "page: {page_text} (or the Standup view in the web app)"
     ));
     if args.flag("show") {
-        out.push_str(STANDUP_HIDDEN);
-        out.push('\n');
+        say(STANDUP_HIDDEN);
     }
 
     let mut row_fields = vec![];
@@ -1608,7 +1633,7 @@ fn log_history(dir: &Path) -> Option<Vec<String>> {
 /// `day log`: only `--list`, and `--date` for a day whose log is already
 /// kept (no rebuild: `daylog.save` builds the plan and stays Python). With
 /// `--show`, only the hidden-text line when stdout is not a terminal (no
-/// plugin lock is present: `run` refused on redaction inputs).
+/// policy grants access: `run` checks it before calling this handler).
 fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let (dir, there) = day_dir(ctx)?;

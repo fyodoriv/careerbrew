@@ -44,6 +44,39 @@ fn telemetry_users_matches_python() {
     let h = home("rust28g-users", &[ZONE, PLAIN]);
     std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", "");
     same(&h, &["telemetry", "users"], "users no key");
+    let plugin = prepare_setup(&Setup {
+        id: "rust28g-users-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    same(
+        &plugin,
+        &["telemetry", "users"],
+        "users no key with a plugin",
+    );
+
+    let profiled = home(
+        "rust28g-users-profile",
+        &[
+            ZONE,
+            PLAIN,
+            ("profile.yaml", "sensitive: [public installs, read key]\n"),
+        ],
+    );
+    let args = ["telemetry", "users"];
+    same(&profiled, &args, "telemetry users with matching terms");
+    let want = python(&profiled, &args)
+        .env("CAREERBREW_NATIVE", "off")
+        .output()
+        .unwrap();
+    let mut direct = std::process::Command::new(BIN);
+    direct.args(args);
+    base(&mut direct, &profiled);
+    let native = direct.output().unwrap();
+    assert_eq!(
+        native.stderr, want.stderr,
+        "telemetry stderr uses plain print"
+    );
     same(
         &h,
         &["telemetry", "users", "--days", "7"],
@@ -184,4 +217,77 @@ fn corporate_machine_refuses() {
     });
     refused(&corporate, &["career", "gains"], "gains corporate");
     refused(&corporate, &["indie", "dashboard"], "dashboard corporate");
+}
+
+#[test]
+fn career_gains_and_dashboard_with_terms() {
+    strict(NOW);
+    let h = home(
+        "rust28g-terms",
+        &[
+            ZONE,
+            PLAIN,
+            GAINS,
+            (
+                "profile.yaml",
+                "sensitive: [g001, gains, judged, evidence, project, '003']\n",
+            ),
+        ],
+    );
+    for args in [
+        &["career", "gains"][..],
+        &["career", "gains", "--json"],
+        &["career", "gain", "judge"],
+        &["career", "gain", "judge", "--json"],
+        &[
+            "career",
+            "gain",
+            "add",
+            "--stage",
+            "reply",
+            "--tool",
+            "careerbrew",
+            "--how",
+            "Synthetic note",
+            "--evidence",
+            "unknown",
+            "--spend-usd",
+            "10",
+        ],
+        &["indie", "dashboard"],
+    ] {
+        same(&h, args, "career commands with profile terms");
+    }
+}
+
+#[test]
+fn career_views_with_a_plugin() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "career-views-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN, GAINS],
+    });
+    for args in [
+        &["career", "gains"][..],
+        &["career", "gain", "judge"],
+        &[
+            "career",
+            "gain",
+            "add",
+            "--stage",
+            "reply",
+            "--tool",
+            "careerbrew",
+            "--how",
+            "   ",
+            "--evidence",
+            "event:x@y",
+            "--spend-usd",
+            "10",
+        ],
+        &["indie", "dashboard"],
+    ] {
+        same(&h, args, "career view with a plugin");
+    }
 }
