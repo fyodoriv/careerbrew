@@ -9813,3 +9813,15 @@ and six metrics (`readiness`, `retention`, `promo_coverage`, `gap_closure`,
 `estimate_ratio`, `evidence_freshness_days`) moved from
 `crates/cbcli/src/steps/rust28e3.rs` to `crates/reports/src/review.rs`, so the
 CLI and the coming web route share them. Behavior does not change.
+
+### Indie confirmation reference check (#303, #355)
+
+**Hypothesis.** Rust can check the confirmation change from study-hours
+to indie-confirm-v24 without starting Python.
+**Measurement.** Run `cargo test --locked -p careerbrew-xtask --test catalog_successors indie_confirm`
+and compare the assertions with the original Python test on the same files.
+**Success.** All 281 names stay in order. Only the three indie actions
+change. The flag order and confirmation checks pass and one Python file goes.
+**Pivot.** Keep the Python check if any assertion is missing or the native
+test accepts a changed confirmation or misplaced flag.
+**Anchor.** [The confirmation change in #641](https://github.com/fyodoriv/careerbrew/pull/641) (2026).
