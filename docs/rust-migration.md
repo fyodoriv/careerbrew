@@ -9130,6 +9130,8 @@ Review the changed records and replay before committing them.
 summary and keeps 20 pages of each run. The table of two Python rows
 above now holds `day end` only. Earlier pages in `out/reports/` no longer
 send `day` commands to Python: none of them reads a page.
+A `latest.html` or `latest.json` that cannot be replaced sends `day plan`
+to Python before the plan file and the event are written.
 
 ## Day history, inbox, PM grade and PM send in an initialized home (#1277)
 

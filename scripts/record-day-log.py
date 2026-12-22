@@ -445,8 +445,49 @@ def pm_inputs():
     ]
 
 
+def pm_raises(log, home):
+    """Days Python raises on, or half raises on: the report's and the lines' answer to each."""
+    (files, d), _ = pm_inputs()[0]
+    changes = [
+        ("done", "Shipped", None),
+        ("done", "Shipped", 0),
+        ("done", "Notes", None),
+        ("done", "Notes", False),
+        ("details", "done", {"Shipped": None}),
+        ("details", "done", {"Shipped": 0}),
+        ("details", "done", {"Notes": False}),
+    ]
+    days = []
+    for outer, key, value in changes:
+        day = json.loads(json.dumps(d))
+        day[outer][key] = value
+        days.append(day)
+    days.append({key: value for key, value in d.items() if key != "done"})
+    days.append({**d, "details": [1]})
+    days.append({**d, "blockers": None, "details": {**d["details"], "blockers": []}})
+    out = []
+    for day in days:
+        case = pm_case(log, home, files, day)
+        case["plain"] = answer(log.pm_lines, day, False)
+        out.append(case)
+    return out
+
+
+def pm_alike(log, home):
+    """Two labels the owner renamed to one text: Python answers, so the error comes from the port alone."""
+    (files, d), _ = pm_inputs()[0]
+    shown = "atlas: shipped the export guide.\nledger: fixed the monthly totals."
+    body = "Core: shipped the export guide.\nCore: fixed the monthly totals."
+    edit = {"raw": shown, "draft": shown, "shown": shown, "body": body}
+    history = "".join(json.dumps({"day": f"2026-11-0{n}", "saved": f"2026-11-0{n}T17:00:00-05:00", **edit}) + "\n" for n in (2, 3))
+    case = pm_case(log, home, {**files, "day/pm-edits.jsonl": history}, d)
+    assert case["want"]["draft"].count("Core:") >= 1, case["want"]["draft"]
+    return case
+
+
 def pm_report(log, home):
-    return {"cases": [pm_case(log, home, *args, **more) for args, more in pm_inputs()]}
+    cases = [pm_case(log, home, *args, **more) for args, more in pm_inputs()]
+    return {"cases": cases, "raises": pm_raises(log, home), "alike": pm_alike(log, home)}
 
 
 def write(name, record, folder=FIXTURES, pin=PIN):

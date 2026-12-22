@@ -75,17 +75,22 @@ fn raises(what: &str) -> crate::DayError {
     crate::DayError::new(PYTHON_RAISES, format!("Python raises on {what}"))
 }
 
-/// The inputs `_pm_build` and `content_checks` raise on. Without this check
-/// each of them reads as "nothing there" and gives an empty report.
+/// Python cannot iterate null, a number or a bool: a TypeError.
+fn not_iterable(value: &Value) -> bool {
+    value.is_null() || value.is_number() || value.is_boolean()
+}
+
+/// The inputs `_pm_build` raises on. Without this check each of them reads
+/// as "nothing there" and gives an empty report.
 fn check_input(d: &Value) -> Result<()> {
     let present = |value: &Value, key: &str| field(value, key).filter(|v| truthy(Some(v))).cloned();
     let done = field(d, "done")
         .and_then(Value::as_object)
         .ok_or_else(|| raises("done"))?;
-    // Python iterates every group: null, a number or a bool is a TypeError.
-    if done
-        .values()
-        .any(|v| v.is_null() || v.is_number() || v.is_boolean())
+    // `_pm_build` reads only the `PM_GROUPS` of `done`.
+    if PM_GROUPS
+        .iter()
+        .any(|(name, _)| done.get(*name).is_some_and(not_iterable))
     {
         return Err(raises("a done group"));
     }
@@ -93,15 +98,18 @@ fn check_input(d: &Value) -> Result<()> {
     if !details.is_object() {
         return Err(raises("details"));
     }
-    if present(&details, "done").is_some_and(|done| !done.is_object()) {
-        return Err(raises("details.done"));
+    // It iterates every group of `details.done`.
+    match present(&details, "done") {
+        Some(Value::Object(groups)) if groups.values().any(not_iterable) => {
+            return Err(raises("a details.done group"));
+        }
+        Some(Value::Object(_)) | None => {}
+        Some(_) => return Err(raises("details.done")),
     }
     // Read only when the detail rows are empty.
     for key in ["blockers", "planned"] {
         let fallback = field(d, key);
-        if present(&details, key).is_none()
-            && fallback.is_some_and(|v| v.is_null() || v.is_number() || v.is_boolean())
-        {
+        if present(&details, key).is_none() && fallback.is_some_and(not_iterable) {
             return Err(raises(key));
         }
     }
@@ -587,6 +595,10 @@ pub fn report(
 
     let mut done = Vec::new();
     let groups = map(d, "done").as_object().cloned().unwrap_or_default();
+    // `content_checks` iterates every group, not only `PM_GROUPS`.
+    if groups.values().any(not_iterable) {
+        return Err(raises("a done group"));
+    }
     let order = ["Shipped", "Meetings", "Notes", "Other work"];
     if groups.keys().any(|name| !order.contains(&name.as_str())) {
         return Err(hand_over("an unknown group"));
