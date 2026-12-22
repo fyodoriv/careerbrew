@@ -734,10 +734,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             stdout.push_str(&say_text(&format!("  changed: {name}"), &terms));
         }
         for (r, _) in &refresh {
-            stdout.push_str(&say_text(
-                &format!("  {}: {}", r.path, r.status),
-                &terms,
-            ));
+            stdout.push_str(&say_text(&format!("  {}: {}", r.path, r.status), &terms));
         }
         for (name, good, detail) in &repairs {
             let note = if *good {

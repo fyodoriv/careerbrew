@@ -15,11 +15,10 @@
 //! The rules of `crate::routed` hold here too: a refusal must come before
 //! any write, and a handler must not print anything Python would redact
 //! unless it applies the same redaction. A module that redacts reads the
-//! terms first (`Ctx::say_terms`) and passes its outcome to `said`. A module
-//! that does not redact yet refuses on `Ctx::redact_inputs_present`.
+//! terms first (`Ctx::say_terms`) and passes its outcome to `said`.
 use crate::args::Parsed;
 use crate::registry::{Json, Registry};
-use crate::{Env, Outcome, REDACT_INPUTS};
+use crate::{Env, Outcome};
 use std::path::PathBuf;
 
 // The domain crates step modules may call, linked up front (Cargo.toml) so
@@ -91,13 +90,6 @@ impl Ctx<'_> {
     /// redacts natively.
     pub fn plugins_present(&self) -> bool {
         self.root.join("plugins.lock.json").exists()
-    }
-
-    /// True when Python's `privacy.redact` would read an input file.
-    pub fn redact_inputs_present(&self) -> bool {
-        REDACT_INPUTS
-            .iter()
-            .any(|file| self.root.join(file).exists())
     }
 
     /// Python's `sys.stdout.isatty()`, the terminal half of

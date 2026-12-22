@@ -6052,6 +6052,23 @@ including its metric and verdict, before export or import. Review and
 indie reports redact each summary field before truncating it. An
 unreadable term source still returns the command to Python.
 
+The December 22 census on train #1272 measured 120 initialized-home
+fallbacks. Issue #1250 groups the 94 CLI commands, 25 web routes and
+watcher startup by the guard that sent each to Python.
+
+#### Redaction checks after #1260
+
+- **Hypothesis**: Testing the six handlers with matching terms will expose missed redactions. Today zero probes distinguish the two text call boundaries. A local guard also keeps recorded reviews from using a plugin without relying on the caller.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_peertransfer --test step_rust14 --test step_rust19intake --test step_rust19ops --test step_rust19proofs --test step_unowned --test step_rust28b` on hosted Linux. Compare Python, native and console output.
+- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 3 of 3 broken inputs refuse before a write.
+- **Pivot**: If 1 or more cases expose a term or change stored content on refusal, stop and isolate the unsafe path. Investigate unrelated output differences separately.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For `day start` and `jobs levels`, Rust redacts each text that Python
+passes to `say`. A term can match across a line break inside one field.
+It cannot match across two calls. The levels command sends its JSON to
+one `say` call. The day command prints its JSON directly.
+
 #### Sealed settings, learning and import records (#1277)
 
 - **Hypothesis**: Reusing Store for the other nine probes will let at least five run natively in an initialized home. The import must seal its input bundle as Python does.
