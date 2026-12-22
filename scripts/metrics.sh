@@ -44,6 +44,9 @@ if [ "${1:-}" = capability-coverage ]; then
   exit $?
 fi
 
+# The number to watch until Python is gone (issue #1392).
+echo "product python lines (src/**/*.py): $(git ls-files -z 'src/**/*.py' 2>/dev/null | xargs -0 cat | wc -l | tr -d ' ')"
+
 shopt -s nullglob
 files=(.metrics/*.jsonl)
 if [ ${#files[@]} -eq 0 ]; then echo "metrics: no data yet; run scripts/check.sh"; exit 0; fi

@@ -24,6 +24,7 @@ mod noise_floor;
 mod normalize;
 mod observer_probe;
 mod push_context;
+mod python_growth;
 mod repository_checks;
 mod resources;
 mod rust05;
@@ -217,6 +218,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "catalog-successor") {
         return catalog_successor_command(&args[1..]);
+    }
+    if args == ["python-growth"] {
+        return python_growth::command();
     }
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
@@ -505,6 +509,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask metrics | proof collect | proof check | proof render");
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
     eprintln!("       cargo xtask python-need [--write]");
+    eprintln!("       cargo xtask python-growth");
     eprintln!("       cargo xtask check-sources | check-stories | ai-coverage | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");

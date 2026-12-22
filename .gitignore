@@ -282,6 +282,7 @@ __pycache__/
 !/xtask/src/bin/check-artifact-preflight.rs
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/resources.rs
+!/xtask/src/python_growth.rs
 !/xtask/src/bin/offline-doctor.rs
 !/xtask/src/rust05.rs
 !/xtask/src/bin/verify-push-context/
@@ -556,6 +557,7 @@ __pycache__/
 !/xtask/tests/unit_isolation.rs
 !/xtask/tests/repo_controls.rs
 !/xtask/tests/rust_layout.rs
+!/xtask/tests/python_growth.rs
 
 !/crates/live/
 /crates/live/*

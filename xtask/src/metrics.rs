@@ -206,6 +206,11 @@ struct Totals {
 }
 
 fn timings() -> io::Result<bool> {
+    // The number to watch until Python is gone (issue #1392).
+    println!(
+        "product python lines (src/**/*.py): {}",
+        crate::python_growth::product_lines(Path::new(".")).unwrap_or(0)
+    );
     let mut files = vec![];
     if Path::new(".metrics").is_dir() {
         for item in fs::read_dir(".metrics")? {
