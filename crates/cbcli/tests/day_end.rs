@@ -1,0 +1,266 @@
+//! A first `day end` without Python against what the pinned Python prints,
+//! writes and logs for the same synthetic home (#1401). Record
+//! `fixtures/day_end.json` again: `uv run python tests/oracles/day_end.py`.
+use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const EVENTS: &[&str] = &[
+    "day.log",
+    "calendar.error",
+    "work.ladder_grade",
+    "workday.loop",
+    "report.write",
+    "workday.end",
+];
+const FIELDS: &[&str] = &[
+    "event",
+    "status",
+    "action",
+    "items",
+    "command",
+    "done",
+    "blockers",
+    "next",
+    "lines",
+    "none",
+    "strong",
+    "stopped",
+    "left",
+    "by_clock",
+    "prs",
+    "questions",
+    "loops_left",
+    "pm_edited",
+    "steps_waiting",
+    "steps_running",
+    "steps_done",
+    "steps_blocked",
+    "steps_failed",
+    "needs_you",
+];
+
+fn str_of(value: &Value) -> &str {
+    value.as_str().unwrap()
+}
+
+fn home_of(case: &Value, base: &Path) -> PathBuf {
+    let root = base.join("data");
+    for (name, body) in case["files"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, str_of(body)).unwrap();
+    }
+    root
+}
+
+fn native(root: &Path, base: &Path, case: &Value) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    command
+        .args(["day", "end"])
+        .args(case["args"].as_array().unwrap().iter().map(str_of))
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", base)
+        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+        .env("CAREERBREW_NOW", str_of(&case["now"]))
+        .env("CAREERBREW_ENCRYPT", "off")
+        .env("CAREERBREW_EVENTS", "on")
+        .env("DO_NOT_TRACK", "1");
+    command
+}
+
+/// The exit code and the text with all three streams on a pseudo-terminal.
+fn on_terminal(mut command: Command) -> (Option<i32>, String) {
+    use std::{fs::File, io::Read, os::fd::FromRawFd, ptr};
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: both descriptors are writable. Request default terminal settings.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
+    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let mut child = command
+        .stdin(terminal.try_clone().unwrap())
+        .stdout(terminal.try_clone().unwrap())
+        .stderr(terminal)
+        .spawn()
+        .unwrap();
+    drop(command);
+    let mut out = Vec::new();
+    let mut part = [0; 4096];
+    // The read ends with an error on Linux once the child closes the terminal.
+    while let Ok(count) = reader.read(&mut part) {
+        if count == 0 {
+            break;
+        }
+        out.extend_from_slice(&part[..count]);
+    }
+    let code = child.wait().unwrap().code();
+    (code, String::from_utf8_lossy(&out).replace("\r\n", "\n"))
+}
+
+/// The base folder and the real clock of the PM draft, masked on both sides.
+fn masked(text: &str, base: &Path) -> String {
+    let mut text = text.replace(base.to_str().unwrap(), "<base>");
+    // `--json` prints a space after the colon; a stored file does too.
+    let mark = "\"updated_at\": \"";
+    let mut from = 0;
+    while let Some(at) = text[from..].find(mark).map(|i| from + i + mark.len()) {
+        let end = text[at..].find('"').map_or(at, |i| at + i);
+        text.replace_range(at..end, "");
+        from = at;
+    }
+    text
+}
+
+fn events(root: &Path) -> Vec<Value> {
+    let text = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap_or_default();
+    text.lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| EVENTS.contains(&str_of(&row["event"])))
+        .map(|row| {
+            let kept = FIELDS
+                .iter()
+                .filter_map(|key| Some(((*key).to_owned(), row.get(*key)?.clone())))
+                .collect::<Map<_, _>>();
+            Value::Object(kept)
+        })
+        .collect()
+}
+
+fn written(root: &Path, base: &Path, day: &str) -> Value {
+    let mut out = Map::new();
+    for name in [
+        format!("day/work-{day}.json"),
+        format!("day/handoff-{day}.json"),
+    ] {
+        let value = std::fs::read_to_string(root.join(&name))
+            .ok()
+            .map(|text| serde_json::from_str::<Value>(&masked(&text, base)).unwrap());
+        out.insert(name, value.unwrap_or(Value::Null));
+    }
+    let log = format!("day/log-{day}.md");
+    let text = std::fs::read_to_string(root.join(&log)).ok();
+    out.insert(log, json!(text));
+    let mut names = vec![
+        format!("day/pm-shown-{day}.json"),
+        "day/loops.json".to_owned(),
+    ];
+    if let Ok(pages) = std::fs::read_dir(root.join("out/reports")) {
+        for page in pages {
+            let name = page.unwrap().file_name().into_string().unwrap();
+            names.push(format!("out/reports/{name}"));
+        }
+    }
+    for name in names {
+        let text = std::fs::read_to_string(root.join(&name)).ok();
+        out.insert(name, json!(text.map(|text| masked(&text, base))));
+    }
+    Value::Object(out)
+}
+
+#[test]
+fn a_first_day_end_is_native_and_matches_python() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    let mut failed = Vec::new();
+    for case in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let root = home_of(case, &base);
+        let mut command = native(&root, &base, case);
+        let (code, stdout, stderr) = if case["terminal"] == json!(true) {
+            let (code, text) = on_terminal(command);
+            (code, text, String::new())
+        } else {
+            let out = command.output().unwrap();
+            (
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            )
+        };
+        let day = &str_of(&case["now"])[..10];
+        let got = json!({
+            "code": code,
+            "stdout": masked(&stdout, &base),
+            "written": written(&root, &base, day),
+            "events": events(&root),
+        });
+        let want = json!({
+            "code": 0,
+            "stdout": case["stdout"],
+            "written": case["written"],
+            "events": case["events"],
+        });
+        if got != want {
+            failed.push(format!(
+                "{}\n got: {got}\nwant: {want}\nerr: {stderr}",
+                str_of(&case["name"])
+            ));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+/// Every file under `root` with data: no folder and no empty lock file.
+fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                if !(bytes.is_empty() && path.to_string_lossy().ends_with(".lock")) {
+                    out.push((path, bytes));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// A refused first end hands over before the day is claimed: Python then runs
+/// the whole command. Reading may leave empty lock files, which hold no data.
+#[test]
+fn a_refused_day_end_writes_no_data() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
+    // The last one is found by the draft, inside the day log save.
+    let cases = [
+        ("the owner's edit of the draft", "day/pm-2026-11-05.md"),
+        ("a loop store", "day/loops.json"),
+        ("an edit history that is a folder", "day/pm-edits.jsonl/x"),
+    ];
+    for (name, file) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let root = home_of(busy, &base);
+        if let Some(history) = file.strip_suffix("/x") {
+            std::fs::create_dir_all(root.join(history)).unwrap();
+        } else {
+            std::fs::write(root.join(file), "{}\n").unwrap();
+        }
+        let before = folder(&root);
+        let out = native(&root, &base, busy).output().unwrap();
+        assert_eq!(out.status.code(), Some(64), "{name}");
+        assert!(out.stdout.is_empty(), "{name}");
+        assert_eq!(folder(&root), before, "{name}");
+    }
+}

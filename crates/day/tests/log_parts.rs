@@ -1,6 +1,6 @@
 //! Each expected value is what the pinned Python `day/log.py` returned for
 //! the same synthetic input (#1073). Record `fixtures/log_parts.json` again:
-//! `uv run python scripts/record-day-log.py`.
+//! `uv run python tests/oracles/record_day_log.py`.
 use careerbrew_day::{log_parts, pm_checks, pm_text, text};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;

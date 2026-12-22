@@ -8,7 +8,7 @@
 //! - `work feed rules` with no `work/feed-rules.yaml` (the built-in rules),
 //! - `work feed show` and `work feed links` with no feed events file,
 //! - `work feed open` when names are hidden (stdout is not a terminal and no
-//!   plugin is installed, so no plugin policy can allow business reading),
+//!   plugin policy grants business reading),
 //! - `work team list` (text and `--json`) when names are hidden and the
 //!   roster has the plain shape `team.load` reads.
 //!
@@ -42,8 +42,7 @@
 //! Every line goes through Python's `say`, which redacts it. The handler
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; `day inbox` redacts inside, because it writes the inbox
-//! after it builds its lines. A plugin lock still goes to Python: a plugin
-//! policy can allow business reading (`hidden`).
+//! after it builds its lines. Python renders a grant to read business text.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
@@ -90,10 +89,50 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `may_show_business()` reads a plugin policy: `hidden` relies on this
-    // refusal.
-    if ctx.plugins_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
         return None;
+    }
+    if ctx.plugins_present() {
+        // The native feed uses the owner's roster. A plugin may add team
+        // members or declare additional sources for a coverage cycle.
+        if matches!(
+            name,
+            "work.team.add" | "work.team.remove" | "work.feed.retriage" | "work.feed.mark"
+        ) && !careerbrew_live::live::plugin_files("team").ok()?.is_empty()
+        {
+            return None;
+        }
+        // team.feed reads the ranking before looking for the first event.
+        if name == "work.team.feed" && ctx.team_layers()?.contains_key("project_priority") {
+            return None;
+        }
+        if name == "work.feed.cycle"
+            && !careerbrew_live::live::plugin_files("sources")
+                .ok()?
+                .is_empty()
+        {
+            return None;
+        }
+        if matches!(name, "work.promo" | "day.inbox") {
+            // promo::ladders already includes plugin ladders. The gap reader
+            // still assumes the default ranking and local evidence.
+            let layers = ctx.team_layers()?;
+            if ["ladder", "target_level", "project_priority"]
+                .iter()
+                .any(|key| layers.contains_key(*key))
+            {
+                return None;
+            }
+            if name == "day.inbox" {
+                use careerbrew_setup::redaction::{installed, plugin_resources};
+                let plugins = installed()?;
+                if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
+                    || !plugin_resources(&plugins, "proofs")?.is_empty()
+                {
+                    return None;
+                }
+            }
+        }
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
@@ -150,9 +189,7 @@ fn done(stdout: String) -> Option<Outcome> {
     })
 }
 
-/// True when Python's `may_show_business()` is false for sure: stdout is
-/// not a terminal, and no plugin lock exists (no plugin, so no policy).
-/// `run` has already refused when the lock exists.
+/// `run` already excluded a plugin grant. Only a terminal can show names.
 fn hidden(ctx: &Ctx) -> bool {
     !ctx.terminal()
 }
@@ -958,13 +995,17 @@ fn feed_mark(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-/// `work feed research ID FILE` with no feed events: a JSON file that is
-/// not a non-empty list, or any list (no event has that id).
+const NOT_JSON: &str =
+    "not JSON: research is a list of {url, summary} or {url, opened: false, reason}, one per link\n";
+const NOT_A_LIST: &str =
+    "research is a JSON list: one {url, summary} or {url, opened: false, reason} per link";
+
+/// `work feed research ID FILE`: `cmd_work_feed` and `feed.research`.
 fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
     let file = args.text("file")?;
     let root = &ctx.root;
-    if !printable(id) || file.is_empty() || file.starts_with('~') || !feed_lock_no_events(root) {
+    if !printable(id) || file.is_empty() || file == "-" || file.starts_with('~') {
         return None;
     }
     let meta = std::fs::metadata(file).ok()?;
@@ -972,27 +1013,326 @@ fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let text = String::from_utf8(std::fs::read(file).ok()?).ok()?;
-    if text.starts_with('\u{feff}') {
+    match python_json(&text) {
+        PyJson::Rejects => return done_code(NOT_JSON.to_owned(), 2),
+        PyJson::Unknown => return None,
+        PyJson::Reads => {}
+    }
+    // A text the reader rejects is still JSON to Python: refuse it.
+    let entries = careerbrew_vault::json_yaml::json_read(&text).ok()?;
+    let entries = match &entries {
+        Canon::List(items) if !items.is_empty() => items,
+        _ => return cli_error(ctx, "work.feed", "feederror", NOT_A_LIST),
+    };
+    let unknown = format!("no feed event {id} (see: careerbrew work feed links)");
+    if feed_lock_no_events(root) {
+        make_dirs(root, &["work", "feed"])?;
+        touch(&root.join("work/feed/.lock"))?;
+        return cli_error(ctx, "work.feed", "feederror", &unknown);
+    }
+    let vault = vault_context()?;
+    if vault.root != ctx.root {
         return None;
     }
-    // A text the reader rejects may still be JSON to Python: refuse it.
-    let entries = careerbrew_vault::json_yaml::json_read(&text).ok()?;
-    if !matches!(&entries, Canon::List(items) if !items.is_empty()) {
-        return cli_error(
-            ctx,
-            "work.feed",
-            "feederror",
-            "research is a JSON list: one {url, summary} or {url, opened: false, reason} per link",
-        );
+    let store = vault.store();
+    let path = root.join("work/feed/events.jsonl");
+    let lock_path = path.with_file_name(".lock");
+    if !dirs_ok(root, &["work", "feed"]) || !plain_or_absent(&path) || !plain_or_absent(&lock_path)
+    {
+        return None;
     }
-    make_dirs(root, &["work", "feed"])?;
-    touch(&root.join("work/feed/.lock"))?;
-    cli_error(
-        ctx,
-        "work.feed",
-        "feederror",
-        &format!("no feed event {id} (see: careerbrew work feed links)"),
-    )
+    careerbrew_vault::lock::with_exact_lock(&lock_path, || {
+        let mut rows = store.read_jsonl(&path, false).ok()?;
+        // Python keys the rows by id and sorts them by (at, id).
+        let mut keys = Vec::new();
+        for row in &rows {
+            keys.push((cstr(row, "at")?.to_owned(), cstr(row, "id")?.to_owned()));
+        }
+        let mut ids: Vec<&str> = keys.iter().map(|key| key.1.as_str()).collect();
+        ids.sort_unstable();
+        if ids.windows(2).any(|pair| pair[0] == pair[1]) {
+            return None;
+        }
+        let Some(at) = keys.iter().position(|key| key.1 == id) else {
+            return cli_error(ctx, "work.feed", "feederror", &unknown);
+        };
+        let out = match researched(id, &rows[at], entries)? {
+            Ok(out) => out,
+            Err(message) => return cli_error(ctx, "work.feed", "feederror", &message),
+        };
+        let opened = out
+            .iter()
+            .filter(|e| matches!(super::rust14::get(e, "opened"), Some(Canon::Bool(true))))
+            .count();
+        let count = out.len();
+        let Canon::Map(fields) = &mut rows[at] else {
+            return None;
+        };
+        set_key(fields, "research", Canon::List(out));
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by(|a, b| keys[*a].cmp(&keys[*b]));
+        let rows: Vec<Canon> = order.iter().map(|i| rows[*i].clone()).collect();
+        store.write_jsonl(&path, &rows).ok()?;
+        emit(
+            ctx,
+            "work.feed.research",
+            &[
+                ("status", Field::Id("ok")),
+                ("count", Field::Int(count)),
+                ("opened", Field::Int(opened)),
+            ],
+        );
+        done(format!(
+            "{id}: {count} link(s) researched ({opened} opened, {} not opened, with the reason)\n",
+            count - opened
+        ))
+    })
+    .ok()?
+}
+
+/// The checks of `feed.research` on one event: the rows it stores, or the
+/// `FeedError` text. None for a shape where Python's answer is not certain.
+fn researched(id: &str, row: &Canon, entries: &[Canon]) -> Option<Result<Vec<Canon>, String>> {
+    let Canon::Map(fields) = row else {
+        return None;
+    };
+    let value = |key| map_get(fields, key).ok().map(|v| v.filter(|v| truthy(v)));
+    let personal = value("personal")?.is_some();
+    let noise = matches!(super::rust14::get(row, "triage"), Some(Canon::Str(s)) if s == "noise");
+    if noise || personal {
+        let kind = if personal { "personal" } else { "noise" };
+        return Some(Err(format!(
+            "{id} is {kind}: only kept events are researched (see: careerbrew work feed links --pending)"
+        )));
+    }
+    let have: Vec<&str> = match value("links")? {
+        None => Vec::new(),
+        Some(Canon::List(items)) => items
+            .iter()
+            .map(|item| match item {
+                Canon::Str(s) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect::<Option<_>>()?,
+        Some(_) => return None,
+    };
+    let split = |text: &str| {
+        text.split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let mut out: Vec<Canon> = Vec::new();
+    let mut urls: Vec<String> = Vec::new();
+    for (n, entry) in entries.iter().enumerate() {
+        let n = n + 1;
+        let not_a_link = format!(
+            "entry {n}: url must be one of this event's links (see: careerbrew work feed links)"
+        );
+        let Canon::Map(entry) = entry else {
+            return Some(Err(not_a_link));
+        };
+        // `str(e.get(key) or "")`: only a text or a falsy value is certain.
+        let text = |key| match map_get(entry, key).ok()? {
+            Some(Canon::Str(s)) => Some(s.as_str()),
+            Some(other) if truthy(other) => None,
+            _ => Some(""),
+        };
+        let url = text("url")?;
+        if !have.contains(&url) {
+            return Some(Err(not_a_link));
+        }
+        if urls.iter().any(|seen| seen == url) {
+            return Some(Err(format!(
+                "entry {n}: the same link twice; one entry per link"
+            )));
+        }
+        urls.push(url.to_owned());
+        let closed = matches!(map_get(entry, "opened").ok()?, Some(Canon::Bool(false)));
+        let (key, value) = if closed {
+            let reason = split(text("reason")?);
+            if reason.is_empty() || reason.chars().count() > 120 {
+                return Some(Err(format!(
+                    "entry {n}: opened: false needs a reason of at most 120 characters (a sign-in page, say)"
+                )));
+            }
+            ("reason", reason)
+        } else {
+            let summary = text("summary")?;
+            let trimmed = summary
+                .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
+            if trimmed.is_empty() || trimmed.contains('\n') || summary.chars().count() > 200 {
+                return Some(Err(format!(
+                    "entry {n}: summary is one line of at most 200 characters, or set opened: false with a reason"
+                )));
+            }
+            ("summary", split(summary))
+        };
+        out.push(Canon::Map(vec![
+            (Canon::Str("url".into()), Canon::Str(url.to_owned())),
+            (Canon::Str("opened".into()), Canon::Bool(!closed)),
+            (Canon::Str(key.into()), Canon::Str(value)),
+        ]));
+    }
+    let missing: Vec<String> = have
+        .iter()
+        .enumerate()
+        .filter(|(_, link)| !urls.iter().any(|url| url == *link))
+        .map(|(n, _)| (n + 1).to_string())
+        .collect();
+    if !missing.is_empty() {
+        return Some(Err(format!(
+            "refused: {} link(s) not researched (link {} of {}; see: careerbrew work feed links --pending) (fix: add a summary, or opened: false with a reason, for each)",
+            missing.len(),
+            missing.join(", "),
+            have.len()
+        )));
+    }
+    Some(Ok(out))
+}
+
+/// What Python's `json.loads` does with a text.
+enum PyJson {
+    Reads,
+    Rejects,
+    /// Too deep or a very long integer: Python raises another error, or not.
+    Unknown,
+}
+
+/// The grammar of `json.loads`, with no values built.
+fn python_json(text: &str) -> PyJson {
+    fn space(b: &[u8], at: &mut usize) {
+        while matches!(b.get(*at), Some(b' ' | b'\t' | b'\n' | b'\r')) {
+            *at += 1;
+        }
+    }
+    fn digits(b: &[u8], at: &mut usize) -> usize {
+        let start = *at;
+        while b.get(*at).is_some_and(u8::is_ascii_digit) {
+            *at += 1;
+        }
+        *at - start
+    }
+    fn string(b: &[u8], at: &mut usize) -> Result<(), PyJson> {
+        if b.get(*at) != Some(&b'"') {
+            return Err(PyJson::Rejects);
+        }
+        *at += 1;
+        loop {
+            match b.get(*at) {
+                Some(b'"') => break,
+                Some(b'\\') => match b.get(*at + 1) {
+                    Some(b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't') => *at += 2,
+                    Some(b'u')
+                        if b.get(*at + 2..*at + 6)
+                            .is_some_and(|h| h.iter().all(u8::is_ascii_hexdigit)) =>
+                    {
+                        *at += 6;
+                    }
+                    _ => return Err(PyJson::Rejects),
+                },
+                Some(byte) if *byte >= 0x20 => *at += 1,
+                _ => return Err(PyJson::Rejects),
+            }
+        }
+        *at += 1;
+        Ok(())
+    }
+    fn value(b: &[u8], at: &mut usize, depth: usize) -> Result<(), PyJson> {
+        if depth > 500 {
+            return Err(PyJson::Unknown);
+        }
+        for word in ["null", "true", "false", "NaN", "Infinity", "-Infinity"] {
+            if b[*at..].starts_with(word.as_bytes()) {
+                *at += word.len();
+                return Ok(());
+            }
+        }
+        match b.get(*at) {
+            Some(b'"') => string(b, at),
+            Some(&open @ (b'{' | b'[')) => {
+                let close = if open == b'{' { b'}' } else { b']' };
+                *at += 1;
+                space(b, at);
+                if b.get(*at) == Some(&close) {
+                    *at += 1;
+                    return Ok(());
+                }
+                loop {
+                    if open == b'{' {
+                        string(b, at)?;
+                        space(b, at);
+                        if b.get(*at) != Some(&b':') {
+                            return Err(PyJson::Rejects);
+                        }
+                        *at += 1;
+                        space(b, at);
+                    }
+                    value(b, at, depth + 1)?;
+                    space(b, at);
+                    match b.get(*at) {
+                        Some(b',') => *at += 1,
+                        Some(byte) if *byte == close => break,
+                        _ => return Err(PyJson::Rejects),
+                    }
+                    space(b, at);
+                }
+                *at += 1;
+                Ok(())
+            }
+            _ => {
+                if b.get(*at) == Some(&b'-') {
+                    *at += 1;
+                }
+                let zero = b.get(*at) == Some(&b'0');
+                let whole = if zero {
+                    *at += 1;
+                    1
+                } else {
+                    digits(b, at)
+                };
+                if whole == 0 {
+                    return Err(PyJson::Rejects);
+                }
+                let mut float = false;
+                let mut end = *at;
+                if b.get(end) == Some(&b'.') {
+                    end += 1;
+                    if digits(b, &mut end) > 0 {
+                        *at = end;
+                        float = true;
+                    }
+                }
+                let mut end = *at;
+                if matches!(b.get(end), Some(b'e' | b'E')) {
+                    end += 1;
+                    if matches!(b.get(end), Some(b'+' | b'-')) {
+                        end += 1;
+                    }
+                    if digits(b, &mut end) > 0 {
+                        *at = end;
+                        float = true;
+                    }
+                }
+                if !float && whole > 4000 {
+                    return Err(PyJson::Unknown);
+                }
+                Ok(())
+            }
+        }
+    }
+    let b = text.as_bytes();
+    let mut at = 0;
+    space(b, &mut at);
+    if let Err(stop) = value(b, &mut at, 0) {
+        return stop;
+    }
+    space(b, &mut at);
+    if at == b.len() {
+        PyJson::Reads
+    } else {
+        PyJson::Rejects
+    }
 }
 
 // ---------- wave 7: the FeedError lines of work feed add, transcript and cycle ----------
@@ -1051,7 +1391,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `work feed cycle` when `feed.mark_cycle` finds no required source: no
-/// tool map, no owner live sources, no plugin, and a `--require` with no
+/// tool map, no owner or plugin sources, and a `--require` with no
 /// name in it.
 fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `[x.strip() for x in a.require.split(",") if x.strip()]` is empty.
@@ -1061,10 +1401,7 @@ fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let root = &ctx.root;
-    if !absent(&root.join("work/live-sources.yaml"))
-        || !absent(&root.join("plugins.lock.json"))
-        || !absent(&root.join("plugins"))
-    {
+    if !absent(&root.join("work/live-sources.yaml")) {
         return None;
     }
     if tool_source_count(root)? != 0 {
@@ -1149,7 +1486,7 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python. `{day}` is today.
-const INBOX_ABSENT: [&str; 10] = [
+const INBOX_ABSENT: [&str; 9] = [
     "day/{day}.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
@@ -1159,7 +1496,6 @@ const INBOX_ABSENT: [&str; 10] = [
     "work/projects.yaml",
     "goals.yaml",
     "day/signal-resets.json",
-    "plugins",
 ];
 
 /// The settings keys this handler reads as Python does. Any other key could
@@ -1982,7 +2318,24 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
 
 fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    let mut review = careerbrew_vault::json_yaml::json_read(args.text("json")?).ok()?;
+    let raw = args.text("json")?;
+    // `-` reads stdin: Python runs it.
+    if raw == "-" {
+        return None;
+    }
+    let refused = |message| cli_error(ctx, "work.feed", "feederror", message);
+    match python_json(raw) {
+        PyJson::Rejects => return refused("analysis must be a valid JSON object"),
+        PyJson::Unknown => return None,
+        PyJson::Reads => {}
+    }
+    if !raw
+        .trim_start_matches([' ', '\t', '\n', '\r'])
+        .starts_with('{')
+    {
+        return refused("analysis requires exactly summary, project and needs_user");
+    }
+    let mut review = careerbrew_vault::json_yaml::json_read(raw).ok()?;
     if !matches!(&review, Canon::Map(fields) if fields.len() == 3)
         || !matches!(
             super::rust14::get(&review, "needs_user"),

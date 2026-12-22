@@ -1088,13 +1088,15 @@ fn import_notion_check_matches_python() {
         true,
         "import.notion check of a sealed bundle",
     );
-    refuses(
-        &Setup {
-            id: "notion-none",
-            cli: &[],
-            files: &[PLAIN],
-        },
+    let none = prepare_setup(&Setup {
+        id: "notion-none",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    assert_same(
+        &none,
         &["import", "notion", "--check"],
+        true,
         "import.notion check without a bundle",
     );
     let mut short = with(&[(

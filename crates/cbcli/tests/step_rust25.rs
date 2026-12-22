@@ -1604,6 +1604,15 @@ fn changes_ladder_replan_matches_python() {
 fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
     for files in [
+        // A promotion plan still needs the machine's own time zone.
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "settings.yaml",
+                "ladder: synthetic-ladder\ntarget_level: two\ntimezone: Europe/Paris\n",
+            ),
+        ] as &[(&str, &str)],
         &[PLAIN, LADDER, ("work/tasks.yaml", "tasks: []\n")] as &[(&str, &str)],
         &[
             PLAIN,

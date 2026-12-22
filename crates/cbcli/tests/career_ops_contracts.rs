@@ -27,7 +27,7 @@ fn both_guides_start_with_a_dry_run() {
     assert!(!doc.contains("does not re-filter"));
 }
 
-use careerbrew_career::career_ops::{report_files, tracker_rows};
+use careerbrew_career::career_ops::{report_files, tracker_entries};
 use careerbrew_vault::{
     backup::{self, Role},
     bulk,
@@ -68,7 +68,7 @@ fn report_and_tracker_read_the_same_score_out_of_five() {
         assert_eq!(files[0].score(), Some(want), "report {value}");
         let table =
             format!("| # | Company | Score |\n|---|---|---|\n| 4 | Synthetic | {value} |\n");
-        let rows = tracker_rows(&table).unwrap();
+        let rows = tracker_entries(&table).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].score(), Some(want), "tracker {value}");
     }
