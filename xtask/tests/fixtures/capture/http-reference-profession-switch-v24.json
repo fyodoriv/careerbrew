@@ -753,7 +753,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "the planned pace, at most 8 (default 6)",
+              "help": "weekly study and search hours (default 6); raises the search cap above 8 if needed",
               "default": null
             },
             {
@@ -1029,7 +1029,7 @@
         {
           "name": "jobs.plan",
           "command": "careerbrew jobs plan",
-          "help": "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data",
+          "help": "write the dated week-by-week job-search plan (13 weeks by default) to your private data",
           "args": [
             {
               "name": "start",
@@ -10062,7 +10062,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "184898",
+      "content-length": "184932",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -10895,7 +10895,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "the planned pace, at most 8 (default 6)",
+              "help": "weekly study and search hours (default 6); raises the search cap above 8 if needed",
               "default": null
             },
             {
@@ -11171,7 +11171,7 @@
         {
           "name": "jobs.plan",
           "command": "careerbrew jobs plan",
-          "help": "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data",
+          "help": "write the dated week-by-week job-search plan (13 weeks by default) to your private data",
           "args": [
             {
               "name": "start",
@@ -20204,7 +20204,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "184898",
+      "content-length": "184932",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

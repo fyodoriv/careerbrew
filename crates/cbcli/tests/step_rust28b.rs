@@ -157,6 +157,38 @@ fn day_start_update_only_runs_natively() {
     }
 }
 
+/// A failed repair reports its exit code and the last 3 non-empty output
+/// lines (issue 1137), scrubbed the same way on both sides: no escapes, no
+/// blank lines, and the home folder shown as `~`.
+#[test]
+fn day_start_update_only_reports_failed_repair_output() {
+    strict(NOW);
+    let mut h = start_home(
+        "rust28b-repair-output",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    fake_tools(
+        &mut h,
+        &[
+            ("git", START_GIT),
+            (
+                "uv",
+                r#"printf 'first\nsecond\r\n\033[31mthird\033[0m\n\n'; echo "fourth $HOME/private" 1>&2; echo fifth; exit 3"#,
+            ),
+            ("bash", "exit 0"),
+        ],
+    );
+    for args in [
+        &["day", "start", "--update-only", "--json"][..],
+        &["day", "start", "--update-only"][..],
+    ] {
+        assert_same(&h, args, true, "failed repair output");
+    }
+}
+
 #[test]
 fn day_start_update_only_isolates_agentbrew_environment() {
     strict(NOW);

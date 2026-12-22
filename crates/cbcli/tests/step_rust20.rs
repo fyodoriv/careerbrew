@@ -1197,7 +1197,7 @@ const RICH: &[(&str, &str)] = &[
     ),
     (
         "imports/notion/stories.json",
-        r#"[{"id": "t1", "title": "Fixed a flaky test", "tags": ["debugging"], "markdown": "It was slow."}, {"id": "t2", "title": "Led a migration"}]"#,
+        r#"[{"id": "t1", "title": "Fixed a flaky test", "tags": [" Debugging ", "DEBUGGING", " "], "markdown": "It was slow."}, {"id": "t2", "title": "Led a migration"}]"#,
     ),
     (
         "imports/notion/past_job.json",

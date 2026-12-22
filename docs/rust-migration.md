@@ -4371,11 +4371,78 @@ rows come first, before company and page rows, as in `changes.check`.
 The private log holds the text. The `changes.pivot` event carries only
 the count.
 
-A ladder change with a case Python can assess still returns to Python
-before any write. Python then writes the promotion document and rebuilds
-the plan. Settings that are not text, a saved team that is not text and
-names outside printable ASCII also return to Python. To roll back this
-case, restore the `same_section` check for `ladders` in `changes`.
+Settings that are not text, a saved team that is not text and names outside
+printable ASCII return to Python. Assessable cases follow the rules below.
+To roll back the attention case, restore the `same_section` check for
+`ladders` in `changes`.
+
+#### Offline promotion replanning after ladder changes (#1079)
+
+- **Hypothesis**: At `8d142e8f2`, the native `changes` route serves 0 of 3
+  assessable ladder change kinds. Reusing the native promotion renderer and
+  empty day planner will serve all 3 when the model is off and no scheduling
+  inputs are present.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust25 changes_ladder_replan`
+  compares Python, direct native and routed runs on synthetic data. Compare
+  file bytes and events, repeat the check, and test the refusal controls.
+- **Success**: 3/3 kinds served with 100% agreement, one metrics row per
+  pivot, and zero writes on repeat or refusal.
+- **Pivot**: Keep the case on Python after 1 mismatch or extra write.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py) and
+  [day planner](../src/careerbrew/day/planner.py) at `8d142e8f2`.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+With `CAREERBREW_LLM=off`, the native `changes` command can rebuild the
+promotion document and today's plan after a ladder change. It uses the
+selected built-in or user ladder and existing evidence. It saves the document
+and one `promo_coverage` row per ladder change. It emits `work.promo` and
+`day.plan` in the same order as Python. It writes the plan only when the plan
+bytes change. A repeat with no ladder changes writes no plan or metrics.
+
+This route covers homes without tasks, calendar feeds, goals, redaction
+inputs or estimate calibration. Plaintext homes are covered here and sealed
+homes in the next section. Other inputs, including model routes and installed
+plugins, return to Python before the snapshot is written.
+The rust-24 component resource batch measures its registered reports and
+metrics workload separately. To roll back this capability, return `None`
+from the assessable arm in `ladder_pivot`.
+
+#### Offline promotion replanning in a sealed home (#1095)
+
+- **Hypothesis**: After the plaintext replan above, the native `changes`
+  route serves 0 of 3 assessable ladder change kinds in a sealed home,
+  because the planner context refuses a home without the `.plaintext`
+  marker. The route already reads sealed ladders, settings, evidence and
+  metrics through the vault, and `metrics.jsonl`, the day plan and the
+  private pivot rows are written through the same store. It can serve all
+  3 kinds with the output and records Python writes.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust25 changes_ladder_replan_sealed`
+  on hosted Linux. Seal the ladder, settings and evidence of a synthetic
+  home. Compare Python, direct native and routed runs for exit, stdout,
+  files and events. Compare the promotion document and the decrypted
+  snapshot, metrics, day plan and private pivot rows. Trace writes across a
+  repeat. Run the hosted rust-24 component batch (verify, measure 30 pairs,
+  decide) separately.
+- **Success**: 3/3 change kinds served, 100% contract agreement, 0 extra
+  public fields, 0 unexpected plaintext records (every record outside
+  `out/` and `logs/` stays sealed) and 0 writes on replay. Component CPU
+  p95 and peak RSS each at most 1.10 times Python.
+- **Pivot**: Keep the sealed case on Python after 1 parity or privacy
+  failure, or either resource ratio above 1.10.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py),
+  [`promo.write_doc`](../src/careerbrew/work/promo.py) and
+  [`store.append_jsonl`](../src/careerbrew/store.py) at `2f5fd1f07`.
+  Munaf\u00f2 et al. (2017), doi:10.1038/s41562-016-0021. Kalibera and
+  Jones (2013), doi:10.1145/2464157.2464160.
+
+A sealed home takes the same route as a plaintext home. The promotion
+document stays plaintext, as `out/` is plaintext by design. Metrics, the day
+plan and the pivot rows are sealed, one metrics row per ladder change. A
+sealed home with no key refuses before any read can create one. A sealed
+home also refuses the inputs the plaintext route refuses: tasks, goals,
+redaction inputs and estimate calibration rows. To roll back this
+capability, restore the plaintext-marker check in `plan_ctx` for the
+promotion case.
 
 #### Project activation and deactivation (#302)
 
@@ -5909,7 +5976,10 @@ Import and absorb no longer refuse a home with redaction inputs (the
 example `profile.yaml` that `careerbrew init` writes, a
 `sensitive-terms.txt`, an installed plugin's terms): every printed line goes
 through `privacy.redact` with the terms `machine_facts::sensitive_terms`
-reads, as Python's `say` does. Absorb with a plugin installed reads the
+reads, as Python's `say` does. `machine_facts::sensitive_terms` drops repeats
+and sorts longest first, as `sorted(set(terms), key=len, reverse=True)` does
+(#700), so a short term never splits a longer one. `plugin add` sorts again
+after it adds the new plugin's terms. Absorb with a plugin installed reads the
 merged plugin policy; when it allows business reading, the run counts as a
 terminal run. Only a terms source the port cannot read still refuses.
 `machine new-user` with no email prints Python's `ValueError` line, after
@@ -6848,7 +6918,7 @@ draft pull request are not on the public repository.
 | Toolchain identity probe | 7 cases (valid, release mismatch, malformed identity, missing driver, outside symlink, exact token, bounded scan) | `cargo test -p careerbrew-xtask toolchain_identity` |
 | Action contract capture | 7 integration controls | `cargo test -p careerbrew-xtask --test capture_actions` |
 | HTTP contract capture | 13 control groups; 21 request cases in each of two fresh processes | `cargo test -p careerbrew-xtask --test capture_http` |
-| Data contract capture | 10 corpus cases in each of two fresh trials; 13 control groups | `cargo test -p careerbrew-xtask --test capture_data` |
+| Data contract capture | 10 corpus cases in each of two fresh trials; 13 control groups, including a source directory symlink in bootstrap and phase controls | `cargo test -p careerbrew-xtask --test capture_data` |
 | Activation manifest | three partial slices; 20 of 20 controls; zero multi-function cycles; 387 source anchors checked in the fast gate (`cargo xtask check-activation-anchors`, with planted-shift controls in `xtask/tests/activation_anchors.rs`) | `cargo xtask check-activation-anchors`; `cargo test -p careerbrew-xtask --test activation_manifest` |
 | Baseline record | 1 positive control (3 test-flag runs of `rust-03` write a valid record, no local path, no overwrite with the bytes unchanged); 5 refusals (unknown step, planted oracle that exits 7, empty `CAREERBREW_HOME`, 29 runs without the test flag, relative `--out`) | `cargo test -p careerbrew-xtask --test baseline` |
 | Paired measure record | 1 paired positive control (3 test-flag pairs of a `--test-candidate` script against the `rust-03` oracle write cold and warm regimes, and `orders` logs the executed order of every pair, no local path, no overwrite); 1 end-to-end control (`decide` reads a real 1-pair measure record and a real 1-run baseline record and keeps Python for `too-few-unique-pairs` and `baseline-below-protocol-minimum`, not `regime-missing`); 12 refusals (unknown step, candidate that exits 7, relative `--test-candidate`, relative `--python`, 29 pairs without the test flag, 0 pairs, relative `--out`, an existing `--out` before any run, empty `CAREERBREW_HOME`, test candidate without the test flag, old `--runs` flag, candidate change during the runs); 3 in-crate input-binding controls on a scratch copy of the inputs (a `measure.rs` or `trial_plan.rs` change, a fixture change, a candidate change) | `cargo test -p careerbrew-xtask --test measure`; `cargo test -p careerbrew-xtask --bin careerbrew-xtask measure::controls` |

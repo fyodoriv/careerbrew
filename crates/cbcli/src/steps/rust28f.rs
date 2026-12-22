@@ -62,6 +62,7 @@ const TARGET_FACTOR: f64 = 3.0;
 const PIVOT_FACTOR: f64 = 2.0;
 const HOURS_PER_WEEK: f64 = 6.0;
 const CAP_HOURS_WEEK: f64 = 8.0;
+const MAX_HOURS_PER_WEEK: f64 = 7.0 * 24.0;
 const KINDS: &[&str] = &[
     "apply",
     "referral",
@@ -1330,8 +1331,10 @@ fn start_values(
     }
     let bh = number(bh, 1.0, 5000.0)?.unwrap_or(cur.baseline_hours);
     let bw = number(bw, 1.0, 260.0)?.unwrap_or(cur.baseline_weeks);
-    let hpw = number(hpw, 0.5, CAP_HOURS_WEEK)?.unwrap_or(cur.hours_per_week);
-    for value in [bh, bw, hpw, cur.cap_hours_week] {
+    let pace = number(hpw, 0.5, MAX_HOURS_PER_WEEK)?;
+    let cap = pace.map_or(cur.cap_hours_week, |hours| CAP_HOURS_WEEK.max(hours));
+    let hpw = pace.unwrap_or(cur.hours_per_week);
+    for value in [bh, bw, hpw, cap] {
         float_repr(value)?;
         fmt_g(value)?;
     }
@@ -1340,7 +1343,7 @@ fn start_values(
             started: Some(started),
             baseline_hours: bh,
             baseline_weeks: bw,
-            cap_hours_week: cur.cap_hours_week,
+            cap_hours_week: cap,
             hours_per_week: hpw,
         },
         started,

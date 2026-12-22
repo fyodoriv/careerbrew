@@ -3203,7 +3203,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// day before, so it places nothing and its calibration is 1.0; and
 /// `next_step` finds no meeting, stale source, result or open ask. Python
 /// reads the profile and the terms file only to redact (`say`).
-fn planner_home(root: &Path, dir: &Path, plan: &str) -> Option<()> {
+fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let kind = std::fs::symlink_metadata(&path).ok()?.file_type();
@@ -3212,7 +3212,7 @@ fn planner_home(root: &Path, dir: &Path, plan: &str) -> Option<()> {
             return None;
         }
         if kind.is_dir() {
-            planner_home(root, &path, plan)?;
+            planner_home(root, &path, plan, extra)?;
             continue;
         }
         let known = rel.starts_with("logs/")
@@ -3220,7 +3220,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str) -> Option<()> {
             || rel == "settings.yaml"
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
-            || rel == plan;
+            || rel == plan
+            || (kind.is_file() && extra(&rel));
         if !known {
             return None;
         }
@@ -3253,8 +3254,10 @@ fn hhmm_seconds(text: &str) -> i64 {
 
 /// The checks both commands share: no redaction input, a naive (or no)
 /// clock pin that `pin_clock` accepts, a plaintext data
-/// folder, and only settings the planner reads the same way.
-fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
+/// folder, and only settings the planner reads the same way. A promotion
+/// replan (`promotion`) also serves a sealed folder: it reads and writes
+/// every record through the same store as Python.
+fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
     // An aware pin keeps its own offset, which `_at` does not use.
     if let Ok(pin) = std::env::var("CAREERBREW_NOW") {
@@ -3262,7 +3265,8 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
             return None;
         }
     }
-    if !root.join(".plaintext").is_file() {
+    let plaintext = root.join(".plaintext").is_file();
+    if !plaintext && !promotion {
         return None;
     }
     let settings = pin_clock(root)?;
@@ -3273,6 +3277,7 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
         for (key, value) in map {
             match key.as_str() {
                 "timezone" => {}
+                "ladder" | "target_level" if promotion => {}
                 "work_start" | "work_end" => {
                     let text = value.as_str()?;
                     if !clock_form(text) {
@@ -3291,7 +3296,10 @@ fn plan_ctx(ctx: &Ctx) -> Option<PlanCtx> {
     }
     let at = careerbrew_workday::now();
     let context = inbox_vault()?;
-    if context.store().encryption_enabled() {
+    let sealed = context.store().encryption_enabled();
+    // Only a promotion replan serves a sealed folder; any other folder
+    // must carry the plaintext marker.
+    if (sealed && !promotion) || (!sealed && !plaintext) {
         return None;
     }
     Some(PlanCtx {
@@ -3381,6 +3389,31 @@ fn plan_event(ctx: &Ctx, head: &str, tail: &str) {
 const DAY_PLAN_EVENT: &str =
     "{\"event\": \"day.plan\", \"meetings\": 0, \"status\": \"ok\", \"tasks\": 0, ";
 
+/// Prepare today's empty plan for a ladder pivot. The caller checks the
+/// extra promotion files, which do not supply tasks or calendar inputs.
+pub(super) fn prepare_promotion_plan(
+    ctx: &Ctx,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<(std::path::PathBuf, String)> {
+    let original_pin = std::env::var("CAREERBREW_NOW").ok();
+    let plan = plan_ctx(ctx, true);
+    restore_now(original_pin.as_deref());
+    let plan = plan?;
+    let rel = format!("day/plan-{}.json", plan.today);
+    let root = &ctx.root;
+    planner_home(root, root, &rel, extra)?;
+    let path = root.join(rel);
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    Some((
+        path,
+        empty_plan(&plan.today, plan.free_minutes(Some(plan.now))),
+    ))
+}
+
 /// What a stored plan file means to `next_step`: Some(true) when it is
 /// used as is (a dict with an empty or no schedule), Some(false) when it
 /// is built again (missing, or `{}`), None for anything else.
@@ -3423,10 +3456,10 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     if ctx.root.join("work/tasks.yaml").exists() {
         return super::rust28c::task_next(ctx);
     }
-    let plan = plan_ctx(ctx)?;
+    let plan = plan_ctx(ctx, false)?;
     let rel = format!("day/plan-{}.json", plan.today);
     let root = ctx.root.as_path();
-    planner_home(root, root, &rel)?;
+    planner_home(root, root, &rel, &|_| false)?;
     let end = plan.midnight() + plan.end;
     // `int(td.total_seconds() // 60)`: a float of whole microseconds,
     // exact enough at this size that its floor is the integer floor.
@@ -3497,7 +3530,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         super::rust28c::plan_event(ctx, n);
         return Some(plan_output(ctx, started, line));
     }
-    let plan = plan_ctx(ctx)?;
+    let plan = plan_ctx(ctx, false)?;
     if !plan.run_pages_off {
         return None;
     }
@@ -3517,7 +3550,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     }
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
-    planner_home(root, root, &rel)?;
+    planner_home(root, root, &rel, &|_| false)?;
     let path = root.join(&rel);
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
