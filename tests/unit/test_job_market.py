@@ -72,6 +72,20 @@ def test_each_median_matches_its_postings():
             assert abs(row[field] - value) <= 500, (row["id"], field, value)
 
 
+def test_the_posting_sample_follows_its_written_rules():
+    """One posting per company, no group without a median, and Toronto counts every job open to all of Canada."""
+    companies: dict[tuple, list[str]] = {}
+    for post in PUBLIC["postings"]:
+        companies.setdefault((post["city"], post["role"], post["level"]), []).append(post["title"].split(",")[0].lower())
+    rows = [r for r in PUBLIC["pay"] if r["basis"] == "postings"]
+    reports = {(r["city"], r["role"], r["level"]): r["reports"] for r in rows if not r.get("company")}
+    assert reports == {group: len(set(names)) for group, names in companies.items()}
+    assert reports == {group: len(names) for group, names in companies.items()}
+    for row in rows:
+        if row.get("company") and row["city"] == "toronto":
+            assert row["company"] in companies[row["city"], row["role"], row["level"]], row["id"]
+
+
 def test_the_json_contract(home, capsys):
     facts = _facts(capsys)
     assert list(facts) == ["schema", "as_of", "review_by", "pay", "postings", "hiring", "permits"]
