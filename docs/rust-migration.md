@@ -3372,6 +3372,55 @@ decision was `activate`. Fetch the four records with
   matches Python (stdout, exit code, data-root files and event rows) with
   0 refusals; any difference keeps the case on Python.
 
+#### Agentfile ownership under a linked home (#303, #899)
+
+**Hypothesis.** Resolving the parent before checking the final file lets
+day preflight find local steps and refuse an outside link without reading
+its contents.
+**Measurement.** Run
+`cargo test --locked -p careerbrew-setup --lib agentfile`
+against the three cases from #899. Replay the day plan suite.
+**Success.** Skip one missing file, report one missing step by name and
+report one outside link as unreadable. Keep all 45 day plan records.
+Retire one Python suite.
+**Pivot.** Keep the suite on one row, count or detail mismatch.
+**Anchor.** [Rust 1.83 symlink metadata](https://doc.rust-lang.org/1.83.0/std/fs/fn.symlink_metadata.html)
+(2024) describes how to examine a link without following the last component.
+
+**Review hypothesis.** The workflow inventory and legacy step check
+need separate file selection rules. Run
+`cargo test --locked -p careerbrew-setup --lib agentfile`.
+Require both selection tests to pass. A missing local target contributes
+zero missing steps. A missing or non-file repository configuration selects
+defaults, and a linked configuration may select a command in the checkout.
+Keep all three malformed-input diagnostics. Revisit either reader on one
+mismatch. [Python 3.11 Path.is_file](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.is_file)
+(2022) defines the file check used for repository configuration.
+
+The same preflight also checks paths in the default work command (#933).
+**Hypothesis.** Selecting the default command when the Agentfile is absent
+lets Rust distinguish required paths from placeholders and fallback paths.
+**Measurement.** Run
+`cargo test --locked -p careerbrew-setup --lib command_paths`
+against all 15 examples with a temporary home.
+**Success.** Match 15 decisions and all expected row values. Retire a
+second Python test file.
+**Pivot.** Keep that suite on any difference in a decision or count.
+**Anchor.** [CommonMark 0.31.2 on emphasis](https://spec.commonmark.org/0.31.2/#emphasis-and-strong-emphasis)
+(2024) explains how emphasis delimiters surround text.
+
+**Hypothesis.** Reading the selected command and the reported copies
+separately exposes stale installs without changing their files (#305).
+**Measurement.** Run
+`cargo test --locked -p careerbrew-cli --lib workflow_rows`
+and replay `step_rust29o` with the four preflight checks in the plan.
+**Success.** Cover all six examples, including a custom command source,
+two required hosts and a nested stale resource. Keep both source and
+installed files unchanged. Retire the third suite.
+**Pivot.** Retain it on one missing row, exposed path or changed file.
+**Anchor.** [Rust 1.83 canonical paths](https://doc.rust-lang.org/1.83.0/std/fs/fn.canonicalize.html)
+(2024) describes how to compare resolved sources.
+
 ### rust-16: Port work-day execution, scheduling and watch loops
 
 - **Depends on:** `rust-07`, `rust-14`, `rust-15`.

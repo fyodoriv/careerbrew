@@ -389,7 +389,7 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
     Ok(facts)
 }
 
-fn step_name(raw: &str) -> Result<String> {
+pub(crate) fn step_name(raw: &str) -> Result<String> {
     let name = raw.trim();
     let body = name.strip_prefix('/').unwrap_or(name);
     if body.is_empty()
