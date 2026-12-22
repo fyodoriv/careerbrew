@@ -226,7 +226,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
-- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
+- **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`

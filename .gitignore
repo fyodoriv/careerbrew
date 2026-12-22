@@ -277,6 +277,7 @@ __pycache__/
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/goal_identity.rs
+!/crates/cbcli/tests/day_active.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/registry/
