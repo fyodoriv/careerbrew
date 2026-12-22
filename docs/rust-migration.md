@@ -9916,3 +9916,17 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+### Goal identity after a rename (#303, #859)
+
+**Hypothesis.** Matching normalized titles and reserving existing IDs first
+lets an edited goal keep its ID when another goal reuses its old title.
+**Measurement.** Compare the three Python rename examples with
+`cargo test --locked -p careerbrew-cli --test goal_identity` and replay
+the seven recorded teacher cases with `cargo xtask migration verify --step rust-21`.
+**Success.** Preserve both goals on both write paths, reject one duplicate
+title without a write, and match all seven teacher records. Retire one file.
+**Pivot.** Keep the suite on any change in the saved order, IDs, history,
+duplicate refusal or recorded answer.
+**Anchor.** [Python 3.11 string case folding](https://docs.python.org/3.11/library/stdtypes.html#str.casefold)
+(2022) defines the caseless title comparison.
