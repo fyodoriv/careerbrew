@@ -9,6 +9,116 @@ fn hex(s: &str) -> String {
         s.bytes().map(|b| format!("\\x{b:02x}")).collect::<String>()
     )
 }
+
+#[test]
+fn story_trace_compares_interleaved_execs_with_the_inventory() {
+    let trace = format!(
+        "11   execve({}, 0x0, 0x0) = 0\n\
+         22   execve({}, 0x0, 0x0 <unfinished ...>\n\
+         11   execve({}, 0x0, 0x0) = -1 ENOENT (No such file or directory)\n\
+         23   execveat(4, {}, 0x0, 0x0, 0) = 0\n\
+         22   <... execve resumed>) = 0\n\
+         22   +++ exited with 7 +++\n\
+         23   +++ killed by SIGTERM +++\n\
+         11   +++ exited with 0 +++\n",
+        hex("/usr/bin/bash"),
+        hex("/work/scripts/planted.sh"),
+        hex("/work/scripts/missing.sh"),
+        hex("/work/scripts/e2e.sh"),
+    );
+    let targets = parser::story_exec_targets(&trace).unwrap();
+    let report = exec_map::compare_targets(
+        targets.iter().map(String::as_str),
+        "/work",
+        &["scripts/e2e.sh".to_owned()].into(),
+    );
+    assert_eq!((report.assigned, report.external), (1, 1));
+    assert_eq!(
+        report.unassigned,
+        ["/work/scripts/planted.sh".into()].into()
+    );
+}
+
+#[test]
+fn story_trace_keeps_unresolved_targets_visible() {
+    let trace = format!(
+        "11 execve({}, 0x0, 0x0) = 0\n\
+         11 execveat(4, {}, 0x0, 0x0, AT_EMPTY_PATH) = 0\n\
+         11 +++ exited with 0 +++\n",
+        hex("./scripts/e2e.sh"),
+        hex(""),
+    );
+    let targets = parser::story_exec_targets(&trace).unwrap();
+    let report = exec_map::compare_targets(
+        targets.iter().map(String::as_str),
+        "/work",
+        &BTreeSet::new(),
+    );
+    assert_eq!(
+        report.unassigned,
+        [
+            "./scripts/e2e.sh".into(),
+            "<execveat with no pathname>".into()
+        ]
+        .into()
+    );
+}
+
+#[test]
+fn story_trace_refuses_incomplete_or_unsupported_records() {
+    let call = format!("11 execve({}, 0x0, 0x0)", hex("/usr/bin/bash"));
+    for trace in [
+        String::new(),
+        "11 +++ exited with 0 +++\n".into(),
+        format!("{call} = 0\n"),
+        format!("{call} = 0\n11 +++ exited with 0 +++"),
+        format!("{call} = 0\n11 +++ exited with 1 +++\n"),
+        format!("{call} = 0\n22 execve( <unfinished ...>\n11 +++ exited with 0 +++\n"),
+        format!("{call} = 0\n22 <... execve resumed>) = 0\n11 +++ exited with 0 +++\n"),
+        format!("{call} = ?\n11 +++ exited with 0 +++\n"),
+        "11 execve(\"\\x2f\"..., 0x0, 0x0) = 0\n11 +++ exited with 0 +++\n".into(),
+    ] {
+        assert!(parser::story_exec_targets(&trace).is_err());
+    }
+}
+
+#[test]
+fn story_exec_check_command_reports_gaps_and_refuses_partial_traces() {
+    let trace = tempfile::NamedTempFile::new().unwrap();
+    let exec = |target: &str| format!("11 execve({}, 0x0, 0x0) = 0\n", hex(target));
+    let listed = exec("/work/scripts/e2e.sh");
+    let planted = exec("/work/scripts/planted.sh");
+    let command = || {
+        std::process::Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
+            .args(["migration", "inventory", "--story-exec-check"])
+            .arg(trace.path())
+            .args(["--root", "/work"])
+            .output()
+            .unwrap()
+    };
+
+    std::fs::write(trace.path(), format!("{listed}11 +++ exited with 0 +++\n")).unwrap();
+    let pass = command();
+    assert_eq!(pass.status.code(), Some(0), "{pass:?}");
+    assert!(String::from_utf8_lossy(&pass.stdout)
+        .contains("1 assigned exec targets, 0 external, 0 unassigned"));
+
+    std::fs::write(
+        trace.path(),
+        format!("{listed}{planted}11 +++ exited with 0 +++\n"),
+    )
+    .unwrap();
+    let gap = command();
+    assert_eq!(gap.status.code(), Some(1), "{gap:?}");
+    assert!(String::from_utf8_lossy(&gap.stdout)
+        .contains("unassigned exec target: /work/scripts/planted.sh"));
+
+    std::fs::write(trace.path(), listed).unwrap();
+    let refused = command();
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    assert!(refused.stdout.is_empty());
+}
 fn valid() -> BTreeMap<u32, String> {
     let parent = format!("execve({}, [{}, {}], 0x0 /* 0 vars */) = 0\nclone(child_stack=NULL, flags=CLONE_VM|CLONE_VFORK|SIGCHLD) = 22\nwait4(22, [{{WIFEXITED(s) && WEXITSTATUS(s) == 0}}], 0, NULL) = 22\nexit_group(0) = ?\n+++ exited with 0 +++\n", hex("/usr/local/bin/python"), hex("/usr/local/bin/python"), hex("/probe/parent.py"));
     let child = format!("execve({}, [{}, {}], 0x0 /* 0 vars */) = 0\nopenat(AT_FDCWD, {}, O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC, 0600) = 3<\\x2f\\x77\\x6f\\x72\\x6b\\x2f\\x74\\x72\\x61\\x6e\\x73\\x69\\x65\\x6e\\x74>\nwrite(3<\\x2f\\x77\\x6f\\x72\\x6b\\x2f\\x74\\x72\\x61\\x6e\\x73\\x69\\x65\\x6e\\x74>, {}, 24) = 24\nclose(3<\\x2f\\x77\\x6f\\x72\\x6b\\x2f\\x74\\x72\\x61\\x6e\\x73\\x69\\x65\\x6e\\x74>) = 0\nunlinkat(AT_FDCWD, {}, 0) = 0\nsocket(AF_INET, SOCK_STREAM|SOCK_CLOEXEC, IPPROTO_IP) = 3<TCP:[123]>\nconnect(3<TCP:[123]>, {{sa_family=AF_INET, sin_port=htons(9), sin_addr=inet_addr(\"\\x31\\x32\\x37\\x2e\\x30\\x2e\\x30\\x2e\\x31\")}}, 16) = -1 ECONNREFUSED (Connection refused)\nexit_group(0) = ?\n+++ exited with 0 +++\n", hex("/usr/local/bin/python"), hex("/usr/local/bin/python"), hex("/probe/child.py"), hex("/work/transient"), hex("CAREERBREW-TRANSIENT-V1\n"), hex("/work/transient"));

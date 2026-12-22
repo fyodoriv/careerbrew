@@ -52,6 +52,26 @@ fn split_args(text: &str) -> Result<Vec<String>, String> {
     }
     Ok(fields)
 }
+fn parse_call(line: &str) -> Result<Call, String> {
+    let begin = line.find('(').ok_or("missing syscall opening")?;
+    let name = &line[..begin];
+    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Err("invalid syscall name".into());
+    }
+    let (arguments, result) = line[begin + 1..]
+        .rsplit_once(" = ")
+        .ok_or("missing syscall result")?;
+    let arguments = arguments
+        .trim_end()
+        .strip_suffix(')')
+        .ok_or("missing syscall closing")?;
+    Ok(Call {
+        name: name.into(),
+        args: split_args(arguments)?,
+        result: result.into(),
+    })
+}
+
 fn rows(trace: &str) -> Result<Vec<Call>, String> {
     if !trace.ends_with('\n') {
         return Err("missing trace EOF newline".into());
@@ -89,23 +109,7 @@ fn rows(trace: &str) -> Result<Vec<Call>, String> {
         if line.contains("...") {
             return Err("truncated or unsupported trace record".into());
         }
-        let begin = line.find('(').ok_or("missing syscall opening")?;
-        let name = &line[..begin];
-        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-            return Err("invalid syscall name".into());
-        }
-        let (arguments, result) = line[begin + 1..]
-            .rsplit_once(" = ")
-            .ok_or("missing syscall result")?;
-        let arguments = arguments
-            .trim_end()
-            .strip_suffix(')')
-            .ok_or("missing syscall closing")?;
-        calls.push(Call {
-            name: name.into(),
-            args: split_args(arguments)?,
-            result: result.into(),
-        });
+        calls.push(parse_call(&line)?);
     }
     if !terminal || pending.is_some() {
         return Err("missing successful terminal record".into());
@@ -236,6 +240,99 @@ pub fn exec_targets(traces: &BTreeMap<u32, String>) -> Result<BTreeSet<String>, 
                 _ => return Err("unsupported execve result".into()),
             }
         }
+    }
+    Ok(targets)
+}
+
+pub const STORY_TRACE_LIMIT: usize = 128 * 1024 * 1024;
+
+/// Read the combined PID-prefixed output of a descendant-following exec-only trace.
+pub fn story_exec_targets(trace: &str) -> Result<BTreeSet<String>, String> {
+    if trace.len() > STORY_TRACE_LIMIT || !trace.ends_with('\n') {
+        return Err("oversized trace or missing EOF newline".into());
+    }
+    let mut targets = BTreeSet::new();
+    // Each active PID owns one pending syscall until its terminal record.
+    let mut active: BTreeMap<u32, Option<String>> = BTreeMap::new();
+    let mut root = None;
+    let mut root_passed = false;
+    for line in trace.lines() {
+        let (pid, record) = line
+            .split_once(char::is_whitespace)
+            .ok_or("missing trace PID")?;
+        let pid = pid
+            .parse::<u32>()
+            .ok()
+            .filter(|pid| *pid != 0)
+            .ok_or("invalid trace PID")?;
+        let record = record.trim_start();
+        if let Some(terminal) = record
+            .strip_prefix("+++ ")
+            .and_then(|value| value.strip_suffix(" +++"))
+        {
+            let exited = terminal
+                .strip_prefix("exited with ")
+                .is_some_and(|code| code.parse::<u8>().is_ok());
+            let killed = terminal.strip_prefix("killed by ").is_some_and(|signal| {
+                let signal = signal.strip_suffix(" (core dumped)").unwrap_or(signal);
+                signal.strip_prefix("SIG").is_some_and(|name| {
+                    !name.is_empty()
+                        && name.bytes().all(|byte| {
+                            byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_'
+                        })
+                })
+            });
+            if !(exited || killed) || active.remove(&pid).is_some_and(|pending| pending.is_some()) {
+                return Err("unsupported terminal record or unfinished exec at exit".into());
+            }
+            if Some(pid) == root && !root_passed {
+                if terminal != "exited with 0" {
+                    return Err("traced command did not exit successfully".into());
+                }
+                root_passed = true;
+            }
+            continue;
+        }
+
+        root.get_or_insert(pid);
+        let pending = active.entry(pid).or_default();
+        if let Some(prefix) = record.strip_suffix(" <unfinished ...>") {
+            if pending.replace(prefix.to_owned()).is_some() {
+                return Err("overlapping unfinished exec records".into());
+            }
+            continue;
+        }
+        let call = if let Some(prefix) = pending.take() {
+            let name = prefix.split_once('(').ok_or("missing pending exec name")?.0;
+            let resumed = record
+                .strip_prefix(&format!("<... {name} resumed>"))
+                .ok_or("unmatched resumed exec record")?;
+            parse_call(&(prefix + resumed.trim_start()))?
+        } else {
+            parse_call(record)?
+        };
+        let path_index = match (call.name.as_str(), call.args.len()) {
+            ("execve", 3) => 0,
+            ("execveat", 5) => 1,
+            _ => return Err("expected execve or execveat record".into()),
+        };
+        match integer(&call) {
+            Some(0) if call.result == "0" => {
+                let mut path = exec_path(&call.args[path_index])?;
+                if path_index == 1 && path.is_empty() {
+                    path = "<execveat with no pathname>".into();
+                }
+                if path.is_empty() || path.chars().any(char::is_control) {
+                    return Err("empty or unsafe exec pathname".into());
+                }
+                targets.insert(path);
+            }
+            Some(-1) => {}
+            _ => return Err("unsupported exec result".into()),
+        }
+    }
+    if !root_passed || !active.is_empty() || targets.is_empty() {
+        return Err("missing terminal record or successful exec".into());
     }
     Ok(targets)
 }
