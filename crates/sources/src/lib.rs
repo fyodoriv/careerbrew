@@ -1,9 +1,9 @@
 //! Component-only HTTP sources, calendar and mail ports for rust-08.
 //!
-//! No production route selects this crate, except `net` (rust-29b): the one
-//! HTTPS GET of the native `work collect` connector readers. Other network
-//! reads use invocation-owned recorded fixtures; credential values never
-//! enter differential reports.
+//! Two parts reach the network: `net` (rust-29b), the one HTTPS GET of the
+//! native `work collect` connector readers, and `transport` (#1281), which the
+//! work feed's readers use. Other reads use invocation-owned recorded
+//! fixtures; credential values never enter differential reports.
 
 pub mod calendar;
 pub mod cli;
@@ -13,6 +13,7 @@ pub mod leetcode;
 pub mod mail;
 pub mod net;
 pub mod synthetic;
+pub mod transport;
 
 use careerbrew_setup::value;
 

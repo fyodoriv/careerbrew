@@ -48,7 +48,8 @@ pub fn prepare_setup(setup: &Setup) -> Home {
         files: setup.files,
         cli: &[],
     };
-    let h = crate::oracle::prepare_setup(&empty);
+    let mut h = crate::oracle::prepare_setup(&empty);
+    h.fixture = serde_json::to_string(&(setup.id, setup.files, setup.cli)).unwrap();
     if !setup.cli.is_empty() {
         let signature = json!(setup.cli);
         seed(&h, signature, || {
@@ -134,13 +135,16 @@ fn check_signature(saved: &Value, current: &Value, key: &str) {
 
 // Sign plaintext, including the starting watcher files. Random encryption
 // keys and output-only clock normalization must not hide fixture changes.
-fn signature(h: &Home, store: &Store, args: Value) -> Value {
+fn signature(h: &Home, store: &Store, args: Value) -> (Value, Value) {
     let mut files = json!({});
     if h.data.exists() {
         capture(h, &h.data, store, &mut files, true);
     }
     files.sort_all_objects();
-    json!({"args":args,"start":careerbrew_day::sha256_hex(&files.to_string())})
+    (
+        json!({"args":args,"start":careerbrew_day::sha256_hex(&files.to_string())}),
+        files,
+    )
 }
 
 #[test]
@@ -154,9 +158,9 @@ fn a_one_byte_fixture_edit_invalidates_setup() {
     let keys =
         |create| careerbrew_vault::synthetic::key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
-    let before = signature(&h, &store, json!(["step"]));
+    let (before, _) = signature(&h, &store, json!(["step"]));
     fs::write(h.data.join("fixture.txt"), "b").unwrap();
-    let after = signature(&h, &store, json!(["step"]));
+    let (after, _) = signature(&h, &store, json!(["step"]));
     check_signature(&before, &after, "fixture");
 }
 
@@ -166,15 +170,29 @@ pub fn seed(h: &Home, args: Value, build: impl FnOnce()) {
     let keys =
         |create| careerbrew_vault::synthetic::key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
-    let signature = signature(h, &store, args);
-    let saved = answer(&key, || {
-        build();
-        let mut files = json!({});
-        capture(h, &h.data, &store, &mut files, false);
-        json!({"inputs":signature,"files":files})
-    });
+    let (signature, initial) = signature(h, &store, args);
+    let saved = answer(
+        &key,
+        json!([crate::oracle::start(h, &[]), signature]),
+        || {
+            build();
+            let mut files = json!({});
+            capture(h, &h.data, &store, &mut files, false);
+            json!({"inputs":signature,"files":files})
+        },
+    );
     check_signature(&saved["inputs"], &signature, &key);
-    for (rel, file) in saved["files"].as_object().unwrap() {
+    let files = saved["files"].as_object().unwrap();
+    if !recording() {
+        // A setup command can remove an input, such as an obsolete page
+        // during a second import. Only remove files we found in this home.
+        for rel in initial.as_object().unwrap().keys() {
+            if !files.contains_key(rel) {
+                fs::remove_file(h.data.join(rel)).unwrap();
+            }
+        }
+    }
+    for (rel, file) in files {
         assert!(Path::new(rel)
             .components()
             .all(|p| matches!(p, Component::Normal(_))));

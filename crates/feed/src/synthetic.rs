@@ -7,6 +7,7 @@ use crate::{
     cli, feed, field, read_json, read_jsonl, read_yaml, sources, text, transcript, write_json,
     write_yaml, ComponentProvider, Declaration, FeedError, Result,
 };
+use careerbrew_sources::transport::Transport;
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -616,7 +617,7 @@ fn team_feed(base: &Path) -> Result<Value> {
         fixture("http/team-feed-noscope"),
     );
     let without_scope = sources::slack(
-        &fixture("http/team-feed-noscope"),
+        &Transport::Recorded(fixture("http/team-feed-noscope")),
         &json!({"kind": "slack", "token": TOKEN}),
     )?
     .iter()
@@ -815,12 +816,12 @@ fn partial_transport(base: &Path) -> Result<Value> {
     }
     std::env::set_var("CAREERBREW_RUST13_TRANSPORT_ERROR", "team-search");
     let team_search = slack_ids(sources::slack(
-        &fixture("http/team-feed"),
+        &Transport::Recorded(fixture("http/team-feed")),
         &json!({"kind": "slack", "token": TOKEN}),
     ));
     std::env::set_var("CAREERBREW_RUST13_TRANSPORT_ERROR", "replies");
     let replies = slack_ids(sources::slack(
-        &fixture("http/team-feed"),
+        &Transport::Recorded(fixture("http/team-feed")),
         &json!({"kind": "slack", "token": TOKEN}),
     ));
     std::env::remove_var("CAREERBREW_RUST13_TRANSPORT_ERROR");

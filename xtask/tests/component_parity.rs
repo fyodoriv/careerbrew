@@ -504,18 +504,26 @@ impl Step<'_> {
         if self.flag("private_data") {
             fs::set_permissions(home.join("data"), fs::Permissions::from_mode(0o700)).unwrap();
         }
+        let checkout = if engine == "python" {
+            std::env::var_os("CB_COMPONENT_RECORD")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| root().to_owned())
+        } else {
+            root().to_owned()
+        };
+        let runner = home.join("checks/runner");
         let mut command = if engine == "python" {
             let mut oracle = Command::new(&self.python);
             oracle
                 .args(["-I", "-B"])
-                .arg(root().join(self.text("oracle")));
+                .arg(checkout.join(self.text("oracle")));
             oracle
         } else {
             Command::new(self.bins.join(self.text("bin")))
         };
         command
             .args(args)
-            .current_dir(root())
+            .current_dir(&checkout)
             .env_clear()
             .env("HOME", home.join("home"))
             .env("CAREERBREW_HOME", home.join("data"));
@@ -530,8 +538,8 @@ impl Step<'_> {
                 .as_str()
                 .unwrap()
                 .replace("<root>", home.to_str().unwrap())
-                .replace("<python>", self.python.to_str().unwrap())
-                .replace("<repo>", root().to_str().unwrap())
+                .replace("<python>", runner.to_str().unwrap())
+                .replace("<repo>", checkout.to_str().unwrap())
                 .replace("<bins>", self.bins.to_str().unwrap());
             command.env(key, value);
         }
@@ -619,34 +627,210 @@ impl Step<'_> {
     }
 }
 
+#[path = "support/component_replay.rs"]
+mod component_replay;
+
+const PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
+const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
+const RECORDED: &[&str] = &[
+    "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11", "rust12", "rust13",
+    "rust14", "rust15", "rust16", "rust17", "rust18", "rust20", "rust21", "rust22", "rust23",
+    "rust24",
+];
+
+fn digest(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
+// File markers and individual checks still run on the actual output.
+fn observation(spec: &Value, args: &[&str], text: &str) -> Value {
+    serde_json::json!({
+        "start": digest(&serde_json::json!([spec, args]).to_string()),
+        "code": 0,
+        "stdout": component_replay::report_digest(spec["bin"].as_str(), text)
+    })
+}
+
+// Keep float positions in the report digest. Store only the typed float
+// leaves separately so the original tolerance test can compare them.
+fn split_floats(value: &mut Value, leaves: &mut Vec<Value>) {
+    if float_leaf(value).is_some() {
+        leaves.push(std::mem::replace(value, serde_json::json!({"float": null})));
+        return;
+    }
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(|item| split_floats(item, leaves)),
+        Value::Object(map) => map.values_mut().for_each(|item| split_floats(item, leaves)),
+        _ => {}
+    }
+}
+
+fn check_numbers(actual: &Value, expected: &Value, limits: &Value, step: &str) {
+    let limit = |key: &str| limits[key].as_f64().unwrap();
+    let mut floats = Vec::new();
+    let compared = same(
+        actual,
+        expected,
+        "report",
+        (limit("abs"), limit("rel")),
+        &mut floats,
+    );
+    assert_eq!(compared, Ok(()), "{step}: the reports differ");
+    assert!(
+        floats.len() as f64 >= limit("min"),
+        "{step}: only {} float leaves were compared",
+        floats.len()
+    );
+}
+
+type Writes = (BTreeMap<String, String>, Vec<String>);
+
+fn component_record(spec: &Value, args: &[&str], text: &str, writes: Option<&Writes>) -> Value {
+    let mut output = observation(spec, args, text);
+    if spec.get("floats").is_some() {
+        let mut report: Value = serde_json::from_str(text).unwrap();
+        report.sort_all_objects();
+        let mut leaves = Vec::new();
+        split_floats(&mut report, &mut leaves);
+        output["stdout"] = digest(&report.to_string()).into();
+        output["floats"] = Value::Array(leaves);
+    }
+    if let Some(files) = writes {
+        assert!(!files.1.is_empty(), "no write was logged");
+        output["writes"] = digest(&serde_json::to_string(files).unwrap()).into();
+    }
+    output
+}
+
+fn check_component(mut expected: Value, mut actual: Value, spec: &Value, step: &str) {
+    if let Some(limits) = spec.get("floats") {
+        check_numbers(
+            &actual["floats"].take(),
+            &expected["floats"].take(),
+            limits,
+            step,
+        );
+    }
+    compare_record(&expected, &actual, step);
+}
+
+fn compare_record(expected: &Value, actual: &Value, step: &str) {
+    assert_eq!(
+        expected["start"], actual["start"],
+        "{step}: stale input, record again"
+    );
+    assert_eq!(expected, actual, "{step}: changed component output");
+}
+
+#[test]
+fn recorded_component_pins_match() {
+    let script = include_str!("../../scripts/component-oracle.sh");
+    let pin = format!("pin={PIN}");
+    assert!(script
+        .lines()
+        .filter(|line| line.starts_with("pin="))
+        .eq([pin.as_str()]));
+}
+
+#[test]
+fn recorded_component_rejects_drift() {
+    let spec = serde_json::json!({"env":{"TZ":"UTC"}});
+    let expected = observation(&spec, &["--all"], "a");
+    for fault in [
+        observation(&spec, &["--case"], "a"),
+        observation(&spec, &["--all"], "b"),
+    ] {
+        assert!(std::panic::catch_unwind(|| compare_record(&expected, &fault, "planted")).is_err());
+    }
+}
+
+#[test]
+fn recorded_component_checks_float_positions_and_tolerance() {
+    let spec = serde_json::json!({"floats":{"abs":0.00001,"rel":0.000001,"min":1}});
+    let record = |text| component_record(&spec, &[], text, None);
+    let compare =
+        |text| check_component(record(r#"[{"float":"1"},0]"#), record(text), &spec, "plant");
+    compare(r#"[{"float":"1.000001"},0]"#);
+    for fault in [
+        r#"[{"float":"2"},0]"#,
+        r#"[0,{"float":"1"}]"#,
+        "[0,0]",
+        r#"[{"float":"1"},1]"#,
+    ] {
+        assert!(std::panic::catch_unwind(|| compare(fault)).is_err());
+    }
+}
+
+#[test]
+fn recorded_component_checks_files_and_write_order() {
+    let record = |content: &str, order: [&str; 2]| {
+        let files = BTreeMap::from([("file".to_owned(), content.to_owned())]);
+        let log = order.into_iter().map(str::to_owned).collect();
+        component_record(&Value::Null, &[], "{}", Some(&(files, log)))
+    };
+    let expected = record("a", ["first", "second"]);
+    for fault in [
+        record("b", ["first", "second"]),
+        record("a", ["second", "first"]),
+    ] {
+        assert!(std::panic::catch_unwind(|| compare_record(&expected, &fault, "plant")).is_err());
+    }
+}
+
+fn component_answer(step: &str) -> Value {
+    let suite: Value = serde_json::from_slice(&fs::read(root().join(RECORDS)).unwrap()).unwrap();
+    assert_eq!(suite["revision"], PIN);
+    let cases = suite["cases"].as_object().unwrap();
+    assert!(
+        cases
+            .keys()
+            .map(String::as_str)
+            .eq(RECORDED.iter().copied()),
+        "missing or unused component record"
+    );
+    cases[step].clone()
+}
+
 fn parity(step: &str) {
     let all: Value = serde_json::from_str(SPEC).unwrap();
     let spec = &all[step];
     assert!(spec.is_object(), "no entry for {step}");
+    let reference = std::env::var_os("CB_COMPONENT_RECORD").map(PathBuf::from);
+    let prebuilt = std::env::var_os("CB_COMPONENT_BINS").map(PathBuf::from);
+    let recorded = RECORDED.contains(&step);
+    let replay = recorded && reference.is_none();
     let entry = Step {
         name: step,
         spec,
-        bins: root().join("target/debug"),
-        python: root().join(".venv/bin/python"),
+        bins: prebuilt
+            .clone()
+            .unwrap_or_else(|| root().join("target/debug")),
+        python: reference
+            .as_deref()
+            .unwrap_or_else(|| root())
+            .join(".venv/bin/python"),
     };
 
-    let mut build = Command::new("cargo");
-    build.args(["build", "--locked"]);
-    if entry.flag("offline") {
-        build.arg("--offline");
+    if prebuilt.is_none() {
+        let mut build = Command::new("cargo");
+        build.args(["build", "--locked"]);
+        if entry.flag("offline") {
+            build.arg("--offline");
+        }
+        build.args(["-p", &entry.text("package")]);
+        if entry.flag("bins") {
+            build.arg("--bins");
+        } else {
+            build.args(["--bin", &entry.text("bin")]);
+        }
+        let built = build.current_dir(root()).output().unwrap();
+        assert!(
+            built.status.success(),
+            "{step}: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
     }
-    build.args(["-p", &entry.text("package")]);
-    if entry.flag("bins") {
-        build.arg("--bins");
-    } else {
-        build.args(["--bin", &entry.text("bin")]);
-    }
-    let built = build.current_dir(root()).output().unwrap();
-    assert!(
-        built.status.success(),
-        "{step}: {}",
-        String::from_utf8_lossy(&built.stderr)
-    );
     let listed = entry.names("cases");
     let wanted: BTreeSet<&str> = listed.iter().copied().collect();
 
@@ -656,7 +840,15 @@ fn parity(step: &str) {
         .tempdir()
         .unwrap();
     let (mut answers, mut reports, mut trees) = (Vec::new(), Vec::new(), Vec::new());
+    // rust07 supplies a fixed MCP server map to both engines. Linux uses
+    // the same rows as macOS because neither side discovers host configs.
+    // rust14 sets the Darwin platform hook on both engines and supplies a
+    // fake notifier. Linux must record the same synthetic osascript call.
+    if recorded {
+        assert!(spec.get("engines").is_none(), "{step} needs both engines");
+    }
     let engines = match entry.names("engines") {
+        _ if replay => vec!["rust"],
         only if !only.is_empty() => only,
         _ => vec!["python", "rust"],
     };
@@ -666,6 +858,10 @@ fn parity(step: &str) {
     };
     for engine in engines.iter().copied() {
         let home = scratch.path().join(engine);
+        if step == "rust12" {
+            component_replay::prepare(&home, &entry.python, replay);
+        }
+        let started = chrono::Utc::now();
         let stdout = entry.launch(engine, &home, &args, None);
         // Byte-level parity stays; only this run's own folder is hidden.
         let resolved = home.canonicalize().unwrap();
@@ -758,6 +954,12 @@ fn parity(step: &str) {
         if entry.flag("mask_ids") {
             answer = mask_ids(&answer);
         }
+        if step == "rust24" {
+            answer = component_replay::portable_report(&answer, &report);
+        }
+        if step == "rust11" {
+            answer = component_replay::memory(&answer, started, chrono::Utc::now());
+        }
         answers.push(answer);
         if entry.flag("trees") {
             trees.push(written(&home));
@@ -765,38 +967,49 @@ fn parity(step: &str) {
         reports.push(report);
     }
     entry.refusals(scratch.path());
-    if engines.len() == 1 {
-        return;
-    }
-    if let Some(limits) = spec.get("floats") {
-        // The engines use different float widths: compare each float leaf by value.
-        let limit = |key: &str| limits[key].as_f64().unwrap();
-        let mut floats = Vec::new();
-        let compared = same(
-            &reports[1],
-            &reports[0],
-            "report",
-            (limit("abs"), limit("rel")),
-            &mut floats,
-        );
-        assert_eq!(compared, Ok(()), "{step}: the reports differ");
-        assert!(
-            floats.len() as f64 >= limit("min"),
-            "{step}: only {} float leaves were compared",
-            floats.len()
-        );
+    if replay {
+        let mut actual = component_record(spec, &args, &answers[0], trees.first());
+        if step == "rust12" {
+            actual["pytest"] = component_replay::calls(&scratch.path().join("rust"));
+        }
+        check_component(component_answer(step), actual, spec, step);
+        if let Some(used) = std::env::var_os("CB_COMPONENT_USED") {
+            fs::write(PathBuf::from(used).join(step), []).unwrap();
+        }
     } else {
-        assert!(
-            answers[0] == answers[1],
-            "{step}: the Python and Rust reports differ"
-        );
+        if engines.len() == 1 {
+            return;
+        }
+        if let Some(limits) = spec.get("floats") {
+            check_numbers(&reports[1], &reports[0], limits, step);
+        } else {
+            assert!(
+                answers[0] == answers[1],
+                "{step}: the Python and Rust reports differ"
+            );
+        }
+        if entry.flag("trees") {
+            assert_eq!(trees[0].0, trees[1].0, "{step}: the files left differ");
+            assert_eq!(trees[0].1, trees[1].1, "{step}: the write logs differ");
+            assert!(!trees[0].1.is_empty(), "{step}: no write was logged");
+        }
+        if recorded {
+            let dir = reference.unwrap();
+            let mut output = component_record(spec, &args, &answers[0], trees.first());
+            if step == "rust12" {
+                output["pytest"] = component_replay::calls(&scratch.path().join("python"));
+                assert_eq!(
+                    output["pytest"],
+                    component_replay::calls(&scratch.path().join("rust"))
+                );
+            }
+            fs::write(
+                dir.join(format!("answers/{step}.json")),
+                serde_json::to_vec(&output).unwrap(),
+            )
+            .unwrap();
+        }
     }
-    if entry.flag("trees") {
-        assert_eq!(trees[0].0, trees[1].0, "{step}: the files left differ");
-        assert_eq!(trees[0].1, trees[1].1, "{step}: the write logs differ");
-        assert!(!trees[0].1.is_empty(), "{step}: no write was logged");
-    }
-
     // A planted defect in the Rust component must change the answer of its case.
     let plants = spec.get("plants").and_then(Value::as_array);
     for (index, plant) in plants.into_iter().flatten().enumerate() {
@@ -809,10 +1022,20 @@ fn parity(step: &str) {
             rows.iter().find(|row| row["id"] == case).unwrap()["result"].clone()
         };
         let honest = match plant["honest"].as_str().unwrap() {
-            // The answer the Python oracle gave in the full run above.
-            "python-all" => {
+            // During replay the full native report has already matched
+            // the saved Python answer. Verify the standalone case too
+            // while recording, before using its full-report equivalent.
+            mode @ ("python-all" | "python") => {
                 let rows = reports[0]["cases"].as_array().unwrap();
-                rows.iter().find(|row| row["id"] == case).unwrap()["result"].clone()
+                let result = &rows.iter().find(|row| row["id"] == case).unwrap()["result"];
+                if mode == "python" && !replay {
+                    assert_eq!(
+                        &answer("python", "honest", None),
+                        result,
+                        "{step}: standalone {case}"
+                    );
+                }
+                result.clone()
             }
             engine => answer(engine, "honest", None),
         };

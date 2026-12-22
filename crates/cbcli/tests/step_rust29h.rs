@@ -272,8 +272,7 @@ const CODEX_BROKEN: &str = "[mcp_servers.docs\ncommand = \"sh\"\n";
 /// The answers are recorded on macOS, the only system with MCP rows. On
 /// another system the command must serve the same answer without those rows.
 fn assert_without_mcp_rows(h: &Home, args: &[&str], label: &str) {
-    let case = oracle::read()["cases"][oracle::next_case()].take();
-    assert_eq!(case["label"], label, "stale case");
+    let case = oracle::replay_case(h, args, label);
     let want = &case["python"];
     let strings =
         |v: &serde_json::Value| -> Vec<String> { serde_json::from_value(v.clone()).unwrap() };
@@ -362,6 +361,8 @@ fn day_start_reads_wider_mcp_configs_natively() {
         if bad {
             with_env(&mut h, "SYNTH_BAD_LAUNCHD", "1");
         }
+        // Both configs live outside the restored data snapshot.
+        h.fixture = serde_json::to_string(&(&h.fixture, claude, codex)).unwrap();
         if let Some(body) = claude {
             let config = h._dir.path().join("claude-config.json");
             std::fs::write(&config, body).unwrap();

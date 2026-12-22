@@ -1,0 +1,375 @@
+{
+  "cases": {
+    "damaged/locked-key": {
+      "answer": null,
+      "start": "690d371a8adc6618423a24c47ef7414a092a387ff1a02dd76e5b8e743f141a9c"
+    },
+    "damaged/machine.yaml": {
+      "answer": null,
+      "start": "85a36d37f4a025f3c248722736c9c4833248c5dff6c94bb8066e8339ea19e764"
+    },
+    "damaged/plugins.lock.json": {
+      "answer": null,
+      "start": "85a36d37f4a025f3c248722736c9c4833248c5dff6c94bb8066e8339ea19e764"
+    },
+    "damaged/settings.yaml": {
+      "answer": {
+        "connectors": [
+          {
+            "kind": "pagerduty",
+            "missing": [],
+            "origin": "user",
+            "ready": true,
+            "secret": "env",
+            "secret_ok": true,
+            "steps": []
+          },
+          {
+            "kind": "jira",
+            "missing": [
+              "email"
+            ],
+            "origin": "user",
+            "ready": false,
+            "secret": "env",
+            "secret_ok": false,
+            "steps": [
+              "Create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center); scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it)).",
+              "Run in your terminal: careerbrew connect jira --base-url <base_url> --email <email>"
+            ]
+          },
+          {
+            "kind": "github",
+            "missing": [
+              "user"
+            ],
+            "origin": "user",
+            "ready": false,
+            "secret": "keychain",
+            "secret_ok": true,
+            "steps": [
+              "Add user: careerbrew connect github --user <user>"
+            ]
+          },
+          {
+            "kind": "outlook",
+            "missing": [],
+            "origin": "user",
+            "ready": false,
+            "secret": "keychain",
+            "secret_ok": false,
+            "steps": [
+              "Reconnect Outlook: run `careerbrew connect outlook` in your terminal."
+            ]
+          },
+          {
+            "kind": "slack",
+            "missing": [],
+            "origin": "user",
+            "ready": false,
+            "secret": null,
+            "secret_ok": null,
+            "steps": [
+              "Create a token at https://api.slack.com/apps (your app > OAuth & Permissions) (it looks like xoxp-...; scope: search:read, plus chat:write to send the PM update).",
+              "Run in your terminal: careerbrew connect slack"
+            ]
+          },
+          {
+            "kind": "zoom",
+            "missing": [],
+            "origin": "user",
+            "ready": true,
+            "secret": "op",
+            "secret_ok": null,
+            "steps": []
+          }
+        ],
+        "plugins": [
+          {
+            "exec": false,
+            "extends": null,
+            "name": "acme",
+            "provides": [
+              "evidence_sources",
+              "job_sources",
+              "knowledge",
+              "ladders",
+              "rules"
+            ],
+            "version": "1.0.0"
+          }
+        ],
+        "policy": {
+          "agent_may_read_business": false,
+          "allowed_connectors": null,
+          "allowed_hosts": null,
+          "allowed_routes": [
+            "local"
+          ],
+          "backup_targets": null,
+          "export_to_personal": null,
+          "public_metrics": true,
+          "require_encrypted_backup": true,
+          "secret_backends": null
+        },
+        "role": "personal"
+      },
+      "start": "85a36d37f4a025f3c248722736c9c4833248c5dff6c94bb8066e8339ea19e764"
+    },
+    "plugin/setup-filled": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "8485048362f4156eba4b65cc8715807997e9da8bae3664e8158c2e31c4fcb989"
+    },
+    "plugin/setup-sealed": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "1c202b76b4256052f55fc45f6056d397e589a97fb50d44f32a7ee17abb81661e"
+    },
+    "setup-empty/setup": {
+      "answer": {
+        "connectors": [],
+        "plugins": [],
+        "policy": {
+          "agent_may_read_business": false,
+          "allowed_connectors": null,
+          "allowed_hosts": null,
+          "allowed_routes": null,
+          "backup_targets": null,
+          "export_to_personal": null,
+          "public_metrics": true,
+          "require_encrypted_backup": false,
+          "secret_backends": null
+        },
+        "role": "personal"
+      },
+      "start": "f0e62cfdd333323c036451d079b33c4936de49f1a8af0d56445d9e306843bd3d"
+    },
+    "setup-filled/setup": {
+      "answer": {
+        "connectors": [
+          {
+            "kind": "pagerduty",
+            "missing": [],
+            "origin": "user",
+            "ready": true,
+            "secret": "env",
+            "secret_ok": true,
+            "steps": []
+          },
+          {
+            "kind": "jira",
+            "missing": [
+              "email"
+            ],
+            "origin": "user",
+            "ready": false,
+            "secret": "env",
+            "secret_ok": false,
+            "steps": [
+              "Create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center); scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it)).",
+              "Run in your terminal: careerbrew connect jira --base-url <base_url> --email <email>"
+            ]
+          },
+          {
+            "kind": "github",
+            "missing": [
+              "user"
+            ],
+            "origin": "user",
+            "ready": false,
+            "secret": "keychain",
+            "secret_ok": true,
+            "steps": [
+              "Add user: careerbrew connect github --user <user>"
+            ]
+          },
+          {
+            "kind": "outlook",
+            "missing": [],
+            "origin": "user",
+            "ready": false,
+            "secret": "keychain",
+            "secret_ok": false,
+            "steps": [
+              "Reconnect Outlook: run `careerbrew connect outlook` in your terminal."
+            ]
+          },
+          {
+            "kind": "slack",
+            "missing": [],
+            "origin": "user",
+            "ready": false,
+            "secret": null,
+            "secret_ok": null,
+            "steps": [
+              "Create a token at https://api.slack.com/apps (your app > OAuth & Permissions) (it looks like xoxp-...; scope: search:read, plus chat:write to send the PM update).",
+              "Run in your terminal: careerbrew connect slack"
+            ]
+          },
+          {
+            "kind": "zoom",
+            "missing": [],
+            "origin": "user",
+            "ready": true,
+            "secret": "op",
+            "secret_ok": null,
+            "steps": []
+          }
+        ],
+        "plugins": [
+          {
+            "exec": false,
+            "extends": null,
+            "name": "acme",
+            "provides": [
+              "evidence_sources",
+              "job_sources",
+              "knowledge",
+              "ladders",
+              "rules"
+            ],
+            "version": "1.0.0"
+          }
+        ],
+        "policy": {
+          "agent_may_read_business": false,
+          "allowed_connectors": null,
+          "allowed_hosts": null,
+          "allowed_routes": [
+            "local"
+          ],
+          "backup_targets": null,
+          "export_to_personal": null,
+          "public_metrics": true,
+          "require_encrypted_backup": true,
+          "secret_backends": null
+        },
+        "role": "personal"
+      },
+      "start": "8c06901326766415eafd96e2dd904301bd0d22e139441097b8afedb28e02975e"
+    },
+    "setup-init/setup": {
+      "answer": {
+        "connectors": [],
+        "plugins": [],
+        "policy": {
+          "agent_may_read_business": false,
+          "allowed_connectors": null,
+          "allowed_hosts": null,
+          "allowed_routes": null,
+          "backup_targets": null,
+          "export_to_personal": null,
+          "public_metrics": true,
+          "require_encrypted_backup": false,
+          "secret_backends": null
+        },
+        "role": "personal"
+      },
+      "start": "924dee16662ea35cbc2331df6fdb229fb1c0d9fd7cf43b9e4b677efc922b9fef"
+    },
+    "setup-sealed/setup": {
+      "answer": {
+        "connectors": [
+          {
+            "kind": "pagerduty",
+            "missing": [],
+            "origin": "user",
+            "ready": true,
+            "secret": "env",
+            "secret_ok": true,
+            "steps": []
+          },
+          {
+            "kind": "jira",
+            "missing": [
+              "email"
+            ],
+            "origin": "user",
+            "ready": false,
+            "secret": "env",
+            "secret_ok": false,
+            "steps": [
+              "Create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center); scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it)).",
+              "Run in your terminal: careerbrew connect jira --base-url <base_url> --email <email>"
+            ]
+          },
+          {
+            "kind": "github",
+            "missing": [
+              "user"
+            ],
+            "origin": "user",
+            "ready": false,
+            "secret": "keychain",
+            "secret_ok": true,
+            "steps": [
+              "Add user: careerbrew connect github --user <user>"
+            ]
+          },
+          {
+            "kind": "outlook",
+            "missing": [],
+            "origin": "user",
+            "ready": false,
+            "secret": "keychain",
+            "secret_ok": false,
+            "steps": [
+              "Reconnect Outlook: run `careerbrew connect outlook` in your terminal."
+            ]
+          },
+          {
+            "kind": "slack",
+            "missing": [],
+            "origin": "user",
+            "ready": false,
+            "secret": null,
+            "secret_ok": null,
+            "steps": [
+              "Create a token at https://api.slack.com/apps (your app > OAuth & Permissions) (it looks like xoxp-...; scope: search:read, plus chat:write to send the PM update).",
+              "Run in your terminal: careerbrew connect slack"
+            ]
+          },
+          {
+            "kind": "zoom",
+            "missing": [],
+            "origin": "user",
+            "ready": true,
+            "secret": "op",
+            "secret_ok": null,
+            "steps": []
+          }
+        ],
+        "plugins": [
+          {
+            "exec": false,
+            "extends": null,
+            "name": "acme",
+            "provides": [
+              "evidence_sources",
+              "job_sources",
+              "knowledge",
+              "ladders",
+              "rules"
+            ],
+            "version": "1.0.0"
+          }
+        ],
+        "policy": {
+          "agent_may_read_business": false,
+          "allowed_connectors": null,
+          "allowed_hosts": null,
+          "allowed_routes": [
+            "local"
+          ],
+          "backup_targets": null,
+          "export_to_personal": null,
+          "public_metrics": true,
+          "require_encrypted_backup": true,
+          "secret_backends": null
+        },
+        "role": "personal"
+      },
+      "start": "3ba7b5cedd9db5a51f31ecd1cedc7952fe12462ef933bca2aa1d3eb1851baf6f"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}
