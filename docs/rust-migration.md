@@ -6031,6 +6031,14 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Machine and review redaction checks (#1282)
+
+- **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --lib --test step_rust14 --test step_rust28b --test step_unowned`. Check the same date as an unquoted value and as quoted text. Check the review helper with and without a lock, and one handoff with an embedded newline.
+- **Success**: All 3 cases match Python or refuse before use, with 0 exposed terms. Keep the invalid profile and invalid terms cases separate from the unconditional plugin refusal.
+- **Pivot**: If any term leaks or a recorded review runs with a lock, stop and isolate the mismatch.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Sealed work and day records (#1277)
 
 - **Hypothesis**: Letting Store read and seal work and day records will reduce the 19 encryption refusals in the first group without exposing plaintext. Other guards can still return a command to Python.
