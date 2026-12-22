@@ -116,6 +116,121 @@ pub struct ReportFile {
     pub text: String,
 }
 
+// career_ops._score. Reject non-ASCII numerals we cannot classify.
+fn score(text: &str) -> Option<Option<f64>> {
+    let text: String = text
+        .replace("**", "")
+        .chars()
+        .map(|c| match c {
+            '０'..='９' => (b'0' + (c as u32 - '０' as u32) as u8) as char,
+            '．' | ',' | '，' => '.',
+            _ => c,
+        })
+        .collect();
+    let Some((number, rest)) = text.trim().split_once('/') else {
+        return Some(None);
+    };
+    // A prose prefix rules out a score before any Unicode number check.
+    if !number.starts_with(char::is_numeric) {
+        return Some(None);
+    }
+    let number = number.trim_end();
+    let Some(rest) = rest.trim_start().strip_prefix('5') else {
+        return Some(None);
+    };
+    if !number.is_ascii() || rest.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+        return None;
+    }
+    if rest
+        .strip_prefix('.')
+        .unwrap_or(rest)
+        .starts_with(|c: char| c.is_ascii_digit())
+        || !number
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Some(None);
+    }
+    Some(number.parse::<f64>().ok().filter(|v| *v <= 5.0))
+}
+
+impl ReportFile {
+    /// The last score field in the report header, out of five.
+    /// The outer None leaves unsupported numerals to Python.
+    pub fn score(&self) -> Option<Option<f64>> {
+        match self
+            .text
+            .lines()
+            .rev()
+            .find_map(|line| line.strip_prefix("**Score:**").filter(|s| !s.is_empty()))
+        {
+            Some(value) => score(value),
+            None => Some(None),
+        }
+    }
+}
+
+/// One numbered entry in the applications table.
+pub struct TrackerRow<'a> {
+    pub num: String,
+    pub date: &'a str,
+    pub company: &'a str,
+    pub status: &'a str,
+    pub report: &'a str,
+    score: &'a str,
+}
+
+impl TrackerRow<'_> {
+    /// Read the raw score only when requested. Stage history uses no scores.
+    pub fn score(&self) -> Option<Option<f64>> {
+        score(self.score)
+    }
+}
+
+/// Resolve the tracker columns by header, ignoring dividers and unnumbered rows.
+pub fn tracker_rows(text: &str) -> Option<Vec<TrackerRow<'_>>> {
+    let mut rows = Vec::new();
+    let mut header = std::collections::BTreeMap::new();
+    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
+        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
+        if header.is_empty() {
+            for (i, cell) in cells.iter().enumerate() {
+                let mut name = cell.to_ascii_lowercase();
+                if name == "#" {
+                    name = "num".into()
+                }
+                if [
+                    "num", "date", "company", "role", "score", "status", "report", "notes",
+                ]
+                .contains(&name.as_str())
+                {
+                    header.insert(name, i);
+                }
+            }
+            continue;
+        }
+        let col = |name: &str| {
+            header
+                .get(name)
+                .and_then(|&i| cells.get(i))
+                .copied()
+                .unwrap_or("")
+        };
+        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
+            continue;
+        };
+        rows.push(TrackerRow {
+            num,
+            date: col("date"),
+            company: col("company"),
+            status: col("status"),
+            report: col("report"),
+            score: col("score"),
+        });
+    }
+    Some(rows)
+}
+
 /// The inputs of `career_ops.reports()`: every `reports/*.md` file named
 /// `{digits}-…` whose first 40 lines hold a heading with a company. None
 /// where Python would crash (a `*.md` entry that is no plain file, or a

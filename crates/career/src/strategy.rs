@@ -35,57 +35,9 @@ fn key(name: &str) -> Option<String> {
         .then(|| company_key(name))
 }
 
-// career_ops._score. Reject non-ASCII numerals we cannot classify.
-fn score(text: &str) -> Option<Option<f64>> {
-    let text: String = text
-        .replace("**", "")
-        .chars()
-        .map(|c| match c {
-            '０'..='９' => (b'0' + (c as u32 - '０' as u32) as u8) as char,
-            '．' | ',' | '，' => '.',
-            _ => c,
-        })
-        .collect();
-    let Some((number, rest)) = text.trim().split_once('/') else {
-        return Some(None);
-    };
-    let number = number.trim_end();
-    let Some(rest) = rest.trim_start().strip_prefix('5') else {
-        return Some(None);
-    };
-    if !number.is_ascii() || rest.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
-        return None;
-    }
-    if rest
-        .strip_prefix('.')
-        .unwrap_or(rest)
-        .starts_with(|c: char| c.is_ascii_digit())
-        || !number
-            .split('.')
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Some(None);
-    }
-    Some(
-        number
-            .parse::<f64>()
-            .ok()
-            .filter(|v| *v <= 5.0)
-            .map(|v| py_round(v * 20.0, 1)),
-    )
-}
-
-// Both choice and ranking use the last score field in the report header.
+// The strategy ranks reports on a 100-point scale.
 fn report_score(file: &ReportFile) -> Option<Option<f64>> {
-    match file
-        .text
-        .lines()
-        .rev()
-        .find_map(|line| line.strip_prefix("**Score:**").filter(|s| !s.is_empty()))
-    {
-        Some(value) => score(value),
-        None => Some(None),
-    }
+    Some(file.score()?.map(|value| py_round(value * 20.0, 1)))
 }
 
 fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>> {
