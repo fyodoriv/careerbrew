@@ -432,36 +432,80 @@ fn list_or_one(value: Option<&Value>) -> Vec<String> {
     }
 }
 
-/// The promotion document's text (`write_doc` before it writes).
-pub fn render_doc(a: &Assessment) -> String {
-    let mut strongest = a.rows.clone();
-    strongest.sort_by(|x, y| {
+/// The three competencies with the most coverage, ties in ladder order.
+fn strongest(a: &Assessment) -> Vec<Row> {
+    let mut rows = a.rows.clone();
+    rows.sort_by(|x, y| {
         y.coverage
             .partial_cmp(&x.coverage)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    strongest.truncate(3);
-    let names = strongest
+    rows.truncate(3);
+    rows
+}
+
+/// `write_doc`'s summary when no model answers.
+pub fn fallback_summary(a: &Assessment) -> String {
+    let names = strongest(a)
         .iter()
         .map(|r| py::lower(&r.name))
         .collect::<Vec<_>>()
         .join(", ");
-    let summary = format!(
+    format!(
         "Case for {}: overall ladder coverage {}. Strongest areas: {names}.",
         a.level,
         py::percent(a.overall)
-    );
+    )
+}
+
+/// The prompt `write_doc` sends, spelled as Python's `json.dumps` spells it
+/// (insertion order, not sorted). None for a title that is not text.
+pub fn summary_prompt(a: &Assessment) -> Option<String> {
+    use careerbrew_vault::json_yaml::json_compact_python as dumps;
+    let text = |s: &str| dumps(&Canon::Str(s.to_owned())).ok();
+    let number = |n: f64| dumps(&Canon::Float(n)).ok();
+    let mut areas = Vec::new();
+    for row in strongest(a) {
+        let titles = row
+            .evidence
+            .iter()
+            .take(3)
+            .map(|e| text(e.get("title")?.as_str()?))
+            .collect::<Option<Vec<_>>>()?;
+        areas.push(format!(
+            "{{\"name\": {}, \"coverage\": {}, \"examples\": [{}]}}",
+            text(&row.name)?,
+            number(row.coverage)?,
+            titles.join(", ")
+        ));
+    }
+    Some(format!(
+        "Write a 3-sentence promotion summary from this JSON. Use only facts in it.\n\
+         {{\"level\": {}, \"overall\": {}, \"strongest\": [{}]}}",
+        text(&a.level)?,
+        number(a.overall)?,
+        areas.join(", ")
+    ))
+}
+
+/// The promotion document's text with no model (`write_doc` before it writes).
+pub fn render_doc(a: &Assessment) -> String {
+    render_doc_with(a, &fallback_summary(a), "fallback")
+}
+
+/// The promotion document's text with a route's summary.
+pub fn render_doc_with(a: &Assessment, summary: &str, route: &str) -> String {
     let mut lines = vec![
         format!("# Promotion case: {}", a.level),
         String::new(),
         format!(
-            "_Ladder `{}` ({}) · generated {} · summary by fallback_",
+            "_Ladder `{}` ({}) · generated {} · summary by {route}_",
             a.ladder, a.origin, a.at
         ),
         String::new(),
         "## Summary".into(),
         String::new(),
-        py::strip(&summary).to_owned(),
+        py::strip(summary).to_owned(),
         String::new(),
         "## Evidence by competency".into(),
     ];
@@ -537,6 +581,12 @@ pub fn write_doc(a: &Assessment) -> Result<PathBuf> {
     let text = render_doc(a);
     let out = crate::sub(&["out", &format!("promo-{}-{}.md", a.ladder, a.level)])?;
     std::fs::write(&out, text)?;
+    record_coverage(a)?;
+    Ok(out)
+}
+
+/// The metrics row `write_doc` appends after the document.
+pub fn record_coverage(a: &Assessment) -> Result<()> {
     let row = Canon::Map(vec![
         (
             Canon::Str("metric".into()),
@@ -547,6 +597,30 @@ pub fn write_doc(a: &Assessment) -> Result<PathBuf> {
         (Canon::Str("ladder".into()), Canon::Str(a.ladder.clone())),
         (Canon::Str("level".into()), Canon::Str(a.level.clone())),
     ]);
-    crate::append_jsonl(&crate::sub(&["metrics.jsonl"])?, &[row])?;
-    Ok(out)
+    crate::append_jsonl(&crate::sub(&["metrics.jsonl"])?, &[row])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The expected text is what Python's `json.dumps` writes for the same
+    /// input: keys in insertion order, ASCII escapes.
+    #[test]
+    fn the_summary_prompt_is_spelled_as_python_spells_it() {
+        let ladder = serde_json::json!({"competencies": [{
+            "id": "a", "name": "Caf\u{e9}", "weight": 1,
+            "signals": {"tags": ["x"]}, "expect": {"one": 3}
+        }]});
+        let items = [serde_json::json!({"title": "did \"it\"", "tags": ["x"]})];
+        let (naive, offset) = when::parse("2026-12-03T10:00:00+00:00").unwrap();
+        let at = when::fixed(naive, offset.unwrap());
+        let a = assess_inputs("l", "one", &at, &ladder, &items, &Default::default());
+        assert_eq!(
+            summary_prompt(&a).unwrap(),
+            "Write a 3-sentence promotion summary from this JSON. Use only facts in it.\n\
+             {\"level\": \"one\", \"overall\": 0.333, \"strongest\": [{\"name\": \"Caf\\u00e9\", \
+             \"coverage\": 0.333, \"examples\": [\"did \\\"it\\\"\"]}]}"
+        );
+    }
 }

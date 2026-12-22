@@ -259,7 +259,7 @@ work.promise.outcomes,init,native,handled
 work.promise.scan,init,native,handled
 work.promise.stats,init,native,handled
 work.promise.step,init,native,handled
-work.promo,init,python,exit-64
+work.promo,init,native,handled
 work.proofs.correct,init,native,handled
 work.proofs.import,init,native,handled
 work.proofs.list,init,native,handled
@@ -955,7 +955,7 @@ work.promise.outcomes,tty,native,handled
 work.promise.scan,tty,native,handled
 work.promise.stats,tty,native,handled
 work.promise.step,tty,python,exit-64
-work.promo,tty,python,exit-64
+work.promo,tty,native,handled
 work.proofs.correct,tty,native,handled
 work.proofs.import,tty,native,handled
 work.proofs.list,tty,python,exit-64
