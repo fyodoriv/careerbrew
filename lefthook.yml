@@ -10,7 +10,7 @@ pre-commit:
     docs:
       run: scripts/check-docs.sh
     xtask-sources:
-      run: scripts/check-xtask-sources.py
+      run: scripts/check-xtask-sources.sh
 pre-push:
   scripts:
     "privacy.sh":
