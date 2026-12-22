@@ -1081,6 +1081,37 @@ fn inactive_watch_list_leaves_the_active_project_out() {
 }
 
 #[test]
+fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "watch-prep",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/projects.yaml",
+                "projects:\n  demo: {kind: prep, sources: []}\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "list", "--json"];
+    assert_refused_unwritten(&home, &args, "prep gates");
+    let (seen, served) = compare_live(&home, &args, false, "prep gates on a pipe");
+    assert!(!served);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["name"], "demo");
+    let prep = &rows[0]["prep"];
+    assert_eq!(prep["ready"], false);
+    assert_eq!(prep["done"], 0);
+    let gates = prep["gates"].as_array().unwrap();
+    assert!(!gates.is_empty());
+    assert_eq!(prep["total"], gates.len());
+}
+
+#[test]
 fn populated_watch_list_defers_to_the_plugin_reader_on_a_pipe() {
     strict(NOW);
     let home = prepare_setup(&Setup {

@@ -4777,6 +4777,7 @@ file and both command paths with Python.
 - **Anchor** — [Python project watch list](../src/careerbrew/work/projects.py) at `011bda764` (2026).
 
 The restricted JSON list uses the Work page reader for active projects.
+Python handles prep projects so the JSON keeps their readiness gates.
 It selects the public fields of each row and source. The [command
 tests](../crates/cbcli/tests/step_rust24.rs) also repair a watch list and
 absorb a Pages URL that looks like an issue. The terminal, plugin,
