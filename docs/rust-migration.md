@@ -271,6 +271,16 @@ These are a signed release (`plugin add --signer`, and `plugin update` of a sign
 The census rows measure one call of each command.
 For these four that call is mostly an error path, so a `native` row does not mean that every form is ported.
 
+### `plugin new` and `plugin refresh` (#1517)
+
+A scaffold can add a new name beside a terms-only plugin. Keep the
+installed entries, combine the old and new terms, and refuse conflicts
+before creating the folder. Custom resources, commands and policies
+still need Python. A signed refresh can report a missing signer file,
+invalid tag or unavailable verifier for a local release. Python still
+verifies signatures and installs signed releases. A native error never
+accepts a release or fetches a remote source.
+
 ## Native commands with an installed plugin (#1249)
 
 The first part removes four lock-only refusals. Exercise commands and the
