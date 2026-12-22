@@ -199,7 +199,7 @@ fn run(dry: bool) -> Option<String> {
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_today(&ctx, wall, false, check);
+    let saved = daylog::save_today(&ctx, wall, false, &|_| false, check);
     if dry {
         return passed.get().then(String::new);
     }

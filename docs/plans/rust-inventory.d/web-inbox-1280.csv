@@ -1,1 +1,4 @@
 crates/cbcli/src/steps/rust28c_inbox_web.rs,keep-native,rust-00,native web handler for the inbox decisions POST routes: one item or one group and then the rebuilt day log
+tests/oracles/record_web_inbox.py,keep-native,rust-00,Record the inbox decision answers from Python
+crates/cbcli/tests/web_inbox.rs,keep-native,rust-00,Compare the inbox decisions with the recorded Python answers
+crates/cbcli/tests/fixtures/web_inbox.json,keep-native,rust-00,Hold the recorded inbox decision runs

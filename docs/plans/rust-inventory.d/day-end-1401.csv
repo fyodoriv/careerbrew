@@ -1,0 +1,4 @@
+crates/cbcli/src/steps/rust15_day_end.rs,port,rust-28,Run the first day end of a day without Python
+crates/cbcli/tests/day_end.rs,keep-native,rust-00,Compare a first day end with Python's recorded outputs
+crates/cbcli/tests/fixtures/day_end.json,keep-native,rust-00,Hold Python's recorded day end runs
+tests/oracles/day_end.py,keep-native,rust-00,Record day end from the pinned Python

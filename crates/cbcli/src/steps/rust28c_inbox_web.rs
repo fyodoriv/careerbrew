@@ -10,9 +10,14 @@ use careerbrew_web::acts::{canon_j, unquote};
 use careerbrew_web::json::{self, J};
 use serde_json::Value;
 
-/// Kinds whose accept stays Python: the owner's browser applies a goal, and
-/// the two feed kinds are not ported.
-const PYTHON_ACCEPTS: &[&str] = &["goal", "feed-task", "feed-rule"];
+/// The one proposal kind accepted here and the one question kind answered here.
+/// The others change files the day log reads in ways `ready` cannot foresee,
+/// or are not ported, so Python takes them before any write.
+const ACCEPTED: &str = "agent-task";
+const ANSWERED: &str = "impact";
+/// The same words as the web front's, for a change that stopped half-way.
+const HALF: &str =
+    "server error: the change started but did not finish; check it before you repeat it";
 const NOT_SAVED: &str = "could not update the inbox (breaks US-74)";
 
 /// The status and, for 200, the body; else the error message.
@@ -28,6 +33,15 @@ fn refused(stop: Stop) -> Option<Answer> {
     }
 }
 
+/// A stop after a write never goes to Python: it would decide the rest in a
+/// second run.
+fn stopped(stop: Stop) -> Option<Answer> {
+    if careerbrew_vault::write_mark::started() {
+        return Some((500, HALF.into()));
+    }
+    refused(stop)
+}
+
 /// `{**head, **daylog_view()}` after the decision's two `daylog.save()` calls.
 fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
     let failed = || {
@@ -36,8 +50,8 @@ fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
             "the decision is saved, but the day log could not be read".to_owned(),
         )
     };
-    let saved =
-        super::wall_now(ctx).and_then(|wall| daylog::save_today(ctx, wall, false, |_| Some(()))?);
+    let saved = super::wall_now(ctx)
+        .and_then(|wall| daylog::save_today(ctx, wall, false, &|_| false, |_| Some(()))?);
     let Some(view) = saved.and_then(|_| daylog_web::web_daylog()) else {
         return failed();
     };
@@ -112,7 +126,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let (now, utc) = inbox_now(root)?;
     let context = inbox_vault()?;
     let store = context.store();
-    if accept {
+    if accept || *action == "answer" {
         let (_, items) = inbox::load(&store, root).ok()?;
         let python = items.iter().any(|item| {
             let chosen = cstr(item, "id").is_some_and(|held| {
@@ -122,12 +136,20 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                     held == id
                 }
             });
-            chosen && cstr(item, "kind").is_some_and(|kind| PYTHON_ACCEPTS.contains(&kind))
+            let kind = cstr(item, "kind");
+            chosen
+                && match cstr(item, "type") {
+                    Some("proposal") => accept && kind != Some(ACCEPTED),
+                    Some("question") => !accept && kind != Some(ANSWERED),
+                    _ => true,
+                }
         });
-        if python {
+        // An accepted task with a project can change how the day is ranked.
+        if python || (accept && root.join("work/projects.yaml").try_exists().ok()?) {
             return None;
         }
     }
+    careerbrew_vault::write_mark::reset();
     let mut emit = |event: &inbox::Event| inbox_event(&ctx, event);
 
     if group {
@@ -135,7 +157,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         let done = inbox::decide_group(&store, root, &now, utc, &id, accept, &shown, &mut emit);
         let (done, saved) = match done {
             Ok(done) => done,
-            Err(stop) => return refused(stop),
+            Err(stop) => return stopped(stop),
         };
         if saved.is_err() {
             return Some((500, NOT_SAVED.into()));
@@ -164,7 +186,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     };
     let mut plan = match inbox::decide(&store, root, &now, &id, decision) {
         Ok(plan) => plan,
-        Err(stop) => return refused(stop),
+        Err(stop) => return stopped(stop),
     };
     let item = canon_j(plan.item(&id)?)?;
     if plan.commit(&mut emit).ok()?.is_err() {

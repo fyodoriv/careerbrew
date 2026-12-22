@@ -1825,13 +1825,14 @@ pub fn decide_group<'s>(
 ) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root, now)?;
     let mut members = Vec::new();
-    let mut kind = String::new();
+    let mut kinds = Vec::new();
     for item in open_of(store, root, &plan.items, utc)? {
         if cstr(&item, "group") != Some(group) {
             continue;
         }
-        kind = cstr(&item, "kind").unwrap_or("").to_owned();
-        members.push(cstr(&item, "id").unwrap_or("").to_owned());
+        let id = cstr(&item, "id").unwrap_or("").to_owned();
+        kinds.push((id.clone(), cstr(&item, "kind").unwrap_or("").to_owned()));
+        members.push(id);
     }
     if members.is_empty() {
         return inbox_error(format!(
@@ -1843,6 +1844,10 @@ pub fn decide_group<'s>(
         ..Group::default()
     };
     members.retain(|id| shown.contains(id));
+    let kind = kinds
+        .into_iter()
+        .find_map(|(id, kind)| members.contains(&id).then_some(kind))
+        .unwrap_or_default();
     result.kind.clone_from(&kind);
     if members.is_empty() {
         let count = shown.iter().collect::<BTreeSet<_>>().len();

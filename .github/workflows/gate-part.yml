@@ -122,6 +122,12 @@ jobs:
           dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
           rustc --version
 
+      # `cargo fmt` finds a file only through a `mod` line, and a macro declares
+      # these modules. A draft skips the test that covers them (#1402).
+      - name: Format of the command step files
+        if: contains(inputs.steps, 'rust-fmt')
+        run: rustfmt --edition 2021 --check crates/cbcli/src/steps/*.rs
+
       - name: Cache compiled Rust dependencies
         if: ${{ inputs.rust_cache && !inputs.cold }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

@@ -535,3 +535,46 @@ print(json.dumps(dict(generated=generated, status=status, rows=rows, web=[item f
     assert!(denied[0].as_str().unwrap().contains("personal-only"));
     assert_eq!(denied[1], json!([0]));
 }
+
+#[test]
+fn work_indie_guidance_names_the_shared_command() {
+    let check = |text: &str| {
+        assert!(text.contains("/work"));
+        assert!(!text.contains("/indie"));
+    };
+    let registry = Registry::load().unwrap();
+    check(registry.help("").unwrap());
+    for (name, field) in [
+        ("day.sessions-page", "terminal_only"),
+        ("indie.decide", "agent_note"),
+    ] {
+        let row = registry
+            .rows
+            .iter()
+            .find(|row| row.get("name").and_then(|v| v.as_str()) == Some(name))
+            .unwrap();
+        check(row.get(field).unwrap().as_str().unwrap());
+    }
+    let result = careerbrew_purevec::run(
+        "settings",
+        &json!({"vectors":[{"id":"defaults","op":"effective","input":{}}]}),
+    )
+    .unwrap();
+    let defaults = result["results"][0]["output"]["ok"].as_array().unwrap();
+    fn field<'a>(row: &'a Value, name: &str) -> &'a str {
+        let pair = row["v"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|pair| pair[0]["v"] == name)
+            .unwrap();
+        pair[1]["v"].as_str().unwrap()
+    }
+    for name in ["indie_session_model", "indie_session_effort"] {
+        let row = defaults
+            .iter()
+            .find(|row| field(row, "key") == name)
+            .unwrap();
+        check(field(row, "help"));
+    }
+}

@@ -904,16 +904,20 @@ def test_drill_routes_answer_and_record_like_python_with_no_python_at_all(candid
     assert body["drill-staff-tab"] == body["drill-staff"]
 
 
-def test_drill_answers_redact_a_planted_term(candidate: Path, tmp_path: Path) -> None:
-    """#1280: a private term never leaves in a native drill answer, and the ids the page sends back stay."""
+def test_drill_answers_send_a_planted_term_as_python_does(candidate: Path, tmp_path: Path) -> None:
+    """#1280: Python does not redact the drill routes, so the native bytes are Python's, a private term included."""
     env = synthetic_env(tmp_path)
+    _standup_setup(tmp_path, env, "drill-new")
     (tmp_path / "data" / "sensitive-terms.txt").write_text("sorted\npointers\n")
-    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    drill = json.loads(actual["drill-new"])["body"]
-    assert drill["item"]["id"] == "arrays-two-pointers-1"
-    assert "[REDACTED]" in drill["item"]["prompt"] and "sorted" not in drill["item"]["prompt"]
-    voice = json.loads(actual["drill-voice-typed"])["body"]
-    assert "sorted" not in voice["transcript"] and "[REDACTED]" in voice["transcript"]
+    typed = {"item": "arrays-two-pointers-1", "text": "I assume the array is sorted. Two pointers beat brute force."}
+    for method, path, body, call in (
+        ("GET", "/api/drill", "", "server.drill_view()"),
+        ("POST", "/api/drill/voice", json.dumps(typed), f"server._drill_voice({typed!r})"),
+    ):
+        python = run([sys.executable, "-B", "-c", f"from careerbrew import server; print(server._encode({call}).decode())"], env)
+        status, native = _native_answer(candidate, env, {"method": method, "path": path, "body": body}, "/nonexistent")
+        assert (status, native) == (200, python.rstrip("\n")), path
+        assert "sorted" in native, path
 
 
 STANDUP_CASES = ("standup-empty", "standup-rows", "standup-notes", "standup-proofs", "standup-old-notes", "standup-cleared", "standup-new-york", "standup-kolkata", "standup-bad-query")
@@ -958,6 +962,11 @@ def _standup_python(env: dict[str, str]) -> Any:
 
 
 def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.executable) -> tuple[int, str]:
+    return _native_answer(candidate, env, {"method": "GET", "path": "/api/standup"}, python)
+
+
+def _native_answer(candidate: Path, env: dict[str, str], request: dict[str, str], python: str) -> tuple[int, str]:
+    """The status and raw body of one request to a native server."""
     oracle = _oracle_module()
     token = "synthetic-standup-token"
     port = oracle._free_port()
@@ -968,7 +977,7 @@ def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.exec
             assert b"(native)" in proc.stdout.readline()
             if python != "/nonexistent":
                 oracle._wait(port, token, proc)  # ping is forwarded: it answers once the Python child listens
-            case = {"method": "GET", "path": "/api/standup", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            case = {**request, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
             os.killpg(proc.pid, signal.SIGTERM)  # the front and the Python child it started
@@ -1265,115 +1274,6 @@ def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tm
     assert _done_files(env) == before
 
 
-# Open suggestions the native day log serves: four alike agent tasks (one group) and one question.
-_INBOX_SEED = """
-from careerbrew.day import inbox
-from careerbrew.work import priorities
-priorities.add("write the synthetic doc", 3, 3, 1.0, [], source="user")
-for word in ("alpha", "beta", "gamma", "delta"):
-    inbox.offer_task(priorities.add(f"synthetic agent step {word}", 2, 2, 1.0, [], source="agent", why="synthetic follow up"))
-with inbox._locked():
-    inbox._offer({"id": "question-synthetic", "type": "question", "kind": "impact", "text": "What changed?", "why": "impact", "data": {"title": "write the synthetic doc"}})
-"""
-
-
-def _inbox_env(root: Path) -> dict[str, str]:
-    # The native day log reads a clock with no offset in every zone; a clock with one is read in UTC only.
-    return synthetic_env(root) | {"CAREERBREW_NOW": "2026-11-20T10:00"}
-
-
-def _inbox_home(env: dict[str, str]) -> tuple[list[str], str]:
-    """Seed one home; the agent-task ids, oldest first, and their group id."""
-    listed = "import json; from careerbrew.day import inbox; print(json.dumps([[i['id'], i.get('group')] for i in inbox.open_items() if i['kind'] == 'agent-task']))"
-    run([sys.executable, "-B", "-c", _INBOX_SEED], env)
-    rows = json.loads(run([sys.executable, "-B", "-c", listed], env))
-    return [row[0] for row in rows], rows[0][1]
-
-
-def _inbox_files(env: dict[str, str]) -> str:
-    code = "import json; from careerbrew import paths, store\nroot = paths.data_root()\nprint(json.dumps({str(p.relative_to(root)): store.read_text(p) for p in sorted(root.rglob('*')) if p.suffix in ('.json', '.jsonl', '.yaml', '.md') and 'logs' not in p.parts}, sort_keys=True))"
-    return run([sys.executable, "-B", "-c", code], env)
-
-
-def _post_native(candidate: Path, env: dict[str, str], path: str, sent: str) -> tuple[str, str]:
-    """One POST to a native server with no Python to forward to: the status and the raw body."""
-    oracle = _oracle_module()
-    token = "synthetic-inbox-token"
-    port = oracle._free_port()
-    env = env | {"CAREERBREW_SERVE_TOKEN": token}
-    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", "/nonexistent"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
-        try:
-            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
-            assert b"(native)" in proc.stdout.readline()
-            case = {"method": "POST", "path": path, "body": sent, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
-            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
-        finally:
-            proc.terminate()
-            proc.communicate(timeout=10)
-    head, _, body = raw.partition(b"\r\n\r\n")
-    return head.split()[1].decode(), body.decode()
-
-
-@pytest.mark.parametrize("name", ["accept", "dismiss", "answer", "group-accept", "group-dismiss"])
-def test_an_inbox_decision_answers_and_writes_as_python_does(candidate: Path, tmp_path: Path, name: str) -> None:
-    """#1280: one decision in two equal homes, one by Python and one by Rust."""
-    seed = _inbox_env(tmp_path / "seed")
-    ids, group = _inbox_home(seed)
-    path, sent = {
-        "accept": (f"/api/inbox/{ids[0]}/accept", {}),
-        "dismiss": (f"/api/inbox/{ids[0]}/dismiss", {}),
-        "answer": ("/api/inbox/question-synthetic/answer", {"text": "  cut   the synthetic wait  "}),
-        "group-accept": (f"/api/inbox-group/{group}/accept", {"yes": True, "ids": ids[:2]}),
-        "group-dismiss": (f"/api/inbox-group/{group}/dismiss", {"yes": True, "ids": ids}),
-    }[name]
-    homes = []
-    for side in ("python", "rust"):
-        shutil.copytree(tmp_path / "seed", tmp_path / side)
-        env = _inbox_env(tmp_path / side) | {"CAREERBREW_EVENTS": "on"}
-        (Path(env["CAREERBREW_HOME"]) / "logs" / "events.jsonl").unlink(missing_ok=True)
-        homes.append(env)
-    answer = "import json, sys; from careerbrew import server; sys.stdout.write(server._encode(server.post(sys.argv[1], json.loads(sys.argv[2]))).decode())"
-    python = run([sys.executable, "-B", "-c", answer, path, json.dumps(sent)], homes[0])
-    status, native = _post_native(candidate, homes[1], path, json.dumps(sent))
-    assert status == "200", native[:300]
-    assert re.sub(r'"ms": [0-9.]+', '"ms": 0', native) == re.sub(r'"ms": [0-9.]+', '"ms": 0', python)
-    assert _inbox_files(homes[1]) == _inbox_files(homes[0])
-    # `server.post` is below the handler that writes the `web.*` rows.
-    assert _done_events(homes[1], web=False) == _done_events(homes[0], web=False)
-    assert [row["status"] for row in _done_events(homes[1], web=True)] == ["ok"]
-
-
-@pytest.mark.parametrize(
-    ("path", "sent", "message"),
-    [
-        ("/api/inbox/question-synthetic/answer", {"text": " "}, "give an answer"),
-        ("/api/inbox/nobody/dismiss", {}, "unknown item nobody (see `careerbrew day inbox`)"),
-        ("/api/inbox-group/grp-none/dismiss", {"ids": ["a"]}, "dismiss all decides every suggestion of the group: confirm it (send yes: true)"),
-        ("/api/inbox-group/grp-none/accept", {"yes": True, "ids": []}, "accept all decides the suggestions you confirmed: send their ids (the group's ids)"),
-    ],
-)
-def test_a_refused_inbox_decision_writes_nothing(candidate: Path, tmp_path: Path, path: str, sent: dict[str, object], message: str) -> None:
-    """#1280: the same words as Python, before the first write."""
-    env = _inbox_env(tmp_path)
-    _inbox_home(env)
-    before = _inbox_files(env)
-    status, body = _post_native(candidate, env, path, json.dumps(sent))
-    assert (status, json.loads(body)) == ("400", {"error": message})
-    assert _inbox_files(env) == before
-
-
-def test_a_suggestion_the_native_day_log_cannot_serve_goes_to_python_unwritten(candidate: Path, tmp_path: Path) -> None:
-    """#1280: the answer holds the rebuilt day log, so an open `new-task` proposal forwards (here it fails: there is no Python)."""
-    env = _inbox_env(tmp_path)
-    ids, _ = _inbox_home(env)
-    offer = "from careerbrew.day import inbox\nwith inbox._locked():\n    inbox._offer({'id': 'new-task-synthetic', 'type': 'proposal', 'kind': 'new-task', 'text': 'Add the synthetic ticket', 'why': 'assigned', 'data': {'title': 'Synthetic ticket'}})"
-    run([sys.executable, "-B", "-c", offer], env)
-    before = _inbox_files(env)
-    status, _ = _post_native(candidate, env, f"/api/inbox/{ids[0]}/dismiss", "{}")
-    assert status == "502"
-    assert _inbox_files(env) == before
-
-
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
     """rust-28i: `server::VIEW_ROUTES` (which views write `web.view`) is `telemetry.VIEW_ROUTES`."""
     from careerbrew import telemetry
@@ -1477,3 +1377,87 @@ def test_header_lines_answer_like_python(candidate: Path, tmp_path: Path) -> Non
     folded = answer["header-folded-length"]
     assert (folded["status"], folded["body"]) == (400, {"error": "bad request: invalid literal for int() with base 10: '0\\r\\n 1'"})
     assert answer["header-folded-length-spaces"]["opened"] == ["http://127.0.0.1:<port>/#/today&token=<token>"]
+
+
+_REVIEW_FILES = {
+    "goals.yaml": "metrics:\n  score_separation:\n    success: 20\n    pivot: 5\n    question: Do the scores separate?\n",
+    "jobs/strategy.json": json.dumps({"tiers": {"dream": [{"company": "gitlab"}], "target": [{"company": "Example Widgets"}]}}),
+    "jobs/applications.jsonl": '{"company": "Example Shop", "tier": "practice", "stage": "screen", "at": "2026-11-01"}\n',
+    "jobs/chosen.json": '{"1": "practice"}\n',
+    "metrics.jsonl": '{"metric": "promo_coverage", "value": 0.5, "at": "2026-11-10T09:00:00+00:00"}\n{"metric": "promo_coverage", "value": 0.75, "at": "2026-11-19T09:00:00+00:00"}\n',
+    "work/evidence.jsonl": '{"id": "e1", "at": "2026-11-18T09:00:00+00:00"}\n',
+    # `glob("*.json")` reads a dot file too, and a time without a zone is UTC.
+    "prep/gitlab.json": '{"runs": [{"at": "2026-11-19T09:00:00", "score": 0.5}]}\n',
+    "prep/.hidden.json": '{"runs": [{"at": "2026-11-19T09:00:00+00:00", "score": 1.0}]}\n',
+}
+_CAREER_OPS = {
+    "data/applications.md": "| # | Date | Company | Role | Score | Status | Report |\n|---|---|---|---|---|---|---|\n| 1 | 2026-11-02 | Acme | Engineer | 4/5 | Interview | [1](reports/1-acme.md) |\n",
+    "data/status-log.tsv": "1\t2026-11-05\tApplied\tInterview\tmanual\t\n",
+    "reports/1-acme.md": "# Evaluation: Acme Inc. — Engineer\n",
+}
+_CALIBRATE = "console.log(JSON.stringify({verdict: {kind: 'separates'}, bands: [{interviewRate: 10}, {interviewRate: 35.5}]}))\n"
+
+
+def _review_home(root: Path) -> dict[str, str]:
+    node = shutil.which("node")
+    assert node, "node runs calibrate.mjs"
+    env = synthetic_env(root)
+    env |= {"PATH": f"{Path(node).parent}:/usr/bin:/bin", "CAREERBREW_EVENTS": "on", "CAREERBREW_CAREER_OPS_DIR": str(root / "career-ops")}
+    (root / "career-ops").mkdir()
+    (root / "career-ops" / "calibrate.mjs").write_text(_CALIBRATE)
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, _REVIEW_FILES)
+    for name, text in _CAREER_OPS.items():
+        path = Path(env["CAREERBREW_HOME"]) / "career-ops" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return env
+
+
+def _review_native(candidate: Path, env: dict[str, str]) -> tuple[str, str]:
+    """The status and raw body of `GET /api/review` from a server with no Python to forward to."""
+    oracle = _oracle_module()
+    token = "synthetic-review-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", "/nonexistent"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
+            case = {"method": "GET", "path": "/api/review", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    return head.split()[1].decode(), body.decode()
+
+
+def _review_rows(env: dict[str, str]) -> list[str]:
+    code = "import sys; from careerbrew import paths, store; sys.stdout.write(store.read_text(paths.sub('review.jsonl')) or '')"
+    return run([sys.executable, "-B", "-c", code], env).splitlines()
+
+
+def test_the_review_view_answers_and_records_as_python_does(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the same bytes, `review.jsonl` row and `review.run` event, with career-ops and company loops."""
+    env = _review_home(tmp_path)
+    code = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.review()).decode())"
+    python = run([sys.executable, "-B", "-c", code], env)
+    events = _done_events(env, web=False)
+    status, native = _review_native(candidate, env)
+    assert (status, native) == ("200", python)
+    values = {row["metric"]: row["value"] for row in json.loads(native)["metrics"]}
+    assert (values["score_separation"], values["prep_score"]) == (25.5, 0.75)
+    assert values["practice_pass_rate"] is not None and values["loops_sourced"] is not None
+    first, second = _review_rows(env)
+    assert first == second
+    ran = [row for row in events if row["event"] == "review.run"]
+    assert [row for row in _done_events(env, web=False) if row["event"] == "review.run"] == ran * 2
+
+
+def test_a_review_rust_cannot_measure_is_forwarded_with_nothing_written(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the gap list stays Python's, and the refusal comes before the row."""
+    env = _review_home(tmp_path)
+    _teach_files(env, {"tutor/gap-items.yaml": "items: []\n"})
+    assert _review_native(candidate, env)[0] != "200"
+    assert _review_rows(env) == []

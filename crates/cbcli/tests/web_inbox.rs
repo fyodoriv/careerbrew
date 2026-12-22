@@ -1,0 +1,272 @@
+//! `careerbrew-native __web-inbox` answers, writes and logs as `server.post`
+//! does (#1280). `tests/oracles/record_web_inbox.py` records the Python side.
+//! Synthetic data only.
+
+use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+const FIXTURE: &str = include_str!("fixtures/web_inbox.json");
+/// The exit code that hands a request to Python.
+const FORWARD: i32 = 64;
+
+fn fixture() -> Value {
+    serde_json::from_str(FIXTURE).unwrap()
+}
+
+struct Home {
+    dir: tempfile::TempDir,
+    now: String,
+}
+
+impl Home {
+    fn new(record: &Value, name: &str) -> Self {
+        let home = Self {
+            dir: tempfile::tempdir().unwrap(),
+            now: record["now"].as_str().unwrap().to_owned(),
+        };
+        for folder in ["data", "home", "keys", "tmp"] {
+            std::fs::create_dir_all(home.dir.path().join(folder)).unwrap();
+        }
+        for (file, text) in record["homes"][name]["files"].as_object().unwrap() {
+            home.write(file, text.as_str().unwrap());
+        }
+        home
+    }
+
+    fn data(&self) -> PathBuf {
+        self.dir.path().join("data")
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        let path = self.data().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn command(&self, path: &str, body: &Value) -> Command {
+        let root = self.dir.path();
+        let zone = std::env::var("CAREERBREW_TEST_ZONE").unwrap_or_else(|_| "UTC".into());
+        let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+        command
+            .args(["__web-inbox", path, &body.to_string()])
+            .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+            .env_clear()
+            .env("HOME", root.join("home"))
+            .env("CAREERBREW_HOME", self.data())
+            .env("TMPDIR", root.join("tmp"))
+            .env("CAREERBREW_KEY_FILE", root.join("keys/backup.key"))
+            .env("CAREERBREW_EVENTS", "on")
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("CAREERBREW_NOW", &self.now)
+            .env("DO_NOT_TRACK", "1")
+            .env("TZ", zone)
+            .env("LC_ALL", "C")
+            .env("PATH", "/usr/bin:/bin")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command
+    }
+
+    fn post(&self, path: &str, body: &Value) -> Output {
+        self.command(path, body).output().unwrap()
+    }
+
+    /// Every data file but the event log and the lock files.
+    fn files(&self) -> Value {
+        fn walk(root: &Path, folder: &Path, found: &mut Map<String, Value>) {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .to_owned();
+                if path.is_dir() {
+                    if name != "logs" {
+                        walk(root, &path, found);
+                    }
+                } else if !name.ends_with(".lock") {
+                    found.insert(name, json!(std::fs::read_to_string(&path).unwrap()));
+                }
+            }
+        }
+        let mut found = Map::new();
+        walk(&self.data(), &self.data(), &mut found);
+        Value::Object(found)
+    }
+
+    fn events(&self) -> Value {
+        let text =
+            std::fs::read_to_string(self.data().join("logs/events.jsonl")).unwrap_or_default();
+        let rows = text.lines().map(|line| {
+            let mut row: Value = serde_json::from_str(line).unwrap();
+            for key in ["ts", "ms", "v"] {
+                row.as_object_mut().unwrap().remove(key);
+            }
+            row
+        });
+        Value::Array(rows.collect())
+    }
+}
+
+/// The draft's save time comes from the file clock, so no record holds it.
+fn still(body: &str) -> String {
+    const KEY: &str = "\"updated_at\": \"";
+    let mut parts = body.split(KEY);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.find('"').map_or("", |at| &part[at..]);
+        out = format!("{out}{KEY}<saved>{rest}");
+    }
+    out
+}
+
+/// The status and the body of a served answer.
+fn served(output: &Output) -> (u16, String) {
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let text = String::from_utf8(output.stdout.clone()).unwrap();
+    let (status, body) = text.split_once('\n').unwrap();
+    (status.parse().unwrap(), still(body.trim_end_matches('\n')))
+}
+
+fn forwards(home: &Home, path: &str, body: &Value, why: &str) {
+    let before = home.files();
+    let output = home.post(path, body);
+    assert_eq!(output.status.code(), Some(FORWARD), "{why}: {output:?}");
+    assert_eq!(home.files(), before, "{why}");
+    assert_eq!(home.events(), json!([]), "{why}");
+}
+
+#[test]
+fn every_recorded_case_answers_writes_and_logs_as_python() {
+    let record = fixture();
+    let cases = record["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 14);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let home = Home::new(&record, case["home"].as_str().unwrap());
+        let (status, body) = served(&home.post(case["path"].as_str().unwrap(), &case["body"]));
+        assert_eq!(json!(status), case["status"], "{name}: {body}");
+        assert_eq!(body, case["answer"].as_str().unwrap(), "{name}");
+        assert_eq!(home.files(), case["files"], "{name}");
+        assert_eq!(home.events(), case["events"], "{name}");
+    }
+}
+
+/// The ids and the group of the plain home.
+fn plain(record: &Value) -> (Vec<String>, String) {
+    let home = &record["homes"]["plain"];
+    let ids = home["ids"].as_array().unwrap();
+    (
+        ids.iter()
+            .map(|id| id.as_str().unwrap().to_owned())
+            .collect(),
+        home["group"].as_str().unwrap().to_owned(),
+    )
+}
+
+#[test]
+fn the_second_of_three_members_refuses_before_the_first_is_written() {
+    let record = fixture();
+    let (ids, group) = plain(&record);
+    let home = Home::new(&record, "plain");
+    let file = home.data().join("day/inbox.json");
+    let mut inbox: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let mut broken = 0;
+    for item in inbox["items"].as_array_mut().unwrap() {
+        if item["id"] == ids[1].as_str() {
+            item["data"].as_object_mut().unwrap().remove("task");
+            broken += 1;
+        }
+    }
+    assert_eq!(broken, 1);
+    home.write("day/inbox.json", &inbox.to_string());
+    let body = json!({"yes": true, "ids": ids[..3]});
+    forwards(
+        &home,
+        &format!("/api/inbox-group/{group}/accept"),
+        &body,
+        "a member this port cannot read",
+    );
+    // The first member alone is served, so the refusal is the second one's.
+    let (status, _) = served(&home.post(&format!("/api/inbox/{}/accept", ids[0]), &json!({})));
+    assert_eq!(status, 200);
+}
+
+#[test]
+fn what_python_must_do_is_forwarded_unwritten() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let dismiss = format!("/api/inbox/{}/dismiss", ids[0]);
+    for kind in [
+        "goal",
+        "feed-task",
+        "feed-rule",
+        "plugin",
+        "source",
+        "task-done",
+    ] {
+        let home = Home::new(&record, "plain");
+        let file = home.data().join("day/inbox.json");
+        let mut inbox: Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        inbox["items"].as_array_mut().unwrap().push(json!({
+            "id": "proposal-synthetic", "type": "proposal", "kind": kind, "status": "open",
+            "text": "A synthetic proposal", "why": "synthetic", "data": {},
+        }));
+        home.write("day/inbox.json", &inbox.to_string());
+        forwards(
+            &home,
+            "/api/inbox/proposal-synthetic/accept",
+            &json!({}),
+            kind,
+        );
+    }
+    let home = Home::new(&record, "plain");
+    home.write("work/projects.yaml", "projects: {}\n");
+    let accept = format!("/api/inbox/{}/accept", ids[0]);
+    forwards(&home, &accept, &json!({}), "a home with projects");
+    let home = Home::new(&record, "plain");
+    home.write("plugins.lock.json", "{\"plugins\": {}}\n");
+    forwards(&home, &dismiss, &json!({}), "a home with a plugin");
+    let home = Home::new(&record, "plain");
+    forwards(
+        &home,
+        &dismiss,
+        &json!({"text": 7}),
+        "a text that is no string",
+    );
+}
+
+#[test]
+fn two_accepts_at_once_both_land() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    let running: Vec<_> = ids[..2]
+        .iter()
+        .map(|id| {
+            home.command(&format!("/api/inbox/{id}/accept"), &json!({}))
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for child in running {
+        assert_eq!(served(&child.wait_with_output().unwrap()).0, 200);
+    }
+    let inbox: Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
+            .unwrap();
+    let accepted = inbox["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["status"] == "accepted")
+        .count();
+    assert_eq!(accepted, 2);
+    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+    assert_eq!(tasks.matches("status: proposed").count(), 2, "{tasks}");
+}

@@ -1,5 +1,6 @@
 //! The `career_ops` readers that the CLI and the web server share.
 use crate::stored::printable;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// `career_ops.report_id`: the number without its padding (`007` is `7`),
@@ -219,8 +220,10 @@ pub const LEGAL: &[&str] = &[
 /// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
 /// trailing legal form dropped ("Acme Inc." is "acme").
 pub fn company_key(name: &str) -> String {
+    // Python's `str.split` also splits on U+001C to U+001F.
     let mut key = name
-        .split_whitespace()
+        .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .to_ascii_lowercase()
@@ -258,6 +261,157 @@ pub fn tracker_paths(root: &Path) -> [PathBuf; 2] {
         dir.join("data/applications.md"),
         dir.join("applications.md"),
     ]
+}
+
+/// One stage a tracker row reached (`career_ops.applications`).
+pub struct TrackerRow {
+    pub company: String,
+    pub report: String,
+    pub stage: String,
+    pub at: String,
+}
+
+/// The tracker's rows, dated by the status ledger (`career_ops.applications`).
+/// A report link takes precedence over the tracker company.
+pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRow>> {
+    let Some(path) = tracker_paths(root).into_iter().find(|p| p.is_file()) else {
+        return Some(Vec::new());
+    };
+    let ledger = path.with_file_name("status-log.tsv");
+    let mut history = BTreeMap::<String, Vec<_>>::new();
+    if ledger.is_file() {
+        let text = std::fs::read_to_string(ledger).ok()?;
+        if !text.is_ascii() || !report_text(&text) {
+            return None;
+        }
+        for line in text.lines() {
+            let cols: Vec<_> = line.split('\t').collect();
+            if cols.len() >= 4 {
+                if let Some(id) = digits_id(cols[0].trim())? {
+                    history.entry(id).or_default().push((
+                        cols[1].trim().to_owned(),
+                        stage(cols[2]),
+                        stage(cols[3]),
+                    ));
+                }
+            }
+        }
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    if !text.is_ascii() || !report_text(&text) {
+        return None;
+    }
+    let mut apps = Vec::new();
+    let mut header = BTreeMap::new();
+    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
+        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
+        if header.is_empty() {
+            for (i, cell) in cells.iter().enumerate() {
+                let mut name = cell.to_ascii_lowercase();
+                if name == "#" {
+                    name = "num".into()
+                }
+                if [
+                    "num", "date", "company", "role", "score", "status", "report", "notes",
+                ]
+                .contains(&name.as_str())
+                {
+                    header.insert(name, i);
+                }
+            }
+            continue;
+        }
+        let col = |name: &str| {
+            header
+                .get(name)
+                .and_then(|&i| cells.get(i))
+                .copied()
+                .unwrap_or("")
+        };
+        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
+            continue;
+        };
+        let Some(now) = stage(col("status")) else {
+            continue;
+        };
+        let events = history.entry(num.clone()).or_default();
+        events.sort_by(|a, b| a.0.cmp(&b.0));
+        if now == "withdrawn"
+            && !events.is_empty()
+            && !events.iter().any(|(_, from, to)| {
+                [from, to]
+                    .into_iter()
+                    .any(|s| s.is_some_and(|s| s != "withdrawn"))
+            })
+        {
+            continue;
+        }
+        let id = link_id(col("report"))?;
+        let company = match reports.iter().rev().find(|r| r.id == id) {
+            Some(r) => r.company.clone(),
+            None if matches!(col("company"), "" | "?") => format!("? #{num}"),
+            None => col("company").to_owned(),
+        };
+        let mut push = |stage: &str, at: &str| {
+            apps.push(TrackerRow {
+                company: company.clone(),
+                report: id.clone(),
+                stage: stage.into(),
+                at: at.into(),
+            })
+        };
+        let mut last = None;
+        let mut date = col("date");
+        for (at, _, to) in events.iter() {
+            date = date.max(at);
+            if let Some(s) = to {
+                push(s, at);
+                last = *to
+            }
+        }
+        if last != Some(now) {
+            push(now, date)
+        }
+    }
+    Some(apps)
+}
+
+fn stage(status: &str) -> Option<&'static str> {
+    match status
+        .replace('*', "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
+        "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
+        | "online assessment" | "online screening" => Some("screen"),
+        "interview" | "entrevista" => Some("onsite"),
+        "offer" | "hired" | "oferta" | "accepted" | "accept" | "contratado" | "contratada" => {
+            Some("offer")
+        }
+        "rejected" | "rechazado" | "rechazada" => Some("rejected"),
+        "discarded" | "descartado" | "descartada" | "lapsed" => Some("withdrawn"),
+        _ => None,
+    }
+}
+
+fn link_id(link: &str) -> Option<String> {
+    for (i, _) in link.char_indices() {
+        for (prefix, end) in [("[#", ']'), ("[", ']'), ("reports/", '-')] {
+            if let Some((digits, _)) = link[i..]
+                .strip_prefix(prefix)
+                .and_then(|s| s.split_once(end))
+            {
+                if let Some(id) = digits_id(digits)? {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    Some(String::new())
 }
 
 #[cfg(test)]
@@ -312,5 +466,76 @@ mod tests {
         }
         assert!(report_text("# A — B\n\tx\n") && !report_text("# A — B\r\n"));
         assert!(!report_text("a\u{a0}b") && !report_text("a\u{1c}b") && !report_text("a\u{2028}"));
+    }
+
+    #[test]
+    fn report_links_give_the_python_id() {
+        for (link, id) in [
+            ("[12](reports/12-acme.md)", "12"),
+            ("[#007](x)", "7"),
+            ("see reports/045-x.md", "45"),
+            ("[abc] [3]", "3"),
+            ("none", ""),
+            ("", ""),
+        ] {
+            assert_eq!(link_id(link).as_deref(), Some(id), "{link}");
+        }
+    }
+
+    #[test]
+    fn company_keys_match_python() {
+        for (name, key) in [
+            ("Acme Inc.", "acme"),
+            ("acme, LLC", "acme"),
+            ("Acme\u{1c}Inc", "acme"),
+            ("Acme\u{1f}Co.", "acme"),
+            ("Big  Co Co.", "big"),
+            ("Inc", "inc"),
+            (" AG ", "ag"),
+            ("Acme\tGmbH", "acme"),
+        ] {
+            assert_eq!(company_key(name), key, "{name:?}");
+        }
+    }
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    // The ledger and the tracker only order their dates as text.
+    #[test]
+    fn the_tracker_and_its_ledger_give_the_python_rows() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("career-ops/data");
+        write(
+            &data.join("applications.md"),
+            "| # | Date | Company | Role | Score | Status | Report |\n\
+             |---|---|---|---|---|---|---|\n\
+             | 1 | day-02 | Acme | Engineer | 4/5 | Interview | [1](reports/1-acme.md) |\n\
+             | 002 | day-03 | ? | Engineer | 3/5 | **Applied** | |\n\
+             | 3 | day-04 | Example Shop | Engineer | 3/5 | Discarded | |\n\
+             | 4 | day-04 | Example Widgets | Engineer | 3/5 | Evaluated | |\n\
+             | 5 | day-06 | Globex | Engineer | 3/5 | Rejected | [#5] |\n",
+        );
+        write(
+            &data.join("status-log.tsv"),
+            "1\tday-05\tApplied\tInterview\tmanual\t\n\
+             3\tday-05\tEvaluated\tDiscarded\tmanual\t\n\
+             5\tday-09\tResponded\tRejected\tmanual\t\n",
+        );
+        let rows: Vec<_> = tracker_rows(root.path(), &[])
+            .unwrap()
+            .into_iter()
+            .map(|row| [row.company, row.report, row.stage, row.at])
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ["Acme", "1", "onsite", "day-05"],
+                ["? #2", "", "applied", "day-03"],
+                ["Globex", "5", "rejected", "day-09"],
+            ]
+        );
     }
 }

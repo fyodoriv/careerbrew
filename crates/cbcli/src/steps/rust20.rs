@@ -152,7 +152,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "import.notion" => {
             files.personal()?;
-            import_notion(args, &files)
+            import_notion(args, &files, ctx)
         }
         _ => None,
     }?;
@@ -2183,12 +2183,22 @@ fn notion_story_ids(files: &Files) -> Option<std::collections::BTreeSet<String>>
 /// `cmd_import_notion --check`: `notion_import.check(folder)` as one line,
 /// exit 0 when every item is present, else 1. Without `--check` the import
 /// itself runs in `import::run`.
-fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn import_notion(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let given = args.text("dir").filter(|dir| !dir.is_empty());
     let folder = match given {
         Some(dir) => PathBuf::from(dir),
         None => files.root.join("imports/notion"),
     };
+    // Both forms load the manifest first.
+    let manifest = std::fs::symlink_metadata(folder.join("manifest.json"));
+    if manifest.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) {
+        let name = folder.file_name()?.to_str()?;
+        return ctx.python_error(
+            "import.notion",
+            "importerror_",
+            &format!("no manifest.json in {name}/ (the notion-import skill writes it)"),
+        );
+    }
     if !args.flag("check") {
         return import::run(files, &folder);
     }
