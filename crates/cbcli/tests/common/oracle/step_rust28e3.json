@@ -341,7 +341,7 @@
         "{\n \"machine_id\": \"0123456789abcdef\",\n \"metrics\": {\n  \"day_plans\": 2,\n  \"evidence_items\": 1,\n  \"keep_share\": 0.5,\n  \"planned_done_share\": 0.667,\n  \"promo_coverage\": 0.6,\n  \"sessions\": 2,\n  \"watcher_cpu_p95_ms\": 300.0\n },\n \"tool\": \"careerbrew\",\n \"version\": \"0.1.0\",\n \"week\": \"2026-W47\"\n}\n",
         2
       ],
-      "start": "80a8465e642b92e31c9ceeffa94496f624a6f2608fbe09b0e23ca8fedc005f51"
+      "start": "7ec8a92102056faadce6fe64bc63f270bf8737fa5c6f5f582cab4636055302cb"
     },
     "the_written_file_matches_python#0": {
       "args": [
@@ -386,7 +386,7 @@
         "stdout": "wrote <home>/.local/share/careerbrew/metrics/weekly-2026-W47.json\n"
       },
       "served": true,
-      "start": "d7a30bbbef14966531f9ab1592e053598a8b95fbece1a385b7f247ea72d9b645"
+      "start": "6c15942d9603c875bf036db39013665e3463ffa6b59ad9cda91210a2ec19c004"
     },
     "two_spellings_of_a_company_are_one_loop#0": {
       "args": [

@@ -56,8 +56,8 @@ same input digest and account for each answer they use.
 When Python on main changes the reference behavior after the pin, update
 `pin` in `scripts/step-oracle.sh` and `PIN` in `crates/cbcli/tests/common/oracle.rs`
 to the same reviewed full commit ID. Only that revision may record.
-Keep the previous full ID in `REPLAY_PINS` for suites whose Python behavior
-has not changed. Remove older entries once their last suite moves.
+Only add a previous full ID to `REPLAY_PINS` if a tracked suite still uses
+it and its Python behavior has not changed. Remove it when that suite moves.
 Run `heavy-run scripts/step-oracle.sh record <suite> ...` for every affected
 suite. Refresh all suites if the affected set is unclear or the file format
 changes. Review each changed answer and replay before committing.
@@ -76,13 +76,21 @@ Pass the actual inputs to `oracle::answer`, including any synthetic files
 outside the home. Never add personal data. Use temporary paths and keys
 only in the synthetic checkout. If the harness says to record again, check
 the input change and regenerate the affected suites. A full replay rejects
-any answer that no test read. A filtered Cargo test can run on its own.
+any answer that no test read, an empty suite or a binary that ran zero
+tests. A filtered Cargo test can run on its own.
+
+The start digest includes each fake tool's name, mode and script after
+temporary path normalization. The inbox retry also signs the mode it
+sets on the locked folder. The generic snapshot does not sign ambient
+permissions or stdin. Ordinary commands get EOF. The piped cards test
+checks live native refusal directly. Terminal probes use their own harness.
 
 In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
-Python answer. A refusal must return 64
+Python answer. Explicit refusal cases in the jobs and cards suites require
+both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
@@ -8774,6 +8782,42 @@ pins setup timestamps and resource samples before either CLI sees the
 home. It checks the contents of the decrypted files after each run.
 The plugin checks replace only the generated plugin name in paths and
 keep the policy and tamper tests.
+
+### Offline checkup in the start suite (#303)
+
+**Hypothesis.** Giving the start suite the same CPU probe as the other
+checkup cases removes the extra macOS failure. Linux skips the probe.
+Both hosts must report one failed check for the missing web build.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_rust28a`
+and replay that suite with and without a system CPU probe on the tool path.
+
+**Success.** Both runs pass all 15 tests. The offline checkup reports
+10 of 11 checks passed and one blocker. The exit code, event counts and
+report files still match the Python record.
+
+**Pivot.** If either run differs, inspect the failing check before
+changing the comparison.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Replay safeguards (#303)
+
+**Hypothesis.** A refusal contract must reject an unexpected success even
+when its output matches. A changed tool script must invalidate its case.
+An empty suite or unused answer must fail before CI can report success.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` and the
+focused refusal, signature and socket tests. Review all changed answers.
+
+**Success.** Reject every planted fault. All registered suites run at
+least one test and use all answers. One transient port collision recovers.
+Both hosts start weekly sharing with zero review rows and add two.
+
+**Pivot.** Retain the live comparison if a required refusal can pass as
+served, a changed input goes undetected or the two hosts disagree.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## Keep this page true
 

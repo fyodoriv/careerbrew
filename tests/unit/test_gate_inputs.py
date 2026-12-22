@@ -26,6 +26,7 @@ AT_ROOT = re.compile(r"\bROOT\b|REPO_ROOT|\$\{?ROOT\b|\$\{?root\b|\brepo\b|\"\.\
 
 # Mentions of a left-out path in code that some excluding step runs, each checked by hand.
 MENTIONS = {
+    ("crates/cbcli/tests/common/oracle/step_rust28b2.json", "TASKS.md"): "recorded stdout names a task file in a synthetic checkout. Replay reads only the JSON fixture",
     ("scripts/check.sh", "*"): "the gate itself: its docs, learnings, leaks, and tasks steps read every file",
     ("scripts/input-key.sh", "TASKS.md"): "a comment: an example pathspec",
     ("scripts/metrics.sh", "RECURRING.md"): "a comment",

@@ -24,7 +24,7 @@
           "<home-cache>.json \"value\": [\n    {\n      \"added\": 3,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:aaaaaaaaaaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"fix(api): latency incident\"\n    },\n    {\n      \"added\": 13,\n      \"at\": \"2026-11-17T08:00:00+00:00\",\n      \"deleted\": 4,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:cccccccccccc\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"feat: design rfc\"\n    }\n  ]\n}"
         ]
       ],
-      "start": "5b13d5ec044009497bb3835bd549ca6f4441f4d9aad2fb4a902ee8114ec7d6ae"
+      "start": "5f7d1a4ebb3f9c2aa2eb05774967d2ffb49486c9b9a92743b8614d2da8f1d6e0"
     },
     "cache/git, pages on": {
       "answer": [
@@ -55,7 +55,7 @@
           "<home-cache>.json \"value\": [\n    {\n      \"added\": 3,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:aaaaaaaaaaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"fix(api): latency incident\"\n    },\n    {\n      \"added\": 13,\n      \"at\": \"2026-11-17T08:00:00+00:00\",\n      \"deleted\": 4,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:cccccccccccc\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"feat: design rfc\"\n    }\n  ]\n}"
         ]
       ],
-      "start": "48ce9c604714fc8ae426fad4c14bebb71593fece3818d8fe26a9e0e7a6cf204b"
+      "start": "023b3011217948c689af1dafd97fcf8ddd616363da1fcfa9fb7c1ecaa5c84852"
     },
     "cache/line breaks": {
       "answer": [
@@ -78,7 +78,7 @@
           "75d73288a2dde005ffccd64a.json \"value\": [\n    {\n      \"added\": 1,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 1,\n      \"id\": \"git:repo:aaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"repo\",\n      \"title\": \"fix: one\"\n    }\n  ]\n}"
         ]
       ],
-      "start": "2c85baf4625054a8feed784b5ce6e2fe8d1ef3d34387b57da5d3f0d6adb662a2"
+      "start": "eec1233c2d4c539c6af3ff6608f322f5bdf9c7207c61e5ae1f2146dd52f4d63c"
     },
     "day_run_usual_plan#0": {
       "args": [
@@ -100,7 +100,7 @@
         "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
       },
       "served": true,
-      "start": "7f435e4dbde861f57a01d72f2174655a9411e5a11a0df6f9dad56768fd966eed"
+      "start": "76bd4bf022d3c4fffb3674fb5bf7082c28dde64eab9e3304cdb6f10bf0142fe9"
     },
     "day_run_usual_plan#1": {
       "args": [
@@ -122,7 +122,7 @@
         "stdout": "Work day Fri Nov 20 (personal machine): 3 step(s); 0 done, 0 running, 3 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\nwarn: /synth-review has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\nwarn: /synth-ship has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n  1. /careerbrew              waiting  stage 1  [11111111]\n  2. /synth-review            waiting  stage 2 (from settings)  [not installed here]\n  3. /synth-ship              waiting  stage 3 (from settings)  [not installed here]\nstages: 3; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
       },
       "served": true,
-      "start": "d0af5020e3addbc1588d180f7552683ed4f260ac39c42372749ab7b2b9785988"
+      "start": "58b78bcea13563e2268a35ae1a40947e884fe1f96ab1c4cf5a93a63311638266"
     },
     "day_run_usual_plan#2": {
       "args": [
@@ -145,7 +145,7 @@
         "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 1 running, 0 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              running  stage 1  [overdue: run careerbrew day check]  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nhandled today: 1 checkout(s) or PR(s); later steps skip them\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
       },
       "served": true,
-      "start": "8ede1159d170a4749b9c2a12dc28348ca29d4fd48b7f2acd0c6915de9280af4c"
+      "start": "c1fe0e08ad8212b2005d39e9436f8035f7ca52971b4da4c0a5b5f8e8c861def2"
     },
     "day_run_usual_plan#4": {
       "args": [
@@ -170,7 +170,7 @@
         "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nquestions: 1 open; ask them once after the last step: careerbrew day question recheck\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
       },
       "served": true,
-      "start": "b7d4d1cab0ef411054f3a98d69790f361f76fe87d77776e086800b7e433ca6ca"
+      "start": "e3ecfacc813e0c563a0f8340173ab11942722ca0aacf7b9e723c610709eced0b"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#0": {
       "args": [
@@ -190,7 +190,7 @@
         "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
       },
       "served": true,
-      "start": "71e37c307e96445334f9bf0085d13e7dffa4e89debcaf4926e254f9fbb2a86f6"
+      "start": "68c5bd6ba1c3e63d68dafb003e9a3bdd862161a4e4da2d509e8d127e36119b90"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#1": {
       "args": [
@@ -211,7 +211,7 @@
         "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
       },
       "served": true,
-      "start": "4a1e2c5544a7f3bcf8e1dce94a1443d724da1379ba28e4c5f044904c1bec68ec"
+      "start": "05cbb41775ffee35ee36810335953ad20860f262c70a41053bebb73d54726267"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#2": {
       "args": [
@@ -231,7 +231,7 @@
         "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
       },
       "served": true,
-      "start": "9d6c4f97d878a415deb33c6e5d69c58bc7504bf40bee91b839cd006175ce01c1"
+      "start": "458be34687a7f5b1e6cec6192e26c0571f886e22b6adbfdd1e35db3eb8bb95bd"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#3": {
       "args": [
@@ -252,7 +252,7 @@
         "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
       },
       "served": true,
-      "start": "0b38fed253f9be61ce34a3ad1c566a73eb6ceaa3fe8e6ee3b2f59d48f1fe19de"
+      "start": "2a97dc935e20d0e11afee04da7e4445e7977ec7d954bc5978e99fe54053e6974"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#4": {
       "args": [
@@ -272,7 +272,7 @@
         "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
       },
       "served": true,
-      "start": "f0a2323470fd0e8c5360e8f755647adbaedf68488469be26af0788fbfbd53709"
+      "start": "4e16a6e62a57f49d6b4b340c842942d8f00158b9ad8b67c99a1caa5580700282"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#5": {
       "args": [
@@ -293,7 +293,7 @@
         "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
       },
       "served": true,
-      "start": "306caf188443cf33ba5818d0933f21775e7c7323cfa3ad93eb9519d19de7eb99"
+      "start": "f8414f680c07b03c70ac6778f9e38e853983e6ae8b20ea5d7a12bec9f47d00c2"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#6": {
       "args": [
@@ -315,7 +315,7 @@
         "stdout": "Work day Fri Nov 20 (personal machine): 2 step(s); 0 done, 0 running, 2 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\nwarn: /standup has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n  1. /careerbrew              waiting  stage 1  [11111111]\n  2. /standup                 waiting  stage 2 (from settings)  [not installed here]\nstages: 2; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
       },
       "served": true,
-      "start": "16419958a0379deff0901dbeb9d4489a640a118686c158b8f0226cc0ea9d64b3"
+      "start": "23acd3db668997ddebd805054993e2c4c455eb9a22e2cfe041490f55de6259f4"
     },
     "day_run_with_a_work_steps_setting_that_is_no_list#7": {
       "args": [
@@ -338,7 +338,7 @@
         "stdout": "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [{\"path\": \"<repo>\", \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"commit\": \"111111111111\", \"duplicate_of\": \"\"}], \"watch\": [\"<repo>\"], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-11-20\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-11-20T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-11-20T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-11-19\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Fri Nov 20\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 1, \"running\": 0, \"done\": 0, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}}\n"
       },
       "served": true,
-      "start": "e80d0e66f158bb9111d47e840381fdf2a03c88bcf22d480b5c6ca3be15da33ae"
+      "start": "2a6bcac217e26f1613a0c9a887e477b68a00b27ee080da268da4c87b7ae53447"
     },
     "indie_run_ranks_every_bet_and_writes_the_page#0": {
       "args": [
@@ -368,7 +368,7 @@
         "stdout": "page: <root>/live/data/out/reports/indie-day-20261120-090000.html\nindie-day: ok: indie day 2026-11-20: 3 session(s), 4 question(s) for you, 8/9 repos with a next action; 5 done, 0 blocker(s), 8 next action(s); next: careerbrew work session open beta (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "df154093a297e93808e256de01a74af839dbc88dfe3aa6069fa23237b49961bf"
+      "start": "6f01e5235e3bb58390fa402881aa3637ad6e48a7a54b410f78b19285160c6ce4"
     },
     "indie_run_ranks_every_bet_and_writes_the_page#1": {
       "args": [
@@ -399,7 +399,7 @@
         "stdout": "[REDACTED]: <root>/live/data/out/reports/[REDACTED]-day-20261120-090000.html\n[REDACTED]-day: ok: [REDACTED] day 2026-11-20: 3 session(s), 4 question(s) for you, 8/9 repos with a next action; 5 done, 0 blocker(s), 8 next action(s); next: careerbrew work session open beta (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "93fb5008fb2d4fb720ed4029bfb0c2adfcabef21e6c39eb975c56776fd1065f7"
+      "start": "cd601b958448c958d5f680b934c8b4479c8210b5b1fbd3b5e6204221faeb3e31"
     },
     "indie_run_ranks_every_bet_and_writes_the_page#2": {
       "args": [
@@ -426,7 +426,7 @@
         "stdout": "  1. beta                     SESSION   it has no measure command yet: measurement comes first -> build a command that prints the metric on its last line, then careerbrew indie bet beta --measure '<command>' and careerbrew indie measure beta\n  2. tools                    SESSION   not tried yet (2 outcome(s) in the last 28 days) -> deliver task at line 1 in TASKS.md\n  3. tools2                   active    not tried yet (2 outcome(s) in the last 28 days) -> no TASKS.md: add the first task for this bet, with its hypothesis and measurement\n  4. alpha                    active    2 outcome(s) in 3.2 agent-hour(s) over 2 session(s) -> deliver task a-3 in TASKS.md\n  5. heldb                    active    its metric was under the pivot line twice in a row: held -> owner: careerbrew indie decide heldb persevere|pivot|kill --yes\n  6. delta                    active    it lacks hypothesis, metric, success, pivot, measure: it gets no agent time -> owner: complete the bet (careerbrew indie bet delta ...)\n  7. gamma                    proposed  no income hypothesis yet: it gets no agent time -> owner: say how gamma leads to income (careerbrew indie bet gamma ..., then careerbrew indie decide gamma activate --yes)\n  8. paused                   paused    paused by the owner -> nothing until the owner decides again (careerbrew indie decide paused persevere --yes)\n  9. gone                     active    its folder is gone -> careerbrew indie decide gone kill --yes, or restore the folder\nindie day 2026-11-20: 2 session(s), 4 question(s) for you, 8/9 repos with a next action\n"
       },
       "served": true,
-      "start": "2fba1595c8c7d00999e800be1e64913a5d6dfa3a4381d158db3d99d15fe5ef89"
+      "start": "ed52d31b4ed91267e5985ed47b798e81e55564391ea7fd5c6f0bf8aca36cda7b"
     },
     "indie_run_refuses_on_a_corporate_machine#0": {
       "args": [
@@ -577,7 +577,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 0 lesson(s) to review, 2 source commit(s) since the last review; 3 adopted, 0 declined; trial: none\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 4 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 0 declined; trial: none\n  next: read L-indie-1 in skills/careerbrew-indie/LESSONS.md; trial it (careerbrew peer experiment --side work --start '<change>' --metric <metric> --lesson L-indie-1) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "f926c567d196036a00abf35a96c8cc9a5b6cb760afdfffcd89ace9370d4bc1c6"
+      "start": "46c22af2b60886414a2761a68e966de36c4be0317d3314a452aa626621f47e82"
     },
     "peer_status_reads_this_checkouts_lessons#1": {
       "args": [
@@ -600,7 +600,7 @@
         "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 3, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [\"L-indie-1\", \"L-indie-2\", \"L-indie-3\", \"L-indie-4\"], \"trials\": [], \"adopted\": 0, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read L-indie-1 in skills/careerbrew-indie/LESSONS.md; trial it (careerbrew peer experiment --side work --start '<change>' --metric <metric> --lesson L-indie-1) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "04339ac1087f3dfff80f9a1a7c88f58da01c64ffc006e0dc8e71a6b0b1e60652"
+      "start": "830e0985ba3e63010e6f2d745a3a2de5057272603cf743e29a9a384db345e509"
     },
     "peer_status_reads_this_checkouts_lessons#2": {
       "args": [
@@ -624,7 +624,7 @@
         "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [\"L-indie-1\", \"L-indie-2\", \"L-indie-3\", \"L-indie-4\"], \"trials\": [], \"adopted\": 0, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read L-indie-1 in skills/careerbrew-indie/LESSONS.md; trial it (careerbrew peer experiment --side work --start '<change>' --metric <metric> --lesson L-indie-1) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "3b4b15fce4fa3c3008f09f8c07afb0bb364cf664509211e5c424ae50066d853a"
+      "start": "1060c1e89f16e899ad2b436cbcde6e9e43113afea9eed754af2afef5c1c333bd"
     },
     "peer_status_reads_this_checkouts_lessons#3": {
       "args": [
@@ -647,7 +647,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 0 lesson(s) to review, 2 source commit(s) since the last review; 3 adopted, 0 declined; trial: none\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
       },
       "served": true,
-      "start": "b27824de0696d8becb20db69d5b7ea42e000523112d3287b6b120efcbacc6196"
+      "start": "e007dbf6ff0594ce023ffc0cadc0de428873c1e38a62b65d00d10a3101091627"
     },
     "peer_status_with_a_trial_history_and_bets#0": {
       "args": [
@@ -673,7 +673,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: x-work-1\n  next: finish trial x-work-1 first: careerbrew peer experiment --side work --close\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "5ca5089c8a4138116045dacb94da215677cb135ec70c611bd8b29a2014a91e23"
+      "start": "43e1b1e4fc74ec2e11d01f3819683721d09563feb62786e4b1288127f61455f7"
     },
     "peer_status_with_a_trial_history_and_bets#1": {
       "args": [
@@ -700,7 +700,7 @@
         "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"1111111\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"peer_metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "ec5c1551df628404e4c45fa06fec38b5ab6990603b8548f5c1405e56e1573637"
+      "start": "a546c95808e26beb70bd343715395123e002abd03cdf15f2bbcd9ee70825e930"
     },
     "peer_status_with_a_trial_history_and_bets#2": {
       "args": [
@@ -728,7 +728,7 @@
         "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "adafa672d79ff9df3157235b89b382cf2dec542a85d4f192a1a23060df6d53d0"
+      "start": "5f7fcd475ffa3a4f6634aac948852d5a88e8228d6baf31ccbb578bb1f5fa6f9a"
     },
     "peer_status_with_a_trial_history_and_bets#3": {
       "args": [
@@ -755,7 +755,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
       },
       "served": true,
-      "start": "6ef2ad89a7a5b71d864800bf1828586f24ee265ab1afa561f1f354050b26f606"
+      "start": "d2db2f7be1b8ffa67c648ae08c76388c9c92666c748e21c82947cc59a97258a7"
     },
     "peer_status_with_a_trial_history_and_bets#4": {
       "args": [
@@ -781,7 +781,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: x-work-1\n  next: finish trial x-work-1 first: careerbrew peer experiment --side work --close\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "5ca5089c8a4138116045dacb94da215677cb135ec70c611bd8b29a2014a91e23"
+      "start": "61d47003f68a8d9e6f149a7a5b36b72c29a5fbe36023b0823067652f9cf6e7e0"
     },
     "peer_status_with_a_trial_history_and_bets#5": {
       "args": [
@@ -808,7 +808,7 @@
         "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"peer_metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "ec5c1551df628404e4c45fa06fec38b5ab6990603b8548f5c1405e56e1573637"
+      "start": "958b5b456b62519f76d5140ba17a41ad93cefcbed68d2eb5a0f85fb33f5a7a54"
     },
     "peer_status_with_a_trial_history_and_bets#6": {
       "args": [
@@ -836,7 +836,7 @@
         "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "adafa672d79ff9df3157235b89b382cf2dec542a85d4f192a1a23060df6d53d0"
+      "start": "627cc204b93df0cd0de966a7b23451973ad5f25f645594dc51213186273089ee"
     },
     "peer_status_with_a_trial_history_and_bets#7": {
       "args": [
@@ -863,7 +863,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
       },
       "served": true,
-      "start": "6ef2ad89a7a5b71d864800bf1828586f24ee265ab1afa561f1f354050b26f606"
+      "start": "bed38930c121d49cd04d51b236d81d01aade814185973bde55d675f89b8c567c"
     },
     "peer_status_with_an_unknown_or_missing_marker#0": {
       "args": [
@@ -885,7 +885,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "26cab038f12d5c1b752add2a1f6692d8f598cfc5daf4b3ee880798a9d680edec"
+      "start": "c28330792be34e23f4497462b1ab094df0d171edea9b0d0b806f14fc3e6b9e81"
     },
     "peer_status_with_an_unknown_or_missing_marker#1": {
       "args": [
@@ -908,7 +908,7 @@
         "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "e3229ee2f8022459bf8f010f96deac9ad23936a89adac83be20e1bcac94c98aa"
+      "start": "adf9cb95a806c04e062dfe45dfc177cd71013be8dec268499a223d6bfca93b31"
     },
     "peer_status_with_an_unknown_or_missing_marker#2": {
       "args": [
@@ -932,7 +932,7 @@
         "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "60356508a0695a2d993e33f095f362c8340068fd1563c487679863bb26c98acc"
+      "start": "1335ecb2013fddfde915821954b9006b3aaf4513cf8b1122e75114f4a5cdc89d"
     },
     "peer_status_with_an_unknown_or_missing_marker#3": {
       "args": [
@@ -955,7 +955,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
       },
       "served": true,
-      "start": "641d37b28f6402eed21a67c31565698d34aa6ab74e8e20ac115fc8aaeac99a04"
+      "start": "79b438a9ade7d06cd462360f9dff82d6ecdea99378cf5293aeb4ae9779a2fe11"
     },
     "peer_status_with_an_unknown_or_missing_marker#4": {
       "args": [
@@ -977,7 +977,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 3 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 0 declined; trial: none\n  next: read L-work-1 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-1) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "d7b465403f1afd038e386cbf3d83e80babed08a7eb1f23b0aa9b631ee4ff91c5"
+      "start": "1c69f49ed6ecb26624a6e8baa80264c5ae9a654446699b6fc9f944b8701646df"
     },
     "peer_status_with_an_unknown_or_missing_marker#5": {
       "args": [
@@ -1000,7 +1000,7 @@
         "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-1\", \"L-work-2\", \"L-work-3\"], \"trials\": [], \"adopted\": 0, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-1 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-1) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "55489ee1680d596404bd95e840c6a2ab80ce3f2fb63f8a79ec9b73472832f91e"
+      "start": "4a3b788c4221d47a0fcd0660f48823adbf80c1898cd46159f2fc7482cb9c64fc"
     },
     "peer_status_with_an_unknown_or_missing_marker#6": {
       "args": [
@@ -1024,7 +1024,7 @@
         "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "7f7cf03957ea43516a571cf7fa968e28a8d691fb392f2e91e7d83f49127c6f62"
+      "start": "1976bd3180934eda634e37ad8955a86ce9e8390eb4265f50df97422349281e1b"
     },
     "peer_status_with_an_unknown_or_missing_marker#7": {
       "args": [
@@ -1047,7 +1047,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 3 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 0 declined; trial: none\n  next: read L-work-1 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-1) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
       },
       "served": true,
-      "start": "412ed9ad98a9e87a5d6ac9fc9f10a299e14ffd0584c3e2706580f71eb447c696"
+      "start": "e731173db873c32e8b66c713f5dadc8ceff8db91a8e2523b8d2831fe9b89c2e5"
     },
     "peer_status_with_known_markers#0": {
       "args": [
@@ -1069,7 +1069,7 @@
         "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "fb5c53437f29bfb574e19e4a0126fb1ce5235d4dc684821c057930933a76cb20"
+      "start": "20fcbac0c900b798eb4c3d93be9be08fc34b2c1218b37344355a37e0e632e7bc"
     },
     "peer_status_with_known_markers#1": {
       "args": [
@@ -1092,7 +1092,7 @@
         "stdout": "[REDACTED] (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from [REDACTED]: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-[REDACTED]-3 in skills/careerbrew-[REDACTED]-day/LESSONS.md; trial it (careerbrew peer experiment --side [REDACTED] --start '<change>' --metric <metric> --lesson L-[REDACTED]-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED]-day src/careerbrew/[REDACTED]day), then move the marker line in skills/careerbrew-[REDACTED]/LESSONS.md\n[REDACTED] (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from [REDACTED]: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED] src/careerbrew/[REDACTED].py), then move the marker line in skills/careerbrew-[REDACTED]-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "eaaece030defb78ebeef347ab4470358265e390dffcf1352030f99c0abfa48df"
+      "start": "607566f7ef9c0636014dc06943ebebdbad71c52b62ffef12b06fc77bd2710373"
     },
     "peer_status_with_known_markers#2": {
       "args": [
@@ -1116,7 +1116,7 @@
         "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"1111111\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "9621d095e19614bda3699bd66634da082a226c3a81dcc82e389be02d8b627ae7"
+      "start": "e6b0a7707ea1fd0c68f9b24c14dda0c572fd48152bb49fd886ab8822e107d115"
     },
     "peer_status_with_known_markers#3": {
       "args": [
@@ -1140,7 +1140,7 @@
         "stdout": "[REDACTED] (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from [REDACTED]: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED] src/careerbrew/[REDACTED].py), then move the marker line in skills/careerbrew-[REDACTED]-day/LESSONS.md\n"
       },
       "served": true,
-      "start": "309177e08f53acb958e47cafc15709131a35278146fa17c2a93d5d3ff6fb77e5"
+      "start": "a3fc8880a5d2a1643f9f8c0e06b359bbea39cc42a6a09eab68a5df6b2d81c766"
     },
     "peer_status_with_known_markers#4": {
       "args": [
@@ -1165,7 +1165,7 @@
         "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"1111111\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}]}\n"
       },
       "served": true,
-      "start": "c845f6b973789cbb583c5030458b1a7abd8d64c2765cc2c276140f8ac18a9ae1"
+      "start": "eed12937416601fe3867f774a8f9168c824a41ada77d51cb0d94445a0e25b7c3"
     },
     "peer_status_with_known_markers#5": {
       "args": [
@@ -1189,7 +1189,7 @@
         "stdout": "[REDACTED] (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from [REDACTED]: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-[REDACTED]-3 in skills/careerbrew-[REDACTED]-day/LESSONS.md; trial it (careerbrew peer experiment --side [REDACTED] --start '<change>' --metric <metric> --lesson L-[REDACTED]-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED]-day src/careerbrew/[REDACTED]day), then move the marker line in skills/careerbrew-[REDACTED]/LESSONS.md\n"
       },
       "served": true,
-      "start": "a4d093cf55f728c006a20870d1e5dc3975ba5d54b0d391b87c69c47c03bbb97c"
+      "start": "ef5be1b85337692968d1293a97d55182f572d780c2f272b170ef3d3f8daef16d"
     },
     "replay_measure_runs_real_prs#0": {
       "args": [
@@ -1215,7 +1215,7 @@
         "stdout": "  #7     yes  fails before, passes after\n  #6     no   only docs changed besides the tests\n  #5     no   no Python test file\n  #4     no   the tests fail on the PR itself: 1 failed in 0.01s\n  #3     no   the tests already pass before the PR\nreplay coverage: 1/5 small PRs make a runnable task (0.2)\n"
       },
       "served": true,
-      "start": "c873f33bfb854821d6fb2e82e80e2a4cc6f7d4965171c78003782201ce466eda"
+      "start": "6434c0307e0c2172dd419eeab12022fa7d9d4cfb164df056c2cd442ef760097d"
     },
     "replay_measure_runs_real_prs#1": {
       "args": [
@@ -1242,7 +1242,7 @@
         "stdout": "{\n  \"prs\": 5,\n  \"runnable\": 1,\n  \"share\": 0.2,\n  \"rows\": [\n    {\n      \"pr\": 7,\n      \"runnable\": true,\n      \"why\": \"fails before, passes after\"\n    },\n    {\n      \"pr\": 6,\n      \"runnable\": false,\n      \"why\": \"only docs changed besides the tests\"\n    },\n    {\n      \"pr\": 5,\n      \"runnable\": false,\n      \"why\": \"no Python test file\"\n    },\n    {\n      \"pr\": 4,\n      \"runnable\": false,\n      \"why\": \"the tests fail on the PR itself: 1 failed in 0.01s\"\n    },\n    {\n      \"pr\": 3,\n      \"runnable\": false,\n      \"why\": \"the tests already pass before the PR\"\n    }\n  ]\n}\n"
       },
       "served": true,
-      "start": "bde0d2bbd1ff95581f93b8f3ebd530d50de5f40d95f5f455c1d11c5364effb51"
+      "start": "cf359b0083738c3c7adcded5e6200f8323e62cf18aa04a84ac24e7f107201ba0"
     },
     "replay_measure_runs_real_prs#2": {
       "args": [
@@ -1270,7 +1270,7 @@
         "stdout": "  #7     yes  fails before, passes after\nreplay coverage: 1/1 small PRs make a runnable task (1.0)\n"
       },
       "served": true,
-      "start": "72c15d83672d050e752f1e620563f1d10fdd2cd998fafe5e0ba5fbe1f91a3f2f"
+      "start": "0d438fa0d93836078dea2f64c0f2e26d26279a6e6a7ab8e376ccf533b0090e8c"
     },
     "replay_measure_with_no_squash_merged_pr#0": {
       "args": [
@@ -1294,7 +1294,7 @@
         "stdout": "replay coverage: 0/0 small PRs make a runnable task (None)\n"
       },
       "served": true,
-      "start": "5b7757d44c004bc5e787fc7051a2b2d1c493f88714c5bae2c77010744d6c98c2"
+      "start": "5d6748e17c28cc85417be678f39a5531f0a94d6b869b4da1494332ce50d95ac3"
     },
     "replay_measure_with_no_squash_merged_pr#1": {
       "args": [
@@ -1321,7 +1321,7 @@
         "stdout": "{\n  \"prs\": 0,\n  \"runnable\": 0,\n  \"share\": null,\n  \"rows\": []\n}\n"
       },
       "served": true,
-      "start": "c23dea7be75a3793f3439d5db55ecf796c4976b0c9f600e5276ba3c39fd72a91"
+      "start": "1170036542ec3865980ac416f5f9e6ff35f0385d157bb583dce740b32e11510d"
     },
     "replay_measure_with_no_squash_merged_pr#2": {
       "args": [
@@ -1345,7 +1345,7 @@
         "stdout": "replay coverage: 0/0 small PRs make a runnable task (None)\n"
       },
       "served": true,
-      "start": "05130692294cf43257027c0f8722e465147b288232f7d6957f6eec62078a206a"
+      "start": "d966b79ea2971675fe49e5f2d916c04355ab887c5a44b6002d466c4fb32e244b"
     },
     "setup/day_run_usual_plan#3": {
       "answer": {
@@ -1469,7 +1469,7 @@
           "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 4 new, 4 total, 0 source error(s); 2 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "f659e6609ad29df7106c1c2f29e807e4bb37ac9944559db89c0972bf09cdfbae"
+      "start": "4fdbfbd87bc76b851d2b30a183ac8ca3bb3c2be1d51c7c9731e47f5d7d2d2612"
     },
     "terminal/work_collect_on_a_terminal_with_projects#0": {
       "answer": {
@@ -1502,7 +1502,7 @@
           "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "8955b916c90b8ab24a04d61de0915bb4b624fe9da88d738de33419c8b4564089"
+      "start": "e5c0798fddcb0bbc8600d9f098cc2cd94dfe22cd6cbcd9df81132388df3f5ea4"
     },
     "terminal/work_collect_on_a_terminal_with_projects#1": {
       "answer": {
@@ -1530,7 +1530,7 @@
           "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
         }
       },
-      "start": "cf994a5f3a42abfa6fe81d432ab208357f2e8cf08d11fe55dbd4c9bd3efc39fe"
+      "start": "3698a37faaf7209f8a2241cc6b89bf128034f4ad66c0f6c7369fc6245a387760"
     },
     "terminal/work_collect_on_a_terminal_with_projects#2": {
       "answer": {
@@ -1566,7 +1566,7 @@
           "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "08411e4df802b7d201050d44e30b3fcf293fb7af99f258f55b4a55448f81f3f3"
+      "start": "a08e1c91952340a066b21a8fa649303c23f47a57bfc7e9936043549133d382f5"
     },
     "terminal/work_collect_writes_project_notes_on_a_terminal#0": {
       "answer": {
@@ -1603,7 +1603,7 @@
           "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 2 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "154769c016fca29e2705d6442fd25bb65110c9b94c466b85e6e462fa2173e3d6"
+      "start": "7d62867be00b7452e7f884818d5c99a501c83aecc59bd1b4b6bb56e91b3a53c8"
     },
     "terminal/work_collect_writes_project_notes_on_a_terminal#1": {
       "answer": {
@@ -1635,7 +1635,7 @@
           "stdout": "evidence: 2 new, 2 total, 0 source error(s)\nproject memory: 1 note(s) written to 1 project(s)\n"
         }
       },
-      "start": "9d6067b36cd15385d7947f963d829cfd66e9ae137bd0d98104022258f21a4c92"
+      "start": "3ed5ed72ec4e0a0fff28597734d442a14991c09de3863cf1c6e4e6a4101c026b"
     },
     "terminal/work_collect_writes_project_notes_on_a_terminal#2": {
       "answer": {
@@ -1671,7 +1671,7 @@
           "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 0 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "8b5391f804f3e6c61d5c05a4004803584d9bc3a146a876fdcb2cebda6e9e23d3"
+      "start": "62f48ce48603fbcf9ca54ab133ff75b47ddda9b67958be71f53398500b3bf389"
     },
     "work_collect_adds_the_feed_evidence#0": {
       "args": [
@@ -1697,7 +1697,7 @@
         "stdout": "evidence: 4 new, 4 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "7871d48e0b2ecf72d802e5f525b660d6b2f80e5d500565045aec5a914492b34f"
+      "start": "a5102574d17d19e5d7242cb9da0631b96710a185095126170a20bdf84d08ed5c"
     },
     "work_collect_adds_the_feed_evidence#1": {
       "args": [
@@ -1776,7 +1776,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): \n"
       },
       "served": true,
-      "start": "4aa53e548b47f1f9564a0923eee23baad3c4150a2b8f9abd58de864428e6165c"
+      "start": "064b39dfa0cb2fcb739ac1d73c5d41fb0ec25c7637a2b6e68bf4267ed6b4b2c8"
     },
     "work_collect_gh_failures_pages_and_hosts#1": {
       "args": [
@@ -1800,7 +1800,7 @@
         "stdout": "evidence: 1 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "83279be6b348ebeaecb3487727f08c07929daf64c789b58d9d53833730d3b673"
+      "start": "bbdccce0b222380e6bf827a6c4f6d47b31a0465088326c38e18c2b7f250a2756"
     },
     "work_collect_gh_failures_pages_and_hosts#2": {
       "args": [
@@ -1829,7 +1829,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "5aeabf382bf8f2c31f46b9432b74b4a2ff3d954102e5dc155af50dc44ec4ff5e"
+      "start": "7e0f7fa539df8be96ceb710088a4c09d6b439b9b2245cf56308edc72f21ef9d8"
     },
     "work_collect_gh_failures_pages_and_hosts#3": {
       "args": [
@@ -1853,7 +1853,7 @@
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "a793ed7ee4673915910e1f1abb83a3e844718ff24681d9bf1ba845d2373026f0"
+      "start": "14f762e7400b4f71f375066acb7eb8e08bf64e8a33e708f9db1ecddad09fb6aa"
     },
     "work_collect_handles_odd_gh_answers#0": {
       "args": [
@@ -1877,7 +1877,7 @@
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "382edcb5ba62d93367eab40fc77c95f7566829202b0912db63c111204316eb71"
+      "start": "92762591527f6584f485433ba104b4ceddbadc31ab0ec260ac2453d65e4b7b95"
     },
     "work_collect_handles_odd_gh_answers#1": {
       "args": [
@@ -1901,7 +1901,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: 'number'\n"
       },
       "served": true,
-      "start": "382edcb5ba62d93367eab40fc77c95f7566829202b0912db63c111204316eb71"
+      "start": "f5e92f2bbd8f2c39003571be5765d6e3a6c7822798b6fba7c8cf15e1364ae008"
     },
     "work_collect_handles_odd_gh_answers#2": {
       "args": [
@@ -1925,7 +1925,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: 'url'\n"
       },
       "served": true,
-      "start": "382edcb5ba62d93367eab40fc77c95f7566829202b0912db63c111204316eb71"
+      "start": "41e4a0a596ff6525d9b9249d6785e47c9315454953c95762ff91e46752ae939d"
     },
     "work_collect_handles_odd_gh_answers#3": {
       "args": [
@@ -1949,7 +1949,7 @@
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "382edcb5ba62d93367eab40fc77c95f7566829202b0912db63c111204316eb71"
+      "start": "810c20d8e61d44d94854667c27734979de9c2ef32134ec68cd6942011b1f7f46"
     },
     "work_collect_handles_odd_gh_answers#4": {
       "args": [
@@ -1973,7 +1973,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): x\n"
       },
       "served": true,
-      "start": "382edcb5ba62d93367eab40fc77c95f7566829202b0912db63c111204316eb71"
+      "start": "f169338c5cb118e4a5e17ea41e1abbbb2af7e53fdb3ffacde1272fc61c922dba"
     },
     "work_collect_handles_odd_gh_answers#5": {
       "args": [
@@ -2002,7 +2002,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 3 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "f678eb5f7bbe2c44cfb0787bc656ec21e7bd2ce118200fed218a116c1c3e8268"
+      "start": "29756447cfe6ea816cad37798b892c31ab796c49f8be929bd2fb77b33ae85d49"
     },
     "work_collect_handles_odd_git_logs#0": {
       "args": [
@@ -2026,7 +2026,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error git: not enough values to unpack (expected 4, got 3)\n"
       },
       "served": true,
-      "start": "abda2d4ef3b62ff9ac032bfa8556370dd4e6d020d05c8c45355a9d4af89c575e"
+      "start": "f55ea7a0a3ebb110eadc87010c52c145b4f8c65c5d37bba2b658ffea6f5f8ad9"
     },
     "work_collect_in_a_sealed_home_and_with_an_example_profile#1": {
       "args": [
@@ -2054,7 +2054,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 3 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "e02e315519595df8be9680eef6aa0a74e834ef58a1e63adc52631538a970e59e"
+      "start": "6fdf7c77c04822572a91264c60d30193711f3d218622f2b2e403bcd674d3db64"
     },
     "work_collect_in_a_sealed_home_and_with_an_example_profile#2": {
       "args": [
@@ -2085,7 +2085,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "f455eb2df27337824a369d0f1dc62cfe49bd216f7068573bb4effef4dcb3dd3b"
+      "start": "2e8b6ef9b5bb124260646c9a9cc2a961eacb6f9348d802fcb99b4edcdd829601"
     },
     "work_collect_in_a_sealed_home_and_with_an_example_profile#3": {
       "args": [
@@ -2115,7 +2115,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "68aeba9815a51dc47a54f1fdb46a28ff173320001d1e059749d6a6037dcdb712"
+      "start": "00a4ece1d7815ff78ed4ecfd2c8778d335421e46315015ebf59e6d9d5498627f"
     },
     "work_collect_never_needs_python#0": {
       "args": [
@@ -2144,7 +2144,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "71a734580632128fc55c2ba985ddd90dfbf4c87b787d736f2d4f1ef18031657a"
+      "start": "56b6a36b887ae28c74c623d85d1614ec3924fb165bc4b9997cef49b77a01298f"
     },
     "work_collect_never_needs_python#1": {
       "args": [
@@ -2168,7 +2168,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): synthetic failure\n"
       },
       "served": true,
-      "start": "8eedb205f8e65ed537d9303fb9f97d796aa56f172d238426977a45759f3542db"
+      "start": "ed46152caef5657d4c4908a68c01fa9a884628df086e66bb34c9afb8b9804578"
     },
     "work_collect_reads_command_sources_and_connectors#0": {
       "args": [
@@ -2193,7 +2193,7 @@
         "stdout": "evidence: 2 new, 2 total, 1 source error(s)\n  source error command: command sources from user need `careerbrew plugin add <src> --allow-exec`\n"
       },
       "served": true,
-      "start": "0803c4e39f1a29e4e1dcaca0e0ed16af594946e9d017618c338c2848d0da172a"
+      "start": "963a89dcadbd80f115aab2d4e2b82892c6766c8beb7cff1bf7ba80de9db28a1f"
     },
     "work_collect_reads_command_sources_and_connectors#1": {
       "args": [
@@ -2224,7 +2224,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 2 new, 2 total, 1 source error(s); 1 done, 1 blocker(s), 3 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "7691aac1c468a47867f16751439a78f5583e2d87a215796b433a0ef4195da79f"
+      "start": "17214b9a220b78a36c0f56a24b1195da5d8523144c1738f99d9702af1ba4f233"
     },
     "work_collect_reads_command_sources_and_connectors#2": {
       "args": [
@@ -2281,7 +2281,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 7 new, 7 total, 1 source error(s); 1 done, 1 blocker(s), 3 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "d6c9dec1d77ea537941859039136d06bc811686519d2bb21ded27078c6f1d788"
+      "start": "566b7549fdb466f21a1d25a1db09cc6f89cd993952805923804a4de8648e36f7"
     },
     "work_collect_reads_git_sources#1": {
       "args": [
@@ -2309,7 +2309,7 @@
         "stdout": "evidence: 2 new, 2 total, 3 source error(s)\n  source error git: [Errno 2] No such file or directory: 'git'\n  source error git: [Errno 2] No such file or directory: 'git'\n  source error git: [Errno 2] No such file or directory: 'git'\n"
       },
       "served": true,
-      "start": "ef934a87debde9d22f3bec79b35c8ee92bd820bfe0853068f7ca686748623565"
+      "start": "98b1fe293d7d0a10808068aad58ee79fbbfe6a7bc5f3532ef1f60e3f186510c2"
     },
     "work_collect_records_each_failing_source#0": {
       "args": [
@@ -2333,7 +2333,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): HTTP 401: Bad credentials (https://api.example.test/graphql)\n"
       },
       "served": true,
-      "start": "182ddbde486ef2477d278ef4989a29f8e2e4770c2bc76e562373df160fbdb5c0"
+      "start": "f67d63639a67ca6abad875a0ff394aee98febe90c6b8c787e53a1903c766a7d7"
     },
     "work_collect_records_each_failing_source#1": {
       "args": [
@@ -2362,7 +2362,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 0 new, 0 total, 1 source error(s); 1 done, 1 blocker(s), 2 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "bd7e4e6a5a30858e7f923b861864236c5b13d2ec0b4f1a1152d06b71232f04f5"
+      "start": "cd46fd409a1fd87a03b5450e04d225b7130ab3a0cbbb8a096c355e856fbdf274"
     },
     "work_collect_records_each_failing_source#2": {
       "args": [
@@ -2392,7 +2392,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 2 new, 2 total, 1 source error(s); 1 done, 1 blocker(s), 3 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "600d6b7fb19e5949eb190f0d11af2d805fdd3f775b03b7380ca645e17ba3098a"
+      "start": "714c376b15087b1537afc9cbfed743597abe480aca70317f9934df135ca63149"
     },
     "work_collect_records_each_failing_source#3": {
       "args": [
@@ -2446,7 +2446,7 @@
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "8e401ab9d6ca04109203f8cba42a6d40b211f0d764ab7316afbd120b863aab6a"
+      "start": "b8bc9b27dbd573097de516093878dd080ea905709f4a092b209bf6d4cc4e306c"
     },
     "work_collect_redacts_every_line_with_the_profile_terms#1": {
       "args": [
@@ -2471,7 +2471,7 @@
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): token for [REDACTED] at [REDACTED] expired ([REDACTED])\n"
       },
       "served": true,
-      "start": "26359e54631a146a0ae798d82dd055e8e1fecb4d084af75ab7e0da0774a1a7a8"
+      "start": "15f10033d4ffcb19fb547fff79be7edb7ec689d2db01ebd871abdbc7a257ad96"
     },
     "work_collect_redacts_every_line_with_the_profile_terms#2": {
       "args": [
@@ -2501,7 +2501,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "2335ab75f65de0902d62e43389b7ff8aa78f3329bd9958060697b88ca63da16e"
+      "start": "b611094454414205a379864b25a948bcecce60c970ccb933af79bd6eec3b459d"
     },
     "work_collect_redacts_every_line_with_the_profile_terms#3": {
       "args": [
@@ -2531,7 +2531,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 0 new, 0 total, 1 source error(s); 1 done, 1 blocker(s), 2 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "8246dc447b2cc064f022b9839e1788f19093d89cd79d1f985e4c790b714ca2df"
+      "start": "0b45f84e725abbd42ebc43a0609e74df06647fb0973def2e13df1340ab1a255c"
     },
     "work_collect_usual_gh_run#0": {
       "args": [
@@ -2555,7 +2555,7 @@
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "44ed83ceafdbdabfe9bba2025ff7f4109cf9ac14a9d5cc571d868f51fd880ce3"
+      "start": "59f7cf53ca51f8b724771fc9631b4db9f55a10e035df4f10bbbb44c7e0e56482"
     },
     "work_collect_usual_gh_run#1": {
       "args": [
@@ -2579,7 +2579,7 @@
         "stdout": "evidence: 1 new, 3 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "e0c4896620fc97033e4289e949bbb9213f5d2478314bf4a637b47332a423dc7d"
+      "start": "57db02c3ce7e97feccdb45930263a6a42b5672baa9a8481b506ffa3c15a9febb"
     },
     "work_collect_usual_gh_run#2": {
       "args": [
@@ -2603,7 +2603,7 @@
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "cf7539c08eb5c6cbdcfbc5a920bd0206bf3963a41021522fe164a01972fa5a47"
+      "start": "00f14428a7a6294c9de6328969d546f718fa96e283bb48cfcae6335a19b63dcc"
     },
     "work_collect_usual_gh_run#3": {
       "args": [
@@ -2626,7 +2626,7 @@
         "stdout": "evidence: 0 new, 0 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "bf16ac9f1ec4afc721742c34ef2d9ab2b1787d34320eb3e45e19a9122b62eb7d"
+      "start": "c0b499cd20dad2c6e8d348fd1fc8df5fc4238970a20edd02e81b3cdb59a40d21"
     },
     "work_collect_with_a_source_that_has_no_kind#0": {
       "args": [
@@ -2772,7 +2772,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000-51.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "6e43eca4999ef77da50551021663f80462a14d9d06a9290803cefab425dcb440"
+      "start": "af4d7e48dc7f38dc6f04f3b5414528da73c65f4582d00a5d4b613eed46f5d661"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

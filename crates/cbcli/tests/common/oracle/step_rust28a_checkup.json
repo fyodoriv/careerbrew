@@ -20,7 +20,7 @@
         "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (-25 points since last checkup)\ncheckup: 10/11 passed\n"
       },
       "served": true,
-      "start": "e57d15a6f4143b013c0260a833ab8d57ed5b0b7e589fa8f8a8c6e6bc7ea65690"
+      "start": "ca030fd326254f704056f7034388d4a183e4bcd14776d3f71c488521444453a8"
     },
     "checkup_offline_writes_after_earlier_pages_like_python#0": {
       "args": [
@@ -50,7 +50,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000-6.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "d279b5cd9551542638eb8536079e89defadfc7182bfcb41a9aed2a36b0d6ebe6"
+      "start": "3ed77379ad73fcb66c616516c39244e7d6da77c3360ab588aefb1fd5770701d2"
     },
     "checkup_offline_writes_the_same_page_as_python#0": {
       "args": [
@@ -77,7 +77,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "47bfe7151b1b85466144ec8a60f73db490fd7f925823406941d6c29cda953307"
+      "start": "29fc2f9a21dab69178aac3ac498e9cefe231561ce9fad6b16d668fa9a4e552fa"
     },
     "checkup_online_with_no_source_matches_python#0": {
       "args": [
@@ -105,7 +105,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "2f8439dacbbe2bfc20c214030f8744afa24f80f02a2f06101e42575cef8817e9"
+      "start": "80cd17f37e6d15947349919feae10734fafc0c9ae60f22bcc429eee48910ac85"
     },
     "checkup_online_with_no_source_matches_python#1": {
       "args": [
@@ -128,7 +128,7 @@
         "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (-50 points since last checkup)\ncheckup: 10/11 passed\n"
       },
       "served": true,
-      "start": "4b36d703995279dd587dcee8984a2635b84b59c73cd0469ac9c8fce6f9f0e0ee"
+      "start": "0711009139361eecbb664ee37c7932e3a5614c2ed265587eca412a1efa61f008"
     },
     "checkup_online_with_stored_notes_matches_python#0": {
       "args": [
@@ -157,7 +157,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "5e0405841872754c030ad45a072522fe4cbfcf7ee4cc0beb118e48577921645f"
+      "start": "3adf35cc47993068fbd88a868e3e4689e3d89082faab7bbc8a41caefc92c77fd"
     },
     "checkup_online_with_stored_notes_matches_python#1": {
       "args": [
@@ -185,7 +185,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "97e2c074e607065bcc0adffeda1d817b57a97fe8dc0f323434f324fd7bd7e261"
+      "start": "e20c3173e50272237cfbcb48ef031a45e1c4dd8209ef3d113c8ac7d2b9ba983e"
     },
     "checkup_online_with_the_init_sources_file_matches_python#0": {
       "args": [
@@ -215,7 +215,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "cfc446dc865e5954151d0e05df1a506970179c0c12360d56f88f118269f97912"
+      "start": "608998a7c7ad4edf2bc9c94ef809cb5d3605d5f988177eb60136ed546079857d"
     },
     "checkup_online_with_the_init_sources_file_matches_python#1": {
       "args": [
@@ -243,7 +243,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "6c1436eaaba9fb33eac520fdee9f9f54f87e9e878940ac89474048de2e357c49"
+      "start": "1831ffd31c1d4a56cfd34cf4397919cb54fe655d237b0bb46906f831dc890ad1"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

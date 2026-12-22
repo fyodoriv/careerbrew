@@ -10,23 +10,23 @@
         "python": {
           "code": 1,
           "events": [
-            "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
-            "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+            "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+            "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
             "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
           ],
           "files": [
             ".plaintext 0",
             "checkup.json 58",
-            "out/reports/checkup-STAMP.html 5260",
-            "out/reports/checkup-STAMP.json 2133",
-            "out/reports/latest.html 5260",
-            "out/reports/latest.json 2133",
+            "out/reports/checkup-STAMP.html 5090",
+            "out/reports/checkup-STAMP.json 2052",
+            "out/reports/latest.html 5090",
+            "out/reports/latest.json 2052",
             "settings.yaml 18"
           ],
-          "stdout": "page: <root>/live/data/out/reports/checkup-STAMP.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: FileNotFoundError (agents: careerbrew report latest --json)\n"
+          "stdout": "page: <root>/live/data/out/reports/checkup-STAMP.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "0aef6b6ea87990b53e61a8484b17de453d9c5230d1f77a36390f4577772c91ea"
+      "start": "7d719d6cb789792cc60bd7a10a6b52ab4d6ce6d94921d8231011c3103f48185b"
     },
     "open_and_notify_open_reuse_the_running_web_app#0": {
       "answer": [
@@ -135,7 +135,7 @@
           "stdout": "page: <root>/live/data/out/reports/start-STAMP.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-11-23; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
         }
       },
-      "start": "815942f4d8ae41c2320b1604fc55cf5b9d32f80d53d405ce6b6459c73b2bfde5"
+      "start": "162fc49aa1538382938902c9cf409abcf32e67d684f286127d673e03e3d6a82d"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
