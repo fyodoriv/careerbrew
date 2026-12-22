@@ -543,6 +543,9 @@ fn keep_old(row: &mut Value, old: Option<&Value>) {
                 row["research"] = json!(kept);
             }
         }
+        if let Some(review) = old.get("agent_analysis") {
+            row["agent_analysis"] = review.clone();
+        }
         if old
             .get("ask_mark")
             .is_some_and(|value| !text(Some(value)).is_empty())

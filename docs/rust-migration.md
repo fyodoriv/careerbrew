@@ -4057,6 +4057,9 @@ native command refuses. These parts have no native form to test:
 - The feed ask list in the web server.
 - The count of suggestions not shown.
 
+The review port found a Rust bug: a new ingest or retriage dropped the stored
+agent review. The Rust code now keeps it, as Python does.
+
 ### rust-19: Port job search, interview prep and public research
 
 - **Depends on:** `rust-08`, `rust-09`, `rust-12`, `rust-20`.
