@@ -6,6 +6,8 @@ only_with:
   bedrock: [aws, amazon]
   cost per answer: [llm, llms, model, models, ai]
   embeddings: [text, vector, embedding model]
+  fine tune: [model, models, llm, llms, gpt]
+  fine tuning: [model, models, llm, llms, gpt]
   model call: [llm, ai]
   model calls: [llm, ai]
 never_with:
@@ -45,7 +47,7 @@ areas:
     benefit: "The team agrees on what a good answer is, and can stop a bad release"
     first_step: "Pick 10 answers, label them apart, then compare"
     evidence: "How often the two sets of labels agree, and today's score"
-    words: [evals, eval set, llm eval, llm evaluation, llm judge, llm as judge, golden answers, label llm answers, hallucination, hallucinations]
+    words: [evals, eval set, llm eval, llm evaluation, llm judge, llm as judge, golden answers, label llm answers, hallucination, hallucinations, golden dataset]
   - id: agents
     move: "Give one internal task to an agent with two tools, a step limit and an approval step"
     benefit: "A repeated task gets faster, and a person still approves the risky step"
@@ -56,7 +58,7 @@ areas:
         benefit: "Any assistant can use the tool, and a person still approves changes"
         first_step: "Pick one read-only action of the tool and write down who may call it"
         evidence: "A link to the server and to one approved run"
-    words: [ai agent, ai agents, llm agent, llm agents, agentic, tool calling, function calling, langgraph, langchain, mcp server, agent loop, copilot]
+    words: [ai agent, ai agents, llm agent, llm agents, agentic, tool calling, function calling, langgraph, langchain, mcp server, multi agent, agent loop, copilot]
   - id: safety
     move: "List the ways someone could trick our AI feature, and test each one"
     benefit: "We find leaks before users do"
@@ -83,7 +85,7 @@ areas:
     benefit: "We pay for the model we need, and can show why"
     first_step: "Pick 10 cases and run both models on them"
     evidence: "One page with quality, cost and speed"
-    words: [compare llms, llm comparison, llm benchmark, benchmark llms, local llm, llm fine tuning, fine tune the model, model fine tuning, finetuning]
+    words: [compare llms, llm comparison, llm benchmark, benchmark llms, local llm, llm fine tuning, fine tune the model, model fine tuning, fine tune, fine tuning, finetuning]
   - id: system-design
     move: "Write the design for our next AI feature and ask an AI engineer to find its weak points"
     benefit: "Problems come up on paper, not after launch"

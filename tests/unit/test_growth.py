@@ -169,6 +169,53 @@ def _grow(monkeypatch):
     _owner(monkeypatch, "goals", "set", "Grow into AI engineering", "--kind", "grow", "--topics", "ai engineering", "--minutes", "30")
 
 
+# Written without looking at the word lists.
+HELD_OUT_ORDINARY = (
+    "Migrate the settings page to the new design system",
+    "Fix flaky checkout test on Safari",
+    "Add retry to the webhook sender",
+    "Upgrade React Router to version 7",
+    "Split the monolith's billing module",
+    "Fix the memory leak in the event listener",
+    "Add rate limits to the public API gateway",
+    "Write a runbook for the database failover",
+    "Tune the search box debounce",
+    "Improve prompt text in the delete dialog",
+    "Agents page: fix sorting of support agents",
+    "Evaluate a new date picker library",
+    "Train new hires on the release process",
+    "Fix token refresh in the login flow",
+    "Add an index to speed up order search",
+    "Log latency percentiles for the checkout API",
+    "Reduce bundle size of the dashboard",
+    "Update the model layer after the schema change",
+    "Fix context menu position on small screens",
+    "Add tracing to the payments service",
+    "Clean up unused feature flags",
+    "Move the MCP folder to the archive drive",
+    "Set up a sandbox account for the tax form",
+    "Review the accessibility audit",
+    "Fix the claude-monet theme colours",
+)
+HELD_OUT_AI = (
+    "Build a RAG prototype over the help articles",
+    "Write evals for the summary feature",
+    "Add an LLM judge to the nightly test run",
+    "Reduce hallucinations in the help assistant",
+    "Ship an AI assistant for form filling",
+    "Add guardrails against prompt injection",
+    "Fine-tune a small model for ticket labels",
+    "Expose our API through an MCP server",
+    "Compare Claude and Gemini for extraction",
+    "Cache LLM answers to cut token cost",
+    "Add semantic search to the docs site",
+    "Build a multi-agent workflow for refunds",
+    "Stream chatbot replies in the web app",
+    "Create a golden dataset for the classifier prompts",
+    "Add tool calling to the copilot",
+)
+
+
 def test_ordinary_engineering_titles_are_not_ai_work():
     assert len(ORDINARY) >= 40
     assert {t: a for t in ORDINARY if (a := growth.area_of({"title": t}))} == {}
@@ -182,6 +229,11 @@ def test_ai_engineering_titles_name_their_area():
 def test_a_reviewers_titles_are_told_apart():
     assert [t for t in REVIEW_ORDINARY if growth.area_of({"title": t})] == []
     assert {t: got for t, a in REVIEW_AI if (got := growth.area_of({"title": t})) != a} == {}
+
+
+def test_titles_nobody_tuned_the_words_for_stay_apart():
+    assert sum(growth.area_of({"title": t}) is not None for t in HELD_OUT_ORDINARY) <= 1
+    assert sum(growth.area_of({"title": t}) is not None for t in HELD_OUT_AI) >= 13
 
 
 def test_an_ai_tag_wins_over_the_title():

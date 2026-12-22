@@ -119,6 +119,10 @@ out="$(cb goals set "Onsite" --kind interview 2>&1 || true)"
 expect "$out" "corporate" "a job-hunt goal is still refused"
 
 
+for word in interview recruiter hiring résumé portfolio "job search" "job hunt" "job offer" LinkedIn applicant; do
+  if grep -qiF -- "$word" <<<"$seen"; then printf '%s\n' "$seen" >&2; fail "no job-search word in any output (found: $word)"; fi
+done
+
 # 5. the lane: one lesson through the CLI, then the next step, with the minutes logged
 left() { growth | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["lane"]["minutes_left"])'; }
 step_id() { sed -n 's/.*"id": "\([^"]*\)".*/\1/p' <<<"$1" | tail -1; }
