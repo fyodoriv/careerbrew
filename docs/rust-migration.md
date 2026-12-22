@@ -6039,6 +6039,13 @@ After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 - **Pivot**: Stop on 1 unsafe write or 1 new fallback. Keep a guard where the corresponding storage operation lacks coverage.
 - **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
 
+Draft replacement opens the previous record before the lock and again
+under it. Store replaces the file atomically. The concepts importer opens
+both destinations before changing either one. Profile edits read through
+Store and review appends its history under the vault lock. The 16 recorded
+successes cover four home variants per command. This changes no census
+rows because those probes do not reach the writes.
+
 #### Profile-aware CLI output (#1250)
 
 **Hypothesis.** Reading terms before a write and matching each Python
