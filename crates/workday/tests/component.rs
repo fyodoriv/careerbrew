@@ -314,3 +314,45 @@ fn declared_steps_carry_about() {
         ["/a", "/b", "/careerbrew"].map(|name| steps::entry(&json!(name), "settings").unwrap());
     assert_eq!(steps::missing_about(&bare), ["/a", "/b", "/careerbrew"]);
 }
+
+/// #221: exercise the text and exit status, then read back the session store.
+#[test]
+fn a_project_reuses_its_id_without_disclosing_another_project() {
+    use careerbrew_projects::projects;
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    setup(scratch.path());
+    let root = scratch.path().join("data");
+    std::fs::create_dir_all(&root).unwrap();
+    for project in ["first-project", "other-project"] {
+        projects::add(&root, project, projects::AddOptions::default()).unwrap();
+    }
+    let open = |project: &str, id: &str, code: i32| {
+        let result = work_session::open_cli(&root, project, id, false, false);
+        assert_eq!(result["exit"], code, "{result}");
+        result["stdout"].as_str().unwrap().to_owned()
+    };
+    let only_session = || {
+        let rows = work_session::listing(&root, true).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["id"], "first-session");
+        assert_eq!(rows[0]["state"], "live");
+    };
+    assert!(open("first-project", "first-session", 0).contains("opened"));
+    assert!(open("first-project", "first-session", 0).contains("session first-session reused"));
+    only_session();
+    let occupied = open("first-project", "second-session", 2);
+    assert!(occupied.contains("already has a live session today, first-session"));
+    let refused = open("other-project", "first-session", 2);
+    assert!(refused.contains("belongs to another open session"));
+    assert!(refused.contains("work session list"));
+    assert!(!refused.contains("first-project"));
+    let error =
+        careerbrew_sessions::sessions::open_session(&root, "other-project", "first-session")
+            .unwrap_err();
+    assert_eq!(error.class, "SessionError");
+    assert!(refused.contains(&error.message));
+    only_session();
+}

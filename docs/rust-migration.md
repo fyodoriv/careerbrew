@@ -2759,13 +2759,19 @@ bytes in the home and data folders before and after the refusal.
   controls returned `keep-python`. The crate table marks `careerbrew-sessions`
   `none: component parity only`; routes, shipped crates and activation are unchanged.
 
-#### Project session reuse (#303)
+#### Project session reuse (#1524, #303)
 
 - **Hypothesis** — The native session component can distinguish a repeat open, a competing ID and an ID already in use on another project.
 - **Measurement** — Run `cargo test --locked -p careerbrew-workday --test component` on hosted Linux. Compare exit codes, messages and the stored session list.
 - **Success** — The first open and repeat both return 0 and leave one session. Both conflicts return 2. The cross-project refusal names zero other projects. Remove one Python file.
 - **Pivot** — Keep the Python test if a status, message or record differs, or if the refusal reveals a project.
 - **Anchor** — The [project session implementation](../src/careerbrew/work/sessions.py) at `49a1ad70b` (2026).
+
+The new component check calls `work_session::open_cli` against an encrypted
+temporary home. It reads the session list after reuse and again after the
+two refusals. The command router still forwards opens for known projects
+to Python. The [US-107 CLI story](../tests/e2e/us-107-project-sessions.sh)
+keeps checking that path.
 
 ### rust-11: Port project imports, exact source links and memory sync
 
