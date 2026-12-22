@@ -4,11 +4,11 @@
 //! It refuses (None, Python then runs it) before the first write on every
 //! home `rust28c` refuses for another file or setting, on a ranked project
 //! priority, and on a row only Python can read.
-use careerbrew_career::py::Re;
 use super::{
     calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, planner,
     settings, week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
+use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, project_priority, projects};
 use chrono::{Datelike, NaiveDate};
@@ -29,7 +29,11 @@ pub(super) struct Saved {
 /// `len()` of every done group.
 pub(super) fn done_count(day: &Value) -> usize {
     day["done"].as_object().map_or(0, |groups| {
-        groups.values().filter_map(Value::as_array).map(Vec::len).sum()
+        groups
+            .values()
+            .filter_map(Value::as_array)
+            .map(Vec::len)
+            .sum()
     })
 }
 
@@ -52,7 +56,10 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
         if careerbrew_day::truthy(event.as_object()?.get("personal")) {
             let id = event["id"].as_str()?;
             out.insert(id.to_owned());
-            if let Some(ts) = slack.captures(id).and_then(|g| g.into_iter().next().flatten()) {
+            if let Some(ts) = slack
+                .captures(id)
+                .and_then(|g| g.into_iter().next().flatten())
+            {
                 out.insert(format!("slack:{ts}"));
             }
         }

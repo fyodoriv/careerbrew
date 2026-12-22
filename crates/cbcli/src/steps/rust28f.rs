@@ -32,12 +32,12 @@
 //!   and reading them stays Python (`career_ops.applications`).
 //!
 //! Every refusal comes before any write.
-use careerbrew_career::career_ops::{company_key, tracker_paths};
-pub(super) use careerbrew_career::stored::py_round;
 use super::rust18::{ok, py_now, py_now_utc, read_map_yaml, zone_name};
 use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_career::career_ops::{company_key, tracker_paths};
+pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
