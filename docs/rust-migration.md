@@ -11134,6 +11134,12 @@ reason for each row and split the work by reason.
 
 ## One checkup after a page write fails (#741)
 
+After `checkup` saves coverage and logs the run, a failed page write
+ends the command with exit 1 and a single `cli.error`. This applies even
+without plugins. Rust prints a short error. The dated files already
+written remain on disk. A failure updating `latest.html` can leave
+the previous latest report in place.
+
 **Hypothesis.** Keeping the report failure in Rust prevents a duplicate
 checkup and preserves the coverage change from the start of the run.
 
