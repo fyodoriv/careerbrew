@@ -1,2 +1,3 @@
 crates/cbcli/src/steps/rust28e.rs,keep-native,rust-00,native CLI handlers owned by step rust28e
 crates/cbcli/tests/step_rust28e.rs,keep-native,rust-00,native CLI parity cases for the rust28e metrics field handler: served cases; refused inputs; negative controls
+crates/cbcli/tests/step_rust28e_salt.rs,keep-native,rust-00,native CLI case for metrics field in a home with no salt: recorded Python answers for text and JSON and an encrypted home
