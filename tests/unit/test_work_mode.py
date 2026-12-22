@@ -179,8 +179,8 @@ def test_work_args_reach_day_run_and_a_corporate_machine_refuses_indie(home, mon
     monkeypatch.setenv(mode.ARGS_ENV, "indie my-bet")
     assert cli.main(["day", "run", "--json"]) == 0
     got = json.loads(capsys.readouterr().out)["mode"]
-    assert got["argument"] == "indie my-bet"
-    assert "personal-only" in got["refused"]
+    assert got["argument"] == "", "a refused word is in `refused` only"
+    assert "`indie`" in got["refused"] and "personal-only" in got["refused"]
     assert [t["id"] for t in got["tracks"]] == ["corporate-setup", "work-day"]
 
 
