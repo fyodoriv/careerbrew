@@ -5,7 +5,7 @@
 //!
 //! Each handler refuses (exit 64, Python runs it) before any write when a
 //! case could differ from Python:
-//! - a business grant on data show, plugin history on review, or unreadable redaction terms;
+//! - a business grant on data show, or unreadable redaction terms;
 //! - a run page summary Python would read, sort or print differently (an
 //!   unsure JSON form, a duplicate key, a number Python re-spells, a tie in
 //!   the sort, a missing field Python would crash on);
