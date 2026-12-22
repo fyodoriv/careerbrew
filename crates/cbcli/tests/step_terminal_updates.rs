@@ -110,6 +110,38 @@ fn terminal_pair_init_matches_only_after_checking_each_generated_key() {
 }
 
 #[test]
+fn absent_pick_does_not_select_an_empty_option() {
+    strict(NOW);
+    let home = prepare_setup(&QUESTIONS);
+    let path = home._dir.path().join("snap/data/day/work-2026-11-20.json");
+    let mut day: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    day["questions"][0].as_object_mut().unwrap().remove("pick");
+    for options in [vec![""], vec!["", "later"]] {
+        day["questions"][0]["options"] = serde_json::json!(options);
+        std::fs::write(&path, day.to_string()).unwrap();
+        for args in [&["day", "question", "list"][..], RECHECK] {
+            common::assert_same_tty(&home, args, "absent pick");
+            assert!(!common::native_terminal(&home, args)
+                .stdout
+                .contains("(pick)"));
+        }
+    }
+}
+
+#[test]
+fn recheck_refuses_control_text_before_emitting_an_event() {
+    strict(NOW);
+    let home = prepare_setup(&QUESTIONS);
+    let path = home._dir.path().join("snap/data/day/work-2026-11-20.json");
+    let mut day: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    day["questions"][0]["text"] = "first\nsecond".into();
+    std::fs::write(path, day.to_string()).unwrap();
+    common::native_tty_refusal(&home, RECHECK, "control in question");
+}
+
+#[test]
 fn a_terminal_hint_alone_cannot_send_a_key_to_a_pipe() {
     strict(NOW);
     let mut home = prepare_setup(&EMPTY);
@@ -118,6 +150,31 @@ fn a_terminal_hint_alone_cannot_send_a_key_to_a_pipe() {
     assert_eq!(got.code, Some(64));
     assert!(got.stdout.is_empty() && got.events.is_empty());
     assert!(!home.home.join(".config/careerbrew/pair.key").exists());
+}
+
+#[test]
+fn pairing_refuses_a_false_hint_or_only_terminal_input() {
+    use std::process::{Command, Stdio};
+    strict(NOW);
+    let home = prepare_setup(&EMPTY);
+    for terminal_output in [true, false] {
+        common::restore(&home);
+        let (_master, slave) = common::terminal_pair();
+        let mut cmd = Command::new(common::BIN);
+        common::base(&mut cmd, &home);
+        if terminal_output {
+            cmd.stdin(Stdio::null())
+                .stdout(slave)
+                .env("CAREERBREW_NATIVE_STDOUT_TTY", "0");
+        } else {
+            cmd.stdin(slave).stdout(Stdio::piped());
+        }
+        let got = cmd.args(PAIR).output().unwrap();
+        assert_eq!(got.status.code(), Some(64));
+        assert!(got.stdout.is_empty());
+        assert!(!home.home.join(".config/careerbrew/pair.key").exists());
+        assert!(!home.data.join("logs/events.jsonl").exists());
+    }
 }
 
 #[test]

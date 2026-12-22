@@ -5,7 +5,8 @@
 //! one line from stdin, and answers for every line: a read cannot be given
 //! back to Python. Only `pair init` on a real terminal prints the key.
 //! A run hands off to Python (exit 64) before changing the key in these cases:
-//! - `pair init` when the terminal flag and stdout disagree, and
+//! - `pair init` when the terminal flag and stdout disagree, or when
+//!   stdin is a terminal and stdout is redirected;
 //!   `pair join` with no key on a terminal (Python shows a hidden prompt);
 //! - a key path inside the data folder, relative, or not plain;
 //! - a key path or a folder above it that is not a file or folder, or that

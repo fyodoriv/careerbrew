@@ -753,14 +753,14 @@ pub(super) fn question_text(q: &Value) -> Option<String> {
             .map(str::to_owned)
     };
     let pick = match q.get("pick") {
-        None => String::new(),
-        Some(value) => line(value)?,
+        None => None,
+        Some(value) => Some(line(value)?),
     };
     let mut options = Vec::new();
     if let Some(value) = q.get("options") {
         for option in value.as_array()? {
             let option = line(option)?;
-            options.push(if option == pick {
+            options.push(if pick.as_ref() == Some(&option) {
                 format!("{option} (pick)")
             } else {
                 option
@@ -768,9 +768,10 @@ pub(super) fn question_text(q: &Value) -> Option<String> {
         }
     }
     let mut out = format!("  {}", line(q.get("text")?)?);
+    let options = options.join(", ");
     if !options.is_empty() {
-        out += &format!("  [{}]", options.join(", "));
-    } else if !pick.is_empty() {
+        out += &format!("  [{options}]");
+    } else if let Some(pick) = pick.filter(|s| !s.is_empty()) {
         out += &format!("; pick: {pick}");
     }
     Some(out)
