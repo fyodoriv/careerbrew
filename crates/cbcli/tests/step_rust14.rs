@@ -115,6 +115,29 @@ fn work_live_stop_refuses_what_it_cannot_copy() {
 }
 
 #[test]
+fn broken_redaction_inputs_refuse_before_stopping_the_feed() {
+    strict("2026-11-20T09:00:00");
+    for (file, bytes) in [
+        ("sensitive-terms.txt", &[0xff][..]),
+        ("plugins.lock.json", b"{"),
+        ("profile.yaml", b"sensitive: ["),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "broken-redaction",
+            cli: &[],
+            files: &[("work/live/state.json", RUNNING)],
+        });
+        std::fs::write(home._dir.path().join("snap/data").join(file), bytes).unwrap();
+        assert_refused(&home, &["work", "live", "stop"], file);
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("work/live/state.json")).unwrap(),
+            RUNNING,
+            "{file}"
+        );
+    }
+}
+
+#[test]
 fn notify_list_matches_python() {
     strict("2026-11-20T09:00:00");
     let homes = [
@@ -896,6 +919,7 @@ fn recorded_review_counts_people_and_never_prints_the_draft() {
                 "work/connectors.yaml",
                 "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
             ),
+            ("profile.yaml", "sensitive: [hidden]\n"),
             ("short.txt", "@ana-dev @example/backend"),
             ("ready.txt", "@ana-dev @ben-dev"),
         ],
@@ -908,10 +932,9 @@ fn recorded_review_counts_people_and_never_prints_the_draft() {
     with_env(&mut home, "CB_T", "synthetic-not-a-token");
     let url = "https://github.com/example/shop/pull/7";
     let args = ["work", "review-ask", url];
-    assert_same(&home, &args, true, "recorded review");
-    let review = observe(&home, &args, &Side::Native);
+    let (review, _) = compare_live(&home, &args, true, "recorded review");
     assert_eq!(review.code, Some(0));
-    assert!(review.stdout.contains("draft hidden"));
+    assert!(review.stdout.contains("draft [REDACTED]"));
     assert!(!review.stdout.contains("ana-dev"));
     for (name, code) in [("short.txt", 1), ("ready.txt", 0)] {
         let file = home.data.join(name);
