@@ -201,7 +201,7 @@ fn declared(url: &str, servers: Option<&str>) -> bool {
         let (_, host, port) = origin(&url);
         port.is_some_and(|port| {
             let server = format!("{host}:{port}");
-            servers.split(',').any(|item| item == server)
+            servers.split(',').any(|item| item.trim() == server)
         })
     })
 }

@@ -19,7 +19,8 @@ _open = urllib.request.OpenerDirector.open
 
 def _guarded(self, fullurl, *args, **kwargs):
     url = urllib.parse.urlsplit(getattr(fullurl, "full_url", fullurl))
-    if url.path.endswith("/chat/completions") and url.netloc not in (_allowed or "").split(","):
+    allowed = [server.strip() for server in (_allowed or "").split(",")]
+    if url.path.endswith("/chat/completions") and url.netloc not in allowed:
         raise urllib.error.URLError(ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused"))
     return _open(self, fullurl, *args, **kwargs)
 

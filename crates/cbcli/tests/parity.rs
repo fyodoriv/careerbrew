@@ -310,7 +310,8 @@ fn web_read(home: &Home, name: &str, explicit_file: bool, native: bool) -> Obser
     } else {
         let mut cmd = Command::new(repo().join(".venv/bin/python"));
         cmd.args([
-            "-I",
+            "-P",
+            "-s",
             "-B",
             "-c",
             r#"
@@ -485,7 +486,8 @@ fn repeatable_options_consume_the_same_words_as_argparse() {
     base(&mut python, &h);
     let out = python
         .args([
-            "-I",
+            "-P",
+            "-s",
             "-c",
             r#"
 import argparse, json
