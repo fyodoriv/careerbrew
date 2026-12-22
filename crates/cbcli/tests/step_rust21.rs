@@ -599,19 +599,19 @@ fn teach_complete_answers_like_python() {
             "complete-stale",
             &["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"],
             2,
-            "",
+            "error: lesson:graphs#3 is not the current step; it is lesson:graphs. Run `careerbrew teach next --json`.\n",
         ),
         (
             "complete-wrong-flag",
             &["lesson:graphs", "--rating", "good", "--seconds", "60"],
             2,
-            "",
+            "error: a lesson step takes --confirm and --explain-file, not --rating\n",
         ),
         (
             "complete-bad-seconds",
             &["lesson:graphs", "--confirm", "yes", "--seconds", "-1"],
             2,
-            "",
+            "error: --seconds must be from 0 to 86400\n",
         ),
     ];
     for (id, rest, code, stdout) in cases {

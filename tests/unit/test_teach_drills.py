@@ -82,11 +82,22 @@ def test_the_first_drill_comes_after_the_days_exercise_and_is_scored_once():
     assert teacher.next_step()["kind"] != "drill", "one AI drill a week"
 
 
+def _until_drill():
+    step = teacher.next_step()
+    for _ in range(12):
+        if step["kind"] == "drill":
+            break
+        _finish(step)
+        step = teacher.next_step()
+    return step
+
+
 def test_the_drill_the_plan_names_this_week_is_offered_once():
     _goal()
     _plan("ai-sd-evals-1")
-    step = teacher.next_step()
-    assert (step["kind"], step["drill"]["id"]) == ("drill", "ai-sd-evals-1"), "a day with no study yet has room"
+    _confirm(*PATTERNS)
+    step = _until_drill()
+    assert (step["kind"], step["drill"]["id"]) == ("drill", "ai-sd-evals-1"), "the plan's drill, after the exercise"
     _finish(step)
     assert teacher.next_step()["kind"] != "drill"
 
@@ -119,8 +130,10 @@ def test_a_corporate_machine_never_reads_the_plan_and_gets_only_ai_drills(monkey
 def test_the_first_design_drill_opens_the_design_cards():
     _goal()
     _plan("ai-sd-evals-1")
-    step = teacher.next_step()
+    _confirm(PATTERNS[0])  # the other lessons are open, so only the drill can start system design
+    step = _until_drill()
     assert step["kind"] == "drill"
+    assert not any(DESIGN in cards.all_cards()[r["ref"]]["tags"] for r in teacher.log() if r["kind"] == "card")
     done = _finish(step)
     following = done["next"]
     for _ in range(3):
@@ -185,9 +198,9 @@ AGAIN = "next: Lesson: graphs\nid: lesson:graphs#1\n"
         (["lesson:graphs", "--confirm", "yes", "--seconds", "60"], 0, "Confirmed. Now try it on a real problem.\nnext: Count the land masses\nid: exercise:number-of-islands\n"),
         (["lesson:graphs", "--confirm", "not-yet", "--seconds", "60"], 0, LATER + AGAIN),
         (["lesson:graphs", "--skip", "--seconds", "5"], 0, "Skipped for now.\n" + AGAIN),
-        (["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"], 2, ""),
-        (["lesson:graphs", "--rating", "good", "--seconds", "60"], 2, ""),
-        (["lesson:graphs", "--confirm", "yes", "--seconds", "-1"], 2, ""),
+        (["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"], 2, "error: lesson:graphs#3 is not the current step; it is lesson:graphs. Run `careerbrew teach next --json`.\n"),
+        (["lesson:graphs", "--rating", "good", "--seconds", "60"], 2, "error: a lesson step takes --confirm and --explain-file, not --rating\n"),
+        (["lesson:graphs", "--confirm", "yes", "--seconds", "-1"], 2, "error: --seconds must be from 0 to 86400\n"),
     ],
 )
 def test_cli_complete_prints_what_the_native_command_prints(rest, code, out, capsys):

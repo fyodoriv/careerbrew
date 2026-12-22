@@ -104,7 +104,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // `teach` runs on a corporate machine too; the teacher words it there.
     if name == "teach.complete" {
-        return teach_complete(args, &vault, &terms);
+        return teach_complete(args, ctx, &vault, &terms);
     }
     if name == "teach.next" && args.flag("json") {
         return teach_next_json(&vault);
@@ -1135,16 +1135,14 @@ fn universal(text: String) -> String {
 /// before any write.
 fn teach_complete(
     args: &Parsed,
+    ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
     terms: &[String],
 ) -> Option<Outcome> {
+    // `cli.main` on a `ValueError`.
     let refused = |message: &str| {
-        Some(Outcome {
-            stdout: String::new(),
-            stderr: say_text(&format!("error: {message}"), terms),
-            code: 2,
-            emit_event: true,
-        })
+        let out = super::rust14::cli_error(ctx, "teach.complete", "valueerror", message);
+        super::said(out, terms, super::Said::One)
     };
     let sid = args.text("step_id")?;
     let skip = args.flag("skip");

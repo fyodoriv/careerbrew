@@ -2,8 +2,8 @@
   "cases": {
     "actions-catalog": {
       "input": "ebef8ce18bc739b8e133e6740f59b9ea1e11e38660e6c887684bba366f92b6e9",
-      "off": "c0c4058a4e5d6c2c5ccbb301e43a8d23b1a6212d0acbdee4ee12476a2ae011d4",
-      "on": "5e42a715f24c3ee9d12a07c10c010f23a24792334fdceafb1d6311c745f5383e"
+      "off": "cb52e8a6580888ec81b34a3fd088ccb84d84b9438967d1919a1ac3038c7fffc8",
+      "on": "219dd2df5eef22261daa3434b83e35e3b6bce1b3cd031605707fdf352ddfef0d"
     },
     "actions-run-approvals-list": {
       "input": "e28c998ef03ba7f7f82bb53a89d98978b6d337a62f04942d88ab699fbb307616",
