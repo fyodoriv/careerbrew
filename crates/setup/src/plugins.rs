@@ -690,17 +690,11 @@ pub fn work_step_error(raw: Option<&Value>, origin: &str) -> Option<String> {
     validate(raw, origin).err().map(|error| error.message)
 }
 
-fn careerbrew_version() -> Result<String> {
-    let text = std::fs::read_to_string(std::env::current_dir()?.join("pyproject.toml"))?;
-    text.lines()
-        .find_map(|line| line.trim().strip_prefix("version = "))
-        .map(|value| value.trim_matches('"').to_owned())
-        .ok_or_else(|| error("careerbrew version is unavailable"))
-}
-
 pub fn validate_manifest(data: &Value, root: &Path) -> Result<Value> {
     let facts = manifest_facts(data, root)?;
-    validate_manifest_data(data, &facts, &careerbrew_version()?, &work_step_error)
+    // The version is built in, so validation works from any folder.
+    let version = careerbrew_vault::events::project_version();
+    validate_manifest_data(data, &facts, version, &work_step_error)
 }
 
 pub fn refresh_order(lock: &Value) -> Vec<String> {
