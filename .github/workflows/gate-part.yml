@@ -195,6 +195,10 @@ jobs:
         if: inputs.rust_group == 'cli-nextest'
         run: scripts/step-oracle.sh replay
 
+      - name: Compare the YAML emitter with recorded answers
+        if: inputs.rust_group == 'cli-nextest'
+        run: scripts/yaml-oracle.sh replay
+
       - name: Setup (scripts/setup.sh)
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}

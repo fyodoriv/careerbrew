@@ -1026,6 +1026,27 @@
         "day",
         "inbox"
       ],
+      "label": "day.inbox sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 873",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true,
+      "start": "524ae7b7cbdfcc90aa7e93c4751dd91af42a3374e0387ae89571f255fd3f0de9"
+    },
+    "day_inbox_matches_python#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
       "label": "day.inbox",
       "python": {
         "code": 0,
@@ -1043,7 +1064,7 @@
       "served": true,
       "start": "49edc976719c5ce806260e9b53755b5284403347f7a3743bee0f6703073f3670"
     },
-    "day_inbox_matches_python#1": {
+    "day_inbox_matches_python#2": {
       "args": [
         "day",
         "inbox",
@@ -1067,7 +1088,7 @@
       "served": true,
       "start": "598d9a6eacd51f6110a30e81c07fe2e66b08905854939afe4bf335aa3b144c5f"
     },
-    "day_inbox_matches_python#3": {
+    "day_inbox_matches_python#4": {
       "args": [
         "day",
         "inbox"
@@ -1089,7 +1110,7 @@
       "served": true,
       "start": "7549d146598637c909ffe6f102192079534e6ae10d6c031e8b5f365b74ff8fb4"
     },
-    "day_inbox_matches_python#5": {
+    "day_inbox_matches_python#6": {
       "args": [
         "day",
         "inbox"
@@ -1111,7 +1132,7 @@
       "served": true,
       "start": "4e43e5ddced28f3af5a5bfbd145d46a750c6cea4ed8de5cffefcd60ce2baa503"
     },
-    "day_inbox_matches_python#6": {
+    "day_inbox_matches_python#7": {
       "args": [
         "day",
         "inbox"
@@ -1133,7 +1154,7 @@
       "served": true,
       "start": "8f4833077d647b8a2e726fe1450a814b0aee54dff3fe999b3714355799ebd1d6"
     },
-    "day_inbox_matches_python#7": {
+    "day_inbox_matches_python#8": {
       "args": [
         "day",
         "inbox",
@@ -1157,7 +1178,7 @@
       "served": true,
       "start": "fbca0a1e608354c19b8725fa19cb5a816987dd7180967cda2692ab2ff531f58a"
     },
-    "day_inbox_matches_python#8": {
+    "day_inbox_matches_python#9": {
       "args": [
         "day",
         "inbox"
@@ -1185,27 +1206,6 @@
         "day",
         "inbox"
       ],
-      "label": "inbox-sealed",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/inbox.json 873",
-          "day/inbox.lock 0 cbf29ce484222325"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": false,
-      "start": "524ae7b7cbdfcc90aa7e93c4751dd91af42a3374e0387ae89571f255fd3f0de9"
-    },
-    "day_inbox_refuses_what_it_cannot_repeat#1": {
-      "args": [
-        "day",
-        "inbox"
-      ],
       "label": "inbox-task",
       "python": {
         "code": 0,
@@ -1224,7 +1224,7 @@
       "served": false,
       "start": "07592802e8fa913ecbae5392187024eaf2a9c5b07f51adaf8d4a189fd15daf43"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#2": {
+    "day_inbox_refuses_what_it_cannot_repeat#1": {
       "args": [
         "day",
         "inbox"
@@ -1247,7 +1247,7 @@
       "served": false,
       "start": "0c4010c9a1a443772477bbff83b703fdc231c425089febf8bdf866efc1ee24df"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#3": {
+    "day_inbox_refuses_what_it_cannot_repeat#2": {
       "args": [
         "day",
         "inbox"
@@ -1270,7 +1270,7 @@
       "served": false,
       "start": "aaf0f421f58a2ce5cd8a654e4fc02e6bb93fb98c42a76c9014f719d2ea5d0f9c"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#4": {
+    "day_inbox_refuses_what_it_cannot_repeat#3": {
       "args": [
         "day",
         "inbox"
@@ -1293,7 +1293,7 @@
       "served": false,
       "start": "e25819710af98f3df287cb1d15f42f3f33bb13ab9b9f3ccfc37827fd5aea7996"
     },
-    "day_inbox_refuses_what_it_cannot_repeat#5": {
+    "day_inbox_refuses_what_it_cannot_repeat#4": {
       "args": [
         "day",
         "inbox"
@@ -3180,7 +3180,7 @@
       },
       "start": "3bf1a5f7a81091ec21d6aaee8e0b4bb93970063b44a0e97113cc9bd313e03e61"
     },
-    "setup/day_inbox_matches_python#2": {
+    "setup/day_inbox_matches_python#3": {
       "answer": {
         "files": {
           ".plaintext": {
@@ -3208,7 +3208,7 @@
       },
       "start": "60db646da6a815e7fe2ae257c3b9553cb42ce27c2cb618e843e739300baee671"
     },
-    "setup/day_inbox_matches_python#4": {
+    "setup/day_inbox_matches_python#5": {
       "answer": {
         "files": {
           ".plaintext": {

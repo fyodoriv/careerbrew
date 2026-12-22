@@ -574,8 +574,43 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     }
     let case = replay_case(home, args, label);
     let direct = common::observe(home, args, &Side::Native);
+    if args.first() == Some(&"checkup") && common::repo().join("web/dist/index.html").is_file() {
+        return checkup_with_a_web_build(&case, direct, label);
+    }
     let served = compare(&case, &direct, must_serve, label);
     (direct, served)
+}
+
+/// `checkup` has a row for the web build of this checkout. The answers were
+/// recorded without a build, and the replay step of `native-cli` runs before
+/// one exists, so it compares every byte. The later nextest run has a build,
+/// which changes that row, the counts and the page. Compare the rest there.
+fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Observed, bool) {
+    let served = native.code != Some(64);
+    let was_served = case["served"].as_bool().expect("recorded dispatch");
+    assert!(!was_served || served, "{label}: native coverage regressed");
+    if !served {
+        return (native, false);
+    }
+    checkup_report(&case["python"], &native, label);
+    (native, true)
+}
+
+pub fn checkup_report(expected: &Value, native: &Observed, label: &str) {
+    let names = |files: &[String]| -> Vec<String> {
+        let name = |line: &String| line.split(' ').next().unwrap().to_owned();
+        files.iter().map(name).collect()
+    };
+    let want = observed(expected.clone());
+    assert_eq!(names(&native.files), names(&want.files), "{label}: files");
+    assert_eq!(native.events.len(), want.events.len(), "{label}: events");
+    for line in want.stdout.lines() {
+        let web = line.contains("web app built (web/dist)");
+        if line.starts_with("pass  ") || line.starts_with("FAIL  ") {
+            let same = |got: &str| got == line || (web && got.contains("web app built (web/dist)"));
+            assert!(native.stdout.lines().any(same), "{label}: {line}");
+        }
+    }
 }
 
 #[test]
