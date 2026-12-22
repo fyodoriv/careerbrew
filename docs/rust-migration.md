@@ -9916,3 +9916,16 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+### Storage and approval locks (#303)
+
+**Hypothesis.** The native store and CLI can enforce the rust-05a, 05b and
+05b2 contracts in temporary homes without starting Python.
+**Measurement.** Run the three original suites, then
+`cargo test --locked -p careerbrew-cli --test storage_contracts` and
+`cargo test --locked -p careerbrew-vault --lib keyfile`.
+Check `cargo xtask migration inventory --check` and `git ls-files '*.py' | wc -l`.
+**Success.** Cover all 20 examples. Retain both decisions in 50 concurrent
+pairs. Leave no partial writes or unused files and remove three suites.
+**Pivot.** Keep any suite with a missing check, a missed lock or a lost update.
+**Anchor.** [Rust 1.89 file locks](https://doc.rust-lang.org/1.89.0/std/fs/struct.File.html#method.lock) (2025).
