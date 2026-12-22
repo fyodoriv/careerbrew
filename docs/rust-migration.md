@@ -2847,6 +2847,23 @@ Runtime refusals keep the same content-free error for date and size limits and m
 The xtask source check rejects direct file access and output in the selector.
 The live rust-10 comparison still imports the Python reference.
 
+#### Project session reuse (#1524, #303)
+
+- **Hypothesis** — The native session component can distinguish a repeat open, a competing ID and an ID already in use on another project.
+- **Measurement** — Run `cargo test --locked -p careerbrew-workday --test component` on hosted Linux. Compare exit codes, messages and the stored session list.
+- **Success** — The first open and repeat both return 0 and leave one session. Both conflicts return 2. The cross-project refusal names zero other projects. Remove one Python file.
+- **Pivot** — Keep the Python test if a status, message or record differs, or if the refusal reveals a project.
+- **Anchor** — The [project session implementation](../src/careerbrew/work/sessions.py) at `49a1ad70b` (2026).
+
+The new component check calls `work_session::open_cli` against an encrypted
+temporary home. It reads the session list after reuse and again after the
+two refusals. The command router still forwards opens for known projects
+to Python. The [US-107 CLI story](../tests/e2e/us-107-project-sessions.sh)
+checks that path before the session cap is reached. On hosted `e2e`, the
+second project must get exit 2, the ownership refusal and a suggestion to
+list sessions. The output must contain zero mentions of the first project.
+Keep the Python coverage if any of those conditions fails.
+
 ### rust-11: Port project imports, exact source links and memory sync
 
 - **Depends on:** `rust-08`, `rust-09`.
