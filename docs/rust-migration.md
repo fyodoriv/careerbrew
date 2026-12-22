@@ -22,6 +22,14 @@ record, lost assertion or Python dependency in replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+**Prediction for parallel ports.** A recorded refusal can become a native
+answer with no fixture edit if the full observation matches. Run
+`heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 oracle::`
+and the replay command above. Require one accepted matching promotion, zero
+accepted regressions and zero accepted wrong answers. Named recording must
+touch only the named suites. Both a missing test file and an empty replay
+must fail. Revisit discovery or comparison on any exception.
+
 ### Adding a recorded suite
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
