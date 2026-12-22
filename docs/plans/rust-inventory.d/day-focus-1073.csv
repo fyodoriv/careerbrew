@@ -1,0 +1,2 @@
+crates/day/src/focus.rs,port,rust-17,Build the focus horizons the day log and work focus print
+crates/cbcli/tests/step_rust28c_focus.rs,keep-native,rust-00,recorded parity cases for the focus build in work focus and the day log

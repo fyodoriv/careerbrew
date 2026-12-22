@@ -391,3 +391,16 @@ They do not install hooks or start the test suite.
 - **Success**: 13 of 13 scenarios match. Expect 0 unauthorized requests, 0 writes on denied opt-in and 3 personal-file matches with Python.
 - **Pivot**: Stop on 1 unauthorized request or compare with #282 if more than 2 existing tests require a changed answer.
 - **Anchor**: Saltzer and Schroeder (1975), [The Protection of Information in Computer Systems](https://web.mit.edu/Saltzer/www/publications/protection/).
+
+### Damaged policy files and ambiguous roles
+
+A repeated role or a role with the wrong case cannot authorize telemetry.
+If the policy cannot load, check `plugins.lock.json` and the installed
+`careerbrew-plugin.yaml`. Restore a damaged lock from backup before running
+`careerbrew plugin refresh` to reinstall from the recorded source.
+
+- **Hypothesis**: A damaged policy or an ambiguous machine role can stop telemetry with a useful explanation without consulting broken redaction inputs again.
+- **Measurement**: Hosted Linux runs `uv run pytest tests/unit/test_telemetry.py -k corporate`. Use a custom endpoint, a damaged lock and a damaged manifest. Check mixed-case roles and duplicate roles in both orders.
+- **Success**: 0 requests and 0 tracebacks across both damaged files and three role inputs. Each damaged file gets a repair command.
+- **Pivot**: Stop on 1 request, 1 traceback or 1 disclosure of file contents.
+- **Anchor**: Saltzer and Schroeder (1975), [The Protection of Information in Computer Systems](https://web.mit.edu/Saltzer/www/publications/protection/).

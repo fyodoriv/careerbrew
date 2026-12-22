@@ -1,0 +1,720 @@
+{
+  "cases": {
+    "the_focus_build_matches_python#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-tasks",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 757 4a261cb822af6822",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t003\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "08d2363078964c8e984ac8415adb9f46b0de60541ab277581a95b216bd320bec"
+    },
+    "the_focus_build_matches_python#1": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "focus-tasks",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 367 c975e934b7ee9127",
+          "day/plan-2026-11-30.json 757 4a261cb822af6822",
+          "day/pm-shown-2026-11-30.json 236 7885558176066804",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "2b0996edea0549389c88a996f603c411bddc8a2edd226b11790b2041f726b5e6"
+    },
+    "the_focus_build_matches_python#10": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "focus-kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 367 c975e934b7ee9127",
+          "day/plan-2026-11-30.json 151 305771244621f23b",
+          "day/pm-shown-2026-11-30.json 236 7885558176066804",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "e5710b92491a6e3beb73427c686adbc370ed24417eadfef5b05b308913043723"
+    },
+    "the_focus_build_matches_python#11": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "focus-kept",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 367 c975e934b7ee9127",
+          "day/plan-2026-11-30.json 151 305771244621f23b",
+          "day/pm-shown-2026-11-30.json 236 7885558176066804",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "f7f24d545ec011f53d0cb2fbb0d679ee2d137e278022c41c70946e275582814f"
+    },
+    "the_focus_build_matches_python#12": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-hours",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 509 bcd7c5af03057521",
+          "settings.yaml 79 631adc1df9b3ae7a",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: t002\n  why: run in your terminal or open the Dashboard view\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: t004\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "f4038a35e91323a19b8debd1579a309ecde7b29b70f25e2f1096ec57dbc8d316"
+    },
+    "the_focus_build_matches_python#13": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "focus-hours",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-26.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 347 d6e336272c0dd83a",
+          "day/plan-2026-11-30.json 509 bcd7c5af03057521",
+          "day/pm-shown-2026-11-30.json 218 c6005f2c5c0b51da",
+          "settings.yaml 79 631adc1df9b3ae7a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "bcb00890d70c587bc4c8fd65fc0c0116d4b75dd8d9605d6b6e996fb34b1bb1fa"
+    },
+    "the_focus_build_matches_python#14": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "focus-hours",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-26.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 347 d6e336272c0dd83a",
+          "day/plan-2026-11-30.json 509 bcd7c5af03057521",
+          "day/pm-shown-2026-11-30.json 218 c6005f2c5c0b51da",
+          "settings.yaml 79 631adc1df9b3ae7a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "ad85f519561c9c635a849cd1446720eb7d462a1896bbae5a8557c2c03beba7d3"
+    },
+    "the_focus_build_matches_python#15": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-log-all",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-29.json 51 165a2a94c72e0493",
+          "day/plan-2026-11-30.json 151 305771244621f23b",
+          "metrics.jsonl 175 59f77979ac2589ad",
+          "settings.yaml 79 631adc1df9b3ae7a",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: t002\n  why: run in your terminal or open the Dashboard view\nThis month: t001\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "200bcc0d8686167c3185778c72c1a9663476b27ea06f99e496ab33fecedf4020"
+    },
+    "the_focus_build_matches_python#16": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "focus-log-all",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-26.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 365 51712a01c297c399",
+          "day/plan-2026-11-29.json 51 165a2a94c72e0493",
+          "day/plan-2026-11-30.json 151 305771244621f23b",
+          "day/pm-shown-2026-11-30.json 142 83e7a116e65d31b6",
+          "metrics.jsonl 175 59f77979ac2589ad",
+          "settings.yaml 79 631adc1df9b3ae7a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "7abe16e1b5a7495d2e22075b18b5f28eef1e3c565e8dd9f8923abcd5b5d7d03d"
+    },
+    "the_focus_build_matches_python#17": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "focus-log-all",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-26.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 365 51712a01c297c399",
+          "day/plan-2026-11-29.json 51 165a2a94c72e0493",
+          "day/plan-2026-11-30.json 151 305771244621f23b",
+          "day/pm-shown-2026-11-30.json 142 83e7a116e65d31b6",
+          "metrics.jsonl 175 59f77979ac2589ad",
+          "settings.yaml 79 631adc1df9b3ae7a",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "f827f3601951aac3e6f3a1830898a1a8785752bb938e28c089eedc26adf8adf8"
+    },
+    "the_focus_build_matches_python#18": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 2385 00d48869ae987acd",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 193 cb8c1f2555db6a3d",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-loop:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: t004\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "7f6e803adba8c712502ed239179b16b9657b7f700ecf7f659fd6ef2fbabaaf78"
+    },
+    "the_focus_build_matches_python#19": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-study",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 5;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 1574 95cebfd1e6063b05",
+          "goals.yaml 94 32dc0e0b9cbf991b",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: t004\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "6e6f2c79b025d14c1ac83b646e272bc4f325a477ed96a4cb2b53043c6399688d"
+    },
+    "the_focus_build_matches_python#2": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "focus-tasks",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 367 c975e934b7ee9127",
+          "day/plan-2026-11-30.json 757 4a261cb822af6822",
+          "day/pm-shown-2026-11-30.json 236 7885558176066804",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "6227ef0f8537384905d8b0362241cf297e252fa39dda9a2a0a0d485a8b2cfcb9"
+    },
+    "the_focus_build_matches_python#20": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-all",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 7;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 7;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-29.json 51 165a2a94c72e0493",
+          "day/plan-2026-11-30.json 2704 05a7c7351de89e36",
+          "goals.yaml 94 32dc0e0b9cbf991b",
+          "metrics.jsonl 175 59f77979ac2589ad",
+          "settings.yaml 79 631adc1df9b3ae7a",
+          "work/projects.yaml 193 cb8c1f2555db6a3d",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-loop:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: t001\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "1c177845676679ee9c26bb72e624756454bfdae4d328f4ef45e39a15626c1ee3"
+    },
+    "the_focus_build_matches_python#21": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2027-03-14.json 757 813325a9b35ac5ff",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t003\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "a38d4b5bda70250d37fde7d92c178a6a35d368023ba8f46e1bc0282c67106995"
+    },
+    "the_focus_build_matches_python#22": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "focus-clock-change",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2027-03-13.lock 0 cbf29ce484222325",
+          "day/log-2027-03-14.md 450 ce1960b33e10764b",
+          "day/plan-2027-03-14.json 757 813325a9b35ac5ff",
+          "day/pm-shown-2027-03-14.json 340 23809e6387f56488",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "40ef6f25ecd59d955f5ecd41c335a915c602cfdf26719cc558babf0c3e04114e"
+    },
+    "the_focus_build_matches_python#23": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "focus-clock-change",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2027-03-13.lock 0 cbf29ce484222325",
+          "day/log-2027-03-14.md 450 ce1960b33e10764b",
+          "day/plan-2027-03-14.json 757 813325a9b35ac5ff",
+          "day/pm-shown-2027-03-14.json 340 23809e6387f56488",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "6285480a454d960f247673a08b4cf058adf91f8c1f0999a418f91f8527e9e21c"
+    },
+    "the_focus_build_matches_python#24": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-clock-change-study",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2027-03-14.json 1815 d236ee7dfc055507",
+          "goals.yaml 94 32dc0e0b9cbf991b",
+          "settings.yaml 76 6b4fa74ec5038697",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: t004\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "5ddc385e4330c4f959de7009fb01df3726a333668fea374ca168400716c1e1bf"
+    },
+    "the_focus_build_matches_python#3": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-ratios",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 516 86475016dcfd9a82",
+          "metrics.jsonl 175 59f77979ac2589ad",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t002\n  why: run in your terminal or open the Dashboard view\nThis month: t004\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "dad1f2d4eac66275d6ef81c59a0ec584b6f4934a930440dac56517c0a1aeb1b4"
+    },
+    "the_focus_build_matches_python#4": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "focus-ratios",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 400 24e9b976096c6fe7",
+          "day/plan-2026-11-30.json 516 86475016dcfd9a82",
+          "day/pm-shown-2026-11-30.json 236 49801c33bc5d6320",
+          "metrics.jsonl 175 59f77979ac2589ad",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  some   Delivery and execution (1 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "1455ad3787748b082621d56aa45b00113e49b9c5fe69aa0ca2c6f746c73517bf"
+    },
+    "the_focus_build_matches_python#5": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "focus-ratios",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 5;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 400 24e9b976096c6fe7",
+          "day/plan-2026-11-30.json 516 86475016dcfd9a82",
+          "day/pm-shown-2026-11-30.json 236 49801c33bc5d6320",
+          "metrics.jsonl 175 59f77979ac2589ad",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "4ffb03e63afae299d72508be4ed85b6bc08c1b9d995422f9d2edaa92e22cfcea"
+    },
+    "the_focus_build_matches_python#6": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-carry",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-29.json 51 165a2a94c72e0493",
+          "day/plan-2026-11-30.json 708 120eca4f098f1dbd",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: t005\n  why: run in your terminal or open the Dashboard view\nToday: t005\n  why: run in your terminal or open the Dashboard view\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "e2b6678166c1405c5921300b3be67f45cde98832a3b7b40adb317717368684c8"
+    },
+    "the_focus_build_matches_python#7": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "focus-carry",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 382 5f1718793dee8ea2",
+          "day/plan-2026-11-29.json 51 165a2a94c72e0493",
+          "day/plan-2026-11-30.json 708 120eca4f098f1dbd",
+          "day/pm-shown-2026-11-30.json 218 9e6895c31674d030",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  some   Technical design (1 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "f2f132a834d356a1dc7e0b49bd055788e3d033546f43418c65ae7049e53e51e7"
+    },
+    "the_focus_build_matches_python#8": {
+      "args": [
+        "day",
+        "send"
+      ],
+      "label": "focus-carry",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 6;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-27.lock 0 cbf29ce484222325",
+          "day/log-2026-11-30.md 382 5f1718793dee8ea2",
+          "day/plan-2026-11-29.json 51 165a2a94c72e0493",
+          "day/plan-2026-11-30.json 708 120eca4f098f1dbd",
+          "day/pm-shown-2026-11-30.json 218 9e6895c31674d030",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true,
+      "start": "855fc56a6e1b63ab43272ea78da3e01071aad811d45770bb796570493fc4a527"
+    },
+    "the_focus_build_matches_python#9": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "focus-kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 151 305771244621f23b",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/tasks.yaml 401 22c3b6ee833cf70d"
+        ],
+        "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t003\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true,
+      "start": "3e1d2775890dc55f310af6e19342b332b079075038e14283518aa38e2e3f4455"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

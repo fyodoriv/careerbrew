@@ -3121,6 +3121,13 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     """Anonymous usage counts to PostHog EU (US-89): status, on, off, send [--dry-run [--json]], users, record-install."""
     from . import telemetry
 
+    if a.sub in ("on", "status", "send") and telemetry._destination_block(telemetry.endpoint()) == telemetry.POLICY_ERROR:
+        # say() reads the broken plugin again. Print only a fixed diagnostic.
+        if a.sub == "send" and a.dry_run:
+            print(json.dumps({"would_send": False, "why": telemetry.POLICY_ERROR}))
+        else:
+            print(telemetry.POLICY_ERROR)
+        return 2 if a.sub == "on" else 0
     if a.sub == "on":
         if why := telemetry.set_consent("yes"):
             say(f"error: {why}")

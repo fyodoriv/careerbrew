@@ -6189,7 +6189,18 @@ recorder also checked 28 successful settings cases and 16 opt-ins across
 plain and encrypted homes with and without terms. The test pins the planner
 to 2001, checks consent against UTC wall time and compares every other
 state field, including the byte offset through the last complete event.
-Tracking stays disabled. A prior complete yes keeps its timestamp.
+A prior complete yes keeps its timestamp. The added consent cases use
+a synthetic key, an empty key or no DO_NOT_TRACK variable. They disable
+event collection and have no pending install. All 12 match Python, as do
+the four edits with nested settings, integers and a long key.
+
+Additional settings and consent comparisons
+
+- **Hypothesis**: Editing one key preserves nested settings, integers and long keys in PyYAML's output. The consent answer matches Python when tracking switches or key availability change.
+- **Measurement**: Use `scripts/step-oracle.sh record step_settings_edits` with four home variants, one compound settings edit and three consent environments. Compare the saved settings and consent state with the recorded Python answers.
+- **Success**: All 16 new comparisons match, with 0 network requests.
+- **Pivot**: Stop on 1 unexpected request. Investigate each byte difference before shipping.
+- **Anchor**: PyYAML 6.0.3 (2025), [SafeDumper emitter source](https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/emitter.py).
 
 All seven initialized-home probes now run natively. The same seven
 improve in a terminal. With a plugin only `config set` and `telemetry off`
@@ -6473,6 +6484,21 @@ the first free minutes (`planner.load_gates`), and a project's own ratio
 sets its tasks' estimates. A project with a source is refused (exit 64),
 because `day next` also reports stale sources. The day log and PM commands
 still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
+
+A `projects.yaml` that a person edited reads as Python reads it: a false
+`archived_at` is not an archive, the start text of `event_on` is used only on
+the event day, and a task that two projects link belongs to the first one in
+the file. A field of another type is refused. A start such as `09:00:00`, which
+Python cannot place on its day, makes `work focus` hand over.
+
+Study blocks (#1256): the same three commands read `goals.yaml`. The blocks of
+`goals::study_blocks` follow the prep gates, take the same free minutes, and
+`day next` says "Study now" while a kept block is still open. An interview goal
+that names a company is refused, because its loop lookup is not connected.
+Test: `crates/cbcli/tests/step_rust28c_study.rs`.
+
+Known difference: a goal `date` with no quotes in `goals.yaml` gives a plan in
+Rust and an error in Python.
 
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
@@ -8499,6 +8525,19 @@ The table records the original assignments. The lists below track retirements.
 
 - Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
 
+#### Session questions in encrypted homes (#1277)
+
+- **Hypothesis**: Checking the session, project and carried days before taking the project lock will let Rust save a new question with the existing vault writer.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_ask` and refresh `cargo xtask python-need --write`. Compare the saved bytes after decryption with the plaintext case. Run the full `step_rust15` suite on hosted Linux.
+- **Success**: 4 of 4 new questions match Python across both storage modes with and without terms. No plaintext day record in a sealed home and 0 writes across 8 missing or wrong key cases.
+- **Pivot**: Keep the guard if 1 protected record reaches disk as plaintext or 1 unreadable record causes a change.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+All four link rechecks saved the same day bytes after decryption. A
+missing or incorrect key on the session, project, current day or oldest
+carried day left the folder unchanged in all eight cases. The fresh-home
+probe has no open session, so it does not exercise this save.
+
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 
 - `src/careerbrew/workday/` (7): `cron_check.py`, `end.py`, `gate.py`, `plan.py`, `start.py`, `timing.py`, `watch.py`
@@ -8877,6 +8916,31 @@ the count drops from 52 to 47. No runtime refusal changes.
 native control, a path mismatch or a single failure in isolated replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+**Narrower plugin guards, second part (#1248).** A plugin lock alone no longer
+sends these to Python: the `rust04` commands, `draft` and `work claim` /
+`work agent` commands, `notify list` and `status`, `work live stop`, the `work
+session` commands, `day question list` and `close`, `day handoff`, and closing
+or stepping a promise. They refuse when a plugin grants business reading.
+`rust04` uses only the plugin terms, so a grant does not matter there.
+`research page`, `mail scan`, the live feed, `notify check` and `act`, the day
+plan and the inbox still refuse any plugin lock. `backup restore` refuses a
+destination inside the data folder.
+
+## The focus build in the day library (#1256)
+
+`crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
+The day log's advice now comes from this build, not from a fixed ladder line.
+It returns ids and titles only.
+The `why` texts, `tomorrow`, `stale` and the ladder line of `/api/focus` stay in Python.
+`work focus` refuses, before the first write, when a ladder horizon has no item.
+An unassessable ladder also refuses.
+
+- **Hypothesis**: one focus build gives `work focus` and the day log the same horizons as Python, with the same files and event rows.
+- **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_focus`, then the suite on hosted Linux.
+- **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
+- **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## Recorded startup and pairing suites (#1236 package 1)
 
