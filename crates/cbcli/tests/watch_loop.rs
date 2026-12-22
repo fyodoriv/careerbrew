@@ -691,17 +691,10 @@ fn day_watch_on_hands_over_before_it_writes() {
         let state = "{\"state\": \"off\"}";
         home.write("day/watch.json", state);
         fs::create_dir_all(home.data().join(blocked)).unwrap();
-        // This "Python" only counts its start.
-        fs::write(
-            home.dir.path().join("python"),
-            "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\n",
-        )
-        .unwrap();
         let out = home.run(&["day", "watch", "on"]);
-        assert!(out.status.success(), "{blocked}: {out:?}");
-        let starts = home.python_starts();
-        assert_eq!(starts.len(), 1, "{blocked}: {starts:?}");
-        assert!(starts[0].contains("day watch on"), "{starts:?}");
+        // 64 hands the command to Python, which the caller then starts.
+        assert_eq!(out.status.code(), Some(64), "{blocked}: {out:?}");
+        assert!(home.python_starts().is_empty(), "{blocked}");
         let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
         assert_eq!(after, state, "{blocked}");
     }
