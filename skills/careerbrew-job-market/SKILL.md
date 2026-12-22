@@ -17,7 +17,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 
    Write the selection rules (titles, levels, places, currency) before you see a median. Count one posting per company.
 4. **Compare like with like.** Never compare salary alone with total pay. The best evidence is one company that posts both cities.
-5. **Levels.fyi** figures come only through `careerbrew jobs levels` or the official MCP, and are stored only in the private file.
+5. **Levels.fyi** figures come only through `careerbrew jobs levels` or the official MCP, and are stored only in the private file. A search summary of its pages is not a source: with no sign-in, say the figure is missing.
 6. **Your own rows** go in `jobs/market.yaml` in the data root (`careerbrew data edit jobs/market.yaml`; format in `docs/cashcast.md`). An offer the user got goes only there, never in `knowledge/`.
 7. **Money questions go to cashcast.** For "what would I save", "is this offer worth moving for", or anything about tax, rent or take-home pay, run cashcast: `cashcast` on the PATH, else `~/apps/cashcast/bin/cashcast`. `jobs compare` reads the job-market facts from careerbrew and the user's own job from cashcast's profile. For one offer: `jobs compare --pay <amount> --city <city>`, plus `--salary-only` when the amount has no bonus or stock. When cashcast is not installed, say so, give the pay facts, and never estimate the tax.
 

@@ -1,0 +1,59 @@
+id: beam-search
+order: 251
+pattern: how models work
+difficulty: hard
+title: Search for the most likely whole answer
+lesson: |
+  Picking the best next token each time can miss a better whole sentence.
+  Beam search keeps the best few partial answers and extends all of them.
+  Add logarithms instead of multiplying probabilities, so long texts do not underflow.
+  A wider beam costs more and still does not promise the best answer.
+  The trap: a finished answer must stay in the race and not be extended.
+statement: |
+  Write `beam_search(table, start, width, max_len, end)`. `table[token]` maps each possible next token to its probability.
+
+  - Begin with one beam `[start]` and score 0. A `width` below 1 counts as 1.
+  - Repeat `max_len` times. Extend every beam whose last token is not `end` and has next tokens with probability above 0: one new beam per such token, adding `ln(probability)`. Other beams stay as they are.
+  - After each round keep the best `width` beams: highest score first; ties by the token list (Python list order).
+
+  Return `{"tokens": [...], "logprob": s}` for the best beam: the tokens **without** `start` (the `end` token stays), and the score rounded to 4 decimals.
+function: beam_search
+signature: 'def beam_search(table: dict, start: str, width: int, max_len: int, end: str) -> dict:'
+starter: |
+  def beam_search(table: dict, start: str, width: int, max_len: int, end: str) -> dict:
+      pass
+tests:
+- {args: [{<s>: {a: 0.6, b: 0.4}, a: {x: 0.5, y: 0.5}, b: {z: 1.0}}, <s>, 1, 2, </s>], expected: {tokens: [
+      a, x], logprob: -1.204}, note: 'greedy: ln 0.3'}
+- {args: [{<s>: {a: 0.6, b: 0.4}, a: {x: 0.5, y: 0.5}, b: {z: 1.0}}, <s>, 2, 2, </s>], expected: {tokens: [
+      b, z], logprob: -0.9163}, note: a wider beam finds ln 0.4}
+- {args: [{}, <s>, 3, 4, </s>], expected: {tokens: [], logprob: 0.0}, note: no next tokens}
+- {args: [{<s>: {</s>: 0.5, a: 0.5}, a: {b: 0.2}, </s>: {a: 1.0}}, <s>, 2, 3, </s>], expected: {tokens: [
+      </s>], logprob: -0.6931}, note: a finished answer is not extended}
+- {args: [{<s>: {a: 1.0, b: 0.0}, a: {a: 1.0}}, <s>, 0, 3, </s>], expected: {tokens: [a, a, a], logprob: 0.0},
+  note: width 0 counts as 1}
+- {args: [{<s>: {a: 0.5, b: 0.5}}, <s>, 5, 0, </s>], expected: {tokens: [], logprob: 0.0}, note: no rounds}
+hints:
+- Keep beams as (score, tokens) pairs.
+- Carry a beam over unchanged when it ended or has no next token.
+- Sort by (-score, tokens) and slice to the width.
+solution: |
+  import math
+
+
+  def beam_search(table: dict, start: str, width: int, max_len: int, end: str) -> dict:
+      beams = [(0.0, [start])]
+      for _ in range(max_len):
+          grown = []
+          for score, tokens in beams:
+              options = {t: p for t, p in table.get(tokens[-1], {}).items() if p > 0}
+              if tokens[-1] == end or not options:
+                  grown.append((score, tokens))
+                  continue
+              grown += [(score + math.log(p), [*tokens, t]) for t, p in options.items()]
+          beams = sorted(grown, key=lambda b: (-b[0], b[1]))[: max(1, width)]
+      score, tokens = beams[0]
+      return {"tokens": tokens[1:], "logprob": round(score, 4) + 0.0}
+guides:
+- title: 'Hugging Face LLM Course: chapter 1'
+  url: https://huggingface.co/learn/llm-course/chapter1/1

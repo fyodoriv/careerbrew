@@ -1,0 +1,46 @@
+id: loss-and-perplexity
+order: 250
+pattern: how models work
+difficulty: easy
+title: Score how surprised a model is by a text
+lesson: |
+  Training and testing ask how much probability the model gave to the correct next token.
+  The loss, called cross-entropy, is the average of minus the logarithm of that probability.
+  Perplexity is e raised to the loss: about how many choices the model was torn between.
+  Lower is better for both.
+  The trap: a probability of 0 makes the logarithm infinite, so set a small floor.
+statement: |
+  Write `loss_and_perplexity(probs)`. `probs` are the probabilities the model gave to each correct token.
+
+  - Raise every probability below `1e-12` to `1e-12`.
+  - `loss` is the mean of `-ln(p)`. `perplexity` is `exp(loss)`, computed from the unrounded loss.
+  - Return `{"loss": l, "perplexity": x}`, each rounded to 4 decimals.
+  - With no probabilities both are `None`.
+function: loss_and_perplexity
+signature: 'def loss_and_perplexity(probs: list[float]) -> dict:'
+starter: |
+  def loss_and_perplexity(probs: list[float]) -> dict:
+      pass
+tests:
+- {args: [[0.5, 0.5]], expected: {loss: 0.6931, perplexity: 2.0}, note: torn between two choices}
+- {args: [[]], expected: {loss: null, perplexity: null}, note: no tokens}
+- {args: [[1.0, 1.0]], expected: {loss: 0.0, perplexity: 1.0}, note: never surprised}
+- {args: [[0.25, 0.25, 0.25]], expected: {loss: 1.3863, perplexity: 4.0}}
+- {args: [[0.0, 1.0]], expected: {loss: 13.8155, perplexity: 1000000.0}, note: the floor stops infinity}
+- {args: [[0.9, 0.1]], expected: {loss: 1.204, perplexity: 3.3333}}
+hints:
+- math.log is the natural logarithm and math.exp the reverse.
+- max(p, 1e-12) is the floor.
+- Round at the very end.
+solution: |
+  import math
+
+
+  def loss_and_perplexity(probs: list[float]) -> dict:
+      if not probs:
+          return {"loss": None, "perplexity": None}
+      loss = sum(-math.log(max(p, 1e-12)) for p in probs) / len(probs)
+      return {"loss": round(loss, 4) + 0.0, "perplexity": round(math.exp(loss), 4)}
+guides:
+- title: 'Hugging Face LLM Course: chapter 1'
+  url: https://huggingface.co/learn/llm-course/chapter1/1

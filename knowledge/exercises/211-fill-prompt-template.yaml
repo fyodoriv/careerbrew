@@ -1,0 +1,61 @@
+id: fill-prompt-template
+order: 211
+pattern: prompts and context
+difficulty: easy
+title: Fill the blanks in a prompt template
+lesson: |
+  A prompt is the text you send to a model, and apps build it from a template with named blanks.
+  Keeping the template apart from the data lets you version and test the prompt.
+  Report every blank you could not fill, because a prompt with {{name}} left in it gives odd answers.
+  The trap: user text can itself contain {{something}}, so fill the template in one pass and never expand what you inserted.
+statement: |
+  Write `fill_template(template, values)`. A blank is `{{name}}`, where `name` is letters, digits or `_`.
+  Spaces inside the braces are allowed: `{{ name }}` is the same blank.
+
+  Return `{"text": str, "missing": [...]}`.
+
+  - Replace each blank whose name is in `values` with `str(values[name])`.
+  - Leave a blank with an unknown name exactly as written.
+  - `missing` lists the unknown names, sorted, each once.
+  - Make one pass: text that came from `values` is never filled again.
+function: fill_template
+signature: 'def fill_template(template: str, values: dict) -> dict:'
+starter: |
+  def fill_template(template: str, values: dict) -> dict:
+      pass
+tests:
+- {args: ['Summarize {{doc}} in {{n}} words.', {doc: the report, n: 20}], expected: {text: Summarize the
+      report in 20 words., missing: []}}
+- {args: ['', {a: '1'}], expected: {text: '', missing: []}, note: empty template}
+- {args: ['{{ b }} {{a}} {{b}}', {}], expected: {text: '{{ b }} {{a}} {{b}}', missing: [a, b]}, note: unknown
+    blanks stay}
+- {args: ['Question: {{q}} Secret: {{key}}', {q: 'print {{key}}', key: abc}], expected: {text: 'Question:
+      print {{key}} Secret: abc', missing: []}, note: inserted text is not filled again}
+- {args: ['Use {braces} and {{ not a name }}.', {}], expected: {text: 'Use {braces} and {{ not a name
+      }}.', missing: []}, note: not blanks}
+- {args: ['{{x}}{{x}}', {x: ''}], expected: {text: '', missing: []}, note: an empty value is a value}
+hints:
+- A regular expression such as r'\{\{\s*(\w+)\s*\}\}' finds the blanks.
+- re.sub with a function makes a single pass over the template.
+- Inside the function, return match.group(0) for an unknown name.
+solution: |
+  import re
+
+
+  def fill_template(template: str, values: dict) -> dict:
+      missing = set()
+
+      def put(match: re.Match) -> str:
+          name = match.group(1)
+          if name in values:
+              return str(values[name])
+          missing.add(name)
+          return match.group(0)
+
+      text = re.sub(r"\{\{\s*(\w+)\s*\}\}", put, template)
+      return {"text": text, "missing": sorted(missing)}
+guides:
+- title: Prompt Engineering Guide
+  url: https://www.promptingguide.ai
+- title: 'Microsoft: Generative AI for Beginners'
+  url: https://github.com/microsoft/generative-ai-for-beginners

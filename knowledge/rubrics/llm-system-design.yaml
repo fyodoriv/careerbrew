@@ -1,0 +1,9 @@
+id: llm-system-design
+# Designing or debugging a system built on a language model: the parts a plain system design misses.
+criteria:
+  - {id: scope, text: "Stated the goal, what counts as a failure, and what is out of scope", cues: [goal, user, scope, out of scope, non-goal, clarify, assume]}
+  - {id: scoring, text: "Said how answers are scored before and after launch", cues: [eval, evaluation, test set, judge, pass rate, baseline, label, metric]}
+  - {id: data, text: "Said which data the model sees, how it is fetched, and how to check it", cues: [retrieval, search, index, chunk, context, source, permission, data]}
+  - {id: flow, text: "Drew the model and tool flow with limits on steps, tools and permissions", cues: [flow, step, tool, limit, permission, approval, timeout, retry]}
+  - {id: numbers, text: "Gave cost and speed numbers that change a decision", cues: [tokens, cost, latency, p95, per second, dollars, budget, seconds]}
+  - {id: failure, text: "Covered failure, fallback and when a person reviews or takes over", cues: [failure, fallback, human, review, escalate, injection, rollback, monitoring]}

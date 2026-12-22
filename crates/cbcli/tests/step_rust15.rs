@@ -1877,9 +1877,8 @@ fn a_plugin_without_a_business_grant_is_served() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
-    for args in [&["work", "session", "open", "nothing"][..]] {
-        assert!(assert_same(&home, args, true, "plugin home"), "{args:?}");
-    }
+    let args = ["work", "session", "open", "nothing"];
+    assert!(assert_same(&home, &args, true, "plugin home"));
 }
 
 #[test]

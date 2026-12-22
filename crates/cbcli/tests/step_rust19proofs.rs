@@ -105,6 +105,10 @@ fn route302_proof_history() {
         &["work", "proofs", "list", "--json"],
         &["work", "proofs", "retire", "p1", "--reason", "superseded"],
     ] {
-        assert_same(&protected, args, true, "proof redaction");
+        let (result, _) = compare_live(&protected, args, true, "proof redaction");
+        assert_eq!(
+            result.stdout.contains("[REDACTED]"),
+            !args.contains(&"--json")
+        );
     }
 }

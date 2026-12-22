@@ -3,8 +3,10 @@
 import json
 from datetime import datetime, timedelta
 
-from careerbrew import cli, config, server, store
-from careerbrew.tutor import engine, voice
+import pytest
+
+from careerbrew import cli, config, goals, server, store
+from careerbrew.tutor import cards, engine, voice
 
 
 def test_checked_voice_grade_is_the_only_review(home):
@@ -54,3 +56,37 @@ def test_staff_items_compete_before_core_is_exhausted():
             return
         engine.record(item["id"], [])
     raise AssertionError("only core drills offered")
+
+
+@pytest.mark.parametrize("topics", [["ai engineering"], []])
+def test_the_ai_engineering_goal_serves_its_drill_topics_first(topics):
+    goals.set_upcoming({"kind": "job-search", "title": "Synthetic", "topics": topics})
+    served = engine.next_item(["arrays and hashing"])["topic"]
+    assert (served in engine.AI_DRILL_TOPICS) is bool(topics)
+
+
+def test_ai_cards_come_up_under_the_ai_engineering_goal(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_PUBLIC_CARDS")  # the shipped deck holds the AI cards
+    goals.set_upcoming({"kind": "job-search", "title": "Synthetic", "topics": ["ai engineering"]})
+    assert cards.queue(limit=1, topics=goals.focus()["card_topics"])[0]["topic"] == "ai engineering"
+
+
+def test_an_ai_learner_meets_the_worked_example_first():
+    goals.set_upcoming({"kind": "job-search", "title": "Synthetic", "topics": ["ai engineering"]})
+    assert engine.next_item()["id"] == "ai-sd-support-1-worked"
+    for item, row in engine.items().items():
+        if row["topic"] in engine.AI_DRILL_TOPICS and item not in ("ai-sd-support-2-faded", "ai-sd-support-3-solo"):
+            engine.record(item, [])
+    assert engine.next_item()["id"] == "ai-sd-support-2-faded"
+
+
+def test_without_the_ai_goal_ties_still_break_by_id():
+    others = [iid for iid, it in engine.items().items() if it["topic"] not in engine.AI_DRILL_TOPICS]
+    assert engine.next_item()["id"] == min(others)
+
+
+def test_without_the_ai_goal_no_ai_drill_is_offered_after_the_focus_is_done():
+    for iid, it in engine.items().items():
+        if it["topic"] in engine.target_topics():
+            engine.record(iid, [])
+    assert engine.next_item(engine.target_topics())["topic"] not in engine.AI_DRILL_TOPICS
