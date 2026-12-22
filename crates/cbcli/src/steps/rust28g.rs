@@ -5,8 +5,9 @@
 //! - `telemetry users` (`cmd_telemetry`, `telemetry.users`): the whole
 //!   command: the argument checks, the read key (environment, then the
 //!   Keychain) and the one PostHog query. A corporate machine is told no
-//!   before any read. A `CAREERBREW_POSTHOG_API_URL` override, or a proxy,
-//!   refuses: Python runs it.
+//!   before any read of a key. A proxy refuses, and so does a
+//!   `CAREERBREW_POSTHOG_API_URL` override, except a plain HTTP address on
+//!   127.0.0.1 with a role that may send: Python runs the rest.
 //! - `career gains` (`career_gains.gains` and `count`): the whole list, text
 //!   and `--json`, when every row has the plain shape `public` reads.
 //! - `career gain judge`: "no pending gain" and "no such gain" only; a judge
@@ -52,6 +53,7 @@ const MAX_HOW: usize = 400;
 const USERS_NOTE: &str = "counts public installs only: distinct installs that sent cli.run to PostHog EU in the window; corporate use never reaches PostHog";
 const READ_NO_KEY: &str = "no read key: set a PostHog personal API key (scope query:read) with `careerbrew secret set posthog_personal_key`";
 const POSTHOG_HOST: &str = "eu.posthog.com";
+const LOOPBACK: &str = "127.0.0.1";
 const READ_TIMEOUT: Duration = Duration::from_secs(20);
 /// A count past this is not a real one.
 const MAX_COUNT: u64 = 1_000_000_000_000;
@@ -144,9 +146,17 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return out(String::new(), format!("{note}error: {why}\n"), 1);
         }
     }
-    if std::env::var_os("CAREERBREW_POSTHOG_API_URL").is_some() {
-        return None;
-    }
+    let (base, host) = match std::env::var_os("CAREERBREW_POSTHOG_API_URL") {
+        None => (format!("https://{POSTHOG_HOST}"), POSTHOG_HOST),
+        Some(raw) => {
+            // Python words a refusal for another address, so it decides.
+            let base = loopback(raw.to_str()?)?;
+            if super::rust24::posthog_refusal(ctx)?.is_some() {
+                return None;
+            }
+            (base, LOOPBACK)
+        }
+    };
     let key = read_key(ctx);
     // Python's pattern also takes a key with one line break at its end.
     if key.ends_with('\n') {
@@ -159,14 +169,22 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return out(String::new(), format!("{note}error: {READ_NO_KEY}\n"), 2);
     }
     let transport = Transport::from_env().within(READ_TIMEOUT);
-    if transport.proxied(POSTHOG_HOST) {
+    if transport.proxied(host) {
         return None;
     }
     let allowed = careerbrew_sources::allowed_hosts().ok()?;
-    match count(&transport, &key, project, days, allowed.as_deref()) {
+    let url = format!("{base}/api/projects/{project}/query/");
+    match count(&transport, &key, &url, days, allowed.as_deref()) {
         Ok(count) => out(format!("{count}\n"), note, 0),
         Err(why) => out(String::new(), format!("{note}error: {why}\n"), 1),
     }
+}
+
+/// An API address that is plain HTTP on this machine, without a path.
+fn loopback(raw: &str) -> Option<String> {
+    let url = careerbrew_sources::http::parse_url(raw).ok()?;
+    (raw.starts_with("http://") && url.host == LOOPBACK && url.path.trim_matches('/').is_empty())
+        .then(|| raw.trim_end_matches('/').to_owned())
 }
 
 /// `telemetry.read_key`: the variable when it is set (empty means no key),
@@ -190,7 +208,7 @@ fn read_key(ctx: &Ctx) -> String {
 fn count(
     transport: &Transport,
     key: &str,
-    project: &str,
+    url: &str,
     days: u32,
     allowed: Option<&[String]>,
 ) -> Result<u64, String> {
@@ -204,7 +222,7 @@ fn count(
     ];
     let answer = transport
         .post_json(
-            &format!("https://{POSTHOG_HOST}/api/projects/{project}/query/"),
+            url,
             &headers,
             &serde_json::json!({"query": {"kind": "HogQLQuery", "query": query}}),
             allowed,

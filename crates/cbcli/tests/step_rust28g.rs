@@ -129,8 +129,218 @@ fn telemetry_users_matches_python() {
         same(&read, &["telemetry", "users"], label);
     }
     std::env::remove_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY");
-    // No variable: both sides ask the Keychain.
-    same(&read, &["telemetry", "users"], "users Keychain");
+    // In one test function: the variable above would reach these homes too.
+    users_keychain(answers.path(), &recorded);
+    users_roles(answers.path(), &recorded);
+    users_request();
+}
+
+/// No key variable: both sides ask the Keychain. A fake `security`, first in
+/// `PATH`, answers, so no test reads the real login Keychain.
+fn users_keychain(answers: &std::path::Path, recorded: &std::path::Path) {
+    std::fs::write(recorded, r#"{"results": [[42]]}"#).unwrap();
+    for (id, answer, label) in [
+        ("rust28g-users-no-entry", "exit 44", "users Keychain empty"),
+        (
+            "rust28g-users-entry",
+            "printf 'phx_%s\\n' fake",
+            "users Keychain key",
+        ),
+    ] {
+        let log = answers.join(id);
+        let body = format!("echo \"$*\" >> '{}'\n{answer}", log.display());
+        let mut h = home(id, &[ZONE, PLAIN]);
+        fake_tools(&mut h, &[("security", &body)]);
+        with_env(
+            &mut h,
+            "CAREERBREW_HTTP_FIXTURES",
+            answers.to_str().unwrap(),
+        );
+        same(&h, &["telemetry", "users"], label);
+        // Python, the binary and the console script: three fake lookups,
+        // all with the same arguments.
+        let asked = std::fs::read_to_string(&log).unwrap();
+        let lines: Vec<&str> = asked.lines().collect();
+        assert_eq!(lines.len(), 3, "{label}: {asked}");
+        assert!(
+            lines.iter().all(|line| *line == lines[0]
+                && line.starts_with("find-generic-password -s posthog_personal_key -a ")),
+            "{label}: {asked}"
+        );
+    }
+}
+
+/// A role that may not send: Python's answer, and no request.
+fn users_roles(answers: &std::path::Path, recorded: &std::path::Path) {
+    std::fs::write(recorded, r#"{"results": [[42]]}"#).unwrap();
+    let (address, seen) = fake_posthog();
+    for (id, role) in [
+        (
+            "rust28g-role-corporate",
+            Role::Text(&[ZONE, PLAIN, ("machine.yaml", "role: corporate\n")]),
+        ),
+        (
+            "rust28g-role-unknown",
+            Role::Text(&[ZONE, PLAIN, ("machine.yaml", "role: x\n")]),
+        ),
+        (
+            "rust28g-role-list",
+            Role::Text(&[ZONE, PLAIN, ("machine.yaml", "role: [personal]\n")]),
+        ),
+        ("rust28g-role-link", Role::Link),
+        ("rust28g-role-folder", Role::Folder),
+    ] {
+        let files: &'static [(&'static str, &'static str)] = match role {
+            Role::Text(files) => files,
+            _ => &[ZONE, PLAIN],
+        };
+        let make = || {
+            let setup = Setup {
+                id,
+                cli: &[],
+                files,
+            };
+            let mut h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+                let path = h.data.join("machine.yaml");
+                match role {
+                    Role::Text(_) => {}
+                    Role::Link => {
+                        let target = h.home.join("role.yaml");
+                        std::fs::write(&target, "role: personal\n").unwrap();
+                        std::os::unix::fs::symlink(target, path).unwrap();
+                    }
+                    Role::Folder => std::fs::create_dir(path).unwrap(),
+                }
+            });
+            with_env(&mut h, "CAREERBREW_POSTHOG_PERSONAL_KEY", &shaped_key());
+            h
+        };
+        // The default address, with a recorded answer that must not be read.
+        let mut h = make();
+        with_env(
+            &mut h,
+            "CAREERBREW_HTTP_FIXTURES",
+            answers.to_str().unwrap(),
+        );
+        same(&h, &["telemetry", "users"], id);
+        // A local server that would answer any request.
+        let mut h = make();
+        with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", &address);
+        assert!(
+            !assert_same(&h, &["telemetry", "users"], false, id),
+            "{id}: served with another address"
+        );
+        assert_eq!(seen.lock().unwrap().len(), 0, "{id}: a request left");
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Role {
+    Text(&'static [(&'static str, &'static str)]),
+    Link,
+    Folder,
+}
+
+/// The command against a local server: what it sends, and what it hands over.
+fn users_request() {
+    let (address, seen) = fake_posthog();
+    let key = shaped_key();
+    let make = |id| {
+        let mut h = home(id, &[ZONE, PLAIN]);
+        with_env(&mut h, "CAREERBREW_POSTHOG_PERSONAL_KEY", &shaped_key());
+        h
+    };
+    let mut h = make("rust28g-users-local");
+    with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", &address);
+    same(&h, &["telemetry", "users"], "users local server");
+    let requests = seen.lock().unwrap().clone();
+    assert_eq!(requests.len(), 3, "{requests:?}");
+    let sent = |request: &str| {
+        let lines: Vec<String> = request
+            .lines()
+            .filter(|line| {
+                let lower = line.to_ascii_lowercase();
+                lower.starts_with("post ")
+                    || lower.starts_with("authorization:")
+                    || lower.starts_with("user-agent:")
+            })
+            .map(|line| match line.split_once(": ") {
+                Some((name, value)) => format!("{}: {value}", name.to_ascii_lowercase()),
+                None => line.to_owned(),
+            })
+            .collect();
+        let mut lines = lines;
+        lines.sort();
+        lines
+    };
+    // The first is Python, the second the binary.
+    let native = sent(&requests[1]);
+    assert_eq!(native, sent(&requests[0]));
+    assert_eq!(native.len(), 3, "{native:?}");
+    assert_eq!(native[0], "POST /api/projects/@current/query/ HTTP/1.1");
+    assert_eq!(native[1], format!("authorization: Bearer {key}"));
+    assert!(
+        native[2].starts_with("user-agent: careerbrew/"),
+        "{native:?}"
+    );
+
+    let mut proxied = make("rust28g-users-proxy");
+    with_env(&mut proxied, "CAREERBREW_POSTHOG_API_URL", &address);
+    with_env(&mut proxied, "http_proxy", "http://127.0.0.1:9");
+    assert_refused(&proxied, &["telemetry", "users"], "users behind a proxy");
+    for (id, other) in [
+        ("rust28g-users-other", "http://posthog.example.invalid"),
+        ("rust28g-users-tls", "https://127.0.0.1:9"),
+        ("rust28g-users-path", "http://127.0.0.1:9/prefix"),
+    ] {
+        let mut h = make(id);
+        with_env(&mut h, "CAREERBREW_POSTHOG_API_URL", other);
+        assert_refused(&h, &["telemetry", "users"], id);
+    }
+    assert_eq!(seen.lock().unwrap().len(), 3, "a handed-over run sent");
+}
+
+/// A made-up value of the key shape, built at run time (no key literal).
+fn shaped_key() -> String {
+    ["phx", "fake"].join("_")
+}
+
+/// A local PostHog that counts 42 and keeps each request.
+fn fake_posthog() -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut reader = BufReader::new(stream.unwrap());
+            let (mut request, mut length) = (String::new(), 0);
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+                request.push_str(&line);
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            log.lock().unwrap().push(request);
+            let answer = r#"{"results": [[42]]}"#;
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                answer.len()
+            )
+            .unwrap();
+        }
+    });
+    (address, seen)
 }
 
 #[test]

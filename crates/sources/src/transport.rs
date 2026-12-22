@@ -89,7 +89,7 @@ impl Transport {
     /// it. A command checks this first and leaves such a run to Python.
     pub fn proxied(&self, host: &str) -> bool {
         let env = |name: &str| std::env::var(name).ok();
-        matches!(self, Self::Network { .. }) && proxy_source(&env, &system_proxy, host).is_some()
+        matches!(self, Self::Network { .. }) && hands_over(&env, &system_proxy, host)
     }
 
     /// POST a JSON body and return the JSON answer. A POST follows no
@@ -222,6 +222,17 @@ fn proxy_source(
         .find(|name| env(name).is_some_and(|value| !value.is_empty()))
         .copied()
         .or_else(|| system().then_some("the system proxy settings"))
+}
+
+/// True when a command leaves the request to Python: a proxy applies, or the
+/// system settings name one and no variable does. `NO_PROXY` alone does not
+/// decide that last case here.
+fn hands_over(env: &dyn Fn(&str) -> Option<String>, system: &dyn Fn() -> bool, host: &str) -> bool {
+    proxy_source(env, system, host).is_some()
+        || (PROXY_VARS
+            .iter()
+            .all(|name| env(name).is_none_or(|value| value.is_empty()))
+            && system())
 }
 
 /// True when the macOS system settings turn on a proxy, or `scutil` cannot
@@ -416,6 +427,15 @@ fn user() -> Result<String> {
     ["LOGNAME", "USER", "LNAME", "USERNAME"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        // `getpass.getuser` then asks the user database.
+        .or_else(|| {
+            let mut command = Command::new("/usr/bin/id");
+            command.arg("-un");
+            match run(command, None, SECRET_TOOL_LIMIT) {
+                Some((true, text)) if !text.trim().is_empty() => Some(text.trim().to_owned()),
+                _ => None,
+            }
+        })
         .ok_or_else(|| SourceError::new("SecretError", "cannot name the current user"))
 }
 
@@ -745,6 +765,19 @@ mod tests {
     }
 
     #[test]
+    fn a_system_proxy_with_only_no_proxy_is_left_to_python() {
+        let only_bypass = |name: &str| (name == "NO_PROXY").then(|| "*".to_owned());
+        assert!(hands_over(&only_bypass, &|| true, "eu.posthog.com"));
+        assert!(!hands_over(&only_bypass, &|| false, "eu.posthog.com"));
+        let both = |name: &str| match name {
+            "NO_PROXY" => Some("*".to_owned()),
+            "HTTPS_PROXY" => Some("http://proxy.example.invalid".to_owned()),
+            _ => None,
+        };
+        assert!(!hands_over(&both, &|| true, "eu.posthog.com"));
+    }
+
+    #[test]
     fn a_first_hop_over_plain_http_is_refused_outside_loopback() {
         let error = NET
             .get_json("http://api.example.com/", &token(), None)
@@ -800,6 +833,7 @@ mod tests {
         let seen = server.join().unwrap().concat();
         assert!(seen.starts_with("post /query/ "), "{seen}");
         assert!(seen.contains("content-type: application/json"), "{seen}");
+        assert!(seen.contains("authorization: bearer synthetic"), "{seen}");
     }
 
     #[test]

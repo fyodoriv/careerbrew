@@ -5368,7 +5368,7 @@ and event sequences with a separate Python reference process.
     `career gains` (text and `--json`); `career gain judge` with no pending
     gain or an unknown id; `career gain add` errors for an empty or too long
     `--how` and an evidence pointer of no known kind. Still Python (exit 64):
-    `telemetry users` with an API address override or a proxy,
+    `telemetry users` with a proxy or an API address that is not local,
     a dashboard with any project or goal file and `--json`, a judge round
     (model calls), a valid gain write, and any non-ASCII value.
 
@@ -9079,7 +9079,12 @@ Its rows in `config/python-need.csv`:
 | plugin | `python,exit-64` | `native,handled` |
 | tty | `python,exit-64` | `native,handled` |
 
-Python still runs it with `CAREERBREW_POSTHOG_API_URL` set or behind a proxy.
+Python still runs it behind a proxy, and with `CAREERBREW_POSTHOG_API_URL` set
+to anything but a plain HTTP address on 127.0.0.1 for a role that may send.
+It also runs it when the system settings name a proxy and only `NO_PROXY` is set.
+
+Rust is stricter than Python in the client: it bounds the answer size
+and refuses plain HTTP outside this machine.
 
 **Hypothesis.** One command can use the client with the same output as Python.
 
