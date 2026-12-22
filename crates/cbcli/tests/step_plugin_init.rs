@@ -9,7 +9,7 @@ const TERM: &str = "zyxquo-works";
 /// Runs `args` on the saved home and saves what they left.
 fn prepare(h: &Home, args: &[&str]) {
     restore(h);
-    let done = observe_current(h, args, &Side::Native);
+    let done = observe_current(h, args, &Side::Python);
     assert_eq!(done.code, Some(0), "{}", done.stdout);
     let live = h.home.parent().unwrap();
     let saved = live.with_file_name("snap");
@@ -70,5 +70,79 @@ fn installed_plugin_is_removed_and_a_team_selected() {
     let out = h._dir.path().join("snap/records/out");
     std::fs::create_dir_all(&out).unwrap();
     std::fs::write(out.join("doc.md"), "synthetic\n").unwrap();
+    assert_same(&h, &["plugin", "remove", "acme"], true, "plugin.remove");
+}
+
+/// An empty source is the current folder to Python: refuse before a write.
+#[test]
+fn empty_source_is_left_to_python() {
+    let h = home();
+    let got = observe(&h, &["plugin", "add", ""], &Side::Native);
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    assert!(!h.data.join("plugins").exists());
+    assert!(got.events.is_empty(), "{:?}", got.events);
+}
+
+/// Plants a plugin `acme` outside the data root and installs it.
+fn install_acme(h: &Home, extra: &str, files: &[(&str, &str)]) {
+    let folder = h._dir.path().join("snap").join("home").join("acme");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        format!("name: acme\nversion: '1'\n{extra}"),
+    )
+    .unwrap();
+    for (name, text) in files {
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    let source = h.home.join("acme").to_str().unwrap().to_owned();
+    prepare(h, &["plugin", "add", &source]);
+}
+
+fn sealed(path: &std::path::Path) -> bool {
+    let bytes = std::fs::read(path).unwrap();
+    bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n")
+}
+
+/// In a home with a key file Python seals the new lock, and so does Rust.
+#[test]
+fn removal_in_a_home_with_a_key_file_seals_the_lock_as_python_does() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    assert!(std::path::Path::new(&h.key).is_file());
+    let lock = h.data.join("plugins.lock.json");
+    for side in [Side::Python, Side::Native] {
+        let removed = observe(&h, &["plugin", "remove", "acme"], &side);
+        assert_eq!(removed.code, Some(0), "{}", removed.stdout);
+        assert!(sealed(&lock));
+        let listed = observe_current(&h, &["plugin", "list"], &Side::Python);
+        assert!(
+            listed.stdout.starts_with("no plugins installed"),
+            "{}",
+            listed.stdout
+        );
+    }
+    assert_same(&h, &["plugin", "remove", "acme"], true, "plugin.remove");
+}
+
+#[test]
+fn removal_redacts_a_plugin_named_like_the_employer() {
+    let h = home();
+    prepare(&h, &["data", "set", "profile.yaml", "--employer", "acme"]);
+    install_acme(&h, "", &[]);
+    assert_same(&h, &["plugin", "remove", "acme"], true, "plugin.remove");
+    let shown = observe(&h, &["plugin", "remove", "acme"], &Side::Native);
+    assert!(!shown.stdout.contains("acme"), "{}", shown.stdout);
+}
+
+/// The plugin's own terms go with it, so its name prints after removal.
+#[test]
+fn removal_of_a_plugin_whose_terms_hold_its_name() {
+    let h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "acme\n")],
+    );
     assert_same(&h, &["plugin", "remove", "acme"], true, "plugin.remove");
 }

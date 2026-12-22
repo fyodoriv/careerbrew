@@ -793,6 +793,17 @@ fn plugin_event(root: &Path, event: &str, fields: &[(&str, &str)]) {
     }
 }
 
+/// An absolute ASCII data root that pathlib prints unchanged, outside a
+/// `.git` folder.
+fn plain_root(ctx: &Ctx) -> bool {
+    ctx.root.to_str().is_some_and(|text| {
+        text.starts_with('/')
+            && plain_path(text)
+            && text.is_ascii()
+            && !ctx.root.components().any(|part| part.as_os_str() == ".git")
+    })
+}
+
 /// A plaintext data root (no sealed write can be made identical) that the
 /// vault context reads as Python does, with no redaction input but the
 /// plugin lock: `privacy.sensitive_terms` then reads only plugin terms.
@@ -805,12 +816,7 @@ fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
             return None;
         }
     }
-    let root_text = ctx.root.to_str()?;
-    if !root_text.starts_with('/')
-        || !plain_path(root_text)
-        || !root_text.is_ascii()
-        || ctx.root.components().any(|part| part.as_os_str() == ".git")
-    {
+    if !plain_root(ctx) {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1088,7 +1094,10 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Python's `plugins._sync_command_sources` rewrites an existing agent
     // fragment and runs agentbrew.
-    if !plugin_name(name) || !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))? {
+    if !plugin_name(name)
+        || !plain_root(ctx)
+        || !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))?
+    {
         return None;
     }
     let store = vault.store();
@@ -1206,7 +1215,12 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let source = args.text("source")?;
-    if source.contains(':') || source.starts_with(['-', '~']) || !absent(Path::new(source))? {
+    // Python reads an empty source as the current folder.
+    if source.is_empty()
+        || source.contains(':')
+        || source.starts_with(['-', '~'])
+        || !absent(Path::new(source))?
+    {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
