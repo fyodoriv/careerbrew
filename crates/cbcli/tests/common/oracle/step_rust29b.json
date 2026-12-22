@@ -24,7 +24,8 @@
         ],
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d55303c650c534b74a395d88d0b0094d3e27abe95c581177b56be128ad4af736"
     },
     "a_team_roster_keeps_slack_and_pagerduty_native#1": {
       "args": [
@@ -50,7 +51,8 @@
         ],
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8a14686b75cf355366cfd74499669532b0699a2cd6ccc1b3ffc3c2f046e954fe"
     },
     "a_team_roster_keeps_slack_and_pagerduty_native#2": {
       "args": [
@@ -71,7 +73,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "d868d36874a38e71c6b775e93e78cc200b7ed50365b63b05093bbb596aaef3bb"
     },
     "an_odd_fixtures_folder_leaves_other_sources_native#0": {
       "args": [
@@ -94,7 +97,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error command: command sources from user need `careerbrew plugin add <src> --allow-exec`\n"
       },
-      "served": true
+      "served": true,
+      "start": "08e5edb6f396975621b03af0fd5449d6378372ad40081db6d2dd1aa20e21e151"
     },
     "connector_errors_are_source_errors#0": {
       "args": [
@@ -123,7 +127,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 6 source error(s)\n  source error github: secret env reference did not resolve (fix: `careerbrew connect <name>` or check the reference)\n  source error zoom: a secret must be a reference (keychain:<service>, op://vault/item/field, or env:NAME), never a literal value\n  source error gdocs: 'token'\n  source error jira: jira rejected the token (401 on /rest/api/3/myself) (fix: check the email and token; a scoped token needs base_url https://api.atlassian.com/ex/jira/<cloudId>)\n  source error zoom: [Errno 2] No such file or directory: '<root>/fixtures/api.zoom.us/v2_users_me_meetings.json'\n  source error gdocs: HTTP Error 503: fixture\n"
       },
-      "served": true
+      "served": true,
+      "start": "39f87915c9666ad23fe70ef6f1a3e988d547951cdba9aafd2cf2fffa1ac60808"
     },
     "connector_errors_are_source_errors#1": {
       "args": [
@@ -157,7 +162,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 0 new, 0 total, 6 source error(s); 1 done, 6 blocker(s), 2 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a32a28ec2a3825cb4383d5e2d9939014125f341d32009947b983aaf8eb2ca043"
     },
     "device_sign_in_and_feed_rules_stay_with_python#0": {
       "args": [
@@ -181,7 +187,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error outlook: outlook: the connector has no client ID (Reconnect Outlook: run `careerbrew connect outlook` in your terminal)\n"
       },
-      "served": false
+      "served": false,
+      "start": "31e9f4ba2a380c4a36808edaa9dd573c2bca960cbf8dce8ca7c4a040e2eced24"
     },
     "device_sign_in_and_feed_rules_stay_with_python#1": {
       "args": [
@@ -205,7 +212,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error pagerduty: pagerduty: /users/me has no user (fix: use a user API token, not an account token)\n"
       },
-      "served": false
+      "served": false,
+      "start": "494df98998cabf42f4d8b9f42248a69e194eb835a28707d91a97e91c1beff7ee"
     },
     "github_with_an_env_token#0": {
       "args": [
@@ -229,7 +237,8 @@
         ],
         "stdout": "evidence: 4 new, 4 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f64c6b0be43a75bfeb17c88c8387666fe7265083a91570fa10811d6da7b5ab9b"
     },
     "github_with_an_env_token#1": {
       "args": [
@@ -258,7 +267,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 4 new, 4 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "28e669c1ffcf8c54780b2f4df3f3f1c19cee48f64218e4f7ba389e49f6968bb8"
     },
     "jira_keychain_and_zoom_1password#0": {
       "args": [
@@ -283,7 +293,8 @@
         ],
         "stdout": "evidence: 6 new, 6 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f394ff419cf0399b265e78c85e3c1f62591b70557bd5bdf33a8d2eae61c0fed7"
     },
     "jira_keychain_and_zoom_1password#1": {
       "args": [
@@ -308,7 +319,8 @@
         ],
         "stdout": "evidence: 6 new, 6 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a6732d2c798e065c019b09df60f66cecb9e287d39f5943e83abf4cd65906f4df"
     },
     "jira_keychain_and_zoom_1password#2": {
       "args": [
@@ -334,7 +346,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 2 source error(s)\n  source error jira: secret keychain reference did not resolve (fix: `careerbrew connect <name>` or check the reference)\n  source error zoom: secret op reference did not resolve (fix: `careerbrew connect <name>` or check the reference)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c2931beae993dd113f5d422a9c1195c34abb011285ad00bb4545c9cd9c1aac94"
     },
     "jira_keychain_and_zoom_1password#3": {
       "args": [
@@ -359,7 +372,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 2 source error(s)\n  source error jira: HTTP Error 400: fixture\n  source error zoom: secret op reference did not resolve (fix: `careerbrew connect <name>` or check the reference)\n"
       },
-      "served": true
+      "served": true,
+      "start": "67c32f983a8009d92b86698b08f01f8e616cb4e5d948aa927a48873575c072b5"
     },
     "network_http_errors_are_source_errors#0": {
       "args": [
@@ -383,7 +397,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 2 source error(s)\n  source error github: HTTP Error 401: Unauthorized\n  source error outlook: HTTP Error 404: Not Found\n"
       },
-      "served": true
+      "served": true,
+      "start": "6740cfe2190d6d8ed7b16bf42daa9d9377b5989489731c986809838a60a3b83b"
     },
     "network_http_errors_are_source_errors#1": {
       "args": [
@@ -407,7 +422,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 2 source error(s)\n  source error github: HTTP Error 401: Unauthorized\n  source error outlook: HTTP Error 404: Not Found\n"
       },
-      "served": true
+      "served": true,
+      "start": "0d7313a03995a44f5f343305523cde72c28092656ba735a1bcc0c336b09a17af"
     },
     "network_json_answer_is_native#0": {
       "args": [
@@ -431,7 +447,8 @@
         ],
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c5dadbcb911f598f5314ab7992ad17c031957071aaaadaeb93a611c4900e01ae"
     },
     "network_json_answer_is_native#1": {
       "args": [
@@ -455,7 +472,8 @@
         ],
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d9c499cacabf91d64885a0aa794a85d5e3dd7286ae083c29068906001ff74fb5"
     },
     "network_pagerduty_sends_its_accept_header#0": {
       "args": [
@@ -479,7 +497,8 @@
         ],
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "60c492359c584364663a3aa08ca0ef70dc04248883bca36b43b301e05cb1ab28"
     },
     "network_pagerduty_sends_its_accept_header#1": {
       "args": [
@@ -503,7 +522,8 @@
         ],
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "15749e2d2792d9ceb81b885bcd2344c0cc5ee8c3aa8f2480978da4c188da2289"
     },
     "network_redirect_proxy_and_non_json_stay_with_python#0": {
       "args": [
@@ -527,7 +547,8 @@
         ],
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
-      "served": false
+      "served": false,
+      "start": "14eef1d1de017ef952e6ef1cd1530a4e3f309f9d95f6dedf492c1127912e6eb7"
     },
     "network_redirect_proxy_and_non_json_stay_with_python#1": {
       "args": [
@@ -551,7 +572,8 @@
         ],
         "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
       },
-      "served": false
+      "served": false,
+      "start": "fb1ae37b14ad0700ff6ba7717b18a0f864cbb1204ab1d6e3f6fe9154fe13e293"
     },
     "network_redirect_proxy_and_non_json_stay_with_python#2": {
       "args": [
@@ -574,7 +596,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error github: Expecting value: line 1 column 1 (char 0)\n"
       },
-      "served": false
+      "served": false,
+      "start": "075f7d8e1a6e2bc4e8493e0dcd6a7a90c55ebf4f636089e04b46d96598e329b2"
     },
     "pagerduty_pages_you_handled#0": {
       "args": [
@@ -598,7 +621,8 @@
         ],
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "35b352839dbb67f111f4523a5563d6c237d666be68b05df5c6f14430b25e25f7"
     },
     "pagerduty_pages_you_handled#1": {
       "args": [
@@ -622,7 +646,8 @@
         ],
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1231ff097d6731ab780da622445235904a2a959f80b4ae23a37b5ffa27767fd5"
     },
     "pagerduty_pages_you_handled#2": {
       "args": [
@@ -645,7 +670,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error pagerduty: pagerduty: /users/me has no user (fix: use a user API token, not an account token)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8ffc3366f022f8b57ed5fef3ad15b0661b17d2b5b025654105fba8a20c583d47"
     },
     "pagerduty_pages_you_handled#3": {
       "args": [
@@ -668,7 +694,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error pagerduty: event: missing at (fix: every event needs id, at, and title)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5f5e534c30e314e55fea077347f0651f106b3286de35b8da8d189cc1dbadd372"
     },
     "slack_gdocs_and_outlook#0": {
       "args": [
@@ -694,7 +721,8 @@
         ],
         "stdout": "evidence: 9 new, 9 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5218ad4412e55f67aa9031e2907ef429854a89cdd17c7350ace7e2f520e4c798"
     },
     "slack_gdocs_and_outlook#1": {
       "args": [
@@ -720,7 +748,8 @@
         ],
         "stdout": "evidence: 9 new, 9 total, 0 source error(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "819580ceac9b1298b6766862f6069542a03c97a7bd5cef0a80f7a21268db895c"
     },
     "slack_gdocs_and_outlook#2": {
       "args": [
@@ -743,7 +772,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error slack: slack error: missing_scope (fix: a user token with search:read)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a5c5bc128290efcb7276f54e0cea427bff92c4610b7f2fd0e2d904bac7441c38"
     },
     "slack_gdocs_and_outlook#3": {
       "args": [
@@ -766,7 +796,8 @@
         ],
         "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error slack: 'ts'\n"
       },
-      "served": true
+      "served": true,
+      "start": "1a129b8cfd194af3765ebf289f99f8a8e12cb7613ff120bae416b9e244b0eb3e"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

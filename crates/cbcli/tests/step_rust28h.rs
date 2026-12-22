@@ -117,6 +117,7 @@ fn start_refuses_what_it_cannot_match() {
 fn startup_flags_alone_use_the_start_route_once_and_respect_rollback() {
     use std::process::Command;
 
+    strict(NOW);
     let h = home("root-flag-routing", &[], &[PLAIN]);
     let flags = &ARGS[1..];
     let mut cases = Vec::new();
@@ -137,15 +138,18 @@ fn startup_flags_alone_use_the_start_route_once_and_respect_rollback() {
         vec!["--no-web", "actions"],
         vec!["--no-refresh", "--other"],
     ]);
-    let answers = oracle::answer("startup/flags", || {
-        let mut python = Command::new(repo().join(".venv/bin/python"));
-        base(&mut python, &h);
-        let result = python
-            .env("CAREERBREW_NATIVE_BIN", BIN)
-            .args([
-                "-I",
-                "-c",
-                r#"
+    let answers = oracle::answer(
+        "startup/flags",
+        serde_json::json!([oracle::start(&h, &[]), cases]),
+        || {
+            let mut python = Command::new(repo().join(".venv/bin/python"));
+            base(&mut python, &h);
+            let result = python
+                .env("CAREERBREW_NATIVE_BIN", BIN)
+                .args([
+                    "-I",
+                    "-c",
+                    r#"
 import json, os, sys
 from unittest.mock import patch
 from careerbrew import console
@@ -157,22 +161,23 @@ for override in ("", "python"):
             code = console._native_route(words)
             print(json.dumps([code, [call.args[0][1:] for call in run.call_args_list]]))
 "#,
-                &serde_json::json!(cases).to_string(),
-            ])
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        let answers: Vec<serde_json::Value> = String::from_utf8(result.stdout)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        serde_json::json!({"cases":cases,"answers":answers})
-    });
+                    &serde_json::json!(cases).to_string(),
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let answers: Vec<serde_json::Value> = String::from_utf8(result.stdout)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            serde_json::json!({"cases":cases,"answers":answers})
+        },
+    );
     assert_eq!(answers["cases"], serde_json::json!(cases));
     let answers = answers["answers"].as_array().unwrap();
     assert_eq!(answers.len(), cases.len() * 2);

@@ -7,9 +7,12 @@
 //! history and prep runs, so every review metric but the plugin, loop and
 //! career-ops ones has a value.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+use oracle::prepare_setup;
 
 use common::*;
-use std::process::Command;
 
 /// One clock for every test in this binary (the variable is process-wide).
 const NOW: &str = "2026-11-20T09:00:00";
@@ -212,18 +215,37 @@ fn same(home: &Home, args: &[&str], label: &str) {
     assert_same(home, args, true, label);
 }
 
-/// Python's reading of one data file (decrypted when sealed).
+/// Read the synthetic data with the native store, including sealed rows.
 fn plain_text(home: &Home, rel: &str) -> String {
-    let mut cmd = Command::new(repo().join(".venv/bin/python"));
-    cmd.args([
-        "-c",
-        "import sys\nfrom careerbrew import paths, store\np = paths.data_root() / sys.argv[1]\nprint(store.read_text(p) if p.exists() else '<missing>')",
-        rel,
-    ]);
-    base(&mut cmd, home);
-    let done = cmd.env("CAREERBREW_NATIVE", "off").output().unwrap();
-    assert!(done.status.success(), "{done:?}");
-    String::from_utf8(done.stdout).unwrap()
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &home.data,
+            std::path::Path::new(&home.key),
+            create,
+        )
+    };
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    store
+        .read_text(&home.data.join(rel), None, false)
+        .unwrap()
+        .unwrap()
+}
+
+/// Keep the extra review and sharing outputs as well as the CLI observation.
+fn weekly(home: &Home, share: bool, side: &Side) -> serde_json::Value {
+    let run = observe(home, &["metrics", "weekly"], side);
+    assert_eq!(run.code, Some(0));
+    let rows = plain_text(home, "review.jsonl");
+    if share {
+        let file = home
+            .home
+            .join(".local/share/careerbrew/metrics/weekly-2026-W47.json");
+        serde_json::json!([std::fs::read_to_string(file).unwrap(), rows.lines().count()])
+    } else {
+        let raw = std::fs::read(home.data.join("review.jsonl")).unwrap();
+        assert!(raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA"));
+        serde_json::json!(rows)
+    }
 }
 
 #[test]
@@ -281,16 +303,13 @@ fn sealed_data_decrypts_to_the_same_rows() {
     strict(NOW);
     let sealed = sealed_home("weekly-sealed");
     same(&sealed, &["metrics", "weekly"], "metrics.weekly sealed");
-    let mut rows = Vec::new();
-    for side in [Side::Python, Side::Native] {
-        let seen = observe(&sealed, &["metrics", "weekly"], &side);
-        assert_eq!(seen.code, Some(0));
-        let raw = std::fs::read(sealed.data.join("review.jsonl")).unwrap();
-        assert!(raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA"));
-        rows.push(plain_text(&sealed, "review.jsonl"));
-    }
-    assert_eq!(rows[0], rows[1]);
-    assert!(rows[0].contains("\"readiness\""));
+    let rows = oracle::answer(
+        "sealed-rows",
+        serde_json::json!([oracle::start(&sealed, &["metrics", "weekly"]), false]),
+        || weekly(&sealed, false, &Side::Python),
+    );
+    assert_eq!(rows, weekly(&sealed, false, &Side::Native));
+    assert!(rows.as_str().unwrap().contains("\"readiness\""));
 }
 
 /// Sharing on: the written file matches, and so does the second review
@@ -299,23 +318,17 @@ fn sealed_data_decrypts_to_the_same_rows() {
 fn the_written_file_matches_python() {
     strict(NOW);
     let on = home("weekly-write", &[SHARE_ON, PLAIN, ID], true);
+    // Both hosts restore an empty review log before each run. Linux and
+    // macOS each append one row for collect and one for write.
+    plant(&on, "review.jsonl", "");
     same(&on, &["metrics", "weekly"], "metrics.weekly write");
-    let file = on
-        .home
-        .join(".local/share/careerbrew/metrics/weekly-2026-W47.json");
-    let mut seen = Vec::new();
-    for side in [Side::Python, Side::Native] {
-        let run = observe(&on, &["metrics", "weekly"], &side);
-        assert_eq!(run.code, Some(0));
-        seen.push((
-            std::fs::read_to_string(&file).unwrap(),
-            plain_text(&on, "review.jsonl").lines().count(),
-        ));
-    }
-    assert_eq!(seen[0], seen[1]);
-    // Python is the oracle for the row count (2 on macOS, 3 on the hosted
-    // Linux runner); the native side must only match it.
-    assert!(seen[0].1 >= 2, "at least two review rows");
+    let expected = oracle::answer(
+        "shared-rows",
+        serde_json::json!([oracle::start(&on, &["metrics", "weekly"]), true]),
+        || weekly(&on, true, &Side::Python),
+    );
+    assert_eq!(weekly(&on, true, &Side::Native), expected);
+    assert_eq!(expected[1], 2);
 }
 
 /// First run: Python writes a random machine id, so only the native side

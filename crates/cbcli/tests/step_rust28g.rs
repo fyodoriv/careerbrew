@@ -133,6 +133,76 @@ fn telemetry_users_matches_python() {
     users_keychain(answers.path(), &recorded);
     users_roles(answers.path(), &recorded);
     users_request();
+    users_allowed(answers.path(), &recorded);
+}
+
+/// A written-out personal role is served. A corporate machine hands over: a
+/// wrong address is named first, and a host that the plugin policy lists by
+/// name gets the request from Python.
+fn users_allowed(answers: &std::path::Path, recorded: &std::path::Path) {
+    std::fs::write(recorded, r#"{"results": [[42]]}"#).unwrap();
+    let args = ["telemetry", "users"];
+    let mut personal = home(
+        "rust28g-role-personal",
+        &[ZONE, PLAIN, ("machine.yaml", "role: personal\n")],
+    );
+    with_env(
+        &mut personal,
+        "CAREERBREW_POSTHOG_PERSONAL_KEY",
+        &shaped_key(),
+    );
+    with_env(
+        &mut personal,
+        "CAREERBREW_HTTP_FIXTURES",
+        answers.to_str().unwrap(),
+    );
+    same(&personal, &args, "users with the personal role");
+
+    let corporate: &'static [(&'static str, &'static str)] =
+        &[ZONE, PLAIN, ("machine.yaml", "role: corporate\n")];
+    let mut wrong = home("rust28g-role-wrong-address", corporate);
+    with_env(
+        &mut wrong,
+        "CAREERBREW_POSTHOG_API_URL",
+        "ftp://eu.posthog.com",
+    );
+    assert!(!assert_same(&wrong, &args, false, "users wrong address"));
+
+    let (address, seen) = fake_posthog();
+    let setup = Setup {
+        id: "rust28g-role-allowed",
+        cli: &[],
+        files: corporate,
+    };
+    let mut listed = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+        let plugin = h.home.join("sink");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(
+            plugin.join("careerbrew-plugin.yaml"),
+            "name: test-sink\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic sink.\npolicy:\n  allowed_hosts: [127.0.0.1]\n",
+        )
+        .unwrap();
+        let done = python(h, &["plugin", "add", plugin.to_str().unwrap()])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+    });
+    with_env(
+        &mut listed,
+        "CAREERBREW_POSTHOG_PERSONAL_KEY",
+        &shaped_key(),
+    );
+    with_env(&mut listed, "CAREERBREW_POSTHOG_API_URL", &address);
+    let (want, served) = compare_live(&listed, &args, false, "users listed host");
+    assert!(!served, "a corporate machine sends through Python only");
+    assert_eq!(
+        (want.code, want.stdout.as_str()),
+        (Some(0), "42\n"),
+        "{want:?}"
+    );
+    // Python and the console script, never the binary on its own.
+    assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
 /// No key variable: both sides ask the Keychain. A fake `security`, first in

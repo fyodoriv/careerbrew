@@ -29,7 +29,8 @@
         ],
         "stdout": "question q-292d0d2b saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7a5b9628c2570ae8c740ba9f3b38b4054064191bbc09774ef08af9e1018a8762"
     },
     "saves_a_session_question_like_python#1": {
       "args": [
@@ -61,7 +62,8 @@
         ],
         "stdout": "[REDACTED] q-292d0d2b saved for session:[REDACTED] (url recheck); the main session asks it in the one batched ask (careerbrew day [REDACTED] recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ea50c9acd32134cce69fb00e98e3cf190b1f0e2ea50074f8eef7bd3870721bdd"
     },
     "saves_a_session_question_like_python#2": {
       "args": [
@@ -91,7 +93,8 @@
         ],
         "stdout": "question q-292d0d2b saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "684e846332961f1cc2d16a47e11135b87880384c1f485f48ed3a49bd2efc3770"
     },
     "saves_a_session_question_like_python#3": {
       "args": [
@@ -122,7 +125,8 @@
         ],
         "stdout": "[REDACTED] q-292d0d2b saved for session:[REDACTED] (url recheck); the main session asks it in the one batched ask (careerbrew day [REDACTED] recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "215cbf0b5e3c88d535eec3b2a53ec0d4d946c9057cb9dab3a0ad6064737437f0"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

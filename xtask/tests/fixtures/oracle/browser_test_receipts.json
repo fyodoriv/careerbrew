@@ -1,0 +1,885 @@
+{
+  "a_failed_write_removes_the_temporary_receipt#0": {
+    "args": [
+      "ulimit -f 0",
+      "discovery.json",
+      "execution.json",
+      "receipts/receipt.json"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fa13cd0606abdc9a3e171e7a6115bf78431d1b06841ce2a6e062ec7638bd8172",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "duplicate_and_empty_identities_fail_on_both#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "e0d07197e59f376f66c3388f76c0087f5dce6c2155a8832d9fbf4f604cd43e0f",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "duplicate_and_empty_identities_fail_on_both#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "659f3996a36ab4f6b6c57336d403759d9b66d930c74fb8bfef906179832f694a",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "identity_limits_count_unicode_characters_on_both#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "eb6a932e18c80f5baa58719d818c4b841aeb295268c5a3f560e0531eb434930e",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "identity_limits_count_unicode_characters_on_both#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "9a48bc25ce6efba34218a31618b7124dcfed59d9df4ad320c605964e1248dfdf",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "lone_surrogates_have_exact_python_identities_and_receipt_bytes#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c7564383030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "157c1a437dda0dc77d09e8993fe67fe6f0fda56128e16fefef905e861ecb8aa0",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "lone_surrogates_have_exact_python_identities_and_receipt_bytes#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b22615c756466666662222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f3b4846f710dc66d9c049b45d7afb78a64e0a1612d086bf3073496278d1205b0",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "lone_surrogates_have_exact_python_identities_and_receipt_bytes#2": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b2275732d3732222c20225c7564633030225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "53c8d5e4e773b9b30c308cc60d6f572ef8801eaefec40de28a9fb7694d246cd7",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "matching_reports_pass_with_the_exact_success_line#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fd09e5d8d2f575ae3dcd4cc98387c89e7cbc7d076a083e231831e7626114baa2",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "mismatched_and_malformed_reports_fail_with_one_generic_diagnostic#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "3ea83e8c76d1bc890fca6fccf35b24507dc3a3b920dad5148fb89dcc68411fa3",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "mismatched_and_malformed_reports_fail_with_one_generic_diagnostic#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "788814cba9a0c208eef7015b1eddcf75c5a1c74c77f7b2911fc71c04f2d048dc",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "missing_duplicate_failed_and_retried_execution_results_fail_on_both#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f4a2a781915e91067c78d8ea5d7780925d0afe712382cbe161c828f83dcfcf31",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "missing_duplicate_failed_and_retried_execution_results_fail_on_both#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c3fd240f5c4c426063a791353f9cb993f54e1ed51ef57a9a31e00e934f3a8028",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "missing_duplicate_failed_and_retried_execution_results_fail_on_both#2": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d169886b5dc7fb06562fcf6a194a9c9b211da766875124336b60ecefac62c848",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "native_guard_is_exact_while_python_accepts_both_safety_boundary_inputs#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "e1c85b49743fe120a90f70bb4885b8b71247e305d750b91da8ef5b719c6ef65b",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "native_guard_is_exact_while_python_accepts_both_safety_boundary_inputs#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "2c8b713983787dc7ad18e0d187c843fdacadc1ab222fc179579835fc3046a3c3",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "nested_receipts_are_private_atomic_and_never_overwritten#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "receipts/receipt.json"
+    ],
+    "code": 0,
+    "files": {
+      "receipts/receipt.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b2261222c2022225d2c205b2262222c2022225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "81c6f7618c81577581c045f12fc330cfe952004ceff8685b47169e04999a1fbb",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "nested_receipts_are_private_atomic_and_never_overwritten#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "receipts/receipt.json"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c416c9f9fb6f02edf01a682954b9f416571f4218f5793983d7d7af9d448ea485",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_receipts_are_private_atomic_and_never_overwritten#2": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "receipts/link"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d7cb45b5b0544e3ef667134465d3d67666b58fb398df97c7c70b8dcbc950e8e6",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "9fc17d3e05b122b52624673c7723e321e8e829cdca6114fb67bdfc388a51a79a",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "3825ec125afe8d22428baddc037484e4ff9491423f223d15b29e81805ca079b3",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#10": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "751461a65c6ebaaff18c2e405a1f1eb82008a7c5b58562d4255754be1378f826",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#11": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f4d25a5dbb749803521122eb815307128e2f8fc9409775ecdad5f8bba6edd61c",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#12": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "985c43fbec67e598b00a4fd40e5e7cc5dec77d4048cf8471fd5a4205c5b56f40",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#2": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "dde9c4789d8f5cf29cb78f7294f0d3d6cacda9bd5824e06d5183204d302ea208",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#3": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "2445901b4c577777f66263498eaf27cb9aec165425b7a9a976446b06d66ec834",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#4": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "bd9073473e6bc497357cd6ab5e25340c5b035016f0c6a91493332f0ea5ae116e",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#5": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "debf0e397b9d4c9890b7602b34ab624cb3dbe9eb9824fd4527ff36e7c51b08ad",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#6": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "e3d9e2b58b43e1cb980374a958d691913cc3bc69be8b11cf3595f46016e9120d",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#7": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "929ea7f06f4fc7eb28c5a90aa317939508caa1ac42ff50dc0b8909edad9e7615",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#8": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d517bddd9a9c146e870ce9db416c1117116be30e709882dd325f4a945134c8e5",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "nested_reports_require_exactly_one_pass_for_each_discovery#9": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "9e74ea11c9d6ef2f172e6ef9c548aede80c4e8018537edf4e1dc3649ea4bcf68",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "over_cutoff_nesting_fails_closed_without_misstating_python_behavior#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "50408245e22a5ac60fe79c4c91daed20377072962124f38c40202b1784973031",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "python_valid_deep_nesting_passes_on_both_engines#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "a876a949bd008ffc7aa6a80fccf07680e2d7b99650b5e7a39e16a98f25c8cd4e",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "python_valid_deep_nesting_passes_on_both_engines#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "7582e25c76a5993fcb3576343148c23efe846abc3e5f1d436cc2249515a7768a",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "python_valid_deep_nesting_passes_on_both_engines#2": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "8ace8b06c19ce66f05ed73fab583aec96f109e9d73eb7ed96575ed29d97b0e6a",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "python_zero_equivalents_remain_accepted#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "3c7949cacb2be5b25868010deeaa48b0b29ca4bc13004906f71215eb5d8a246b",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "python_zero_equivalents_remain_accepted#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "b20e975711c206626e7ad88b23fe5333fabbd5ef977d9ef15aae8e43b016fa43",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "receipts_are_sorted_exact_and_private_on_both#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b22616c706861222c20226368726f6d69756d225d2c205b225c7530306539222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ef88b34965761f10923e008fa85229dc558c6aff9d951b6ed7bcaaa90683c2a3",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "receipts_sort_all_python_codepoints_including_lone_surrogates#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b227a222c20226368726f6d69756d225d2c205b225c7564383030222c20226368726f6d69756d225d2c205b225c7565303030222c20226368726f6d69756d225d2c205b225c75643833645c7564653030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "7ab1f11a3c1314ecaa1ed05e24e102a8fc258b47b7cf6a36d593315928c223b4",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c7564383030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "157c1a437dda0dc77d09e8993fe67fe6f0fda56128e16fefef905e861ecb8aa0",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c7565303030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "b8e3f4ee81912d6d1e676608b40b77e32a7bfab3c30c9831706e704b718778e5",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#2": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c7565303030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "6e5572b4105260527a3e34ea8f1ede98b72f793e42011613604b6985b0782a8f",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#3": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c75653030305c7530303030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fdaa87b435ac15c85076f36ab9631a13bb44969781b226608d5755071d8cfebd",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#4": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c75653030305c75643833365c7564633030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c341719891331c484337fee461aca486b7fa3c87cba808641f058948120379e2",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#5": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c753164383030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "463c49f5a7c4c0bd14f22024b926218211c45b87bee8eb9fd888aa3cc9854d19",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#6": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c5c7564383030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "bb9d60239015f86a38281c32d7ba767704914b75ae9a36e508125d067bf7e705",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#7": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c75643830305c75643830305c7564633030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "1934393ae9929c229923d733e4c17fd30a7a8a7e3b40f4b9648e540e6dd5f548",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "sentinel_like_literals_and_escape_near_misses_do_not_collide#8": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c7565303030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f19be4477d5249d58e371eedaacdea6578509f3cf96cacc3ea4d004df74880a0",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "surrogate_codepoint_limits_match_python#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fb735695c43038ab533aec6c589e8e012984827282dd1141b05248b318b4c1c1",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "surrogate_codepoint_limits_match_python#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "8149d75b3b944c16704201212b90901e2c57fbf4b2b5c554aa95352cb11a6615",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "surrogate_codepoint_limits_match_python#2": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d33150bed049e7add7c7255a9f279404a15ff7e0c9e871b141bedc87c24fba14",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "surrogate_codepoint_limits_match_python#3": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f9634fe2f2160526ff1e7e6dcabd0fb7d3fd0d6cbcaac50a49d50d5d87a244dd",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "valid_pairs_and_literal_non_bmp_are_the_same_python_codepoint#0": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c75643833645c7564653030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "5eed571fe2b697c891a00ea9930c505aa1b960ff969e881b516781115e966132",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "valid_pairs_and_literal_non_bmp_are_the_same_python_codepoint#1": {
+    "args": [
+      "browser-test-receipts.py",
+      "discovery.json",
+      "execution.json",
+      "python.json"
+    ],
+    "code": 0,
+    "files": {
+      "python.json": {
+        "bytes": "7b2276657273696f6e223a20312c20226964656e746974696573223a205b5b225c75643833645c7564653030222c20226368726f6d69756d225d5d7d",
+        "executable": false,
+        "private": true
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "a0a24031243e6fd39d5944cf0e50058e34c16ee385c07a7254c00a7dcf26cf96",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "wrong_argument_count_matches_the_usage_diagnostic#0": {
+    "args": [
+      "browser-test-receipts.py"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "4f7a3fb574c4401e5d2c9e8fd76f78c75102aec40a7f7e2c519319f5e85bbef5",
+    "stderr": "browser test receipts: need discovery and execution reports\n",
+    "stdout": ""
+  }
+}

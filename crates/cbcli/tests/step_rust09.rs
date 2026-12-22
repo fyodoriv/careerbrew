@@ -754,17 +754,34 @@ fn work_feed_pull_matches_python_with_no_sources() {
         true,
         "work.feed.pull: no sources, default home"
     ));
-    // A sources file (even empty of feed kinds) is left to Python.
+    // An empty list is no source; a listed source needs its reader.
     let sources = empty_home(
         "feed-pull-sources",
         &[(".plaintext", ""), ("work/sources.yaml", "sources: []\n")],
     );
-    assert!(!check(
+    assert!(check(
         &sources,
         &["work", "feed", "pull"],
-        false,
-        "work.feed.pull: sources file refused"
+        true,
+        "work.feed.pull: empty sources"
     ));
+    let listed = empty_home(
+        "feed-pull-listed",
+        &[
+            (".plaintext", ""),
+            (
+                "work/sources.yaml",
+                "sources: [{kind: git, path: /nonexistent}]\n",
+            ),
+        ],
+    );
+    assert!(!check(
+        &listed,
+        &["work", "feed", "pull"],
+        false,
+        "work.feed.pull: a listed source refused"
+    ));
+    assert_refused_unwritten(&listed, &["work", "feed", "pull"], "a listed source");
     let connectors = empty_home(
         "feed-pull-connectors",
         &[
@@ -772,11 +789,11 @@ fn work_feed_pull_matches_python_with_no_sources() {
             ("work/connectors.yaml", "connectors: []\n"),
         ],
     );
-    assert!(!check(
+    assert!(check(
         &connectors,
         &["work", "feed", "pull"],
-        false,
-        "work.feed.pull: connectors file refused"
+        true,
+        "work.feed.pull: empty connectors"
     ));
 }
 
@@ -858,11 +875,11 @@ fn work_review_ask_matches_python_without_a_connector() {
         "review-ask-sources",
         &[(".plaintext", ""), ("work/sources.yaml", "sources: []\n")],
     );
-    assert!(!check(
+    assert!(check(
         &sources,
         &["work", "review-ask", "not a link"],
-        false,
-        "work.review-ask: sources file refused"
+        true,
+        "work.review-ask: empty sources"
     ));
     assert!(!check(
         &home,
@@ -957,4 +974,65 @@ fn work_priority_refuses_a_plugin_priority_default() {
         ],
     });
     assert_refused(&home, &["work", "priority", "show"], "plugin default");
+}
+
+#[test]
+fn work_feed_and_review_ask_match_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "feed-init",
+        cli: &[&["init"]],
+        files: &[(".plaintext", "")],
+    });
+    for args in [
+        &["work", "feed", "pull"][..],
+        &["work", "review-ask", "not a link"],
+    ] {
+        assert!(check(&home, args, true, "after init"), "{args:?}");
+    }
+    let args: &[&[&str]] = &[
+        &["work", "feed", "pull"],
+        &["work", "review-ask", "not a link"],
+    ];
+    assert_parity_after_init(["feed-terms", "feed-sealed"], args, args);
+}
+
+/// `sources: null` stops Python; `sources: {}` holds no source.
+#[test]
+fn work_feed_pull_matches_python_with_a_null_or_empty_map() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+        (
+            "feed-pull-null",
+            &[(".plaintext", ""), ("work/sources.yaml", "sources: null\n")],
+        ),
+        (
+            "feed-pull-map",
+            &[(".plaintext", ""), ("work/sources.yaml", "sources: {}\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        check(&empty_home(id, files), &["work", "feed", "pull"], false, id);
+    }
+}
+
+/// A sealed source file with no key is refused, and no key is made for it.
+#[test]
+fn work_feed_pull_makes_no_key_for_a_sealed_source_file() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+        (
+            "feed-pull-sealed-sources",
+            &[("work/sources.yaml", "CBV1\nsynthetic\n")],
+        ),
+        (
+            "feed-pull-sealed-connectors",
+            &[("work/connectors.yaml", "CBV1\nsynthetic\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        let home = empty_home(id, files);
+        assert_refused_unwritten(&home, &["work", "feed", "pull"], id);
+        assert!(!std::path::Path::new(&home.key).exists(), "{id}: a new key");
+    }
 }

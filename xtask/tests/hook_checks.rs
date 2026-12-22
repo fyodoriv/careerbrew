@@ -272,11 +272,12 @@ fn pre_commit_reports_ignored_xtask_sources() {
 fn source_guard_builds_only_for_ignored_rust_and_propagates_failures() {
     let repo = Fixture::new();
     let root = repo.dir.path();
-    let guard = || {
+    let guard = |literal: &str| {
         Command::new("/bin/bash")
             .arg("scripts/check-xtask-sources.sh")
             .current_dir(root)
             .env_clear()
+            .env("GIT_LITERAL_PATHSPECS", literal)
             .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
             .env("HOME", root)
             .output()
@@ -284,13 +285,14 @@ fn source_guard_builds_only_for_ignored_rust_and_propagates_failures() {
     };
     executable(&root.join("bin/cargo"), "#!/bin/sh\nexit 101\n");
     fs::write(root.join("xtask/src/notes.txt"), "").unwrap();
-    assert!(guard().status.success());
+    assert!(guard("0").status.success());
     fs::create_dir_all(root.join("xtask/tests/nested")).unwrap();
-    fs::write(root.join("xtask/tests/nested/new [test].rs"), "").unwrap();
-    assert_eq!(guard().status.code(), Some(101));
+    fs::write(root.join("xtask/tests/nested/new [test]\nfile.rs"), "").unwrap();
+    assert_eq!(guard("0").status.code(), Some(101));
+    assert_eq!(guard("1").status.code(), Some(101));
     fs::remove_file(root.join("bin/git")).unwrap();
     executable(&root.join("bin/git"), "#!/bin/sh\nexit 91\n");
-    assert_eq!(guard().status.code(), Some(91));
+    assert_eq!(guard("0").status.code(), Some(91));
 }
 
 #[test]

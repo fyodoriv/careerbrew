@@ -5,7 +5,31 @@ use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
 const PIN: &str = "7a3aa98ffb12d28af038aab77113b62b2bfed486";
+// Recording always uses PIN. Replay may use a reviewed older tree while
+// independent suites move to the current Python revision.
+const REPLAY_PINS: &[&str] = &[PIN];
 const ZONE: &str = "UTC";
+
+fn accepts_revision(revision: &str, writing: bool) -> bool {
+    if writing {
+        revision == PIN
+    } else {
+        REPLAY_PINS.contains(&revision)
+    }
+}
+
+#[test]
+fn replay_accepts_only_reviewed_revisions() {
+    assert!(accepts_revision(PIN, true));
+    assert!(accepts_revision(PIN, false));
+    assert!(!accepts_revision(
+        "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c",
+        false
+    ));
+    assert!(!accepts_revision(&PIN[..9], false));
+    assert!(!accepts_revision(&"0".repeat(40), false));
+}
+
 // Each test runs on a named thread. Only the recorder writes the suite file.
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
 static WRITE: Mutex<()> = Mutex::new(());
@@ -20,14 +44,20 @@ pub fn recording() -> bool {
     std::env::var("CAREERBREW_STEP_RECORD").as_deref() == Ok(PIN)
 }
 
-pub(super) fn read() -> Value {
+fn read() -> Value {
     let suite: Value =
         serde_json::from_slice(&fs::read(file()).expect("recorded step suite")).unwrap();
-    assert_eq!(suite["revision"], PIN);
+    let revision = suite["revision"]
+        .as_str()
+        .expect("missing revision, record again");
+    assert!(
+        accepts_revision(revision, recording()),
+        "unreviewed revision, record again"
+    );
     suite
 }
 
-pub(super) fn record(key: &str, value: Value) {
+fn record(key: &str, value: Value) {
     let _guard = WRITE.lock().unwrap();
     let mut suite = if file().exists() {
         read()
@@ -42,19 +72,167 @@ pub(super) fn record(key: &str, value: Value) {
     fs::write(file(), serde_json::to_string_pretty(&suite).unwrap() + "\n").unwrap();
 }
 
-/// Keep auxiliary Python probes behind the same pin as CLI answers.
-pub fn answer(key: &str, probe: impl FnOnce() -> Value) -> Value {
-    if recording() {
-        let value = probe();
-        record(key, value.clone());
-        return value;
+// Several suites plant additional files after setup. Read the snapshot
+// restored before each command, even if the live tree already changed.
+pub fn snapshot(
+    root: &std::path::Path,
+    key: &std::path::Path,
+    normalize: impl Fn(&str) -> String,
+    mask: fn(&str, String) -> String,
+) -> Value {
+    let mut files = std::collections::BTreeMap::new();
+    if !root.try_exists().unwrap() {
+        return json!({});
     }
-    read()["cases"]
-        .get(key)
-        .unwrap_or_else(|| panic!("missing probe {key}"))
-        .clone()
+    let mut pending = vec![root.to_owned()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            let kind = entry.file_type().unwrap();
+            let name = normalize(path.strip_prefix(root).unwrap().to_str().unwrap());
+            // Running setup can leave an empty logs folder after the harness
+            // removes setup events. Only files and links are fixture inputs.
+            if kind.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let item = if kind.is_symlink() {
+                json!([
+                    "link",
+                    normalize(fs::read_link(path).unwrap().to_str().unwrap())
+                ])
+            } else {
+                assert!(kind.is_file());
+                let raw = fs::read(path).unwrap();
+                // Fresh synthetic keys and nonces change ciphertext. Preserve
+                // the sealed flag, and hash malformed inputs as raw bytes.
+                let plain =
+                    if raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA") {
+                        fs::read_to_string(key)
+                            .ok()
+                            .and_then(|key| careerbrew_vault::open(Some(key.trim()), &raw).ok())
+                    } else {
+                        None
+                    };
+                let bytes = plain.as_deref().unwrap_or(&raw);
+                let content = match std::str::from_utf8(bytes) {
+                    Ok(text) => json!(mask(&name, normalize(text))),
+                    Err(_) => json!(bytes),
+                };
+                json!(["file", plain.is_some(), digest(&content)])
+            };
+            assert!(
+                files.insert(name, item).is_none(),
+                "duplicate normalized path"
+            );
+        }
+    }
+    json!(files)
 }
 
+// Hash declared setup files and commands before any generated output can
+// replace them. Include the effective environment after test overrides.
+pub fn start(home: &Home, args: &[&str]) -> String {
+    start_with(home, args, |_, text| text)
+}
+
+// Only generated state can contain variable timing fields. Always sign
+// the original setup, including any declared clock values, verbatim.
+pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) -> String {
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, home);
+    let tools =
+        std::env::var("CAREERBREW_TEST_TOOL_PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+    let root = common::repo();
+    let normalize = |value: &str| {
+        common::portable(value.to_owned(), &home.aliases)
+            .replace(home._dir.path().to_str().unwrap(), "<root>")
+            .replace(root.to_str().unwrap(), "<repo>")
+    };
+    // Only the recording launcher uses these variables. The native
+    // checkout override is part of the signature on both sides.
+    let env: Vec<_> = cmd
+        .get_envs()
+        .filter(|(key, _)| !matches!(key.to_str(), Some("BUILD_ROOT" | "STEP_BIN" | "STEP_EXEC")))
+        .map(|(key, value)| {
+            let value = value.unwrap().to_str().unwrap();
+            let value = if key == "PATH" {
+                value.replace(&tools, "<tools>")
+            } else {
+                value.into()
+            };
+            (key.to_str().unwrap(), normalize(&value))
+        })
+        .collect();
+    let snap = home._dir.path().join("snap");
+    let mut inputs = json!([
+        normalize(&home.fixture),
+        snapshot(
+            &snap.join("data"),
+            &snap.join("home/backup.key"),
+            normalize,
+            mask
+        ),
+        env,
+        portable_args(home, args)
+    ]);
+    let tools = home._dir.path().join("fake-bin");
+    if tools.try_exists().unwrap() {
+        use std::os::unix::fs::PermissionsExt;
+        let mut scripts = std::collections::BTreeMap::new();
+        for entry in fs::read_dir(tools).unwrap() {
+            let entry = entry.unwrap();
+            assert!(entry.file_type().unwrap().is_file());
+            let mode = entry.metadata().unwrap().permissions().mode() & 0o777;
+            let text = normalize(&fs::read_to_string(entry.path()).unwrap());
+            scripts.insert(entry.file_name().into_string().unwrap(), (mode, text));
+        }
+        inputs.as_array_mut().unwrap().push(json!(scripts));
+    }
+    digest(&inputs)
+}
+
+fn digest(inputs: &Value) -> String {
+    careerbrew_day::sha256_hex(&inputs.to_string())
+}
+
+fn check_start(case: &Value, start: &str, key: &str) {
+    assert_eq!(case["start"], start, "{key}: stale inputs, record again");
+}
+
+// A full replay records consumed keys. Filtered cargo tests need only
+// their own cases, so the suite runner owns the final completeness check.
+fn mark_used(key: &str) {
+    if let Some(path) = std::env::var_os("CB_REPLAY_USED") {
+        use std::io::Write;
+        let mut log = fs::OpenOptions::new().append(true).open(path).unwrap();
+        log.lock().unwrap();
+        writeln!(log, "{}", serde_json::to_string(key).unwrap()).unwrap();
+    }
+}
+
+fn lookup(key: &str, start: &str) -> Value {
+    let mut suite = read();
+    let case = suite["cases"]
+        .get_mut(key)
+        .unwrap_or_else(|| panic!("missing {key}, record again"));
+    check_start(case, start, key);
+    mark_used(key);
+    case.take()
+}
+
+/// Auxiliary probes must supply their own inputs, including the command
+/// and its starting home if applicable. Never publish raw fixture data.
+pub fn answer(key: &str, inputs: impl Into<Value>, probe: impl FnOnce() -> Value) -> Value {
+    let start = digest(&inputs.into());
+    if recording() {
+        let value = probe();
+        record(key, json!({"start":start,"answer":value}));
+        return value;
+    }
+    lookup(key, &start)["answer"].take()
+}
 pub fn setup_command(home: &Home, args: &[&str]) -> Command {
     if recording() {
         let mut cmd = common::python(home, args);
@@ -111,7 +289,7 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                 // synthetic lock portable and reuse the original fixture tree.
                 let lock = home.data.join("plugins.lock.json");
                 let key = format!("plugin/{}", scenario.id);
-                let saved = answer(&key, || {
+                let saved = answer(&key, start(home, args), || {
                     let contents = fs::read_to_string(&lock)
                         .unwrap()
                         .replace(common::repo().to_str().unwrap(), "<repo>");
@@ -136,15 +314,31 @@ pub fn prepare_setup(setup: &Setup) -> Home {
             } else if let ["config", "set", "serve_port", port] = **args {
                 assert!(home.data.join(".plaintext").exists());
                 let path = home.data.join("settings.yaml");
-                let saved = answer(&format!("settings/{}", scenario.id), || {
-                    let text = fs::read_to_string(&path).unwrap();
-                    assert!(text.contains(&format!("serve_port: {port}")));
-                    json!(text.replace(&format!("serve_port: {port}"), "serve_port: <port>"))
-                });
+                let saved = answer(
+                    &format!("settings/{}", scenario.id),
+                    home.fixture.replace(port, "<port>"),
+                    || {
+                        let text = fs::read_to_string(&path).unwrap();
+                        assert!(text.contains(&format!("serve_port: {port}")));
+                        json!(text.replace(&format!("serve_port: {port}"), "serve_port: <port>"))
+                    },
+                );
                 if !recording() {
                     fs::write(path, saved.as_str().unwrap().replace("<port>", port)).unwrap();
                     fs::write(home.data.join(".settings.yaml.lock"), "").unwrap();
                 }
+            } else if *args == ["config", "set", "web_server", "native"]
+                && scenario
+                    .cli
+                    .iter()
+                    .any(|cmd| cmd.starts_with(&["config", "set", "serve_port"]))
+            {
+                // The port fixture already saved the final settings after both commands.
+                let settings = fs::read_to_string(home.data.join("settings.yaml")).unwrap();
+                assert!(
+                    settings.lines().any(|line| line == "web_server: native"),
+                    "stale web server setup, record again"
+                );
             } else if !recording() {
                 if *args == ["data", "encrypt"] {
                     let keys = |create| {
@@ -219,9 +413,32 @@ pub fn result(observed: &Observed) -> Value {
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
 
-fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
+pub fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
+    compare_dispatch(
+        case,
+        native,
+        if must_serve {
+            Dispatch::Serve
+        } else {
+            Dispatch::Either
+        },
+        label,
+    )
+}
+
+#[derive(PartialEq)]
+enum Dispatch {
+    Serve,
+    Either,
+    Refuse,
+}
+
+fn compare_dispatch(case: &Value, native: &Observed, expectation: Dispatch, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
+    if expectation == Dispatch::Refuse {
+        assert!(!was_served && !served, "{label}: must refuse");
+    }
     assert!(!was_served || served, "{label}: native coverage regressed");
     if served {
         assert_eq!(
@@ -231,7 +448,7 @@ fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bo
         );
     } else {
         assert!(
-            !must_serve && native.stdout.is_empty() && native.events.is_empty(),
+            expectation != Dispatch::Serve && native.stdout.is_empty() && native.events.is_empty(),
             "{label}: invalid refusal"
         );
     }
@@ -270,7 +487,7 @@ pub fn next_case() -> String {
 #[allow(dead_code)]
 pub fn control(home: &Home, args: &[&str]) -> Observed {
     let key = next_case();
-    let saved = answer(&key, || {
+    let saved = answer(&key, start(home, args), || {
         let want = common::observe(home, args, &Side::Python);
         json!({"args":portable_args(home,args), "control":result(&want)})
     });
@@ -292,15 +509,48 @@ pub fn observed(mut value: Value) -> Observed {
     }
 }
 
+#[allow(dead_code)]
+pub fn require_refusal(home: &Home, args: &[&str], label: &str) {
+    if recording() {
+        assert!(
+            !assert_same(home, args, false, label),
+            "{label}: must refuse"
+        );
+    } else {
+        let case = replay_case(home, args, label);
+        compare_dispatch(
+            &case,
+            &common::observe(home, args, &Side::Native),
+            Dispatch::Refuse,
+            label,
+        );
+    }
+}
+
+#[allow(dead_code)]
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     compare_live(home, args, must_serve, label).1
+}
+
+/// Apply the same input and usage checks before a platform-specific comparison.
+pub fn replay_case(home: &Home, args: &[&str], label: &str) -> Value {
+    let key = next_case();
+    let case = lookup(&key, &start(home, args));
+    assert_eq!(
+        case["args"],
+        json!(portable_args(home, args)),
+        "{key}: missing or stale arguments"
+    );
+    assert_eq!(case["label"], label, "{key}: stale case");
+    case
 }
 
 /// During recording, return the observation from the live comparison.
 /// Replay checks and returns the native result without running Python.
 pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
-    let key = next_case();
     if recording() {
+        let key = next_case();
+        let start = start(home, args);
         // These handlers require the console and binary to share a checkout
         // for local knowledge. The frozen console runs in a different tree.
         let (want, served) =
@@ -318,23 +568,16 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
             };
         record(
             &key,
-            json!({"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),
+            json!({"start":start,"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),
         );
         return (want, served);
     }
-    let suite = read();
-    let case = &suite["cases"][&key];
-    assert_eq!(
-        case["args"],
-        json!(portable_args(home, args)),
-        "{key}: missing or stale arguments"
-    );
-    assert_eq!(case["label"], label, "{key}: stale case");
+    let case = replay_case(home, args, label);
     let direct = common::observe(home, args, &Side::Native);
     if args.first() == Some(&"checkup") && common::repo().join("web/dist/index.html").is_file() {
-        return checkup_with_a_web_build(case, direct, label);
+        return checkup_with_a_web_build(&case, direct, label);
     }
-    let served = compare(case, &direct, must_serve, label);
+    let served = compare(&case, &direct, must_serve, label);
     (direct, served)
 }
 
@@ -349,11 +592,16 @@ fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Obs
     if !served {
         return (native, false);
     }
+    checkup_report(&case["python"], &native, label);
+    (native, true)
+}
+
+pub fn checkup_report(expected: &Value, native: &Observed, label: &str) {
     let names = |files: &[String]| -> Vec<String> {
         let name = |line: &String| line.split(' ').next().unwrap().to_owned();
         files.iter().map(name).collect()
     };
-    let want = observed(case["python"].clone());
+    let want = observed(expected.clone());
     assert_eq!(names(&native.files), names(&want.files), "{label}: files");
     assert_eq!(native.events.len(), want.events.len(), "{label}: events");
     let rows = |text: &str| -> Vec<String> {
@@ -368,7 +616,6 @@ fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Obs
     if recorded.iter().any(|row| row.starts_with("FAIL  ")) {
         assert_eq!(native.code, want.code, "{label}: exit");
     }
-    (native, true)
 }
 
 #[test]
@@ -383,6 +630,24 @@ fn rejects_wrong_record() {
     let wrong =
         json!({"served":false, "python":{"code":0, "stdout":"wrong", "files":[], "events":[]}});
     compare(&wrong, &native, false, "planted error");
+}
+
+#[test]
+#[should_panic(expected = "must refuse")]
+fn a_required_refusal_cannot_be_served() {
+    let native = Observed {
+        code: Some(0),
+        stdout: "same".into(),
+        files: vec![],
+        events: vec![],
+    };
+    let case = json!({"served":false,"python":result(&native)});
+    compare_dispatch(
+        &case,
+        &native,
+        Dispatch::Refuse,
+        "planted successful response",
+    );
 }
 
 #[test]
@@ -408,4 +673,87 @@ fn recorded_service_cannot_be_refused() {
     };
     let case = json!({"served":true,"python":{"code":0,"stdout":"ready","files":[],"events":[]}});
     compare(&case, &refusal, false, "lost native answer");
+}
+
+/// Job cases can print identifying labels or raw compensation figures.
+/// Compare exact output bytes by digest. Never save those literals in JSON.
+#[allow(dead_code)]
+pub fn job_output(mut output: Observed) -> Observed {
+    if !output.stdout.is_empty() {
+        output.stdout = format!("sha256:{}", careerbrew_day::sha256_hex(&output.stdout));
+    }
+    output
+}
+
+#[allow(dead_code)]
+pub fn job_case(home: &Home, args: &[&str], must_serve: bool, label: &str) {
+    let key = next_case();
+    let inputs = careerbrew_day::sha256_hex(&json!(portable_args(home, args)).to_string());
+    let case = answer(&key, json!([start(home, args), label]), || {
+        let (want, served) = common::compare_live(home, args, must_serve, label);
+        assert!(must_serve || !served, "{label}: must refuse");
+        json!({"inputs":inputs,"served":served,"python":result(&job_output(want))})
+    });
+    assert_eq!(case["inputs"], inputs, "{key}: stale job arguments");
+    if !recording() {
+        compare_dispatch(
+            &case,
+            &job_output(common::observe(home, args, &Side::Native)),
+            if must_serve {
+                Dispatch::Serve
+            } else {
+                Dispatch::Refuse
+            },
+            label,
+        );
+    }
+}
+
+#[test]
+fn replay_signs_files_arguments_and_environment() {
+    let scenario = |files| {
+        prepare_setup(&Setup {
+            id: "signature",
+            cli: &[],
+            files,
+        })
+    };
+    let mut home = scenario(&[("fixture.txt", "a")]);
+    let args = &["checkup"];
+    let expected = start(&home, args);
+    assert_eq!(expected, start(&home, args));
+    assert_ne!(expected, start(&scenario(&[("fixture.txt", "b")]), args));
+    assert_ne!(expected, start(&home, &["checkup", "--offline"]));
+    let planted = home._dir.path().join("snap/data/fixture.txt");
+    fs::write(&planted, "b").unwrap();
+    assert_ne!(expected, start(&home, args));
+    fs::write(planted, "a").unwrap();
+    common::with_env(&mut home, "SYNTHETIC_FLAG", "1");
+    assert_ne!(expected, start(&home, args));
+    common::fake_tools(&mut home, &[("tool", "exit 0")]);
+    let signed = start(&home, args);
+    fs::write(
+        home._dir.path().join("fake-bin/tool"),
+        "#!/bin/sh\nexit 1\n",
+    )
+    .unwrap();
+    assert_ne!(signed, start(&home, args));
+    use std::os::unix::fs::PermissionsExt;
+    let edited = start(&home, args);
+    fs::set_permissions(
+        home._dir.path().join("fake-bin/tool"),
+        fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    assert_ne!(edited, start(&home, args));
+}
+
+#[test]
+#[should_panic(expected = "record again")]
+fn stale_probe_is_rejected() {
+    check_start(
+        &json!({"start":digest(&json!(["a"]))}),
+        &digest(&json!(["b"])),
+        "probe",
+    );
 }

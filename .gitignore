@@ -414,6 +414,7 @@ __pycache__/
 !/xtask/tests/native_dispatch.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
+!/xtask/tests/fixtures/component-pytest.sh
 !/xtask/tests/fixtures/fake-docker.sh
 !/xtask/tests/fixtures/component-parity.json
 !/xtask/tests/fixtures/release-policy.json
@@ -432,6 +433,7 @@ __pycache__/
 !/xtask/tests/fixtures/vecdriver/
 /xtask/tests/fixtures/vecdriver/*
 !/xtask/tests/fixtures/vecdriver/driver.json
+!/xtask/tests/fixtures/vecdriver/policy.json
 !/xtask/tests/fixtures/vecdriver/generator.json
 !/xtask/tests/fixtures/vecdriver/replay.sh
 !/xtask/tests/fixtures/purevec/
@@ -479,6 +481,7 @@ __pycache__/
 
 !/xtask/tests/support/
 /xtask/tests/support/*
+!/xtask/tests/support/component_replay.rs
 !/xtask/tests/support/actions_controls.rs
 !/xtask/tests/support/synthetic_home.rs
 !/xtask/tests/support/cli_sessions.rs

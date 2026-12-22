@@ -141,6 +141,14 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !valid {
         return out(String::new(), format!("{note}error: {BAD_PROJECT}\n"), 1);
     }
+    // Python checks that the address is http or https before it checks the
+    // role (`users_url`, then `_destination_block`).
+    if let Some(raw) = std::env::var_os("CAREERBREW_POSTHOG_API_URL") {
+        let raw = raw.to_str()?;
+        if !(raw.starts_with("http://") || raw.starts_with("https://")) {
+            return None;
+        }
+    }
     if super::rust24::posthog_destination("CAREERBREW_POSTHOG_API_URL") {
         if let Some(why) = super::rust24::posthog_refusal(ctx)? {
             return out(String::new(), format!("{note}error: {why}\n"), 1);
