@@ -110,6 +110,7 @@ __pycache__/
 !/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
 !/crates/day/src/log_parts.rs
+!/crates/day/src/log_build.rs
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
@@ -248,6 +249,10 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/day_log.rs
+!/crates/cbcli/tests/fixtures/
+/crates/cbcli/tests/fixtures/*
+!/crates/cbcli/tests/fixtures/day_log.json
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/python_need/
@@ -258,6 +263,9 @@ __pycache__/
 !/crates/cbcli/tests/step_*.rs
 !/crates/cbcli/tests/step_rust1249.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
+!/crates/cbcli/tests/storage_contracts.rs
+!/crates/cbcli/tests/strategy_contracts.rs
+!/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
@@ -364,6 +372,7 @@ __pycache__/
 !/xtask/tests/component_parity.rs
 !/xtask/tests/proof_report.rs
 !/xtask/tests/capture_actions.rs
+!/xtask/tests/transfer_guards.rs
 !/xtask/tests/catalog_successors.rs
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs

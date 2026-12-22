@@ -142,7 +142,7 @@ reading user data. Built in from the first commit, not added later.
 A cold PM read can create an empty sent-day control lock. That file is not a
 business input and must not force a second cache miss. The version scanner
 excludes only an empty canonical lock directly under `day/`; real sent-source
-and receipt edits still invalidate the response. `test_pm_sent_cache.py` pins
+and receipt edits still invalidate the response. `crates/cbcli/tests/pm_projection.rs` pins
 this boundary without reading or logging lock contents.
 
 ## Field telemetry (US-89)

@@ -6,6 +6,7 @@ These tests prove that the parts of the workflow together run every gate step
 and every story file exactly once, so a split can never drop a check.
 """
 
+import json
 import os
 import re
 import shutil
@@ -212,7 +213,8 @@ def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
         triggers = workflow[True]  # PyYAML reads the Actions key "on" as True.
         if "pull_request" not in triggers:
             continue
-        assert triggers["pull_request"] == {"branches": ["main"]}
+        types = {"types": ["opened", "synchronize", "reopened", "ready_for_review"]} if path == WORKFLOW else {}
+        assert triggers["pull_request"] == {"branches": ["main"], **types}
         assert triggers["push"]["branches"] == ["main"]
         if path != WORKFLOW:
             assert workflow["concurrency"]["cancel-in-progress"] is True
@@ -320,11 +322,11 @@ def test_the_e2e_parts_name_every_shard_once(os_name):
 def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
     linux, macos = jobs["gate-linux"], yaml.safe_load(NIGHTLY.read_text())["jobs"]["nightly-macos"]
-    assert linux["name"] == "local-gate" and linux["needs"] == ["readiness", "linux", "linux-rust"]
+    assert linux["needs"] == ["readiness", "marker", "linux", "linux-rust"]
     assert macos["name"] == "nightly (macos-15)" and macos["needs"] == "macos"
     for job in (linux, macos):
         assert "!cancelled()" in job["if"]
-        assert "= success ]" in job["steps"][-1]["run"]
+        assert any("= success ]" in step.get("run", "") for step in job["steps"])
     for name in ("linux", "linux-rust"):
         condition = jobs[name]["if"]
         assert "github.event_name != 'pull_request'" in condition
@@ -417,9 +419,174 @@ def test_pr_diff_classifies_both_sides_of_every_path(tmp_path, before, after, ex
     ],
 )
 def test_required_linux_summary_checks_the_selected_parts(event, ready, docs, web, checks, rust, expected):
-    script = yaml.safe_load(WORKFLOW.read_text())["jobs"]["gate-linux"]["steps"][-1]["run"]
-    env = dict(os.environ, EVENT=event, READY=ready, DOCS=docs, WEB=web, RESULT=checks, RUST_RESULT=rust)
+    script = _step("gate-linux", "Require the selected checks")["run"]
+    env = dict(os.environ, EVENT=event, GATED="", READY=ready, DOCS=docs, WEB=web, RESULT=checks, RUST_RESULT=rust)
     assert (subprocess.run(["bash", "-ec", script], env=env).returncode == 0) == expected
+
+
+# ---- which jobs each event runs (docs/ci.md, "Which event runs which jobs") ----
+
+HEAVY = ["checks", "e2e-1", "e2e-2", "native", "native-cli", "xtask"]
+
+
+def _step(job: str, name: str) -> dict:
+    return next(s for s in yaml.safe_load(WORKFLOW.read_text())["jobs"][job]["steps"] if s.get("name") == name)
+
+
+class _Null:
+    """A missing context property: falsy, equal to "" like Actions' null."""
+
+    def __getattr__(self, name: str) -> "_Null":
+        return self
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __eq__(self, other: object) -> bool:
+        return other is None or other == "" or isinstance(other, _Null)
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+class _Context:
+    def __init__(self, values: dict):
+        self._values = values
+
+    def __getattr__(self, name: str) -> object:
+        for key in (name, name.replace("__", "-")):
+            if key in self._values:
+                value = self._values[key]
+                return _Context(value) if isinstance(value, dict) else value
+        return _Null()
+
+
+def _expr(text: str, **contexts: dict) -> object:
+    """Evaluate the subset of a GitHub expression that ci.yml uses; `and`/`or` return values as Actions does."""
+    code = text.strip().removeprefix("${{").removesuffix("}}")
+    code = re.sub(r"!(?!=)", " not ", code.replace("&&", " and ").replace("||", " or "))
+    code = code.replace("linux-rust", "linux__rust")
+    names = {"cancelled": lambda: False, **{k: _Context(v) for k, v in contexts.items()}}
+    return eval(" ".join(code.split()), {"__builtins__": {}}, names)  # noqa: S307
+
+
+def _run_of(event: str, *, draft: bool | None = None, part: str | None = None, hit: str | None = None) -> tuple[set[str], str | None]:
+    """The part jobs one run starts, and the name of its summary check (None: no summary)."""
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    github = {"event_name": event, "event": {"pull_request": {} if draft is None else {"draft": draft}}}
+    inputs = {} if part is None else {"part": part}
+    readiness = {"result": "success", "outputs": {"docs_only": "false", "web_only": "false"}} if event == "pull_request" else {"result": "skipped"}
+    needs = {"readiness": readiness, "marker": {"outputs": {} if hit is None else {"hit": hit}}}
+    started = {"quick"} if "quick" in jobs and _expr(jobs["quick"]["if"], github=github) else set()
+    for name in ("linux", "linux-rust"):
+        if not _expr(jobs[name]["if"], github=github, inputs=inputs, needs=needs):
+            continue
+        for entry in jobs[name]["strategy"]["matrix"]["part"]:
+            selected = jobs[name]["with"].get("selected")
+            if selected is None or _expr(selected, inputs=inputs, matrix={"part": entry}):
+                started.add(entry["name"])
+    summary = jobs["gate-linux"]
+    if not _expr(summary["if"], github=github, inputs=inputs):
+        return started, None
+    name = summary["name"]
+    return started, str(_expr(name, github=github, inputs=inputs)) if "${{" in name else name
+
+
+def test_a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check():
+    assert _run_of("pull_request", draft=True) == ({"quick"}, None)
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    # Even if GitHub listed the skipped summary, its name on a draft is not the required one.
+    draft = {"event_name": "pull_request", "event": {"pull_request": {"draft": True}}}
+    assert _expr(jobs["gate-linux"]["name"], github=draft, inputs={}) != "local-gate"
+    assert [name for name, job in jobs.items() if job.get("name") == "local-gate"] == []
+    assert jobs["quick"]["with"]["steps"].split() == ["docs", "leaks", "format", "lint", "rust-fmt", "rust-inventory"]
+
+
+def test_ready_for_review_starts_the_whole_gate():
+    assert "ready_for_review" in yaml.safe_load(WORKFLOW.read_text())[True]["pull_request"]["types"]
+    assert _run_of("pull_request", draft=False) == (set(HEAVY), "local-gate")
+
+
+@pytest.mark.parametrize("part", ["checks", "e2e", "native", "native-cli", "xtask"])
+def test_a_one_part_dispatch_runs_that_part_and_no_local_gate(part):
+    expected = {"e2e-1", "e2e-2"} if part == "e2e" else {part}
+    assert _run_of("workflow_dispatch", part=part) == (expected, None)
+    on = yaml.safe_load(WORKFLOW.read_text())[True]
+    assert on["workflow_dispatch"]["inputs"]["part"]["options"] == ["all", "checks", "e2e", "native", "native-cli", "xtask"]
+    part_job = yaml.safe_load((WORKFLOW.parent / "gate-part.yml").read_text())["jobs"]["part"]
+    assert part_job["if"] == "inputs.selected"
+
+
+@pytest.mark.parametrize(("event", "part"), [("workflow_dispatch", "all"), ("schedule", None), ("push", None)])
+def test_a_whole_run_keeps_every_part_and_the_required_name(event, part):
+    assert _run_of(event, part=part) == (set(HEAVY), "local-gate")
+
+
+def test_a_push_with_a_marker_skips_the_heavy_jobs_and_still_reports():
+    assert _run_of("push", hit="true") == (set(), "local-gate")
+    script = _step("gate-linux", "Require the selected checks")["run"]
+    for event, gated, result, passes in (
+        ("push", "true", "skipped", True),
+        ("push", "true", "failure", False),
+        ("push", "false", "skipped", False),
+        ("push", "", "skipped", False),
+        ("schedule", "true", "skipped", False),
+    ):
+        env = dict(os.environ, EVENT=event, GATED=gated, RESULT=result, RUST_RESULT=result)
+        assert (subprocess.run(["bash", "-ec", script], env=env).returncode == 0) == passes, (event, gated, result)
+
+
+@pytest.mark.parametrize(
+    ("changed", "reply", "hit"),
+    [
+        ("src.txt", "pull", "true"),
+        ("src.txt", "none", "false"),
+        ("src.txt", "branch", "false"),
+        ("src.txt", "longer-key", "false"),
+        ("src.txt", "error", "false"),
+        ("src.txt", "nonsense", "false"),
+        ("Cargo.lock", "pull", "false"),
+        ("crates/x/Cargo.lock", "pull", "false"),
+        ("rust-toolchain.toml", "pull", "false"),
+        ("web/package-lock.json", "pull", "false"),
+    ],
+)
+def test_the_marker_lookup_runs_everything_when_it_cannot_be_sure(tmp_path, changed, reply, hit):
+    git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    subprocess.run([*git, "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "--allow-empty", "-qm", "base"], cwd=tmp_path, check=True)
+    before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    file = tmp_path / changed
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("test data")
+    subprocess.run([*git, "add", changed], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "-qm", "change"], cwd=tmp_path, check=True)
+    # The stub answers like the caches API and runs the step's own `--jq` filter on that answer.
+    key = "gate-ok-" + subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=tmp_path, text=True).strip()
+    ref = "refs/heads/topic" if reply == "branch" else "refs/pull/7/merge"
+    entries = [] if reply == "none" else [{"key": key + ("0" if reply == "longer-key" else ""), "ref": ref}]
+    answer = tmp_path / "answer.json"
+    answer.write_text("nonsense" if reply == "nonsense" else json.dumps({"actions_caches": entries}))
+    stub = tmp_path / "bin/gh"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\nexit 1\n" if reply == "error" else f'#!/bin/sh\n[ "$3" = --jq ] && exec jq -r "$4" "{answer}"\nexit 1\n')
+    stub.chmod(0o755)
+    script = _step("marker", "Look up the marker of this tree")["run"]
+    # A push whose old tip is unknown (a rewritten branch) runs everything too.
+    for base, expected in ((before, hit), ("0" * 40, "false")):
+        output = tmp_path / "output"
+        output.unlink(missing_ok=True)
+        env = dict(os.environ, PATH=f"{stub.parent}:{os.environ['PATH']}", BEFORE=base, REPO="example/repo", GITHUB_OUTPUT=str(output))
+        subprocess.run(["bash", "-ec", script], cwd=tmp_path, env=env, check=True, capture_output=True)
+        assert output.read_text() == f"hit={expected}\n"
+
+
+def test_only_a_pull_request_that_ran_every_part_saves_the_marker():
+    condition = _step("gate-linux", "Name the marker of the tested tree")["if"]
+    for event, rust, saves in (("pull_request", "success", True), ("pull_request", "skipped", False), ("push", "success", False)):
+        needs = {"linux": {"result": "success"}, "linux-rust": {"result": rust}}
+        assert bool(_expr(condition, github={"event_name": event}, needs=needs)) == saves
+    assert _step("gate-linux", "Save the marker")["with"]["key"] == "${{ steps.tree.outputs.key }}"
+    assert yaml.safe_load(WORKFLOW.read_text())["jobs"]["marker"]["permissions"] == {"contents": "read", "actions": "read"}
 
 
 # ---- CHECK_STEPS in a tiny repo with stub step scripts ----

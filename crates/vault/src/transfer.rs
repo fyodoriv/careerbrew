@@ -48,7 +48,13 @@ impl From<StoreError> for TransferError {
 
 impl From<BulkError> for TransferError {
     fn from(error: BulkError) -> Self {
-        Self::new(error.python_kind(), "vault status failed")
+        let message = match error {
+            BulkError::Bundle => {
+                "move backup and sync bundles outside the data folder before encryption"
+            }
+            _ => "vault status failed",
+        };
+        Self::new(error.python_kind(), message)
     }
 }
 

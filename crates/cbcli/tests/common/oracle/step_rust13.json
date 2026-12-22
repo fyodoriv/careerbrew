@@ -5207,31 +5207,6 @@
         "work",
         "promo"
       ],
-      "label": "work.promo doc",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
-          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".metrics.jsonl.lock 0 cbf29ce484222325",
-          ".plaintext 0 cbf29ce484222325",
-          "metrics.jsonl 122 90f697fba74433d2",
-          "out/promo-generic-swe-senior.html 4659 781af91f58e8c6cf",
-          "out/promo-generic-swe-senior.md 2317 8dce0d23b94876ef"
-        ],
-        "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
-      },
-      "served": false,
-      "start": "c0ba3c77243eb7827839013fcf66fa26ea7201c85d7bddde699126bface7e03d"
-    },
-    "work_promo_refuses_what_it_cannot_repeat#1": {
-      "args": [
-        "work",
-        "promo"
-      ],
       "label": "work.promo odd",
       "python": {
         "code": 2,

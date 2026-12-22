@@ -94,7 +94,7 @@ take its tier from the newest row that sets one. A Notion import row (tier
 rows after yours keeps your practice loops (issue 838). The native
 `metrics weekly` follows the same rule. Code: `strategy._sets_tier`,
 `strategy.pass_rates`, `practice_pass_rate` in
-`crates/cbcli/src/steps/rust28e3.rs`. Tests: `tests/unit/test_issue_838.py`,
+`crates/cbcli/src/steps/rust28e3.rs`. Tests: `crates/cbcli/tests/strategy_contracts.rs`,
 `crates/cbcli/tests/step_rust28e3.rs`.
 
 The native `metrics weekly` also joins rows by `company_key`, so `Acme` and
@@ -111,7 +111,7 @@ such as `# Evaluation: {Company} — {Role}`. Some language templates write
 ` -- ` and a plain ` - ` all split the heading, tried in that order, so a
 hyphen inside a role stays in the role. A report with no company is left
 out of `jobs strategy` and `jobs choose`. Code: `career_ops.parse_report`.
-Tests: `tests/unit/test_issue_833.py` (every heading in the pin).
+Tests: `crates/cbcli/tests/strategy_contracts.rs` (every heading in the pin).
 
 A score is read as career-ops wrote it, in any of its languages: `4.2/5` and
 `4,2/5` (the nl, de and fr spelling) are both 4.2. A report or tracker score

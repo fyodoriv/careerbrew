@@ -206,7 +206,7 @@ def endpoint() -> str:
 def _keychain_key() -> str:
     try:
         value = secrets.resolve(f"keychain:{KEYCHAIN_SERVICE}")
-    except secrets.SecretError:
+    except (secrets.SecretError, OSError):  # no entry, or no Keychain tool on this system
         return ""
     return value if KEY.match(value or "") else ""
 

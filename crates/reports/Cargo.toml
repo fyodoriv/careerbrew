@@ -9,6 +9,7 @@ publish = false
 careerbrew-policy = { path = "../policy" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-setup = { path = "../setup" }
+careerbrew-teacher = { path = "../teacher" }
 careerbrew-tutor = { path = "../tutor" }
 careerbrew-vault = { path = "../vault" }
 serde = "=1.0.229"
