@@ -1022,3 +1022,40 @@ fn backup_restore_matches_python_in_a_plugin_home() {
     assert_refused(&home, &args, "restore into a plugin folder");
     assert!(!home.data.join("plugins/demo").exists());
 }
+
+#[test]
+fn plugin_allows_only_the_named_backup_destination() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "backup-allow",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("notes/synthetic.md", "synthetic note\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy:\n  backup_targets: ['~/Backups/careerbrew']\n",
+            ),
+        ],
+    });
+    let skipped = home.home.join("other");
+    let allowed = home.home.join("Backups/careerbrew");
+    let targets = format!("{}:{}", skipped.display(), allowed.display());
+    with_env(&mut home, "CAREERBREW_BACKUP_DIRS", &targets);
+    let (want, archive) = created(&home, &Side::Python);
+    assert_eq!(want.code, Some(0));
+    assert!(!skipped.exists());
+    assert!(archive
+        .iter()
+        .any(|file| file.starts_with("notes/synthetic.md ")));
+    let (got, files) = created(&home, &Side::Native);
+    assert_eq!(got.code, want.code);
+    assert_eq!(got.files, want.files);
+    assert_eq!(got.events, want.events);
+    assert_eq!(files, archive);
+    assert!(!skipped.exists());
+}

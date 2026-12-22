@@ -90,6 +90,1070 @@
       },
       "served": true
     },
+    "missing_session_needs_no_utc_timestamp#0": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "sess-1",
+        "Next is review."
+      ],
+      "label": "missing session before the UTC write check",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 27 7643d9835502f4d5",
+          "work/.sessions.json.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no open session 'sess-1': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "plugin_files_and_team_defaults_defer_before_writes#0": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "rules do not load the plugin roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 74 c7d44525233e3363",
+          "plugins/demo/inputs.yaml 12 fd2d907f303b13ff",
+          "plugins/demo/members.yaml 9 37dedf2b8b27884c",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "built-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
+      },
+      "served": true
+    },
+    "plugin_files_and_team_defaults_defer_before_writes#1": {
+      "args": [
+        "day",
+        "active"
+      ],
+      "label": "activity reads the day record only",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.active\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 114 1f79e76017ddaa72",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "plugin_files_and_team_defaults_defer_before_writes#2": {
+      "args": [
+        "day",
+        "active"
+      ],
+      "label": "activity does not build a plan",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.active\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 49 7b0309ac78c25e51",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "plugin_term_blocks_peer_export#0": {
+      "args": [
+        "peer",
+        "export"
+      ],
+      "label": "plugin term blocks peer transfer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"peer.export\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "peer/experiments.jsonl 138 ebdd31bfff9cac87",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 13 89d13ac630d838f7",
+          "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "plugin_term_blocks_peer_export#1": {
+      "args": [
+        "peer",
+        "export"
+      ],
+      "label": "unrelated plugin term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"peer.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "peer/experiments.jsonl 138 ebdd31bfff9cac87",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
+          "work/note.txt 24 28a3f060b3f9a0c8"
+        ],
+        "stdout": "- [L-work-1] check fixturetoken (metric step_minutes: 4 -> 3, KEEP)\n"
+      },
+      "served": true
+    },
+    "plugin_terms_cover_data_and_proof_text#0": {
+      "args": [
+        "data",
+        "show",
+        "note.txt"
+      ],
+      "label": "redact displayed term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 1;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "note.txt 23 0afd9e0b12484b72",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 13 89d13ac630d838f7",
+          "work/note.txt 24 28a3f060b3f9a0c8",
+          "work/proofs/records.jsonl 175 fc7e914f8d5beef4"
+        ],
+        "stdout": "keep [REDACTED] here\n"
+      },
+      "served": true
+    },
+    "plugin_terms_cover_data_and_proof_text#1": {
+      "args": [
+        "work",
+        "proofs",
+        "list"
+      ],
+      "label": "redact displayed term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "note.txt 23 0afd9e0b12484b72",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 13 89d13ac630d838f7",
+          "work/note.txt 24 28a3f060b3f9a0c8",
+          "work/proofs/records.jsonl 175 fc7e914f8d5beef4"
+        ],
+        "stdout": "  [REDACTED]  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 0\nproofs: 1 (claims, projects and links print only in your own terminal or the web app)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "show"
+      ],
+      "label": "work feed show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "work feed links",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no kept event has links\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#10": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Demo",
+        "--chat",
+        "U0TEST"
+      ],
+      "label": "work team add",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 34 3de5f58458db24f8"
+        ],
+        "stdout": "on your team: a teammate (chat); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#11": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "work team list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#12": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Nobody"
+      ],
+      "label": "work team remove",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.team.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: that name is not on your team (0 teammate(s); see: careerbrew work team list)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#13": {
+      "args": [
+        "work",
+        "task",
+        "First synthetic task",
+        "--why",
+        "seeded"
+      ],
+      "label": "work task First synthetic task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 450 f93cbedf478a486f",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 223 23df0e9a9ebd6235"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#14": {
+      "args": [
+        "work",
+        "live",
+        "start"
+      ],
+      "label": "work live start",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#15": {
+      "args": [
+        "work",
+        "live",
+        "cycle"
+      ],
+      "label": "work live cycle",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live/.cycle.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: the live feed is stopped (fix: careerbrew work live start)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#16": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "work live status",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#17": {
+      "args": [
+        "notify",
+        "check"
+      ],
+      "label": "notify check",
+      "python": {
+        "code": 0,
+        "events": [
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"osascript\";status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#18": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "read"
+      ],
+      "label": "notify act n-9999",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#19": {
+      "args": [
+        "day",
+        "active"
+      ],
+      "label": "day active",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.active\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-1"
+      ],
+      "label": "work feed open",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#20": {
+      "args": [
+        "day",
+        "check"
+      ],
+      "label": "day check",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#21": {
+      "args": [
+        "day",
+        "update",
+        "/careerbrew",
+        "--status",
+        "running"
+      ],
+      "label": "day update /careerbrew",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": true;event\": \"workday.update\";needs_you\": false;status\": \"running\";step_kind\": \"builtin\";v\": \"0.1.0\";",
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 448 5c29722e185a33bc",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#22": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/synth-missing",
+        "q"
+      ],
+      "label": "day question add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: step /synth-missing is not in today's plan (steps: /careerbrew; see `careerbrew day run`) (breaks US-104)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#23": {
+      "args": [
+        "day",
+        "wrap"
+      ],
+      "label": "day wrap",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.wrap\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "wrap-up: 17:00; end 17:30. Explicit careerbrew day end ends now, including while held.\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#24": {
+      "args": [
+        "day",
+        "loop",
+        "status"
+      ],
+      "label": "day loop status",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "watch loop: 0 measured pass(es), every 300 s; next pass at not armed; re-arm: careerbrew day loop pass\n0 loop(s) running; end of day: careerbrew day loop end\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#25": {
+      "args": [
+        "day",
+        "suggest",
+        "--plugin",
+        "missing",
+        "--what",
+        "w",
+        "--why",
+        "y",
+        "--accept",
+        "a"
+      ],
+      "label": "day suggest --plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.suggest\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: plugin missing is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#26": {
+      "args": [
+        "day",
+        "suggestions"
+      ],
+      "label": "day suggestions",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.suggestions\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no plugin suggestions\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#27": {
+      "args": [
+        "day",
+        "accept",
+        "missing"
+      ],
+      "label": "day accept missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#28": {
+      "args": [
+        "day",
+        "dismiss",
+        "missing"
+      ],
+      "label": "day dismiss missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.dismiss\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#29": {
+      "args": [
+        "day",
+        "answer",
+        "missing",
+        "demo"
+      ],
+      "label": "day answer missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.answer\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "pending"
+      ],
+      "label": "work feed pending",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "0 pending event(s)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#30": {
+      "args": [
+        "day",
+        "reopen",
+        "missing"
+      ],
+      "label": "day reopen missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.reopen\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#31": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-0000000000"
+      ],
+      "label": "day accept-all grp-0000000000",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#32": {
+      "args": [
+        "day",
+        "dismiss-all",
+        "grp-0000000000"
+      ],
+      "label": "day dismiss-all grp-0000000000",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.dismiss-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#33": {
+      "args": [
+        "work",
+        "promise",
+        "add",
+        "send it",
+        "--due",
+        "tomorrow"
+      ],
+      "label": "work promise add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: the due day looks like 2026-11-03, not 'tomorrow' (breaks US-99)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#34": {
+      "args": [
+        "work",
+        "promise",
+        "scan"
+      ],
+      "label": "work promise scan",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "promises: 0 new from 0 sent message(s) still kept\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "work feed rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "built-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#5": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "work feed cycle",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#6": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "done"
+      ],
+      "label": "work feed mark",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#7": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "work feed retriage",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#8": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "/nonexistent/session.jsonl"
+      ],
+      "label": "work feed transcript",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
+      },
+      "served": true
+    },
+    "signed_feed_and_day_commands_match_python#9": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/invalid.jsonl"
+      ],
+      "label": "work feed add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true
+    },
     "signed_plugin_commands_match_python#0": {
       "args": [
         "report",

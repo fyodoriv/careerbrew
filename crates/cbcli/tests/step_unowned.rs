@@ -949,3 +949,36 @@ fn review_comparison_detects_outcome_data() {
         python.stdout
     );
 }
+
+#[test]
+fn public_export_checks_the_plugin_term_in_the_payload() {
+    strict(NOW);
+    let repo_dir = tempfile::tempdir().unwrap();
+    let repo = repo_dir.path().join("checkout");
+    synthetic_repo(&repo, GATE_EVENTS);
+    let h = prepare_setup(&Setup {
+        id: "public-plugin",
+        cli: &[],
+        files: &[
+            REPO_CHECKUP,
+            REVIEW,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            // Every valid public payload has this key.
+            ("plugins/demo/terms.txt", "summary\n"),
+        ],
+    });
+    let dir = public_dir(&h);
+    let args = ["report", "public", "--json", "--out", dir.to_str().unwrap()];
+    let python = observe_repo(&h, &repo, &args, false);
+    assert!(python.stdout.contains("nothing was written"));
+    assert!(!dir.exists());
+    assert_eq!(observe_repo(&h, &repo, &args, true), python);
+    assert!(!dir.exists());
+}

@@ -14,9 +14,8 @@
 //! any write and redacts the same way (`steps::said`): a one-text result as
 //! one text, the lines of `work live start` one by one, and a listing only
 //! when the result cannot depend on how Python groups its lines. The
-//! `--json` texts are plain `print` calls and stay as they are. The live
-//! feed, `notify check` and `notify act` refuse any plugin lock; the other
-//! commands refuse a plugin that grants business reading.
+//! `--json` texts are plain `print` calls and stay as they are. Python
+//! handles business grants, plugin live sources and team priority settings.
 //!
 //! `rust15` shares the small `Canon` and clock helpers marked `pub(super)`.
 use super::{Ctx, Said};
@@ -52,22 +51,21 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    let blocked = if matches!(
-        name,
-        "work.live.stop"
-            | "notify.list"
-            | "notify.status"
-            | "work.session.list"
-            | "work.session.end"
-    ) {
-        ctx.plugins_grant_business()
-    } else {
-        // The live feed, `notify check` and `notify act` read plugin sources
-        // or plugin inbox items.
-        ctx.plugins_present()
-    };
-    if blocked || !context_ok(ctx) {
+    if !context_ok(ctx) || ctx.plugins_grant_business() {
         return None;
+    }
+    if matches!(name, "work.live.start" | "work.live.status")
+        && !careerbrew_live::live::plugin_files("sources")
+            .ok()?
+            .is_empty()
+    {
+        return None;
+    }
+    if matches!(name, "notify.check" | "notify.status") && ctx.plugins_present() {
+        let layers = ctx.team_layers()?;
+        if layers.contains_key("notify_min_priority") {
+            return None;
+        }
     }
     // Read before any write: a refusal here leaves the home as it was.
     let terms = ctx.say_terms()?;
@@ -94,8 +92,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- shared checks (also used by rust15) ----------
 
-/// Live, recorded review, workday and replay handlers require a home
-/// without plugins. Callers load redaction terms before any write.
+/// Recorded reviews, workday and replay callers outside this step still
+/// require a home without plugins. They read additional connector inputs.
 pub(super) fn inputs_ok(ctx: &Ctx) -> bool {
     !ctx.plugins_present() && context_ok(ctx)
 }
@@ -748,7 +746,8 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         // Python reads the clock, then looks the row up under the notify lock.
         super::rust16::pin_naive_clock(root)?;
         std::fs::create_dir_all(root.join("day")).ok()?;
-        careerbrew_vault::lock::with_exact_lock(&root.join("day/notifications.lock"), || ()).ok()?;
+        careerbrew_vault::lock::with_exact_lock(&root.join("day/notifications.lock"), || ())
+            .ok()?;
         let message = format!("no notification {id} (see: careerbrew notify list)");
         return ctx.python_error("notify.act", "notifyerror", &message);
     };
@@ -829,10 +828,9 @@ fn absent(root: &Path, rel: &str) -> bool {
     )
 }
 
-/// No live source can exist: no owner config and no plugin (`run` refuses
-/// a plugin's lock file before this).
+/// The caller already excluded plugin sources. Check the owner file.
 fn no_live_sources(root: &Path) -> bool {
-    absent(root, "work/live-sources.yaml") && absent(root, "plugins.lock.json")
+    absent(root, "work/live-sources.yaml")
 }
 
 /// Read a regular CLI input once. Leave stdin, pipes and home expansion to Python.
@@ -910,7 +908,7 @@ fn one_line_texts(value: &Canon) -> bool {
 fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> Option<Outcome> {
     use careerbrew_live::{cli, live};
     let root = &ctx.root;
-    if !event_version_ok() || !absent(root, "plugins.lock.json") {
+    if !event_version_ok() {
         return None;
     }
     let input = args.text("sources").filter(|name| !name.is_empty());
@@ -1117,9 +1115,6 @@ const START_FIX: &str = "careerbrew work live start --sources <file.yaml>";
 fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     if !no_live_sources(root) {
-        if !absent(root, "plugins.lock.json") {
-            return None;
-        }
         source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
         let state = read_json(root, "work/live/state.json")?;
         if args.flag("json")
@@ -1380,8 +1375,7 @@ fn work_day_files(root: &Path) -> bool {
 
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    // Projects and handoffs show only on a terminal (a plugin policy is
-    // refused in `run`).
+    // `run` ruled out a business grant. A terminal can still show names.
     if ctx.terminal() {
         return None;
     }

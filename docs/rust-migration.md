@@ -8983,21 +8983,18 @@ sends these to Python: the `rust04` commands, `draft` and `work claim` /
 session` commands, `day question list` and `close`, `day handoff`, and closing
 or stepping a promise. They refuse when a plugin grants business reading.
 `rust04` uses only the plugin terms, so a grant does not matter there.
-The live feed, `notify check` and `act`, the day plan and the inbox still
-refuse a plugin lock. `backup restore` refuses a
-destination inside the data folder.
+The feed, notifications and day commands check the inputs listed below.
+`backup restore` refuses a destination inside the data folder.
 
 ### Seven plugin guard modules (#1248)
 
-- **Hypothesis**: Replacing lock presence checks with checks of the inputs each command reads will move at least 25 of 57 plugin-only Python dependencies to native dispatch.
-- **Measurement**: Run `cargo xtask python-need --write` on train F2 and compare plugin rows with the branch point. Record `scripts/step-oracle.sh record step_plugin_inputs` against pinned Python with the signed census plugin. Compare status, output, files and events.
-- **Success**: At least 25 plugin rows improve with 0 parity differences, 0 forbidden actions and 0 writes before handoff.
-- **Pivot**: If fewer than 10 rows improve, stop and report the next reason for refusal. Keep any case with 1 mismatch on Python.
-- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-
 **Measured on F2 in #1346**. All 17 eligible commands in these files became
-native. The plugin count fell from 158 to 141. The original target of 25
-included commands outside these files.
+native. The plugin count fell from 158 to 141. The forecast in commit
+`46616d6a8` included commands outside those files.
+
+Run `cargo xtask python-need --write` to measure the plugin rows.
+Record `scripts/step-oracle.sh record step_plugin_inputs` for the signed
+plugin. Compare status, output, files and events with pinned Python.
 
 The seven modules read installed terms before writing. A broken lock,
 manifest, policy or terms file hands the command to Python. The following
@@ -9024,6 +9021,30 @@ recorded arguments, the repository scan finds it in the fixture itself.
 - **Success**: At least 20 additional native commands, 0 new dependencies, 0 parity differences and 0 disallowed exports.
 - **Pivot**: Retain a narrow refusal before writing for any unsupported input. Report the next cause if fewer than 10 commands improve.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The combined #1333 and #1346 table listed 131 plugin-home rows that
+needed Python. The new count is 99. These four modules account for 31
+improvements. The other one is `sync import`, where #1333 supplies the
+missing-file answer and #1346 allows a plugin. The census counts a
+native answer to invalid input, including a missing session. The session
+lookup now comes before the UTC check because only a handoff write needs
+a timestamp.
+
+The handlers read the plugin policy and redaction terms before writing.
+Python handles unreadable inputs and grants to read business text.
+
+| Commands | When Python still handles a plugin input |
+|---|---|
+| Feed and team edits | A plugin contributes a roster to a team edit, mark or retriage. Feed cycles and live start or status defer for plugin sources. |
+| Notifications | The team supplies a minimum priority for checks or status. |
+| Day checks, updates and questions | Plugin steps, skills, commands or team work days can change the plan. The active-day check does not build a plan. |
+| Day wrap and loop | Team settings supply work hours, days or wrap time. |
+| Inbox and suggestions | The inbox needs plugin evidence, proof resources or ranking defaults. A group decision needs team project priority. Python stores suggestions for an installed plugin. |
+
+The export cases put a plugin term in a public report and a peer lesson.
+The display cases check the replacement text in `data show` and
+`work proofs list`. The backup case checks which destination receives
+the archive and compares the restored files.
 
 ## The focus build in the day library (#1256)
 

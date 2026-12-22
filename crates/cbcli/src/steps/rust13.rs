@@ -8,7 +8,7 @@
 //! - `work feed rules` with no `work/feed-rules.yaml` (the built-in rules),
 //! - `work feed show` and `work feed links` with no feed events file,
 //! - `work feed open` when names are hidden (stdout is not a terminal and no
-//!   plugin is installed, so no plugin policy can allow business reading),
+//!   plugin policy grants business reading),
 //! - `work team list` (text and `--json`) when names are hidden and the
 //!   roster has the plain shape `team.load` reads.
 //!
@@ -42,8 +42,7 @@
 //! Every line goes through Python's `say`, which redacts it. The handler
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; `day inbox` redacts inside, because it writes the inbox
-//! after it builds its lines. A plugin lock still goes to Python: a plugin
-//! policy can allow business reading (`hidden`).
+//! after it builds its lines. Python renders a grant to read business text.
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
@@ -90,10 +89,46 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `may_show_business()` reads a plugin policy: `hidden` relies on this
-    // refusal.
-    if ctx.plugins_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
         return None;
+    }
+    if ctx.plugins_present() {
+        // The native feed uses the owner's roster. A plugin may add team
+        // members or declare additional sources for a coverage cycle.
+        if matches!(
+            name,
+            "work.team.add" | "work.team.remove" | "work.feed.retriage" | "work.feed.mark"
+        ) && !careerbrew_live::live::plugin_files("team").ok()?.is_empty()
+        {
+            return None;
+        }
+        if name == "work.feed.cycle"
+            && !careerbrew_live::live::plugin_files("sources")
+                .ok()?
+                .is_empty()
+        {
+            return None;
+        }
+        if matches!(name, "work.promo" | "day.inbox") {
+            // promo::ladders already includes plugin ladders. The gap reader
+            // still assumes the default ranking and local evidence.
+            let layers = ctx.team_layers()?;
+            if ["ladder", "target_level", "project_priority"]
+                .iter()
+                .any(|key| layers.contains_key(*key))
+            {
+                return None;
+            }
+            if name == "day.inbox" {
+                use careerbrew_setup::redaction::{installed, plugin_resources};
+                let plugins = installed()?;
+                if !plugin_resources(&plugins, "evidence_sources")?.is_empty()
+                    || !plugin_resources(&plugins, "proofs")?.is_empty()
+                {
+                    return None;
+                }
+            }
+        }
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
@@ -148,9 +183,7 @@ fn done(stdout: String) -> Option<Outcome> {
     })
 }
 
-/// True when Python's `may_show_business()` is false for sure: stdout is
-/// not a terminal, and no plugin lock exists (no plugin, so no policy).
-/// `run` has already refused when the lock exists.
+/// `run` already excluded a plugin grant. Only a terminal can show names.
 fn hidden(ctx: &Ctx) -> bool {
     !ctx.terminal()
 }
@@ -1045,7 +1078,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `work feed cycle` when `feed.mark_cycle` finds no required source: no
-/// tool map, no owner live sources, no plugin, and a `--require` with no
+/// tool map, no owner or plugin sources, and a `--require` with no
 /// name in it.
 fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `[x.strip() for x in a.require.split(",") if x.strip()]` is empty.
@@ -1055,10 +1088,7 @@ fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let root = &ctx.root;
-    if !absent(&root.join("work/live-sources.yaml"))
-        || !absent(&root.join("plugins.lock.json"))
-        || !absent(&root.join("plugins"))
-    {
+    if !absent(&root.join("work/live-sources.yaml")) {
         return None;
     }
     if tool_source_count(root)? != 0 {
@@ -1143,7 +1173,7 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python. `{day}` is today.
-const INBOX_ABSENT: [&str; 10] = [
+const INBOX_ABSENT: [&str; 9] = [
     "day/{day}.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
@@ -1153,7 +1183,6 @@ const INBOX_ABSENT: [&str; 10] = [
     "work/projects.yaml",
     "goals.yaml",
     "day/signal-resets.json",
-    "plugins",
 ];
 
 /// The settings keys this handler reads as Python does. Any other key could
