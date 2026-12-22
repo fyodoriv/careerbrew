@@ -13,6 +13,14 @@ const ROWS: &str = concat!(
     r#"{"id":"p3","claim":"old","project":"Alpha","status":"","role":"","start":"","end":"","verdict":"unjudged","round":0,"sources":[],"retired":{"at":"2026-10-01"}}"#,
     "\n"
 );
+const LINKED: &str = concat!(
+    r#"{"id":"p1","claim":"synthetic private","project":"Delta","status":"merged","role":"led","start":"2026-10-22","end":"2026-11-02","verdict":"pass","round":1,"sources":[{"url":"https://example.com/a","snapshot":"abc"}],"metric":"3","metric_scope":"week","co_owners":["Synthetic Peer"],"history":[]}"#,
+    "\n",
+    r#"{"id":"p2","claim":"other","project":"Alpha","status":"open","role":"co-led","start":"2026-11-05","end":"2026-11-05","verdict":"pass","round":2,"sources":[],"metric":"","metric_scope":"","co_owners":[],"history":[]}"#,
+    "\n",
+    r#"{"id":"p4","claim":"shipped thing","project":"Beta","status":"shipped","role":"executed","start":"2026-09-01","end":"2026-09-02","verdict":"pass","round":1,"sources":[],"metric":"","metric_scope":"","co_owners":[],"history":[]}"#,
+    "\n"
+);
 fn proofs() -> Home {
     strict("2026-11-20T09:00:00+00:00");
     prepare_setup(&Setup {
@@ -45,11 +53,31 @@ fn route302_proof_queries() {
                 .any(|secret| got.stdout.contains(secret)));
         }
     }
+    // A record without its co-owners is one Python stops on.
     assert_refused(
         &home,
         &["work", "proofs", "view", "linkedin"],
-        "requires privacy scan",
+        "work.proofs.view linkedin incomplete record",
     );
+    // A sensitive term in a claim or a project is counted, never shown.
+    for id in ["proofs-linkedin", "proofs-linkedin-terms"] {
+        let linked = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: match id {
+                "proofs-linkedin" => &[(".plaintext", ""), ("work/proofs/records.jsonl", LINKED)],
+                _ => &[
+                    (".plaintext", ""),
+                    ("work/proofs/records.jsonl", LINKED),
+                    ("profile.yaml", "sensitive: [private, Delta, synthetic]\n"),
+                ],
+            },
+        });
+        for opts in [&[][..], &["--json"], &["--month", "2026-11"]] {
+            let args = [&["work", "proofs", "view", "linkedin"][..], opts].concat();
+            assert_same(&linked, &args, true, "work.proofs.view linkedin");
+        }
+    }
     terminal_refusal(&home, &["work", "proofs", "list"], "owner text");
 }
 #[test]

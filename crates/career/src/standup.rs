@@ -276,6 +276,7 @@ struct Action {
     kinds: Vec<String>,
     via: String,
     extra: bool,
+    ids: Vec<String>,
 }
 
 struct Copy {
@@ -307,6 +308,7 @@ fn merge(mut group: Vec<Copy>) -> Action {
         if first.project.is_empty() {
             first.project = a.project;
         }
+        first.ids.extend(a.ids);
         for k in a.keys {
             if !first.keys.contains(&k) {
                 first.keys.push(k);
@@ -499,6 +501,7 @@ fn collect(
                 kinds: vec![kind.into()],
                 extra: false,
                 via: String::new(),
+                ids: vec![id.into()],
             };
             copies.push(Copy { action, same, pr });
         }
@@ -545,8 +548,9 @@ impl Speech {
             tail:Regex::new(r"(?i)\s+(?:for|in|on|of|to|from|re|via|and|with|closes|fixes)$").ok()?,
         })
     }
-    fn point(&self, a: &Action, tickets: &Tickets) -> String {
-        let text = tickets.strip(&self.prefix.replace(&a.title, ""), &mut vec![]);
+    /// `standup.plain`: a title in plain words.
+    fn plain(&self, title: &str, tickets: &Tickets) -> String {
+        let text = tickets.strip(&self.prefix.replace(title.trim(), ""), &mut vec![]);
         let text = self.number.replace_all(&text, " ");
         let text = self.empty.replace_all(&text, " ");
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -554,10 +558,6 @@ impl Speech {
         let mut phrase = text.trim_matches(trim);
         while let Some(m) = self.tail.find(phrase) {
             phrase = phrase[..m.start()].trim_matches(trim);
-        }
-        let count = format!("1 {}", noun(&a.kinds[0], a.extra));
-        if phrase.is_empty() {
-            return format!("{count}.");
         }
         let mut title = phrase.to_owned();
         if phrase.chars().count() > 70 {
@@ -570,9 +570,95 @@ impl Speech {
                 + "…";
         }
         let mut chars = title.chars();
-        let first = chars.next().unwrap().to_uppercase();
-        format!("{first}{} ({count}).", chars.as_str())
+        match (chars.next(), chars.next()) {
+            (Some(first), second)
+                if first.is_uppercase() && !second.is_some_and(char::is_uppercase) =>
+            {
+                first.to_lowercase().chain(title.chars().skip(1)).collect()
+            }
+            _ => title,
+        }
     }
+
+    /// `standup.talking_point`: the actions in plain words, latest first.
+    fn point(&self, acts: &[Action], tickets: &Tickets) -> String {
+        if acts.is_empty() {
+            return String::new();
+        }
+        let nouns: Vec<_> = acts.iter().map(|a| noun(&a.kinds[0], a.extra)).collect();
+        let counts = NOUN_ORDER
+            .iter()
+            .filter_map(|n| {
+                let count = nouns.iter().filter(|x| *x == n).count();
+                let s = if count == 1 { "" } else { "s" };
+                (count > 0).then(|| format!("{count} {n}{s}"))
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let named: Vec<_> = acts
+            .iter()
+            .map(|a| self.plain(&a.title, tickets))
+            .filter(|p| !p.is_empty())
+            .collect();
+        let upper = |text: &str| {
+            let mut chars = text.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        };
+        match named.as_slice() {
+            [] => format!("{}.", upper(&counts)),
+            [one] => format!("{} ({counts}).", upper(one)),
+            [one, two] => format!("{} and {two} ({counts}).", upper(one)),
+            [one, two, rest @ ..] => {
+                format!("{}, {two}, and {} more ({counts}).", upper(one), rest.len())
+            }
+        }
+    }
+
+    /// `standup.talking_points`: the latest three as separate bullets.
+    fn points(&self, acts: &[Action], tickets: &Tickets) -> Vec<String> {
+        acts.iter()
+            .take(3)
+            .map(|a| self.point(std::slice::from_ref(a), tickets))
+            .collect()
+    }
+}
+
+const NOUN_ORDER: [&str; 13] = [
+    "PR",
+    "commit",
+    "ticket",
+    "note",
+    "incident",
+    "doc",
+    "meeting",
+    "thread",
+    "email",
+    "shout-out",
+    "event",
+    "action",
+    "item",
+];
+
+/// `standup._out`: one action as the view sends it.
+fn action_json(a: &Action, w: &Window) -> Value {
+    let at = when::into(&a.at, w.zone);
+    let nouns: Vec<_> = a.kinds.iter().map(|k| noun(k, a.extra)).collect();
+    serde_json::json!({
+        "title": a.title,
+        "at": when::iso(&at),
+        "when": w.label(at),
+        "kinds": a.kinds,
+        "nouns": nouns,
+        "ids": a.ids,
+        "repo": a.repo,
+        "url": a.url,
+        "project": a.project,
+        "keys": a.keys,
+        "via": a.via,
+        "extra": a.extra,
+    })
 }
 
 fn talk_html(points: &[String], agent: bool) -> String {
@@ -635,6 +721,11 @@ pub struct Report {
     pub gated: bool,
     pub failed: Vec<String>,
     pub groups: Vec<(String, usize)>,
+    /// The shown rows and the groups as `GET /api/standup` sends them.
+    pub rows: Vec<Value>,
+    pub group_data: Vec<Value>,
+    pub talked: usize,
+    pub extra: usize,
 }
 
 pub struct Inputs<'a> {
@@ -757,8 +848,10 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
             kinds: vec![x["kind"].as_str()?.into()],
             extra: true,
             via: String::new(),
+            ids: vec![],
         };
         report.actions += 1;
+        report.extra += 1;
         if let Some(&i) = titles.get(field(&x["row"])?) {
             action.via = "an agent".to_owned();
             targets[i].actions.push(action);
@@ -785,15 +878,17 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
     for (i, t) in targets.iter_mut().enumerate() {
         let done = &mut t.actions;
         done.sort_by_key(|a| std::cmp::Reverse(when::iso(&when::into(&a.at, w.zone))));
-        let generated = || {
-            done.iter()
-                .take(3)
-                .map(|a| speech.point(a, &tickets))
-                .collect::<Vec<_>>()
-        };
+        let generated = || speech.points(done, &tickets);
         let Some(row) = rows.get(i) else {
             if !done.is_empty() {
                 report.groups.push((t.title.clone(), done.len()));
+                report.group_data.push(serde_json::json!({
+                    "label": t.title,
+                    "never_rows": early.contains(&i),
+                    "talking_point": speech.point(done, &tickets),
+                    "talking_points": generated(),
+                    "actions": done.iter().map(|a| action_json(a, w)).collect::<Vec<_>>(),
+                }));
                 report.sections.push(format!(
                     r#"<section class="group"><h2>{}</h2>{}{}</section>"#,
                     esc(&t.title),
@@ -810,6 +905,7 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
             continue;
         }
         let mut proofs = String::new();
+        let mut checked = vec![];
         if report.gated {
             let mut errors = vec![];
             proofs = w.gate(check, &mut errors)?;
@@ -818,6 +914,15 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
                     .failed
                     .push(format!("  failed row {}: {}\n", i + 1, errors.join("; ")));
                 continue;
+            }
+            for p in list(&check["proofs"])? {
+                let mut proof = p.clone();
+                let at = w.time(field(&p["checked_at"])?);
+                proof.as_object_mut()?.insert(
+                    "when".into(),
+                    at.map_or_else(String::new, |at| w.label(at)).into(),
+                );
+                checked.push(proof);
             }
         }
         let agent = truthy(Some(said));
@@ -860,6 +965,28 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
         } else {
             &status
         };
+        let point = if agent {
+            points.join(" ")
+        } else {
+            Some(speech.point(done, &tickets))
+                .filter(|p| !p.is_empty())
+                .unwrap_or_else(|| points[0].clone())
+        };
+        report.talked += usize::from(agent);
+        report.rows.push(serde_json::json!({
+            "title": row["title"],
+            "status": row["status"],
+            "owner": row["owner"],
+            "keys": row["keys"],
+            "url": row["url"],
+            "project": row["project"],
+            "mine": mine,
+            "talking_point": point,
+            "talking_points": points,
+            "agent_written": agent,
+            "actions": done.iter().map(|a| action_json(a, w)).collect::<Vec<_>>(),
+            "proofs": checked,
+        }));
         let heading = link(&clean(field(&row["url"])?, 500), &t.title);
         let actions = if done.is_empty() && report.gated {
             String::new()

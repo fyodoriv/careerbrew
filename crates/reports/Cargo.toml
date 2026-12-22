@@ -7,7 +7,9 @@ publish = false
 
 [dependencies]
 careerbrew-policy = { path = "../policy" }
+careerbrew-projects = { path = "../projects" }
 careerbrew-setup = { path = "../setup" }
+careerbrew-tutor = { path = "../tutor" }
 careerbrew-vault = { path = "../vault" }
 serde = "=1.0.229"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }

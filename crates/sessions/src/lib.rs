@@ -39,10 +39,9 @@ pub fn stamp_at(at: DateTime<FixedOffset>) -> String {
         .to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
+/// `datetime.isoformat(timespec="microseconds")`: the offset of `at` stays.
 pub fn micro_stamp(at: DateTime<FixedOffset>) -> String {
-    at.with_timezone(&Utc)
-        .format("%Y-%m-%dT%H:%M:%S%.6f%:z")
-        .to_string()
+    at.format("%Y-%m-%dT%H:%M:%S%.6f%:z").to_string()
 }
 
 pub fn today() -> chrono::NaiveDate {

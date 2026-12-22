@@ -17,6 +17,8 @@ pub mod reads;
 mod response_cache;
 pub mod server;
 pub mod setup_views;
+pub mod standup_view;
+pub mod teach_view;
 pub mod token;
 pub mod tutor_views;
 pub mod version;

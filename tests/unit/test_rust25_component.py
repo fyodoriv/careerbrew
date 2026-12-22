@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
+import select
 import shutil
 import signal
 import subprocess
@@ -50,13 +53,15 @@ def synthetic_env(root: Path) -> dict[str, str]:
         "CAREERBREW_NATIVE": "off",
         "CAREERBREW_NOW": "2026-11-20T10:00:00+00:00",
         "PYTHONHASHSEED": "0",
-        "TZ": "UTC",
+        "TZ": os.environ.get("CAREERBREW_TEST_ZONE", "UTC"),
         "LC_ALL": "C",
         "PATH": "/usr/bin:/bin",
     }
 
 
 def run(args: list[str], env: dict[str, str]) -> str:
+    if args[-1] == "--all":
+        env = {**env, "PATH": str(Path(env["HOME"]) / "no-tools")}
     done = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, text=True, timeout=240, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     return done.stdout
@@ -66,13 +71,32 @@ def by_case(text: str) -> dict[str, str]:
     return {json.loads(line)["case"]: line for line in text.splitlines()}
 
 
+def recorded_answers(env: dict[str, str]) -> dict[str, str]:
+    record = json.loads((ROOT / "xtask/tests/fixtures/oracle/web.json").read_text())
+    mode = "naive" if env["CAREERBREW_NOW"] == "2026-11-20T10:00" else env["CAREERBREW_EVENTS"]
+    assert set(record["cases"]) == NATIVE, "refresh the native cases with scripts/web-oracle.sh record"
+    assert record["version"] == __version__
+    return {name: row[mode] for name, row in record["cases"].items() if mode in row}
+
+
+def digest(line: str, root: Path) -> str:
+    portable = line.replace(str(root.resolve()), "<root>").replace(str(root), "<root>")
+    row = json.loads(line)
+    if row["case"] in ("changes-ok", "changes-localhost-host", "changes-bad-days-setting"):
+        version = row["body"]["version"]
+        assert len(version) == 16 and all(c in "0123456789abcdef" for c in version)
+        assert portable.count(version) == 1
+        portable = portable.replace(version, "<version>")
+    return hashlib.sha256(portable.encode()).hexdigest()
+
+
 def test_every_native_case_answers_byte_for_byte_like_the_python_server(candidate: Path, tmp_path: Path) -> None:
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], env))
     assert set(expected) == NATIVE
     assert set(actual) == NATIVE
-    differing = sorted(case for case in NATIVE if expected[case] != actual[case])
+    differing = sorted(case for case in NATIVE if expected[case] != digest(actual[case], tmp_path))
     assert differing == []
     assert json.loads(actual["short-body-config"])["status"] == 400
     for suffix in ("1c", "1d", "1e", "1f"):
@@ -338,11 +362,11 @@ PORTED_VIEWS = (
 def test_ported_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """rust-10 and rust-14 views: the native front answers them with no Python handler and no Python on hand."""
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case in PORTED_VIEWS:
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == 200, case
     agents = json.loads(actual["agents-empty-stored"])["body"]
     assert agents == {"counts": {"running": 0, "quiet": 0, "done": 0, "failed": 0}, "quiet_minutes": 15, "groups": []}
@@ -391,11 +415,11 @@ def test_ported_acts_answer_and_write_like_python_with_no_python_at_all(candidat
     """rust-28i: each served control answers and writes its files like Python, with no Python handler on hand."""
     assert set(PORTED_ACTS) <= NATIVE
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case, status in PORTED_ACTS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     added = json.loads(actual["tasks-add-ok"])
     assert added["body"]["task"]["id"] == "t003"
@@ -438,10 +462,10 @@ ACT_EVENTS = {
 def test_the_pm_draft_saves_and_resets_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """#1073: `POST /api/pm/draft` keeps or drops the PM update, learns from the edit and logs like Python."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case in ("pm-draft-save", "pm-draft-reset"):
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == 200, case
     saved = json.loads(actual["pm-draft-save"])
     assert saved["body"] == {"saved": True, "edited": True}
@@ -449,22 +473,21 @@ def test_the_pm_draft_saves_and_resets_like_python_with_no_python_at_all(candida
     reset = json.loads(actual["pm-draft-reset"])
     assert (reset["body"]["edited"], reset["files"]["day/pm-2026-11-20.md"]) == (False, None)
     for case in ("pm-draft-save", "pm-draft-reset"):
-        rows = [[e for e in json.loads(side[case])["events"] if e["event"] not in PLUMBING_EVENTS] for side in (expected, actual)]
-        assert rows[0] == rows[1], case
-        assert [e["event"] for e in rows[1]] == ["day.pm.learned", "day.pm.draft", "web.act"], case
+        # The full response digest above includes the ordered Python events.
+        rows = [e for e in json.loads(actual[case])["events"] if e["event"] not in PLUMBING_EVENTS]
+        assert [e["event"] for e in rows] == ["day.pm.learned", "day.pm.draft", "web.act"], case
 
 
 def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     log = tmp_path / "data" / "logs" / "events.jsonl"
-    log.unlink()
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     rows_on_disk = log.read_text().splitlines()
     assert {json.loads(row)["v"] for row in rows_on_disk} == {__version__}
     for case, rows in ACT_EVENTS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         events = json.loads(actual[case])["events"]
         assert [e for e in events if e["event"] not in PLUMBING_EVENTS] == rows, case
 
@@ -484,11 +507,11 @@ READ_VIEWS = (
 def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: the actions catalog and the run pages answer natively with no Python handler and no Python on hand."""
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case in READ_VIEWS:
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
     status = {case: json.loads(actual[case])["status"] for case in READ_VIEWS}
     assert status == {**dict.fromkeys(READ_VIEWS, 200), "report-page-run-no-html": 404, "report-page-missing-run": 404, "report-page-bad-ref": 404}
     actions = json.loads(actual["actions-catalog"])
@@ -511,10 +534,10 @@ JOB_VIEWS = ("jobs-empty", "jobs-postings", "interviews-list", "interview-known"
 def test_job_hunt_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
     """rust-29i: the Job hunt strategy and board and the interview loops answer natively with no Python handler and no Python on hand."""
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case in JOB_VIEWS:
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
     status = {case: json.loads(actual[case])["status"] for case in JOB_VIEWS}
     assert status == {**dict.fromkeys(JOB_VIEWS, 200), "interview-blank": 400}
     jobs = json.loads(actual["jobs-postings"])
@@ -573,11 +596,11 @@ def test_work_views_answer_like_python_with_no_python_at_all(candidate: Path, tm
     """rust-29d: each served view answers like Python, with no Python handler and no Python on hand."""
     assert set(WORK_VIEWS) <= NATIVE
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case, status in WORK_VIEWS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     answer = {case: json.loads(actual[case]) for case in WORK_VIEWS}
     assert ["x-careerbrew-cache", "miss"] in answer["priority-ranked"]["headers"]
@@ -629,11 +652,11 @@ def test_work_rest_answers_and_writes_like_python_with_no_python_at_all(candidat
     """rust-29j: each served route answers, writes its files and leaves its event rows like Python, with no Python on hand."""
     assert set(WORK_REST) <= NATIVE
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     for case, status in WORK_REST.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     answer = {case: json.loads(actual[case]) for case in WORK_REST}
     names = {case: [e["event"] for e in a["events"] if e["event"] not in PLUMBING_EVENTS] for case, a in answer.items()}
@@ -660,17 +683,14 @@ def test_work_rest_answers_and_writes_like_python_with_no_python_at_all(candidat
 def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     log = tmp_path / "data" / "logs" / "events.jsonl"
-    python_rows = log.read_bytes()
-    log.unlink()
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent", "CAREERBREW_VERSION": "98.76.54"}
     actual = by_case(run([str(candidate), "--all"], native_env))
     native_rows = log.read_bytes()
-    assert {json.loads(row)["v"] for row in python_rows.splitlines()} == {__version__}
     assert {json.loads(row)["v"] for row in native_rows.splitlines()} == {__version__}
     assert set(actual) == NATIVE
-    differing = sorted(case for case in NATIVE if expected[case] != actual[case])
+    differing = sorted(case for case in NATIVE if expected[case] != digest(actual[case], tmp_path))
     assert differing == []
     views = {case: [e for e in json.loads(actual[case])["events"] if e["event"] == "web.view"] for case in NATIVE}
     # Once per view per local day in one server: the first answer of each view only.
@@ -688,6 +708,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("daylog-day-kept", "daylog.day"),
             ("mistakes-empty", "mistakes"),
             ("goals-empty", "goals"),
+            ("teach-no-goal", "teach"),
             ("exercises-catalog", "exercises"),
             ("library-list", "library"),
             ("library-page-public", "library.page"),
@@ -700,6 +721,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("indie-empty", "indie"),
             ("inbox-empty", "inbox"),
             ("drill-new", "drill"),
+            ("standup-empty", "standup"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
@@ -709,10 +731,10 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
 def test_the_inbox_reads_a_clock_with_no_offset_like_python(candidate: Path, tmp_path: Path) -> None:
     """#1255: `CAREERBREW_NOW=2026-11-20T10:00` is in the settings zone on both sides."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_NOW": "2026-11-20T10:00"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case in ("inbox-empty", "inbox-every-type", "inbox-signals", "inbox-expired-many"):
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == 200, case
 
 
@@ -740,10 +762,10 @@ def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: 
     """rust-29c: the day views answer, create their lock and log like Python, with no Python on hand."""
     assert set(DAY_VIEWS) <= NATIVE
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case, status in DAY_VIEWS.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     for case, rows in DAY_EVENTS.items():
         assert json.loads(actual[case])["events"] == rows, case
@@ -800,10 +822,10 @@ def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, t
     """rust-29e: each tutor view, the explanation flag and the card review answer and write like Python, with no Python on hand."""
     assert set(TUTOR_CASES) <= NATIVE
     env = synthetic_env(tmp_path)
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     for case, status in TUTOR_CASES.items():
-        assert expected[case] == actual[case], case
+        assert expected[case] == digest(actual[case], tmp_path), case
         assert json.loads(actual[case])["status"] == status, case
     body = {case: json.loads(actual[case])["body"] for case in TUTOR_CASES}
     assert body["mistakes-empty"] == {"total": 0, "repeat_rate": None, "top": [], "recent": []}
@@ -887,6 +909,355 @@ def test_drill_answers_redact_a_planted_term(candidate: Path, tmp_path: Path) ->
     assert "sorted" not in voice["transcript"] and "[REDACTED]" in voice["transcript"]
 
 
+STANDUP_CASES = ("standup-empty", "standup-rows", "standup-notes", "standup-proofs", "standup-old-notes", "standup-cleared", "standup-new-york", "standup-kolkata", "standup-bad-query")
+
+
+def test_the_standup_view_answers_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """#1280: `GET /api/standup` builds the same report natively, and the row review reads the saved rows."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in (*STANDUP_CASES, "feed-health-row-review"):
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
+    body = {case: json.loads(actual[case])["body"] for case in STANDUP_CASES}
+    assert [r["title"] for r in body["standup-rows"]["rows"]] == ["Faster search", "Billing cleanup"]
+    assert [g["label"] for g in body["standup-rows"]["groups"]] == ["Reviews", "Upkeep", "Other work"]
+    assert body["standup-notes"]["counts"]["talked"] == 1 and body["standup-notes"]["counts"]["extra"] == 2
+    assert (body["standup-proofs"]["counts"]["passed"], body["standup-proofs"]["counts"]["failed"]) == (2, 2)
+    assert "failed" not in body["standup-proofs"] and body["standup-cleared"]["cleared"] is True
+    assert body["standup-rows"]["feed_health"]["row_review"]["status"] == "current"
+    new_york, kolkata = (json.loads(actual[c])["body"] for c in ("standup-new-york", "standup-kolkata"))
+    assert (new_york["window"]["tz"], new_york["counts"]["talked"]) == ("America/New_York", 1)
+    assert (kolkata["window"]["tz"], kolkata["counts"]["passed"], kolkata["counts"]["failed"]) == ("Asia/Kolkata", 2, 2)
+
+
+def _standup_setup(root: Path, env: dict[str, str], case_id: str, plugin: Path | None = None) -> None:
+    """Write one standup case into the data home, as the parity harness does, and add a company plugin if given."""
+    code = (
+        "import importlib.util, sys; from pathlib import Path\n"
+        "spec = importlib.util.spec_from_file_location('o', sys.argv[1]); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)\n"
+        "root = Path(sys.argv[2]); o.seed(root)\n"
+        "o.apply_setup(root, next(c for c in o.fixture()['cases'] if c['id'] == sys.argv[3]).get('setup'))\n"
+        "if sys.argv[4]:\n"
+        "    from careerbrew import plugins; plugins.add(sys.argv[4])\n"
+    )
+    run([sys.executable, "-B", "-c", code, str(ORACLE), str(root / "data"), case_id, str(plugin or "")], env)
+
+
+def _standup_python(env: dict[str, str]) -> Any:
+    code = "from careerbrew import server; print(server._encode(server.standup_view()).decode())"
+    return json.loads(run([sys.executable, "-B", "-c", code], env), object_pairs_hook=list)
+
+
+def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.executable) -> tuple[int, str]:
+    oracle = _oracle_module()
+    token = "synthetic-standup-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", python], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
+            if python != "/nonexistent":
+                oracle._wait(port, token, proc)  # ping is forwarded: it answers once the Python child listens
+            case = {"method": "GET", "path": "/api/standup", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            os.killpg(proc.pid, signal.SIGTERM)  # the front and the Python child it started
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    return int(head.split()[1]), body.decode()
+
+
+@pytest.mark.parametrize("case_id", ["standup-notes", "standup-proofs"])
+def test_the_standup_view_keeps_the_key_order_and_text_of_python(candidate: Path, tmp_path: Path, case_id: str) -> None:
+    """#1280: the raw answers hold the same keys in the same order, and a private term shows as Python shows it."""
+    env = synthetic_env(tmp_path)
+    _standup_setup(tmp_path, env, case_id)
+    (tmp_path / "data" / "sensitive-terms.txt").write_text("search\n")
+    status, body = _standup_native(candidate, env, "/nonexistent")
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
+    assert "Faster search" in body
+
+
+def test_the_standup_view_with_a_company_plugin_shows_a_private_term_like_python(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the feed health of the answer is not native with a plugin lock, so the whole request goes to Python."""
+    env = synthetic_env(tmp_path)
+    plugin = tmp_path / "demo-plugin"
+    plugin.mkdir()
+    (plugin / "careerbrew-plugin.yaml").write_text("name: demo-co\nversion: 1.0.0\nprovides: {}\nsensitive_terms: terms.txt\n")
+    (plugin / "terms.txt").write_text("billing\n")
+    _standup_setup(tmp_path, env, "standup-rows", plugin)
+    status, _ = _standup_native(candidate, env, "/nonexistent")
+    assert status != 200, "Rust must not answer a home with a company plugin"
+    status, body = _standup_native(candidate, env)
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
+    assert "Billing cleanup" in body
+
+
+@pytest.mark.parametrize(
+    ("now", "zone", "updated"),
+    [
+        ("2026-11-20T10:00:00.123456+00:00", "UTC", "updated 02:00"),
+        ("2026-11-20T10:00:00.000000+00:00", "UTC", "updated 02:00"),
+        # 02:30 UTC on 11-20 is 21:30 on 11-19 in New York.
+        ("2026-11-20T02:30:00+00:00", "America/New_York", "updated 21:00"),
+    ],
+)
+def test_the_standup_view_sends_the_bytes_python_sends(candidate: Path, tmp_path: Path, now: str, zone: str, updated: str) -> None:
+    """#1280: the raw body, with a fraction in the clock, an action at the window's end and a local date."""
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NOW": now}
+    _standup_setup(tmp_path, env, "standup-rows")
+    code = (
+        "import json, sys; from careerbrew import paths, store\n"
+        "now, zone = sys.argv[1], sys.argv[2]\n"
+        "store.write_yaml(paths.data_root() / 'settings.yaml', {'timezone': zone})\n"
+        "path = paths.data_root() / 'work' / 'standup.json'\n"
+        "data = json.loads(store.read_text(path)); data['saved_at'] = '2026-11-20T02:00:00+00:00'\n"
+        "store.write_text(path, json.dumps(data))\n"
+        "row = {'id': 'at-the-end', 'kind': 'commit', 'title': 'SRCH-12 rank results', 'at': now, 'url': '', 'repo': 'acme/search'}\n"
+        "store.write_text(paths.data_root() / 'work' / 'evidence.jsonl', json.dumps(row) + chr(10))\n"
+    )
+    run([sys.executable, "-B", "-c", code, now, zone], env)
+    status, body = _standup_native(candidate, env, "/nonexistent")
+    assert status == 200
+    python = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.standup_view()).decode())"
+    assert body == run([sys.executable, "-B", "-c", python], env)
+    answer = json.loads(body)
+    assert answer["updated"] == updated
+    assert "SRCH-12 rank results" in body, "an action at the end of the window counts"
+
+
+def test_a_clock_change_on_the_start_day_goes_to_python_before_any_write(candidate: Path, tmp_path: Path) -> None:
+    """#1280: America/New_York leaves daylight time on 2026-11-01, the start day here."""
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NOW": "2026-11-02T18:00:00+00:00", "CAREERBREW_EVENTS": "on"}
+    _standup_setup(tmp_path, env, "standup-rows")
+    data = tmp_path / "data"
+    run([sys.executable, "-B", "-c", "from careerbrew import store, paths; store.write_yaml(paths.data_root() / 'settings.yaml', {'timezone': 'America/New_York', 'standup_days': [6]})"], env)
+
+    def files() -> dict[str, bytes]:
+        return {str(p.relative_to(data)): p.read_bytes() for sub in ("work", "logs") for p in (data / sub).rglob("*") if p.is_file()}
+
+    before = files()
+    status, _ = _standup_native(candidate, env, "/nonexistent")
+    assert status != 200, "Rust must not answer this day itself"
+    assert files() == before
+    status, body = _standup_native(candidate, env)
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
+
+
+TEACH_CASES = ("teach-no-goal", "teach-interview-sourced-loop", "teach-interview-unknown-company", "teach-approval-waits", "teach-exercise", "teach-done-new-york")
+
+
+def test_the_teach_view_answers_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """#1280: `GET /api/teach` takes the same step natively, with the interview loop from the knowledge files."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in TEACH_CASES:
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
+    body = {case: json.loads(actual[case])["body"] for case in TEACH_CASES}
+    kinds = {case: body[case]["step"]["kind"] for case in TEACH_CASES}
+    assert kinds["teach-no-goal"] == "goal"
+    assert kinds["teach-approval-waits"] == "approve"
+    assert kinds["teach-exercise"] == "exercise"
+    assert (kinds["teach-done-new-york"], body["teach-done-new-york"]["summary"]["steps"]) == ("done", 1)
+
+
+def _teach_setup(env: dict[str, str], case_id: str) -> None:
+    """Write one case's files into the data home, as the parity harness does."""
+    code = (
+        "import importlib.util, sys; from pathlib import Path\n"
+        "spec = importlib.util.spec_from_file_location('o', sys.argv[1]); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)\n"
+        "root = Path(sys.argv[2]); o.seed(root)\n"
+        "o.apply_setup(root, next(c for c in o.fixture()['cases'] if c['id'] == sys.argv[3]).get('setup'))\n"
+    )
+    run([sys.executable, "-B", "-c", code, str(ORACLE), env["CAREERBREW_HOME"], case_id], env)
+
+
+def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, sent: str | None = None) -> str:
+    """A native server with no Python to forward to: the raw body (or status) of the teach view, or of a `complete` with `body`."""
+    oracle = _oracle_module()
+    token = "synthetic-teach-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", "/nonexistent"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
+            case = {"method": "GET", "path": "/api/teach", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            if sent is not None:
+                case = {**case, "method": "POST", "path": "/api/teach/complete", "body": sent}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    if status:
+        return head.split()[1].decode()
+    assert head.split()[1] == b"200", raw[:300]
+    return body.decode()
+
+
+def test_the_teach_view_keeps_the_key_order_of_python(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the raw answer lists the step's keys as Python builds them."""
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-exercise")
+    raw = _teach_native(candidate, env)
+    code = "from careerbrew import server; print(server._encode(server.teach_view()).decode())"
+    python, native = (dict(json.loads(text, object_pairs_hook=list)) for text in (run([sys.executable, "-B", "-c", code], env), raw))
+    assert [k for k, _ in native["step"]] == [k for k, _ in python["step"]]
+    assert [k for k, _ in native["summary"]] == [k for k, _ in python["summary"]]
+    assert [k for k, _ in dict(native["step"])["exercise"]] == [k for k, _ in dict(python["step"])["exercise"]]
+    assert list(native) == list(python)
+
+
+def _teach_files(env: dict[str, str], files: dict[str, str]) -> None:
+    """Write these data files through the store, over the seeded home."""
+    code = "import json, sys; from careerbrew import paths, store\nfor name, text in json.loads(sys.argv[1]).items():\n    path = paths.data_root() / name; path.parent.mkdir(parents=True, exist_ok=True); store.write_text(path, text)\n"
+    run([sys.executable, "-B", "-c", code, json.dumps(files)], env)
+
+
+_TEACH_GOAL = "queue:\n- id: loop\n  kind: interview\n  title: Practice the loop\n  date: '2026-11-30'\n  company: {company}\n  topics: []\n  minutes_per_day: 30\n"
+_TEACH_RECORDS = {
+    "approve": {"approvals.json": json.dumps([{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "pending", "note": ""}])},
+    "card": {
+        "tutor/decks/mine.yaml": "cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n  weight: 1.0e-05\n  scale: 1.0e+16\n  source: {title: Notes, at: today}\n",
+        "tutor/card-state.json": json.dumps({"c1": {"card_id": 1, "state": 2, "step": None, "stability": 12.0, "difficulty": 5.0, "due": "2026-11-20T09:00:00+00:00", "last_review": "2026-11-08T09:00:00+00:00"}}),
+    },
+    "resume": {
+        "jobs/strategy.json": json.dumps({"tiers": {"practice": [{"posting_id": "100", "company": "Example Widgets", "role": "Engineer", "url": "https://jobs.example.com/100", "fit": 1e-05}]}}),
+    },
+}
+
+
+@pytest.mark.parametrize("kind", sorted(_TEACH_RECORDS))
+def test_the_teach_view_sends_the_bytes_python_sends(candidate: Path, tmp_path: Path, kind: str) -> None:
+    """#1280: a stored record keeps its key order, and a float keeps Python's text."""
+    env = synthetic_env(tmp_path)
+    if kind == "resume":  # nothing to study, so the next step is the chosen job
+        for name in ("exercises", "public"):
+            (tmp_path / name).mkdir()
+        env |= {"CAREERBREW_EXERCISES": str(tmp_path / "exercises"), "CAREERBREW_PUBLIC_CARDS": str(tmp_path / "public")}
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company="null"), **_TEACH_RECORDS[kind]})
+    code = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.teach_view()).decode())"
+    python, native = (re.sub(r'"started": "[^"]*"', '"started": "<started>"', body) for body in (run([sys.executable, "-B", "-c", code], env), _teach_native(candidate, env)))
+    assert json.loads(python)["step"]["kind"] == kind
+    assert native == python
+
+
+@pytest.mark.parametrize("company", ["'  '", "7"])
+def test_a_goal_with_no_company_name_goes_to_python(candidate: Path, tmp_path: Path, company: str) -> None:
+    """#1280: Python fails on a blank or numeric company, so Rust does not answer for it."""
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company=company)})
+    assert _teach_native(candidate, env, status=True) != "200"
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [("interview/steps.yaml", "steps: [unclosed\n"), ("interview/steps.yaml", "steps:\n  recruiter-screen: not a map\n"), ("companies/gitlab.yaml", "id: gitlab\nname: GitLab\nloop:\n- not a map\n")],
+)
+def test_step_data_rust_does_not_read_goes_to_python(candidate: Path, tmp_path: Path, name: str, text: str) -> None:
+    """#1280: the knowledge files of a copied checkout, one of them broken."""
+    repo = tmp_path / "repo"
+    shutil.copytree(ROOT / "knowledge", repo / "knowledge")
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NATIVE_REPO": str(repo)}
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company="gitlab")})
+    assert _teach_native(candidate, env, status=True) == "200"
+    (repo / "knowledge" / name).write_text(text)
+    assert _teach_native(candidate, env, status=True) != "200"
+
+
+_DONE_FILES = ("approvals.json", "teach/steps.jsonl", "teach/state.json", "teach/explanations.jsonl", "tutor/decks/mine.yaml", "tutor/decks/mistakes.yaml", "tutor/mistakes.jsonl", "tutor/exercise-attempts.jsonl", "jobs/applications.jsonl")
+_DUPLICATE = "def contains_duplicate(nums):\n    return {answer}\n"
+_EXERCISE = {"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": []}}
+_FAILED_TWICE = {"tutor/exercise-attempts.jsonl": "".join(json.dumps({"exercise": "contains-duplicate", "at": f"2026-11-19T0{hour}:00:00+00:00", "correct": False, "score": 0.0, "seconds": 60}) + "\n" for hour in (7, 8))}
+_DONE = {
+    "card": ({"kind": "card", "card": {"id": "c1"}}, {"rating": "good"}, _TEACH_RECORDS["card"]),
+    "validate-drop": ({"kind": "validate", "card": {"id": "c1"}}, {"decision": "drop"}, _TEACH_RECORDS["card"]),
+    "validate-fix": ({"kind": "validate", "card": {"id": "c1"}}, {"decision": "fix", "answer": "Spread the load."}, _TEACH_RECORDS["card"]),
+    "resume-skip": ({"kind": "resume", "tier": "practice", "job": {"company": "Example Widgets", "posting_id": "100"}}, {"sent": False}, _TEACH_RECORDS["resume"]),
+    "goal": ({"kind": "goal"}, {}, {}),
+    "done": ({"kind": "done"}, {}, {}),
+    "lesson-separators": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": True, "explanation": "one\x1ctwo\x1f three"}, {}),
+    "exercise-raises": (_EXERCISE, {"code": "def contains_duplicate(nums):\n    raise RuntimeError('no')\n"}, {}),
+    "exercise-third-fail": (_EXERCISE, {"code": _DUPLICATE.format(answer="False")}, _FAILED_TWICE),
+    "mistake": ({"kind": "mistake", "mistake": {"at": "2026-11-19T08:00:00+00:00", "tip": "Check the empty list."}}, {}, {}),
+    "lesson": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": True, "explanation": "  A set   answers membership fast.  "}, {}),
+    "lesson-not-yet": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": False}, {}),
+    "approve": ({"kind": "approve", "approval": {"id": "ap1"}}, {"decision": "approved", "note": " Go. "}, _TEACH_RECORDS["approve"]),
+    "validate": ({"kind": "validate", "card": {"id": "c1", "mode": "new"}}, {"decision": "keep"}, _TEACH_RECORDS["card"]),
+    "resume": ({"kind": "resume", "tier": "practice", "job": {"company": "Example Widgets", "posting_id": "100"}}, {"sent": True}, _TEACH_RECORDS["resume"]),
+    "exercise-fail": (_EXERCISE, {"code": _DUPLICATE.format(answer="False")}, {}),
+    "exercise-pass": (_EXERCISE, {"code": _DUPLICATE.format(answer="len(set(nums)) != len(nums)")}, {}),
+}
+
+
+def _done_files(env: dict[str, str]) -> str:
+    code = "import json, sys; from careerbrew import paths, store\nroot = paths.data_root()\nprint(json.dumps({n: store.read_text(root / n) for n in sys.argv[1:] if (root / n).exists()}, sort_keys=True))"
+    return run([sys.executable, "-B", "-c", code, *_DONE_FILES], env)
+
+
+def _done_events(env: dict[str, str], web: bool) -> list[dict[str, object]]:
+    """The event rows without their clock fields: the `web.*` rows, or the others."""
+    log = Path(env["CAREERBREW_HOME"]) / "logs" / "events.jsonl"
+    rows = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    return [{key: value for key, value in row.items() if key not in ("ts", "ms")} for row in rows if row["event"].startswith("web.") == web]
+
+
+@pytest.mark.parametrize("name", sorted(_DONE))
+def test_teach_complete_answers_and_writes_as_python_does(candidate: Path, tmp_path: Path, name: str) -> None:
+    """#1280: one step finished in two equal homes, one by Python and one by Rust."""
+    step, result, files = _DONE[name]
+    body = json.dumps({"step": step, "result": result})
+    answer = "import json, sys; from careerbrew import server; sys.stdout.write(server._encode(server.post('/api/teach/complete', json.loads(sys.argv[1]))).decode())"
+    homes = [synthetic_env(tmp_path / side) for side in ("python", "rust")]
+    for env in homes:
+        _teach_setup(env, "teach-no-goal")
+        _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company="null"), **files})
+        env["CAREERBREW_EVENTS"] = "on"
+        (Path(env["CAREERBREW_HOME"]) / "logs" / "events.jsonl").unlink(missing_ok=True)
+    raw = (run([sys.executable, "-B", "-c", answer, body], homes[0]), _teach_native(candidate, homes[1], sent=body))
+    # The step timer runs on the wall clock, and a test run takes its own time.
+    python, native = (re.sub(r'"(ms|slope)": -?[0-9][0-9.e+-]*', r'"\1": 0', re.sub(r'"started": "[^"]*"', '"started": "<started>"', text)) for text in raw)
+    assert native == python
+    assert _done_files(homes[1]) == _done_files(homes[0])
+    # `server.post` is below the handler that writes the `web.*` rows.
+    assert _done_events(homes[1], web=False) == _done_events(homes[0], web=False)
+    assert [row["status"] for row in _done_events(homes[1], web=True)] == ["ok"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"step": {"kind": "approve", "approval": {"id": "nobody"}}, "result": {"decision": "approved"}},
+        {"step": {"kind": "card", "card": {"id": "nobody"}}, "result": {"rating": "good"}},
+        {"step": {"kind": "lesson", "pattern": "hashing"}, "result": {"explanation": 7}},
+        {"step": {"kind": "mistake", "mistake": {}}, "result": {}},
+        {"step": {"kind": "mistake"}, "result": "text"},
+        {"step": {"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": None}}, "result": {"code": ""}},
+        {"step": {"kind": "goal", "started": "2026-11-20T08:00:60Z"}, "result": {}},
+        {"step": {"kind": "goal", "started": "2026-11-20T08:00:00z"}, "result": {}},
+    ],
+)
+def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tmp_path: Path, body: dict[str, object]) -> None:
+    """#1280: the request is forwarded (here it fails: there is no Python) and nothing is written."""
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-no-goal")
+    before = _done_files(env)
+    assert _teach_native(candidate, env, status=True, sent=json.dumps(body)) != "200"
+    assert _done_files(env) == before
+
+
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
     """rust-28i: `server::VIEW_ROUTES` (which views write `web.view`) is `telemetry.VIEW_ROUTES`."""
     from careerbrew import telemetry
@@ -946,9 +1317,9 @@ def test_bad_request_lines_and_sign_in_bodies_answer_like_python(candidate: Path
     cases = set(SIGN_IN_VIEWS) | set(SIGN_IN_ERRORS) | set(LINE_PAGES) | {"line-four-words", "line-http09-static", "line-http09-refused", "line-double-slash", "line-whitespace-1c"}
     assert cases <= NATIVE
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    assert sorted(case for case in cases if expected[case] != actual[case]) == []
+    assert sorted(case for case in cases if expected[case] != digest(actual[case], tmp_path)) == []
     answer = {case: json.loads(actual[case]) for case in cases}
     for case, view in SIGN_IN_VIEWS.items():
         assert answer[case]["status"] == 200, case
@@ -979,9 +1350,9 @@ def test_header_lines_answer_like_python(candidate: Path, tmp_path: Path) -> Non
     assert cases <= NATIVE
     assert {"forward-header-folded", "forward-header-cr-split"} <= FORWARDED
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
-    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    expected = recorded_answers(env)
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    assert sorted(case for case in cases if expected[case] != actual[case]) == []
+    assert sorted(case for case in cases if expected[case] != digest(actual[case], tmp_path)) == []
     answer = {case: json.loads(actual[case]) for case in cases}
     for case in HEADERS_SEEN:  # Python reads the Host and token lines: the view answers
         assert answer[case]["status"] == 200, case
