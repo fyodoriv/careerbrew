@@ -14,8 +14,8 @@ statement: |
   Apply these three steps in this order, each on the text left by the step before:
 
   1. **Email** to `[EMAIL]`: the pattern `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`.
-  2. **Card** to `[CARD]`: a run of 13 to 19 digits, where single spaces or hyphens may sit between digits, with no digit right before or after. Mask it only if its digits pass the Luhn check; else leave it.
-  3. **Phone** to `[PHONE]`: `555-123-4567`, `555.123.4567`, `555 123 4567` or `(555) 123-4567`, each with an optional `+1 ` or `+1-` before it, and no digit right before or after. The separators are `-`, `.` or a space.
+  2. **Card** to `[CARD]`: a run of 13 to 19 digits, where single spaces or hyphens may sit between digits, with no digit right before or after. Mask it only if its digits pass the Luhn check; else leave it. So a part of a longer unbroken digit run is never masked, but a space or hyphen does count as an edge.
+  3. **Phone** to `[PHONE]`: `555-123-4567`, `555.123.4567`, `555 123 4567` or `(555) 123-4567`, each with an optional `+1 ` or `+1-` before it, and no digit right before or after. The separators are `-`, `.` or a space; one number may mix them, and the space after `)` is optional.
 
   Luhn: from the rightmost digit, double every second digit; if a double is over 9 subtract 9; the sum of all digits must divide by 10.
 function: mask

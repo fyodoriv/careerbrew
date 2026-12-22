@@ -1,1 +1,2 @@
 crates/cbcli/tests/ai_track.rs,keep-native,rust-00,AI engineering track order and native parity tests
+crates/tutor/tests/ai_drill.rs,keep-native,rust-00,"AI engineering drill topics come first only under that goal"

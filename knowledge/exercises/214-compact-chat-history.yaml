@@ -14,7 +14,7 @@ statement: |
   and each of its results follows it as a `"tool"` message with `"tool_call_id"`.
 
   - System messages come first in the input. Keep them all.
-  - Of the other messages, keep the last `keep_last`.
+  - Of the other messages, keep the last `keep_last`. If `keep_last` is 0 or less, keep none of them.
   - If the first kept message has role `"tool"`, also keep the message before it, and repeat until the first kept message is not a tool result.
   - If any non-system message was removed, put `{"role": "user", "content": "Summary of earlier messages: " + summary}` right after the system messages.
   - If nothing was removed, return the input unchanged.

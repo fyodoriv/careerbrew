@@ -96,6 +96,7 @@ __pycache__/
 /crates/tutor/*
 !/crates/tutor/tests/
 /crates/tutor/tests/*
+!/crates/tutor/tests/ai_drill.rs
 !/crates/tutor/tests/card_refresh.rs
 !/crates/day/
 /crates/day/*

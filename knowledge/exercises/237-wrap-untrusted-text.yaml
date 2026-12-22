@@ -14,7 +14,7 @@ statement: |
 
   `<untrusted source="SOURCE">\nBODY\n</untrusted>`
 
-  - `BODY`: first remove the zero-width characters `U+200B`, `U+200C`, `U+200D` and `U+FEFF`. Then, for every `<` that starts an `untrusted` tag, replace that `<` with `&lt;`. A tag start is `<`, optional spaces, an optional `/`, optional spaces, then `untrusted` in any letter case.
+  - `BODY`: first remove the zero-width characters `U+200B`, `U+200C`, `U+200D` and `U+FEFF`. Then, for every `<` that starts an `untrusted` tag, replace that `<` with `&lt;`. A tag start is `<`, optional spaces, an optional `/`, optional spaces, then `untrusted` in any letter case. Here "spaces" means any whitespace, tabs and newlines included.
   - `SOURCE`: keep only `A-Z a-z 0-9 . _ : / -` from `source`. If nothing is left, use `unknown`.
 function: wrap_untrusted
 signature: 'def wrap_untrusted(text: str, source: str) -> str:'
