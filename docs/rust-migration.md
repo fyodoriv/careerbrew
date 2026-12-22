@@ -2364,6 +2364,30 @@ then writes only the selected team under the settings lock. Unknown defaults
 and custom redaction rules use Python. The native update check rejects unsigned
 installs. Python still verifies signatures and installs signed releases.
 
+#### Machine readiness after reads and encryption (#303, #183)
+
+**Hypothesis.** Native readiness distinguishes reader leftovers from
+personal content and still verifies an installed plugin after encryption.
+**Measurement.** Compare the five Python examples with
+`cargo test --locked -p careerbrew-cli --test machine_readiness`.
+**Success.** Accept an empty folder and two metadata files. Reject both
+a real record and a temporary copy. Remove the empty folder when the role
+is set again. Preserve the plugin files, lock hash and leak scan after
+encryption. Retire two Python tests.
+**Pivot.** Keep the affected suite if one command refuses, a required row
+is missing, or any assertion differs.
+**Anchor.** [Rust 1.83 directory entries](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html)
+(2024) documents how to examine files in a directory.
+
+`crates/cbcli/tests/machine_readiness.rs` uses a temporary home and a
+synthetic Git index. It sets the role through the setup library and
+runs the native plugin, encryption, readiness and status commands.
+The terms file must stay byte identical. The test also verifies the
+installed plugin directly and requires both readiness rows to appear.
+A new home with no key must return 64 from native `data encrypt` so
+the launcher can forward the request. The test compares the names and
+bytes in the home and data folders before and after the refusal.
+
 ### rust-08: Port HTTP sources, calendar and mail
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-07`.
