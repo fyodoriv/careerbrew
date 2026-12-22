@@ -111,6 +111,16 @@ def score_to_rating(score: float) -> Rating:
     return Rating.Easy
 
 
+AI_DRILL_TOPICS = ("llm system design", "ai debugging", "ai project deep-dive")
+
+
+def goal_topics() -> tuple[str, ...]:
+    """Drill topics the current goal puts before the rest."""
+    from .. import goals
+
+    return AI_DRILL_TOPICS if goals.teaches_ai(goals.load()["upcoming"]) else ()
+
+
 def next_item(focus_topics: list[str] | None = None, at: datetime | None = None) -> dict[str, Any] | None:
     """Due reviews first (retrieval practice), then new items in the weakest focus topic."""
     at = at or now()
@@ -120,6 +130,8 @@ def next_item(focus_topics: list[str] | None = None, at: datetime | None = None)
     if due:
         return {**its[due[0][1]], "mode": "review"}
     new = [it for iid, it in its.items() if iid not in cs]
+    if ai := [it for it in new if it["topic"] in goal_topics()]:
+        new, focus_topics = ai, None
     if focus_topics:
         focus = [it for it in new if it["topic"] in focus_topics]
         new = focus or new

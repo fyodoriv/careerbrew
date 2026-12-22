@@ -887,10 +887,17 @@ fn first_curriculum_step(
             .collect::<Option<Vec<_>>>()?,
         _ => Vec::new(),
     };
-    let patterns = topics
+    let ai = goal.kind != "promotion" && topics.iter().any(|t| t == seams::AI_TOPIC);
+    let mut patterns = topics
         .into_iter()
         .filter(|topic| seams::PATTERNS.contains(&topic.as_str()))
         .collect::<Vec<_>>();
+    if ai {
+        if patterns.is_empty() {
+            patterns = seams::PATTERNS.iter().map(|p| (*p).to_owned()).collect();
+        }
+        patterns.splice(0..0, seams::AI_PATTERNS.iter().map(|p| (*p).to_owned()));
+    }
     if goal.kind == "learn" && patterns.is_empty() {
         return None;
     }
@@ -905,7 +912,10 @@ fn first_curriculum_step(
     if !plain_map(&state) || get(&state, "retry_later").is_some_and(|v| !falsy(v)) {
         return None;
     }
-    let catalog = seams::catalog(&repo()?.join("knowledge/exercises")).ok()?;
+    let catalog = seams::track_order(
+        seams::catalog(&repo()?.join("knowledge/exercises")).ok()?,
+        &patterns,
+    );
     let ex = seams::preferred(&catalog, &patterns)?;
     let pattern = ex["pattern"].as_str()?;
     let known = match get(&state, "confirmed_patterns") {
@@ -1247,6 +1257,12 @@ fn drill_answer(
         .collect();
     // `record` reads the clock first.
     today(vault)?;
+    // A goal with the AI engineering topic picks its drill topics in Python.
+    if upcoming_goal(vault)?
+        .is_some_and(|goal| format!("{:?}", goal.raw).contains("\"ai engineering\""))
+    {
+        return None;
+    }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
     let Some((_, item)) = items.iter().find(|(id, _)| id == item_id) else {

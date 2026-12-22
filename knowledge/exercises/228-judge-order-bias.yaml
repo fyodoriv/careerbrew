@@ -1,0 +1,62 @@
+id: judge-order-bias
+order: 228
+pattern: evals
+difficulty: medium
+title: Find a judge that favours the answer shown first
+lesson: |
+  Model judges often prefer the answer they read first, whatever its quality.
+  Test it by judging every pair twice with the order swapped.
+  A fair judge picks the same winner both times, and picks the first position about half the time.
+  Do this before you use a judge to choose between prompts or models.
+  The trap: judging each pair only once hides the bias completely.
+statement: |
+  Write `order_bias(trials, margin)`. Each trial is `{"pair", "first", "winner"}`:
+  `first` is `"A"` or `"B"` (the answer shown first), and `winner` is `"A"`, `"B"` or `"tie"`.
+
+  Return `{"first_rate": r, "flipped": [...], "biased": bool}`.
+
+  - `first_rate`: among trials that are not ties, the share where `winner == first`, rounded to 4 decimals. With no such trial it is `0.0`.
+  - `flipped`: ids of pairs judged with both `first` values where the winners differ (a tie and a win differ), sorted.
+  - `biased`: true when there is at least one non-tie trial and the unrounded rate differs from 0.5 by more than `margin`.
+
+  Each pair has at most one trial per `first` value.
+function: order_bias
+signature: 'def order_bias(trials: list[dict], margin: float) -> dict:'
+starter: |
+  def order_bias(trials: list[dict], margin: float) -> dict:
+      pass
+tests:
+- {args: [[{pair: p1, first: A, winner: A}, {pair: p1, first: B, winner: B}], 0.2], expected: {first_rate: 1.0,
+    flipped: [p1], biased: true}, note: the judge just picks the first}
+- {args: [[], 0.1], expected: {first_rate: 0.0, flipped: [], biased: false}, note: no trials}
+- {args: [[{pair: p1, first: A, winner: A}, {pair: p1, first: B, winner: A}], 0.2], expected: {first_rate: 0.5,
+    flipped: [], biased: false}, note: consistent}
+- {args: [[{pair: p1, first: A, winner: tie}, {pair: p1, first: B, winner: tie}], 0.0], expected: {first_rate: 0.0,
+    flipped: [], biased: false}, note: only ties}
+- {args: [[{pair: z, first: A, winner: tie}, {pair: z, first: B, winner: B}, {pair: b, first: A, winner: B},
+      {pair: b, first: B, winner: A}], 0.1], expected: {first_rate: 0.3333, flipped: [b, z], biased: true},
+  note: it favours the second place too}
+- {args: [[{pair: solo, first: A, winner: A}], 0.5], expected: {first_rate: 1.0, flipped: [], biased: false},
+  note: a pair judged once cannot flip}
+hints:
+- Group the trials by pair id.
+- A pair flipped when it has two trials with different winners.
+- Count non-tie trials separately from all trials.
+solution: |
+  def order_bias(trials: list[dict], margin: float) -> dict:
+      winners: dict = {}
+      decided = first = 0
+      for t in trials:
+          winners.setdefault(t["pair"], []).append(t["winner"])
+          if t["winner"] != "tie":
+              decided += 1
+              first += t["winner"] == t["first"]
+      rate = first / decided if decided else 0.0
+      return {
+          "first_rate": round(rate, 4),
+          "flipped": sorted(p for p, w in winners.items() if len(w) == 2 and w[0] != w[1]),
+          "biased": decided > 0 and abs(rate - 0.5) > margin,
+      }
+guides:
+- title: 'Hamel Husain: AI evals FAQ'
+  url: https://hamel.dev/blog/posts/evals-faq/

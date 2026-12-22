@@ -461,7 +461,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="exercises"></a>
 ### Coding exercises
 
-**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md).
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
 
 **Setup (3/5)** — Language tools and exercise files.
 

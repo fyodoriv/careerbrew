@@ -1,0 +1,66 @@
+id: run-with-limit
+order: 204
+pattern: python for ai work
+difficulty: medium
+title: Run many jobs at once, but only a few at a time
+lesson: |
+  Model and tool calls spend most of their time waiting, so async code runs many of them at once.
+  In Python, asyncio.gather starts them and keeps the results in input order, and an asyncio.Semaphore caps how many run at once.
+  You need the cap because an API rejects you when you send too many requests together.
+  This exercise counts time in ticks, so the answer does not depend on your machine.
+  The trap: results finish in a different order than they started, so never match them by finish order.
+statement: |
+  Write `run_with_limit(jobs, limit)`. Model what a concurrency limit does, using ticks instead of real time.
+
+  Each job is `[name, ticks]`, where `ticks` (at least 1) is how long it runs. At most `limit` jobs run at once.
+  A `limit` below 1 counts as 1.
+
+  - Jobs start in input order. All free slots fill at tick 0.
+  - A job that starts at tick `s` ends at tick `s + ticks`. When a slot frees at tick `t`, the next waiting job starts at tick `t`.
+
+  Return `{"results": [...], "finished": [...], "peak": p}`.
+
+  - `results` has one `{"name", "start", "end"}` per job, in **input order**.
+  - `finished` lists the names in the order the jobs end. Jobs that end on the same tick are listed in input order.
+  - `peak` is the highest number of jobs running at the same time (0 when there are no jobs).
+function: run_with_limit
+signature: 'def run_with_limit(jobs: list[list], limit: int) -> dict:'
+starter: |
+  def run_with_limit(jobs: list[list], limit: int) -> dict:
+      pass
+tests:
+- {args: [[[a, 3], [b, 1], [c, 1]], 2], expected: {results: [{name: a, start: 0, end: 3}, {name: b, start: 0,
+        end: 1}, {name: c, start: 1, end: 2}], finished: [b, c, a], peak: 2}}
+- {args: [[], 3], expected: {results: [], finished: [], peak: 0}, note: no jobs}
+- {args: [[[a, 2], [b, 2]], 5], expected: {results: [{name: a, start: 0, end: 2}, {name: b, start: 0,
+        end: 2}], finished: [a, b], peak: 2}, note: limit above the job count}
+- {args: [[[a, 2], [b, 1]], 0], expected: {results: [{name: a, start: 0, end: 2}, {name: b, start: 2,
+        end: 3}], finished: [a, b], peak: 1}, note: a limit of 0 from a bad config counts as 1}
+- {args: [[[a, 5], [b, 1], [c, 1], [d, 1]], 2], expected: {results: [{name: a, start: 0, end: 5}, {name: b,
+        start: 0, end: 1}, {name: c, start: 1, end: 2}, {name: d, start: 2, end: 3}], finished: [b, c,
+      d, a], peak: 2}, note: one slow job does not block the other slot}
+hints:
+- Keep, for every slot, the tick at which it becomes free.
+- Each job takes the slot that frees first. A heap (heapq) gives you that in O(log limit).
+- Sort the finish list by (end tick, input position).
+solution: |
+  import heapq
+
+
+  def run_with_limit(jobs: list[list], limit: int) -> dict:
+      slots = max(1, limit)
+      free = [0] * min(slots, len(jobs))
+      results = []
+      for name, ticks in jobs:
+          start = heapq.heappop(free)
+          results.append({"name": name, "start": start, "end": start + ticks})
+          heapq.heappush(free, start + ticks)
+      order = sorted(range(len(results)), key=lambda i: (results[i]["end"], i))
+      return {
+          "results": results,
+          "finished": [results[i]["name"] for i in order],
+          "peak": min(slots, len(jobs)),
+      }
+guides:
+- title: 'Python docs: coroutines and tasks'
+  url: https://docs.python.org/3/library/asyncio-task.html
