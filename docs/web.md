@@ -407,3 +407,18 @@ The browser test requests Day log, Today and Day log again before it takes
 a snapshot. It checks the learned omission and restores the line in the
 editor. All records and the server token belong to this story invocation.
 The ordinary app still provides the CLI preview and web server.
+
+### Browser fixture timeouts (#303)
+
+**Hypothesis.** Killing only the direct child can leave its server running.
+Give each harness command its own process group and stop the group on drop,
+including when the harness unwinds after a timeout. The detached repair
+launcher must also watch its original Node owner.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-xtask --test repair_fixture timeout_removes`
+five times. The command ignores TERM and starts another process.
+
+**Success.** All five runs time out as planned and leave zero group members
+within five seconds. **Pivot.** Any surviving process or missed timeout fails
+the check. **Anchor.** [POSIX.1-2024, kill](https://pubs.opengroup.org/onlinepubs/9799919799/functions/kill.html)
+defines group delivery.
