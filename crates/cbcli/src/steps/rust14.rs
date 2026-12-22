@@ -61,7 +61,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if matches!(name, "notify.check" | "notify.status" | "notify.act" | "notify.list") && ctx.plugins_present() {
+    if matches!(
+        name,
+        "notify.check" | "notify.status" | "notify.act" | "notify.list"
+    ) && ctx.plugins_present()
+    {
         let layers = ctx.team_layers()?;
         if layers.contains_key("notify_min_priority")
             || (name == "notify.list" && layers.contains_key("project_priority"))

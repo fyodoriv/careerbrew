@@ -67,10 +67,7 @@ fn pr_of(pattern: &str, value: &str) -> Option<(String, String)> {
 fn prs(ctx: &Ctx, day: chrono::NaiveDate) -> Option<Vec<Value>> {
     let root = ctx.root.as_path();
     let mut found: Vec<Pr> = Vec::new();
-    for row in careerbrew_workday::status::stored(root, day)
-        .ok()?
-        .values()
-    {
+    for row in careerbrew_workday::status::stored(root, day).ok()?.values() {
         let link = match row.get("link") {
             None | Some(Value::Null) => "",
             Some(value) => value.as_str()?,
@@ -248,8 +245,10 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
     let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, &end_file_ok, check)? else {
         return failed();
     };
-    finish(ctx, ready, run, &plan, &outcomes, &iso, now, pages, json_out, &terms)
-        .map_or_else(failed, Some)
+    finish(
+        ctx, ready, run, &plan, &outcomes, &iso, now, pages, json_out, &terms,
+    )
+    .map_or_else(failed, Some)
 }
 
 /// Everything after the log is saved: the PM draft kept, the loops stopped,
@@ -298,13 +297,7 @@ fn finish(
     let redact = |text: &str| careerbrew_policy::outputs::redact(text, terms);
     let mut shown_page = String::new();
     if pages {
-        let written = page::write(
-            root,
-            &run,
-            now,
-            crate::events::version(),
-            &redact,
-        )?;
+        let written = page::write(root, &run, now, crate::events::version(), &redact)?;
         emit_fields(
             root,
             "report.write",
@@ -386,5 +379,8 @@ fn finish(
         "end of day: PM draft ready (not sent), {} handoff item(s), 0 loop(s) stopped, 0 running",
         prs + questions + other
     ));
-    Some(out(said.iter().map(|line| redact(line) + "\n").collect(), 0))
+    Some(out(
+        said.iter().map(|line| redact(line) + "\n").collect(),
+        0,
+    ))
 }

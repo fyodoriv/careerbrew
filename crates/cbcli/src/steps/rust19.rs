@@ -93,7 +93,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "interview" if same_repo() => (interview(args, ctx, &io)?, Said::One),
         "interview-patterns" if same_repo() => (interview_patterns(args, &io)?, listing),
         "research.stale" if same_repo() => (research_stale(args, ctx, &io)?, Said::Unknown),
-        "jobs.interview-gaps" if same_repo() => (jobs_interview_gaps(args, ctx, &io)?, Said::Unknown),
+        "jobs.interview-gaps" if same_repo() => {
+            (jobs_interview_gaps(args, ctx, &io)?, Said::Unknown)
+        }
         "prep.check" if same_repo() => {
             let out = prep_check(args, ctx, &io, &terms)?;
             // The text form is redacted inside, after its writes.

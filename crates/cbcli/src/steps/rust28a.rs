@@ -187,7 +187,9 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
-    let reused = stored.as_ref().filter(|tok| sport != 0 && ping(sport, tok, 2));
+    let reused = stored
+        .as_ref()
+        .filter(|tok| sport != 0 && ping(sport, tok, 2));
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {

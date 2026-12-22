@@ -75,6 +75,10 @@ can follow.
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
 
+The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
+which `cargo fmt` cannot see. Fix a failure with
+`rustfmt --edition 2021 crates/cbcli/src/steps/*.rs`.
+
 **Rule for agents.** Open the pull request with `gh pr create --draft` and keep
 it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
 the pull request that will be merged. A pull request that rides in a merge train

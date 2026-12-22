@@ -185,7 +185,8 @@ pub fn web_daylog() -> Option<String> {
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let (saved, (pm, grade, log, mut report)) = daylog::save_today(&ctx, wall, false, &|_| false, check)??;
+    let (saved, (pm, grade, log, mut report)) =
+        daylog::save_today(&ctx, wall, false, &|_| false, check)??;
     // No refusal from here: Python would repeat the event rows.
     let updated = pm.updated_at(&ctx.root).unwrap_or_default();
     for (key, value) in &mut report {
