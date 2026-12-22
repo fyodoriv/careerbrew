@@ -250,6 +250,22 @@ Every input and output is checked before the model is asked.
 
 Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
 
+||||||| b7ae17b20
+## Plugin commands in an initialized home (#1279)
+
+Four commands no longer go to Python in the census homes.
+`plugin add` prints git's error for a local path that does not exist.
+`plugin remove` prints the "not installed" error, and removes the only installed plugin when it owns no command.
+`plugin update` prints the "no signed release" error.
+`settings team` selects a team.
+These commands work in a home with a profile and sensitive terms, and redact each line as Python does.
+
+Python still runs the other forms.
+These are a signed release (`plugin add --signer`, and `plugin update` of a signed plugin), a URL source, `plugin remove --purge-data`, and the removal of a plugin when more than one is installed or when it owns a command.
+
+The census rows measure one call of each command.
+For these four that call is mostly an error path, so a `native` row does not mean that every form is ported.
+
 ## Native commands with an installed plugin (#1249)
 
 The first part removes four lock-only refusals. Exercise commands and the
