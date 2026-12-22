@@ -1021,11 +1021,12 @@ Re-measure:
 
 `scripts/check.sh` skips a step whose inputs already passed, and keeps that
 record in `.metrics/cache/`. A runner starts with that folder empty. The
-workflow does not save and restore it with `actions/cache`. This was measured
-on 2026-11-14 and stopped before any code:
+workflow does not save and restore it with `actions/cache`.
 
 The one result that crosses runs is the tree marker of a whole pull request run
 ("Which event runs which jobs"). It is keyed by the git tree, not by step inputs.
+
+The step cache was measured on 2026-11-14 and stopped before any code:
 
 - Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
   `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,

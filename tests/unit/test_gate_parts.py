@@ -6,6 +6,7 @@ These tests prove that the parts of the workflow together run every gate step
 and every story file exactly once, so a split can never drop a check.
 """
 
+import json
 import os
 import re
 import shutil
@@ -535,19 +536,21 @@ def test_a_push_with_a_marker_skips_the_heavy_jobs_and_still_reports():
 
 
 @pytest.mark.parametrize(
-    ("changed", "gh", "hit"),
+    ("changed", "reply", "hit"),
     [
-        ("src.txt", "echo 1", "true"),
-        ("src.txt", "echo 0", "false"),
-        ("src.txt", "exit 1", "false"),
-        ("src.txt", "echo nonsense", "false"),
-        ("Cargo.lock", "echo 1", "false"),
-        ("crates/x/Cargo.lock", "echo 1", "false"),
-        ("rust-toolchain.toml", "echo 1", "false"),
-        ("web/package-lock.json", "echo 1", "false"),
+        ("src.txt", "pull", "true"),
+        ("src.txt", "none", "false"),
+        ("src.txt", "branch", "false"),
+        ("src.txt", "longer-key", "false"),
+        ("src.txt", "error", "false"),
+        ("src.txt", "nonsense", "false"),
+        ("Cargo.lock", "pull", "false"),
+        ("crates/x/Cargo.lock", "pull", "false"),
+        ("rust-toolchain.toml", "pull", "false"),
+        ("web/package-lock.json", "pull", "false"),
     ],
 )
-def test_the_marker_lookup_runs_everything_when_it_cannot_be_sure(tmp_path, changed, gh, hit):
+def test_the_marker_lookup_runs_everything_when_it_cannot_be_sure(tmp_path, changed, reply, hit):
     git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
     subprocess.run([*git, "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run([*git, "commit", "--allow-empty", "-qm", "base"], cwd=tmp_path, check=True)
@@ -557,9 +560,15 @@ def test_the_marker_lookup_runs_everything_when_it_cannot_be_sure(tmp_path, chan
     file.write_text("test data")
     subprocess.run([*git, "add", changed], cwd=tmp_path, check=True)
     subprocess.run([*git, "commit", "-qm", "change"], cwd=tmp_path, check=True)
+    # The stub answers like the caches API and runs the step's own `--jq` filter on that answer.
+    key = "gate-ok-" + subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=tmp_path, text=True).strip()
+    ref = "refs/heads/topic" if reply == "branch" else "refs/pull/7/merge"
+    entries = [] if reply == "none" else [{"key": key + ("0" if reply == "longer-key" else ""), "ref": ref}]
+    answer = tmp_path / "answer.json"
+    answer.write_text("nonsense" if reply == "nonsense" else json.dumps({"actions_caches": entries}))
     stub = tmp_path / "bin/gh"
     stub.parent.mkdir()
-    stub.write_text(f"#!/bin/sh\n{gh}\n")
+    stub.write_text("#!/bin/sh\nexit 1\n" if reply == "error" else f'#!/bin/sh\n[ "$3" = --jq ] && exec jq -r "$4" "{answer}"\nexit 1\n')
     stub.chmod(0o755)
     script = _step("marker", "Look up the marker of this tree")["run"]
     # A push whose old tip is unknown (a rewritten branch) runs everything too.
