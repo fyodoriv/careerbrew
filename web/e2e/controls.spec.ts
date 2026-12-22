@@ -147,7 +147,7 @@ const VISITS: Visit[] = [
     view: "Teach me", state: `${kind} step`, hash: "teach", ready: heading(kind === "card" ? "Recall this card" : String(step.title)),  // a card shows its question once, in the card
     before: (_page, ctx) => ctx.patch("**/api/teach", (t) => ({ ...t, step: { ...step, started: `${STARTED}Z` } })),
     after: kind === "card" ? async (page, snap) => { await snap(); await page.getByRole("button", { name: "Show answer (Space)" }).click(); }
-      : kind === "drill" ? async (page, snap) => { await snap(); await page.getByLabel("Your answer").fill("A step limit."); await page.getByRole("button", { name: "Send answer" }).click(); }
+      : kind === "drill" ? async (page, snap) => { await snap(); await page.getByLabel("Your answer").fill("A step limit."); await page.getByRole("button", { name: "Show checklist" }).click(); }
       : undefined,
   })),
   { view: "Goals", state: "as seeded", hash: "goals", ready: heading("Upcoming goals") },
