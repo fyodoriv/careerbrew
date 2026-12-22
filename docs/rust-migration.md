@@ -9452,6 +9452,14 @@ plugin verification checks the hash separately.
 - **Pivot**: On 1 planner mismatch, keep that input in Python. On 1 event mismatch, compare the complete event and its inputs.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Team inputs before inbox and notification writes (#1248)
+
+- **Hypothesis**: The saved settings alone miss a plugin ladder and a broken team selection. Checking the layers first prevents a wrong answer or snooze. More output controls will detect missing redaction.
+- **Measurement**: Record `step_plugin_inputs` and count silent exit 64 results with unchanged files. Compare the same commands with and without the synthetic terms. Measure the plugin column again with `cargo xtask python-need --write`.
+- **Success**: 0 writes before fallback for a team ladder answer and an invalid team snooze, at least 16 paired redaction checks and at least 30 fewer plugin refusals than on G2.
+- **Pivot**: For 1 mismatch, hand that input to Python before writing and identify the unsupported case.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## The focus build in the day library (#1256)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
