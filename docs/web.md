@@ -150,7 +150,7 @@ A direct run serves on port 8799 and writes traces and screenshots to `web/test-
 
 The generated `day.start` repair form has a real-effect test in `web/e2e/mcp-repair.spec.ts`, with explicit `fix` and `yes` entries in the control inventory. The test checks that withdrawing confirmation leaves settings unchanged, an approved repair writes once, and a repeat changes nothing. Each test owns one minimal Python server process group and synthetic client folder, with a settings symlink and fake authentication tools. Cleanup waits for the direct child to exit, confirms the group has stopped, then removes its own folder; unit regressions cover normal shutdown and startup failure. The browser keeps its own HOME for binary discovery. Four comfort modes and US-102's phone and desktop visual cases also cover the form. Browser execution and reviewed visual snapshots remain required before delivery. These cases target configuration behavior; they do not establish live GitHub authentication.
 
-`browser_story` also gives each story a Playwright compile cache of its own (`PWTEST_CACHE_DIR` in the story's temp folder). Playwright 1.59 writes each cache entry in place. Before this, a run that started beside another one on a cold cache (a fresh worktree, or a changed spec) could read an entry while it was still empty. That spec then listed 0 tests, with exit 0 and no error. A config read empty stopped the list with a `TypeError`. A story that counts its tests uses `pw_total <test dir> [args]` (`tests/e2e/lib.sh`). It fails and shows the list, stderr included, when the list leaves out any spec file in that folder. Playwright 1.62 fixed this upstream (microsoft/playwright#41739). After an upgrade, `test_a_spec_read_back_empty_from_the_compile_cache_fails_the_count_by_name` (`tests/unit/test_e2e_lib.py`) fails and says to remove the per-story cache.
+`browser_story` also gives each story a Playwright compile cache of its own (`PWTEST_CACHE_DIR` in the story's temp folder). Playwright 1.59 writes each cache entry in place. Before this, a run that started beside another one on a cold cache (a fresh worktree, or a changed spec) could read an entry while it was still empty. That spec then listed 0 tests, with exit 0 and no error. A config read empty stopped the list with a `TypeError`. A story that counts its tests uses `pw_total <test dir> [args]` (`tests/e2e/lib.sh`). It fails and shows the list, stderr included, when the list leaves out any spec file in that folder. Playwright 1.62 fixed this upstream (microsoft/playwright#41739). After an upgrade, `test_a_spec_read_back_empty_from_the_compile_cache_fails_the_count_by_name` (`xtask/tests/story_controls.rs`) fails and says to remove the per-story cache.
 
 The PM draft reload story waits for the matching save response and a fresh Day log before checking the saved text. Its controlled delay proves the reload does not outrun that test save; it does not promise that arbitrary navigation waits for a save.
 
@@ -337,6 +337,14 @@ each piece of advice. **Open loop** checks alternate names even when
 the list filter has no matching display name.
 Link numbers follow the order of the Sources list. Hover over a number for the source title.
 
+### Browser shard and native readiness coverage (#303, #1225)
+
+- **Hypothesis**: Two shard lists cover the full Playwright list once. The launcher chooses the requested backend and signals readiness only for its own port after the handler responds.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test story_controls --test browser_fixtures --test repair_fixture`. Compare the controls with `test_e2e_lib.py` and `test_playwright_server.py` at `1568e3797`. Count `git ls-files '*.py' | wc -l`.
+- **Success**: More than 60 distinct discovered identities, 100% coverage, zero duplicates, both backends selected correctly, zero false ready signals and four fewer Python files.
+- **Pivot**: Keep the affected tests on any lost assertion, missing identity, duplicate, backend mismatch or premature signal.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Native visual picture transport (#303)
 
 - **Hypothesis**: Rust can preserve hosted screenshot transfer, failure logs and inventory rows while rejecting bad checksums and untrusted paths before writing pictures. The metric is agreement with the current scripts.
@@ -399,3 +407,18 @@ The browser test requests Day log, Today and Day log again before it takes
 a snapshot. It checks the learned omission and restores the line in the
 editor. All records and the server token belong to this story invocation.
 The ordinary app still provides the CLI preview and web server.
+
+### Browser fixture timeouts (#303)
+
+**Hypothesis.** Killing only the direct child can leave its server running.
+Give each harness command its own process group and stop the group on drop,
+including when the harness unwinds after a timeout. The detached repair
+launcher must also watch its original Node owner.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-xtask --test repair_fixture timeout_removes`
+five times. The command ignores TERM and starts another process.
+
+**Success.** All five runs time out as planned and leave zero group members
+within five seconds. **Pivot.** Any surviving process or missed timeout fails
+the check. **Anchor.** [POSIX.1-2024, kill](https://pubs.opengroup.org/onlinepubs/9799919799/functions/kill.html)
+defines group delivery.

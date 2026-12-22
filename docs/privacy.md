@@ -274,7 +274,7 @@ arguments, environment, raw ps stderr and malformed row text. The projection kee
 and 128 owned-group rows, with explicit truncation and a 32 KiB output bound.
 The original cleanup decision still scans every row and throws the same error.
 Test logs remain local; no production telemetry or additional process owner is
-added. Synthetic refusal and canary controls are in `test_mcp_browser_fixture.py`.
+added. Synthetic refusal and canary controls are in `xtask/tests/repair_fixture.rs`.
 
 ## Migration DATA capture
 
