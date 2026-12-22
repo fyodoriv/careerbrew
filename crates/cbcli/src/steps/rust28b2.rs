@@ -45,10 +45,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    // `peers.status` reads repo lessons, git, and local records, never a
-    // plugin file, so an installed plugin only adds redaction terms.
+    // `peers.status` and `indie run` read repos, git, and local records,
+    // never a plugin file, so an installed plugin only adds redaction terms.
     let ready = match name {
-        "peer.status" => context_ok(ctx),
+        "peer.status" | "indie.run" => context_ok(ctx),
         _ => inputs_ok(ctx),
     };
     if !ready || !event_version_ok() {

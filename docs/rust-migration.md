@@ -10821,3 +10821,15 @@ Part 2 ports the rest of `center.build` and routes the request.
 **Success.** Two fewer plugin rows need Python, and the served cases equal Python.
 **Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
+
+## `indie run` with a company plugin (#302)
+
+**Hypothesis.** `indie run` reads no plugin file, so the plugin guard can go.
+
+- The plugin's terms redact its text and its run page summary.
+- A corporate machine still goes to Python, which refuses `indie`.
+
+**Measurement.** `cargo xtask python-need`, plugin column.
+**Success.** One fewer plugin row needs Python, and the served case equals Python.
+**Pivot.** Keep the refusal if one fix round does not close a difference.
+**Anchor.** Issue #1236 (2026) sets the cutover metric.

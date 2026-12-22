@@ -2101,3 +2101,90 @@ fn weekly_metrics_with_plugin_evidence_write_the_same_file() {
     let row = std::fs::read_to_string(h.data.join("review.jsonl")).unwrap();
     assert!(row.contains("\"plugin_setup_minutes\": 60.0"), "{row}");
 }
+
+/// A home with one active bet, `watcher`, which is also a plugin term.
+fn indie_term_home(id: &'static str, settings: &'static str) -> Home {
+    let files: &'static [(&'static str, &'static str)] = Box::leak(Box::new([
+        ("settings.yaml", settings),
+        PLAIN,
+        DEMO_LOCK,
+        DEMO_MANIFEST,
+        ("plugins/demo/terms.txt", "watcher\n"),
+    ]));
+    let mut h = prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files,
+    });
+    common::fake_tools(
+        &mut h,
+        &[(
+            "git",
+            "case \"$3\" in\nremote) echo \"https://example.com/${2##*/}.git\" ;;\nlog) printf '%s\\t%s\\n' 2026-11-19T10:00:00+00:00 'feat: ship it' ;;\n*) exit 1 ;;\nesac",
+        )],
+    );
+    let snap = h._dir.path().join("snap");
+    for home in [h.home.clone(), snap.join("home")] {
+        std::fs::create_dir_all(home.join("apps/watcher/.git")).unwrap();
+    }
+    let bets = format!(
+        "bets:\n  watcher:\n    state: active\n    path: {}/apps/watcher\n    kind: product\n    hypothesis: h\n    metric: m\n    success: 10\n    pivot: 1\n    measure: echo 1\n",
+        h.home.display()
+    );
+    for data in [h.data.clone(), snap.join("data")] {
+        std::fs::create_dir_all(data.join("indie")).unwrap();
+        std::fs::write(data.join("indie/bets.yaml"), &bets).unwrap();
+    }
+    h
+}
+
+#[test]
+fn indie_run_with_a_plugin_matches_python() {
+    strict(NOW);
+    let fresh = prepare_setup(&Setup {
+        id: "indie-run-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    assert_same(&fresh, &["indie", "run"], true, "indie run with a plugin");
+
+    let page = indie_term_home(
+        "indie-run-term-page",
+        "timezone: Etc/UTC\nindie_roots: ~/apps\n",
+    );
+    assert_same(&page, &["indie", "run"], true, "indie page with a term");
+    let _ = observe(&page, &["indie", "run"], &Side::Native);
+    let latest = std::fs::read_to_string(page.data.join("out/reports/latest.json")).unwrap();
+    assert!(latest.contains("[REDACTED]"), "nothing hidden: {latest}");
+
+    let text = indie_term_home(
+        "indie-run-term-text",
+        "timezone: Etc/UTC\nindie_roots: ~/apps\nrun_pages: false\n",
+    );
+    assert_same(&text, &["indie", "run"], true, "indie text with a term");
+    let native = observe(&text, &["indie", "run"], &Side::Native);
+    assert!(
+        native.stdout.contains("[REDACTED]"),
+        "nothing hidden: {}",
+        native.stdout
+    );
+}
+
+#[test]
+fn indie_run_with_a_plugin_refuses_on_a_corporate_machine() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "indie-run-plugin-corporate",
+        cli: &[],
+        files: &[
+            PLAIN,
+            DEMO_LOCK,
+            DEMO_MANIFEST,
+            ("plugins/demo/terms.txt", "watcher\n"),
+            ("machine.yaml", "role: corporate\n"),
+        ],
+    });
+    for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
+        common::assert_refused_unwritten(&h, args, "indie run on a corporate machine");
+    }
+}
