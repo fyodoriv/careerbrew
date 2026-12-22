@@ -689,11 +689,13 @@ Resource measurements wait for the hosted migration batch.
 ## Record step answers on Linux
 
 Push the test changes to a branch. Keep the pull request in draft.
-Use the branch name and the Cargo suite names, separated by spaces.
+Supply one to five Cargo suite names, separated by spaces. A suite whose
+source or recording mentions Darwin, macOS or `target_os` needs platform
+review. The Linux recorder rejects it to preserve the Mac observations.
 
 ```sh
 branch=$(git branch --show-current)
-gh workflow run ci.yml --ref "$branch" -f part=record-steps -f suites="step_one_reader step_rust21"
+gh workflow run ci.yml --ref "$branch" -f part=record-steps -f suites="step_one_reader step_rust28e_salt"
 ```
 
 The **Record step answers** run uses a standard Linux runner and read-only
@@ -703,6 +705,9 @@ pinned Python recorder twice in fresh folders and compares the bytes.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
 including absolute paths. The trace stays in temporary storage.
+Before upload, the recorder scans JSON keys and values for runner and Mac
+paths. A match stops the entire batch. The error names only the file and
+the number of affected strings.
 
 Use the run ID from the dispatch link. Check that the run succeeded and
 that its head matches your checkout. An unchanged suite prints

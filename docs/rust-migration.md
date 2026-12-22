@@ -68,10 +68,10 @@ Use only synthetic inputs. Keep keys, machine paths and real payloads out of
 the records. Push the branch with the test change. From that branch, run
 
 ```sh
-gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=record-steps -f suites="step_rust21"
+gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=record-steps -f suites="step_one_reader"
 ```
 
-Supply one or more space-separated test names without `.rs`. Each name must
+Supply one to five space-separated test names without `.rs`. Each name must
 match `^step_[a-zA-Z0-9_]+$` and declare `mod oracle;`. A new suite can
 start without a JSON file. A blank list fails. See the
 [download and review steps](ci.md#record-step-answers-on-linux).
@@ -86,7 +86,8 @@ The script exports the pinned revision into scratch, then runs the current
 Rust binary and tests against the pinned Python and console entry points.
 It copies results back only after all selected tests pass.
 
-Before recording a suite, search the command's Python and Rust sources
+The hosted recorder refuses suites whose source or saved answer names
+Darwin, macOS or `target_os`. Also search the command's Python and Rust sources
 for `darwin`, `target_os` and `platform`. For each platform branch, test
 the result Linux must produce. For example, `step_rust29h` records MCP
 server checks on macOS. Linux must omit those rows and reduce the trap
