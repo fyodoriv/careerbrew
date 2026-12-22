@@ -285,7 +285,7 @@ GET /api/tab-key,init,native,native-route
 GET /api/ping,init,python,forwarded
 GET /api/overview,init,native,ported
 GET /api/today,init,python,forwarded
-GET /api/week,init,python,forwarded
+GET /api/week,init,native,ported
 GET /api/daylog,init,native,ported
 GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,native,ported
@@ -633,7 +633,7 @@ GET /api/tab-key,plugin,native,native-route
 GET /api/ping,plugin,python,forwarded
 GET /api/overview,plugin,native,ported
 GET /api/today,plugin,python,forwarded
-GET /api/week,plugin,python,forwarded
+GET /api/week,plugin,native,ported
 GET /api/daylog,plugin,native,ported
 GET /api/daylog/*,plugin,native,ported
 GET /api/inbox,plugin,native,ported
@@ -981,7 +981,7 @@ GET /api/tab-key,tty,native,native-route
 GET /api/ping,tty,python,forwarded
 GET /api/overview,tty,native,ported
 GET /api/today,tty,python,forwarded
-GET /api/week,tty,python,forwarded
+GET /api/week,tty,native,ported
 GET /api/daylog,tty,native,ported
 GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,native,ported

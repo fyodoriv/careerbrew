@@ -10468,6 +10468,29 @@ Left for #1256: serve the planner focus blocks and `GET /api/focus` with their `
 - **Pivot**: more than 2 recorded answers that differ after one fix round. Then drop the move and report.
 - **Anchor**: Fowler, Refactoring (2018), "Move Function".
 
+## The week plan in the web server (#1256)
+
+The native web server now answers `GET /api/week` (`crates/web/src/plan_views.rs`) with Python's bytes.
+The plan is `Planner::plan_week` in `crates/day`, so the focus blocks can use it next.
+The planner loader now takes the number of days, 1 to 14.
+
+These still hand over to Python:
+
+- a calendar that gives an error note, a remote calendar, or a plugin's Outlook connector;
+- a saved `selected_team`, a plugin with `team_settings`, or a plugin that replaces the `generic-swe` ladder;
+- a setting, task, project, goal or evidence field that the planner loader or the ladder port refuses;
+- a task link label over 80 characters or a link over 300;
+- `CAREERBREW_EXTRA_KNOWLEDGE`, and a `days` value that is not plain digits.
+
+The census moves `GET /api/week` to native in the three homes (3 rows).
+The expected answers in `crates/web/tests/week_view/expected/` are what Python printed for the made-up home beside them.
+
+- **Hypothesis**: the week plan can be answered without Python, with Python's bytes.
+- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Success**: all 6 expected answers match byte for byte.
+- **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Job choices and strategy reports (#303)
 
 **Hypothesis.** The native job commands preserve report parsing, stale

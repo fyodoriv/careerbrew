@@ -1,0 +1,2 @@
+queue:
+- {id: g, kind: learning, title: Synthetic caches, date: '2026-11-27', minutes_per_day: 40}

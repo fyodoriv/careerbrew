@@ -959,6 +959,113 @@ impl Planner {
     }
 }
 
+/// One placed block of a week plan.
+pub struct WeekItem {
+    pub id: String,
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub carry_over: bool,
+    pub reason: String,
+    pub kind: WeekKind,
+}
+
+pub enum WeekKind {
+    Task,
+    /// A prep gate of this project.
+    Gate(String),
+    /// A study block.
+    Goal,
+}
+
+/// One day of a week plan.
+pub struct WeekDay {
+    pub day: i64,
+    pub workday: bool,
+    pub free: i64,
+    pub items: Vec<WeekItem>,
+}
+
+/// `plan_week(day, days, now)`, with what its last day lists as left over.
+pub struct Week {
+    pub days: Vec<WeekDay>,
+    /// The ids of the tasks the days had no room for, in rank order.
+    pub unplaced: Vec<String>,
+    /// The ids and minutes of the tasks longer than any day's focus time.
+    pub too_big: Vec<(String, i64)>,
+    /// The most focus minutes one workday of the window has in one block.
+    pub day_focus: i64,
+}
+
+impl Planner {
+    pub fn plan_week(&self, day: i64, now: i64, days: i64) -> Week {
+        let mut remaining: BTreeSet<usize> = (0..self.ranked.len()).collect();
+        let mut day_focus = 0;
+        let mut out = Vec::new();
+        for (d, built) in (day..).zip(self.week_built(day, now, days)) {
+            let workday = self.inputs.workday(d);
+            if workday {
+                let whole = free_blocks(&self.inputs, d, None);
+                let free: i64 = whole.iter().map(|b| b.minutes()).sum();
+                #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+                let focus = (free as f64 * 0.8) as i64;
+                let longest = whole.iter().map(|b| b.minutes()).max().unwrap_or(0);
+                day_focus = day_focus.max(focus.min(longest));
+            }
+            let gates = self.gates(d);
+            let mut items = Vec::new();
+            for &(g, start, end) in &built.gates {
+                let gate = &gates[g];
+                items.push(WeekItem {
+                    id: gate.id.clone(),
+                    title: gate.title.clone(),
+                    start,
+                    end,
+                    carry_over: false,
+                    reason: gate.reason.clone(),
+                    kind: gate.project.clone().map_or(WeekKind::Goal, WeekKind::Gate),
+                });
+            }
+            for &(ri, start, end) in &built.schedule {
+                remaining.remove(&ri);
+                let task = &self.tasks[self.ranked[ri].task];
+                items.push(WeekItem {
+                    id: task.id.clone(),
+                    title: task.title.clone(),
+                    start,
+                    end,
+                    carry_over: d == day && self.carried(ri),
+                    reason: self.reason(&self.ranked[ri]),
+                    kind: WeekKind::Task,
+                });
+            }
+            out.push(WeekDay {
+                day: d,
+                workday,
+                free: built.free,
+                items,
+            });
+        }
+        let (mut unplaced, mut too_big) = (Vec::new(), Vec::new());
+        for ri in remaining {
+            let task = self.ranked[ri].task;
+            let id = self.tasks[task].id.clone();
+            let need = self.need(task);
+            if day_focus > 0 && need > day_focus {
+                too_big.push((id, need));
+            } else {
+                unplaced.push(id);
+            }
+        }
+        Week {
+            days: out,
+            unplaced,
+            too_big,
+            day_focus,
+        }
+    }
+}
+
 /// `YYYY-MM-DD` of days since 1970-01-01.
 pub fn iso_day(day: i64) -> String {
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default();

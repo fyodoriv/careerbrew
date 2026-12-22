@@ -369,8 +369,13 @@ fn plain_goals(root: &Path) -> Option<()> {
     Some(())
 }
 
-/// `goals.study_blocks(day)` for the seven days of the week plan.
-fn study_blocks(root: &Path, repo: &Path, day: i64) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
+/// `goals.study_blocks(day)` for the days of the week plan.
+fn study_blocks(
+    root: &Path,
+    repo: &Path,
+    day: i64,
+    days: i64,
+) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
     plain_goals(root)?;
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
@@ -383,7 +388,7 @@ fn study_blocks(root: &Path, repo: &Path, day: i64) -> Option<Vec<(i64, Vec<plan
         return None;
     }
     let mut out = Vec::new();
-    for d in day..day + 7 {
+    for d in day..day + days {
         let date = chrono::NaiveDate::parse_from_str(&plan::iso_day(d), "%Y-%m-%d").ok()?;
         let blocks = careerbrew_teacher::goals::study_blocks(&teacher, Some(date)).ok()?;
         let blocks = blocks
@@ -449,7 +454,7 @@ fn plain_projects(file: &Canon) -> Option<()> {
 /// Python's week plan reads every day's gates: false when this port cannot.
 pub fn week_gates_read(root: &Path, day_plan: &DayPlan, planner: &plan::Planner) -> bool {
     !root.join(PROJECTS).exists()
-        || (day_plan.day.0..day_plan.day.0 + 7)
+        || (day_plan.day.0..day_plan.day.0 + day_plan.days)
             .all(|d| plan::load_gates(root, d, &planner.inputs, day_plan.now).is_some())
 }
 
@@ -465,7 +470,7 @@ fn has_sources(value: &serde_json::Value) -> bool {
 
 /// The local calendar files of the home; None refuses a source Python reads
 /// and this port cannot: a remote one, or a plugin's Outlook connector.
-fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> {
+fn calendar(root: &Path, store: &Store, day: i64, days: i64) -> Option<meetings::Calendar> {
     // No lock file means no plugin here.
     let plugins = careerbrew_setup::redaction::installed()?;
     for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
@@ -478,7 +483,7 @@ fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> 
     }
     let zone = careerbrew_tutor::local_zone(root);
     let home = std::env::var_os("HOME")?;
-    meetings::load(store, root, Path::new(&home), zone.name(), day..day + 7)
+    meetings::load(store, root, Path::new(&home), zone.name(), day..day + days)
 }
 
 /// The planner over the task list and the home's other inputs. `repo` is the
@@ -499,11 +504,11 @@ pub fn planner(
         Vec::new()
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
-    inputs.calendar = calendar(root, store, day_plan.day.0)?;
+    inputs.calendar = calendar(root, store, day_plan.day.0, day_plan.days)?;
     // Only the plan commands accept this file (`home`).
     if root.join(PROJECTS).exists() {
         let day = day_plan.day.0;
-        for d in day..day + 7 {
+        for d in day..day + day_plan.days {
             // Only `work focus` reads the later days, and it checks them
             // itself (`week_gates_read`).
             let gates = plan::load_gates(root, d, &inputs, day_plan.now);
@@ -523,13 +528,13 @@ pub fn planner(
             inputs.projects.insert(task, project.as_str()?.to_string());
         }
         // `day next` also reports stale project sources.
-        if has_sources(&careerbrew_setup::value::from_canon(&every)) {
+        if day_plan.next_step && has_sources(&careerbrew_setup::value::from_canon(&every)) {
             return None;
         }
     }
     if root.join(GOALS).exists() {
         // After the prep gates, as `build` lists them.
-        for (d, blocks) in study_blocks(root, repo?, day_plan.day.0)? {
+        for (d, blocks) in study_blocks(root, repo?, day_plan.day.0, day_plan.days)? {
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
@@ -564,6 +569,11 @@ pub struct DayPlan {
     /// Local wall-clock microseconds since the epoch.
     pub now: i64,
     pub day: Day,
+    /// How many days, from `day`, the gates, study blocks and calendar cover.
+    pub days: i64,
+    /// The run also names stale project sources (`next_step`), which this
+    /// port does not: refuse a project that has sources.
+    pub next_step: bool,
 }
 
 impl DayPlan {
@@ -571,6 +581,8 @@ impl DayPlan {
         DayPlan {
             now,
             day: Day(now.div_euclid(DAY_US)),
+            days: 7,
+            next_step: true,
         }
     }
 }

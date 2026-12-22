@@ -112,7 +112,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/ping", Python("rust-25")),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
-    get("/api/week", Python("rust-17")),
+    get("/api/week", Ported("rust-17")),
     get("/api/daylog", Ported("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Ported("rust-17")),
@@ -843,8 +843,9 @@ impl State {
                                 Some((path, "")) => path,
                                 _ => target,
                             };
-                            let Some((body, hit)) =
-                                self.response_cache.respond(&self.ctx, view, target)
+                            let Some((body, hit)) = self
+                                .response_cache
+                                .respond(&self.ctx, view, &self.dist, target)
                             else {
                                 return Outcome::Forward(step);
                             };
@@ -1251,6 +1252,8 @@ mod tests {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
         assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
+        assert_eq!(owner("GET", "/api/week"), Some(Ported("rust-17")));
+        assert!(crate::response_cache::View::from_path("/api/week").is_some());
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
             Some(Ported("rust-21"))

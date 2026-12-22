@@ -1,0 +1,291 @@
+//! `GET /api/week` (#1256): `server.week(days)`, the week plan with its task
+//! labels, from the planner in `careerbrew_day`.
+//!
+//! The view returns None for any input it does not read as Python does, and
+//! the front then forwards the request. That includes a calendar that gives
+//! an error note: Python logs an event for it. Every input is checked before
+//! the first write (the `work/` folder).
+
+use crate::json::{self, J};
+use crate::{focus_views, tutor_views};
+use careerbrew_day::loader::{self, DayPlan, Files, GOALS, PROJECTS};
+use careerbrew_day::planner::{self, Planner, WeekDay, WeekKind};
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, FixedOffset};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// `priorities.LABEL_MAX` and `URL_MAX`.
+const LINK_MAX: [(&str, usize); 2] = [("label", 80), ("url", 300)];
+
+/// The days the request asks for, as `parse_qs` and `int` read them; None for
+/// a form this port leaves to Python.
+fn asked_days(target: &str) -> Option<i64> {
+    let query = target.split_once('?').map_or("", |(_, query)| query);
+    if !query
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"=&-_.".contains(&b))
+    {
+        return None;
+    }
+    let value = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, value)| *key == "days" && !value.is_empty());
+    let Some((_, value)) = value else {
+        return Some(7);
+    };
+    if !value
+        .strip_prefix('-')
+        .unwrap_or(value)
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(value.parse::<i64>().ok()?.clamp(1, 14))
+}
+
+/// The planner over this home, with the days it covers loaded.
+struct Loaded {
+    planner: Planner,
+    day_plan: DayPlan,
+}
+
+fn load(ctx: &Context, dist: &Path, at: &DateTime<FixedOffset>, days: i64) -> Option<Loaded> {
+    let root = &ctx.root;
+    // The planner's crates read the data folder of the environment.
+    if Context::from_env().ok()?.root != *root
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
+    {
+        return None;
+    }
+    let store = ctx.store();
+    // Team defaults can change the hours, the ladder and the level.
+    let settings = store
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
+        .ok()?;
+    if let Canon::Map(pairs) = &settings {
+        if loader::field(pairs, "selected_team").is_some() {
+            return None;
+        }
+    }
+    let plugins = careerbrew_setup::plugins::installed().ok()?;
+    if plugins
+        .iter()
+        .any(|plugin| plugin.manifest.get("team_settings").is_some())
+        || careerbrew_career::promo::ladders()
+            .ok()?
+            .get("generic-swe")?["origin"]
+            .as_str()?
+            != "base"
+    {
+        return None;
+    }
+    let cfg = loader::settings(&store, root, true)?;
+    focus_views::plain_evidence(ctx)?;
+    let mut day_plan = DayPlan::new(at.naive_local().and_utc().timestamp_micros());
+    day_plan.days = days;
+    day_plan.next_step = false;
+    let exists = |rel: &str| root.join(rel).try_exists().ok();
+    let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
+    let files = Files {
+        tasks: exists("work/tasks.yaml")?,
+        metrics: exists("metrics.jsonl")?,
+        yesterday: exists(&yesterday)?,
+    };
+    let repo = if exists(GOALS)? {
+        Some(tutor_views::repo(dist)?)
+    } else {
+        None
+    };
+    let planner = loader::planner(
+        root,
+        repo.as_deref(),
+        &store,
+        &day_plan,
+        files,
+        cfg.inputs,
+        at,
+    )?;
+    if !planner.inputs.calendar.errors.is_empty()
+        || (exists(PROJECTS)? && !loader::week_gates_read(root, &day_plan, &planner))
+    {
+        return None;
+    }
+    Some(Loaded { planner, day_plan })
+}
+
+/// Each task's title, and the `{links, task_why}` of `priorities.context`.
+struct Labels {
+    titles: BTreeMap<String, String>,
+    context: BTreeMap<String, (Vec<Value>, String)>,
+}
+
+impl Labels {
+    fn load(root: &Path, planner: &Planner) -> Option<Labels> {
+        let mut context = BTreeMap::new();
+        for task in careerbrew_projects::priorities::load(root).ok()? {
+            let plain = match task.get("links") {
+                None | Some(Value::Null) => true,
+                Some(Value::Array(links)) => links.iter().all(|link| {
+                    link.is_string()
+                        || link.is_object()
+                            && LINK_MAX.iter().all(|(key, max)| {
+                                link.get(*key).is_none_or(|text| {
+                                    text.as_str().is_some_and(|t| t.chars().count() <= *max)
+                                })
+                            })
+                }),
+                Some(_) => false,
+            };
+            if !plain {
+                return None;
+            }
+            let id = task.get("id")?.as_str()?.to_owned();
+            let why = task.get("why").and_then(Value::as_str).unwrap_or_default();
+            context.insert(
+                id,
+                (
+                    careerbrew_projects::priorities::links(&task),
+                    why.to_owned(),
+                ),
+            );
+        }
+        let titles = planner
+            .tasks
+            .iter()
+            .map(|t| (t.id.clone(), t.title.clone()))
+            .collect();
+        Some(Labels { titles, context })
+    }
+
+    fn title(&self, id: &str) -> String {
+        self.titles.get(id).map_or(id, String::as_str).to_owned()
+    }
+
+    /// `_label_plan` on one schedule block: its project, links and why.
+    fn add(&self, block: &mut Vec<(&'static str, J)>, planner: &Planner, id: &str) -> Option<()> {
+        if let Some(project) = planner.inputs.projects.get(id) {
+            // A gate block already names its project; a task takes it here.
+            match block.iter_mut().find(|(key, _)| *key == "project") {
+                Some((_, value)) => *value = json::s(project),
+                None => block.push(("project", json::s(project))),
+            }
+        }
+        let Some((links, why)) = self.context.get(id) else {
+            return Some(());
+        };
+        let links = links
+            .iter()
+            .map(|link| {
+                Some(json::obj(vec![
+                    ("label", json::s(link.get("label")?.as_str()?)),
+                    ("url", json::s(link.get("url")?.as_str()?)),
+                ]))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        block.push(("links", J::List(links)));
+        block.push(("task_why", json::s(why)));
+        Some(())
+    }
+}
+
+/// The meetings and schedule blocks of one planned day.
+fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Option<(J, J)> {
+    let time = |wall| loader::plan_time(root, wall);
+    let meetings = loaded
+        .planner
+        .inputs
+        .calendar
+        .day(day.day)
+        .iter()
+        .map(|m| {
+            json::obj(vec![
+                ("start", json::s(&m.start_text)),
+                ("end", json::s(&m.end_text)),
+                ("title", json::s(&m.title)),
+            ])
+        })
+        .collect();
+    let mut schedule = Vec::new();
+    for item in &day.items {
+        let mut block = vec![
+            ("task", json::s(&item.id)),
+            ("title", json::s(&item.title)),
+            ("start", json::s(time(item.start)?)),
+            ("end", json::s(time(item.end)?)),
+            ("carry_over", J::Bool(item.carry_over)),
+            ("reason", json::s(&item.reason)),
+        ];
+        match &item.kind {
+            WeekKind::Task => {}
+            WeekKind::Gate(project) => {
+                block.push(("gate", J::Bool(true)));
+                block.push(("project", json::s(project)));
+            }
+            WeekKind::Goal => block.push(("goal", J::Bool(true))),
+        }
+        labels.add(&mut block, &loaded.planner, &item.id)?;
+        schedule.push(json::obj(block));
+    }
+    Some((J::List(meetings), J::List(schedule)))
+}
+
+/// The body of `GET /api/week`, or None to forward.
+pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
+    let days = asked_days(target)?;
+    let at = focus_views::clock(ctx)?;
+    let loaded = load(ctx, dist, &at, days)?;
+    let labels = Labels::load(&ctx.root, &loaded.planner)?;
+    let plan = loaded
+        .planner
+        .plan_week(loaded.day_plan.day.0, loaded.day_plan.now, days);
+    let connected = loaded.planner.inputs.calendar.connected;
+    let mut out = Vec::new();
+    for (i, day) in plan.days.iter().enumerate() {
+        let (meetings, schedule) = day_parts(&ctx.root, &loaded, &labels, day)?;
+        let date = planner::iso_day(day.day);
+        let weekday = chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d")
+            .ok()?
+            .format("%a")
+            .to_string();
+        let last = i + 1 == plan.days.len();
+        let unplaced: &[String] = if last { &plan.unplaced } else { &[] };
+        let mut row = vec![
+            ("day", json::s(date)),
+            ("weekday", json::s(weekday)),
+            ("workday", J::Bool(day.workday)),
+            ("meetings", meetings),
+            ("schedule", schedule),
+            ("free_minutes", J::Int(day.free)),
+            ("unplaced", J::List(unplaced.iter().map(json::s).collect())),
+            ("calendar_connected", J::Bool(connected)),
+        ];
+        if last {
+            let big = plan
+                .too_big
+                .iter()
+                .map(|(id, minutes)| {
+                    json::obj(vec![
+                        ("task", json::s(id)),
+                        ("minutes", J::Int(*minutes)),
+                        ("title", json::s(labels.title(id))),
+                    ])
+                })
+                .collect();
+            row.push(("too_big", J::List(big)));
+            row.push(("day_focus_minutes", J::Int(plan.day_focus)));
+        }
+        let titles = unplaced
+            .iter()
+            .map(|id| json::s(labels.title(id)))
+            .collect();
+        row.push(("unplaced_titles", J::List(titles)));
+        out.push(json::obj(row));
+    }
+    focus_views::work_folder(ctx)?;
+    Some(json::obj(vec![("days", J::List(out))]))
+}
