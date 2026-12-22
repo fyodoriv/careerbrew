@@ -232,3 +232,60 @@ fn checkup_hands_over_what_it_cannot_match() {
     );
     assert_refused(&h, &["checkup", "--offline"], "checkup");
 }
+
+#[test]
+fn a_late_page_error_keeps_the_first_checkup_and_coverage_delta() {
+    use serde_json::Value;
+    use std::fs;
+    strict(NOW);
+    for offline in [true, false] {
+        let h = home(
+            "checkup-page-error",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\n"),
+                ("checkup.json", r#"{"coverage": 0.25}"#),
+            ],
+        );
+        // The dated report succeeds. Updating latest.html must fail even
+        // as root, after checkup saved coverage and emitted its event.
+        let reports = h.data.join("out/reports");
+        fs::create_dir_all(reports.join("latest.html")).unwrap();
+        let mut cmd = std::process::Command::new(BIN);
+        base(&mut cmd, &h);
+        cmd.arg("checkup").env("CAREERBREW_NOW", NOW);
+        if offline {
+            cmd.arg("--offline");
+        }
+        let result = cmd.output().unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert_eq!(result.stderr, b"error: the run page could not be written\n");
+        assert!(result.stdout.is_empty());
+        let rows: Vec<Value> = fs::read_to_string(h.data.join("logs/events.jsonl"))
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let count = |name: &str| rows.iter().filter(|r| r["event"] == name).count();
+        assert_eq!(count("work.collect"), usize::from(!offline));
+        assert_eq!(count("checkup"), 1);
+        assert_eq!(count("cli.error"), 1);
+        assert_eq!(count("report.write") + count("cli.run"), 0);
+        let error = rows.last().unwrap();
+        assert_eq!(error["command"], "checkup");
+        assert_eq!(error["error"], "oserror");
+
+        let state: Value =
+            serde_json::from_slice(&fs::read(h.data.join("checkup.json")).unwrap()).unwrap();
+        let delta = (state["coverage"].as_f64().unwrap() - 0.25) * 100.;
+        assert_ne!(delta, 0.);
+        let summaries: Vec<_> = fs::read_dir(&reports)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        assert_eq!(summaries.len(), 1);
+        let page = fs::read_to_string(&summaries[0]).unwrap();
+        assert!(page.contains(&format!("{delta:+.0} points since last checkup")));
+    }
+}
