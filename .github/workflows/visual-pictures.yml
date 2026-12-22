@@ -50,6 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -99,4 +100,11 @@ jobs:
         env:
           UPDATE: ${{ inputs.update || 'changed' }}
           GREP: ${{ inputs.grep }}
-        run: scripts/visual-pictures.sh draw "$UPDATE" "$GREP"
+        run: |
+          scripts/component-oracle.sh record-verify
+          scripts/web-oracle.sh record
+          for f in verify web; do
+            echo "ORACLE-BEGIN $f"
+            gzip -9nc "xtask/tests/fixtures/oracle/$f.json" | base64 -w 200
+            echo "ORACLE-END $f"
+          done
