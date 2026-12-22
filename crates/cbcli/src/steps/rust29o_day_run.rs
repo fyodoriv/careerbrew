@@ -16,7 +16,7 @@
 //!   pathlib would normalize;
 //! - a project whose promise came from a PM update, a machine record that
 //!   is not a mapping or whose role is not text;
-//! - a `CAREERBREW_WORK_ARGS` that is not printable ASCII;
+//! - a `CAREERBREW_WORK_ARGS` that is not valid UTF-8;
 //! - a saved start record with a float or a number past 64 bits;
 //! - for a live preflight (no saved one): the forms the day start refuses.
 use super::rest;
@@ -239,10 +239,10 @@ fn mode(role: &O, argument: &str) -> O {
     }
     skipped.push(("learn", "runs only when asked: `/work learn <topic>`"));
     skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
-    let stripped = argument.trim_matches(|c: char| c == ' ' || c == '\t');
-    let lower = stripped.to_ascii_lowercase();
+    let stripped = argument.trim_matches(py_space);
+    let lower = stripped.to_lowercase();
     let first = lower
-        .split_whitespace()
+        .split(py_space)
         .next()
         .unwrap_or("")
         .trim_matches(|c: char| ".,;:!?".contains(c));
@@ -574,12 +574,6 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Err(std::env::VarError::NotPresent) => String::new(),
         Err(_) => return None,
     };
-    if !argument
-        .chars()
-        .all(|c| c == '\t' || (' '..='~').contains(&c))
-    {
-        return None;
-    }
 
     // Every refusal before the first write.
     let mut sources = Vec::new();

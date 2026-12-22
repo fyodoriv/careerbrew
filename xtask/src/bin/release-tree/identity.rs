@@ -30,6 +30,33 @@ fn fold(value: &str) -> String {
         .into_owned()
 }
 
+pub(super) fn project_links<'a>(
+    tree: &Tree,
+    project: &'a toml::Table,
+) -> Result<(&'a str, Vec<String>), &'static str> {
+    let missing = "no link names the owner's GitHub user";
+    let name = project
+        .get("name")
+        .and_then(|n| n.as_str())
+        .filter(|n| !n.is_empty())
+        .ok_or(missing)?;
+    let link = Regex::new(&format!(
+        r"github\.com[/:]([A-Za-z0-9-]+)/{}\b",
+        regex::escape(name)
+    ))
+    .map_err(|_| "project name too large")?;
+    let mut users = Vec::new();
+    for path in SOURCES {
+        for capture in link.captures_iter(&content(tree, path)) {
+            users.push(capture[1].to_owned());
+        }
+    }
+    if users.is_empty() {
+        return Err(missing);
+    }
+    Ok((name, users))
+}
+
 fn markers(tree: &Tree, project: &toml::Table) -> Result<BTreeSet<String>, &'static str> {
     let mut found = BTreeSet::new();
     if let Some(authors) = project.get("authors") {
@@ -51,27 +78,8 @@ fn markers(tree: &Tree, project: &toml::Table) -> Result<BTreeSet<String>, &'sta
     if found.is_empty() {
         return Ok(found);
     }
-    let missing = "no link names the owner's GitHub user";
-    let name = project
-        .get("name")
-        .and_then(|n| n.as_str())
-        .filter(|n| !n.is_empty())
-        .ok_or(missing)?;
-    let link = Regex::new(&format!(
-        r"github\.com[/:]([A-Za-z0-9-]+)/{}\b",
-        regex::escape(name)
-    ))
-    .map_err(|_| "project name too large")?;
-    let mut linked = false;
-    for path in SOURCES {
-        for capture in link.captures_iter(&content(tree, path)) {
-            linked = true;
-            found.insert(capture[1].to_owned());
-        }
-    }
-    if !linked {
-        return Err(missing);
-    }
+    let (_, users) = project_links(tree, project)?;
+    found.extend(users);
     // Public mode never infers an account from the machine running the audit.
     if let Ok(account) = env::var("PUBLIC_READINESS_ACCOUNT") {
         found.insert(account);
