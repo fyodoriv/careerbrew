@@ -136,7 +136,7 @@ fn odd_text(text: &str) -> bool {
 }
 
 /// `str.isspace`: Rust's whitespace and U+001C..U+001F.
-fn py_space(c: char) -> bool {
+pub(super) fn py_space(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 

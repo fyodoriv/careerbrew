@@ -455,7 +455,7 @@ fn missing_session_needs_no_utc_timestamp() {
         &h,
         &["work", "session", "handoff", "sess-1", "Next is review."],
         true,
-        "missing session before the UTC write check",
+        "missing session with a local clock",
     );
     assert_eq!(out.code, Some(2));
 }

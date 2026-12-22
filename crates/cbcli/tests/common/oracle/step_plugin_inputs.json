@@ -1714,7 +1714,7 @@
         "sess-1",
         "Next is review."
       ],
-      "label": "missing session before the UTC write check",
+      "label": "missing session with a local clock",
       "python": {
         "code": 2,
         "events": [

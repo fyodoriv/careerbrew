@@ -155,53 +155,12 @@ fn json_value(value: &Canon) -> Option<String> {
     })
 }
 
-fn days_in_month(year: u32, month: u32) -> u32 {
-    match month {
-        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
-            29
-        }
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
 /// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned
-/// `CAREERBREW_NOW` of the form `YYYY-MM-DDTHH:MM:SS` with `Z` or
-/// `+00:00`; None for any other form (Python may read it as local time).
+/// `CAREERBREW_NOW` with an offset; None for any other text.
 fn pinned_at(value: &str) -> Option<String> {
-    let body = value
-        .strip_suffix("+00:00")
-        .or_else(|| value.strip_suffix('Z'))?;
-    let bytes = body.as_bytes();
-    if bytes.len() != 19 {
-        return None;
-    }
-    for (at, byte) in bytes.iter().enumerate() {
-        let ok = match at {
-            4 | 7 => *byte == b'-',
-            10 => *byte == b'T',
-            13 | 16 => *byte == b':',
-            _ => byte.is_ascii_digit(),
-        };
-        if !ok {
-            return None;
-        }
-    }
-    let num = |from: usize, to: usize| body[from..to].parse::<u32>().ok();
-    let (year, month, day) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
-    let (hour, minute, second) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
-    if year == 0
-        || !(1..=12).contains(&month)
-        || day == 0
-        || day > days_in_month(year, month)
-        || hour > 23
-        || minute > 59
-        || second > 59
-    {
-        return None;
-    }
-    Some(format!("{body}+00:00"))
+    let at = chrono::DateTime::parse_from_rfc3339(value).ok()?;
+    let utc = at.with_timezone(&chrono::Utc);
+    Some(utc.format("%Y-%m-%dT%H:%M:%S+00:00").to_string())
 }
 
 fn now_secs() -> u64 {

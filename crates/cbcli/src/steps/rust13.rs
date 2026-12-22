@@ -1195,7 +1195,7 @@ const INBOX_ABSENT: [&str; 9] = [
 
 /// The settings keys this handler reads as Python does. Any other key could
 /// change a `config.get` value (`inbox_expire_done`, `project_priority`).
-const INBOX_SETTINGS: [&str; 3] = ["ladder", "target_level", "timezone"];
+const INBOX_SETTINGS: [&str; 4] = ["backup_targets", "ladder", "target_level", "timezone"];
 
 /// One gap: its id, name and coverage.
 pub(super) type Gap = (String, String, f64);
@@ -1358,7 +1358,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let day = at.date_naive();
     let today = day.to_string();
     for rel in INBOX_ABSENT {
-        if !absent(&root.join(rel.replace("{day}", &today))) {
+        if !absent(&root.join(rel.replace("{day}", &today)))
+            && !super::rust15::initial_list_ok(root, rel)
+        {
             return None;
         }
     }
