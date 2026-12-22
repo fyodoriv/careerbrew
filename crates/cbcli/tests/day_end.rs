@@ -1,6 +1,6 @@
 //! A first `day end` without Python against what the pinned Python prints,
 //! writes and logs for the same synthetic home (#1401). Record
-//! `fixtures/day_end.json` again: `uv run python scripts/record-day-end.py`.
+//! `fixtures/day_end.json` again: `uv run python tests/oracles/day_end.py`.
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -152,6 +152,20 @@ fn written(root: &Path, base: &Path, day: &str) -> Value {
     let log = format!("day/log-{day}.md");
     let text = std::fs::read_to_string(root.join(&log)).ok();
     out.insert(log, json!(text));
+    let mut names = vec![
+        format!("day/pm-shown-{day}.json"),
+        "day/loops.json".to_owned(),
+    ];
+    if let Ok(pages) = std::fs::read_dir(root.join("out/reports")) {
+        for page in pages {
+            let name = page.unwrap().file_name().into_string().unwrap();
+            names.push(format!("out/reports/{name}"));
+        }
+    }
+    for name in names {
+        let text = std::fs::read_to_string(root.join(&name)).ok();
+        out.insert(name, json!(text.map(|text| masked(&text, base))));
+    }
     Value::Object(out)
 }
 
@@ -226,7 +240,8 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
 #[test]
 fn a_refused_day_end_writes_no_data() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
-    let busy = &record["cases"][1];
+    let cases = record["cases"].as_array().unwrap();
+    let busy = cases.iter().find(|case| case["name"] == "busy").unwrap();
     // The last one is found by the draft, inside the day log save.
     let cases = [
         ("the owner's edit of the draft", "day/pm-2026-11-05.md"),

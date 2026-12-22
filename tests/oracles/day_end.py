@@ -2,7 +2,7 @@
 
 Run from the repository root:
 
-    uv run python scripts/record-day-end.py
+    uv run python tests/oracles/day_end.py
 
 It writes `crates/cbcli/tests/fixtures/day_end.json`, which
 `crates/cbcli/tests/day_end.rs` replays against the native command.
@@ -20,7 +20,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 PIN = "3f5ac0e74d9e5c65a51ca0fc5e542a5732d50e48"
 EVENTS = ("day.log", "calendar.error", "work.ladder_grade", "workday.loop", "report.write", "workday.end")
 FIELDS = (
@@ -73,12 +73,24 @@ def inputs():
     busy = {**base, f"day/work-{DAY}.json": json.dumps(day), f"day/handoff-{DAY}.json": json.dumps(kept), f"day/{DAY}.jsonl": log}
     quiet = {**base, "settings.yaml": base["settings.yaml"] + "run_pages: false\n"}
     now = f"{DAY}T17:40:00"
+    wrapped = {**busy, f"day/work-{DAY}.json": json.dumps({**day, "wrapup": {"at": f"{DAY}T17:00-05:00", "reminded": "sent"}})}
+    question = {"id": "q-atlas", "step": "/review", "text": "Merge the atlas change?", "createdAt": f"{DAY}T09:00:00-05:00", "recheck": "", "source": "agent"}
+    asked = {**busy, f"day/work-{DAY}.json": json.dumps({**day, "questions": [question]})}
+    # A row of a plan step, so its text reaches the page.
+    shown = {"step": "/careerbrew", "status": "blocked", "at": f"{DAY}T12:00:00-05:00", "summary": "", "needs_you": "Approve the atlas plan"}
+    private = {**busy, "sensitive-terms.txt": "atlas\nledger\n", f"day/work-{DAY}.json": json.dumps({**day, "rows": [*rows, shown]})}
+    work_role = {**busy, "machine.yaml": "role: corporate\n"}
     return [
         {"name": "new", "now": now, "args": [], "files": base},
         {"name": "busy", "now": now, "args": [], "files": busy},
         {"name": "busy-json", "now": now, "args": ["--json"], "files": busy},
         {"name": "no-pages", "now": now, "args": [], "files": quiet},
         {"name": "terminal", "now": now, "args": [], "files": busy, "terminal": True},
+        {"name": "wrapped-up", "now": now, "args": [], "files": wrapped},
+        {"name": "question", "now": now, "args": [], "files": asked},
+        {"name": "private-terms", "now": now, "args": [], "files": private},
+        {"name": "private-terms-terminal", "now": now, "args": [], "files": private, "terminal": True},
+        {"name": "work-role", "now": now, "args": [], "files": work_role},
     ]
 
 
@@ -142,6 +154,10 @@ def answer(tree, scratch, case):
         path = home / pattern
         files[pattern] = json.loads(masked(path.read_text(), scratch)) if path.exists() else None
     files[f"day/log-{DAY}.md"] = (home / f"day/log-{DAY}.md").read_text()
+    pages = sorted((home / "out/reports").glob("*"))
+    for path in [home / f"day/pm-shown-{DAY}.json", home / "day/loops.json", *pages]:
+        name = path.relative_to(home).as_posix()
+        files[name] = masked(path.read_text(), scratch) if path.exists() else None
     events = []
     for path in sorted(home.glob("logs/*.jsonl")):
         for line in path.read_text().splitlines():

@@ -25,6 +25,9 @@ const OPEN_PR_IN: &str = r#"s=$(gh pr view "$0" --repo "$1" --json state -q .sta
 /// The files an end of day meets beyond the plan home: the day's work rows,
 /// the day log, the shown PM draft and the dated handoffs.
 pub(super) fn end_file_ok(rel: &str) -> bool {
+    if rel == "machine.yaml" {
+        return true;
+    }
     let Some(name) = rel.strip_prefix("day/") else {
         return false;
     };
@@ -135,11 +138,14 @@ fn put(root: &Path, day: &str, key: &str, value: Value, only_if_missing: bool) -
     let _lock = lock_beside(root, "day", &name)?;
     let data = careerbrew_workday::read_json(root, &rel, json!({})).ok()?;
     let data = data.as_object()?;
-    let prior = data.get(key).and_then(Value::as_object);
-    if only_if_missing && prior.is_some_and(|p| !p.is_empty()) {
+    if only_if_missing && careerbrew_day::truthy(data.get(key)) {
         return Some(false);
     }
-    let mut merged = prior.cloned().unwrap_or_default();
+    let mut merged = data
+        .get(key)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
     merged.extend(value.as_object()?.clone());
     let mut document = Map::new();
     document.insert("rows".into(), json!([]));
@@ -171,9 +177,15 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             ..Opts::default()
         },
     )?;
-    let day = careerbrew_workday::today();
+    // Python reads `_now()` once: the day, the stamp and the page come from
+    // the one read the day log is built on.
+    let now = chrono::DateTime::from_timestamp_micros(wall)?
+        .naive_utc()
+        .and_local_timezone(careerbrew_tutor::local_zone(root))
+        .single()?
+        .fixed_offset();
+    let day = now.date_naive();
     let iso = day.to_string();
-    let now = careerbrew_workday::now();
     let at = now.format("%Y-%m-%dT%H:%M%:z").to_string();
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let flags = careerbrew_workexec::timing::flags(root, &rows, day).ok()?;
@@ -236,7 +248,7 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
     let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, &end_file_ok, check)? else {
         return failed();
     };
-    finish(ctx, ready, run, &plan, &outcomes, &iso, &at, pages, json_out, &terms)
+    finish(ctx, ready, run, &plan, &outcomes, &iso, now, pages, json_out, &terms)
         .map_or_else(failed, Some)
 }
 
@@ -250,12 +262,14 @@ fn finish(
     plan: &super::Plan,
     outcomes: &Value,
     iso: &str,
-    at: &str,
+    now: chrono::DateTime<chrono::FixedOffset>,
     pages: bool,
     json_out: bool,
     terms: &[String],
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
+    let at = now.format("%Y-%m-%dT%H:%M%:z").to_string();
+    let at = at.as_str();
     let pm = ready.pm;
     pm.remember(root).ok()?;
     let updated = pm.updated_at(root).unwrap_or_default();
@@ -287,7 +301,7 @@ fn finish(
         let written = page::write(
             root,
             &run,
-            careerbrew_workday::now(),
+            now,
             crate::events::version(),
             &redact,
         )?;
