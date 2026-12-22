@@ -109,7 +109,15 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn bad_input(name: &str, args: &Parsed) -> Option<Option<&'static str>> {
     if name == "work.proofs.import" {
         let folder = args.text("folder")?;
-        let missing = !folder.is_empty() && !folder.starts_with('~') && !Path::new(folder).is_dir();
+        if folder.is_empty() || folder.starts_with('~') {
+            return Some(None);
+        }
+        let missing = match std::fs::metadata(folder) {
+            Ok(meta) => !meta.is_dir(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+            // Python raises on any other failure, such as no permission.
+            Err(_) => return None,
+        };
         return Some(missing.then_some("the evidence cache folder does not exist"));
     }
     let file = args.text("file")?;
@@ -123,8 +131,9 @@ fn bad_input(name: &str, args: &Parsed) -> Option<Option<&'static str>> {
             (!line.is_empty() && line.chars().all(|c| c == ' ' || c.is_ascii_alphabetic()))
                 .then_some("the file holds a list of proofs, or {proofs: [...]}")
         }
-        Err(error) => (error.kind() == std::io::ErrorKind::NotFound)
-            .then_some("cannot read the proofs file"),
+        Err(error) => {
+            (error.kind() == std::io::ErrorKind::NotFound).then_some("cannot read the proofs file")
+        }
     })
 }
 

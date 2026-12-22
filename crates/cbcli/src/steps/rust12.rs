@@ -280,8 +280,11 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let set = args.text("set").filter(|value| !value.is_empty());
     let consume = args.flag("consume");
     let root = &ctx.root;
-    if let Some(outcome) = unknown_project(ctx, "learn.note", project) {
-        return Some(outcome);
+    // Python reads the `--set` file before it looks up the project.
+    if set.is_none() {
+        if let Some(outcome) = unknown_project(ctx, "learn.note", project) {
+            return Some(outcome);
+        }
     }
     if !key_present() {
         return None;

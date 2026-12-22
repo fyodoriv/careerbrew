@@ -64,10 +64,11 @@ fn sync_export_reads_sealed_settings() {
     assert!(export(&home, &bundle(&home), true));
 }
 
-/// Every Python error case refuses natively before any write, and the
-/// console script then prints Python's `error:` line.
+/// An unpaired home gets Python's answer natively. Every other error case
+/// refuses before any write, and the console script then prints Python's
+/// `error:` line.
 #[test]
-fn sync_export_refuses_every_error_case() {
+fn sync_export_answers_an_unpaired_home_and_refuses_the_other_errors() {
     strict(NOW);
     let unpaired = prepare_setup(&Setup {
         id: "sync-unpaired",

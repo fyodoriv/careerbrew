@@ -748,7 +748,8 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         // Python reads the clock, then looks the row up under the notify lock.
         super::rust16::pin_naive_clock(root)?;
         std::fs::create_dir_all(root.join("day")).ok()?;
-        careerbrew_vault::lock::with_exact_lock(&root.join("day/notifications.lock"), || ()).ok()?;
+        careerbrew_vault::lock::with_exact_lock(&root.join("day/notifications.lock"), || ())
+            .ok()?;
         let message = format!("no notification {id} (see: careerbrew notify list)");
         return ctx.python_error("notify.act", "notifyerror", &message);
     };
