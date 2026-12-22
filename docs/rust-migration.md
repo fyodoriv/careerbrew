@@ -10068,6 +10068,17 @@ policy with synthetic channels and the loader with temporary files.
 The draft test parses registry arguments and checks the handler response
 including the exit code and the absence of diagnostic output on stderr.
 
+#### Day render page in an initialized home (#1278)
+
+`day render` writes `runs.work_day`'s page natively through `careerbrew_day::page`, the writer `day plan` uses.
+With `run_pages` off it prints the same summary line from the same run.
+A report folder Python would read another way stays with Python, before any write.
+
+#### Day start in an initialized home (#1278)
+
+`day start` now accepts the `ladder`, `target_level` and `backup_targets` that `init` writes, like the other day commands.
+Any other value of those keys stays with Python.
+
 ## Dashboard blocks with no planner (#1256)
 
 The native web server now answers `GET /api/focus/quarter`, `year`, `company` and `stale` (`crates/web/src/focus_views.rs`).
