@@ -10662,6 +10662,10 @@ The key file has mode 600 before it holds the key.
 - **Pivot** — Keep the Python suite if any case still needs Python. Forward unsupported plans before writing.
 - **Anchor** — [Python queue decisions](../src/careerbrew/goals.py) at `011bda764` (2026).
 
+The native goal writers share the goals directory lock. Insert a task after
+the queue save in the hosted check. The new plan must include that task
+once. A failure after saving must never start another writer.
+
 The owner command shares the teacher's queue edit and the Goals page's planner.
 The [planner comparison](../crates/cbcli/tests/step_rust16.rs) covers all six
 #828 cases, a sealed queue and plan, and a calendar that requires Python.
