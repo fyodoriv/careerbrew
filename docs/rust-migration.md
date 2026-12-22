@@ -11132,6 +11132,23 @@ reason for each row and split the work by reason.
 **Anchor.** Fowler (2024),
 [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
+## One checkup after a page write fails (#741)
+
+**Hypothesis.** Keeping the report failure in Rust prevents a duplicate
+checkup and preserves the coverage change from the start of the run.
+
+**Measurement.** In hosted `native-cli`, make `latest.html` a directory
+in a synthetic home. Inspect the events and the dated report in both
+offline and source-free online mode.
+
+**Success.** One checkup and one error per run, one collection online,
+zero collections offline, exit 1 and the original coverage change.
+
+**Pivot.** Stop at one retry, one changed delta or one extra event.
+
+**Anchor.** The 2026 Python `checkup.coverage_step` and `checkup.run`
+write coverage and the event before the CLI asks for a report.
+
 ## A single server start on failure (#743)
 
 **Hypothesis.** When a new server exits or stops answering, keeping the
