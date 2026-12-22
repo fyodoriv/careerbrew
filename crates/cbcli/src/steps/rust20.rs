@@ -2470,6 +2470,9 @@ fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
+    // Grade writes state directly. Serialize with web and Python reviews.
+    let state_path = files.root.join("tutor/card-state.json");
+    let _review = careerbrew_vault::lock::acquire_parent(&state_path).ok()?;
     let meta = files.meta()?;
     let reviews = files.reviews_ok()?;
     for row in &reviews {
@@ -2566,10 +2569,7 @@ fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
         .with_timezone(&careerbrew_tutor::local_zone(&files.root))
         .date_naive();
     let store = files.vault.store();
-    std::fs::create_dir_all(files.root.join("tutor")).ok()?;
-    store
-        .write_json(&files.root.join("tutor/card-state.json"), &state_json)
-        .ok()?;
+    store.write_json(&state_path, &state_json).ok()?;
     if leech {
         let suspended: std::collections::BTreeSet<String> = texts(&meta, "suspended")
             .into_iter()
