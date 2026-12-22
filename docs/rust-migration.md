@@ -10673,9 +10673,11 @@ The route stops the plan pace at the weekly limit, as Python does.
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.
 **Measurement.** `uv run python tests/oracles/record_jobs_search.py` records
-19 homes from the current Python, and
+27 homes from the current Python (24 answered, 3 forwarded), and
 `cargo test --locked -p careerbrew-web --test jobs_search` replays them.
+No test runs the recorder, so the fixture can drift from Python.
 `cargo xtask python-need` counts the route.
+It confirmed the committed rows: the route is native in all 3 census homes.
 **Success.** The route is native in all 3 census homes and every compared body
 equals Python's, key order included.
 **Pivot.** If more than 5 compared bodies differ, record the differences and
