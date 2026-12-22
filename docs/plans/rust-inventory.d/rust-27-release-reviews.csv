@@ -1,0 +1,2 @@
+xtask/src/bin/release-tree/reviews.rs,keep-native,rust-00,Verify review entries and keep the binary inventory veto
+xtask/tests/release_reviews.rs,keep-native,rust-00,Compare seven review results on synthetic Git histories

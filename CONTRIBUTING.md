@@ -89,6 +89,17 @@ Please leave out secrets, tokens, and private paths.
 Run `agentbrew report --off`. Agents then stop offering reports on this
 machine. `agentbrew report --on` turns them back on.
 
+## Labels
+
+### `work-blocker`
+
+- **Meaning:** the issue was filed from the work Mac, and it stops `/work` there.
+- **Who adds it:** the work Mac, when it files an issue that stops `/work`
+  (`agentbrew report --label work-blocker`). The owner may add it too.
+- **What it does:** the `/watch-issues` loop on the other Mac lists these issues
+  before all other work, above P0. It does not wait for the `triaged` label.
+- **Who removes it:** the worker, when the fix is on the default branch.
+
 ## Native repository checks (#303)
 
 - **Hypothesis**: Rust can preserve the pre-commit ignored-source check and policy I/O diagnostics while needing no Python process. The metric is agreement with the current scripts.

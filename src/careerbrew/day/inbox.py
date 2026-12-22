@@ -424,7 +424,7 @@ def explain(i: dict[str, Any]) -> dict[str, str]:
     task = f"{d.get('task', '')} ({d['title']})" if d.get("title") and d.get("task") else str(d.get("task") or d.get("title") or "")
     keep = "Nothing changes; this suggestion is hidden and does not come back."
     by_kind = {
-        "task-done": (f"Mark task {task} done", f"Sets task {d.get('task')} to done in Week, with its estimate as the time spent.", keep + " The task stays open."),
+        "task-done": (f"Mark task {task} done", f"Marks task {d.get('task')} done in Week without logging hours.", keep + " The task stays open."),
         "new-task": (
             f"New task: {d.get('title', '')}",
             "Adds this task to Week (priority 3, value 3, 1 hour, source: proposal), so the planner can schedule it.",

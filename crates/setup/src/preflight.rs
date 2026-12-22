@@ -434,42 +434,167 @@ pub fn launcher_ready() -> bool {
     })
 }
 
-/// Run one self-update repair with no input or captured payload and a bounded
-/// process lifetime. Output is discarded because it may contain private paths.
-pub fn repair(argv: &[String], cwd: &Path) -> bool {
-    if argv.is_empty() {
-        return false;
+const TAIL_BYTES: u64 = 64 * 1024;
+const TAIL_LINES: usize = 3;
+const LINE_CHARS: usize = 200;
+
+/// `self_update._ANSI` (`\x1b\[[0-?]*[ -/]*[@-~]|\x1b.?`): drop terminal escapes.
+fn strip_escapes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '\x1b' {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        if chars.get(j) == Some(&'[') {
+            j += 1;
+            while chars.get(j).is_some_and(|c| ('\x30'..='\x3f').contains(c)) {
+                j += 1;
+            }
+            while chars.get(j).is_some_and(|c| ('\x20'..='\x2f').contains(c)) {
+                j += 1;
+            }
+            if chars.get(j).is_some_and(|c| ('\x40'..='\x7e').contains(c)) {
+                i = j + 1;
+                continue;
+            }
+        }
+        // No full sequence: the escape and one following character (not a newline) go.
+        i += 1;
+        if chars.get(i).is_some_and(|c| *c != '\n') {
+            i += 1;
+        }
     }
-    let mut child = match Command::new(&argv[0])
+    out
+}
+
+/// `self_update.failure_detail`: the exit code plus the last 3 non-empty output
+/// lines, scrubbed of escapes and control characters, cut to 200 characters,
+/// with the home folder shown as `~`.
+pub fn failure_detail(code: &str, output: &[u8]) -> String {
+    let start = output.len().saturating_sub(TAIL_BYTES as usize);
+    let text = String::from_utf8_lossy(&output[start..]);
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut lines: Vec<String> = Vec::new();
+    for raw in strip_escapes(&text).split(['\r', '\n']) {
+        let cleaned: String = raw
+            .replace('\t', " ")
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect();
+        let mut line = cleaned.trim().to_owned();
+        if !home.is_empty() && home != "/" {
+            line = line.replace(&home, "~");
+        }
+        if !line.is_empty() {
+            lines.push(line.chars().take(LINE_CHARS).collect());
+        }
+    }
+    let keep = lines.len().saturating_sub(TAIL_LINES);
+    let mut detail = format!("exit code {code}");
+    for line in &lines[keep..] {
+        detail.push('\n');
+        detail.push_str(line);
+    }
+    detail
+}
+
+/// Run one self-update repair with no input and a bounded process lifetime.
+/// Returns `(ok, detail)`. The detail is empty when it passed. Output goes to an
+/// unnamed temporary file, and only a scrubbed tail of a failed run is kept,
+/// because it may contain private paths.
+pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
+    if argv.is_empty() {
+        return (false, "could not start".into());
+    }
+    let mut command = Command::new(&argv[0]);
+    if argv[1..] == ["sync"]
+        && Path::new(&argv[0])
+            .file_name()
+            .is_some_and(|name| name == "agentbrew")
+    {
+        // Agentbrew's LaunchAgent checks expect a shell outside the active venv.
+        command.env_remove("VIRTUAL_ENV");
+        let venv = std::env::var_os("VIRTUAL_ENV").filter(|value| !value.is_empty());
+        if let (Some(venv), Some(path)) = (venv, std::env::var_os("PATH")) {
+            let Ok(parent_dir) = std::env::current_dir() else {
+                return (false, "could not start".into());
+            };
+            let venv_bin = crate::resolved(&parent_dir.join(venv).join("bin"));
+            let paths = std::env::split_paths(&path)
+                .filter(|entry| crate::resolved(&parent_dir.join(entry)) != venv_bin);
+            let Ok(path) = std::env::join_paths(paths) else {
+                return (false, "could not start".into());
+            };
+            command.env("PATH", path);
+        }
+    }
+    let Ok(mut output) = tempfile::tempfile() else {
+        return (false, "could not start".into());
+    };
+    let Ok(errors) = output.try_clone() else {
+        return (false, "could not start".into());
+    };
+    let mut child = match command
         .args(&argv[1..])
         .current_dir(cwd)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(output.try_clone().map_or(Stdio::null(), Stdio::from))
+        .stderr(Stdio::from(errors))
         .spawn()
     {
         Ok(child) => child,
-        Err(_) => return false,
+        Err(_) => return (false, "could not start".into()),
     };
     let deadline = Instant::now() + Duration::from_secs(300);
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return status.success(),
+            Ok(Some(status)) if status.success() => return (true, String::new()),
+            Ok(Some(status)) => {
+                use std::io::{Read, Seek, SeekFrom};
+                let size = output.metadata().map_or(0, |m| m.len());
+                let mut tail = Vec::new();
+                if output
+                    .seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES)))
+                    .is_ok()
+                {
+                    let _ = output.read_to_end(&mut tail);
+                }
+                // A signal death has no code; Python reports it as a negative number.
+                let code = status
+                    .code()
+                    .map_or_else(|| format!("-{}", signal_of(&status)), |c| c.to_string());
+                return (false, failure_detail(&code, &tail));
+            }
             Ok(None) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));
             }
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return false;
+                return (false, "timed out after 300 seconds".into());
             }
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return false;
+                return (false, "could not start".into());
             }
         }
     }
+}
+
+fn signal_of(status: &std::process::ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal().unwrap_or(0)
+}
+
+/// `self_update.repair`: whether the repair passed.
+pub fn repair(argv: &[String], cwd: &Path) -> bool {
+    repair_detail(argv, cwd).0
 }
 
 fn command_report_ready(report: &Value, source: &Path, required: &BTreeSet<String>) -> bool {
@@ -566,19 +691,89 @@ fn reported_bodies(report: &Value, source: &Path, required: &BTreeSet<String>) -
     texts
 }
 
-fn missing_paths(text: &str, home: &Path) -> Vec<String> {
+/// `workflow_check._FALLBACK.search(line)`: the line names its path as
+/// optional, so a miss only warns (#933).
+pub fn fallback_line(line: &str) -> bool {
+    let line = line.to_lowercase();
+    let exists = ["exists", "is missing", "is absent", "is present"];
+    [
+        "fallback",
+        "fall back",
+        "optional",
+        "no such ",
+        "not installed",
+        "if present",
+        "if available",
+    ]
+    .iter()
+    .any(|phrase| line.contains(phrase))
+        || ["if ", "if it "].iter().any(|lead| {
+            exists
+                .iter()
+                .any(|tail| line.contains(&format!("{lead}{tail}")))
+        })
+}
+
+/// `re.finditer(r"~/[^\s`\"'<>),;]+", text)`: each `~/` path with its trailing
+/// `.`, `:` and markdown emphasis (`*`, `_`) cut off, and whether its line
+/// names it as a fallback (`fallback_line`). A placeholder path names a family
+/// of paths, so it is left out (#933): one followed by `<` or `{`, one with `{`,
+/// `}` or `*` inside, or one that ends in a glob (`/*`). A trailing `*` after a
+/// name is emphasis, so `**~/x.md**` is still checked.
+pub fn home_paths(text: &str) -> Vec<(String, bool)> {
+    let chars: Vec<char> = text.chars().collect();
+    let stop = |c: char| crate::redaction::py_space(c) || "`\"'<>),;".contains(c);
     let mut out = Vec::new();
-    for token in text.split_whitespace() {
-        if let Some(start) = token.find("~/") {
-            let raw = token[start..]
-                .trim_end_matches(['.', ':', ',', ')', ';', '`', '"', '\''])
-                .to_owned();
-            if !raw.is_empty() && !crate::expand_user(Path::new(&raw), home).exists() {
-                out.push(raw);
+    let mut i = 0;
+    while i + 1 < chars.len() {
+        if chars[i] == '~' && chars[i + 1] == '/' {
+            let mut end = i + 2;
+            while end < chars.len() && !stop(chars[end]) {
+                end += 1;
+            }
+            if end > i + 2 {
+                let raw: String = chars[i..end].iter().collect();
+                let base = raw.trim_end_matches(['.', ':', '*', '_']);
+                let tail = &raw[base.len()..];
+                let placeholder = matches!(chars.get(end).copied(), Some('<' | '{'))
+                    || base.contains(['{', '}', '*'])
+                    || (tail.contains('*') && base.ends_with('/'));
+                if !placeholder {
+                    let from = chars[..i]
+                        .iter()
+                        .rposition(|&c| c == '\n')
+                        .map_or(0, |n| n + 1);
+                    let to = chars[end..]
+                        .iter()
+                        .position(|&c| c == '\n')
+                        .map_or(chars.len(), |n| end + n);
+                    let line: String = chars[from..to].iter().collect();
+                    out.push((base.to_owned(), fallback_line(&line)));
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The `~/` paths in `text` that do not exist, split into required and
+/// optional (named on a fallback line).
+fn missing_paths(text: &str, home: &Path) -> (Vec<String>, Vec<String>) {
+    let mut required = Vec::new();
+    let mut optional = Vec::new();
+    for (raw, fallback) in home_paths(text) {
+        if !crate::expand_user(Path::new(&raw), home).exists() {
+            if fallback {
+                optional.push(raw);
+            } else {
+                required.push(raw);
             }
         }
     }
-    out
+    (required, optional)
 }
 
 /// Read-only command and plan completeness check over the current files.
@@ -610,8 +805,11 @@ pub fn workflow_check(
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"));
     let mut missing = Vec::new();
+    let mut optional = Vec::new();
     for text in std::iter::once(&want).chain(installed.iter()) {
-        missing.extend(missing_paths(text, &home));
+        let (required, soft) = missing_paths(text, &home);
+        missing.extend(required);
+        optional.extend(soft);
     }
     let planned = declared
         .iter()
@@ -650,9 +848,15 @@ pub fn workflow_check(
         })
         .count();
     let unique_missing = missing.into_iter().collect::<BTreeSet<_>>().len();
+    let unique_optional = optional.into_iter().collect::<BTreeSet<_>>().len();
+    let optional_note = if unique_optional == 0 {
+        String::new()
+    } else {
+        format!(", {unique_optional} optional path(s) not found")
+    };
     Ok(vec![
         json!({"check": "installed-command", "ok": ready, "value": if ready { "ready" } else { "missing, stale or readiness unavailable" }, "safe": "preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit"}),
-        json!({"check": "command-paths", "ok": unique_missing == 0, "value": format!("{unique_missing} missing path(s)"), "safe": "repair the missing ~/ paths in the installed /work source, then agentbrew sync"}),
+        json!({"check": "command-paths", "ok": unique_missing == 0, "value": format!("{unique_missing} missing path(s){optional_note}"), "safe": "repair the missing ~/ paths in the installed /work source, then agentbrew sync"}),
         json!({"check": "plan-steps", "ok": lost == 0, "value": format!("{lost} missing legacy step(s)"), "safe": "move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh"}),
         json!({"check": "step-files", "ok": unresolved == 0, "value": format!("{unresolved} unresolved step(s)"), "safe": "repair each source_error in careerbrew day run --json; restore its declared file in its owning source"}),
     ])
@@ -670,4 +874,60 @@ pub fn facts(entries: &BTreeMap<String, Value>) -> Value {
         servers.insert(name.clone(), json!({"vars": vars}));
     }
     json!({"servers": servers})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fallback_line, missing_paths};
+    use std::path::Path;
+
+    #[test]
+    fn placeholder_paths_are_not_missing() {
+        let home = Path::new("/nonexistent-home-933");
+        for line in [
+            "Write ~/.cache/<plugin>/fixes-<day>.json first.",
+            "Read ~/.cache/{plugin}/fixes.json first.",
+            "Read ~/.cache/plugin-*/fixes.json first.",
+            "Read everything in ~/.cache/plugin/* first.",
+        ] {
+            assert_eq!(missing_paths(line, home), (vec![], vec![]), "{line}");
+        }
+    }
+
+    #[test]
+    fn emphasis_around_a_path_does_not_hide_a_missing_path() {
+        let home = Path::new("/nonexistent-home-933");
+        for line in [
+            "Follow **~/missing/file.md** now.",
+            "Follow __~/missing/file.md__ now.",
+            "Follow *~/missing/file.md*.",
+            "See <~/missing/file.md>",
+        ] {
+            let (required, optional) = missing_paths(line, home);
+            assert_eq!(required, vec!["~/missing/file.md".to_owned()], "{line}");
+            assert!(optional.is_empty(), "{line}");
+        }
+    }
+
+    #[test]
+    fn fallback_paths_only_warn() {
+        let home = Path::new("/nonexistent-home-933");
+        let (required, optional) = missing_paths(
+            "When no such skill is installed, read ~/.old/skill.md",
+            home,
+        );
+        assert!(required.is_empty());
+        assert_eq!(optional, vec!["~/.old/skill.md".to_owned()]);
+    }
+
+    #[test]
+    fn a_plain_missing_path_blocks_and_a_fallback_word_elsewhere_does_not_excuse_it() {
+        let home = Path::new("/nonexistent-home-933");
+        let (required, optional) =
+            missing_paths("Optional extras follow.\nFollow ~/missing/file.md\n", home);
+        assert_eq!(required, vec!["~/missing/file.md".to_owned()]);
+        assert!(optional.is_empty());
+        assert!(fallback_line("Fallback: read it"));
+        assert!(!fallback_line("Follow the plan"));
+    }
 }

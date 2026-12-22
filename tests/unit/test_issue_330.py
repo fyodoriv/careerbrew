@@ -34,7 +34,7 @@ def test_update_repairs_deps_launcher_plugins_and_commands_in_order(monkeypatch,
     monkeypatch.setattr(self_update, "declared_steps", lambda: [])
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {"codex": tmp_path / "custom-agent"})
     calls = []
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: calls.append((argv, cwd)) or True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (calls.append((argv, cwd)) or True, ""))
     monkeypatch.setattr(self_update.shutil, "which", lambda command: "/fake/agentbrew")
     got = self_update.run()
     assert got["ok"]
@@ -50,7 +50,7 @@ def test_refused_self_checkout_is_not_installed(monkeypatch, tmp_path):
     monkeypatch.setattr(start, "checkouts", lambda declared, **kwargs: [{"top": str(tmp_path), "for": ["careerbrew"], "duplicate_of": ""}])
     monkeypatch.setattr(start, "refresh_one", lambda top: {"status": "local changes", "before": "a", "after": "a", "path": top})
     monkeypatch.setattr(self_update, "declared_steps", lambda: [])
-    monkeypatch.setattr(self_update, "repair", lambda *args: (_ for _ in ()).throw(AssertionError("dirty checkout installed")))
+    monkeypatch.setattr(self_update, "repair_detail", lambda *args: (_ for _ in ()).throw(AssertionError("dirty checkout installed")))
     assert not self_update.run()["ok"]
 
 
@@ -65,7 +65,7 @@ def test_shell_only_update_does_not_deploy_agent_configuration(monkeypatch, tmp_
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
     monkeypatch.setattr(self_update.shutil, "which", lambda command: "/fake/agentbrew")
     calls = []
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: calls.append(argv) or True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (calls.append(argv) or True, ""))
     assert self_update.run()["ok"]
     assert all(argv[0] != "/fake/agentbrew" for argv in calls)
 
@@ -79,7 +79,7 @@ def test_stale_step_declarations_do_not_prevent_source_refresh(monkeypatch, tmp_
     calls = []
     monkeypatch.setattr(start, "refresh_one", lambda top: calls.append(top) or {"status": "current", "path": top})
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (True, ""))
     assert self_update.run()["ok"]
     assert calls == [str(tmp_path)]
 
@@ -92,11 +92,11 @@ def test_preserved_foreign_launcher_is_not_reported_repaired(monkeypatch, tmp_pa
     monkeypatch.setattr(start, "refresh_one", lambda top: {"status": "current", "path": top})
     monkeypatch.setattr(self_update, "declared_steps", lambda: [])
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (True, ""))
     monkeypatch.setattr(self_update, "launcher_ready", lambda: False)
     got = self_update.run()
     assert not got["ok"]
-    assert got["repairs"][-1] == {"check": "launcher", "ok": False}
+    assert got["repairs"][-1] == {"check": "launcher", "ok": False, "detail": "exit code 0\nlauncher not ready"}
 
 
 def test_fast_forward_reports_changed_instructions_and_plan_reads_new_step(monkeypatch, tmp_path):
@@ -129,9 +129,9 @@ def test_fast_forward_reports_changed_instructions_and_plan_reads_new_step(monke
     def repair(argv, cwd):
         if argv[-3:] == ["careerbrew", "plugin", "refresh"]:
             plugins.refresh()
-        return True
+        return True, ""
 
-    monkeypatch.setattr(self_update, "repair", repair)
+    monkeypatch.setattr(self_update, "repair_detail", repair)
     got = self_update.run()
     assert got["updated"] and got["ok"]
     assert str(clone / "commands/work.md") in got["changed_files"]
