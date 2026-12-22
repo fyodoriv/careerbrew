@@ -8626,6 +8626,23 @@ All 14 missing or incorrect key cases stopped before writing.
 - `./` (3): `.python-version`, `pyproject.toml`, `uv.lock`
 - `src/careerbrew/` (1): `py.typed`
 
+## Replaying train f inbox failures (#303, #1236)
+
+**Hypothesis.** Saving both attempts at a group decision preserves the
+partial writes and retry behavior when Python is absent.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_sealed_update step_sealed_projects step_rust13`.
+Compare the sealed case maps with the train and run
+`heavy-run scripts/step-oracle.sh replay` before environment setup.
+
+**Success.** Zero changed sealed answers and zero lost exit, file or
+event checks on either attempt. All three suites pass without Python.
+
+**Pivot.** Investigate any changed sealed answer or mismatched observation
+before using the refreshed records.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
