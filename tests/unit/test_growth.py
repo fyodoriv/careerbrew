@@ -176,8 +176,7 @@ def test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine(hom
     home.mkdir(parents=True, exist_ok=True)
     (home / "machine.yaml").write_text(f"role: {role}\n")
     monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
-    goals.set_upcoming({"kind": "promotion", "title": "Promotion case", "topics": []})
-    _owner(monkeypatch, "goals", "set", "Grow", "--kind", "grow", "--topics", "ai engineering", "--date", "2027-06-01")
+    goals.set_queue([{"kind": "promotion", "title": "Promotion case", "topics": []}, {"kind": "grow", "title": "Grow", "topics": ["ai engineering"]}])
     assert goals.load()["upcoming"]["kind"] == "promotion"
     assert (goals.study_goal(DAY) or {})["kind"] == driver
 

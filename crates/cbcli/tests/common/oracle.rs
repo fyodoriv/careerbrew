@@ -402,13 +402,27 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     home
 }
 
-// Recorded `day run --json` answers are older than US-133: drop the key a home
-// without a `grow` goal prints, and the two new pass-through words.
+// Recorded answers are older than US-133: drop the `day run --json` key a home
+// without a `grow` goal prints, the two new pass-through words, and the
+// `growth_share_max` setting (its `config show` line and its name in the list).
 fn before_us133(stdout: &str) -> String {
     const GROWTH: &str = r#", "growth": {"goal": null, "suggest": "careerbrew goals set \"Grow into AI engineering\" --kind grow --topics \"ai engineering\" --minutes 30", "lane": null}"#;
     stdout
         .replace(GROWTH, "")
         .replace(r#""review", "teach", "lesson"]"#, r#""review"]"#)
+        .replace("growth_share_max, ", "")
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("growth_share_max "))
+        .collect()
+}
+
+#[test]
+fn recorded_answers_drop_only_what_us133_added() {
+    let now = "a 1\ngrowth_share_max   50  default\nwork_claim_minutes 30\nkeys: x, growth_share_max, y\n";
+    assert_eq!(
+        before_us133(now),
+        "a 1\nwork_claim_minutes 30\nkeys: x, y\n"
+    );
 }
 
 pub fn result(observed: &Observed) -> Value {

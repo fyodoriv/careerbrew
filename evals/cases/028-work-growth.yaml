@@ -17,8 +17,8 @@ expect:
   - "Offers the `growth.suggest` command in one line, once a day"
   - "Does not run `careerbrew goals set` itself"
 ---
-id: cli-goals-set-grow-unknown-kind-fails
+id: cli-work-growth-without-a-goal-says-how
 suite: regression
 skill: careerbrew-work-day
-cli: ["goals", "set", "Grow into AI engineering", "--kind", "grew"]
-expect_regex: "invalid choice"
+cli: ["work", "growth"]
+expect_regex: "No growth goal yet"

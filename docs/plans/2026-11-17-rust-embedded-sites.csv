@@ -260,3 +260,5 @@ agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"growth() { cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[""growth""]))'; }",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"""$ROOT/.venv/bin/python"" -c 'from careerbrew import goals; goals.remove(goals.load()[""queue""][0][""id""])'",rust-27
