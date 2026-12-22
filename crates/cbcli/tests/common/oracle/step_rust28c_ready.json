@@ -1,0 +1,309 @@
+{
+  "cases": {
+    "machine_ready_prints_the_rows_with_pages_off#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "jobs/postings.yaml 3 dcd1cd1a2138b85d",
+          "settings.yaml 59 8aa439d21310a2a8"
+        ],
+        "stdout": "FAIL  machine role is corporate  -> careerbrew machine set corporate --label <name>\nFAIL  profile.yaml exists and has no job-hunt fields  -> careerbrew init, then delete job-hunt fields from profile.yaml\nFAIL  profile.yaml has your real name and company (both become leak terms)  -> set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`\nFAIL  no job-hunt folders on this machine  -> careerbrew machine set corporate (it removes untouched examples and refuses real job-hunt data)\nFAIL  a company plugin is installed  -> careerbrew plugin new <company> --connect jira,github,slack (see docs/corporate-machine.md)\nFAIL  installed plugins match their lock hashes  -> careerbrew plugin refresh\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nFAIL  the active ladder comes from a plugin  -> set `ladder: <org>-eng` with `careerbrew data edit settings.yaml` (plugin new does this)\nFAIL  target_level 'principal' is a level of the active ladder  -> set target_level with `careerbrew data edit settings.yaml` to one of ['mid', 'senior', 'staff']\nok    the data folder is not uploaded by a cloud service\nok    no backup target is in a cloud-synced folder\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\nok    the careerbrew repo has no company terms (1 files scanned)\ncorporate readiness: 4/14\n"
+      },
+      "served": true
+    },
+    "machine_ready_reads_a_profile_like_python#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 7;command\": \"machine-ready\";done\": 7;event\": \"report.write\";next\": 8;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 7904 5c91186735912a42",
+          "out/reports/latest.json 4455 84dbf344fae50212",
+          "out/reports/machine-ready-20261130-090000.html 7904 5c91186735912a42",
+          "out/reports/machine-ready-20261130-090000.json 4455 84dbf344fae50212",
+          "profile.yaml 23 2c2a1461c93ce3d6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 7/14; 7 done, 7 blocker(s), 8 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "machine_ready_reads_an_edited_plugin_like_python#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 5;command\": \"machine-ready\";done\": 9;event\": \"report.write\";next\": 6;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 7137 f000c58e79b2e02c",
+          "out/reports/latest.json 3922 03d116c91cd3805c",
+          "out/reports/machine-ready-20261130-090000.html 7137 f000c58e79b2e02c",
+          "out/reports/machine-ready-20261130-090000.json 3922 03d116c91cd3805c",
+          "out/reports/plugin-new-20261130-090000.html 4937 202a48503951037d",
+          "out/reports/plugin-new-20261130-090000.json 1254 87cc91d3a5bd4c51",
+          "plugins.lock.json 506 3c3a4c4ae9e050a7",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+          "plugins/zyxquo/evidence.yaml 73 3b66a8a7844bd802",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2804 f82947b0b2ed4eee",
+          "plugins/zyxquo/sensitive-terms.txt 28 5c8f0ba08c55e157",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 9/14; 9 done, 5 blocker(s), 6 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "machine_ready_reads_an_installed_plugin_like_python#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 5;command\": \"machine-ready\";done\": 9;event\": \"report.write\";next\": 6;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 7195 38379d03c62fa85b",
+          "out/reports/latest.json 3952 e91ebfcd7e8e1817",
+          "out/reports/machine-ready-20261130-090000.html 7195 38379d03c62fa85b",
+          "out/reports/machine-ready-20261130-090000.json 3952 e91ebfcd7e8e1817",
+          "out/reports/plugin-new-20261130-090000.html 4937 202a48503951037d",
+          "out/reports/plugin-new-20261130-090000.json 1254 87cc91d3a5bd4c51",
+          "plugins.lock.json 506 3c3a4c4ae9e050a7",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 9/14; 9 done, 5 blocker(s), 6 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "machine_ready_reads_an_installed_plugin_like_python#1": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "plugins.lock.json 506 5b98caeca842a1fe",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 493 fa13313c09121f48",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 66 ec0bda46dd6a03d9",
+          "sensitive-terms.txt 21 31becc5bf30aa031",
+          "settings.yaml 54 4b40917a9fa32b33",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "ok    machine role is corporate\nok    profile.yaml exists and has no job-hunt fields\nok    profile.yaml has your real name and company (both become leak terms)\nok    no job-hunt folders on this machine\nok    a company plugin is installed\nok    installed plugins match their lock hashes\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nok    the active ladder comes from a plugin\nok    target_level 'senior' is a level of the active ladder\nok    the data folder is not uploaded by a cloud service\nok    no backup target is in a cloud-synced folder\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\nok    the careerbrew repo has no company terms (1 files scanned)\ncorporate readiness: 12/14\n"
+      },
+      "served": true
+    },
+    "machine_ready_reads_the_role_and_ladder_like_python#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 8;command\": \"machine-ready\";done\": 6;event\": \"report.write\";next\": 9;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "out/reports/latest.html 8318 9e956a399d4c7ccd",
+          "out/reports/latest.json 4780 033cd139e8b21284",
+          "out/reports/machine-ready-20261130-090000.html 8318 9e956a399d4c7ccd",
+          "out/reports/machine-ready-20261130-090000.json 4780 033cd139e8b21284",
+          "settings.yaml 34 26d2e1de014053b8"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 6/14; 6 done, 8 blocker(s), 9 next action(s); next: careerbrew init, then delete job-hunt fields from profile.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "machine_ready_reads_the_role_and_ladder_like_python#1": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "settings.yaml 55 536dcd6a3d7e7134"
+        ],
+        "stdout": "ok    machine role is corporate\nFAIL  profile.yaml exists and has no job-hunt fields  -> careerbrew init, then delete job-hunt fields from profile.yaml\nFAIL  profile.yaml has your real name and company (both become leak terms)  -> set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`\nok    no job-hunt folders on this machine\nFAIL  a company plugin is installed  -> careerbrew plugin new <company> --connect jira,github,slack (see docs/corporate-machine.md)\nFAIL  installed plugins match their lock hashes  -> careerbrew plugin refresh\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nFAIL  the active ladder comes from a plugin  -> set `ladder: <org>-eng` with `careerbrew data edit settings.yaml` (plugin new does this)\nok    target_level 'staff' is a level of the active ladder\nok    the data folder is not uploaded by a cloud service\nok    no backup target is in a cloud-synced folder\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\nok    the careerbrew repo has no company terms (1 files scanned)\ncorporate readiness: 7/14\n"
+      },
+      "served": true
+    },
+    "machine_ready_redacts_overlapping_terms_longest_first#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 5;command\": \"machine-ready\";done\": 9;event\": \"report.write\";next\": 6;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 7195 38379d03c62fa85b",
+          "out/reports/latest.json 3952 e91ebfcd7e8e1817",
+          "out/reports/machine-ready-20261130-090000.html 7195 38379d03c62fa85b",
+          "out/reports/machine-ready-20261130-090000.json 3952 e91ebfcd7e8e1817",
+          "out/reports/plugin-new-20261130-090000.html 4937 202a48503951037d",
+          "out/reports/plugin-new-20261130-090000.json 1254 87cc91d3a5bd4c51",
+          "plugins.lock.json 506 3c3a4c4ae9e050a7",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "sensitive-terms.txt 4 876cd7616ff8bdf2",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 9/14; 9 done, 5 blocker(s), 6 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "machine_ready_refuses_what_it_cannot_match#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 6;command\": \"machine-ready\";done\": 8;event\": \"report.write\";next\": 7;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 7456 59e1819eb533a369",
+          "out/reports/latest.json 4122 ca7f65c437ea41d6",
+          "out/reports/machine-ready-20261130-090000.html 7456 59e1819eb533a369",
+          "out/reports/machine-ready-20261130-090000.json 4122 ca7f65c437ea41d6",
+          "out/reports/plugin-new-20261130-090000.html 4937 202a48503951037d",
+          "out/reports/plugin-new-20261130-090000.json 1254 87cc91d3a5bd4c51",
+          "plugins.lock.json 506 3c3a4c4ae9e050a7",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/.notes 10 e3a9b307e58c3ab6",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 8/14; 8 done, 6 blocker(s), 7 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": false
+    },
+    "machine_ready_writes_after_earlier_pages_like_python#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 8;command\": \"machine-ready\";done\": 6;event\": \"report.write\";next\": 9;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 8246 69a8dafbf201e9cf",
+          "out/reports/latest.json 4708 71a732ac070273fe",
+          "out/reports/machine-ready-20261130-090000-8.html 8246 69a8dafbf201e9cf",
+          "out/reports/machine-ready-20261130-090000-8.json 4708 71a732ac070273fe",
+          "out/reports/machine-ready-20261130-090000.html 11 f179b728dec52845",
+          "out/reports/machine-ready-20261130-090000.json 69 9c6877df24cd56f3",
+          "out/reports/other-run-20261101-090000.json 65 6a31ebec717b9e94",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000-8.html\nmachine-ready: blocked: corporate readiness: 6/14; 6 done, 8 blocker(s), 9 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "machine_ready_writes_the_same_page_as_python#0": {
+      "args": [
+        "machine",
+        "ready"
+      ],
+      "label": "machine.ready",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 8;command\": \"machine-ready\";done\": 6;event\": \"report.write\";next\": 9;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.ready\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 8244 51a3fe8c450c8752",
+          "out/reports/latest.json 4704 54122fb5bfe700b5",
+          "out/reports/machine-ready-20261130-090000.html 8244 51a3fe8c450c8752",
+          "out/reports/machine-ready-20261130-090000.json 4704 54122fb5bfe700b5",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 6/14; 6 done, 8 blocker(s), 9 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

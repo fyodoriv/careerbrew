@@ -8281,3 +8281,15 @@ five fewer live suites, zero runtime refusal changes.
 dependency on a local Python installation.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Each case owns a fresh temporary directory. The canonical path length is
+fixed so sealed files that contain the path keep a stable size. In plain
+text and stdout the harness substitutes the case directory and, for the
+network tests, the loopback server address. It keeps the URL path, written
+file digests and event checks.
+
+Machine readiness scans a temporary Git index with one tracked file. The
+plugin tests supply a synthetic machine role directly through the store.
+They create the local plugin before supplying the profile and redaction
+terms for the tested command. Proof history checks the native refusal on
+a real pseudoterminal. No Python PTY process runs in replay.

@@ -46,7 +46,18 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     // A clock pin without an offset takes the machine's zone. The answers
     // must not depend on where they were recorded.
     std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
-    common::prepare_step(setup, |home, scenario| {
+    // Sealed plugin locks contain the canonical home path. Its length
+    // changes ciphertext size. Keep the same path length on Linux and
+    // macOS (where /tmp is a symlink), with a fresh random name per case.
+    let root = fs::canonicalize("/tmp").unwrap();
+    let random = 32usize.checked_sub(root.as_os_str().len()).unwrap();
+    assert!(random >= 12);
+    let dir = tempfile::Builder::new()
+        .prefix("step-")
+        .rand_bytes(random)
+        .tempdir_in(root)
+        .unwrap();
+    let mut home = common::prepare_step(setup, dir, |home, scenario| {
         if recording() {
             common::python_setup(home, scenario);
         }
@@ -79,9 +90,41 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                     common::copy_tree(&common::repo().join(source), &dir.join(name));
                 }
             } else if !recording() {
+                if *args == ["machine", "set", "corporate"] {
+                    let keys = |create| {
+                        careerbrew_vault::synthetic::key_for_data(
+                            &home.data,
+                            std::path::Path::new(&home.key),
+                            create,
+                        )
+                    };
+                    careerbrew_vault::store::Store::new(&home.data, true, &keys)
+                        .write_text(
+                            &home.data.join("machine.yaml"),
+                            "role: corporate\nlabel: corporate\n",
+                        )
+                        .unwrap();
+                    continue;
+                }
+                // Build the synthetic plugin first, then supply the profile
+                // and terms to the readiness command being tested.
+                let mut inputs = Vec::new();
+                if args.starts_with(&["plugin", "new"]) {
+                    for rel in ["profile.yaml", "sensitive-terms.txt"] {
+                        let target = home.data.join(rel);
+                        if target.exists() {
+                            let saved = home._dir.path().join(rel);
+                            fs::rename(&target, &saved).unwrap();
+                            inputs.push((saved, target));
+                        }
+                    }
+                }
                 let mut cmd = Command::new(common::BIN);
                 common::base(&mut cmd, home);
                 let output = cmd.args(*args).output().unwrap();
+                for (saved, target) in inputs {
+                    fs::rename(saved, target).unwrap();
+                }
                 assert!(
                     output.status.success(),
                     "{}: native setup {args:?}: {output:?}",
@@ -89,7 +132,10 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                 );
             }
         }
-    })
+    });
+    home.aliases
+        .push((home._dir.path().display().to_string(), "<root>"));
+    home
 }
 
 fn result(observed: &Observed) -> Value {
@@ -115,6 +161,19 @@ fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bo
     served
 }
 
+// A transfer or intake file lives under this case's random temporary
+// directory. Preserve every component below that directory in the record.
+fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
+    args.iter()
+        .map(|arg| {
+            std::path::Path::new(arg)
+                .strip_prefix(home._dir.path())
+                .map(|path| format!("<root>/{}", path.display()))
+                .unwrap_or_else(|_| (*arg).to_owned())
+        })
+        .collect()
+}
+
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     let thread = std::thread::current();
     let name = thread.name().expect("named test");
@@ -124,7 +183,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
         let (want, served) = common::compare_live(home, args, must_serve, label);
         record(
             &key,
-            json!({"args": args, "label": label, "served": served, "python": result(&want)}),
+            json!({"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),
         );
         return served;
     }
@@ -132,7 +191,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
     let case = &suite["cases"][&key];
     assert_eq!(
         case["args"],
-        json!(args),
+        json!(portable_args(home, args)),
         "{key}: missing or stale arguments"
     );
     assert_eq!(case["label"], label, "{key}: stale case");

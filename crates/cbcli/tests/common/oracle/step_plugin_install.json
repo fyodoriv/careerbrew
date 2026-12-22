@@ -1,0 +1,239 @@
+{
+  "cases": {
+    "plugin_add_installs_a_full_plugin_like_python#0": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 483 d0ea9045a5b3bc44",
+          "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
+          "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo/sensitive-terms.txt 28 5c8f0ba08c55e157",
+          "settings.yaml 37 d172ad5f97d6679c"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
+      },
+      "served": true
+    },
+    "plugin_add_installs_a_full_plugin_like_python#1": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin",
+        "--allow-exec"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 482 fec34ba767849061",
+          "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
+          "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo/sensitive-terms.txt 28 5c8f0ba08c55e157",
+          "settings.yaml 37 d172ad5f97d6679c"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=True\n"
+      },
+      "served": true
+    },
+    "plugin_add_installs_a_full_plugin_like_python#2": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 785",
+          "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
+          "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo/sensitive-terms.txt 28 5c8f0ba08c55e157",
+          "settings.yaml 145"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
+      },
+      "served": true
+    },
+    "plugin_add_installs_a_full_plugin_like_python#3": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin",
+        "--allow-exec"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 785",
+          "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
+          "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo/sensitive-terms.txt 28 5c8f0ba08c55e157",
+          "settings.yaml 145"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=True\n"
+      },
+      "served": true
+    },
+    "plugin_add_installs_a_full_plugin_like_python#4": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 483 d0ea9045a5b3bc44",
+          "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
+          "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo/sensitive-terms.txt 28 5c8f0ba08c55e157",
+          "profile.yaml 45 351a496ebf95b99d",
+          "settings.yaml 33 6a447eab482947c4"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
+      },
+      "served": true
+    },
+    "plugin_add_installs_a_full_plugin_like_python#5": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin",
+        "--allow-exec"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 482 fec34ba767849061",
+          "plugins/zyxquo/careerbrew-plugin.yaml 464 22e7ddbae584c883",
+          "plugins/zyxquo/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo/sensitive-terms.txt 28 5c8f0ba08c55e157",
+          "profile.yaml 45 351a496ebf95b99d",
+          "settings.yaml 33 6a447eab482947c4"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=True\n"
+      },
+      "served": true
+    },
+    "plugin_add_redacts_overlapping_terms_longest_first#0": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 498 574e3ac85beab93a",
+          "plugins/zyxquo-corp/careerbrew-plugin.yaml 469 412dbe7caf1d5cf4",
+          "plugins/zyxquo-corp/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo-corp/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo-corp/sensitive-terms.txt 24 b1c12c9f20b4ff18",
+          "sensitive-terms.txt 7 9e5cc24f8fbb55a3",
+          "settings.yaml 37 d172ad5f97d6679c"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
+      },
+      "served": true
+    },
+    "plugin_add_redacts_overlapping_terms_longest_first#1": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"plugin.add\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 498 574e3ac85beab93a",
+          "plugins/zyxquo-corp/careerbrew-plugin.yaml 469 412dbe7caf1d5cf4",
+          "plugins/zyxquo-corp/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/zyxquo-corp/ladders/zyxquo-eng.yaml 3795 b615cdbc4ad445fc",
+          "plugins/zyxquo-corp/sensitive-terms.txt 24 b1c12c9f20b4ff18",
+          "profile.yaml 40 69e0c7f5e261bdf8",
+          "sensitive-terms.txt 7 9e5cc24f8fbb55a3",
+          "settings.yaml 37 d172ad5f97d6679c"
+        ],
+        "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
+      },
+      "served": true
+    },
+    "plugin_add_refuses_what_it_cannot_match#0": {
+      "args": [
+        "plugin",
+        "add",
+        "<root>/live/home/zyxquo-plugin"
+      ],
+      "label": "plugin.add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"plugin.add\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: plugin zyxquo extends other, which is not installed (fix: `careerbrew plugin add <other repo>` first)\n"
+      },
+      "served": false
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}
