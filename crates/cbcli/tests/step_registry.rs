@@ -70,6 +70,26 @@ fn committed() -> Value {
 }
 
 #[test]
+fn exclusive_group_members_require_one_long_flag() {
+    let result = observe(
+        &home(),
+        r#"
+rejected = []
+for flags in [("-a",), ("--all", "-a"), ("--all", "--everything")]:
+    group = argparse.ArgumentParser().add_mutually_exclusive_group()
+    try:
+        gen._group_flag(group.add_argument(*flags, action="store_true"))
+    except ValueError as e:
+        assert "exactly one long option" in str(e)
+        rejected.append(flags)
+print(json.dumps(len(rejected)))
+"#,
+        &[],
+    );
+    assert_eq!(result, 3);
+}
+
+#[test]
 fn fresh_export_matches_every_byte_and_restores_the_terminal_width() {
     let h = home();
     fs::write(h.home.join("registry.json"), REGISTRY).unwrap();
