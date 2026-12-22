@@ -45,13 +45,20 @@ def test_every_drill_item_is_complete_unique_and_names_a_real_rubric():
         assert it["round"] in {"coding", "system-design", "behavioral"}, it["id"]
 
 
-def test_staff_system_design_goes_from_worked_to_faded_to_solo():
-    staged = [it for it in _items() if it.get("stage")]
-    order = [it["stage"] for it in staged]
-    assert order[0] == "worked" and "faded" in order and order[-1] == "solo"
-    assert order == sorted(order, key=["worked", "faded", "solo"].index), "a later stage never comes before an earlier one"
-    worked = staged[0]["teach"]
+def test_each_staged_topic_goes_from_worked_to_faded_to_solo():
+    topics: dict[str, list[dict]] = {}
+    for it in _items():
+        if it.get("stage"):
+            topics.setdefault(it["topic"], []).append(it)
+    assert {"staff system design", "llm system design"} <= set(topics)
+    for topic, staged in topics.items():
+        order = [it["stage"] for it in staged]
+        assert order[0] == "worked" and "faded" in order and order[-1] == "solo", topic
+        assert order == sorted(order, key=["worked", "faded", "solo"].index), f"{topic}: a later stage never comes before an earlier one"
+    worked = topics["staff system design"][0]["teach"]
     assert all(step in worked for step in ("Scope", "Numbers", "Design", "Trade-off", "10x", "Operations")), "the worked example shows every step"
+    ai = topics["llm system design"][0]["teach"]
+    assert all(step in ai for step in ("Scope", "Scoring", "Data", "Flow", "Numbers", "Failure")), "the worked example shows every step"
 
 
 def test_a_new_learner_is_served_the_worked_example_before_the_faded_ones(home):

@@ -63,6 +63,19 @@ pub const PATTERNS: &[&str] = &[
     "math and geometry",
     "bit manipulation",
 ];
+/// `exercises.AI_PATTERNS`. Their reference solutions are checked in Python
+/// only: the native reference runner covers the classic curriculum.
+pub const AI_PATTERNS: &[&str] = &[
+    "python for ai work",
+    "calling a model",
+    "prompts and context",
+    "search and retrieval",
+    "evals",
+    "agents and tools",
+    "safety",
+    "cost speed and logs",
+    "how models work",
+];
 
 pub fn slope_limit(expected: &str) -> f64 {
     COMPLEXITY_SLOPE
@@ -201,7 +214,7 @@ pub fn structure(ex: &Value) -> Result<Vec<String>, Vec<String>> {
     let pattern = &ex["pattern"];
     if !pattern
         .as_str()
-        .is_some_and(|pattern| PATTERNS.contains(&pattern))
+        .is_some_and(|pattern| PATTERNS.contains(&pattern) || AI_PATTERNS.contains(&pattern))
     {
         let shown = pattern
             .as_str()
@@ -219,6 +232,20 @@ pub fn structure(ex: &Value) -> Result<Vec<String>, Vec<String>> {
     }
     if ex["hints"].as_array().map_or(0, Vec::len) < 2 {
         problems.push("needs at least 2 hints".into());
+    }
+    if let Some(guides) = ex.get("guides") {
+        let ok = guides.as_array().is_some_and(|rows| {
+            rows.len() <= 2
+                && rows.iter().all(|row| {
+                    row["title"].as_str().is_some_and(|t| !t.trim().is_empty())
+                        && row["url"]
+                            .as_str()
+                            .is_some_and(|u| u.starts_with("https://"))
+                })
+        });
+        if !ok {
+            problems.push("guides must be at most 2 rows of title and an https:// url".into());
+        }
     }
     Ok(problems)
 }
