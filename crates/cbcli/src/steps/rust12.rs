@@ -280,6 +280,12 @@ fn note(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let set = args.text("set").filter(|value| !value.is_empty());
     let consume = args.flag("consume");
     let root = &ctx.root;
+    // Python reads the `--set` file before it looks up the project.
+    if set.is_none() {
+        if let Some(outcome) = unknown_project(ctx, "learn.note", project) {
+            return Some(outcome);
+        }
+    }
     if !key_present() {
         return None;
     }
@@ -535,7 +541,7 @@ fn no_folder(root: &Path, project: &str) -> bool {
 /// `learn status` on a project with no folder: Python's `KeyError`. Its text holds the name in quotes, so the `repr` of the
 /// whole message takes double quotes. None when the project has a folder or
 /// the name needs escapes: the caller's own checks then decide.
-fn unknown_project(ctx: &Ctx, project: &str) -> Option<Outcome> {
+fn unknown_project(ctx: &Ctx, command: &str, project: &str) -> Option<Outcome> {
     let plain = project
         .chars()
         .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '"' | '\\'));
@@ -546,7 +552,7 @@ fn unknown_project(ctx: &Ctx, project: &str) -> Option<Outcome> {
     let message = format!(
         "\"no learn project '{project}'; start with `careerbrew learn start {project} --repo PATH`\""
     );
-    ctx.python_error("learn.status", "keyerror", &message)
+    ctx.python_error(command, "keyerror", &message)
 }
 
 /// The checks `learn status` and `learn next` share: the clock and key, the
@@ -589,7 +595,7 @@ fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let project = args.text("project")?;
     let root = &ctx.root;
     let slug = lp::slug(project);
-    if let Some(outcome) = unknown_project(ctx, project) {
+    if let Some(outcome) = unknown_project(ctx, "learn.status", project) {
         return Some(outcome);
     }
     let concepts = study_shape(root, &slug)?;
