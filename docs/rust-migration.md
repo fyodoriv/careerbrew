@@ -10668,8 +10668,8 @@ The body and the `X-Careerbrew-Cache` header equal Python's.
 Every other home forwards, and so does a home with a career-ops tracker, tutor
 clocks, a strategy that Python would plan again, or a stored value Python reads
 another way.
-The plan pace now stops at the weekly limit, as in Python (`jobs week` and
-`jobs metric` read the same measure).
+The route stops the plan pace at the weekly limit, as Python does; the
+shared measure is unchanged.
 
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.

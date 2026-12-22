@@ -897,10 +897,15 @@ fn hours(io: &Io, data: &J) -> Option<Hours> {
         Err(why) => J::map(vec![("value", J::Null), ("why", J::Str(why))]),
     };
     let set = data.get("set")?;
+    // Python's pace never passes the weekly limit.
+    let (mut plan, cap) = (pace.get("plan")?, pace.get("cap")?);
+    if cap.num() < plan.num() {
+        plan = cap;
+    }
     let json = J::map(vec![
         ("week", week.clone()),
-        ("plan", pace.get("plan")?.clone()),
-        ("cap", pace.get("cap")?.clone()),
+        ("plan", plan.clone()),
+        ("cap", cap.clone()),
         ("total", total.clone()),
         ("target_total", target.clone()),
         ("used_pct", used),
@@ -912,7 +917,7 @@ fn hours(io: &Io, data: &J) -> Option<Hours> {
     Some(Hours {
         set: matches!(set, J::Bool(true)),
         week: week.num(),
-        plan: pace.get("plan")?.num(),
+        plan: plan.num(),
         json,
     })
 }

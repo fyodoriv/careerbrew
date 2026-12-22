@@ -715,8 +715,6 @@ pub fn compute(io: &Io) -> Option<J> {
             ("tripped", J::Bool(crossed)),
         ]));
     }
-    // The plan pace never passes the weekly limit, as in Python.
-    let pace = s.hours_per_week.min(s.cap_hours_week);
     let comparison = |base: J, target: f64, pivot: f64, line: &str| {
         J::map(vec![
             ("baseline", base),
@@ -747,7 +745,7 @@ pub fn compute(io: &Io) -> Option<J> {
             "hours-week",
             comparison(
                 J::Float(py_round(bh / bw, 3)),
-                pace,
+                s.hours_per_week,
                 s.cap_hours_week,
                 "over-cap",
             ),
@@ -821,7 +819,7 @@ pub fn compute(io: &Io) -> Option<J> {
         (
             "pace",
             J::map(vec![
-                ("plan", J::Float(pace)),
+                ("plan", J::Float(s.hours_per_week)),
                 ("cap", J::Float(s.cap_hours_week)),
             ]),
         ),
