@@ -110,7 +110,7 @@ fn folded(value: &str) -> Option<String> {
             return None;
         }
     }
-    Some(value.to_lowercase())
+    Some(careerbrew_tutor::casefold(value))
 }
 
 fn company(name: &str) -> Option<String> {
@@ -1816,10 +1816,27 @@ fn my_inputs(root: &Path, vault: &Context) -> Option<Canon> {
             }
         }
     }
-    vault
+    let search = vault
         .store()
         .read_json(&root.join("jobs/search.json"), Canon::Null, false)
         .ok()?;
+    // `float()` in `search.settings` raises on an int too large for a float.
+    if let Canon::Map(items) = &search {
+        let huge = [
+            "baseline_hours",
+            "baseline_weeks",
+            "cap_hours_week",
+            "hours_per_week",
+        ]
+        .iter()
+        .any(|key| {
+            matches!(crate::stored::get(items, key), Some(Canon::Int(n))
+                if !n.to_string().parse::<f64>().is_ok_and(f64::is_finite))
+        });
+        if huge {
+            return None;
+        }
+    }
     let logged = vault
         .store()
         .read_jsonl(&root.join("jobs/applications.jsonl"), false)

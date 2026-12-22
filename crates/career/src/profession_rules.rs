@@ -189,19 +189,18 @@ pub fn countries_in(text: &str) -> BTreeSet<&'static str> {
 /// The title without its place, so one job in two cities has one key.
 pub fn title_key(title: &str) -> String {
     let p = patterns();
-    let bare = p
-        .place_words
-        .replace_all(title, |found: &regex::Captures| {
-            // `\banywhere\b(?! in)`: "anywhere in ..." stays.
-            let after = found
-                .name("anywhere")
-                .and_then(|m| title[m.end()..].get(..3));
-            match after {
-                Some(next) if next.eq_ignore_ascii_case(" in") => found[0].to_owned(),
-                _ => " ".to_owned(),
-            }
-        })
-        .to_lowercase();
+    let bare = p.place_words.replace_all(title, |found: &regex::Captures| {
+        // `\banywhere\b(?! in)`: "anywhere in ..." stays.
+        let after = found
+            .name("anywhere")
+            .and_then(|m| title[m.end()..].get(..3));
+        match after {
+            Some(next) if next.eq_ignore_ascii_case(" in") => found[0].to_owned(),
+            _ => " ".to_owned(),
+        }
+    });
+    // Python casefolds: a final sigma is the same letter as any other.
+    let bare = careerbrew_tutor::casefold(&bare);
     p.words
         .find_iter(&bare)
         .map(|m| m.as_str())

@@ -73,6 +73,11 @@ REPLY = {
         job(7, "Tailspin Sample", title="Data Scientist", text="This role is open only to candidates in the United States. Bachelor's degree. Kafka.", salary=cad(130000, 160000)),
         job(8, "Far Sample", location="Remote - US", text="Python"),
         job(9, "Quiet Sample", title="Machine Learning Engineer", text="", workplace="", location="Vancouver, BC"),
+        # Python casefolds a final sigma, so each pair is one job.
+        job(10, "Sigma Sample", title="AI Engineer ΟΣ", text="Bachelor's degree. Docker."),
+        job(11, "Sigma Sample", title="AI Engineer οσ", text="Bachelor's degree. Docker."),
+        job(12, "ΟΔΟΣ Sample", text="Bachelor's degree. Kafka."),
+        job(13, "οδοσ Sample", text="Bachelor's degree. Kafka."),
     ],
     "hn": [{"company": "Orange Sample", "text": "Orange Sample | AI Engineer | Remote (Canada) | CA$140,000 - CA$170,000", "url": "https://news.example.com/1", "month": "2026-11"}],
     "hn_months": ["2026-11"],

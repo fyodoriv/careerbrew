@@ -25,7 +25,8 @@ pub fn read(ctx: &Context) -> Option<Answer> {
 }
 
 /// The server runs one thread for each connection, and a mark reads the
-/// report and writes it back: one at a time, or a mark is lost.
+/// report and writes it back: one at a time, or a mark is lost. Python takes no
+/// lock, so a mark it saves at the same moment can still be lost.
 static MARKS: Mutex<()> = Mutex::new(());
 
 /// The `profession.act` branch of `server.post`; None forwards.

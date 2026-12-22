@@ -250,6 +250,7 @@ fn hands_over(now: &str, case: &Value) {
         out.to_string()
     };
     let huge = format!("current_pay_cad_year: 1{}\n", "0".repeat(400));
+    let setting = format!("{{\"hours_per_week\": 1{}}}", "0".repeat(400));
     let report = report.as_str();
     let preferences = "jobs/preferences-2027.yaml";
     let folder = "jobs/profession/x.json/keep";
@@ -283,6 +284,7 @@ fn hands_over(now: &str, case: &Value) {
         ("a damaged search", "jobs/search.json", broken(), true),
         ("a damaged application log", log, broken(), true),
         ("a huge current pay", preferences, huge, true),
+        ("a huge search setting", "jobs/search.json", setting, true),
     ];
     for (name, file, text, view) in damage {
         let home = home(now, case);
