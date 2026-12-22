@@ -8410,6 +8410,14 @@ lock. The four recorded updates matched Python. Missing and incorrect keys
 left all ten selected inputs unchanged. The empty-home probe has no shown
 draft, so it cannot measure this write.
 
+Feed key checks before saving a PM update
+
+- **Hypothesis**: Checking both feed logs before a save prevents an unreadable feed from leaving a changed message or a lock.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_update`. Set `pm_slack` without a receipt. Compare the entire synthetic data folder before and after each missing or wrong key case.
+- **Success**: All 24 key failures return 64, with 0 new paths and 0 changed or removed records. The 4 successful recordings still match.
+- **Pivot**: Stop if 1 refusal changes any name or byte.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-18: Port evidence, promotion, standup and work profiles (7 files)
 
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
