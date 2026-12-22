@@ -570,3 +570,59 @@ def claim(rule: str, row: dict[str, Any], country: str) -> str:
     if rule == "tools":
         return f"asks for: {', '.join(row['tools'])}"
     return f"an opening for {rule.partition(':')[2]} here, {row['workplace'] or 'workplace not stated'} | {row['location'][:120]}"
+
+
+# ---------- the web page ----------
+
+WEB_INPUTS = ("education", "pay_floor", "current_base", "currency")
+
+
+def view() -> dict[str, Any]:
+    """The newest report as the Job hunt page shows it. Its tables are the ones of the report page, so both show the same numbers."""
+    from .. import runs
+
+    me = private_inputs()
+    out: dict[str, Any] = {
+        "report": None,
+        "me": {k: me[k] for k in WEB_INPUTS if k in me},
+        "countries": [[code, words[0]] for code, words in rules.COUNTRIES.items()],
+        "places": list(rules.PLACES),
+        "levels": list(rules.LEVELS),
+    }
+    if not saved():
+        return out
+    rep = load()
+    q, checks = rep["question"], rep["result"]["checks"]
+    out["report"] = {
+        "id": rep["id"],
+        "at": rep["at"],
+        "question": {k: q[k] for k in ("from", "to", "country", "place")} | {"meanings": [f"{m['name']}={','.join(m['titles'])}" + (f"@{m['soc']}" if m["soc"] else "") for m in q["meanings"]]},
+        "verdicts": [{"name": v["name"], "text": v["text"], "first_step": v["first_step"], "stop_after": v["stop_after"], "estimate": v["estimate"] and {k: v["estimate"][k] for k in ("low", "high")}} for v in rep["result"]["verdicts"]],
+        "tables": [{"title": t.title, "headers": t.headers, "rows": t.rows, "empty": t.empty} for t in runs.profession_switch(rep).tables if not t.title.startswith("Sample for ")],
+        "samples": [
+            {
+                "rule": rule,
+                "status": checks[rule]["status"],
+                "right": checks[rule]["right"],
+                "labelled": checks[rule]["labelled"],
+                "rows": [{**{k: r[k] for k in ("company", "title", "url", "label")}, "claim": claim(rule, r, q["country"])} for r in rows],
+            }
+            for rule, rows in rep["samples"].items()
+        ],
+    }
+    return out
+
+
+def act(body: dict[str, Any]) -> dict[str, Any]:
+    """The page's two controls: `check` asks the question (your side is saved first), `label` saves one sample."""
+    if body.get("action") == "check":
+        for key, value in dict(body.get("me") or {}).items():
+            if key not in WEB_INPUTS:
+                raise ProfessionError(f"use one of: {', '.join(WEB_INPUTS)}")
+            set_input(f"{key}={value}")
+        check(str(body.get("from") or ""), str(body.get("to") or ""), str(body.get("country") or "CA"), str(body.get("place") or "any"), [str(m) for m in body.get("meanings") or []], bool(body.get("fresh")))
+    elif body.get("action") == "label":
+        label(str(body.get("id") or "latest"), str(body.get("rule") or ""), str(body.get("labels") or ""))
+    else:
+        raise ProfessionError("send action check or label")
+    return view()

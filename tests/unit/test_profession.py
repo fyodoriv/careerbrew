@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from careerbrew import actions, cli, connectors, machine, privacy, report, runs, store
+from careerbrew import actions, cli, connectors, machine, privacy, report, runs, server, store
 from careerbrew.jobs import profession, search, strategy
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -259,3 +259,48 @@ def test_catalog_adds_only_the_profession_report():
     # Pin only this row: a later catalog successor may change other actions.
     live = {a["name"]: a for a in json.loads(json.dumps(actions.catalog()))}
     assert live["jobs.profession"] == next(a for a in new if a["name"] == "jobs.profession")
+
+
+# ---------- the web page (`/api/jobs/profession`) ----------
+
+
+def test_the_web_page_asks_and_labels_and_shows_the_report_pages_numbers(home, sources):
+    path = "/api/jobs/profession"
+    assert server.profession_switch()["report"] is None
+    ask = {"action": "check", "from": "software developer", "to": "AI engineer", "country": "CA", "place": "remote", "meanings": ASK, "me": {"education": "bachelor", "pay_floor": "150000"}}
+    d = server.post(path, ask)
+    assert d["me"] == {"education": "bachelor", "pay_floor": 150000.0}
+    assert d["report"]["question"]["meanings"] == ["AI engineer=ai engineer@15-2051.00"], "the form gets back what it can send again"
+    assert d["report"]["verdicts"][0]["estimate"] is None
+    for s in d["report"]["samples"]:
+        d = server.post(path, {"action": "label", "id": d["report"]["id"], "rule": s["rule"], "labels": "r" * len(s["rows"])})
+    shown = d["report"]["verdicts"][0]
+    saved = verdict(profession.load())
+    assert (shown["text"], shown["estimate"]["high"]) == (saved["text"], saved["estimate"]["high"])
+    page = [t for t in runs.profession_switch(profession.load()).tables if not t.title.startswith("Sample for ")]
+    assert [t["rows"] for t in d["report"]["tables"]] == [t.rows for t in page]
+    json.dumps(d)
+
+
+def test_the_web_page_sends_no_private_value(job_home, sources):
+    body = {"action": "check", "from": "software developer", "to": "AI engineer", "meanings": ASK, "me": {"pay_floor": "154321", "current_base": "165432"}}
+    server.post("/api/jobs/profession", body)
+    assert sources
+    assert not [x for x in ("154321", "165432", *CANARIES) if x in "\n".join(sources)]
+
+
+@pytest.mark.parametrize(
+    ("body", "words"),
+    [
+        ({"action": "check", "from": "a", "to": "b", "me": {"pay_floor": "0"}}, "pay_floor must be above 0"),
+        ({"action": "check", "from": "a", "to": "b", "me": {"skills": "x"}}, "use one of"),
+        ({"action": "check", "from": "", "to": "b"}, "name both professions"),
+        ({"action": "label", "rule": "pay", "labels": "r"}, "no report yet"),
+        ({"action": "send"}, "check or label"),
+    ],
+)
+def test_the_web_page_refuses_a_wrong_request_before_any_public_read(home, sources, body, words):
+    with pytest.raises(server.ApiError, match=words) as refused:
+        server.post("/api/jobs/profession", body)
+    assert refused.value.status == 400
+    assert sources == []

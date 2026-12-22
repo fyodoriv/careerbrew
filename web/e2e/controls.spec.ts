@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { Page, Route } from "@playwright/test";
 import { NOW, OUT, TOKEN } from "../playwright.config";
+import { profession } from "./profession-fixture";
 import { runOwnedVisit, trackPageErrors } from "./controls-route-owner";
 
 // The control inventory (US-72): every input, select, textarea, checkbox, button, form, and button-styled link in
@@ -234,6 +235,11 @@ const VISITS: Visit[] = [
       const s = j.strategy as { suggested: Record<string, unknown[]>; tiers: Record<string, unknown[]> };
       return { ...j, strategy: { ...s, tiers: { ...s.tiers, dream: [s.suggested.dream[0]] } } };
     }),
+  },
+  {
+    // The seed has no profession report (US-131): this state shows its form, its samples and their marks.
+    view: "Job hunt", state: "a profession report", hash: "jobs", ready: heading("Is another profession realistic?"), personal: true,
+    before: (_page, ctx) => ctx.patch("**/api/jobs/profession", () => ({ ...profession(false) })),
   },
   { view: "Interviews", state: "as seeded", hash: "interviews", ready: heading(/Shared patterns across/), personal: true },
   {

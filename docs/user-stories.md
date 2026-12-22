@@ -2474,12 +2474,14 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a source that cannot be read or a meaning with no opening, then the report names it; no opening found is never shown as a 0% chance.
   - Given private values in my data folder, when the report is made, then no request holds one; the report is saved encrypted in the private data folder.
   - Given a corporate-role machine, when I run the command, then it refuses.
+  - Given the web app, when I open Job hunt, then I can ask the question, mark each sample row and read the same numbers as the report page.
 - **Metric**: wrong labels out of 30 for each keyword rule, saved with each report. **Target**: at most 3 of 30 on the first real run; the pivot line is 6 of 30 after one fix.
 - **Skill**: `skills/careerbrew-profession-switch` (it hands off to US-121)
-- **Web views**: none yet
+- **Web views**: Job hunt ("Is another profession realistic?")
 
 | Case | Test | Log event |
 |---|---|---|
+| the web form, the sample marks, the estimate and a refused question | `web/e2e/profession.spec.ts`, `web/visual/us-131-profession-switch.spec.ts` | `jobs.profession`, `web.act` |
 | private inputs, companies counted once, no verdict before labels, labeled verdict with its conditions, unread board named, no private value in a request, corporate refusal | `tests/e2e/us-131-profession-switch.sh` | `jobs.profession` |
 
 ## US-481: Decide what happens to every open item in one project

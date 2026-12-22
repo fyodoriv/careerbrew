@@ -115,7 +115,7 @@ SOURCE_KINDS = frozenset(
 TIERS = frozenset({"personal", "corporate", "dream", "target", "practice"})
 # The web app's views, by route name (`server._route`): a path parameter (a company, a page) is never part of the name.
 VIEW_ROUTES = frozenset(
-    """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search interviews interviews.company overview inbox
+    """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search jobs.profession interviews interviews.company overview inbox
     checklist standup actions review setup cards library library.page teach drill goals mistakes exercises reports
     reports.page promises indie work.projects""".split()
 )
@@ -123,7 +123,7 @@ VIEW_ROUTES = frozenset(
 WEB_ACTS = frozenset(
     """inbox.accept inbox.dismiss inbox.answer inbox.reopen inbox-group.accept inbox-group.dismiss notifications.read
     notifications.accept notifications.dismiss notifications.snooze promises.done promises.dropped actions.run pm.draft
-    pm.send config drill.voice teach.complete teach.draft teach.feedback goals jobs.choose jobs.unchoose approvals.decide
+    pm.send config drill.voice teach.complete teach.draft teach.feedback goals jobs.choose jobs.unchoose jobs.profession approvals.decide
     tasks tasks.done cards.review explanations.flag watch.on watch.off watch.pause watch.resume watch.reload""".split()
 )
 # What an event did (`action`): the fixed verbs careerbrew's own code emits; any other value never leaves.

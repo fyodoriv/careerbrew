@@ -1,0 +1,146 @@
+import { useState } from "react";
+import { useAct } from "./act";
+import { ActStatus } from "./act-status";
+import { api, webUrl } from "./api";
+import type { ProfessionCell, ProfessionSample, ProfessionSwitch } from "./api";
+import { useData } from "./useData";
+import { DataTable, Empty, Section, State } from "./views";
+
+// US-131: is a switch to another profession realistic? One question in, one report out. The numbers and tables come
+// from careerbrew.jobs.profession, the same ones as the CLI's report page; this file only asks, shows and labels.
+
+type Letter = "r" | "w" | "-";
+const LETTER: Record<string, Letter> = { right: "r", wrong: "w" };
+const PLACE_NAMES: Record<string, string> = { remote: "Remote", hybrid: "Hybrid", office: "Office", any: "Any" };
+const LEVEL_NAMES: Record<string, string> = { none: "No degree", diploma: "Diploma", bachelor: "Bachelor's", master: "Master's", phd: "PhD" };
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+
+function ruleName(rule: string): string {
+  const [kind, meaning] = rule.split(":");
+  return meaning ? `Openings for ${meaning.replace(/-/g, " ")}` : `${kind[0].toUpperCase()}${kind.slice(1)}`;
+}
+
+function Cell({ cell }: { cell: ProfessionCell }) {
+  if (typeof cell === "string") return <>{cell}</>;
+  const url = webUrl(cell[1]);
+  return url ? <a href={url} rel="noreferrer noopener" target="_blank">{cell[0]}</a> : <>{cell[0]}</>;
+}
+
+function Ask({ d, busy, onAsk }: { d: ProfessionSwitch; busy: boolean; onAsk: (body: Record<string, unknown>) => void }) {
+  const q = d.report?.question;
+  const [f, setF] = useState({
+    from: q?.from ?? "", to: q?.to ?? "", country: q?.country ?? "CA", place: q?.place ?? "remote", meanings: (q?.meanings ?? []).join("\n"),
+    education: String(d.me.education ?? ""), pay_floor: String(d.me.pay_floor ?? ""), current_base: String(d.me.current_base ?? ""), currency: String(d.me.currency ?? ""),
+  });
+  const set = (key: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [key]: e.target.value });
+  const submit = () => {
+    // A new target job drops the old meanings, unless the owner wrote new ones.
+    const kept = q && f.to.trim() !== q.to && f.meanings === q.meanings.join("\n") ? "" : f.meanings;
+    const me = Object.fromEntries((["education", "pay_floor", "current_base", "currency"] as const).filter((k) => f[k].trim() !== String(d.me[k] ?? "")).map((k) => [k, f[k].trim()]));
+    onAsk({ action: "check", from: f.from, to: f.to, country: f.country, place: f.place, meanings: kept.split("\n").map((m) => m.trim()).filter(Boolean), me });
+  };
+  return (
+    <form className="goal-form" aria-label="Ask about a profession" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <label className="field-block">Your job now<input aria-label="Your job now" value={f.from} maxLength={80} onChange={set("from")} placeholder="e.g. Software developer" /></label>
+      <label className="field-block">The job you want<input aria-label="The job you want" value={f.to} maxLength={80} onChange={set("to")} placeholder="e.g. Data scientist" /></label>
+      <label className="field-block">Country<select aria-label="Country" value={f.country} onChange={set("country")}>{d.countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
+      <label className="field-block">Where you work<select aria-label="Where you work" value={f.place} onChange={set("place")}>{d.places.map((p) => <option key={p} value={p}>{PLACE_NAMES[p] ?? p}</option>)}</select></label>
+      <details className="row-details">
+        <summary>Your side: education and pay (stays on this machine)</summary>
+        <div className="goal-form">
+          <label className="field-block">Education<select aria-label="Education" value={f.education} onChange={set("education")}>{!d.me.education && <option value="">Not set</option>}{d.levels.map((l) => <option key={l} value={l}>{LEVEL_NAMES[l] ?? l}</option>)}</select></label>
+          <label className="field-block">Lowest yearly base pay you accept<input aria-label="Lowest pay" type="number" min={1} value={f.pay_floor} onChange={set("pay_floor")} /></label>
+          <label className="field-block">Your yearly base pay now<input aria-label="Pay now" type="number" min={1} value={f.current_base} onChange={set("current_base")} /></label>
+          <label className="field-block">Currency of your pay<input aria-label="Currency" value={f.currency} maxLength={3} onChange={set("currency")} placeholder="e.g. CAD" /></label>
+        </div>
+      </details>
+      <details className="row-details">
+        <summary>What the job can mean (optional)</summary>
+        <label className="field-block">One meaning per line: name=job title, job title<textarea aria-label="Meanings" rows={3} value={f.meanings} onChange={set("meanings")} placeholder="AI engineer=ai engineer, applied ai engineer" /></label>
+      </details>
+      <p className="muted small">Only the job names and the country go to public job sites.</p>
+      <div className="buttons"><button className="primary" type="submit" disabled={busy || !f.from.trim() || !f.to.trim()}>Check this switch</button></div>
+    </form>
+  );
+}
+
+// One sample: each row says what careerbrew read, and the owner marks it. The marks stay here until Save.
+function Sample({ s, busy, onSave }: { s: ProfessionSample; busy: boolean; onSave: (labels: string) => void }) {
+  const [marks, setMarks] = useState<Letter[]>(() => s.rows.map((r) => LETTER[r.label] ?? "-"));
+  const mark = (i: number, letter: Letter) => setMarks(marks.map((m, j) => (j === i ? (m === letter ? "-" : letter) : m)));
+  const name = ruleName(s.rule);
+  return (
+    <details className="row-details">
+      <summary>{name}: {s.status === "checked" ? `checked, ${s.right} of ${s.labelled} right` : `${s.labelled} of ${s.rows.length} rows marked`}</summary>
+      <ol className="rows">{s.rows.map((r, i) => {
+        const url = webUrl(r.url);
+        return (
+          <li key={`${r.url}-${i}`}>
+            <strong>{r.company}</strong>: {url ? <a href={url} rel="noreferrer noopener" target="_blank">{r.title}</a> : r.title}
+            <div className="small">{r.claim}</div>
+            <div className="buttons">
+              <button type="button" className="chip" aria-label={`${name} row ${i + 1}: right`} aria-pressed={marks[i] === "r"} disabled={busy} onClick={() => mark(i, "r")}>Right</button>
+              <button type="button" className="chip" aria-label={`${name} row ${i + 1}: wrong`} aria-pressed={marks[i] === "w"} disabled={busy} onClick={() => mark(i, "w")}>Wrong</button>
+            </div>
+          </li>
+        );
+      })}</ol>
+      <div className="buttons"><button type="button" aria-label={`Save marks: ${name}`} disabled={busy} onClick={() => onSave(marks.join(""))}>Save marks</button></div>
+    </details>
+  );
+}
+
+export function ProfessionSwitchBlock() {
+  const q = useData(api.professionSwitch);
+  const act = useAct();
+  const [doing, setDoing] = useState("");
+  const send = (body: Record<string, unknown>, label: string) => {
+    setDoing(label);
+    void act.run(() => api.askProfession(body)).then((r) => r && q.reload());
+  };
+  return (
+    <State q={q} label="the profession check">
+      {(d) => {
+        const r = d.report;
+        const waiting = r?.samples.filter((s) => s.rows.length > 0 && s.status !== "checked").length ?? 0;
+        return (
+          <Section title="Is another profession realistic?" block="profession" action={r ? <span className="count">{waiting ? `${waiting} to check` : "checked"}</span> : undefined}>
+            {r ? (
+              <>
+                <p><strong>{r.question.from} to {r.question.to}</strong></p>
+                <ul className="tiles">{r.verdicts.map((v) => (
+                  <li key={v.name} className="tile">
+                    <div className="row-head"><strong>{v.name}</strong><span className="tag">{v.estimate ? `Estimate: ${percent(v.estimate.low)} to ${percent(v.estimate.high)}` : "No estimate yet"}</span></div>
+                    <div>{v.text}</div>
+                    <div className="small">First step: {v.first_step}</div>
+                    {v.stop_after !== null && <div className="small">Change course after {v.stop_after} applications with no interview.</div>}
+                  </li>
+                ))}</ul>
+                {waiting > 0 && <p className="callout">Mark each sample row right or wrong. An estimate shows only after its samples are complete.</p>}
+                <h3>Check the samples</h3>
+                {r.samples.filter((s) => s.rows.length > 0).map((s) => (
+                  <Sample key={`${r.id}-${s.rule}`} s={s} busy={act.busy} onSave={(labels) => send({ action: "label", id: r.id, rule: s.rule, labels }, "Saving your marks…")} />
+                ))}
+                <h3>Behind the answer</h3>
+                {r.tables.map((t) => (
+                  <details key={t.title} className="row-details">
+                    <summary>{t.title}</summary>
+                    {t.rows.length ? (
+                      <DataTable>
+                        <thead><tr>{t.headers.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                        <tbody>{t.rows.map((row, i) => <tr key={i}>{row.map((c, j) => <td key={j}><Cell cell={c} /></td>)}</tr>)}</tbody>
+                      </DataTable>
+                    ) : <Empty>{t.empty}</Empty>}
+                  </details>
+                ))}
+                <h3>Ask again</h3>
+              </>
+            ) : <Empty>Ask one question: can you move from your job to another one? careerbrew counts live postings and shows the rows behind each number.</Empty>}
+            <Ask key={r ? `${r.id}-${r.at}` : "first"} d={d} busy={act.busy} onAsk={(body) => send(body, "Reading public job sites. This can take a few minutes…")} />
+            <ActStatus act={act} label={doing} />
+          </Section>
+        );
+      }}
+    </State>
+  );
+}
