@@ -15,25 +15,32 @@ fn native(dir: &Path, name: &str, args: &[&str]) -> Output {
         .unwrap()
 }
 
-fn compare(dir: &Path, name: &str, args: &[&str]) -> Output {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../scripts")
-        .join(format!("{name}.py"));
-    let expected = Command::new("python3")
-        .arg("-I")
-        .arg(script)
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
-        .arg(name)
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert_eq!(result, expected);
-    result
+fn source_guard(dir: &Path) -> Output {
+    let actual = native(dir, "check-xtask-sources", &[]);
+    if std::env::var_os("CB_RECORD_SOURCE_GUARD").is_some() {
+        let source = Command::new("git")
+            .args([
+                "show",
+                "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0:scripts/check-xtask-sources.py",
+            ])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap();
+        assert!(source.status.success());
+        let script = dir.join("reference.py");
+        fs::write(&script, source.stdout).unwrap();
+        let expected = Command::new("python3")
+            .arg("-I")
+            .arg(script)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert_eq!(actual, expected);
+        oracle::record("source_guard", dir, &expected);
+    } else {
+        assert_eq!(actual, oracle::expected("source_guard", dir));
+    }
+    actual
 }
 
 #[test]
@@ -55,7 +62,7 @@ fn ignored_paths_are_literal_and_renames_are_printable() {
     fs::write(root.join("xtask/src/main.rs"), "").unwrap();
     git(&["add", "xtask/src/main.rs"]);
     fs::write(root.join("xtask/tests/ignored.txt"), "").unwrap();
-    let run = || compare(root, "check-xtask-sources", &[]);
+    let run = || source_guard(root);
     assert!(run().status.success());
     for path in [
         "src/new.rs",
@@ -67,6 +74,10 @@ fn ignored_paths_are_literal_and_renames_are_printable() {
     ] {
         fs::write(root.join("xtask").join(path), "").unwrap();
     }
+    let bad = run();
+    assert_eq!(bad.status.code(), Some(1));
+    // Linux can also create a path with an invalid UTF-8 byte. The
+    // diagnostic must escape it without disturbing the other lines.
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -75,8 +86,12 @@ fn ignored_paths_are_literal_and_renames_are_printable() {
             "",
         )
         .unwrap();
+        let mut expected = bad;
+        let text = String::from_utf8(expected.stderr).unwrap();
+        expected.stderr = text.replacen("!/xtask/src/new.rs\n",
+            "!/xtask/src/new.rs\nRename the file with non-printable characters first: 'xtask/src/\\udcff.rs'\n",1).into_bytes();
+        assert_eq!(native(root, "check-xtask-sources", &[]), expected);
     }
-    assert_eq!(run().status.code(), Some(1));
 }
 
 #[test]

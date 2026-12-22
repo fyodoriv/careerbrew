@@ -151,7 +151,7 @@ exec /usr/bin/git "$@"
             ("scripts/doctor.sh", "DOCTOR_327", doctor, ""),
             ("scripts/leak-check.sh", "LEAKS_327", 0, "--staged"),
             ("scripts/check-docs.sh", "DOCS_327", 0, ""),
-            ("scripts/check-xtask-sources.py", "XTASK_327", 0, ""),
+            ("scripts/check-xtask-sources.sh", "XTASK_327", 0, ""),
             ("scripts/check-commit-files.sh", "COMMIT_327", 0, ""),
             ("../bin/gitleaks", "SECRETS_327", secrets, "git --staged --no-banner --redact -l warn"),
         ):

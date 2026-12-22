@@ -15,9 +15,7 @@
 //! a redaction source that could read differently from Python
 //! (`Ctx::say_terms`), a data root or key path the vault context cannot
 //! resolve the way Python does, any read or record error, a printed value
-//! that is not a string, and a write that would seal a file (its bytes
-//! cannot match: every seal has a new IV) or that needs a YAML form outside
-//! the small subset `settings_yaml` writes byte-equal to PyYAML.
+//! that is not a string, or settings outside the shared YAML reader.
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
@@ -151,162 +149,74 @@ fn row(fields: &[(&str, &str)], tail: &[(&str, &str)]) -> String {
 
 // ---------- config unset ----------
 
-/// What `config.unset` does with the settings it reads.
-enum Unset {
-    /// Nothing to write: no file, the key absent, or its value None.
-    Keep,
-    /// Write this text to settings.yaml.
-    Write(String),
-}
-
-fn unset_plan(store: &Store, key: &str) -> Option<Unset> {
-    let data = careerbrew_vault::settings::read_settings(store).ok()?;
-    // `dict.pop` on anything else raises in Python.
-    let Canon::Map(items) = data else {
-        return None;
+/// Read a settings mapping without creating a missing key. Python drops
+/// comments and rewrites scalar styles when it saves the new mapping.
+pub(super) fn editable_settings(
+    root: &std::path::Path,
+    store: &Store,
+) -> Option<Vec<(Canon, Canon)>> {
+    let path = root.join("settings.yaml");
+    let raw = store.read_text(&path, Some(""), false).ok()??;
+    let value = careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()?;
+    let items = match value {
+        Canon::Map(items) => items,
+        Canon::Null | Canon::Bool(false) => Vec::new(),
+        Canon::List(v) if v.is_empty() => Vec::new(),
+        Canon::Str(v) if v.is_empty() => Vec::new(),
+        Canon::Int(n) if n == 0.into() => Vec::new(),
+        _ => return None,
     };
-    let names: Vec<&str> = items
-        .iter()
-        .map(|(k, _)| match k {
-            Canon::Str(k) => Some(k.as_str()),
-            _ => None,
-        })
-        .collect::<Option<_>>()?;
-    // Python's loader keeps one entry per key; a repeated key here would be
-    // an order question this handler does not answer.
-    if names
-        .iter()
-        .enumerate()
-        .any(|(i, n)| names[..i].contains(n))
-    {
-        return None;
-    }
-    let Some(at) = names.iter().position(|n| *n == key) else {
-        return Some(Unset::Keep);
-    };
-    if items[at].1 == Canon::Null {
-        return Some(Unset::Keep);
-    }
-    let rest: Vec<(&str, &Canon)> = items
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| *i != at)
-        .map(|(i, (_, v))| (names[i], v))
-        .collect();
-    // A sealed write differs on every run; leave it to Python.
-    if store.encryption_enabled() {
-        return None;
-    }
-    settings_yaml(&rest).map(Unset::Write)
+    Some(items)
 }
 
-/// A plain scalar PyYAML writes unquoted and reads back as the same string.
-fn plain(text: &str) -> bool {
-    const WORDS: &[&str] = &["y", "n", "yes", "no", "true", "false", "on", "off", "null"];
-    let mut chars = text.chars();
-    text.len() <= 60
-        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        && !WORDS.contains(&text.to_ascii_lowercase().as_str())
-}
-
-fn int_text(value: &Canon) -> Option<String> {
-    let Canon::Int(n) = value else {
-        return None;
-    };
-    let text = n.to_string();
-    let digits = text.strip_prefix('-').unwrap_or(&text);
-    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(text)
-}
-
-/// `HH:MM` in ASCII digits, the form the `_hhmm` validator accepts.
-fn hhmm(text: &str) -> bool {
-    let b = text.as_bytes();
-    b.len() == 5
-        && match b[0] {
-            b'0' | b'1' => b[1].is_ascii_digit(),
-            b'2' => (b'0'..=b'3').contains(&b[1]),
-            _ => false,
+/// Validate before taking the lock, then check the snapshot under the
+/// same lock Python takes. Do not overwrite a concurrent settings edit.
+pub(super) fn edit_setting(
+    root: &std::path::Path,
+    store: &Store,
+    before: &[(Canon, Canon)],
+    key: &str,
+    change: Option<Canon>,
+) -> Option<()> {
+    let mut items = before.to_vec();
+    let pos = items
+        .iter()
+        .position(|(k, _)| matches!(k, Canon::Str(name) if name==key));
+    let write = match (pos, change) {
+        (Some(i), Some(value)) => {
+            items[i].1 = value;
+            true
         }
-        && b[2] == b':'
-        && (b'0'..=b'5').contains(&b[3])
-        && b[4].is_ascii_digit()
-}
-
-/// The exact spellings PyYAML's YAML 1.1 bool and null resolvers match.
-const RESOLVED_WORDS: &[&str] = &[
-    "yes", "Yes", "YES", "no", "No", "NO", "true", "True", "TRUE", "false", "False", "FALSE", "on",
-    "On", "ON", "off", "Off", "OFF", "null", "Null", "NULL",
-];
-
-fn scalar(value: &Canon) -> Option<String> {
-    match value {
-        // PyYAML quotes a time YAML 1.1 reads as a base-60 integer
-        // (`[1-9][0-9_]*(:[0-5]?[0-9])+`): `'19:00'`, while `08:30` stays
-        // plain (checked for all 1440 times).
-        Canon::Str(s) if hhmm(s) && s.starts_with(['1', '2']) => Some(format!("'{s}'")),
-        Canon::Str(s) if hhmm(s) => Some(s.clone()),
-        // PyYAML single-quotes a string its bool or null resolver would read
-        // back as another type (`'no'`, `'Yes'`, `'NULL'`).
-        Canon::Str(s) if RESOLVED_WORDS.contains(&s.as_str()) => Some(format!("'{s}'")),
-        Canon::Null => Some("null".into()),
-        Canon::Bool(b) => Some(if *b { "true" } else { "false" }.into()),
-        Canon::Int(_) => int_text(value),
-        Canon::Str(s) if s.is_empty() => Some("''".into()),
-        Canon::Str(s) if plain(s) => Some(s.clone()),
-        _ => None,
-    }
-}
-
-/// `yaml.safe_dump(data, sort_keys=False, allow_unicode=True)` for a map of
-/// identifier keys whose values are null, booleans, integers, empty or
-/// plain strings, or lists of those. Anything else returns None.
-fn settings_yaml(items: &[(&str, &Canon)]) -> Option<String> {
-    if items.is_empty() {
-        return Some("{}\n".into());
-    }
-    let mut out = String::new();
-    for (key, value) in items {
-        let mut chars = key.chars();
-        let key_ok = key.len() <= 40
-            && chars.next().is_some_and(|c| c.is_ascii_lowercase())
-            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-            && plain(key);
-        if !key_ok {
+        (None, Some(value)) => {
+            items.push((Canon::Str(key.into()), value));
+            true
+        }
+        (Some(i), None) => items.remove(i).1 != Canon::Null,
+        (None, None) => false,
+    };
+    let text = if write {
+        Some(crate::pyyaml::safe_dump(&Canon::Map(items))?)
+    } else {
+        None
+    };
+    let path = root.join("settings.yaml");
+    careerbrew_vault::lock::with_lock(&path, || {
+        if editable_settings(root, store)? != before {
             return None;
         }
-        match value {
-            Canon::List(list) if list.is_empty() => out.push_str(&format!("{key}: []\n")),
-            Canon::List(list) => {
-                out.push_str(&format!("{key}:\n"));
-                for item in list {
-                    if matches!(item, Canon::Str(s) if s.is_empty()) {
-                        return None;
-                    }
-                    out.push_str(&format!("- {}\n", scalar(item)?));
-                }
-            }
-            _ => out.push_str(&format!("{key}: {}\n", scalar(value)?)),
+        if let Some(text) = text {
+            store.write_text(&path, &text).ok()?;
         }
-    }
-    Some(out)
+        Some(())
+    })
+    .ok()?
 }
 
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
-    // Plan once before the lock file exists, so a refusal writes nothing.
-    unset_plan(store, key)?;
-    let lock = ctx.root.join(".settings.yaml.lock");
-    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
-        match unset_plan(store, key)? {
-            Unset::Keep => Some(()),
-            Unset::Write(text) => store
-                .write_text(&ctx.root.join("settings.yaml"), &text)
-                .ok(),
-        }
-    })
-    .ok()??;
+    let before = editable_settings(&ctx.root, store)?;
+    edit_setting(&ctx.root, store, &before, key, None)?;
     // `cli.main` names this run `config` (the subparser's dest is `action`,
     // not `sub`), so the row is written here, not by `main`.
     let ms = started.elapsed().as_millis() as u64;
@@ -499,19 +409,19 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
 }
 
 /// What `config.set_value` does, from the rust-02 `set` answer.
-enum SetPlan {
+pub(super) enum SetPlan {
     /// `KeyError` or `ValueError` with its message: no lock, no read.
     Raised(&'static str, String),
-    /// The parsed value, and the settings map to write.
-    Write(Canon, Canon),
+    /// The parsed setting.
+    Write(Canon),
 }
 
-fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<SetPlan> {
+pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
     let mut extra = String::from(", \"key\": ");
     crate::render::py_string(key, &mut extra);
     extra.push_str(", \"raw\": ");
     crate::render::py_string(raw, &mut extra);
-    let answer = settings_op("set", settings, &extra)?;
+    let answer = settings_op("set", &Canon::Map(Vec::new()), &extra)?;
     if let Some(class) = map_text(&answer, "raised") {
         let class = match class {
             "KeyError" => "KeyError",
@@ -526,23 +436,7 @@ fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<SetPlan> {
     // `refused: delegated` (a validator that calls workday modules or
     // tzdata) and any other shape go to Python.
     let value = map_get(&answer, "value")?.clone();
-    let written = map_get(&answer, "written")?.clone();
-    Some(SetPlan::Write(value, written))
-}
-
-/// The settings.yaml text for a written map, in `settings_yaml`'s subset.
-fn written_yaml(written: &Canon) -> Option<String> {
-    let Canon::Map(items) = written else {
-        return None;
-    };
-    let pairs: Vec<(&str, &Canon)> = items
-        .iter()
-        .map(|(k, v)| match k {
-            Canon::Str(k) => Some((k.as_str(), v)),
-            _ => None,
-        })
-        .collect::<Option<_>>()?;
-    settings_yaml(&pairs)
+    Some(SetPlan::Write(value))
 }
 
 fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
@@ -556,34 +450,17 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     }
     // Python validates before it takes the lock or reads the file, so the
     // first answer uses no stored settings: an error reads nothing.
-    let empty = Canon::Map(Vec::new());
-    match set_plan(&empty, key, raw)? {
+    let value = match set_plan(key, raw)? {
         SetPlan::Raised(class, message) => return config_set_error(ctx, class, &message),
-        SetPlan::Write(..) => {}
-    }
-    // Plan the write once before the lock file exists, so a refusal
-    // writes nothing; then again under the lock.
-    let plan = |store: &Store| -> Option<(Canon, String)> {
-        let settings = stored_settings(store)?;
-        match set_plan(&settings, key, raw)? {
-            SetPlan::Write(value, written) => Some((value, written_yaml(&written)?)),
-            SetPlan::Raised(..) => None,
-        }
+        SetPlan::Write(value) => value,
     };
-    let (value, _) = plan(store)?;
     let shown = py_str(&value)?;
     let line = format!("{key} = {shown} (saved to settings.yaml)\n");
     if !line.is_ascii() {
         return None;
     }
-    let lock = ctx.root.join(".settings.yaml.lock");
-    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
-        let (_, text) = plan(store)?;
-        store
-            .write_text(&ctx.root.join("settings.yaml"), &text)
-            .ok()
-    })
-    .ok()??;
+    let before = editable_settings(&ctx.root, store)?;
+    edit_setting(&ctx.root, store, &before, key, Some(value))?;
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
@@ -597,26 +474,17 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 
 /// `telemetry off`: `telemetry.set_consent("no")`, which is
 /// `config.set_value("telemetry_consent", "no")` and nothing else, then the
-/// fixed line. Same refusals as `config.set`: a settings
-/// file outside the YAML subset, or a validator answer other than a write.
+/// fixed line. The shared settings writer validates the file before the lock.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let plan = |store: &Store| -> Option<String> {
-        let settings = stored_settings(store)?;
-        match set_plan(&settings, "telemetry_consent", "no")? {
-            SetPlan::Write(_, written) => written_yaml(&written),
-            SetPlan::Raised(..) => None,
-        }
-    };
-    plan(store)?;
-    let lock = ctx.root.join(".settings.yaml.lock");
-    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
-        let text = plan(store)?;
-        store
-            .write_text(&ctx.root.join("settings.yaml"), &text)
-            .ok()
-    })
-    .ok()??;
+    let before = editable_settings(&ctx.root, store)?;
+    edit_setting(
+        &ctx.root,
+        store,
+        &before,
+        "telemetry_consent",
+        Some(Canon::Str("no".into())),
+    )?;
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "telemetry.off", true, ms);
@@ -880,10 +748,12 @@ fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> 
         crate::args::Value::Text(note) => note.as_str(),
         _ => return None,
     };
-    // Every refusal comes before the lock file and the write: a sealed
-    // write, a bad clock, or a request Python would refuse.
+    // Receipts::load may create a key. Verify a sealed record first so
+    // a missing or incorrect key cannot change the home before refusal.
     if store.encryption_enabled() {
-        return None;
+        store
+            .read_bytes(&ctx.root.join("approvals.json"), false)
+            .ok()?;
     }
     let stamp = decide_stamp(store, &ctx.root)?;
     let loaded = Receipts::new(store, &ReadRuntime).load().ok()?;
@@ -891,6 +761,7 @@ fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> 
         stamp.clone()
     })
     .ok()?;
+    store.prepare_write_key().ok()?;
     let runtime = DecideRuntime { stamp, ctx };
     let decided = Receipts::new(store, &runtime)
         .decide(id, decision, note)

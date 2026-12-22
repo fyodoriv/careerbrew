@@ -1070,11 +1070,31 @@ fn lines_are_redacted_as_say_does() {
         &["goals", "show"],
         "goals.show line break",
     );
-    // A plugin can add rubrics and knowledge files: Python runs the command.
+    // Seed the same synthetic plugin files in replay and in the pinned recorder.
     let plugin = prepare_setup(&Setup {
         id: "say-terms-plugin",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
-        files: &[PLAIN],
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("plugins.lock.json", r#"{"plugins":{"demo-drill-rubric":{"name":"demo-drill-rubric","origin":"plugin:demo-drill-rubric","source":"local-folder","version":"1.0.0"}}}"#),
+            ("plugins/demo-drill-rubric/careerbrew-plugin.yaml", "name: demo-drill-rubric\nversion: 1.0.0\nprovides: {knowledge: items.yaml, rubrics: rubric.yaml}\nsensitive_terms: terms.txt\n"),
+            ("plugins/demo-drill-rubric/items.yaml", include_str!("../../../tests/fixtures/plugin-acme/knowledge/acme-items.yaml")),
+            ("plugins/demo-drill-rubric/rubric.yaml", include_str!("../../../tests/fixtures/plugin-1249-rubric/rubric.yaml")),
+            ("plugins/demo-drill-rubric/terms.txt", "Synthetic goal\n"),
+            ("goals.yaml", "long_term: [{id: demo, text: Synthetic goal, by: null}]\n"),
+        ],
     });
-    assert_same(&plugin, &["goals", "show"], false, "goals.show plugin");
+    assert_same(&plugin, &["goals", "show"], true, "goals.show plugin");
+    assert_same(
+        &plugin,
+        &[
+            "drill",
+            "answer",
+            "acme-values-1",
+            "--met",
+            "missing-synthetic-criterion",
+        ],
+        true,
+        "plugin drill criteria error",
+    );
 }
