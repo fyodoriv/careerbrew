@@ -20,6 +20,7 @@ careerbrew-reports = { path = "../reports" }
 careerbrew-memory = { path = "../memory" }
 careerbrew-learn = { path = "../learn" }
 careerbrew-tutor = { path = "../tutor" }
+careerbrew-workexec = { path = "../workexec" }
 careerbrew-teacher = { path = "../teacher" }
 careerbrew-exercises = { path = "../exercises" }
 careerbrew-projects = { path = "../projects" }

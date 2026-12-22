@@ -2975,7 +2975,7 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
 }
 
 #[test]
-fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
+fn plugin_resources_defer_drill_progress_and_count_for_the_checklist() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-plugin-resources",
@@ -2983,7 +2983,12 @@ fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
         files: &[ZONE, PLAIN],
     });
     assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
-    assert_plugin_refusal_before_writes(&home, &["checklist"], "plugin evidence sources");
+    // The plugin lists one evidence source, so "Connect a work tool" is done.
+    same(
+        &home,
+        &["checklist"],
+        "checklist with plugin evidence sources",
+    );
 }
 
 fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
@@ -2998,4 +3003,45 @@ fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str)
         "{reason}: {got:?}"
     );
     assert_eq!(got.files, before, "{reason}");
+}
+
+/// Python's `sum` corrects rounding errors and a plain sum does not. Two huge
+/// synthetic run times that cancel out show the difference: the exact total is
+/// 33.0 minutes, and a plain sum gives 34.0.
+#[test]
+fn metrics_time_saved_sums_as_python_does() {
+    strict(NOW);
+    let rows = |stamps: [&str; 3]| {
+        format!(
+            "{{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"day_log\", \"ms\": -5.7e20, \"ts\": \"{}\"}}\n{{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"pm_update\", \"ms\": 120000, \"ts\": \"{}\"}}\n{{\"event\": \"cli.run\", \"status\": \"ok\", \"saves\": \"standup\", \"ms\": 5.7e20, \"ts\": \"{}\"}}\n",
+            stamps[0], stamps[1], stamps[2]
+        )
+    };
+    // One week sums its actions; three weeks sum the week totals.
+    for (id, stamps) in [
+        ("time-saved-one-week", ["2026-11-17T10:00:00Z"; 3]),
+        (
+            "time-saved-three-weeks",
+            [
+                "2026-11-03T10:00:00Z",
+                "2026-11-10T10:00:00Z",
+                "2026-11-17T10:00:00Z",
+            ],
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        });
+        plant(&home, "logs/events.jsonl", &rows(stamps));
+        let args = ["metrics", "time-saved", "--json"];
+        same(&home, &args, id);
+        let native = observe(&home, &args, &Side::Native);
+        assert!(
+            native.stdout.contains("\"minutes_saved_total\": 33.0"),
+            "{id}: {}",
+            native.stdout
+        );
+    }
 }

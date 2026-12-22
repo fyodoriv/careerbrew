@@ -190,6 +190,56 @@ fn a_train_commit_that_adds_a_feature_fails() {
     );
 }
 
+/// A train whose member adds no Python and whose merge adds one line to `base.py`.
+fn train_with_a_merged_line() -> tempfile::TempDir {
+    let dir = repo();
+    let root = dir.path();
+    git(root, &["checkout", "-q", "main"]);
+    commit(root, "src/app/other.py", 10, "feat: another file");
+    git(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(root, &["checkout", "-q", "work"]);
+    commit(root, "crates/x/lib.rs", 5, "feat: member in Rust");
+    branch(root, "train/a");
+    git(root, &["merge", "-q", "--no-ff", "--no-commit", "work"]);
+    commit(
+        root,
+        "src/app/base.py",
+        101,
+        "chore: merge #2001 into the train",
+    );
+    dir
+}
+
+#[test]
+fn a_move_by_the_train_does_not_hide_a_line_from_a_merge() {
+    let dir = train_with_a_merged_line();
+    let root = dir.path();
+    fs::write(root.join("src/app/base.py"), lines(99)).unwrap();
+    commit(root, "src/app/other.py", 12, "chore: move two lines");
+    fails(
+        &check(root, 2100, "chore: merge train A", "train/a"),
+        "the train's own commits together adds 1 net lines of product Python and is not a fix",
+    );
+}
+
+#[test]
+fn a_line_from_a_merge_fails_until_a_train_commit_takes_it_away() {
+    let dir = train_with_a_merged_line();
+    let root = dir.path();
+    let judge = || check(root, 2100, "chore: merge train A", "train/a");
+    let why = "the train's merge resolutions adds 1 net lines of product Python";
+    fails(&judge(), why);
+    commit(root, "src/app/other.py", 9, "chore: shorten another file");
+    fails(&judge(), why);
+    commit(root, "src/app/base.py", 100, "fix: take the line away");
+    let out = judge();
+    passes(&out);
+    assert!(said(&out).contains("the whole train: -1 net lines"));
+    // That deletion is used up: it makes no room for a larger fix in another file.
+    commit(root, "src/app/other.py", 161, "fix: other file");
+    fails(&judge(), "a fix that adds 151 net lines");
+}
+
 #[test]
 fn a_train_name_without_a_merged_member_is_judged_by_its_title() {
     let dir = repo();

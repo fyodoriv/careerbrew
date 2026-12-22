@@ -8,6 +8,15 @@ Two kinds: **outcome metrics** about you (computed by `careerbrew review` from `
 
 Defined, with success and pivot thresholds and literature anchors, in [`config/goals.yaml`](../config/goals.yaml). Override per user in `private/goals.yaml`. A missing value is `no-data`, never 0.
 
+## Answer quality
+
+The order of work is in [the vision](VISION.md#order-of-work). No number is claimed before it is measured.
+
+| Number | How to read it | Value |
+|---|---|---|
+| Judge agreement with a person, 30 held-out answers | `evals/run.sh report` (to be built, #1596) | not measured yet |
+| Answers that name the right source in the AI course guides | not built yet | not measured yet |
+
 ## Field telemetry (real use, after a yes)
 
 Installs that answered yes send content-free counts (US-89, [`observability.md`](observability.md) "Field telemetry"). The tiles and their exact queries are in [`telemetry-tiles.md`](telemetry-tiles.md). The setup success rate and setup time come from `careerbrew.install`; they cover only setup attempts that got as far as a working `careerbrew` command (the setup trap cannot record a run that stopped before the command existed). The weekly outcome numbers come from `careerbrew.week`.
