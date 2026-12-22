@@ -630,7 +630,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let refused = refresh.iter().any(|(r, _)| NOT_TOUCHED.contains(&r.status));
     let updated = refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
-    let mut repairs: Vec<(String, bool)> = Vec::new();
+    let mut repairs: Vec<(String, bool, String)> = Vec::new();
     if !refused {
         let mut commands: Vec<(&str, Vec<String>)> = vec![
             ("dependencies", vec!["uv".into(), "sync".into()]),
@@ -650,7 +650,11 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             match &agentbrew {
                 None => {
                     ok = false;
-                    repairs.push(("agent commands: install agentbrew".into(), false));
+                    repairs.push((
+                        "agent commands: install agentbrew".into(),
+                        false,
+                        String::new(),
+                    ));
                     blocked = true;
                 }
                 Some(path) => commands.push((
@@ -661,11 +665,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         if !blocked {
             for (name, argv) in commands {
-                let mut good = careerbrew_setup::preflight::repair(&argv, &repo);
-                if good && name == "launcher" {
-                    good = careerbrew_setup::preflight::launcher_ready();
+                let (mut good, mut detail) =
+                    careerbrew_setup::preflight::repair_detail(&argv, &repo);
+                if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
+                    (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
                 }
-                repairs.push((name.to_owned(), good));
+                repairs.push((name.to_owned(), good, detail));
                 if !good {
                     ok = false;
                     break;
@@ -709,13 +714,18 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             out.push_str("]}");
         }
         out.push_str("], \"repairs\": [");
-        for (i, (name, good)) in repairs.iter().enumerate() {
+        for (i, (name, good, detail)) in repairs.iter().enumerate() {
             if i > 0 {
                 out.push_str(", ");
             }
             out.push_str("{\"check\": ");
             crate::render::py_string(name, &mut out);
-            out.push_str(&format!(", \"ok\": {good}}}"));
+            out.push_str(&format!(", \"ok\": {good}"));
+            if !detail.is_empty() {
+                out.push_str(", \"detail\": ");
+                crate::render::py_string(detail, &mut out);
+            }
+            out.push('}');
         }
         out.push_str("]}\n");
         stdout = out;
@@ -728,13 +738,16 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for (r, _) in &refresh {
             stdout.push_str(&format!("  {}: {}\n", r.path, r.status));
         }
-        for (name, good) in &repairs {
+        for (name, good, detail) in &repairs {
             let note = if *good {
                 "ok"
             } else {
                 "failed; repair this before starting /work"
             };
             stdout.push_str(&format!("  {name}: {note}\n"));
+            for line in detail.lines() {
+                stdout.push_str(&format!("    {line}\n"));
+            }
         }
         stdout.push_str("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.\n");
     }

@@ -257,6 +257,7 @@ impl Prepared {
             }
             Some(_) => return None,
         }
+        super::machine_facts::dedupe_longest_first(&mut terms);
         Some(terms)
     }
 
