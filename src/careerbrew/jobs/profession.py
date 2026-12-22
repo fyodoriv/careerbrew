@@ -339,6 +339,7 @@ def _wrong(report: dict[str, Any]) -> dict[str, set[str]]:
     """The rows a person marked wrong, by rule. A row that is not an opening feeds no other number."""
     out = {rule: {r["id"] for r in rows if r["label"] == "wrong"} for rule, rows in report["samples"].items()}
     out["openings"] = {i for rule, ids in out.items() if rule.startswith("openings:") for i in ids}
+    out.setdefault("ask-first", set())  # a report saved before this sample existed has none
     return {rule: ids | out["openings"] for rule, ids in out.items()}
 
 
@@ -584,6 +585,7 @@ def load(ref: str = "latest") -> dict[str, Any]:
         newest = store.read_json(_folder() / f"{ref}.json")
     if newest is None:
         raise ProfessionError("no such report" if ids else "no report yet: careerbrew jobs profession check --from <job> --to <job> --country CA")
+    newest["result"] = compute(newest)  # an older report has no newer fields, and its rows and labels are enough
     return newest
 
 

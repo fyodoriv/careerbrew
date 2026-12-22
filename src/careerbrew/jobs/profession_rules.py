@@ -300,12 +300,14 @@ def education(text: str) -> dict[str, Any]:
 _SYMBOL = {"ca$": "CAD", "c$": "CAD", "us$": "USD", "€": "EUR", "£": "GBP"}
 _CODES = r"CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN"
 _CUR = rf"(?:CA\$|C\$|US\$|(?:{_CODES})\s?\$?|[$€£])"
-_NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?"
+# Every repeat has a limit, so a posting that is one endless line of digits or spaces is still read fast.
+_NUM = r"\d{1,3}(?:,\d{3}){1,3}(?:\.\d{1,2})?|\d{1,9}(?:\.\d{1,2})?"
 # "a minimum salary of $1, a midpoint of $2, and a maximum salary of $3" is one range too.
 _TO_MAX = rf",?\s*(?:an?\s)?mid-?point of {_CUR}?\s?(?:{_NUM})\s?(?:{_CODES})?\s*,?\s*and an?\smaximum(?:\s\w+){{0,2}} of"
-_RANGE = re.compile(rf"({_CUR})?\s?({_NUM})\s?(k)?\s*({_CUR})?\s*(?:-|–|—|to|and(?=\s*{_CUR}\s?(?:{_NUM})(?!\s?k?\s*[-–—]))|{_TO_MAX})\s*({_CUR})?\s?({_NUM})\s?(k)?\s*({_CODES})?\b", re.I)
+_RANGE = re.compile(rf"({_CUR})?\s?(?<!\d)({_NUM})\s?(k)?\s{{0,9}}({_CUR})?\s{{0,9}}(?:-|–|—|to|and(?=\s*{_CUR}\s?(?:{_NUM})(?!\s?k?\s*[-–—]))|{_TO_MAX})\s{{0,9}}({_CUR})?\s?({_NUM})\s?(k)?\s{{0,9}}({_CODES})?\b", re.I)
 _SENTENCE = re.compile(r"(?:(?<!\bU\.S)\.|[;|])\s")
 _NOT_PAY = re.compile(r"(?<!excluding )\b(?:equity|sign(?:ing|[- ]on) bonus|stipend|refresh|target variable)\b[^.;]{0,40}$", re.I)
+_COUNTED = re.compile(r"\s?(?:[\w-]+\s){0,2}(?:customers?|clients?|users?|employees|people|members|companies|businesses|merchants)\b", re.I)  # "10,000 to 20,000 happy customers"
 _TOTAL = re.compile(r"\bOTE\b|on[- ]target|total (?:target )?(?:cash|comp|reward|pay)", re.I)
 
 
@@ -357,6 +359,8 @@ def _text_pay(text: str) -> list[dict[str, Any]]:
             after = ""  # "..., Canada:" names the next range
         near = before + m.group(0) + after
         if not any(m.group(i) for i in (1, 4, 5, 8)) and not re.search(rf"\b(?:{_CODES})\b", near):
+            continue
+        if not any(m.group(i) for i in (1, 4, 5, 8)) and _COUNTED.match(after):
             continue
         if re.search(r"\d\D* and \D*\d", m.group(0)) and "maximum" not in m.group(0).lower() and not re.search(r"\bbetween\W*$", before, re.I):
             continue  # two amounts, not a range
