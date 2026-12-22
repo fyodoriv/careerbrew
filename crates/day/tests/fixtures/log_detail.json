@@ -1,0 +1,1064 @@
+{
+ "done_detail": [
+  {
+   "input": [
+    {
+     "at": "morning",
+     "id": "pr:acme/atlas#3",
+     "isDraft": true,
+     "kind": "pr",
+     "led": "",
+     "origin": "agent",
+     "recurring": 1,
+     "source": "github",
+     "state": "open"
+    },
+    "DEMO-12 guide #4",
+    {
+     "pr:acme/atlas#3": "https://github.com/acme/atlas/pull/3"
+    }
+   ],
+   "want": {
+    "draft": true,
+    "history": [
+     {
+      "at": "morning",
+      "event": "pr recorded"
+     }
+    ],
+    "kind": "pr",
+    "project": "atlas",
+    "recurring": true,
+    "related": [
+     "DEMO-12",
+     "#4",
+     "#3"
+    ],
+    "repo": "acme/atlas",
+    "state": "open",
+    "title": "DEMO-12 guide #4",
+    "url": "https://github.com/acme/atlas/pull/3",
+    "why": "Found by the github source as a pr (from agent)."
+   }
+  },
+  {
+   "input": [
+    {},
+    "note",
+    {}
+   ],
+   "want": {
+    "history": [
+     {
+      "at": "",
+      "event": "item recorded"
+     }
+    ],
+    "kind": "",
+    "project": "",
+    "related": [],
+    "repo": "",
+    "title": "note",
+    "url": "",
+    "why": "Found by the watcher source as a item."
+   }
+  },
+  {
+   "input": [
+    {
+     "at": null,
+     "id": null,
+     "kind": null,
+     "merged_at": null,
+     "origin": null,
+     "source": null,
+     "state": null
+    },
+    "Cafe\u0301 DEMO-7 e\u0301tude #8",
+    {}
+   ],
+   "want": {
+    "history": [
+     {
+      "at": "None",
+      "event": "None recorded"
+     }
+    ],
+    "kind": null,
+    "merged_at": null,
+    "project": "atlas",
+    "related": [
+     "DEMO-7",
+     "#8"
+    ],
+    "repo": "",
+    "state": null,
+    "title": "Cafe\u0301 DEMO-7 e\u0301tude #8",
+    "url": "",
+    "why": "Found by the None source as a None (from None)."
+   }
+  },
+  {
+   "input": [
+    {
+     "at": 0,
+     "draft": 0,
+     "id": 0,
+     "kind": false,
+     "led": 0,
+     "origin": false,
+     "recurring": false,
+     "source": 0
+    },
+    "",
+    {
+     "0": "https://github.com/acme/atlas/pull/3"
+    }
+   ],
+   "want": {
+    "history": [
+     {
+      "at": "0",
+      "event": "False recorded"
+     }
+    ],
+    "kind": false,
+    "project": "atlas",
+    "related": [],
+    "repo": "acme/atlas",
+    "title": "",
+    "url": "https://github.com/acme/atlas/pull/3",
+    "why": "Found by the 0 source as a False (from False)."
+   }
+  }
+ ],
+ "line": [
+  {
+   "input": [
+    "atlas",
+    {
+     "done": [
+      {
+       "noun": "PR",
+       "repo": "",
+       "reviews": 0,
+       "state_note": "In draft",
+       "title": "fix the guide"
+      },
+      {
+       "noun": "PR",
+       "repo": "",
+       "reviews": 0,
+       "state_note": "Open PR",
+       "title": "export"
+      }
+     ],
+     "impact": [
+      "9 fewer",
+      "faster"
+     ],
+     "late": [
+      "report (due friday)"
+     ],
+     "next": [
+      "review PRs",
+      "ship it",
+      "Review: notes"
+     ]
+    }
+   ],
+   "want": "atlas: fix the guide and export (2 PRs); next: ship it, review PRs, and 1 more; overdue: report (due friday); impact: 9 fewer; faster. Open PR. In draft"
+  },
+  {
+   "input": [
+    "",
+    {
+     "done": [],
+     "impact": [],
+     "late": [],
+     "next": []
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    "",
+    {
+     "done": [],
+     "impact": [],
+     "late": [],
+     "next": [
+      "e\u0301tude"
+     ]
+    }
+   ],
+   "want": "Other: next: e\u0301tude."
+  }
+ ],
+ "pin": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c",
+ "plan_detail": [
+  {
+   "input": [
+    {
+     "added_at": "monday",
+     "done_at": "",
+     "due": "friday",
+     "id": "t001",
+     "links": [
+      "Pad=HTTPS://Pad.test/a",
+      "https://",
+      {
+       "url": "https://github.com/acme/atlas/pull/3"
+      },
+      {
+       "url": "  "
+      }
+     ],
+     "source": "coach",
+     "title": "Write DEMO-5 guide",
+     "why": "see #9"
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    "By score."
+   ],
+   "want": {
+    "history": [
+     {
+      "at": "monday",
+      "event": "added by coach"
+     },
+     {
+      "at": "friday",
+      "event": "due"
+     }
+    ],
+    "priority": "atlas",
+    "project": "ledger",
+    "related": [
+     "DEMO-5",
+     "#9"
+    ],
+    "task": "t001",
+    "title": "Write DEMO-5 guide",
+    "url": "HTTPS://Pad.test/a",
+    "why": "By score. Added by coach: see #9"
+   }
+  },
+  {
+   "input": [
+    {
+     "title": "no id"
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    "By score."
+   ],
+   "want": {
+    "history": [],
+    "priority": "",
+    "project": "atlas",
+    "related": [],
+    "task": "",
+    "title": "no id",
+    "url": "",
+    "why": "By score."
+   }
+  },
+  {
+   "input": [
+    {
+     "added_at": 0,
+     "done_at": null,
+     "due": false,
+     "id": "t002",
+     "links": null,
+     "source": null,
+     "title": null,
+     "why": "x"
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    ""
+   ],
+   "want": {
+    "history": [],
+    "priority": "",
+    "project": "",
+    "related": [],
+    "task": "t002",
+    "title": null,
+    "url": "",
+    "why": " Added by None: x"
+   }
+  },
+  {
+   "input": [
+    {
+     "id": "t003",
+     "links": [
+      {
+       "url": 0
+      }
+     ],
+     "source": false,
+     "title": 0,
+     "why": 0
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    ""
+   ],
+   "want": {
+    "history": [],
+    "priority": "",
+    "project": "",
+    "related": [],
+    "task": "t003",
+    "title": 0,
+    "url": "",
+    "why": ""
+   }
+  },
+  {
+   "input": [
+    {
+     "id": "t004",
+     "links": [
+      {
+       "url": 0
+      },
+      {
+       "url": "https://github.com/acme/atlas/pull/3"
+      }
+     ],
+     "title": "Cafe\u0301 DEMO-7 e\u0301tude #8"
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    "Why."
+   ],
+   "want": {
+    "history": [],
+    "priority": "atlas",
+    "project": "",
+    "related": [
+     "DEMO-7",
+     "#8"
+    ],
+    "task": "t004",
+    "title": "Cafe\u0301 DEMO-7 e\u0301tude #8",
+    "url": "https://github.com/acme/atlas/pull/3",
+    "why": "Why."
+   }
+  },
+  {
+   "error": "TypeError",
+   "input": [
+    {
+     "id": "t005",
+     "title": 7
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    ""
+   ]
+  },
+  {
+   "error": "TypeError",
+   "input": [
+    {
+     "id": "t006",
+     "why": true
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    ""
+   ]
+  }
+ ],
+ "plan_detail_python_only": [
+  {
+   "input": [
+    {
+     "id": 1,
+     "title": "number"
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    ""
+   ],
+   "want": {
+    "history": [],
+    "priority": "ledger",
+    "project": "",
+    "related": [],
+    "task": 1,
+    "title": "number",
+    "url": "",
+    "why": ""
+   }
+  },
+  {
+   "input": [
+    {
+     "id": null
+    },
+    {
+     "": "atlas",
+     "1": "ledger",
+     "t001": "ledger"
+    },
+    ""
+   ],
+   "want": {
+    "history": [],
+    "priority": "",
+    "project": "",
+    "related": [],
+    "task": null,
+    "title": "",
+    "url": "",
+    "why": ""
+   }
+  }
+ ],
+ "ranked": [
+  {
+   "match": [
+    "acme/atlas",
+    "DEMO-*"
+   ],
+   "name": "atlas",
+   "rank": 1
+  },
+  {
+   "match": [
+    "ledger"
+   ],
+   "name": "ledger",
+   "rank": 2
+  }
+ ],
+ "view": [
+  {
+   "input": [
+    "projects:\n  promise-4e9db2f4:\n    kind: promise\n    title: Zebra https://github.com/acme/atlas/pull/3\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 3058071290bdc0156fa4259c\n      due: '2026-11-05'\n      weight: 100\n  promise-265c5130:\n    kind: promise\n    title: Finish atlas export\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 921d8289c9429bdaf7a71e81\n      due: '2026-11-05'\n      weight: 100\n      pm_removed: true\n    parent: atlas\n  promise-1b698db0:\n    kind: promise\n    title: Old task\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 42f620eda01e15c6233bb042\n      due: '2026-11-05'\n      weight: 100\n      closed: done\n    archived_at: closed\n  atlas:\n    sources: []\n",
+    "Tomorrow:\n- Zebra https://github.com/acme/atlas/pull/3\n- Finish atlas export\n- Old task\n",
+    [
+     "atlas"
+    ]
+   ],
+   "public": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "status": "still open",
+      "weight": 100
+     },
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "promise": "promise-265c5130",
+      "recorded": false,
+      "status": "not recorded",
+      "weight": 100
+     },
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "promise": "promise-1b698db0",
+      "recorded": true,
+      "status": "done",
+      "weight": 100
+     }
+    ],
+    "missing": false,
+    "needs_recording": true,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   },
+   "report_lines": [
+    "Yesterday's promise: Zebra https://github.com/acme/atlas/pull/3 \u2014 still open.",
+    "Yesterday's promise: Finish atlas export \u2014 not recorded.",
+    "Yesterday's promise: Old task \u2014 done."
+   ],
+   "want": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "project": "",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "session_project": "promise-4e9db2f4",
+      "status": "still open",
+      "title": "Zebra https://github.com/acme/atlas/pull/3",
+      "weight": 100
+     },
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "project": "atlas",
+      "promise": "promise-265c5130",
+      "recorded": false,
+      "session_project": "atlas",
+      "status": "not recorded",
+      "title": "Finish atlas export",
+      "weight": 100
+     },
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "project": "",
+      "promise": "promise-1b698db0",
+      "recorded": true,
+      "session_project": "promise-1b698db0",
+      "status": "done",
+      "title": "Old task",
+      "weight": 100
+     }
+    ],
+    "missing": false,
+    "needs_recording": true,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   }
+  },
+  {
+   "input": [
+    "projects:\n  promise-4e9db2f4:\n    kind: promise\n    title: Zebra https://github.com/acme/atlas/pull/3\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 3058071290bdc0156fa4259c\n      due: '2026-11-05'\n      weight: 100\n  promise-265c5130:\n    kind: promise\n    title: Finish atlas export\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 921d8289c9429bdaf7a71e81\n      due: '2026-11-05'\n      weight: 100\n      pm_removed: true\n    parent: atlas\n  promise-1b698db0:\n    kind: promise\n    title: Old task\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 42f620eda01e15c6233bb042\n      due: '2026-11-05'\n      weight: 100\n      closed: done\n    archived_at: closed\n  atlas:\n    sources: []\n",
+    null,
+    [
+     "atlas"
+    ]
+   ],
+   "public": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "status": "still open",
+      "weight": 100
+     },
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "promise": "promise-1b698db0",
+      "recorded": true,
+      "status": "done",
+      "weight": 100
+     }
+    ],
+    "missing": true,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   },
+   "report_lines": [
+    "Yesterday's promise: Zebra https://github.com/acme/atlas/pull/3 \u2014 still open.",
+    "Yesterday's promise: Old task \u2014 done."
+   ],
+   "want": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "project": "",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "session_project": "promise-4e9db2f4",
+      "status": "still open",
+      "title": "Zebra https://github.com/acme/atlas/pull/3",
+      "weight": 100
+     },
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "project": "",
+      "promise": "promise-1b698db0",
+      "recorded": true,
+      "session_project": "promise-1b698db0",
+      "status": "done",
+      "title": "Old task",
+      "weight": 100
+     }
+    ],
+    "missing": true,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   }
+  },
+  {
+   "input": [
+    "projects:\n  promise-4e9db2f4:\n    kind: promise\n    title: Zebra https://github.com/acme/atlas/pull/3\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 3058071290bdc0156fa4259c\n      due: '2026-11-05'\n      weight: 100\n    parent: 7\n",
+    "Tomorrow:\n- Zebra https://github.com/acme/atlas/pull/3\n",
+    [
+     "7",
+     "promise-4e9db2f4"
+    ]
+   ],
+   "public": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "status": "still open",
+      "weight": 100
+     }
+    ],
+    "missing": false,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   },
+   "report_lines": [
+    "Yesterday's promise: Zebra https://github.com/acme/atlas/pull/3 \u2014 still open."
+   ],
+   "want": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "project": 7,
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "session_project": 7,
+      "status": "still open",
+      "title": "Zebra https://github.com/acme/atlas/pull/3",
+      "weight": 100
+     }
+    ],
+    "missing": false,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   }
+  },
+  {
+   "input": [
+    "projects:\n  promise-4e9db2f4:\n    kind: promise\n    title: Zebra https://github.com/acme/atlas/pull/3\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 3058071290bdc0156fa4259c\n      due: '2026-11-05'\n      weight: 100\n    parent: 0\n",
+    "Tomorrow:\n- Zebra https://github.com/acme/atlas/pull/3\n",
+    [
+     "promise-4e9db2f4"
+    ]
+   ],
+   "public": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": true,
+      "due": "2026-11-05",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "status": "still open",
+      "weight": 100
+     }
+    ],
+    "missing": false,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   },
+   "report_lines": [
+    "Yesterday's promise: Zebra https://github.com/acme/atlas/pull/3 \u2014 still open."
+   ],
+   "want": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": true,
+      "due": "2026-11-05",
+      "project": "",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "session_project": "promise-4e9db2f4",
+      "status": "still open",
+      "title": "Zebra https://github.com/acme/atlas/pull/3",
+      "weight": 100
+     }
+    ],
+    "missing": false,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   }
+  },
+  {
+   "input": [
+    "projects:\n  promise-4e9db2f4:\n    kind: promise\n    title: Zebra https://github.com/acme/atlas/pull/3\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n      identity_digest: 3058071290bdc0156fa4259c\n      due: '2026-11-05'\n      weight: 100\n    parent: false\n",
+    null,
+    []
+   ],
+   "public": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "status": "still open",
+      "weight": 100
+     }
+    ],
+    "missing": true,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   },
+   "report_lines": [
+    "Yesterday's promise: Zebra https://github.com/acme/atlas/pull/3 \u2014 still open."
+   ],
+   "want": {
+    "from": "2026-11-04",
+    "items": [
+     {
+      "covered": false,
+      "due": "2026-11-05",
+      "project": "",
+      "promise": "promise-4e9db2f4",
+      "recorded": true,
+      "session_project": "promise-4e9db2f4",
+      "status": "still open",
+      "title": "Zebra https://github.com/acme/atlas/pull/3",
+      "weight": 100
+     }
+    ],
+    "missing": true,
+    "needs_recording": false,
+    "rule": "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first."
+   }
+  }
+ ],
+ "web_url": [
+  {
+   "input": [
+    {
+     "links": [
+      "https://[::1]/x"
+     ]
+    }
+   ],
+   "want": "https://[::1]/x"
+  },
+  {
+   "input": [
+    {
+     "links": [
+      "https://a]b"
+     ]
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "links": [
+      "https://@/x"
+     ]
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "links": [
+      "ftp://x.test"
+     ]
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "links": [
+      "https:/one.test"
+     ]
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "links": [
+      {
+       "url": 0
+      }
+     ]
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "links": [
+      {
+       "url": null
+      }
+     ]
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "links": [
+      {
+       "url": false
+      }
+     ]
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "links": [
+      {}
+     ]
+    }
+   ],
+   "want": ""
+  }
+ ],
+ "why": [
+  {
+   "input": [
+    "x",
+    [],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Not sure: no impact recorded yet (careerbrew work impact)."
+  },
+  {
+   "input": [
+    "atlas",
+    [
+     {
+      "expected_impact": {
+       "hypothesis": "fewer steps. ",
+       "metric": "p95",
+       "who": "users"
+      },
+      "id": "t1"
+     },
+     null
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Not sure: helps users; expected: fewer steps; measured by p95; project 1 of 2 in your priority."
+  },
+  {
+   "input": [
+    "atlas",
+    [
+     {
+      "expected_impact": {
+       "hypothesis": "fewer steps. ",
+       "metric": "p95",
+       "who": "users"
+      },
+      "id": "t1"
+     },
+     {
+      "expected_impact": {
+       "metric": "count",
+       "who": "the team"
+      },
+      "id": "t2",
+      "measured_impact": {
+       "evidence": [
+        "x",
+        "y"
+       ],
+       "result": "\u01c6 faster."
+      }
+     }
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Helps users and the team; expected: fewer steps; checked: \u01c6 faster. (2 evidence links); project 1 of 2 in your priority."
+  },
+  {
+   "input": [
+    "atlas",
+    [
+     {
+      "id": "t3",
+      "measured_impact": {
+       "evidence": [
+        "a"
+       ],
+       "result": "Not sure: x"
+      }
+     }
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Not sure: project 1 of 2 in your priority."
+  },
+  {
+   "input": [
+    "atlas",
+    [
+     {
+      "expected_impact": {
+       "hypothesis": null,
+       "metric": false,
+       "who": 0
+      },
+      "id": "t4",
+      "measured_impact": null
+     },
+     0,
+     false
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Not sure: project 1 of 2 in your priority."
+  },
+  {
+   "input": [
+    "x",
+    [
+     {
+      "id": "t5",
+      "measured_impact": {
+       "evidence": "abc",
+       "result": "e\u0301 done"
+      }
+     }
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Checked: e\u0301 done (3 evidence links)."
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    "x",
+    [
+     {
+      "title": "no id"
+     }
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ]
+  }
+ ],
+ "why_python_only": [
+  {
+   "input": [
+    "x",
+    [
+     {
+      "expected_impact": {
+       "hypothesis": "fewer steps. ",
+       "metric": "p95",
+       "who": "users"
+      },
+      "id": 1
+     },
+     {
+      "expected_impact": {
+       "metric": "count",
+       "who": "the team"
+      },
+      "id": "1",
+      "measured_impact": {
+       "evidence": [
+        "x",
+        "y"
+       ],
+       "result": "\u01c6 faster."
+      }
+     }
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Helps users and the team; expected: fewer steps; checked: \u01c6 faster. (2 evidence links)."
+  },
+  {
+   "input": [
+    "x",
+    [
+     {
+      "expected_impact": {
+       "hypothesis": "fewer steps. ",
+       "metric": "p95",
+       "who": "users"
+      },
+      "id": null
+     }
+    ],
+    {
+     "atlas": 1,
+     "ledger": 2
+    }
+   ],
+   "want": "Not sure: helps users; expected: fewer steps; measured by p95."
+  }
+ ]
+}

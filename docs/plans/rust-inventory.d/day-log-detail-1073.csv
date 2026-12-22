@@ -1,3 +1,4 @@
 crates/day/src/log_detail.rs,port,rust-17,Write the day log's detail rows and PM lines
 crates/day/src/promises/view.rs,port,rust-17,Read the previous workday's sent promises
 crates/day/tests/log_detail.rs,keep-native,rust-00,Compare the day log details with Python's recorded outputs
+crates/day/tests/fixtures/log_detail.json,keep-native,rust-00,Hold Python's recorded day log detail answers
