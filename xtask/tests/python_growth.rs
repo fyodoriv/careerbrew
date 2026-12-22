@@ -191,6 +191,30 @@ fn a_train_commit_that_adds_a_feature_fails() {
 }
 
 #[test]
+fn a_line_from_a_merge_fails_until_a_train_commit_takes_it_away() {
+    let dir = repo();
+    let root = dir.path();
+    commit(root, "crates/x/lib.rs", 5, "feat: member in Rust");
+    branch(root, "train/a");
+    git(root, &["merge", "-q", "--no-ff", "--no-commit", "work"]);
+    commit(
+        root,
+        "src/app/base.py",
+        101,
+        "chore: merge #2001 into the train",
+    );
+    let judge = || check(root, 2100, "chore: merge train A", "train/a");
+    let why = "the train's merge resolutions adds 1 net lines of product Python";
+    fails(&judge(), why);
+    commit(root, "docs/note.md", 1, "docs: change no Python");
+    fails(&judge(), why);
+    commit(root, "src/app/base.py", 100, "fix: take the line away");
+    let out = judge();
+    passes(&out);
+    assert!(said(&out).contains("the whole train: +0 net lines"));
+}
+
+#[test]
 fn a_train_name_without_a_merged_member_is_judged_by_its_title() {
     let dir = repo();
     let root = dir.path();

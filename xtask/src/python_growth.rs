@@ -371,8 +371,9 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
         }
     }
     problems.extend(refusal("the train's own commits together", true, own));
-    // Lines that no commit holds came from the resolution of a merge.
-    let resolved = total - counted - own;
+    // Lines that no commit holds came from the resolution of a merge. A commit of the train
+    // that takes such a line away lowers the total, so its deletion must not count as an addition.
+    let resolved = total - counted - own.max(0);
     if resolved > 0 {
         problems.extend(refusal("the train's merge resolutions", false, resolved));
     }
