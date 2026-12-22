@@ -6064,6 +6064,11 @@ watcher startup by the guard that sent each to Python.
 - **Pivot**: If 1 or more cases expose a term or change stored content on refusal, stop and isolate the unsafe path. Investigate unrelated output differences separately.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+For `day start` and `jobs levels`, Rust redacts each text that Python
+passes to `say`. A term can match across a line break inside one field.
+It cannot match across two calls. The levels command sends its JSON to
+one `say` call. The day command prints its JSON directly.
+
 #### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
 
 - **Hypothesis**: 22 commands print the same bytes as Python in a home with a profile or a terms file: the 11 of `rust10.rs` (draft fit, check, show and replace, work claims, work agent events, mail scan, research page), the 10 of `rust19.rs` (jobs log, choose, unchoose, strategy and interview gaps, prep story and check, interview, interview patterns, research stale) and `day watch status` (`rust23.rs`). Before this change each one refused there (exit 64), and Python ran the command.

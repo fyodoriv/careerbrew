@@ -65,7 +65,8 @@ fn route302_import() {
         ("machine.yaml", "role: personal\n"),
         ("profile.yaml", "sensitive: [imported]\n"),
     ]);
-    assert_same(&redacted, args, true, "import status");
+    let (status, _) = compare_live(&redacted, args, true, "import status");
+    assert_eq!(status.stdout, "[REDACTED] 2 lesson line(s)\n");
     let unsafe_metric = scratch(&[
         (FILE, FIRST),
         ("machine.yaml", "role: personal\n"),
