@@ -94,7 +94,7 @@ def today() -> dict[str, Any]:
     from .work import health
 
     plan = planner.build()
-    nxt = planner.next_step()
+    nxt = planner.next_step(live_plan=plan)
     labels = _task_labels()
     nxt.update(labels[2].get(nxt.get("task") or "", {}))
     snapshot = health.snapshot()

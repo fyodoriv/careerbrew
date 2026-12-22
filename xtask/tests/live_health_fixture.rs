@@ -92,17 +92,18 @@ fn shutdown(signal: i32) {
     assert!(!root.exists());
     let calls = fs::read_to_string(base.join("calls")).unwrap();
     let calls = calls.lines().collect::<Vec<_>>();
-    assert_eq!(calls.len(), 5);
+    assert_eq!(calls.len(), 6);
     assert_eq!(
-        &calls[..3],
+        &calls[..4],
         [
             "init",
             "config set live_source_max_age_minutes 1",
-            "config set feed_tool_sources mcp__pages__*=pagerduty"
+            "config set feed_tool_sources mcp__pages__*=pagerduty",
+            "config set work_start 14:00",
         ]
     );
-    assert!(calls[3].starts_with("config set timezone Etc/GMT"));
-    assert_eq!(calls[4], "serve --port 0");
+    assert!(calls[4].starts_with("config set timezone Etc/GMT"));
+    assert_eq!(calls[5], "serve --port 0");
     let pid = fs::read_to_string(base.join("pid"))
         .unwrap()
         .trim()

@@ -62,13 +62,13 @@ pub fn py_space(c: char) -> bool {
     )
 }
 
-/// `store.read_text(path)` (a key is made when the store needs one).
+/// Read an existing term source without creating a key on refusal.
 fn read_text(path: &Path) -> Option<String> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     Some(
         context
             .store()
-            .read_text(path, None, true)
+            .read_text(path, None, false)
             .ok()?
             .unwrap_or_default(),
     )
@@ -124,7 +124,7 @@ fn profile(root: &Path) -> Option<serde_json::Map<String, Value>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let raw = context
         .store()
-        .read_yaml(&root.join("profile.yaml"), Canon::Map(Vec::new()), true)
+        .read_yaml(&root.join("profile.yaml"), Canon::Map(Vec::new()), false)
         .ok()?;
     match crate::value::from_canon(&raw) {
         Value::Object(map) => Some(map),

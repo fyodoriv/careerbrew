@@ -1,0 +1,1795 @@
+{
+  "cases": {
+    "drill_answer_matches_python#0": {
+      "args": [
+        "drill",
+        "answer",
+        "no-such-item"
+      ],
+      "label": "drill.answer unknown item",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"drill.answer\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/gap-items.yaml 130 761d3bffa09da0bd"
+        ],
+        "stdout": "error: 'unknown item no-such-item (see `careerbrew drill list`)'\n"
+      },
+      "served": true
+    },
+    "drill_answer_matches_python#1": {
+      "args": [
+        "drill",
+        "answer",
+        "it's-missing",
+        "--met",
+        "a"
+      ],
+      "label": "drill.answer unknown item with a quote",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"drill.answer\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/gap-items.yaml 130 761d3bffa09da0bd"
+        ],
+        "stdout": "error: \"unknown item it's-missing (see `careerbrew drill list`)\"\n"
+      },
+      "served": true
+    },
+    "drill_answer_matches_python#2": {
+      "args": [
+        "drill",
+        "answer",
+        "arrays-two-pointers-1",
+        "--met",
+        "zz, clarify, aa,zz"
+      ],
+      "label": "drill.answer unknown criteria",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"drill.answer\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/gap-items.yaml 130 761d3bffa09da0bd"
+        ],
+        "stdout": "error: unknown criteria ['aa', 'zz']; this rubric has ['clarify', 'approach', 'correct', 'complexity', 'test']\n"
+      },
+      "served": true
+    },
+    "drill_answer_matches_python#3": {
+      "args": [
+        "drill",
+        "answer",
+        "gap-synthetic-skill-1",
+        "--met",
+        "nope"
+      ],
+      "label": "drill.answer unknown criteria on a gap item",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"drill.answer\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/gap-items.yaml 130 761d3bffa09da0bd"
+        ],
+        "stdout": "error: unknown criteria ['nope']; this rubric has ['core', 'when', 'example', 'pitfall']\n"
+      },
+      "served": true
+    },
+    "drill_answer_matches_python#4": {
+      "args": [
+        "drill",
+        "answer",
+        "no-such-item"
+      ],
+      "label": "drill.answer corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"drill.answer\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "error: `drill` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": false
+    },
+    "drill_session_matches_python#0": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill.session closed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true
+    },
+    "drill_session_matches_python#1": {
+      "args": [
+        "drill",
+        "session",
+        "--count",
+        "0"
+      ],
+      "label": "drill.session none",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "session done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true
+    },
+    "drill_session_matches_python#2": {
+      "args": [
+        "drill",
+        "session",
+        "--count",
+        "3"
+      ],
+      "label": "drill.session three",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true
+    },
+    "drill_session_matches_python#3": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill.session gap",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/gap-items.yaml 130 761d3bffa09da0bd"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true
+    },
+    "drill_session_matches_python#4": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill.session attempts",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/attempts.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": false
+    },
+    "drill_session_matches_python#5": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "drill.session redaction",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.session\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "drill_speak_converts_and_discards_audio#0": {
+      "args": [
+        "drill",
+        "speak",
+        "beh-impact-1",
+        "--audio",
+        "tests/fixtures/voice/behavioral-answer.txt"
+      ],
+      "label": "drill.speak converted audio",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.voice\";score\": 0.2;status\": \"audio\";v\": \"0.1.0\";words\": 4;",
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 33 3c3ed7439170d147"
+        ],
+        "stdout": "Question: Tell me about the project you are proudest of and your specific contribution.\nTranscript: The situation was ephemeralcanary\nProposed: star\nPractice: Focused on own actions (\"I\"), not the team's\nPractice: Gave a measurable result\nPractice: Named a trade-off or conflict and how it was resolved\nPractice: Ended with a lesson or what they would do differently\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer beh-impact-1 --met star\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#0": {
+      "args": [
+        "drill",
+        "speak",
+        "sd-staff-feed-1-worked"
+      ],
+      "label": "drill.speak worked lesson",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "[learn] sd-staff-feed-1-worked · topic: staff system design · round: system-design\nLesson: Worked example, news feed for 50M daily users. 1 Scope: home feed read and post write; ads and search out of scope. 2 Numbers: 50M DAU x 20 reads = ~12k read QPS, 600 write QPS; 1 KB per post = ~50 GB a day. 3 Design: post service writes to a sharded store and a queue; a fan-out worker pushes post ids into each follower's feed list in a cache; reads take the cached list and hydrate posts. 4 Trade-off: fan-out on write is fast to read but slow for accounts with 10M followers, so those use fan-out on read and merge at request time. 5 At 10x: shard feed lists by user id, move hot accounts to a pull path, migrate with dual writes behind a flag. 6 Operations: SLO on feed p99 under 200 ms; alert on queue lag; the feed team owns fan-out, the post team owns storage.\nQuestion: Close the lesson. From memory, retell the news feed design in its six steps: scope, numbers, design, trade-off, 10x and migration, operations. Then say which step you would cut first in a 35-minute round, and why.\nRubric (binary): scoping: Asked what matters most and cut scope out loud before designing; estimates: Did numbers that drive a decision (QPS, storage, cost); design: Gave a coherent design with API, data model, and main flow; trade-offs: Compared two or more options with a clear choice and its cost; evolution: Said how the design changes at 10x and how to migrate without downtime; operations: Covered failure modes, monitoring, and who runs it (teams, on-call, ownership)\nPractice the question: careerbrew drill speak sd-staff-feed-1-worked --text \"<your answer>\"\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#1": {
+      "args": [
+        "drill",
+        "speak",
+        "no-such-item"
+      ],
+      "label": "drill.speak unknown item",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "unknown item no-such-item (see `careerbrew drill list`)\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#10": {
+      "args": [
+        "drill",
+        "speak",
+        "beh-impact-1",
+        "--audio",
+        "answer.wav",
+        "--text",
+        "ignored",
+        "--seconds",
+        "42"
+      ],
+      "label": "drill.speak audio takes precedence",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 54 6e035a59c13d5a60"
+        ],
+        "stdout": "Question: Tell me about the project you are proudest of and your specific contribution.\nerror: no audio file at answer.wav\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#11": {
+      "args": [
+        "drill",
+        "speak",
+        "beh-impact-1",
+        "--audio",
+        "tests/fixtures/voice/behavioral-answer.wav",
+        "--text",
+        "ignored",
+        "--seconds",
+        "42"
+      ],
+      "label": "drill.speak audio takes precedence",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.voice\";score\": 0.6;status\": \"audio\";v\": \"0.1.0\";words\": 31;",
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 54 6e035a59c13d5a60"
+        ],
+        "stdout": "Question: Tell me about the project you are proudest of and your specific contribution.\nTranscript: The situation was a slow checkout page and my task was to fix it. I decided to add a cache and I led the rollout. We cut p99 latency by 40%.\nProposed: star, ownership, result\nPractice: Named a trade-off or conflict and how it was resolved\nPractice: Ended with a lesson or what they would do differently\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer beh-impact-1 --met star,ownership,result --seconds 42\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#2": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1"
+      ],
+      "label": "drill.speak no answer",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: give an answer: --audio <file> or --text <answer>\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#3": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--text",
+        " \t "
+      ],
+      "label": "drill.speak blank answer",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: give an answer: --audio <file> or --text <answer>\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#4": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--audio",
+        "answer.wav"
+      ],
+      "label": "drill.speak audio with no engine",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: no local speech-to-text engine: install whisper.cpp and run `careerbrew config set stt_model <path to ggml model>`, or type your answer with --text\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#5": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--text",
+        "Clarify edge cases. Brute-force is O(n^2), two pointers is O(n).",
+        "--seconds",
+        "0"
+      ],
+      "label": "drill.speak typed proposal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.voice\";score\": 0.6;status\": \"typed\";v\": \"0.1.0\";words\": 10;",
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: clarify, approach, complexity\nPractice: Final code is correct on normal and edge cases\nPractice: Walked through at least one test case by hand\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met clarify,approach,complexity --seconds 0\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#6": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--text",
+        "No clarify, no example. I don't know.",
+        "--seconds",
+        "0"
+      ],
+      "label": "drill.speak typed proposal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.voice\";score\": 0.0;status\": \"typed\";v\": \"0.1.0\";words\": 7;",
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: none\nPractice: Asked clarifying questions or stated assumptions and edge cases before coding\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met \"\" --seconds 0\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#7": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--aloud"
+      ],
+      "label": "drill.speak aloud",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: give an answer: --audio <file> or --text <answer>\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#8": {
+      "args": [
+        "drill",
+        "speak",
+        "sd-staff-feed-1-worked",
+        "--aloud"
+      ],
+      "label": "drill.speak aloud",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Close the lesson. From memory, retell the news feed design in its six steps: scope, numbers, design, trade-off, 10x and migration, operations. Then say which step you would cut first in a 35-minute round, and why.\nerror: give an answer: --audio <file> or --text <answer>\n"
+      },
+      "served": true
+    },
+    "drill_speak_matches_python#9": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--aloud",
+        "--text",
+        "Clarify edge cases first."
+      ],
+      "label": "drill.speak aloud typed proposal",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.voice\";score\": 0.2;status\": \"typed\";v\": \"0.1.0\";words\": 4;",
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: clarify\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met clarify\n"
+      },
+      "served": true
+    },
+    "goals_add_long_term_matches_python#0": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Lead a team"
+      ],
+      "label": "goals.add-long-term",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.add-long-term\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": true
+    },
+    "goals_add_long_term_matches_python#1": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Ship it",
+        "--by",
+        "2027-06-01"
+      ],
+      "label": "goals.add-long-term by",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.add-long-term\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": true
+    },
+    "goals_add_long_term_matches_python#2": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Lead a team"
+      ],
+      "label": "goals.add-long-term redaction",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.add-long-term\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "goals_add_long_term_matches_python#3": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Lead a team"
+      ],
+      "label": "goals.add-long-term corporate",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.add-long-term\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": false
+    },
+    "goals_set_matches_python#0": {
+      "args": [
+        "goals",
+        "set",
+        "Mock loop"
+      ],
+      "label": "goals.set",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": true
+    },
+    "goals_set_matches_python#1": {
+      "args": [
+        "goals",
+        "set",
+        "Learn graphs",
+        "--kind",
+        "learn",
+        "--date",
+        "2026-12-24",
+        "--minutes",
+        "30"
+      ],
+      "label": "goals.set options",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": true
+    },
+    "goals_set_matches_python#2": {
+      "args": [
+        "goals",
+        "set",
+        "Mock loop"
+      ],
+      "label": "goals.set redaction",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "goals_show_matches_python#0": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no upcoming goal: `careerbrew goals set` (or Goals in the web app)\n"
+      },
+      "served": true
+    },
+    "goals_show_matches_python#1": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-queue",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 499 8d3ae42f356d3f02"
+        ],
+        "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn graphs [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn graphs [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
+      },
+      "served": true
+    },
+    "goals_show_matches_python#10": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.show\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 8 8b3069ae3c0662ea"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "goals_show_matches_python#11": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-bad-zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"goals.show\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "settings.yaml 28 f203fbf4f75d2dec"
+        ],
+        "stdout": "error: 'No time zone found with key Nowhere/Synthetic'\n"
+      },
+      "served": false
+    },
+    "goals_show_matches_python#12": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.show\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "goals_show_matches_python#2": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-legacy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 121 d914b8a618b8c073"
+        ],
+        "stdout": "→ Interview prep [interview] · 2026-11-20\nupcoming: Interview prep [interview] · 0 day(s) left · 120 min/day\nfocus: the interview loop\n"
+      },
+      "served": true
+    },
+    "goals_show_matches_python#3": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-undated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 165 f0a7989d56bc1b4c"
+        ],
+        "stdout": "→ Find a job ✓ [job-search]\n  Other [custom] · 2026-10-01\nupcoming: Find a job ✓ [job-search] · 20 min/day\nfocus: the jobs you chose\n"
+      },
+      "served": true
+    },
+    "goals_show_matches_python#4": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show corporate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 165 f0a7989d56bc1b4c",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "→ Find a job ✓ [job-search]\n  Other [custom] · 2026-10-01\nupcoming: Find a job ✓ [job-search] · 20 min/day\nfocus: the jobs you chose\n"
+      },
+      "served": true
+    },
+    "goals_show_matches_python#5": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show encrypted",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 765",
+          "machine.yaml 125"
+        ],
+        "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn graphs [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn graphs [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
+      },
+      "served": true
+    },
+    "goals_show_matches_python#6": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "settings.yaml 21 d38e53ee787bf8af"
+        ],
+        "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn graphs [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn graphs [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
+      },
+      "served": true
+    },
+    "goals_show_matches_python#7": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-company",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 106 586da9fab7521612"
+        ],
+        "stdout": "→ Interview at Synthco [interview]\nupcoming: Interview at Synthco [interview] · 120 min/day\nfocus: shared default loop for Synthco. Ask the careerbrew-company-research skill to research this company.\n"
+      },
+      "served": false
+    },
+    "goals_show_matches_python#8": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-bare-date",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.show\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 81 914e4e3da6f67004"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "goals_show_matches_python#9": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "show-week-date",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 83 af414a03ed2b7b3c"
+        ],
+        "stdout": "→ A [learn] · 2026-W48-1\nupcoming: A [learn] · 3 day(s) left · 20 min/day\nfocus: your learning topics\n"
+      },
+      "served": false
+    },
+    "lines_are_redacted_as_say_does#0": {
+      "args": [
+        "goals",
+        "set",
+        "Mock loop"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#1": {
+      "args": [
+        "teach",
+        "feedback",
+        "a second note"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"teach.feedback\";status\": \"written\";v\": \"0.1.0\";",
+          "command\": \"teach.feedback\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 185 4e2e855a8a73183b"
+        ],
+        "stdout": "thanks: it becomes a [REDACTED] in `careerbrew teach [REDACTED]s`\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#10": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d"
+        ],
+        "stdout": "next: Set a goal [REDACTED]: [REDACTED]s and exercises follow your upcoming goal, and none is set yet.\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#11": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show line break",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 66 f0ffb1d285a953eb",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d"
+        ],
+        "stdout": "long-term: Reach [REDACTED]\nno upcoming goal: `careerbrew [REDACTED] set` (or [REDACTED] in the web app)\n"
+      },
+      "served": false
+    },
+    "lines_are_redacted_as_say_does#12": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "goals.show plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+        ],
+        "stdout": "no upcoming goal: `careerbrew goals set` (or Goals in the web app)\n"
+      },
+      "served": false
+    },
+    "lines_are_redacted_as_say_does#2": {
+      "args": [
+        "drill",
+        "answer",
+        "nosuch",
+        "--met",
+        "a"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"drill.answer\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "error: '[REDACTED] nosuch (see `careerbrew drill list`)'\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#3": {
+      "args": [
+        "drill",
+        "speak",
+        "nosuch"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "[REDACTED] nosuch (see `careerbrew drill list`)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#4": {
+      "args": [
+        "drill",
+        "session",
+        "--count",
+        "0"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#5": {
+      "args": [
+        "goals",
+        "add-long-term",
+        "Lead a team"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.add-long-term\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#6": {
+      "args": [
+        "goals",
+        "show"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"goals.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "long-term: Reach [REDACTED] (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn [REDACTED] [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn [REDACTED] [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#7": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "[written] You wrote: first synthetic note\n1 [REDACTED](s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#8": {
+      "args": [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--text",
+        "use two pointers from both ends",
+        "--seconds",
+        "0"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"tutor.voice\";score\": 0.2;status\": \"typed\";v\": \"0.1.0\";words\": 6;",
+          "command\": \"drill.speak\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "[REDACTED]: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: approach\nPractice: Asked clarifying [REDACTED]s or stated assumptions and edge cases before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot [REDACTED]: the keyword grade is a [REDACTED]. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met approach --seconds 0\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#9": {
+      "args": [
+        "drill",
+        "session"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "goals.yaml 499 8d3ae42f356d3f02",
+          "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
+        ],
+        "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\n[REDACTED]: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\n[REDACTED]: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying [REDACTED]s or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \n[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n"
+      },
+      "served": true
+    },
+    "plugin/say-terms-plugin": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+    "teach_feedback_matches_python#0": {
+      "args": [
+        "teach",
+        "feedback",
+        "  slower   lessons\tplease \n"
+      ],
+      "label": "teach.feedback spaces",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"teach.feedback\";status\": \"written\";v\": \"0.1.0\";",
+          "command\": \"teach.feedback\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 361"
+        ],
+        "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
+      },
+      "served": true
+    },
+    "teach_feedback_matches_python#1": {
+      "args": [
+        "teach",
+        "feedback",
+        "more examples",
+        "--step",
+        "a-very-long-step-kind-name-over-thirty"
+      ],
+      "label": "teach.feedback step",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"teach.feedback\";status\": \"written\";v\": \"0.1.0\";",
+          "command\": \"teach.feedback\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 381"
+        ],
+        "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
+      },
+      "served": true
+    },
+    "teach_feedback_matches_python#2": {
+      "args": [
+        "teach",
+        "feedback",
+        "first ever"
+      ],
+      "label": "teach.feedback fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"teach.feedback\";status\": \"written\";v\": \"0.1.0\";",
+          "command\": \"teach.feedback\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 209"
+        ],
+        "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
+      },
+      "served": true
+    },
+    "teach_feedback_matches_python#3": {
+      "args": [
+        "teach",
+        "feedback",
+        "odd\u001cspace"
+      ],
+      "label": "teach.feedback separator",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"teach.feedback\";status\": \"written\";v\": \"0.1.0\";",
+          "command\": \"teach.feedback\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 337"
+        ],
+        "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
+      },
+      "served": false
+    },
+    "teach_feedback_matches_python#4": {
+      "args": [
+        "teach",
+        "feedback",
+        "a note"
+      ],
+      "label": "teach.feedback redaction",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"teach.feedback\";status\": \"written\";v\": \"0.1.0\";",
+          "command\": \"teach.feedback\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 12 1df1fd05083475ff",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 209"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "teach_improvements_matches_python#0": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "teach.improvements empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": true
+    },
+    "teach_improvements_matches_python#1": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "teach.improvements with feedback",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 233"
+        ],
+        "stdout": "[written] You wrote: first synthetic note\n1 improvement(s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": true
+    },
+    "teach_improvements_matches_python#2": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "ordered proposals",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
+          "teach/feedback.jsonl 233",
+          "teach/steps.jsonl 300 1a416040ea61db76",
+          "tutor/exercise-attempts.jsonl 164 0f69fcd24569a569",
+          "tutor/mistakes.jsonl 345 dc8e0f40895405e7"
+        ],
+        "stdout": "[slow-step] lesson step on trees took 4 min (median 1 min): split it or add a lesson before it.\n[stuck-exercise] b: 3 failed attempts. Add an easier warm-up exercise in its pattern, or a worked example in its lesson.\n[repeat-mistake] trees: off-by-one repeated 2 times. Add a pitfall tip for this kind to the pattern's exercises and a focused card.\n[skipped] lesson steps were skipped twice in a row: move them later in the order, or ask why.\n[low-confirm] The lesson for trees did not land: rewrite it with an analogy and a tiny example.\n[written] You wrote: first synthetic note\n6 improvement(s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": true
+    },
+    "teach_improvements_matches_python#3": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "noncanonical seconds",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "teach/steps.jsonl 59 decc52b85f58946e"
+        ],
+        "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": false
+    },
+    "teach_improvements_matches_python#4": {
+      "args": [
+        "teach",
+        "improvements"
+      ],
+      "label": "teach.improvements corporate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.improvements\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#0": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-lesson",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec"
+        ],
+        "stdout": "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#1": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-confirmed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/state.json 33 b9eba878a4a7391b"
+        ],
+        "stdout": "next: Count the land masses\nwhy: Next in the curriculum for your learning topics: graphs, medium.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#10": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-done-tokyo",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 21 d38e53ee787bf8af",
+          "teach/steps.jsonl 137 40ecbd55750437fa"
+        ],
+        "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#11": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-encrypted",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 721",
+          "machine.yaml 125"
+        ],
+        "stdout": "next: Approve or reject: Merge synthetic change ✓\nwhy: An agent is waiting for your decision.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#12": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-corp",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "stdout": "next: Set a goal first\nwhy: Lessons and exercises follow your upcoming goal, and none is set yet.\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#13": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-terms",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"teach.next\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 469 8c5851a2f6c1a7c1",
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "teach_next_matches_python#14": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-bad-approvals",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"teach.next\";error\": \"approvalrecorderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 56 5374aaea0f36601f"
+        ],
+        "stdout": "error: approvals record 0: missing at\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#15": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-company",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 106 586da9fab7521612"
+        ],
+        "stdout": "next: Lesson: arrays and hashing\nwhy: You are about to start arrays and hashing exercises; learn the idea first.\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#16": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-bad-minutes",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 75 f2a326dd76124463"
+        ],
+        "stdout": "next: How do you evaluate an LLM feature before and after launch?\nwhy: A new card for your goal.\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#17": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-retry",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/state.json 27 1b6926a399d27f5a"
+        ],
+        "stdout": "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#18": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-mistakes",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/steps.jsonl 284 e1d7948a737fd1b3",
+          "tutor/mistakes.jsonl 12 c81bcacc1b6b2010"
+        ],
+        "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#19": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-naive-step",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/steps.jsonl 62 87cd7f5c9b04de50"
+        ],
+        "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#2": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-repeated",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/steps.jsonl 284 e1d7948a737fd1b3",
+          "tutor/mistakes.jsonl 345 dc8e0f40895405e7"
+        ],
+        "stdout": "next: This mistake repeated: lost node in graphs\nwhy: Repeated mistakes get fixed first, so they stop.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#20": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-bad-zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"teach.next\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 28 f203fbf4f75d2dec"
+        ],
+        "stdout": "error: 'No time zone found with key Nowhere/Synthetic'\n"
+      },
+      "served": false
+    },
+    "teach_next_matches_python#3": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-acknowledged",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/state.json 42 e916881868511b79",
+          "teach/steps.jsonl 284 e1d7948a737fd1b3",
+          "tutor/mistakes.jsonl 345 dc8e0f40895405e7"
+        ],
+        "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#4": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-no-mistakes",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/steps.jsonl 284 e1d7948a737fd1b3",
+          "tutor/mistakes.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#5": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "next: Set a goal first\nwhy: Lessons and exercises follow your upcoming goal, and none is set yet.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#6": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-approval",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 469 8c5851a2f6c1a7c1"
+        ],
+        "stdout": "next: Approve or reject: Merge synthetic change ✓\nwhy: An agent is waiting for your decision.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#7": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-approval-goal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 469 8c5851a2f6c1a7c1",
+          "goals.yaml 97 b2ee5b48666d6933"
+        ],
+        "stdout": "next: Approve or reject: Merge synthetic change ✓\nwhy: An agent is waiting for your decision.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#8": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-none-pending",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 2 09612b07b5ecb5a5"
+        ],
+        "stdout": "next: Set a goal first\nwhy: Lessons and exercises follow your upcoming goal, and none is set yet.\n"
+      },
+      "served": true
+    },
+    "teach_next_matches_python#9": {
+      "args": [
+        "teach",
+        "next"
+      ],
+      "label": "next-done",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"teach.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "goals.yaml 92 ff5f3dbb895cff66",
+          "settings.yaml 14 cecbe040fc583aec",
+          "teach/steps.jsonl 284 e1d7948a737fd1b3"
+        ],
+        "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

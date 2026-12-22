@@ -461,7 +461,9 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
         subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=HANG_GUARD_SECONDS)
     expected = ["test -p careerbrew-xtask"]
     if os_name == "linux":
-        expected += [
+        expected = [
+            "nextest run -p careerbrew-xtask --no-fail-fast",
+            "test --doc -p careerbrew-xtask",
             "nextest run -p careerbrew-cli --no-fail-fast",
             "test --doc -p careerbrew-cli",
             "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
