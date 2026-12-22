@@ -384,14 +384,15 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// One event field: a lowercase id or an int, as `events.clean` keeps them.
 #[derive(Clone, Copy)]
-enum Field<'a> {
+pub(super) enum Field<'a> {
     Id(&'a str),
     Int(usize),
+    Num(f64),
 }
 
 /// Appends one row as `events.emit` writes it: `ts`, `v` and the fields,
 /// sorted by key, in `json.dumps(sort_keys=True)` form.
-fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
+pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
     if !ctx.env.caps.events_on {
         return;
     }
@@ -416,6 +417,7 @@ fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
         match value {
             Field::Id(text) => crate::render::py_string(text, &mut line),
             Field::Int(n) => line.push_str(&n.to_string()),
+            Field::Num(n) => line.push_str(&careerbrew_projects::python_float(*n)),
         }
     }
     line.push_str("}\n");

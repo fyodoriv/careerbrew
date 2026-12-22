@@ -5440,6 +5440,16 @@
      "many": false,
      "help": "put today's growth idea in your inbox as a proposed task (at most one a day)",
      "default": null
+    },
+    {
+     "name": "record_day",
+     "flag": "--record-day",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "save today's AI hours and all hours, counts only (day end does this)",
+     "default": null
     }
    ],
    "ui": true,
@@ -10571,7 +10581,7 @@
   "work review-ask": "usage: careerbrew work review-ask [-h] [--reviewer REVIEWER] [--check CHECK]\n                                  url\n\npositional arguments:\n  url                  the pull request link,\n                       https://<host>/<owner>/<repo>/pull/<number>\n\noptions:\n  -h, --help           show this help message and exit\n  --reviewer REVIEWER  a person to name first, by login (repeatable)\n  --check CHECK        check a draft you wrote instead, a text file (- for\n                       stdin): refused when it names too few people\n",
   "work focus": "usage: careerbrew work focus [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "work note": "usage: careerbrew work note [-h] [--tags TAGS] [--impact IMPACT] title\n\npositional arguments:\n  title\n\noptions:\n  -h, --help       show this help message and exit\n  --tags TAGS\n  --impact IMPACT\n",
-  "work growth": "usage: careerbrew work growth [-h] [--json] [--propose]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n  --propose   put today's growth idea in your inbox as a proposed task (at\n              most one a day)\n",
+  "work growth": "usage: careerbrew work growth [-h] [--json] [--propose] [--record-day]\n\noptions:\n  -h, --help    show this help message and exit\n  --json\n  --propose     put today's growth idea in your inbox as a proposed task (at\n                most one a day)\n  --record-day  save today's AI hours and all hours, counts only (day end does\n                this)\n",
   "work promo": "usage: careerbrew work promo [-h] [--ladder LADDER] [--level LEVEL] [--show]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n  --show\n",
   "work gaps": "usage: careerbrew work gaps [-h] [--ladder LADDER] [--level LEVEL]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n",
   "work plan": "usage: careerbrew work plan [-h] [--ladder LADDER] [--level LEVEL]\n                            [--hours HOURS]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n  --hours HOURS\n",

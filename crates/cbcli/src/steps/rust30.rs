@@ -1,15 +1,19 @@
-//! Native CLI handlers owned by `rust-30`: `work growth [--json]`, the growth
-//! report of a `grow` goal (US-133).
+//! Native CLI handlers owned by `rust-30`: `work growth`, the growth report of
+//! a `grow` goal (US-133), its `--propose` and its `--record-day`.
 //!
-//! The report is read-only. A terminal shows task titles; an agent sees ids,
-//! areas and counts. With a plugin that grants business data, the handler
-//! refuses and Python prints the report.
+//! These live only here: Python's `work/growth.py` runs this program. So the
+//! handler serves a home with a company plugin too. A terminal, or a plugin
+//! that grants business data, shows task titles; else ids, areas and counts.
+use super::rust13::{emit, inbox_items, Field};
 use super::{said, Ctx, Said};
 use crate::args::Parsed;
 use crate::render::py_string;
 use crate::Outcome;
-use careerbrew_projects::{growth, python_float};
+use careerbrew_day::inbox;
+use careerbrew_projects::{growth, priorities, python_float};
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::transfer::Context;
+use serde_json::Value;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -58,42 +62,122 @@ pub(super) fn dumps(value: &Canon, out: &mut String) -> Option<()> {
     Some(())
 }
 
-/// The growth report as it stands now.
+/// The growth report as it stands now. Where the promotion ranking cannot be
+/// read (a plugin's own ladder), the tasks rank without the promotion bonus.
 pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Canon> {
     let now = careerbrew_teacher::now_local(&ctx.root);
-    let ranked = || careerbrew_career::ranking::open_ids(&ctx.root, now);
+    let ranked = || {
+        careerbrew_career::ranking::open_ids(&ctx.root, now).or_else(|| {
+            let rows = priorities::rank(&ctx.root, now.date_naive()).ok()?;
+            let ids = rows.iter().filter_map(|r| r["id"].as_str());
+            Some(ids.map(str::to_owned).collect())
+        })
+    };
     growth::report(&ctx.root, repo, now, show, &ranked).ok()?
 }
 
-/// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
-pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name != "work.growth" || ctx.plugins_grant_business() {
-        return None;
-    }
-    // `--propose` writes a task and an inbox item: Python does that.
-    if args.flag("propose") {
-        return None;
-    }
-    let terms = ctx.say_terms()?;
-    let repo = super::unowned::repo_root()?;
-    let report = report(ctx, &repo, ctx.terminal())?;
-    let json = args.flag("json");
-    let mut stdout = String::new();
-    if json {
-        dumps(&report, &mut stdout)?;
-    } else {
-        stdout = growth::screen(&report);
-    }
-    stdout.push('\n');
-    let outcome = Outcome {
+/// Today's growth idea as a proposed task in the inbox: `(id, title)`, or
+/// None when there is none. The outer None: nothing was written.
+fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>> {
+    let context = Context::from_env().ok()?;
+    let store = context.store();
+    let path = ctx.root.join("day/inbox.json");
+    std::fs::create_dir_all(ctx.root.join("day")).ok()?;
+    // Inbox decisions take the inbox lock first, then the task lock.
+    let _lock = careerbrew_vault::lock::acquire_exact(&ctx.root.join("day/inbox.lock")).ok()?;
+    let (_, stored) = inbox_items(&store, &path)?;
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let Some(task) = growth::idea(&ctx.root, repo, now).ok()? else {
+        return Some(None);
+    };
+    let task = priorities::insert_task(&ctx.root, task).ok()?;
+    let word = |key: &str| task.get(key).and_then(Value::as_str).unwrap_or_default();
+    let (id, title) = (word("id").to_owned(), word("title").to_owned());
+    let (iid, item) = inbox::agent_task_item(&id, &title, word("why")).ok()?;
+    let at = word("added_at").to_owned();
+    let (items, status) = inbox::offer(&stored, &item, &iid, at).ok()?;
+    store
+        .write_text(&path, &inbox::inbox_json(&items).ok()?)
+        .ok()?;
+    emit(
+        ctx,
+        "work.task",
+        &[
+            ("links", Field::Int(0)),
+            ("source_kind", Field::Id("agent")),
+            ("status", Field::Id("proposed")),
+            ("story", Field::Id("us-70")),
+            ("web_links", Field::Int(0)),
+        ],
+    );
+    emit(
+        ctx,
+        "day.inbox.suggest",
+        &[
+            ("source_kind", Field::Id("agent")),
+            ("status", Field::Id(status)),
+        ],
+    );
+    emit(ctx, "growth.idea", &[("status", Field::Id("proposed"))]);
+    Some(Some((id, title)))
+}
+
+fn done(stdout: String) -> Outcome {
+    Outcome {
         stdout,
         stderr: String::new(),
         code: 0,
         emit_event: true,
-    };
+    }
+}
+
+/// Runs one of `COMMANDS`; None refuses (exit 64).
+pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name != "work.growth" {
+        return None;
+    }
+    if args.flag("record_day") {
+        let now = careerbrew_teacher::now_local(&ctx.root);
+        if let Some(row) = growth::record_day(&ctx.root, now).ok()? {
+            let number = |key: &str| Field::Num(row[key].as_f64().unwrap_or(0.0));
+            let target = row["target"].as_u64().unwrap_or(0) as usize;
+            emit(
+                ctx,
+                "growth.day",
+                &[
+                    ("ai_h", number("ai_h")),
+                    ("hours", number("hours")),
+                    ("target", Field::Int(target)),
+                ],
+            );
+        }
+        return Some(done(String::new()));
+    }
+    let json = args.flag("json");
+    // Text goes through `say`'s redaction; JSON prints as it is. Read the terms
+    // before any write.
+    let terms = if json { Vec::new() } else { ctx.say_terms()? };
+    let repo = super::unowned::repo_root()?;
+    if args.flag("propose") {
+        let proposed = propose(ctx, &repo)?;
+        if !json {
+            let line = match proposed {
+                Some((id, title)) => format!("proposed {id}: {title} (waits in your inbox)\n"),
+                None => "no new growth idea today\n".to_owned(),
+            };
+            return said(done(line), &terms, Said::One);
+        }
+    }
+    let show = ctx.terminal() || ctx.plugins_grant_business();
+    let report = report(ctx, &repo, show)?;
+    let mut stdout = String::new();
     if json {
-        Some(outcome)
+        dumps(&report, &mut stdout)?;
+        stdout.push('\n');
+        Some(done(stdout))
     } else {
-        said(outcome, &terms, Said::One)
+        stdout = growth::screen(&report);
+        stdout.push('\n');
+        said(done(stdout), &terms, Said::One)
     }
 }

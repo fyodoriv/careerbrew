@@ -1,17 +1,16 @@
-"""US-133: a `grow` goal, the words that mark AI engineering work, and the growth report."""
+"""US-133: a `grow` goal, the words that mark AI engineering work, and the ranking bonus. The report is Rust."""
 
 from __future__ import annotations
 
-import json
 from datetime import date
 
 import pytest
+import yaml
 
-from careerbrew import cli, goals
+from careerbrew import cli, goals, paths
 from careerbrew.work import growth, priorities
 
 DAY = date(2026, 11, 2)
-JOB_WORDS = ("interview", "recruiter", "hiring", "résumé", "job search", "job hunt", "job offer", "linkedin", "applicant")
 
 # Made-up titles of ordinary engineering work. Several use a word an AI title uses (agent, model, context,
 # safety, evaluation, search) on its own.
@@ -125,12 +124,22 @@ def test_an_ai_tag_wins_over_the_title():
 
 
 def test_the_work_areas_are_the_taught_areas():
-    work, areas = growth.curriculum("work.yaml"), growth.curriculum("areas.yaml")
+    work = growth.work_file()
+    areas = yaml.safe_load((paths.REPO_ROOT / "knowledge/curricula/ai-engineering/areas.yaml").read_text(encoding="utf-8"))
     assert [a["id"] for a in work["areas"]] == [a["id"] for a in areas["areas"]]
 
 
-def test_without_a_grow_goal_the_report_only_says_how_to_set_one(home):
-    assert growth.report(DAY) == {"goal": None, "suggest": growth.SUGGEST, "lane": None}
+def test_without_a_grow_goal_the_key_only_says_how_to_set_one(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(home / "no-such-program"))  # not run without a goal
+    assert growth.summary(show=False) == {"goal": None, "suggest": growth.SUGGEST, "lane": None}
+
+
+def test_a_missing_native_program_is_said_and_the_day_goes_on(home, monkeypatch, capsys):
+    _grow(monkeypatch)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(home / "no-such-program"))
+    assert growth.summary(show=False) == {"error": growth.NO_NATIVE}
+    growth.keep("--record-day")
+    assert growth.NO_NATIVE in capsys.readouterr().err
 
 
 def test_only_the_owner_sets_a_grow_goal(home, monkeypatch, capsys):
@@ -140,32 +149,8 @@ def test_only_the_owner_sets_a_grow_goal(home, monkeypatch, capsys):
     assert goals.load()["queue"] == []
 
 
-def test_the_report_counts_the_ai_share_and_offers_new_moves(home, monkeypatch):
-    _grow(monkeypatch)
-    done = priorities.add("Add LLM timeouts and retries", 3, 3, 1.0, [])
-    priorities.done(done["id"], 1.0)
-    other = priorities.add("Fix the login redirect", 3, 3, 3.0, [])
-    priorities.done(other["id"], 3.0)
-    ai = priorities.add("Add vector search to the docs", 3, 3, 2.0, [])
-    priorities.add("Rename a table", 3, 3, 2.0, [])
-
-    r = growth.report(DAY)
-
-    assert r["share"] == {"now": 25, "now_why": None, "open": 50, "open_why": None, "target": 10}
-    assert [(t["id"], t["area"]) for t in r["tasks"]] == [(ai["id"], "retrieval")]
-    assert len(r["areas"]) == 10
-    assert next(a for a in r["areas"] if a["id"] == "model-calls")["done_tasks"] == 1
-    assert [m["area"] for m in r["moves"]] == ["python", "model-calls", "context"]
-    priorities.add(r["moves"][0]["move"], 3, 3, 2.0, [])
-    assert [m["area"] for m in growth.report(DAY)["moves"]] == ["model-calls", "context", "retrieval"]
-    assert "title" not in growth.public(r)["tasks"][0]
-    shown = json.dumps(r).lower() + growth.text(r).lower()
-    assert [w for w in JOB_WORDS if w in shown] == []
-    assert len(growth.text(r).splitlines()) <= 30
-
-
 def test_the_target_grows_each_full_month_up_to_the_ceiling():
-    ramp = growth.curriculum("work.yaml")["ramp"]
+    ramp = growth.work_file()["ramp"]
     goal = {"set_at": "2026-01-15T09:00:00+00:00"}
     days = (date(2026, 1, 15), date(2026, 2, 14), date(2026, 2, 15), date(2027, 1, 15))
     assert [growth.target(goal, d, ramp) for d in days] == [10, 10, 20, 50]
@@ -205,31 +190,3 @@ def test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task(home, mo
     assert after[ai["id"]]["parts"]["growth_area"] == "retrieval"
     due = priorities.add("Fix the login redirect", 3, 3, 2.0, [], due=(DAY + timedelta(days=1)).isoformat())
     assert priorities.rank({}, today=DAY)[0]["id"] == due["id"]
-
-
-def test_one_idea_a_day_waits_in_the_inbox_until_accepted(home, monkeypatch):
-    _grow(monkeypatch)
-    task = growth.propose(DAY)
-    assert task and task["status"] == "proposed" and task["competencies"] == ["ai-python"]
-    assert growth.propose(DAY) is None
-    assert not priorities.is_open(task)
-
-
-def test_the_evening_counts_hold_no_titles_and_show_as_four_weeks(home, monkeypatch):
-    _grow(monkeypatch)
-    done = priorities.add("Add LLM timeouts and retries", 3, 3, 1.0, [])
-    priorities.done(done["id"], 1.0)
-    growth.record_day(DAY)
-    growth.record_day(DAY)
-    assert growth.weeks(DAY) == [{"ai_h": 0.0, "hours": 0.0}] * 3 + [{"ai_h": 1.0, "hours": 1.0}]
-    from careerbrew import paths, store
-
-    assert store.read_jsonl(paths.sub("growth", "days.jsonl")) == [{"day": "2026-11-02", "ai_h": 1.0, "hours": 1.0, "target": 10}]
-
-
-def test_the_lane_follows_the_goal(home, monkeypatch):
-    _grow(monkeypatch)
-    lane = growth.report(DAY)["lane"]
-    assert (lane["id"], lane["minutes"], lane["minutes_left"], lane["state"]) == ("ai-lessons", 30, 30, "open")
-    goals.set_queue([])
-    assert growth.report(DAY)["lane"] is None

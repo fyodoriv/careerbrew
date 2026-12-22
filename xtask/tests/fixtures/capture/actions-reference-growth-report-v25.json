@@ -5277,6 +5277,16 @@
     "many": false,
     "help": "put today's growth idea in your inbox as a proposed task (at most one a day)",
     "default": null
+   },
+   {
+    "name": "record_day",
+    "flag": "--record-day",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "save today's AI hours and all hours, counts only (day end does this)",
+    "default": null
    }
   ],
   "ui": true,

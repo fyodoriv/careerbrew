@@ -1,4 +1,5 @@
-//! `work/growth.py` in Rust: the growth report of a `grow` goal (US-133).
+//! The growth report, ideas and evening counts of a `grow` goal (US-133).
+//! `work/growth.py` keeps only the ranking bonus.
 //!
 //! The report is `Canon`, so its keys stay in Python's order. [`Push`] is the
 //! ranking bonus every Rust ranking adds. The promotion bonus lives in the
@@ -18,6 +19,8 @@ const NOTHING_OPEN: &str = "no open task";
 const WINDOW_DAYS: i64 = 28;
 const AI_TOPIC: &str = "ai engineering";
 const DEFAULT_MINUTES: i64 = 90;
+const MAX_WAITING: usize = 3;
+const DAYS: &str = "growth/days.jsonl";
 // Python reads the same file at run time.
 const WORK: &str = include_str!("../../../knowledge/curricula/ai-engineering/work.yaml");
 
@@ -308,7 +311,7 @@ fn studied(root: &Path, now: DateTime<FixedOffset>) -> Result<i64> {
 
 /// `growth.weeks`: AI hours and all hours of the last 4 weeks, oldest first.
 fn weeks(root: &Path, day: NaiveDate) -> Result<Canon> {
-    let rows = read_jsonl(root, "growth/days.jsonl")?;
+    let rows = read_jsonl(root, DAYS)?;
     let mut out = Vec::new();
     for back in [3, 2, 1, 0] {
         let last = day - chrono::Duration::days(7 * back);
@@ -377,40 +380,7 @@ pub fn report(
     let target = target(root, &work, &goal, day)?;
     let (done_share, open) = (share_now(&tasks, &work, day), share(&waiting));
     let amount = bonus(done_share, target);
-    let (solved, known) = progress(root)?;
-    let exercises = exercise_patterns(repo)?;
-    let catalog = list(field(&curriculum(repo, "areas.yaml")?, "areas"));
-    // (area id, lesson confirmed, finished work tasks)
-    let mut state = Vec::new();
-    let mut areas = Vec::new();
-    for area in &catalog {
-        let id = text(field(area, "id"));
-        let pattern = field(area, "pattern").and_then(Value::as_str);
-        let lesson = pattern.is_some_and(|p| known.contains(p));
-        let mine = exercises
-            .iter()
-            .filter(|(_, p)| pattern == Some(p.as_str()))
-            .collect::<Vec<_>>();
-        let done = tasks
-            .iter()
-            .zip(&areas_of)
-            .filter(|(t, a)| {
-                text(field(t, "status")) == "done" && a.as_deref() == Some(id.as_str())
-            })
-            .count();
-        areas.push(map(vec![
-            ("id", s(id.clone())),
-            ("title", s(text(field(area, "title")))),
-            ("lesson", Canon::Bool(lesson)),
-            (
-                "solved",
-                int(mine.iter().filter(|(e, _)| solved.contains(e)).count() as i64),
-            ),
-            ("exercises", int(mine.len() as i64)),
-            ("done_tasks", int(done as i64)),
-        ]));
-        state.push((id, lesson, done));
-    }
+    let (areas, state) = areas(root, repo, &tasks, &areas_of)?;
     let why = format!(
         "AI tasks rank {} points higher while your share is {} and the target is {target}%",
         crate::python_g(amount),
@@ -460,7 +430,10 @@ pub fn report(
         ),
         ("tasks", Canon::List(top)),
         ("areas", Canon::List(areas)),
-        ("moves", Canon::List(moves(&state, &tasks, &work))),
+        (
+            "moves",
+            Canon::List(moves(&state, &tasks, &work).iter().map(move_row).collect()),
+        ),
         (
             "push",
             map(vec![("bonus", Canon::Float(amount)), ("why", s(why))]),
@@ -470,8 +443,152 @@ pub fn report(
     ])))
 }
 
+/// The report's area rows, and `(area id, lesson confirmed, finished tasks)`.
+type Areas = (Vec<Canon>, Vec<(String, bool, usize)>);
+
+fn areas(root: &Path, repo: &Path, tasks: &[Value], areas_of: &[Option<String>]) -> Result<Areas> {
+    let (solved, known) = progress(root)?;
+    let exercises = exercise_patterns(repo)?;
+    let catalog = list(field(&curriculum(repo, "areas.yaml")?, "areas"));
+    let mut state = Vec::new();
+    let mut areas = Vec::new();
+    for area in &catalog {
+        let id = text(field(area, "id"));
+        let pattern = field(area, "pattern").and_then(Value::as_str);
+        let lesson = pattern.is_some_and(|p| known.contains(p));
+        let mine = exercises
+            .iter()
+            .filter(|(_, p)| pattern == Some(p.as_str()))
+            .collect::<Vec<_>>();
+        let done = tasks
+            .iter()
+            .zip(areas_of)
+            .filter(|(t, a)| {
+                text(field(t, "status")) == "done" && a.as_deref() == Some(id.as_str())
+            })
+            .count();
+        areas.push(map(vec![
+            ("id", s(id.clone())),
+            ("title", s(text(field(area, "title")))),
+            ("lesson", Canon::Bool(lesson)),
+            (
+                "solved",
+                int(mine.iter().filter(|(e, _)| solved.contains(e)).count() as i64),
+            ),
+            ("exercises", int(mine.len() as i64)),
+            ("done_tasks", int(done as i64)),
+        ]));
+        state.push((id, lesson, done));
+    }
+    Ok((areas, state))
+}
+
+fn move_row((id, area): &(String, Value)) -> Canon {
+    let mut row = vec![("area", s(id.clone()))];
+    for key in ["move", "benefit", "first_step", "evidence"] {
+        row.push((key, s(text(field(area, key)))));
+    }
+    map(row)
+}
+
+/// The proposed task of today's growth idea, without an id: at most one a day,
+/// none while 3 wait, none without a `grow` goal.
+pub fn idea(root: &Path, repo: &Path, now: DateTime<FixedOffset>) -> Result<Option<Value>> {
+    if grow_goal(root)?.is_none() {
+        return Ok(None);
+    }
+    let work = work_file()?;
+    let tasks = priorities::load(root)?;
+    let titles = list(field(&work, "areas"))
+        .iter()
+        .map(|a| text(field(a, "move")))
+        .collect::<BTreeSet<_>>();
+    let mine = tasks
+        .iter()
+        .filter(|t| {
+            text(field(t, "source")) == "agent" && titles.contains(&text(field(t, "title")))
+        })
+        .collect::<Vec<_>>();
+    let today = now.format("%Y-%m-%d").to_string();
+    let waiting = mine
+        .iter()
+        .filter(|t| text(field(t, "status")) == "proposed")
+        .count();
+    if waiting >= MAX_WAITING
+        || mine
+            .iter()
+            .any(|t| text(field(t, "added_at")).starts_with(&today))
+    {
+        return Ok(None);
+    }
+    let areas_of = tasks.iter().map(|t| area_of(t, &work)).collect::<Vec<_>>();
+    let (_, state) = areas(root, repo, &tasks, &areas_of)?;
+    Ok(moves(&state, &tasks, &work).first().map(|(id, area)| {
+        let why = format!(
+            "{} First step: {}",
+            text(field(area, "benefit")),
+            text(field(area, "first_step"))
+        );
+        json!({
+            "title": text(field(area, "move")),
+            "impact": 3,
+            "urgency": 3,
+            "estimate_h": 2.0,
+            "competencies": [format!("ai-{id}")],
+            "due": null,
+            "status": "proposed",
+            "source": "agent",
+            "added_at": now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+            "why": why.chars().take(300).collect::<String>(),
+            "links": [],
+        })
+    }))
+}
+
+/// Keeps the day's counts (hours and target, no titles) and returns the row. A
+/// second end of the day replaces it. None without a `grow` goal.
+pub fn record_day(root: &Path, now: DateTime<FixedOffset>) -> Result<Option<Value>> {
+    let Some(goal) = grow_goal(root)? else {
+        return Ok(None);
+    };
+    let day = now.date_naive();
+    let today = day.format("%Y-%m-%d").to_string();
+    let work = work_file()?;
+    let finished = priorities::load(root)?
+        .into_iter()
+        .filter(|t| {
+            text(field(t, "status")) == "done" && text(field(t, "done_at")).starts_with(&today)
+        })
+        .collect::<Vec<_>>();
+    let sum = |ai: bool| {
+        let total = finished
+            .iter()
+            .filter(|t| !ai || area_of(t, &work).is_some())
+            .map(hours)
+            .fold(0.0, |a, b| a + b);
+        python_round(total, 2)
+    };
+    let row = json!({
+        "day": today,
+        "ai_h": sum(true),
+        "hours": sum(false),
+        "target": target(root, &work, &goal, day)?,
+    });
+    let mut rows = read_jsonl(root, DAYS)?;
+    rows.retain(|r| text(field(r, "day")) != today);
+    rows.push(row.clone());
+    let rows = rows
+        .iter()
+        .map(careerbrew_setup::value::to_canon)
+        .collect::<Vec<_>>();
+    crate::context()?
+        .store()
+        .write_jsonl(&root.join(DAYS), &rows)?;
+    Ok(Some(row))
+}
+
 /// `growth.moves`: learned areas with no work first, then the next untaught.
-fn moves(state: &[(String, bool, usize)], tasks: &[Value], work: &Value) -> Vec<Canon> {
+fn moves(state: &[(String, bool, usize)], tasks: &[Value], work: &Value) -> Vec<(String, Value)> {
     let taken = tasks
         .iter()
         .map(|t| words(&text(field(t, "title"))))
@@ -489,11 +606,7 @@ fn moves(state: &[(String, bool, usize)], tasks: &[Value], work: &Value) -> Vec<
         if taken.contains(&words(&text(field(area, "move")))) {
             continue;
         }
-        let mut row = vec![("area", s(id.clone()))];
-        for key in ["move", "benefit", "first_step", "evidence"] {
-            row.push((key, s(text(field(area, key)))));
-        }
-        out.push(map(row));
+        out.push((id.clone(), area.clone()));
         if out.len() == 3 {
             break;
         }

@@ -191,7 +191,7 @@ def drill_view() -> dict[str, Any]:
 def growth_view() -> dict[str, Any]:
     from .work import growth
 
-    return growth.report()
+    return growth.summary(show=True)
 
 
 def goals_view() -> dict[str, Any]:
