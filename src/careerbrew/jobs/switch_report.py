@@ -43,9 +43,7 @@ def validate_study_weeks(weeks: Iterable[Mapping[str, object]]) -> None:
             raise ValueError(f"study row {position}: main and side need different interview round types")
 
 
-EMPLOYER_ASK = re.compile(
-    r"\b(?:ask|tell|email|message|check with|confirm with|verify with)\b[^.;\n]{0,40}?\b(?:(?:your|the|my) (?:current )?(?:employer|manager|boss|company)|HR)\b", re.IGNORECASE
-)
+EMPLOYER_ASK = re.compile(r"\b(?:ask|tell|email|message|check with|confirm with|verify with)\b[^.;\n]{0,40}?\b(?:(?:your|the|my) (?:current )?(?:employer|manager|boss|company)|HR)\b", re.IGNORECASE)
 
 
 def validate_no_employer_asks(part: object, where: str = "plan") -> None:
