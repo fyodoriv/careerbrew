@@ -281,11 +281,13 @@ fn day_start_update_only_isolates_agentbrew_environment() {
         let stdout = String::from_utf8(result.stdout).unwrap();
         assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
         let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(
-            rows["repairs"][3],
-            serde_json::json!({"check": "agent commands", "ok": true}),
-            "{name}"
-        );
+        for (at, check) in [(1, "native program"), (4, "agent commands")] {
+            assert_eq!(
+                rows["repairs"][at],
+                serde_json::json!({"check": check, "ok": true}),
+                "{name}"
+            );
+        }
     }
 }
 

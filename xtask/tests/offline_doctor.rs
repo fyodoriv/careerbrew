@@ -207,7 +207,7 @@ fn installed() -> tempfile::TempDir {
     let bin = root.join("bin");
     for name in [
         "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date", "find",
-        "mv", "cp", "rm",
+        "mv", "cp", "rm", "bash",
     ] {
         let found = Command::new("/bin/sh")
             .env("PATH", "/usr/bin:/bin")
@@ -459,6 +459,9 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
 fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification() {
     let dir = installed();
     let root = dir.path();
+    // A checkout with its program built: the doctor's native program check passes.
+    fs::create_dir_all(root.join("target/release")).unwrap();
+    stub(&root.join("target/release/careerbrew-native"), "exit 0");
     for case in [
         "good",
         "wrong-version",
