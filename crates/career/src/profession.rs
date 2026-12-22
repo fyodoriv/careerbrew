@@ -311,7 +311,7 @@ fn companies<'a>(rows: &[&'a Row]) -> Vec<&'a Row> {
 }
 
 /// A dict built from `rows`: keys in first-seen order, the last value of each.
-fn keep_last<'a>(rows: Vec<&'a Row>, key: impl Fn(&Row) -> String) -> Vec<&'a Row> {
+fn keep_last(rows: Vec<&Row>, key: impl Fn(&Row) -> String) -> Vec<&Row> {
     let mut at = BTreeMap::new();
     let mut out: Vec<&Row> = Vec::new();
     for row in rows {
@@ -805,7 +805,7 @@ fn gaps(
                 .filter(|r| !misread.contains(&r.id))
                 .flat_map(|r| r.tools.iter().map(String::as_str)),
         );
-        asked.sort_by(|a, b| b.1.cmp(&a.1));
+        asked.sort_by_key(|a| std::cmp::Reverse(a.1));
         let mut missing = 0;
         for (tool, n) in asked {
             let mut known = false;
