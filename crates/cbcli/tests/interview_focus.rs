@@ -1,0 +1,127 @@
+//! Compare the public guide and study focus for the same synthetic loops.
+use careerbrew_teacher::{
+    goals,
+    interview::{self, KnowledgeLoops},
+    seams::Seams,
+    Ctx,
+};
+use careerbrew_vault::transfer::Context;
+use serde_json::{json, Value};
+use std::{env, fs, path::Path, process::Command};
+
+fn guide(root: &Path, id: &str) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .env_clear()
+        .env("HOME", root.parent().unwrap())
+        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
+        .env("CAREERBREW_EVENTS", "off")
+        .env("DO_NOT_TRACK", "1")
+        .env("PATH", root.join("empty-bin"))
+        .args(["interview", id, "--show"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{id}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn focus(ctx: &Ctx, id: &str) -> Value {
+    goals::focus(
+        ctx,
+        Some(&json!({"kind":"interview","title":"Onsite","company":id})),
+    )
+    .unwrap()
+}
+
+// One test owns this binary's environment for the plugin and goal readers.
+#[test]
+fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path().canonicalize().unwrap();
+    let root = home.join("records");
+    let plugin = home.join("rounds");
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(&plugin).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    env::set_var("HOME", &home);
+    env::set_var("CAREERBREW_HOME", &root);
+    env::set_var("CAREERBREW_KEY_FILE", home.join("keys/backup.key"));
+    env::set_var("CAREERBREW_EVENTS", "off");
+    env::set_var("CAREERBREW_EXTRA_KNOWLEDGE", "0");
+    fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: sample-rounds\nversion: 1.0.0\nprovides: {knowledge: company-rounds.yaml}\n",
+    )
+    .unwrap();
+    // Each original case adds one company to the base catalog. Pooling all
+    // three would change the frequencies used to build the default loop.
+    let install = |id: &str, extra: &str| {
+        let contents = format!("id: {id}\nname: {id}\nloop:\n  - step: recruiter-screen\n  - step: system-design\n{extra}");
+        fs::write(plugin.join("company-rounds.yaml"), contents).unwrap();
+        careerbrew_setup::plugins::add(&plugin, false).unwrap();
+    };
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let base = repo.join("knowledge");
+    let mut seams = Seams::synthetic(&repo).unwrap();
+    seams.loops = Box::new(KnowledgeLoops { base: base.clone() });
+    let ctx = Ctx::from_env(&repo, seams).unwrap();
+    let vault = Context::from_env().unwrap();
+    let partial = "sample-partial";
+    install(partial, "");
+    let sourced = ["recruiter-screen", "system-design"];
+    let (_, known, steps) = interview::loop_for(&vault, &base, partial, 3).unwrap();
+    assert!(known);
+    assert_eq!(steps.len(), 2);
+    let rounds = interview::rounds(&vault, &base, partial).unwrap();
+    assert_eq!(rounds.steps, sourced);
+    assert!(!rounds.uncovered.is_empty());
+    let plan = focus(&ctx, partial);
+    assert_eq!(plan["loop"], json!(sourced));
+    for activity in ["exercise", "system-design", "behavioural"] {
+        assert!(plan["activities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(activity)));
+    }
+    let text = guide(&root, partial);
+    assert!(text.contains("Partial loop: the sources name no coding or behavioral round."));
+    assert_eq!(
+        text.lines()
+            .filter(|line| line.starts_with("## ")
+                && line[3..].starts_with(|c: char| c.is_ascii_digit()))
+            .count(),
+        2
+    );
+
+    for (id, extra, activities) in [
+        (
+            "sample-complete",
+            "complete: true\n",
+            json!(["system-design", "cards", "mistakes"]),
+        ),
+        (
+            "sample-full",
+            "  - step: coding-onsite\n  - step: behavioral\n",
+            json!([
+                "exercise",
+                "system-design",
+                "behavioural",
+                "cards",
+                "mistakes"
+            ]),
+        ),
+    ] {
+        install(id, extra);
+        let rounds = interview::rounds(&vault, &base, id).unwrap();
+        assert!(rounds.uncovered.is_empty());
+        assert!(!guide(&root, id).contains("Partial loop"));
+        assert_eq!(focus(&ctx, id)["activities"], activities);
+    }
+    let patterns = interview::patterns(&vault, &base).unwrap();
+    let steps = ["recruiter-screen", "coding-onsite", "behavioral"].map(String::from);
+    assert!(interview::uncovered(&patterns, &steps, 2).is_empty());
+    assert_eq!(
+        interview::uncovered(&patterns, &steps, 3),
+        ["system-design"]
+    );
+}

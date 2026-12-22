@@ -276,6 +276,7 @@ __pycache__/
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/storage_contracts.rs
 !/crates/cbcli/tests/plugin_users.rs
+!/crates/cbcli/tests/interview_focus.rs
 !/crates/cbcli/tests/strategy_contracts.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
