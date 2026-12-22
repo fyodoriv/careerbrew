@@ -427,18 +427,73 @@ fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
     assert_eq!(case.events(), rows);
 }
 
+// A projects file makes Rust exec Python for checkup. The replacement
+// interpreter enters the real console again but stops at the CLI boundary.
+// Only Rust can set the delegation marker in this path.
+fn delegated_checkup(case: &Case) {
+    let home = &case.0;
+    fs::create_dir_all(home.data.join("work")).unwrap();
+    fs::write(home.data.join("work/projects.yaml"), "projects: {}\n").unwrap();
+    let interpreter = home.home.join("interpreter");
+    fs::write(
+        &interpreter,
+        r#"#!/bin/sh
+[ "$1" = -m ] && [ "$2" = careerbrew ] || exit 11
+shift 2
+exec "$INTERPRETER" -c "$AT_ENTRY" "$@"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&interpreter, fs::Permissions::from_mode(0o755)).unwrap();
+    let out = run(
+        case.probe(
+            "sys.executable = str(Path.home() / 'interpreter'); sys.exit(console.main())",
+            &["checkup", "--offline"],
+        )
+        .env("CAREERBREW_NATIVE_BIN", common::BIN)
+        .env("INTERPRETER", repo().join(".venv/bin/python"))
+        .env("AT_ENTRY", PYTHON_ENTRY),
+        0,
+    );
+    assert_eq!(out.stdout, b"python checkup --offline\n");
+    assert!(out.stderr.is_empty());
+}
+
+// The command itself must not need to write the log in the failure test.
+const PYTHON_ENTRY: &str = r#"
+from careerbrew import cli, console
+cli.main = lambda args: print("python", *args)
+raise SystemExit(console.main())
+"#;
+
+#[test]
+fn a_failed_handover_log_cannot_suppress_python() {
+    let case = Case::new("actions native\ncheckup native");
+    let path = case.0.data.join("logs/events.jsonl");
+    fs::create_dir_all(&path).unwrap();
+    delegated_checkup(&case);
+    for args in [ACTIONS, &["checkup", "--offline"]] {
+        let out = run(case.probe(PYTHON_ENTRY, args).env("FAKE_RC", "64"), 0);
+        assert!(out
+            .stdout
+            .ends_with(format!("python {}\n", args.join(" ")).as_bytes()));
+    }
+    let out = run(
+        case.probe(PYTHON_ENTRY, ACTIONS)
+            .env("CAREERBREW_NATIVE_BIN", case.0.home.join("missing")),
+        0,
+    );
+    assert_eq!(out.stdout, b"python actions --json\n");
+    assert!(path.is_dir());
+}
+
 #[test]
 fn streamed_refusals_and_delegated_runs_are_counted_once() {
     let case = Case::new("checkup native");
     let args = ["checkup", "--offline"];
     fs::write(case.0.home.join("native"), "#!/bin/sh\nexit 64\n").unwrap();
     run(&mut case.probe(ROUTE, &args), SKIPPED);
-    run(
-        case.probe(ROUTE, &args)
-            .env("CAREERBREW_NATIVE", "off")
-            .env("CAREERBREW_PYTHON_HANDOFF", "checkup"),
-        SKIPPED,
-    );
+    delegated_checkup(&case);
     run(
         case.probe(ROUTE, &args)
             .env("CAREERBREW_NATIVE", "off")
