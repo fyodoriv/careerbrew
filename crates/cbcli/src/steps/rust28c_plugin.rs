@@ -16,11 +16,8 @@
 //! that term (`careerbrew_policy::outputs::redact`); the page itself is not
 //! redacted, as in Python.
 //!
-//! It serves a plaintext or a sealed data folder with no redaction input
-//! before the run (no `profile.yaml`, `plugins.lock.json` or
-//! `sensitive-terms.txt`, checked by the caller), so this plugin is the only
-//! one and the company is the only term. It refuses (exit 64, Python runs
-//! it) when:
+//! A prior terms-only plugin keeps its lock entry and contributes terms.
+//! Python handles other plugin resources and policy. The scaffold refuses when:
 //! - a token prompt could run (stdin is a terminal and no `--no-prompt`);
 //! - a value is not plain printable ASCII (the company, an option, a path);
 //! - the plugin folder already exists, is relative, or sits in the data
@@ -45,6 +42,7 @@ use std::path::{Path, PathBuf};
 
 const KEEP_PER_RUN: usize = 20;
 const RUN: &str = "plugin-new";
+const TERMS_FIELD: &str = "sensitive_terms";
 const TITLE: &str = "New company plugin";
 const POLICY_LINE: &str =
     "policy: local model only, no export off this machine, agents may not read business data";
@@ -395,6 +393,28 @@ pub(super) fn plugin_new(
     ctx: &Ctx,
     company: &str,
     tools: &[&str],
+    previous: &[String],
+) -> Option<Outcome> {
+    let mut writing = false;
+    scaffold(args, ctx, company, tools, previous, &mut writing).or_else(|| {
+        // Exit 64 after creating the folder would repeat the install in Python.
+        if !writing {
+            return None;
+        }
+        ok(
+            "plugin creation failed, check the installed copy before retrying\n".into(),
+            1,
+        )
+    })
+}
+
+fn scaffold(
+    args: &Parsed,
+    ctx: &Ctx,
+    company: &str,
+    tools: &[&str],
+    previous: &[String],
+    writing: &mut bool,
 ) -> Option<Outcome> {
     use std::io::IsTerminal;
     if !args.flag("no_prompt") && std::io::stdin().is_terminal() {
@@ -438,6 +458,39 @@ pub(super) fn plugin_new(
         return None;
     }
     let store = vault.store();
+    let lock_path = ctx.root.join(super::PLUGIN_LOCK);
+    let mut lock = store
+        .read_json(
+            &lock_path,
+            map(vec![("plugins", Canon::Map(Vec::new()))]),
+            false,
+        )
+        .ok()?;
+    let Canon::Map(top) = &mut lock else {
+        return None;
+    };
+    let [(Canon::Str(key), Canon::Map(entries))] = top.as_mut_slice() else {
+        return None;
+    };
+    let plugins = careerbrew_setup::redaction::installed()?;
+    if key != "plugins" || entries.len() != plugins.len() {
+        return None;
+    }
+    for plugin in &plugins {
+        // Anything else can change conflict checks, defaults or deployment.
+        if plugin.name == name
+            || plugin.manifest.get("name")?.as_str()? != plugin.name
+            || !plugin.entry.get("commands")?.as_array()?.is_empty()
+            || !plugin.entry.get("extends")?.is_null()
+            || plugin
+                .manifest
+                .as_object()?
+                .keys()
+                .any(|key| !matches!(key.as_str(), "name" | "version" | TERMS_FIELD))
+        {
+            return None;
+        }
+    }
     let installed = ctx.root.join("plugins").join(&name);
     for path in [
         installed.clone(),
@@ -577,7 +630,7 @@ pub(super) fn plugin_new(
                 ("evidence_sources", s("evidence.yaml")),
             ]),
         ),
-        ("sensitive_terms", s("sensitive-terms.txt")),
+        (TERMS_FIELD, s("sensitive-terms.txt")),
         ("settings_defaults", map(vec![("ladder", s(&ladder_id))])),
         ("connector_defaults", map(defaults.clone())),
         ("policy", map(policy)),
@@ -637,7 +690,13 @@ pub(super) fn plugin_new(
         .format("%Y-%m-%dT%H:%M:%S+00:00")
         .to_string();
 
-    // Writes start here, in Python's order.
+    let mut terms = previous.to_vec();
+    terms.extend(terms_of(&terms_text));
+    super::machine_facts::dedupe_longest_first(&mut terms);
+    if careerbrew_policy::canary::overlapping_ties(&terms) {
+        return None;
+    }
+    *writing = true;
     std::fs::create_dir_all(dest.join("ladders")).ok()?;
     std::fs::write(dest.join(format!("ladders/{name}-eng.yaml")), &ladder_text).ok()?;
     std::fs::write(dest.join("sensitive-terms.txt"), &terms_text).ok()?;
@@ -675,10 +734,8 @@ pub(super) fn plugin_new(
         ("commands", Canon::List(Vec::new())),
         ("origin", s(&format!("plugin:{name}"))),
     ]);
-    let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
-    store
-        .write_json(&ctx.root.join("plugins.lock.json"), &lock)
-        .ok()?;
+    entries.push((s(&name), entry));
+    store.write_json(&lock_path, &lock).ok()?;
     emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
     std::fs::create_dir_all(ctx.root.join("work")).ok()?;
     store
@@ -686,7 +743,6 @@ pub(super) fn plugin_new(
         .ok()?;
 
     // From here `privacy.redact` reads the plugin's terms.
-    let terms = terms_of(&terms_text);
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, &terms));
     let origin = format!("plugin:{name}");
     let joined = if tools.is_empty() {

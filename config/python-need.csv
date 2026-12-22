@@ -510,8 +510,8 @@ peer.import,plugin,native,handled
 peer.status,plugin,python,exit-64
 plugin.add,plugin,native,handled
 plugin.list,plugin,native,handled
-plugin.new,plugin,python,exit-64
-plugin.refresh,plugin,python,exit-64
+plugin.new,plugin,native,handled
+plugin.refresh,plugin,native,handled
 plugin.remove,plugin,native,handled
 plugin.update,plugin,native,handled
 plugin.verify,plugin,native,handled

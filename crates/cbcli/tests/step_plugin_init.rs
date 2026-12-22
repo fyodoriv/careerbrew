@@ -1,6 +1,8 @@
 //! The plugin commands in a home `init` made, with a profile and terms
 //! that the printed lines must redact (issue #1279).
 mod common;
+#[path = "python_need/home.rs"]
+mod signed_home;
 use common::{assert_same, copy_tree, observe, observe_current, restore, Home, Scenario, Side};
 
 /// A synthetic employer name the profile marks as sensitive.
@@ -18,6 +20,7 @@ fn prepare(h: &Home, args: &[&str]) {
 }
 
 fn home() -> Home {
+    common::strict("2026-12-03T10:00:00");
     common::prepare(&Scenario {
         id: "plugin-init",
         cli: &[&["init"]],
@@ -102,6 +105,78 @@ fn install_acme(h: &Home, extra: &str, files: &[(&str, &str)]) {
 fn sealed(path: &std::path::Path) -> bool {
     let bytes = std::fs::read(path).unwrap();
     bytes.starts_with(b"gAAAAA") || bytes.starts_with(b"CBV1\n")
+}
+
+#[test]
+fn scaffold_retains_the_signed_release_and_its_terms() {
+    common::strict("2026-12-03T10:00:00");
+    let h = signed_home::snapshot(true);
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (out, _) = common::compare_live(&h, &args, true, "second plugin");
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let listed = observe_current(&h, &["plugin", "list"], &Side::Python);
+    assert!(listed.stdout.contains("demo"), "{}", listed.stdout);
+    assert!(listed.stdout.contains("tag=v1"), "{}", listed.stdout);
+    assert!(h.data.join("plugins/demo/terms.txt").is_file());
+    assert!(h.data.join("plugins/samplekit").is_dir());
+}
+
+#[test]
+fn scaffold_redacts_old_terms_and_refuses_a_conflicting_resource() {
+    common::strict("2026-12-03T10:00:00");
+    let h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "plugin created\npromotion criteria\n")],
+    );
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (out, _) = common::compare_live(&h, &args, true, "prior plugin term");
+    assert_eq!(out.code, Some(0));
+    assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+    assert!(!out.stdout.contains("promotion criteria"));
+    assert!(!out.stdout.contains("plugin created"));
+    let h = home();
+    install_acme(
+        &h,
+        "provides:\n  evidence_sources: sources.yaml\n",
+        &[("sources.yaml", "sources: []\n")],
+    );
+    common::assert_refused_unwritten(&h, &args, "existing resources");
+    assert!(!h.home.join("careerbrew-plugins").exists());
+}
+
+#[test]
+fn missing_plugin_tree_stays_missing() {
+    common::strict("2026-12-03T10:00:00");
+    let h = signed_home::snapshot(true);
+    std::fs::rename(
+        h._dir.path().join("snap/records/plugins"),
+        h._dir.path().join("saved-plugins"),
+    )
+    .unwrap();
+    for args in [
+        &["plugin", "new", "Samplekit", "--no-prompt"][..],
+        &["plugin", "refresh"],
+    ] {
+        common::assert_refused_unwritten(&h, args, "missing plugin folder");
+    }
+}
+
+#[test]
+fn signed_refresh_never_installs_without_verification() {
+    common::strict("2026-12-03T10:00:00");
+    let mut h = signed_home::snapshot(true);
+    let args = ["plugin", "refresh"];
+    common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+    let (out, _) = common::compare_live(&h, &args, true, "missing verifier");
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("release verification failed"));
+    h.path = "/usr/bin:/bin".into();
+    common::assert_refused_unwritten(&h, &args, "signature verification needs Python");
+    std::fs::remove_file(h._dir.path().join("signers")).unwrap();
+    let (out, _) = common::compare_live(&h, &args, true, "missing signer file");
+    assert_eq!(out.code, Some(2));
 }
 
 /// In a home with a key file Python seals the new lock, and so does Rust.

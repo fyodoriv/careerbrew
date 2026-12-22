@@ -231,7 +231,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust07.rs",
-        [3, 1, 1, 4, 4],
+        [3, 1, 1, 3, 4],
         "init and refresh preconditions",
     ),
     (
@@ -311,8 +311,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust28c_plugin.rs",
-        [2, 1, 0, 1, 0],
-        "writes a new plugin",
+        [2, 1, 0, 0, 0],
+        "writes a scaffold and checks the terms-only manifest shape",
     ),
     (
         "crates/cbcli/src/steps/rust28m_linkedin.rs",

@@ -232,9 +232,8 @@ hand over before any command write.
 - `cards publish` hands over when a public card matches a personal term
   or when a non-text name or employer needs Python's string conversion.
   Python builds the full card verdict, including the ordered term IDs.
-- `plugin new` hands over when it would create a plugin in a home that
-  already has terms. The native scaffold renderer knows the new plugin's
-  terms only. Its argument errors can still use the existing terms.
+- `plugin new` combines existing terms with the new plugin's terms. An
+  existing plugin with resources or policy needs Python's conflict checks.
 - With terms set, the task-backed `day next` and `day plan` hand over
   for a multiline legacy task ID or a multiline saved reason in `day next`.
   The caller redacts one output line at a time. Python redacts each whole
@@ -7359,11 +7358,11 @@ plugin is served by `crates/cbcli/src/steps/rust28c_plugin.rs` (cases in
 that folder (the copy under `plugins/`, the ladder default in
 `settings.yaml`, the lock entry, the `plugin.add` row), the user connectors,
 the token commands with no prompt, and the run page or the step lines. Every
-printed line and summary field is redacted with the new plugin's term. It
-serves a plaintext or a sealed data folder with no redaction input before
-the run. It exits 64 for a terminal without `--no-prompt`, non-ASCII values,
-a relative or existing plugin folder, an existing install, connectors file
-or agent fragment, and settings it cannot read as Python does.
+printed line and summary field uses the combined terms in plaintext and
+sealed homes. See #1517 for installations that can coexist. It exits 64
+for a terminal without `--no-prompt`, non-ASCII values, a relative or
+existing plugin folder, a name collision, an existing connectors file or
+agent fragment, and settings it cannot read as Python does.
 
 **rust-28c, `machine.ready` (issue #388):** routes `native`
 (`crates/cbcli/src/steps/rust28c_ready.rs`, cases in
