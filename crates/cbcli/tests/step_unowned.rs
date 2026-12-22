@@ -425,7 +425,7 @@ fn data_show_matches_python() {
         &["data", "show", "jobs/../notes.txt"],
         "data.show dot dot",
     );
-    assert_same(
+    let (shown, _) = common::compare_live(
         &prepare_setup(&Setup {
             id: "show-terms",
             cli: &[],
@@ -435,6 +435,7 @@ fn data_show_matches_python() {
         true,
         "data.show redaction input",
     );
+    assert!(shown.stdout.contains("[REDACTED] here"));
 }
 
 /// Negative control: the comparison sees a real difference between homes.

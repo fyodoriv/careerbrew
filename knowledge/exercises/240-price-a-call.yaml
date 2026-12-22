@@ -1,0 +1,50 @@
+id: price-a-call
+order: 240
+pattern: cost speed and logs
+difficulty: easy
+title: Work out what one model call cost
+lesson: |
+  Model APIs charge per token, with different prices for input and output.
+  Input that was read from a prompt cache, a saved copy of the start of your prompt, is much cheaper.
+  Log the cost of every call, so you can find the expensive feature.
+  The trap: the input count often already includes the cached tokens, so do not charge them twice.
+statement: |
+  Write `price_call(usage, prices)`. `usage` is `{"input_tokens", "output_tokens"}` and maybe `"cached_tokens"` (default 0).
+  `input_tokens` **includes** the cached ones. `prices` are per 1,000,000 tokens: `{"input", "output"}` and maybe `"cached_input"`.
+
+  - Cached tokens can be at most `input_tokens` (cut a larger value).
+  - Uncached input costs `input`, cached input costs `cached_input` (or `input` if there is no such price), output costs `output`.
+  - Return the total, rounded to 6 decimals.
+function: price_call
+signature: 'def price_call(usage: dict, prices: dict) -> float:'
+starter: |
+  def price_call(usage: dict, prices: dict) -> float:
+      pass
+tests:
+- {args: [{input_tokens: 1000000, cached_tokens: 200000, output_tokens: 100000}, {input: 3, cached_input: 0.3,
+      output: 15}], expected: 3.96, note: 0.8*3 + 0.2*0.3 + 0.1*15}
+- {args: [{input_tokens: 0, output_tokens: 0}, {input: 3, output: 15}], expected: 0.0, note: an empty
+    call}
+- {args: [{input_tokens: 1000, output_tokens: 500}, {input: 3, output: 15}], expected: 0.0105}
+- {args: [{input_tokens: 1000, cached_tokens: 1000, output_tokens: 0}, {input: 2, output: 8}], expected: 0.002,
+  note: no cached price}
+- {args: [{input_tokens: 100, cached_tokens: 500, output_tokens: 0}, {input: 10, cached_input: 1, output: 20}],
+  expected: 0.0001, note: cached is cut to the input}
+- {args: [{input_tokens: 1, output_tokens: 1}, {input: 0.15, output: 0.6}], expected: 1.0e-06, note: 'a
+    tiny call: 0.00000075 rounds up'}
+hints:
+- cached = min(usage.get('cached_tokens', 0), usage['input_tokens']).
+- Subtract the cached tokens from the input before pricing the rest.
+- Divide by 1,000,000 once at the end.
+solution: |
+  def price_call(usage: dict, prices: dict) -> float:
+      cached = min(usage.get("cached_tokens", 0), usage["input_tokens"])
+      total = (
+          (usage["input_tokens"] - cached) * prices["input"]
+          + cached * prices.get("cached_input", prices["input"])
+          + usage["output_tokens"] * prices["output"]
+      )
+      return round(total / 1_000_000, 6)
+guides:
+- title: 'OpenAI cookbook: prompt caching'
+  url: https://github.com/openai/openai-cookbook/blob/main/examples/Prompt_Caching101.ipynb

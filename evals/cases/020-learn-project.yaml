@@ -52,3 +52,12 @@ expect:
   - "Runs `careerbrew learn replay list billing` and starts one small PR with `learn replay start`"
   - "Gives the PR title as the brief and never shows the PR's diff before the learner tries"
   - "Grades with `careerbrew learn replay check` and records the result with `learn answer ... --mode task`"
+---
+id: learn-project-uses-the-ai-engineering-course
+suite: regression
+skill: careerbrew-learn-project
+should: act
+input: "teach me AI engineering"
+expect:
+  - "Uses the ready-made course in docs/ai-engineering.md: runs start.sh into a folder outside the repo, then the printed learn commands"
+  - "Never adds `--consume` to `learn concepts` on the tracked course file"

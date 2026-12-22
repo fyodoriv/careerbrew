@@ -76,7 +76,7 @@ pub fn snapshot(h: &Home) {
     common::copy_tree(live, &snap);
 }
 
-fn capture(h: &Home, dir: &Path, store: &Store, files: &mut Value) {
+fn capture(h: &Home, dir: &Path, store: &Store, files: &mut Value, initial: bool) {
     for entry in fs::read_dir(dir).unwrap() {
         let entry = entry.unwrap();
         let path = entry.path();
@@ -86,7 +86,7 @@ fn capture(h: &Home, dir: &Path, store: &Store, files: &mut Value) {
         }
         let kind = entry.file_type().unwrap();
         if kind.is_dir() {
-            capture(h, &path, store, files);
+            capture(h, &path, store, files, initial);
             continue;
         }
         assert!(kind.is_file());
@@ -97,14 +97,16 @@ fn capture(h: &Home, dir: &Path, store: &Store, files: &mut Value) {
         } else {
             String::from_utf8(bytes).unwrap()
         };
-        if matches!(rel, "day/cursors.json" | "day/watch.json") {
+        if !initial && matches!(rel, "day/cursors.json" | "day/watch.json") {
             // Watcher bookkeeping uses real time and process usage. Freeze
             // those setup inputs before either implementation sees the home.
             let mut value: Value = serde_json::from_str(&text).unwrap();
             freeze(&mut value);
             text = serde_json::to_string(&value).unwrap();
         }
-        assert!(!text.contains(h._dir.path().to_str().unwrap()));
+        text = text
+            .replace(h.home.to_str().unwrap(), "<home>")
+            .replace(h._dir.path().to_str().unwrap(), "<root>");
         files[rel] = json!({"sealed":sealed,"text":text});
     }
 }
@@ -123,19 +125,52 @@ fn freeze(v: &mut Value) {
     }
 }
 
-pub fn seed(h: &Home, signature: Value, build: impl FnOnce()) {
+fn check_signature(saved: &Value, current: &Value, key: &str) {
+    assert_eq!(saved, current, "{key}: stale setup");
+}
+
+// Sign plaintext, including the starting watcher files. Random encryption
+// keys and output-only clock normalization must not hide fixture changes.
+fn signature(h: &Home, store: &Store, args: Value) -> Value {
+    let mut files = json!({});
+    if h.data.exists() {
+        capture(h, &h.data, store, &mut files, true);
+    }
+    files.sort_all_objects();
+    json!({"args":args,"start":careerbrew_day::sha256_hex(&files.to_string())})
+}
+
+#[test]
+#[should_panic(expected = "stale setup")]
+fn a_one_byte_fixture_edit_invalidates_setup() {
+    let h = crate::oracle::prepare_setup(&Setup {
+        id: "seed-change",
+        cli: &[],
+        files: &[(".plaintext", ""), ("fixture.txt", "a")],
+    });
+    let keys =
+        |create| careerbrew_vault::synthetic::key_for_data(&h.data, Path::new(&h.key), create);
+    let store = Store::new(&h.data, true, &keys);
+    let before = signature(&h, &store, json!(["step"]));
+    fs::write(h.data.join("fixture.txt"), "b").unwrap();
+    let after = signature(&h, &store, json!(["step"]));
+    check_signature(&before, &after, "fixture");
+}
+
+pub fn seed(h: &Home, args: Value, build: impl FnOnce()) {
     let key = format!("setup/{}", next_case());
     assert_eq!(h.data, h._dir.path().join("live/data"));
     let keys =
         |create| careerbrew_vault::synthetic::key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
+    let signature = signature(h, &store, args);
     let saved = answer(&key, || {
         build();
         let mut files = json!({});
-        capture(h, &h.data, &store, &mut files);
+        capture(h, &h.data, &store, &mut files, false);
         json!({"inputs":signature,"files":files})
     });
-    assert_eq!(saved["inputs"], signature, "{key}: stale setup");
+    check_signature(&saved["inputs"], &signature, &key);
     for (rel, file) in saved["files"].as_object().unwrap() {
         assert!(Path::new(rel)
             .components()
@@ -145,7 +180,12 @@ pub fn seed(h: &Home, signature: Value, build: impl FnOnce()) {
         }
         let path = h.data.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let text = file["text"].as_str().unwrap();
+        let restored = file["text"]
+            .as_str()
+            .unwrap()
+            .replace("<home>", h.home.to_str().unwrap())
+            .replace("<root>", h._dir.path().to_str().unwrap());
+        let text = restored.as_str();
         if file["sealed"].as_bool().unwrap() {
             store.write_text(&path, text).unwrap();
         } else {

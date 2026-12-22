@@ -4611,11 +4611,14 @@
           "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2.0\n  competencies:\n  - delivery\n  due: '2026-12-08'\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t003\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: the synthetic cache misses\n  links: []\n- id: t004\n  title: Review the synthetic teammate's change\n  impact: 3\n  urgency: 3\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic review request\n  links: []\n- id: t005\n  title: Small synthetic fix\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic lint warning\n  links: []\n- id: t006\n  title: Tidy the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic mess\n  links: []\n  actual_h: 1.5\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t007\n  title: Finished synthetic chore\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n  actual_h: 2.0\n  done_at: '2026-12-02T10:00:00+00:00'\n"
         }
       },
-      "inputs": [
-        "rust28l-cli-no-python",
-        true,
-        false
-      ]
+      "inputs": {
+        "args": [
+          "rust28l-cli-no-python",
+          true,
+          false
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/a_home_used_day_after_day_is_served#113": {
       "files": {
@@ -4724,11 +4727,14 @@
           "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2.0\n  competencies:\n  - delivery\n  due: '2026-12-08'\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t003\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: the synthetic cache misses\n  links: []\n- id: t004\n  title: Review the synthetic teammate's change\n  impact: 3\n  urgency: 3\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic review request\n  links: []\n- id: t005\n  title: Small synthetic fix\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic lint warning\n  links: []\n- id: t006\n  title: Tidy the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic mess\n  links: []\n  actual_h: 1.5\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t007\n  title: Finished synthetic chore\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n  actual_h: 2.0\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t008\n  title: Odd synthetic idea\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: dismissed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic hunch\n  links: []\n"
         }
       },
-      "inputs": [
-        "rust28l-cli-dismissed",
-        false,
-        true
-      ]
+      "inputs": {
+        "args": [
+          "rust28l-cli-dismissed",
+          false,
+          true
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/a_home_used_day_after_day_is_served#42": {
       "files": {
@@ -4749,24 +4755,27 @@
           "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2\n  competencies: [delivery]\n  due: '2026-12-08'\n  status: open\n  source: user\n  why: ''\n  added_at: '2026-11-28T09:00:00'\n  links: []\n- id: t002\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  status: open\n  source: agent\n  why: the synthetic cache misses\n  added_at: '2026-11-28T09:05:00'\n  links: []\n- id: t003\n  title: Review the synthetic teammate's change\n  impact: 3\n  estimate_h: 0.5\n  status: open\n  source: agent\n  why: a synthetic review request\n  links: []\n- id: t004\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3\n  status: open\n- id: t005\n  title: Finished synthetic chore\n  status: done\n  source: user\n  estimate_h: 1\n  actual_h: 2\n  done_at: '2026-11-27T15:00:00'\n- id: t006\n  title: Small synthetic fix\n  impact: 2\n  urgency: 5\n  estimate_h: 0.25\n  status: open\n  source: agent\n  why: ''\n"
         }
       },
-      "inputs": [
-        [
-          "config",
-          "set",
-          "work_start",
-          "08:30"
+      "inputs": {
+        "args": [
+          [
+            "config",
+            "set",
+            "work_start",
+            "08:30"
+          ],
+          [
+            "config",
+            "set",
+            "work_end",
+            "17:00"
+          ],
+          [
+            "work",
+            "focus"
+          ]
         ],
-        [
-          "config",
-          "set",
-          "work_end",
-          "17:00"
-        ],
-        [
-          "work",
-          "focus"
-        ]
-      ]
+        "start": "a32a4d1b987f99c461214a90720ea26e60f510f3ca0c84cba7a3110ee44e26b8"
+      }
     },
     "setup/a_home_used_day_after_day_is_served#85": {
       "files": {
@@ -4875,11 +4884,14 @@
           "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2.0\n  competencies:\n  - delivery\n  due: '2026-12-08'\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t003\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: the synthetic cache misses\n  links: []\n- id: t004\n  title: Review the synthetic teammate's change\n  impact: 3\n  urgency: 3\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic review request\n  links: []\n- id: t005\n  title: Small synthetic fix\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic lint warning\n  links: []\n- id: t006\n  title: Tidy the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic mess\n  links: []\n  actual_h: 1.5\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t007\n  title: Finished synthetic chore\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n  actual_h: 2.0\n  done_at: '2026-12-02T10:00:00+00:00'\n"
         }
       },
-      "inputs": [
-        "rust28l-cli-home",
-        false,
-        false
-      ]
+      "inputs": {
+        "args": [
+          "rust28l-cli-home",
+          false,
+          false
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/a_home_used_day_after_day_is_served#92": {
       "files": {
@@ -4988,11 +5000,14 @@
           "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2.0\n  competencies:\n  - delivery\n  due: '2026-12-08'\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t003\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: the synthetic cache misses\n  links: []\n- id: t004\n  title: Review the synthetic teammate's change\n  impact: 3\n  urgency: 3\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic review request\n  links: []\n- id: t005\n  title: Small synthetic fix\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic lint warning\n  links: []\n- id: t006\n  title: Tidy the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic mess\n  links: []\n  actual_h: 1.5\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t007\n  title: Finished synthetic chore\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n  actual_h: 2.0\n  done_at: '2026-12-02T10:00:00+00:00'\n"
         }
       },
-      "inputs": [
-        "rust28l-cli-no-python",
-        false,
-        false
-      ]
+      "inputs": {
+        "args": [
+          "rust28l-cli-no-python",
+          false,
+          false
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/a_home_used_day_after_day_is_served#99": {
       "files": {
@@ -5105,11 +5120,14 @@
           "text": "tasks:\n- id: t001\n  title: Ship the synthetic billing export\n  impact: 5\n  urgency: 3\n  estimate_h: 2.0\n  competencies:\n  - delivery\n  due: '2026-12-08'\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: Migrate the synthetic queue\n  impact: 4\n  urgency: 4\n  estimate_h: 3.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t003\n  title: Write a design doc for the synthetic cache\n  impact: 4\n  urgency: 2\n  estimate_h: 1.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: the synthetic cache misses\n  links: []\n- id: t004\n  title: Review the synthetic teammate's change\n  impact: 3\n  urgency: 3\n  estimate_h: 0.5\n  competencies: []\n  due: null\n  status: open\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic review request\n  links: []\n- id: t005\n  title: Small synthetic fix\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic lint warning\n  links: []\n- id: t006\n  title: Tidy the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: agent\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: a synthetic mess\n  links: []\n  actual_h: 1.5\n  done_at: '2026-12-02T10:00:00+00:00'\n- id: t007\n  title: Finished synthetic chore\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: done\n  source: user\n  added_at: '2026-12-02T10:00:00+00:00'\n  why: ''\n  links: []\n  actual_h: 2.0\n  done_at: '2026-12-02T10:00:00+00:00'\n"
         }
       },
-      "inputs": [
-        "rust28l-cli-today",
-        true,
-        false
-      ]
+      "inputs": {
+        "args": [
+          "rust28l-cli-today",
+          true,
+          false
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     }
   },
   "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"

@@ -1,6 +1,6 @@
 //! Repository exercise gate. Only a registered ID and its declared function
 //! can select a reference. YAML source strings are never evaluated here.
-use crate::{reference, runner};
+use crate::{decide, reference, runner};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -51,7 +51,12 @@ pub fn check_all(rows: &[Value], language: &runner::Language) -> Result<Vec<Stri
     let mut orders = BTreeSet::new();
     let mut problems = vec![];
     let refs = reference::all();
-    for row in rows {
+    let classic = rows.iter().filter(|row| {
+        !row["pattern"]
+            .as_str()
+            .is_some_and(|p| decide::AI_PATTERNS.contains(&p))
+    });
+    for row in classic {
         let id = row["id"].as_str().ok_or("missing exercise id")?;
         let order = row["order"].as_i64().ok_or("missing exercise order")?;
         if !ids.insert(id) {

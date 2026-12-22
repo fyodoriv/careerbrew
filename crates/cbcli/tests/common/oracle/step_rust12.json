@@ -1590,15 +1590,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/a_different_home_gives_a_different_observation#0": {
       "files": {
@@ -1611,15 +1614,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_concepts_check_matches_python#0": {
       "files": {
@@ -1632,15 +1638,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_concepts_import_matches_python#0": {
       "files": {
@@ -1657,15 +1666,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
     },
     "setup/learn_concepts_refuses_what_it_cannot_repeat#0": {
       "files": {
@@ -1678,15 +1690,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_lines_are_redacted_as_say_does#0": {
       "files": {
@@ -1703,15 +1718,18 @@
           "text": "name: Synthetic Person\nsensitive:\n  - alpha\n  - concept\n"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "eb19459dff1249b2b51fa08f0caaa63c719cacabd22e244fbdc9d0c77916c2b3"
+      }
     },
     "setup/learn_lines_are_redacted_as_say_does#5": {
       "files": {
@@ -1728,15 +1746,18 @@
           "text": "name: Synthetic Person\n"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "ace3d48bafc8f1113fe33b2661e9effe9db8ebc851fcf15bd6d044352b8f9bd4"
+      }
     },
     "setup/learn_list_matches_python#1": {
       "files": {
@@ -1765,29 +1786,32 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"Zeta \\u00c9t\\u00e9\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ],
+          [
+            "learn",
+            "start",
+            "Zeta Été",
+            "--file",
+            "readme:README.md"
+          ],
+          [
+            "learn",
+            "start",
+            "beta",
+            "--file",
+            "readme:README.md"
+          ]
         ],
-        [
-          "learn",
-          "start",
-          "Zeta Été",
-          "--file",
-          "readme:README.md"
-        ],
-        [
-          "learn",
-          "start",
-          "beta",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_list_matches_python#3": {
       "files": {
@@ -1800,15 +1824,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_list_matches_python#4": {
       "files": {
@@ -1853,79 +1880,82 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "wrong",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "teach"
+            ]
           ],
+          null,
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "understand",
-            "--mode",
-            "teach"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "medium",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "worker",
-            "--result",
-            "wrong",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "teach"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_list_refuses_what_it_cannot_repeat#2": {
       "files": {
@@ -1942,15 +1972,18 @@
           "text": "cards: []\n"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "09ae710ed646a7c4a4ae26a2f9e38f6c3d712c11f14d72311a82fd4469ad4187"
+      }
     },
     "setup/learn_note_matches_python#0": {
       "files": {
@@ -1963,15 +1996,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_note_matches_python#1": {
       "files": {
@@ -1988,29 +2024,32 @@
           "text": "Über café: naïve note\n\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "note",
-            "alpha",
-            "02-é/über.md",
-            "--set",
-            "<home>/in/wide.md"
+            [
+              "learn",
+              "note",
+              "alpha",
+              "02-é/über.md",
+              "--set",
+              "<home>/in/wide.md"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/note.md",
+              "# Core\n\nThe queue decouples work.\n"
+            ],
+            [
+              "in/wide.md",
+              "Über café: naïve note\n\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/note.md",
-            "# Core\n\nThe queue decouples work.\n"
-          ],
-          [
-            "in/wide.md",
-            "Über café: naïve note\n\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_note_refuses_what_it_cannot_repeat#0": {
       "files": {
@@ -2023,15 +2062,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#0": {
       "files": {
@@ -2044,15 +2086,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#1": {
       "files": {
@@ -2065,15 +2110,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#10": {
       "files": {
@@ -2118,51 +2166,54 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ]
           ],
+          "2026-11-18T09:00:00+00:00",
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "understand",
-            "--mode",
-            "teach"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "medium",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        "2026-11-18T09:00:00+00:00",
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#11": {
       "files": {
@@ -2175,15 +2226,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#12": {
       "files": {
@@ -2228,37 +2282,40 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "wrong",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "teach"
+            ]
           ],
+          "2026-11-18T09:00:00+00:00",
           [
-            "learn",
-            "answer",
-            "alpha",
-            "worker",
-            "--result",
-            "wrong",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "teach"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        "2026-11-18T09:00:00+00:00",
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#13": {
       "files": {
@@ -2271,15 +2328,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#14": {
       "files": {
@@ -2324,107 +2384,110 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ]
           ],
+          null,
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "medium",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "worker",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "worker",
-            "--result",
-            "correct",
-            "--confidence",
-            "medium",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "deploy",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "deploy",
-            "--result",
-            "correct",
-            "--confidence",
-            "medium",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#2": {
       "files": {
@@ -2445,23 +2508,26 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#3": {
       "files": {
@@ -2474,15 +2540,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#32": {
       "files": {
@@ -2495,15 +2564,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#33": {
       "files": {
@@ -2548,37 +2620,40 @@
           "text": "cards:\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: cafe\n  question: Où?\n  answer: Ici.\n  topic: über\n  tags:\n  - Über\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ]
           ],
+          null,
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: apply, prompt: \"Why a queue?\", answer: Decoupling.}]}\n  - {id: cafe, section: \"Über\", title: \"Café rules\", cites: [file:readme], questions: [{bloom: apply, prompt: \"Où?\", answer: Ici.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: apply, prompt: \"Why a queue?\", answer: Decoupling.}]}\n  - {id: cafe, section: \"Über\", title: \"Café rules\", cites: [file:readme], questions: [{bloom: apply, prompt: \"Où?\", answer: Ici.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#4": {
       "files": {
@@ -2623,79 +2698,82 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "wrong",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "teach"
+            ]
           ],
+          null,
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "understand",
-            "--mode",
-            "teach"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "correct",
-            "--confidence",
-            "medium",
-            "--level",
-            "apply",
-            "--mode",
-            "quiz"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "worker",
-            "--result",
-            "wrong",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "teach"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#5": {
       "files": {
@@ -2708,15 +2786,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#6": {
       "files": {
@@ -2749,51 +2830,54 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ]
           ],
+          null,
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "deploy",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#7": {
       "files": {
@@ -2806,15 +2890,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_match_python#8": {
       "files": {
@@ -2859,65 +2946,68 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "wrong",
+              "--confidence",
+              "medium",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ]
           ],
+          null,
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "deploy",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "wrong",
-            "--confidence",
-            "medium",
-            "--level",
-            "understand",
-            "--mode",
-            "teach"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_match_python#9": {
       "files": {
@@ -2930,15 +3020,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_refuse_what_they_cannot_repeat#0": {
       "files": {
@@ -2951,15 +3044,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_refuse_what_they_cannot_repeat#1": {
       "files": {
@@ -2992,51 +3088,54 @@
           "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ]
           ],
+          null,
           [
-            "learn",
-            "answer",
-            "alpha",
-            "queue",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
-          ],
-          [
-            "learn",
-            "answer",
-            "alpha",
-            "deploy",
-            "--result",
-            "dontknow",
-            "--confidence",
-            "low",
-            "--level",
-            "understand",
-            "--mode",
-            "pretest"
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "setup/learn_status_and_next_refuse_what_they_cannot_repeat#8": {
       "files": {
@@ -3049,15 +3148,18 @@
           "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
         }
       },
-      "inputs": [
-        [
-          "learn",
-          "start",
-          "alpha",
-          "--file",
-          "readme:README.md"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
     },
     "setup/learn_status_and_next_refuse_what_they_cannot_repeat#9": {
       "files": {
@@ -3078,23 +3180,26 @@
           "text": "cards:\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: cafe\n  question: Où?\n  answer: Ici.\n  topic: über\n  tags:\n  - Über\n  source: file:readme\n"
         }
       },
-      "inputs": [
-        [
+      "inputs": {
+        "args": [
           [
-            "learn",
-            "concepts",
-            "alpha",
-            "<home>/in/concepts.yaml"
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: apply, prompt: \"Why a queue?\", answer: Decoupling.}]}\n  - {id: cafe, section: \"Über\", title: \"Café rules\", cites: [file:readme], questions: [{bloom: apply, prompt: \"Où?\", answer: Ici.}]}\n"
+            ]
           ]
         ],
-        null,
-        [
-          [
-            "in/concepts.yaml",
-            "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: apply, prompt: \"Why a queue?\", answer: Decoupling.}]}\n  - {id: cafe, section: \"Über\", title: \"Café rules\", cites: [file:readme], questions: [{bloom: apply, prompt: \"Où?\", answer: Ici.}]}\n"
-          ]
-        ]
-      ]
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
     },
     "tour_approve_and_export_refuse_what_they_cannot_repeat#0": {
       "args": [

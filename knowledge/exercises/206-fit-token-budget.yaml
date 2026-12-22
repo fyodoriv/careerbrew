@@ -1,0 +1,51 @@
+id: fit-token-budget
+order: 206
+pattern: calling a model
+difficulty: medium
+title: Keep a chat inside the token limit
+lesson: |
+  A token is a small piece of text, often part of a word, and every model reads only a limited number of them.
+  When a chat grows too long, you keep the system message and the newest turns, and drop the oldest ones.
+  Every long-running chat app needs this, or calls start to fail.
+  The trap: skipping one large old message and keeping older small ones leaves a hole that confuses the model.
+statement: |
+  Write `fit_budget(messages, budget)`. Each message is `{"role", "content", "tokens"}`, and `tokens` is already counted.
+
+  - Always keep every message with role `"system"`, even if they alone exceed the budget.
+  - Then add non-system messages from the **newest** backwards while the total tokens of kept messages (system included) stays at most `budget`.
+  - Stop at the first message that does not fit. Do not keep anything older than it.
+  - Return the kept messages in their original order.
+function: fit_budget
+signature: 'def fit_budget(messages: list[dict], budget: int) -> list[dict]:'
+starter: |
+  def fit_budget(messages: list[dict], budget: int) -> list[dict]:
+      pass
+tests:
+- {args: [[{role: system, content: s, tokens: 2}, {role: user, content: a, tokens: 3}, {role: assistant,
+        content: b, tokens: 3}], 8], expected: [{role: system, content: s, tokens: 2}, {role: user, content: a,
+      tokens: 3}, {role: assistant, content: b, tokens: 3}], note: an exact fit}
+- {args: [[], 10], expected: [], note: empty chat}
+- {args: [[{role: system, content: s, tokens: 2}, {role: user, content: old, tokens: 1}, {role: assistant,
+        content: long, tokens: 50}, {role: user, content: new, tokens: 3}], 10], expected: [{role: system,
+      content: s, tokens: 2}, {role: user, content: new, tokens: 3}], note: 'no hole: the small old message
+    is not kept'}
+- {args: [[{role: system, content: s, tokens: 20}, {role: user, content: q, tokens: 1}], 10], expected: [
+    {role: system, content: s, tokens: 20}], note: the system message alone is over budget}
+- {args: [[{role: user, content: a, tokens: 5}, {role: user, content: b, tokens: 5}], 5], expected: [
+    {role: user, content: b, tokens: 5}]}
+hints:
+- Count the system tokens first; they are spent no matter what.
+- Walk the other messages from the end and break at the first that does not fit.
+- Remember which positions you kept, then filter the original list to keep the order.
+solution: |
+  def fit_budget(messages: list[dict], budget: int) -> list[dict]:
+      used = sum(m["tokens"] for m in messages if m["role"] == "system")
+      keep = {i for i, m in enumerate(messages) if m["role"] == "system"}
+      for i in range(len(messages) - 1, -1, -1):
+          if messages[i]["role"] == "system":
+              continue
+          if used + messages[i]["tokens"] > budget:
+              break
+          used += messages[i]["tokens"]
+          keep.add(i)
+      return [m for i, m in enumerate(messages) if i in keep]

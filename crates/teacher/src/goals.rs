@@ -373,22 +373,45 @@ fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 
+/// `goals.teaches_ai`: the goal asks for AI engineering.
+fn teaches_ai(goal: &Value) -> bool {
+    text(field(goal, "kind")) != "promotion"
+        && careerbrew_tutor::strings(field(goal, "topics"))
+            .iter()
+            .any(|topic| topic == seams::AI_TOPIC)
+}
+
 /// `focus`: what the goal means for study.
 pub fn focus(ctx: &Ctx, goal: Option<&Value>) -> Result<Value> {
     let goal = match goal {
         Some(goal) => goal.clone(),
         None => load(ctx)?["upcoming"].clone(),
     };
+    let mut out = focus_by_kind(ctx, &goal)?;
+    if truthy(Some(&goal)) && teaches_ai(&goal) {
+        let mut patterns = strings(seams::AI_PATTERNS);
+        patterns.extend(careerbrew_tutor::strings(field(&out, "patterns")));
+        out["patterns"] = json!(patterns);
+        let mut activities = careerbrew_tutor::strings(field(&out, "activities"));
+        if !activities.iter().any(|a| a == "exercise") {
+            activities.insert(0, "exercise".into());
+            out["activities"] = json!(activities);
+        }
+    }
+    Ok(out)
+}
+
+fn focus_by_kind(ctx: &Ctx, goal: &Value) -> Result<Value> {
     let all = strings(PATTERNS);
-    if !truthy(Some(&goal)) {
+    if !truthy(Some(goal)) {
         return Ok(
             json!({"patterns": all, "card_topics": [], "activities": ["exercise", "cards", "lesson"], "why": "the default order (no upcoming goal yet)"}),
         );
     }
-    let topics = or(field(&goal, "topics"))
+    let topics = or(field(goal, "topics"))
         .map(|value| careerbrew_tutor::strings(Some(value)))
         .unwrap_or_default();
-    let kind = text(field(&goal, "kind"));
+    let kind = text(field(goal, "kind"));
     let in_topics = all
         .iter()
         .filter(|pattern| topics.contains(pattern))
@@ -396,7 +419,7 @@ pub fn focus(ctx: &Ctx, goal: Option<&Value>) -> Result<Value> {
         .collect::<Vec<_>>();
     match kind.as_str() {
         "interview" => {
-            let company = or(field(&goal, "company")).map(|value| text(Some(value)));
+            let company = or(field(goal, "company")).map(|value| text(Some(value)));
             let interview = match &company {
                 Some(company) => ctx.seams.loops.loop_steps(company)?,
                 None => seams::InterviewLoop::default(),
@@ -505,7 +528,7 @@ pub fn study_blocks(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Vec<Value>> {
         match act.as_str() {
             "exercise" => {
                 let st = seams::status(ctx)?;
-                let todo = seams::load(ctx)?
+                let todo = seams::track_order(seams::load(ctx)?, &patterns)
                     .into_iter()
                     .filter(|exercise| {
                         patterns.contains(&text(field(exercise, "pattern")))

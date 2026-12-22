@@ -1,0 +1,96 @@
+id: run-tool-call
+order: 229
+pattern: agents and tools
+difficulty: medium
+title: Run the function a model asked for, safely
+lesson: |
+  A tool is a function your code offers to a model: the model sends a name and JSON arguments, and your code runs it.
+  An agent is a model that keeps calling tools until the job is done.
+  Treat the arguments as untrusted input, and check the name, the JSON and the types.
+  Return errors as data, so the model can read them and try again.
+  The trap: letting a bad argument raise an exception kills the whole run.
+statement: |
+  Write `run_tool(call)`. `call` is `{"name": str, "arguments": str}`, where `arguments` is JSON text.
+
+  You offer three tools:
+
+  - `add(a, b)`: two numbers, returns their sum.
+  - `divide(a, b)`: two numbers, returns `a / b` rounded to 4 decimals.
+  - `upper(text)`: one string, returns it in capital letters.
+
+  Return `{"ok": True, "result": x}` or `{"ok": False, "error": message}`. Check in this order, and stop at the first problem:
+
+  1. unknown name: `"unknown tool: NAME"`;
+  2. arguments that do not parse as JSON: `"arguments are not valid JSON"`;
+  3. JSON that is not an object: `"arguments must be an object"`;
+  4. for each parameter, in the order above: `"missing argument: P"`, or `"wrong type: P"` (a boolean is not a number);
+  5. dividing by zero: `"tool failed: division by zero"`.
+
+  Extra arguments are ignored.
+function: run_tool
+signature: 'def run_tool(call: dict) -> dict:'
+starter: |
+  def run_tool(call: dict) -> dict:
+      pass
+tests:
+- {args: [{name: add, arguments: '{"a": 2, "b": 3}'}], expected: {ok: true, result: 5}}
+- {args: [{name: divide, arguments: '{"a": 1, "b": 3}'}], expected: {ok: true, result: 0.3333}}
+- {args: [{name: delete_all, arguments: '{}'}], expected: {ok: false, error: 'unknown tool: delete_all'},
+  note: the model made up a tool}
+- {args: [{name: add, arguments: ''}], expected: {ok: false, error: arguments are not valid JSON}, note: empty
+    arguments}
+- {args: [{name: add, arguments: '[1, 2]'}], expected: {ok: false, error: arguments must be an object}}
+- {args: [{name: add, arguments: '{"a": "2"}'}], expected: {ok: false, error: 'wrong type: a'}, note: the
+    first parameter is checked first}
+- {args: [{name: add, arguments: '{"a": true, "b": 1}'}], expected: {ok: false, error: 'wrong type: a'},
+  note: a boolean is not a number}
+- {args: [{name: divide, arguments: '{"a": 1, "b": 0}'}], expected: {ok: false, error: 'tool failed: division
+      by zero'}}
+- {args: [{name: upper, arguments: '{"text": "hi", "extra": 1}'}], expected: {ok: true, result: HI}, note: extra
+    arguments are ignored}
+- {args: [{name: upper, arguments: '{}'}], expected: {ok: false, error: 'missing argument: text'}}
+hints:
+- Keep a table from tool name to its parameter names, types and function.
+- json.loads raises ValueError on bad input.
+- Check isinstance(value, bool) before the number check.
+solution: |
+  import json
+
+
+  def run_tool(call: dict) -> dict:
+      number = (int, float)
+      tools = {
+          "add": ([("a", number), ("b", number)], lambda a, b: a + b),
+          "divide": ([("a", number), ("b", number)], lambda a, b: round(a / b, 4)),
+          "upper": ([("text", str)], lambda text: text.upper()),
+      }
+
+      def fail(message: str) -> dict:
+          return {"ok": False, "error": message}
+
+      name = call["name"]
+      if name not in tools:
+          return fail(f"unknown tool: {name}")
+      try:
+          args = json.loads(call["arguments"])
+      except ValueError:
+          return fail("arguments are not valid JSON")
+      if not isinstance(args, dict):
+          return fail("arguments must be an object")
+      params, function = tools[name]
+      values = []
+      for param, kind in params:
+          if param not in args:
+              return fail(f"missing argument: {param}")
+          if isinstance(args[param], bool) or not isinstance(args[param], kind):
+              return fail(f"wrong type: {param}")
+          values.append(args[param])
+      try:
+          return {"ok": True, "result": function(*values)}
+      except ZeroDivisionError:
+          return fail("tool failed: division by zero")
+guides:
+- title: 'Hugging Face Agents Course: introduction'
+  url: https://huggingface.co/learn/agents-course/unit1/introduction
+- title: 'Microsoft AI Agents: tool use'
+  url: https://github.com/microsoft/ai-agents-for-beginners/tree/main/04-tool-use

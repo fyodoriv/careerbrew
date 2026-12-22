@@ -96,6 +96,7 @@ __pycache__/
 /crates/tutor/*
 !/crates/tutor/tests/
 /crates/tutor/tests/*
+!/crates/tutor/tests/ai_drill.rs
 !/crates/tutor/tests/card_refresh.rs
 !/crates/day/
 /crates/day/*
@@ -231,6 +232,7 @@ __pycache__/
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
+!/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/registry/
 /crates/cbcli/registry/*
 !/crates/cbcli/registry/registry.json
@@ -325,6 +327,7 @@ __pycache__/
 !/xtask/src/handbook/manifest.rs
 !/xtask/src/handbook/generate.rs
 !/xtask/src/lib.rs
+!/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
@@ -394,6 +397,7 @@ __pycache__/
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
 !/xtask/tests/handbook.rs
+!/xtask/tests/ai_coverage.rs
 !/xtask/tests/fixtures/depvec/driver.py
 !/xtask/tests/fixtures/depvec/json-yaml.json
 !/xtask/tests/fixtures/depvec/calendar.json
