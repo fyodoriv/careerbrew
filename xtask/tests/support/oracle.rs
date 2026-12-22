@@ -26,7 +26,7 @@ fn file(suite: &str) -> PathBuf {
         .join(format!("{suite}.json"))
 }
 
-fn key() -> String {
+pub(super) fn key() -> String {
     let thread = std::thread::current();
     let name = thread.name().expect("a test runs on a named thread");
     let test = name.rsplit("::").next().unwrap();
@@ -60,34 +60,44 @@ fn text(bytes: &[u8], root: &Path) -> Value {
 
 /// Phase one only: store what the oracle printed for the next call.
 pub fn record(suite: &str, root: &Path, out: &Output) {
-    let key = key();
+    save(&file(suite), key(), output(root, out));
+}
+
+pub(super) fn output(root: &Path, out: &Output) -> Value {
+    json!({
+        "code": out.status.code(),
+        "stdout": text(&out.stdout, root),
+        "stderr": text(&out.stderr, root),
+    })
+}
+
+pub(super) fn save(path: &Path, key: String, case: Value) {
     let _guard = FILE_LOCK.lock().unwrap();
-    let path = file(suite);
-    let mut cases: Map<String, Value> = fs::read(&path)
-        .ok()
-        .map(|b| serde_json::from_slice(&b).unwrap())
-        .unwrap_or_default();
-    cases.insert(
-        key,
-        json!({
-            "code": out.status.code(),
-            "stdout": text(&out.stdout, root),
-            "stderr": text(&out.stderr, root),
-        }),
-    );
+    let mut cases: Map<String, Value> = if path.exists() {
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    } else {
+        Map::new()
+    };
+    cases.insert(key, case);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, serde_json::to_string_pretty(&cases).unwrap() + "\n").unwrap();
+    fs::write(path, serde_json::to_string_pretty(&cases).unwrap() + "\n").unwrap();
 }
 
 /// What the retired Python script printed for the next call, with `<root>`
 /// written back as `root`.
 pub fn expected(suite: &str, root: &Path) -> Output {
-    let key = key();
-    let cases: Map<String, Value> =
+    decode(&case(suite, &key()), root)
+}
+
+pub(super) fn case(suite: &str, key: &str) -> Value {
+    let mut cases: Map<String, Value> =
         serde_json::from_slice(&fs::read(file(suite)).expect("recorded oracle cases")).unwrap();
-    let case = cases
-        .get(&key)
-        .unwrap_or_else(|| panic!("no recorded oracle case {suite}/{key}"));
+    cases
+        .remove(key)
+        .unwrap_or_else(|| panic!("no recorded oracle case {suite}/{key}"))
+}
+
+pub(super) fn decode(case: &Value, root: &Path) -> Output {
     let real = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let back = |field: &str| {
         case[field]
