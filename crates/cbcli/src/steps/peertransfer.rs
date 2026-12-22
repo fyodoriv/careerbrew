@@ -20,9 +20,7 @@ pub const STEP: super::Step = super::Step {
 type Entry = (String, String);
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
-        return None;
-    }
+    // Check lessons against the installed plugins' terms before transfer.
     let terms = ctx.say_terms()?;
     let root = match std::env::var_os("CAREERBREW_PEER_ROOT") {
         Some(p) if !p.is_empty() => PathBuf::from(p),

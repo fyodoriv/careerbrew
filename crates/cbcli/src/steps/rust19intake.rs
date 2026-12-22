@@ -17,9 +17,7 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
-        return None;
-    }
+    // Intake reports counts and ids. Only the display commands show business text.
     let terms = ctx.say_terms()?;
     let vault = Context::from_env().ok()?;
     if vault.root != ctx.root {

@@ -1,8 +1,11 @@
 //! Controls for `migration verify --step rust-04` (rust-04d): the
-//! vector-driver kind runs the `policy-vectors` candidate over the four core
-//! sets against `tests/oracles/rust04.py`. A clean run passes; a planted
+//! vector-driver kind runs the `policy-vectors` candidate over all eleven
+//! sets against recorded `tests/oracles/rust04.py` answers. A clean run passes; a planted
 //! wrong vector fails and names its case; a set the step does not cover is
 //! refused. Synthetic canaries only. Each test owns its temp folder.
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -27,10 +30,93 @@ fn policy_vectors() -> PathBuf {
     path
 }
 
+const PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
+
+fn policy_record() -> serde_json::Value {
+    let record = read(&root().join("xtask/tests/fixtures/vecdriver/policy.json"));
+    assert_eq!(record["revision"], PIN);
+    record
+}
+
+// Mirror the five synthetic values assembled by rust04_vectors.py.
+// Verify the rebuilt bytes against the digest from before substitution.
+fn vectors(record: &serde_json::Value) -> String {
+    record["generator"]
+        .as_str()
+        .unwrap()
+        .replace(
+            "<scrub-token>",
+            &["key AKIA", "ABCDEFGHIJKLMNOP leaked"].concat(),
+        )
+        .replace(
+            "<scrub-long-token>",
+            &format!("token {} here", "a1".repeat(20)),
+        )
+        .replace(
+            "<scrub-ipv4>",
+            &format!("server {}:8080 was down", ["10", "0", "0", "12"].join(".")),
+        )
+        .replace("<scrub-ipv6>", &["host [fe80", "::1]:443 ok"].concat())
+        .replace(
+            "<scrub-phone>",
+            &format!("call +1 {}", ["555", "123", "4567"].join("-")),
+        )
+}
+
+fn check_input(record: &serde_json::Value, input: &[u8]) {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(input)),
+        record["start"],
+        "stale policy vectors, record again"
+    );
+}
+
+#[test]
+#[should_panic(expected = "stale policy vectors")]
+fn changed_policy_vector_is_refused() {
+    let record = policy_record();
+    let mut input = vectors(&record).into_bytes();
+    check_input(&record, &input);
+    input[0] ^= 1;
+    check_input(&record, &input);
+}
+
+fn replay(dir: &Path) -> PathBuf {
+    let record = policy_record();
+    let input = vectors(&record);
+    check_input(&record, input.as_bytes());
+    let vectors: serde_json::Value = serde_json::from_str(&input).unwrap();
+    let sets = vectors["sets"].as_object().unwrap();
+    let answers = record["answers"].as_object().unwrap();
+    assert_eq!(
+        sets.len(),
+        answers.len(),
+        "unused or missing policy answers"
+    );
+    fs::write(dir.join("vectors"), input).unwrap();
+    fs::write(
+        dir.join("unicode-version"),
+        record["version"].as_str().unwrap(),
+    )
+    .unwrap();
+    for name in sets.keys() {
+        assert!(!name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'));
+        fs::write(dir.join(name), answers[name].as_str().unwrap()).unwrap();
+    }
+    let program = dir.join("replay");
+    symlink(
+        root().join("xtask/tests/fixtures/vecdriver/replay.sh"),
+        &program,
+    )
+    .unwrap();
+    program
+}
+
 fn verify(out: &Path, extra: &[&str]) -> Output {
+    let dir = tempfile::tempdir().unwrap();
     Command::new(XTASK)
         .args(["migration", "verify", "--step", "rust-04", "--python"])
-        .arg(root().join(".venv/bin/python"))
+        .arg(replay(dir.path()))
         .arg("--out")
         .arg(out)
         .arg("--test-candidate")

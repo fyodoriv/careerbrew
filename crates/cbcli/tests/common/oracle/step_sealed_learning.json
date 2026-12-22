@@ -21,7 +21,8 @@
         ],
         "stdout": "aaaa0001 approved\n"
       },
-      "served": true
+      "served": true,
+      "start": "30efc4eb39de075469cccfab89bd260959cf1d0cdd3853c4e20a10bc182a3245"
     },
     "decisions_and_learning_match_python#1": {
       "args": [
@@ -45,7 +46,8 @@
         ],
         "stdout": "aaaa0001 [REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "90e12bd13ef26c92be2be810011c183e48f50feb5f23a38a1bb8ddf9f05ad374"
     },
     "decisions_and_learning_match_python#10": {
       "args": [
@@ -68,7 +70,8 @@
         ],
         "stdout": "alpha: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note alpha <section>/<note>.md --set FILE), then careerbrew learn concepts alpha FILE\n"
       },
-      "served": true
+      "served": true,
+      "start": "4ff999289f12faa652807c143e5381970e129ba247d93a9016c818da2ab1c5d3"
     },
     "decisions_and_learning_match_python#11": {
       "args": [
@@ -92,7 +95,8 @@
         ],
         "stdout": "[REDACTED]: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note [REDACTED] <section>/<note>.md --set FILE), then careerbrew learn concepts [REDACTED] FILE\n"
       },
-      "served": true
+      "served": true,
+      "start": "278ad35fbc7f667d4bbf8345a8de168d72baaca39eaa7962c179a3ab822eb5cb"
     },
     "decisions_and_learning_match_python#12": {
       "args": [
@@ -117,7 +121,8 @@
         ],
         "stdout": "tour intro: 1 step(s), not yet approved; a maintainer runs: careerbrew learn tour approve alpha intro --by NAME\n"
       },
-      "served": true
+      "served": true,
+      "start": "a91464fb95becda6ea3817bc9e3afd1494c8552246f489b046785b04aed4b067"
     },
     "decisions_and_learning_match_python#13": {
       "args": [
@@ -143,7 +148,8 @@
         ],
         "stdout": "tour [REDACTED]: 1 step(s), not yet [REDACTED]; a maintainer runs: careerbrew learn tour approve [REDACTED] [REDACTED] --by NAME\n"
       },
-      "served": true
+      "served": true,
+      "start": "e69248fbf5f74e7d86caea96f508c2a72ade7c0d7cd60f104aee96e97110a44c"
     },
     "decisions_and_learning_match_python#14": {
       "args": [
@@ -167,7 +173,8 @@
         ],
         "stdout": "tour intro: 1 step(s), not yet approved; a maintainer runs: careerbrew learn tour approve alpha intro --by NAME\n"
       },
-      "served": true
+      "served": true,
+      "start": "fc34f459ed7cfbff1fd7d94f818ea97fabd6870712192ea85fda08dd7e0e282c"
     },
     "decisions_and_learning_match_python#15": {
       "args": [
@@ -192,7 +199,8 @@
         ],
         "stdout": "tour [REDACTED]: 1 step(s), not yet [REDACTED]; a maintainer runs: careerbrew learn tour approve [REDACTED] [REDACTED] --by NAME\n"
       },
-      "served": true
+      "served": true,
+      "start": "ca08abdf3f9e7e9c5a5021339b56df3155a457c564f395d4a046035d73d1a418"
     },
     "decisions_and_learning_match_python#2": {
       "args": [
@@ -214,7 +222,8 @@
         ],
         "stdout": "aaaa0001 approved\n"
       },
-      "served": true
+      "served": true,
+      "start": "6cfe8ffc682013b1738c63e40efbafddd6b3fc5283890d4914f845dcafcf7e04"
     },
     "decisions_and_learning_match_python#3": {
       "args": [
@@ -237,7 +246,8 @@
         ],
         "stdout": "aaaa0001 [REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "098837e4261bb461a16e766f2c6ca550c823a1e266459c9d9442c8e87a29c85b"
     },
     "decisions_and_learning_match_python#4": {
       "args": [
@@ -270,7 +280,8 @@
         ],
         "stdout": "deploy: correct\n"
       },
-      "served": true
+      "served": true,
+      "start": "d89e49971dcdd6b27bf3117879543117c504e1d85601a7fe44a3b5b4cca2d749"
     },
     "decisions_and_learning_match_python#5": {
       "args": [
@@ -304,7 +315,8 @@
         ],
         "stdout": "[REDACTED]: correct\n"
       },
-      "served": true
+      "served": true,
+      "start": "b113c8a8ef6300b399c8d539fb48b4d4561811c357faae9972fe7385587b95a2"
     },
     "decisions_and_learning_match_python#6": {
       "args": [
@@ -336,7 +348,8 @@
         ],
         "stdout": "deploy: correct\n"
       },
-      "served": true
+      "served": true,
+      "start": "2b7a8c86bcb7a685b112d594b35741a93f22a5b0730266858ad8318c0050a9b2"
     },
     "decisions_and_learning_match_python#7": {
       "args": [
@@ -369,7 +382,8 @@
         ],
         "stdout": "[REDACTED]: correct\n"
       },
-      "served": true
+      "served": true,
+      "start": "c694a4bca04488d8db9d814eb719c753eda8eac8b1a571a664f000a092fff610"
     },
     "decisions_and_learning_match_python#8": {
       "args": [
@@ -393,7 +407,8 @@
         ],
         "stdout": "alpha: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note alpha <section>/<note>.md --set FILE), then careerbrew learn concepts alpha FILE\n"
       },
-      "served": true
+      "served": true,
+      "start": "7b1425949a4bdf1fb76114ee18d8a99f4b03da30355a65a33dc8ccddb07460c8"
     },
     "decisions_and_learning_match_python#9": {
       "args": [
@@ -418,7 +433,8 @@
         ],
         "stdout": "[REDACTED]: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note [REDACTED] <section>/<note>.md --set FILE), then careerbrew learn concepts [REDACTED] FILE\n"
       },
-      "served": true
+      "served": true,
+      "start": "b41349e0b264356da99a79dd0c87eb82c74264e4b302d8a9b3da833079711a53"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

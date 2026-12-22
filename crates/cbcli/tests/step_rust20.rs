@@ -2,7 +2,13 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control per command.
 mod common;
-use common::{assert_same, prepare_setup, strict, Setup};
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+use common::{assert_parity_after_init_with, strict, Setup};
+use seed::prepare_setup;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
@@ -22,10 +28,7 @@ const PUBLIC_ID: &str = "kb-b34d21ae5816";
 
 fn refuses(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
-    assert!(
-        !assert_same(&home, args, false, label),
-        "{label}: {args:?} served"
-    );
+    oracle::require_refusal(&home, args, label);
 }
 
 #[test]
@@ -1278,6 +1281,10 @@ fn import_notion_matches_python() {
         cli: IMPORT,
         files: rich(&[]),
     });
+    assert!(!full_again
+        .data
+        .join("library/notion/old-page-zzzz.md")
+        .exists());
     assert_same(
         &full_again,
         &["import", "notion"],
@@ -1396,13 +1403,38 @@ struct Graded {
 }
 
 fn graded(home: &common::Home, args: &[&str], side: &common::Side) -> Graded {
-    let seen = common::observe(home, args, side);
     let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
     let json = |text: &str| careerbrew_vault::json_yaml::json_read(text).unwrap();
+    let probe = || {
+        let seen = if matches!(side, common::Side::Python) {
+            common::restore(home);
+            let out = seed::fixture_command(home, args, 0).output().unwrap();
+            common::observation(home, out)
+        } else {
+            common::observe(home, args, side)
+        };
+        serde_json::json!({"args":args,"observed":oracle::result(&seen),
+           "state":read("tutor/card-state.json"),"reviews":read("tutor/card-reviews.jsonl")})
+    };
+    let value = if matches!(side, common::Side::Python) {
+        oracle::answer(
+            &format!("grade/{}", oracle::next_case()),
+            oracle::start(home, args),
+            probe,
+        )
+    } else {
+        probe()
+    };
+    assert_eq!(value["args"], serde_json::json!(args));
     Graded {
-        seen,
-        states: json(&read("tutor/card-state.json")),
-        reviews: read("tutor/card-reviews.jsonl").lines().map(json).collect(),
+        seen: oracle::observed(value["observed"].clone()),
+        states: json(value["state"].as_str().unwrap()),
+        reviews: value["reviews"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .map(json)
+            .collect(),
     }
 }
 
@@ -1466,6 +1498,9 @@ fn first_grade_matches(home: &common::Home, rating: &str) {
     let args = ["cards", "grade", PUBLIC_ID, rating];
     let want = graded(home, &args, &common::Side::Python);
     for side in [common::Side::Native, common::Side::Console] {
+        if matches!(side, common::Side::Console) && !oracle::recording() {
+            continue;
+        }
         let got = graded(home, &args, &side);
         assert_eq!(got.seen.code, want.seen.code, "{rating}");
         assert_eq!(got.seen.stdout, want.seen.stdout, "{rating}");
@@ -1478,7 +1513,7 @@ fn first_grade_matches(home: &common::Home, rating: &str) {
             without(want_state, "card_id"),
             "{rating}"
         );
-        // Both ids are wall-clock milliseconds of this test run.
+        // The record has a fixed id. Check the current run against its own clock.
         let id = |state: &Canon| -> i64 {
             let Canon::Int(id) = field(state, "card_id") else {
                 panic!("card_id {state:?}");
@@ -1486,7 +1521,13 @@ fn first_grade_matches(home: &common::Home, rating: &str) {
             id.to_string().parse().unwrap()
         };
         assert!(
-            (id(got_state) - id(want_state)).abs() < 600_000,
+            (id(got_state)
+                - std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_millis() as i64)
+                .abs()
+                < 600_000,
             "{got_state:?} {want_state:?}"
         );
         let other = |files: &[String]| -> Vec<String> {
@@ -1770,7 +1811,7 @@ fn lines_are_redacted_as_say_does() {
     // A grade writes a card id from the wall clock, so only its line is
     // compared here (`cards_grade_first_reviews_match_python` has the rest).
     let grade = ["cards", "grade", PUBLIC_ID, "good"];
-    let want = common::observe(&home, &grade, &common::Side::Python);
+    let want = graded(&home, &grade, &common::Side::Python).seen;
     let got = common::observe(&home, &grade, &common::Side::Native);
     assert_eq!(got.code, Some(0));
     assert_eq!(got.stdout, want.stdout);
@@ -1874,4 +1915,112 @@ fn broken_plugin_inputs_refuse_before_writing() {
             assert!(!plugin.exists());
         }
     }
+}
+
+#[test]
+fn drill_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-init",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    assert!(assert_same(&home, &["drill", "next"], true, "drill next"));
+    let session = ["drill", "session"];
+    assert!(assert_same(&home, &session, true, "drill session"));
+    let next: &[&str] = &["drill", "next"];
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["drill-terms", "drill-sealed"],
+        &[next, &session],
+        &[next],
+    );
+    let staff = prepare_setup(&Setup {
+        id: "drill-staff",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: Staff-Engineer\n")],
+    });
+    let args = ["drill", "next"];
+    assert!(!assert_same(&staff, &args, false, "staff topics"));
+    common::assert_refused_unwritten(&staff, &args, "staff topics");
+}
+
+/// `target_level` and the team can come from a plugin, and Python stops on a
+/// `settings.yaml` that is not a map: both are refused before any write.
+#[test]
+fn drill_refuses_a_plugin_default_and_settings_that_are_not_a_map() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "drill-plugin-level",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {target_level: staff, selected_team: team-a}\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
+        ],
+    });
+    let listed = prepare_setup(&Setup {
+        id: "drill-settings-list",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "- target_level\n")],
+    });
+    for (home, label) in [(&plugin, "plugin default"), (&listed, "settings list")] {
+        for args in [["drill", "next"], ["drill", "session"]] {
+            common::assert_refused_unwritten(home, &args, label);
+        }
+    }
+}
+
+/// `next_item` loads the goals on each pass: an AI engineering goal picks
+/// other topics, and Python stops on a damaged file.
+#[test]
+fn drill_refuses_an_ai_goal_and_a_damaged_goals_file() {
+    strict(NOW);
+    let ai = prepare_setup(&Setup {
+        id: "drill-ai-goal",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "goals.yaml",
+                "queue: [{id: g, kind: job-search, title: x, topics: [ai engineering]}]\n",
+            ),
+        ],
+    });
+    let damaged = prepare_setup(&Setup {
+        id: "drill-damaged-goals",
+        cli: &[],
+        files: &[PLAIN, ("goals.yaml", "queue: [\n")],
+    });
+    for (home, label) in [(&ai, "AI goal"), (&damaged, "damaged goals")] {
+        for args in [["drill", "next"], ["drill", "session"]] {
+            assert!(!assert_same(home, &args, false, label), "{label}");
+            common::assert_refused_unwritten(home, &args, label);
+        }
+    }
+}
+
+/// A level below staff keeps the core topics.
+#[test]
+fn drill_next_serves_a_senior_target() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-senior",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: senior\n")],
+    });
+    assert!(assert_same(
+        &home,
+        &["drill", "next"],
+        true,
+        "senior target"
+    ));
 }

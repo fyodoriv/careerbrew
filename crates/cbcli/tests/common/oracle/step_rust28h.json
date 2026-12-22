@@ -35,7 +35,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000-2.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fefa0889873529eea0f74c92f07d0794c114cd1d570c0c42d433d222fe0191e6"
     },
     "start_inits_a_new_home_like_python#0": {
       "args": [
@@ -70,7 +71,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c48bb948ffd26c34a31e7fb0abd4ab107588d069204df649d8ff5cf80f647107"
     },
     "start_inits_a_new_home_like_python#1": {
       "args": [
@@ -106,7 +108,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "87b7bb11452a6052c780448dad9b3bbfe55af8e12167d904177a20fd3c422597"
     },
     "start_inits_an_encrypted_home_like_python#0": {
       "args": [
@@ -141,7 +144,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c05fd4e5d4ddfbc9e7d5679be5c428ba20e1898460c73eff1fe7869513bc6836"
     },
     "start_refuses_what_it_cannot_match#0": {
       "args": [
@@ -177,7 +181,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
-      "served": false
+      "served": false,
+      "start": "7e5405b46410c8dc1da02ee6d6476aef0234fcaf301852313d69aadcd44b0b14"
     },
     "start_shows_overdue_tasks_like_python#0": {
       "args": [
@@ -214,193 +219,197 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/start-20261130-090000.html\nstart: blocked: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 1 done, 1 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b50024633e911f73fe5e1c88b866e5b5249685cb7e3d67b1fca3f5105e40a79d"
     },
     "startup/flags": {
-      "answers": [
-        [
-          35,
+      "answer": {
+        "answers": [
           [
+            35,
             [
-              "--no-watch"
+              [
+                "--no-watch"
+              ]
             ]
+          ],
+          [
+            35,
+            [
+              [
+                "--no-web"
+              ]
+            ]
+          ],
+          [
+            35,
+            [
+              [
+                "--no-watch",
+                "--no-web"
+              ]
+            ]
+          ],
+          [
+            35,
+            [
+              [
+                "--no-refresh"
+              ]
+            ]
+          ],
+          [
+            35,
+            [
+              [
+                "--no-watch",
+                "--no-refresh"
+              ]
+            ]
+          ],
+          [
+            35,
+            [
+              [
+                "--no-web",
+                "--no-refresh"
+              ]
+            ]
+          ],
+          [
+            35,
+            [
+              [
+                "--no-watch",
+                "--no-web",
+                "--no-refresh"
+              ]
+            ]
+          ],
+          [
+            35,
+            [
+              [
+                "--no-web",
+                "--no-refresh",
+                "--no-web",
+                "--no-watch"
+              ]
+            ]
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
+          ],
+          [
+            null,
+            []
           ]
         ],
-        [
-          35,
+        "cases": [
           [
-            [
-              "--no-web"
-            ]
-          ]
-        ],
-        [
-          35,
+            "--no-watch"
+          ],
           [
-            [
-              "--no-watch",
-              "--no-web"
-            ]
-          ]
-        ],
-        [
-          35,
+            "--no-web"
+          ],
           [
-            [
-              "--no-refresh"
-            ]
-          ]
-        ],
-        [
-          35,
+            "--no-watch",
+            "--no-web"
+          ],
           [
-            [
-              "--no-watch",
-              "--no-refresh"
-            ]
-          ]
-        ],
-        [
-          35,
+            "--no-refresh"
+          ],
           [
-            [
-              "--no-web",
-              "--no-refresh"
-            ]
-          ]
-        ],
-        [
-          35,
+            "--no-watch",
+            "--no-refresh"
+          ],
           [
-            [
-              "--no-watch",
-              "--no-web",
-              "--no-refresh"
-            ]
-          ]
-        ],
-        [
-          35,
+            "--no-web",
+            "--no-refresh"
+          ],
           [
-            [
-              "--no-web",
-              "--no-refresh",
-              "--no-web",
-              "--no-watch"
-            ]
+            "--no-watch",
+            "--no-web",
+            "--no-refresh"
+          ],
+          [
+            "--no-web",
+            "--no-refresh",
+            "--no-web",
+            "--no-watch"
+          ],
+          [],
+          [
+            "--no-"
+          ],
+          [
+            "--no-web",
+            "actions"
+          ],
+          [
+            "--no-refresh",
+            "--other"
           ]
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
-        ],
-        [
-          null,
-          []
         ]
-      ],
-      "cases": [
-        [
-          "--no-watch"
-        ],
-        [
-          "--no-web"
-        ],
-        [
-          "--no-watch",
-          "--no-web"
-        ],
-        [
-          "--no-refresh"
-        ],
-        [
-          "--no-watch",
-          "--no-refresh"
-        ],
-        [
-          "--no-web",
-          "--no-refresh"
-        ],
-        [
-          "--no-watch",
-          "--no-web",
-          "--no-refresh"
-        ],
-        [
-          "--no-web",
-          "--no-refresh",
-          "--no-web",
-          "--no-watch"
-        ],
-        [],
-        [
-          "--no-"
-        ],
-        [
-          "--no-web",
-          "actions"
-        ],
-        [
-          "--no-refresh",
-          "--other"
-        ]
-      ]
+      },
+      "start": "0768426a053f81a32982f48d037e46722604b23a458148801959bea480a1586a"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

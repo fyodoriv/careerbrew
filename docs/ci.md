@@ -270,7 +270,8 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 ## Parallel parts
 
 Before environment setup, the xtask job runs five release and leak-check
-suites with no Python on PATH and no virtual environment. It runs under
+suites plus the browser receipt and wrapper suites. They need no Python
+on PATH and no virtual environment. Each test binary runs under
 UTC and Asia/Tokyo. The test binaries receive a temporary home and only
 the tools their synthetic repositories need. The development-only
 recorder checks the saved arguments before restoring any files.
@@ -470,8 +471,9 @@ offline Rust checker to report the exact path. A Git or Cargo error
 stops the commit. Before setup, CI runs `scripts/replay-source-guard.sh`
 in UTC and Asia/Tokyo with only Git and `dirname` on PATH. The script
 also runs the [synthetic vector controls](rust-migration.md#synthetic-vector-controls-without-python-303-1236)
-in the same environment. Their temporary driver uses the system shell,
-`cat` and `cmp` by absolute path.
+and [policy verification](rust-migration.md#policy-verification-without-python-303-1236)
+in the same environment. Each test links to a shared script that uses
+the system shell, `cat` and `cmp` by absolute path.
 
 For a new source file, add its printed `!/` line to the root
 `.gitignore`, then stage the rule and the source together. For a new
@@ -1500,3 +1502,41 @@ retires, remove the controller probe with it. Keep the native checks.
 - **Success**: 100% agreement with S3 and the four existing audit results, zero missed planted identities and zero marker disclosures. Keep both Python files until the whole readiness gate has parity (455 tracked at `674bdd70c`).
 - **Pivot**: Keep the gate unchanged and revise the candidate for one difference, missed finding or disclosed marker.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The public S3 contract at `674bdd70c` (2026) is the reference.
+
+## Replay integrity (#1236, #303)
+
+**Hypothesis.** Binding each response to the synthetic inputs and checking
+which responses the suite consumes will detect fixture drift and lost cases.
+The source guard must still see ignored Rust files with literal pathspecs.
+
+**Measurement.** Record the affected suites and compare the saved bytes
+across UTC and Tokyo. Run `heavy-run scripts/step-oracle.sh replay`,
+`heavy-run scripts/release-oracle.sh replay` and
+`heavy-run cargo test --locked -p careerbrew-xtask --test hook_checks source_guard`.
+
+**Success.** Zero mismatches on unchanged fixtures. Detect every planted
+file, argument or environment edit, a surplus answer and an ignored Rust
+source with `GIT_LITERAL_PATHSPECS=1`. No extra Python processes in replay.
+
+**Pivot.** Keep the live comparison if a changed input passes, a record
+cannot be reproduced or a genuine service regression goes undetected.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Release replay checks the arguments, generated fixture source, work tree,
+index, hook configuration and committed tree history. The comparison omits
+Git timestamps and machine-specific tool prefixes. A changed input fails
+before replay restores files. Regenerate the synthetic answers with
+`heavy-run scripts/release-oracle.sh record`. Full replay also rejects
+unused records. A filtered Cargo run only needs the keys it exercises.
+
+The ignored-source hook lists both xtask source directories and filters
+NUL-delimited names. It also checks nested Rust files when Git takes all
+pathspecs literally.
+
+**Prediction for pin changes.** An explicit list of reviewed revisions
+lets unaffected suites keep their original provenance. Run
+`heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 revision`.
+Require both reviewed revisions to pass replay validation and zero unknown
+or abbreviated revisions to pass. Keep the single recording revision if
+any check fails. The input checks apply to every revision.

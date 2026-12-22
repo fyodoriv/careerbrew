@@ -18,7 +18,8 @@
         ],
         "stdout": "error: 'unknown item no-such-item (see `careerbrew drill list`)'\n"
       },
-      "served": true
+      "served": true,
+      "start": "10ddf127d60c379caa19f18f6351bedde36e270c1c235569db1cb0718a8881ed"
     },
     "drill_answer_matches_python#1": {
       "args": [
@@ -40,7 +41,8 @@
         ],
         "stdout": "error: \"unknown item it's-missing (see `careerbrew drill list`)\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "1b56f3a2d35f5483bbd4838d38f19edec7993fe86a12bf97b0aa8e2e521a9c5c"
     },
     "drill_answer_matches_python#2": {
       "args": [
@@ -62,7 +64,8 @@
         ],
         "stdout": "error: unknown criteria ['aa', 'zz']; this rubric has ['clarify', 'approach', 'correct', 'complexity', 'test']\n"
       },
-      "served": true
+      "served": true,
+      "start": "d753991a15d1dc4cdba0aa0e29084dd92deec8bc35653e9714870bef82833132"
     },
     "drill_answer_matches_python#3": {
       "args": [
@@ -84,7 +87,8 @@
         ],
         "stdout": "error: unknown criteria ['nope']; this rubric has ['core', 'when', 'example', 'pitfall']\n"
       },
-      "served": true
+      "served": true,
+      "start": "4f30d6ba18cdfe3b665d0c4ff0bec47ff101006590044600912d061957931d35"
     },
     "drill_answer_matches_python#4": {
       "args": [
@@ -104,7 +108,8 @@
         ],
         "stdout": "error: `drill` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false
+      "served": false,
+      "start": "5eb0d85e1ef7007e9a7c1282fa01d6cab8214c476a254aecb467e58d98e3e3cc"
     },
     "drill_session_matches_python#0": {
       "args": [
@@ -122,7 +127,8 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": true
+      "served": true,
+      "start": "8da39a817786400499144edcf05668a2b31624460b14dd51a8eaf59561c8c0ef"
     },
     "drill_session_matches_python#1": {
       "args": [
@@ -142,7 +148,8 @@
         ],
         "stdout": "session done: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": true
+      "served": true,
+      "start": "a651686c33befe8494af488796ae86fbd31637ae8b07d43153c13f5e12c2c759"
     },
     "drill_session_matches_python#2": {
       "args": [
@@ -162,7 +169,8 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": true
+      "served": true,
+      "start": "bc3287c2aacf95cc64975550f805fef22a07c9fc7f4a2edb40c38b9e55db2b33"
     },
     "drill_session_matches_python#3": {
       "args": [
@@ -181,7 +189,8 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": true
+      "served": true,
+      "start": "f5e7e4655fb521891a738cf7a9639265cff5695068634656286af087512615ac"
     },
     "drill_session_matches_python#4": {
       "args": [
@@ -200,7 +209,8 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": false
+      "served": false,
+      "start": "2dcc65b8c729829469e8e4ec438e0351651ece3e057c05ceadec175e24a21e7d"
     },
     "drill_session_matches_python#5": {
       "args": [
@@ -219,7 +229,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "0f223635d7bd955c54c30a9e3f6a810946bec18caf50d2fd74a6d2fc08d766c9"
     },
     "drill_speak_converts_and_discards_audio#0": {
       "args": [
@@ -242,7 +253,8 @@
         ],
         "stdout": "Question: Tell me about the project you are proudest of and your specific contribution.\nTranscript: The situation was ephemeralcanary\nProposed: star\nPractice: Focused on own actions (\"I\"), not the team's\nPractice: Gave a measurable result\nPractice: Named a trade-off or conflict and how it was resolved\nPractice: Ended with a lesson or what they would do differently\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer beh-impact-1 --met star\n"
       },
-      "served": true
+      "served": true,
+      "start": "182c4edf9c44f9ebc0ce70d5595c732572344424f7527b058b55bde5aa855ae6"
     },
     "drill_speak_matches_python#0": {
       "args": [
@@ -261,7 +273,8 @@
         ],
         "stdout": "[learn] sd-staff-feed-1-worked · topic: staff system design · round: system-design\nLesson: Worked example, news feed for 50M daily users. 1 Scope: home feed read and post write; ads and search out of scope. 2 Numbers: 50M DAU x 20 reads = ~12k read QPS, 600 write QPS; 1 KB per post = ~50 GB a day. 3 Design: post service writes to a sharded store and a queue; a fan-out worker pushes post ids into each follower's feed list in a cache; reads take the cached list and hydrate posts. 4 Trade-off: fan-out on write is fast to read but slow for accounts with 10M followers, so those use fan-out on read and merge at request time. 5 At 10x: shard feed lists by user id, move hot accounts to a pull path, migrate with dual writes behind a flag. 6 Operations: SLO on feed p99 under 200 ms; alert on queue lag; the feed team owns fan-out, the post team owns storage.\nQuestion: Close the lesson. From memory, retell the news feed design in its six steps: scope, numbers, design, trade-off, 10x and migration, operations. Then say which step you would cut first in a 35-minute round, and why.\nRubric (binary): scoping: Asked what matters most and cut scope out loud before designing; estimates: Did numbers that drive a decision (QPS, storage, cost); design: Gave a coherent design with API, data model, and main flow; trade-offs: Compared two or more options with a clear choice and its cost; evolution: Said how the design changes at 10x and how to migrate without downtime; operations: Covered failure modes, monitoring, and who runs it (teams, on-call, ownership)\nPractice the question: careerbrew drill speak sd-staff-feed-1-worked --text \"<your answer>\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "cf4e888e743ecb952e90c233872d9ec77ce35cd3b184e610bf0dda4a2d60d4b8"
     },
     "drill_speak_matches_python#1": {
       "args": [
@@ -280,7 +293,8 @@
         ],
         "stdout": "unknown item no-such-item (see `careerbrew drill list`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "891abf21ff25346e4272acbd23fbe7135479a740a39ab89f437e4959afbc486a"
     },
     "drill_speak_matches_python#10": {
       "args": [
@@ -306,7 +320,8 @@
         ],
         "stdout": "Question: Tell me about the project you are proudest of and your specific contribution.\nerror: no audio file at answer.wav\n"
       },
-      "served": true
+      "served": true,
+      "start": "1d426b40179f92d5b9a15318fe8ed0876b0f4d4d541648d3751f3ef1a3f29927"
     },
     "drill_speak_matches_python#11": {
       "args": [
@@ -333,7 +348,8 @@
         ],
         "stdout": "Question: Tell me about the project you are proudest of and your specific contribution.\nTranscript: The situation was a slow checkout page and my task was to fix it. I decided to add a cache and I led the rollout. We cut p99 latency by 40%.\nProposed: star, ownership, result\nPractice: Named a trade-off or conflict and how it was resolved\nPractice: Ended with a lesson or what they would do differently\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer beh-impact-1 --met star,ownership,result --seconds 42\n"
       },
-      "served": true
+      "served": true,
+      "start": "89013c88a241606f34318b974a0cacc2eee4cd02a667a8a0c49f13b3688c801c"
     },
     "drill_speak_matches_python#2": {
       "args": [
@@ -352,7 +368,8 @@
         ],
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: give an answer: --audio <file> or --text <answer>\n"
       },
-      "served": true
+      "served": true,
+      "start": "e9eb5bcaeea1cbb0f2ee320d3f68c81f5a9d395dab3fe22b3c27cf839a484c2c"
     },
     "drill_speak_matches_python#3": {
       "args": [
@@ -373,7 +390,8 @@
         ],
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: give an answer: --audio <file> or --text <answer>\n"
       },
-      "served": true
+      "served": true,
+      "start": "159dd008fb3d2d3b5b05bb0db20ac3ce13d0771a31e765e19a2a7e2cfddda02c"
     },
     "drill_speak_matches_python#4": {
       "args": [
@@ -394,7 +412,8 @@
         ],
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: no local speech-to-text engine: install whisper.cpp and run `careerbrew config set stt_model <path to ggml model>`, or type your answer with --text\n"
       },
-      "served": true
+      "served": true,
+      "start": "7686dfa0c14a28ef60cf6936b4496f3fb92adae742d32617e2c97a0e433d5e0b"
     },
     "drill_speak_matches_python#5": {
       "args": [
@@ -418,7 +437,8 @@
         ],
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: clarify, approach, complexity\nPractice: Final code is correct on normal and edge cases\nPractice: Walked through at least one test case by hand\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met clarify,approach,complexity --seconds 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "19b49c461d61aabb9a216df1040a8edfa23ffda0a13aeeab8fa71a82e965d952"
     },
     "drill_speak_matches_python#6": {
       "args": [
@@ -442,7 +462,8 @@
         ],
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: none\nPractice: Asked clarifying questions or stated assumptions and edge cases before coding\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met \"\" --seconds 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "21209fe95afe2e1c4cf7f4e3c2f8370157367da27d0ae976236674ed315b5cdb"
     },
     "drill_speak_matches_python#7": {
       "args": [
@@ -462,7 +483,8 @@
         ],
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: give an answer: --audio <file> or --text <answer>\n"
       },
-      "served": true
+      "served": true,
+      "start": "2a425fd9b86996f7f70e62626d0c58bd908bf33214c7923a0c61a2a4e87a2763"
     },
     "drill_speak_matches_python#8": {
       "args": [
@@ -482,7 +504,8 @@
         ],
         "stdout": "Question: Close the lesson. From memory, retell the news feed design in its six steps: scope, numbers, design, trade-off, 10x and migration, operations. Then say which step you would cut first in a 35-minute round, and why.\nerror: give an answer: --audio <file> or --text <answer>\n"
       },
-      "served": true
+      "served": true,
+      "start": "ab6445eaa88a178f1bccf5c6b87cecf13257203f59c61a8eb83bc7f241aea341"
     },
     "drill_speak_matches_python#9": {
       "args": [
@@ -505,7 +528,8 @@
         ],
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: clarify\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met clarify\n"
       },
-      "served": true
+      "served": true,
+      "start": "19f7116da782ba991728399f7d68996c73ec1f82bd899bb1bb13b80164edf369"
     },
     "goals_add_long_term_matches_python#0": {
       "args": [
@@ -522,7 +546,8 @@
         "files": [],
         "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
       },
-      "served": true
+      "served": true,
+      "start": "b0361d67541039098f45a6c466581d3f31415479be9d4cabe2fb5ec168b6bc7f"
     },
     "goals_add_long_term_matches_python#1": {
       "args": [
@@ -541,7 +566,8 @@
         "files": [],
         "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
       },
-      "served": true
+      "served": true,
+      "start": "4d5cfb9328563bb7cfef43fdbe89b7a8e80f2ee206c93b5ba00fb2f26905465f"
     },
     "goals_add_long_term_matches_python#2": {
       "args": [
@@ -560,7 +586,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "bbbda909cf4a048828c038e2fccf9a86d47ebb50f5db1ff34b14f331e15b1b02"
     },
     "goals_add_long_term_matches_python#3": {
       "args": [
@@ -579,7 +606,8 @@
         ],
         "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
       },
-      "served": false
+      "served": false,
+      "start": "6ccf551356db1c9c63e98817a6d7cbe5e63447343a79c1da843170a02394f162"
     },
     "goals_set_matches_python#0": {
       "args": [
@@ -598,7 +626,8 @@
         ],
         "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
       },
-      "served": true
+      "served": true,
+      "start": "1a4caf73bc5c096a5c7f28f1cb7a3413c6bbbb5819b23e1cc39d1677a97717bb"
     },
     "goals_set_matches_python#1": {
       "args": [
@@ -623,7 +652,8 @@
         ],
         "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
       },
-      "served": true
+      "served": true,
+      "start": "417b6493049afba395511660431c88e85964be48e7d7088ec2596bc0e5de8c5d"
     },
     "goals_set_matches_python#2": {
       "args": [
@@ -643,7 +673,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "5e5880271d5dc8ca434edef214044b46cfb8a3de69bfd88044a0c2da30d58d33"
     },
     "goals_show_matches_python#0": {
       "args": [
@@ -659,7 +690,8 @@
         "files": [],
         "stdout": "no upcoming goal: `careerbrew goals set` (or Goals in the web app)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fe3266d2b53dc51f85c2271bd4db6445c341aa5bca240a7960196e3efbe5fe72"
     },
     "goals_show_matches_python#1": {
       "args": [
@@ -677,7 +709,8 @@
         ],
         "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn graphs [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn graphs [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "423cc8fc84851af3cf79b781cba3ab39f28d03ac0fedcf3e2fb5cf127355af23"
     },
     "goals_show_matches_python#10": {
       "args": [
@@ -695,7 +728,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "9517ce3530fab8ee43732364b33a2d64850841ed53d5049b685b652eda0825d3"
     },
     "goals_show_matches_python#11": {
       "args": [
@@ -714,7 +748,8 @@
         ],
         "stdout": "error: 'No time zone found with key Nowhere/Synthetic'\n"
       },
-      "served": false
+      "served": false,
+      "start": "0ac41641059550f2383a886dd149b6e5172ec6598a062366e17fd310760d2564"
     },
     "goals_show_matches_python#12": {
       "args": [
@@ -733,7 +768,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "5f1405d54e9a5126fb14151e5ea017b450db3ce3b189af1be9baf32e22d25e98"
     },
     "goals_show_matches_python#2": {
       "args": [
@@ -751,7 +787,8 @@
         ],
         "stdout": "→ Interview prep [interview] · 2026-11-20\nupcoming: Interview prep [interview] · 0 day(s) left · 120 min/day\nfocus: the interview loop\n"
       },
-      "served": true
+      "served": true,
+      "start": "f0df2f862d325fb3f1f134dbaaf26b049ff0b969791efca31b4c394180c578a9"
     },
     "goals_show_matches_python#3": {
       "args": [
@@ -769,7 +806,8 @@
         ],
         "stdout": "→ Find a job ✓ [job-search]\n  Other [custom] · 2026-10-01\nupcoming: Find a job ✓ [job-search] · 20 min/day\nfocus: the jobs you chose\n"
       },
-      "served": true
+      "served": true,
+      "start": "cfc9e7e87d68ece5997ab18152805208ab468ec21ffefae91efe424968ca1a95"
     },
     "goals_show_matches_python#4": {
       "args": [
@@ -788,7 +826,8 @@
         ],
         "stdout": "→ Find a job ✓ [job-search]\n  Other [custom] · 2026-10-01\nupcoming: Find a job ✓ [job-search] · 20 min/day\nfocus: the jobs you chose\n"
       },
-      "served": true
+      "served": true,
+      "start": "e46a59bc28dbfd6a33db41ad694d63e922cb31b4c8a815a02cb8d5ef10c4cf25"
     },
     "goals_show_matches_python#5": {
       "args": [
@@ -807,7 +846,8 @@
         ],
         "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn graphs [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn graphs [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "b17763ad0465aed6335f5a8ef9fa755a28cea9d30e9ea450b1f6fd71c127d682"
     },
     "goals_show_matches_python#6": {
       "args": [
@@ -826,7 +866,8 @@
         ],
         "stdout": "long-term: Reach staff engineer (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn graphs [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn graphs [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "c5546497652a1a28dd4416e44386cd8d4a93bd3d44b294e3e500c3c4e5401301"
     },
     "goals_show_matches_python#7": {
       "args": [
@@ -844,7 +885,8 @@
         ],
         "stdout": "→ Interview at Synthco [interview]\nupcoming: Interview at Synthco [interview] · 120 min/day\nfocus: shared default loop for Synthco. Ask the careerbrew-company-research skill to research this company.\n"
       },
-      "served": false
+      "served": false,
+      "start": "0ac60ce98d36c08ec6e8ea8bfb80176fa7e854a988f65dcd012a626403027b94"
     },
     "goals_show_matches_python#8": {
       "args": [
@@ -862,7 +904,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "894844dcee28338c902eca2e1870d118b334b0d9c6d179a2970aa1dfd73025bd"
     },
     "goals_show_matches_python#9": {
       "args": [
@@ -880,7 +923,8 @@
         ],
         "stdout": "→ A [learn] · 2026-W48-1\nupcoming: A [learn] · 3 day(s) left · 20 min/day\nfocus: your learning topics\n"
       },
-      "served": false
+      "served": false,
+      "start": "0104e959d153b55f0a99746225ba62569f7072f083b46da2455495202ab126dc"
     },
     "lines_are_redacted_as_say_does#0": {
       "args": [
@@ -903,7 +947,8 @@
         ],
         "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
       },
-      "served": true
+      "served": true,
+      "start": "c905967a27dc6bd1b5b3932d5ae92745747d5156a927ce238474cbdd7f4bc627"
     },
     "lines_are_redacted_as_say_does#1": {
       "args": [
@@ -927,7 +972,8 @@
         ],
         "stdout": "thanks: it becomes a [REDACTED] in `careerbrew teach [REDACTED]s`\n"
       },
-      "served": true
+      "served": true,
+      "start": "4142379917d817bfd00965d5e62604113ea084f1ec9f07db5fa9bca6358fed35"
     },
     "lines_are_redacted_as_say_does#10": {
       "args": [
@@ -946,7 +992,8 @@
         ],
         "stdout": "next: Set a goal [REDACTED]: [REDACTED]s and exercises follow your upcoming goal, and none is set yet.\n"
       },
-      "served": true
+      "served": true,
+      "start": "6d360c3da4fc447ac489daaf30977e7f09dbfe7d50edb67a6816f20fbe4dfe31"
     },
     "lines_are_redacted_as_say_does#11": {
       "args": [
@@ -966,7 +1013,8 @@
         ],
         "stdout": "long-term: Reach [REDACTED]\nno upcoming goal: `careerbrew [REDACTED] set` (or [REDACTED] in the web app)\n"
       },
-      "served": false
+      "served": false,
+      "start": "8bb049f809a893353ae7461f3cfadc3ae1fe6d1fe88acd8dd8e3af59dad81737"
     },
     "lines_are_redacted_as_say_does#12": {
       "args": [
@@ -990,7 +1038,8 @@
         ],
         "stdout": "long-term: [REDACTED]\nno upcoming goal: `careerbrew goals set` (or Goals in the web app)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fc48e471cf2d613aec0177b94eb1ff2020090b3024a23bb0caa744a11cc481da"
     },
     "lines_are_redacted_as_say_does#13": {
       "args": [
@@ -1017,7 +1066,8 @@
         ],
         "stdout": "error: unknown criteria ['missing-synthetic-criterion']; this rubric has ['measured-result']\n"
       },
-      "served": true
+      "served": true,
+      "start": "932c0f74c1b7be7d9722c81c630200ce47ef0e235029862144283c82a4b5d946"
     },
     "lines_are_redacted_as_say_does#2": {
       "args": [
@@ -1042,7 +1092,8 @@
         ],
         "stdout": "error: '[REDACTED] nosuch (see `careerbrew drill list`)'\n"
       },
-      "served": true
+      "served": true,
+      "start": "d0df95e8c5e4eda4f98ee590b5b973541b302d9c570778eb189b576fd2c988ff"
     },
     "lines_are_redacted_as_say_does#3": {
       "args": [
@@ -1065,7 +1116,8 @@
         ],
         "stdout": "[REDACTED] nosuch (see `careerbrew drill list`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "114562572a5a0083abf3de200a4be2af28d3c7adebefc21692367ee55f95fa63"
     },
     "lines_are_redacted_as_say_does#4": {
       "args": [
@@ -1089,7 +1141,8 @@
         ],
         "stdout": "[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": true
+      "served": true,
+      "start": "b396e983448a2c4fdd16445cb50a2547dffa0ed43b653215b6fbcf274be9266f"
     },
     "lines_are_redacted_as_say_does#5": {
       "args": [
@@ -1112,7 +1165,8 @@
         ],
         "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
       },
-      "served": true
+      "served": true,
+      "start": "087d0f19f80efc065af01e11b7ef2efa7805130478636e807cc49f9904b225df"
     },
     "lines_are_redacted_as_say_does#6": {
       "args": [
@@ -1134,7 +1188,8 @@
         ],
         "stdout": "long-term: Reach [REDACTED] (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn [REDACTED] [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn [REDACTED] [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "65a06a3446887c5dc5d7bb0c8d8ae6c699a2823ac046abff49b6ea5a7c7cc7cb"
     },
     "lines_are_redacted_as_say_does#7": {
       "args": [
@@ -1156,7 +1211,8 @@
         ],
         "stdout": "[written] You wrote: first synthetic note\n1 [REDACTED](s) proposed · teaching rules 9a7c5856\n"
       },
-      "served": true
+      "served": true,
+      "start": "d4075837c7f2ad7d5066dd1a034b94db70d6ecf4dea93fddb65180dc925cb3e5"
     },
     "lines_are_redacted_as_say_does#8": {
       "args": [
@@ -1184,7 +1240,8 @@
         ],
         "stdout": "[REDACTED]: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: approach\nPractice: Asked clarifying [REDACTED]s or stated assumptions and edge cases before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot [REDACTED]: the keyword grade is a [REDACTED]. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met approach --seconds 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "7be0deec447972b48afc9bc06d4c8976b11cb838a18021fee2a6b5ecf99a5c7b"
     },
     "lines_are_redacted_as_say_does#9": {
       "args": [
@@ -1206,7 +1263,8 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\n[REDACTED]: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\n[REDACTED]: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying [REDACTED]s or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \n[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": true
+      "served": true,
+      "start": "3aff4f2aa2905d3402c0805db4efaa0a6c59253208024fd2aebba14fc5a3524c"
     },
     "teach_feedback_matches_python#0": {
       "args": [
@@ -1227,7 +1285,8 @@
         ],
         "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
       },
-      "served": true
+      "served": true,
+      "start": "b3166b62c7ed78d2721957c733841ed27a252f5c57a9f144ded2eacfdeefacdb"
     },
     "teach_feedback_matches_python#1": {
       "args": [
@@ -1250,7 +1309,8 @@
         ],
         "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
       },
-      "served": true
+      "served": true,
+      "start": "5d96619f949fcfb5826e3559c78f2730fb935cba00e2b8b20f879836d2900cc0"
     },
     "teach_feedback_matches_python#2": {
       "args": [
@@ -1271,7 +1331,8 @@
         ],
         "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
       },
-      "served": true
+      "served": true,
+      "start": "a7502134c085c754d4c42b36e14ffb8b1d1f188b24ed44845b129074f62512d9"
     },
     "teach_feedback_matches_python#3": {
       "args": [
@@ -1292,7 +1353,8 @@
         ],
         "stdout": "thanks: it becomes a proposal in `careerbrew teach improvements`\n"
       },
-      "served": false
+      "served": false,
+      "start": "cc9f080b7935f9459fd324c7579485d8352ca5452d73f699701ee8b7cff74716"
     },
     "teach_feedback_matches_python#4": {
       "args": [
@@ -1314,7 +1376,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "2bf002f7e6d5eaaa21ed1e3ae6e0f9e410141013c7888bb49ca92fd72a61e2d0"
     },
     "teach_improvements_matches_python#0": {
       "args": [
@@ -1330,7 +1393,8 @@
         "files": [],
         "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
       },
-      "served": true
+      "served": true,
+      "start": "676c01a74540559668b16b83d13e0c95dfdd5420e517e9e91eb62000fb7f37b6"
     },
     "teach_improvements_matches_python#1": {
       "args": [
@@ -1349,7 +1413,8 @@
         ],
         "stdout": "[written] You wrote: first synthetic note\n1 improvement(s) proposed · teaching rules 9a7c5856\n"
       },
-      "served": true
+      "served": true,
+      "start": "92684dbcbde15595a0279b4252fa70a78df8faff053da15e537b73eb2b67c0e2"
     },
     "teach_improvements_matches_python#2": {
       "args": [
@@ -1372,7 +1437,8 @@
         ],
         "stdout": "[slow-step] lesson step on trees took 4 min (median 1 min): split it or add a lesson before it.\n[stuck-exercise] b: 3 failed attempts. Add an easier warm-up exercise in its pattern, or a worked example in its lesson.\n[repeat-mistake] trees: off-by-one repeated 2 times. Add a pitfall tip for this kind to the pattern's exercises and a focused card.\n[skipped] lesson steps were skipped twice in a row: move them later in the order, or ask why.\n[low-confirm] The lesson for trees did not land: rewrite it with an analogy and a tiny example.\n[written] You wrote: first synthetic note\n6 improvement(s) proposed · teaching rules 9a7c5856\n"
       },
-      "served": true
+      "served": true,
+      "start": "d3063a326d71423df7d7c8268453d40c21a393f74744d37a2cc9955faeb465bf"
     },
     "teach_improvements_matches_python#3": {
       "args": [
@@ -1390,7 +1456,8 @@
         ],
         "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
       },
-      "served": false
+      "served": false,
+      "start": "61c009f1bb19f2140d5dc3f3307fb01f92ea5a5b5fefac504a89f2e47350b025"
     },
     "teach_improvements_matches_python#4": {
       "args": [
@@ -1408,7 +1475,8 @@
         ],
         "stdout": "0 improvement(s) proposed · teaching rules 9a7c5856\n"
       },
-      "served": false
+      "served": false,
+      "start": "dbe32b590cfabe0b409b70e77b9b339e24a60c44fb28363124682950b5bec167"
     },
     "teach_next_matches_python#0": {
       "args": [
@@ -1427,7 +1495,8 @@
         ],
         "stdout": "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
       },
-      "served": true
+      "served": true,
+      "start": "d5b596dc18aeab0c4805d9f0f78ca1b85d633f8c922ee35470efa9bd80d1c17d"
     },
     "teach_next_matches_python#1": {
       "args": [
@@ -1447,7 +1516,8 @@
         ],
         "stdout": "next: Count the land masses\nwhy: Next in the curriculum for your learning topics: graphs, medium.\n"
       },
-      "served": true
+      "served": true,
+      "start": "af14fa4731302ebbbc6d45f7f1146df3813841c522349b92df180ecefd2b2206"
     },
     "teach_next_matches_python#10": {
       "args": [
@@ -1467,7 +1537,8 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": true
+      "served": true,
+      "start": "22b6c39d32a0077e9a20ee8617ce872f6d1765a868ac9b86773003fa738f4108"
     },
     "teach_next_matches_python#11": {
       "args": [
@@ -1486,7 +1557,8 @@
         ],
         "stdout": "next: Approve or reject: Merge synthetic change ✓\nwhy: An agent is waiting for your decision.\n"
       },
-      "served": true
+      "served": true,
+      "start": "a351a039ae5c1ce287296cdd927533b86fbd31e6063a5866d7be023409748123"
     },
     "teach_next_matches_python#12": {
       "args": [
@@ -1504,7 +1576,8 @@
         ],
         "stdout": "next: Set a goal first\nwhy: Lessons and exercises follow your upcoming goal, and none is set yet.\n"
       },
-      "served": false
+      "served": false,
+      "start": "04a60f1983ba6063c9f29be4f12bf64b97f5679b3058c95271c408ad8f986452"
     },
     "teach_next_matches_python#13": {
       "args": [
@@ -1523,7 +1596,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "68f3fb30f6ea724b6ef01e4eb3db8033f254bb1f0b83de09c5b39652990f80fb"
     },
     "teach_next_matches_python#14": {
       "args": [
@@ -1541,7 +1615,8 @@
         ],
         "stdout": "error: approvals record 0: missing at\n"
       },
-      "served": false
+      "served": false,
+      "start": "d0677258ebd94163d8fb5507c92ffe89fc738bd0acd34687866041a1886af219"
     },
     "teach_next_matches_python#15": {
       "args": [
@@ -1559,7 +1634,8 @@
         ],
         "stdout": "next: Lesson: arrays and hashing\nwhy: You are about to start arrays and hashing exercises; learn the idea first.\n"
       },
-      "served": false
+      "served": false,
+      "start": "c9ac92f7d7ec7f7f0211a247fb912f10b7c1f402ec8f5bba92bb1867c54a3ca1"
     },
     "teach_next_matches_python#16": {
       "args": [
@@ -1577,7 +1653,8 @@
         ],
         "stdout": "next: How do you evaluate an LLM feature before and after launch?\nwhy: A new card for your goal.\n"
       },
-      "served": false
+      "served": false,
+      "start": "967f7acedcce02de0cbe83ffd0f2c5094f8b66c6934529d42ba82e55bd859640"
     },
     "teach_next_matches_python#17": {
       "args": [
@@ -1597,7 +1674,8 @@
         ],
         "stdout": "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
       },
-      "served": false
+      "served": false,
+      "start": "467d1f182e8fd23f4517bde2fc751d9b3f1b841c53a058ba42d6689e3fa588cf"
     },
     "teach_next_matches_python#18": {
       "args": [
@@ -1618,7 +1696,8 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": false
+      "served": false,
+      "start": "eea1874304c96f2fa3e2f58a267435fdeb96609e99ee1a30aa9572ea0ec5798e"
     },
     "teach_next_matches_python#19": {
       "args": [
@@ -1638,7 +1717,8 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": false
+      "served": false,
+      "start": "4d872e378d40d079299bea178b8fddfeefbd172f52a3ac08a0a5d66306db6eaa"
     },
     "teach_next_matches_python#2": {
       "args": [
@@ -1659,7 +1739,8 @@
         ],
         "stdout": "next: This mistake repeated: lost node in graphs\nwhy: Repeated mistakes get fixed first, so they stop.\n"
       },
-      "served": true
+      "served": true,
+      "start": "8865b0240b997bdf39c6873e78235d63865e98a630907c10c66d583df371fdee"
     },
     "teach_next_matches_python#20": {
       "args": [
@@ -1678,7 +1759,8 @@
         ],
         "stdout": "error: 'No time zone found with key Nowhere/Synthetic'\n"
       },
-      "served": false
+      "served": false,
+      "start": "d20aa28051a266fe8001c01718b8e07efd42fb09bf3ea6eec6b330d8cf02ff48"
     },
     "teach_next_matches_python#3": {
       "args": [
@@ -1700,7 +1782,8 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": true
+      "served": true,
+      "start": "41775139b21849bd1d3b15be07144dbc1317382cbd11cf1011072c8e21bd8bba"
     },
     "teach_next_matches_python#4": {
       "args": [
@@ -1721,7 +1804,8 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": true
+      "served": true,
+      "start": "830034c12e49b9a3b1380835885ebd317d85a6581a2223c88024bc72010793ed"
     },
     "teach_next_matches_python#5": {
       "args": [
@@ -1737,7 +1821,8 @@
         "files": [],
         "stdout": "next: Set a goal first\nwhy: Lessons and exercises follow your upcoming goal, and none is set yet.\n"
       },
-      "served": true
+      "served": true,
+      "start": "896a2ff57bbe10a4c2c2c34320c5298e8d8069a33902bbb4516fce783fdaff19"
     },
     "teach_next_matches_python#6": {
       "args": [
@@ -1755,7 +1840,8 @@
         ],
         "stdout": "next: Approve or reject: Merge synthetic change ✓\nwhy: An agent is waiting for your decision.\n"
       },
-      "served": true
+      "served": true,
+      "start": "b3bf9bbd1a36cd280c73e669f7eb216f46086ff8086c5104e4fea9f15a9354d7"
     },
     "teach_next_matches_python#7": {
       "args": [
@@ -1774,7 +1860,8 @@
         ],
         "stdout": "next: Approve or reject: Merge synthetic change ✓\nwhy: An agent is waiting for your decision.\n"
       },
-      "served": true
+      "served": true,
+      "start": "2374335b4185af009d9b68e5dac754d93552b51ab90fdab802bf73f81c6c2e56"
     },
     "teach_next_matches_python#8": {
       "args": [
@@ -1792,7 +1879,8 @@
         ],
         "stdout": "next: Set a goal first\nwhy: Lessons and exercises follow your upcoming goal, and none is set yet.\n"
       },
-      "served": true
+      "served": true,
+      "start": "4556baeeaf48157ffee680335e8effc0a3ca624ce6cb44e2fd4691328781d2d4"
     },
     "teach_next_matches_python#9": {
       "args": [
@@ -1812,7 +1900,8 @@
         ],
         "stdout": "next: That is today's study time. Well done.\nwhy: You used your 10 minutes for Learn graphs.\n"
       },
-      "served": true
+      "served": true,
+      "start": "f76254ebfe928e33f5bfbe443e6552fd7b67a31337911c9287cead79540316ff"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

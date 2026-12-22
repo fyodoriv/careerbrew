@@ -259,7 +259,9 @@ fn same_records(home: &Home, key: &str, env: &[(&str, &str)]) {
         let got = run_with(home, ASK, side, env);
         json!({"code": got.code, "stdout": got.stdout, "records": opened(home)})
     };
-    let want = oracle::answer(key, || shown(&Side::Python));
+    common::restore(home);
+    let start = json!([oracle::start(home, ASK), env]);
+    let want = oracle::answer(key, start, || shown(&Side::Python));
     assert_eq!(shown(&Side::Native), want, "{key}");
 }
 
@@ -434,7 +436,12 @@ fn same_run(home: &Home, key: &str, commands: &[&[&str]], env: &[(&str, &str)]) 
             .collect();
         json!({"answers": answers, "records": opened(home)})
     };
-    let want = oracle::answer(key, || shown(&Side::Python));
+    common::restore(home);
+    let starts: Vec<_> = commands
+        .iter()
+        .map(|args| oracle::start(home, args))
+        .collect();
+    let want = oracle::answer(key, json!([starts, env]), || shown(&Side::Python));
     assert_eq!(shown(&Side::Native), want, "{key}");
 }
 
@@ -519,7 +526,7 @@ fn settings_that_are_not_a_map_are_left_to_python() {
     let home = home_of(&files);
     let before = bytes(&home);
     // Python fails in `local_tz()`, which a pin without a zone reaches.
-    let want = oracle::answer("list settings", || {
+    let want = oracle::answer("list settings", oracle::start(&home, STAMP), || {
         common::restore(&home);
         json!(run_with(&home, STAMP, &Side::Python, &[]).code)
     });
@@ -567,7 +574,13 @@ fn a_live_stamp_is_read_under_another_offset() {
             let checked = run(CHECK, check);
             json!({"code": checked.code, "stdout": checked.stdout, "records": opened(&home)})
         };
-        let want = oracle::answer(&format!("window-{key}"), || shown(&Side::Python));
+        common::restore(&home);
+        let start = json!([
+            oracle::start(&home, STAMP),
+            oracle::start(&home, CHECK),
+            check
+        ]);
+        let want = oracle::answer(&format!("window-{key}"), start, || shown(&Side::Python));
         assert_eq!(want["code"] == json!(0), fresh, "{key}: {want}");
         let got = shown(&Side::Native);
         if fresh || got["code"] != json!(64) {

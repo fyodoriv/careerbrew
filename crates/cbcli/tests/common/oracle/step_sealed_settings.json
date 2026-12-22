@@ -32,7 +32,8 @@
         ],
         "stdout": "imported from notion: pages 0, jobs 0, flashcards 0, plan 0, skills 0, stories 0, past_job 0\ncards in the notion deck: 0 (blank cards skipped: 0); applications logged: 0; skills added: 0; leak terms added: 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "ed933c1756fa07127e73df527d3987223b9adecfee413c6d73cdcb3a7e58f2df"
     },
     "import_seals_the_bundle_and_its_outputs#1": {
       "args": [
@@ -67,7 +68,8 @@
         ],
         "stdout": "imported from notion: pages 0, jobs 0, flashcards 0, plan 0, skills 0, stories 0, past_job 0\ncards in the notion deck: 0 (blank cards skipped: 0); applications logged: 0; skills added: 0; leak terms added: 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "675cacf46b7e7f6d038c1b674cb220f94146b899ba66969bfcbbf1d387f271b9"
     },
     "import_seals_the_bundle_and_its_outputs#2": {
       "args": [
@@ -100,7 +102,8 @@
         ],
         "stdout": "imported from notion: pages 0, jobs 0, flashcards 0, plan 0, skills 0, stories 0, past_job 0\ncards in the notion deck: 0 (blank cards skipped: 0); applications logged: 0; skills added: 0; leak terms added: 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "8240442f82330be4944a8b5a7447e006c91e8b0ff8105ffba88a88a350208eab"
     },
     "import_seals_the_bundle_and_its_outputs#3": {
       "args": [
@@ -134,7 +137,8 @@
         ],
         "stdout": "imported from notion: pages 0, jobs 0, flashcards 0, plan 0, skills 0, stories 0, past_job 0\ncards in the notion deck: 0 (blank cards skipped: 0); applications logged: 0; skills added: 0; leak terms added: 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "0a95eb5d6ad2b16accae34794f7db5268e7fc1af61118a196e45cdac31ac43b1"
     },
     "settings_and_learning_records_match_python#0": {
       "args": [
@@ -154,7 +158,8 @@
         ],
         "stdout": "imported ladder acme-eng\n"
       },
-      "served": true
+      "served": true,
+      "start": "020c7764816359e5e1a8c433b77f7825879eba63eac4820b1b80de0ad38072d7"
     },
     "settings_and_learning_records_match_python#1": {
       "args": [
@@ -175,7 +180,8 @@
         ],
         "stdout": "imported [REDACTED] acme-eng\n"
       },
-      "served": true
+      "served": true,
+      "start": "4b765d0d9ef502dcfeeee72a916f0ba032643f7801ebd20409f3b8c1ea6e0101"
     },
     "settings_and_learning_records_match_python#10": {
       "args": [
@@ -196,7 +202,8 @@
         ],
         "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "c19417dc7c46612dbeaca1eaae1369119277b2a942f1362d95d0fba81c79008b"
     },
     "settings_and_learning_records_match_python#11": {
       "args": [
@@ -218,7 +225,8 @@
         ],
         "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "939ea3048c167f56b1cf842590b7c4a7c2e2c3dc6405de16474c59b4c4ac7534"
     },
     "settings_and_learning_records_match_python#12": {
       "args": [
@@ -239,7 +247,8 @@
         ],
         "stdout": "telemetry off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "561aeaad8d3b781ca9d60cc5b150a59d8a115aa7ea076f468721c711cea91255"
     },
     "settings_and_learning_records_match_python#13": {
       "args": [
@@ -261,7 +270,8 @@
         ],
         "stdout": "[REDACTED] off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "9ab6bb94ef669a09f64c249e65052882a9422c30a9006f31e2f10e0d10a78717"
     },
     "settings_and_learning_records_match_python#14": {
       "args": [
@@ -281,7 +291,8 @@
         ],
         "stdout": "telemetry off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "5d177b1569c20dfe6dccda3e24b166990ba6cbb661ab4f3060836ab3bde68f06"
     },
     "settings_and_learning_records_match_python#15": {
       "args": [
@@ -302,7 +313,8 @@
         ],
         "stdout": "[REDACTED] off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "857324614a098a3ed652bacac153d4a9415540a2d13f805c77bed8f80fa54adf"
     },
     "settings_and_learning_records_match_python#16": {
       "args": [
@@ -325,7 +337,8 @@
         ],
         "stdout": "baseline pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9811dc845140a270738019f93626cbbbffc24c49297baf7c5cc958010ac02aac"
     },
     "settings_and_learning_records_match_python#17": {
       "args": [
@@ -349,7 +362,8 @@
         ],
         "stdout": "[REDACTED] pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "83e87e76811c74bda792c05a481b6fbf033399cbaf5c7dbc6ad3589de4f0f5cd"
     },
     "settings_and_learning_records_match_python#18": {
       "args": [
@@ -371,7 +385,8 @@
         ],
         "stdout": "baseline pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ac78128e27dbeef570889580a46a0cb6b0ab82d18f8b609b7b07bd8f93e3fa3b"
     },
     "settings_and_learning_records_match_python#19": {
       "args": [
@@ -394,7 +409,8 @@
         ],
         "stdout": "[REDACTED] pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fefece0c5f9a80e7c855669fbf52f9a18d4b649a416f8bfa8e13666a27b22836"
     },
     "settings_and_learning_records_match_python#2": {
       "args": [
@@ -413,7 +429,8 @@
         ],
         "stdout": "imported ladder acme-eng\n"
       },
-      "served": true
+      "served": true,
+      "start": "8011f1aeeaefcd4808d9fd020464adf536b5a5a3033b1e07730c264163b2cf71"
     },
     "settings_and_learning_records_match_python#20": {
       "args": [
@@ -437,7 +454,8 @@
         ],
         "stdout": "added card practice-f42c1d40dc to deck practice\n"
       },
-      "served": true
+      "served": true,
+      "start": "032d90eea02e3826c9b7b220b78e5ea39161c93e79f0526b27ea136498e42aa3"
     },
     "settings_and_learning_records_match_python#21": {
       "args": [
@@ -462,7 +480,8 @@
         ],
         "stdout": "added card [REDACTED]-f42c1d40dc to deck [REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "ec6a44466aeffab684982b6df4d1c5572af5a9753fe37d077814c3e15d221e4b"
     },
     "settings_and_learning_records_match_python#22": {
       "args": [
@@ -485,7 +504,8 @@
         ],
         "stdout": "added card practice-f42c1d40dc to deck practice\n"
       },
-      "served": true
+      "served": true,
+      "start": "cb9c363540bb2a8171057241664baa7e98288823bcf009b83b39610e39c84027"
     },
     "settings_and_learning_records_match_python#23": {
       "args": [
@@ -509,7 +529,8 @@
         ],
         "stdout": "added card [REDACTED]-f42c1d40dc to deck [REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "862b46832a7c07c972fc332742c816c263cb4ae086092febd88c98eeb189bf16"
     },
     "settings_and_learning_records_match_python#24": {
       "args": [
@@ -529,7 +550,8 @@
         ],
         "stdout": "marked solved: 1 exercise(s) (1 new; 1 total)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1b69ba1d973b0b70d8cadb49844710e2340650fa917dfe73d4509dd388f7b917"
     },
     "settings_and_learning_records_match_python#25": {
       "args": [
@@ -550,7 +572,8 @@
         ],
         "stdout": "marked solved: 1 exercise(s) (1 new; 1 total)\n"
       },
-      "served": true
+      "served": true,
+      "start": "505123c1f18719aaaac3afad56e206abdb85588b4ab1f64b8f5016bf17acad98"
     },
     "settings_and_learning_records_match_python#26": {
       "args": [
@@ -569,7 +592,8 @@
         ],
         "stdout": "marked solved: 1 exercise(s) (1 new; 1 total)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e5b80e543f82045c93e87238a637b30a53d885ca61486d2ef69b9126c84abb78"
     },
     "settings_and_learning_records_match_python#27": {
       "args": [
@@ -589,7 +613,8 @@
         ],
         "stdout": "marked solved: 1 exercise(s) (1 new; 1 total)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5853379abd2ae5d1542b870ee278e029025ab11459d1397c3aa3c968cbcf55d9"
     },
     "settings_and_learning_records_match_python#28": {
       "args": [
@@ -611,7 +636,8 @@
         ],
         "stdout": "{\n  \"company\": \"demo\",\n  \"known_loop\": false,\n  \"score\": 0.0,\n  \"trend\": [\n    0.0\n  ],\n  \"gaps\": [\n    {\n      \"id\": \"coding-onsite:readiness\",\n      \"text\": \"Drill readiness on data structures is at least 70% (now 0%)\",\n      \"weight\": 9,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on data structures until readiness reaches 70%.\",\n      \"step\": \"coding-onsite\"\n    },\n    {\n      \"id\": \"system-design:readiness\",\n      \"text\": \"Drill readiness on system design is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on system design until readiness reaches 70%.\",\n      \"step\": \"system-design\"\n    },\n    {\n      \"id\": \"behavioral:readiness\",\n      \"text\": \"Drill readiness on behavioral is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"behavioral:stories\",\n      \"text\": \"Story bank has >= 6 STAR stories over >= 4 competencies (now 0 stories, 0 competencies)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Add stories with `careerbrew prep story \\\"<title>\\\" --competencies a,b --situation \\\"...\\\" --action \\\"...\\\" --result \\\"...\\\"` (leadership, conflict, failure, impact, ambiguity, ownership).\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"logistics\",\n      \"text\": \"Date, time zone, interviewer names, and the call or onsite link are confirmed\",\n      \"weight\": 2,\n      \"action\": \"Reply to the recruiter to confirm the schedule and ask who you will meet.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"company-research\",\n      \"text\": \"You can explain the product, the team's mission, and two recent company events\",\n      \"weight\": 2,\n      \"action\": \"Read the careers page, the engineering blog, and the latest company news; write 5 bullet notes.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"why-company\",\n      \"text\": \"You have a 60-second, specific answer to 'why this company'\",\n      \"weight\": 2,\n      \"action\": \"Draft it from your Want score reasons and the company's mission; say it out loud twice.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"offer:range\",\n      \"text\": \"You know the market salary range for this level and city from at least two sources\",\n      \"weight\": 2,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"Check levels.fyi and your country's public wage data for the role in your city; write your walk-away number.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"environment\",\n      \"text\": \"Camera, mic, IDE or coding pad, and internet are tested in the same setup\",\n      \"weight\": 1,\n      \"action\": \"Do a 10-minute test call and open the coding tool they named.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"questions\",\n      \"text\": \"You have at least 3 questions to ask each interviewer type\",\n      \"weight\": 1,\n      \"action\": \"Write 3 questions per interviewer: about the team, the work, and how success is measured.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep1\",\n      \"text\": \"You practiced this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep2\",\n      \"text\": \"You practiced this: Prepare a specific answer to 'Why this company?'.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Prepare a specific answer to 'Why this company?'.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep1\",\n      \"text\": \"You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep2\",\n      \"text\": \"You practiced this: Scan all questions first and choose an order that fits your strengths.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Scan all questions first and choose an order that fits your strengths.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep1\",\n      \"text\": \"You practiced this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep2\",\n      \"text\": \"You practiced this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep1\",\n      \"text\": \"You practiced this: Read the brief carefully and ask about unclear requirements early.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Read the brief carefully and ask about unclear requirements early.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep2\",\n      \"text\": \"You practiced this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep1\",\n      \"text\": \"You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep2\",\n      \"text\": \"You practiced this: Draw diagrams for trees, graphs, and matrices.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Draw diagrams for trees, graphs, and matrices.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep1\",\n      \"text\": \"You practiced this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep2\",\n      \"text\": \"You practiced this: Define core entities and the API before the high-level design.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Define core entities and the API before the high-level design.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep1\",\n      \"text\": \"You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep2\",\n      \"text\": \"You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep1\",\n      \"text\": \"You practiced this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep2\",\n      \"text\": \"You practiced this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep1\",\n      \"text\": \"You practiced this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep2\",\n      \"text\": \"You practiced this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"done\": false\n    }\n  ]\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "193fc72a999ec6ba5c2a5447ffbea4b30ae47d3b91797989c817f003401b7e62"
     },
     "settings_and_learning_records_match_python#29": {
       "args": [
@@ -634,7 +660,8 @@
         ],
         "stdout": "{\n  \"company\": \"demo\",\n  \"known_loop\": false,\n  \"score\": 0.0,\n  \"trend\": [\n    0.0\n  ],\n  \"gaps\": [\n    {\n      \"id\": \"coding-onsite:readiness\",\n      \"text\": \"Drill readiness on data structures is at least 70% (now 0%)\",\n      \"weight\": 9,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on data structures until readiness reaches 70%.\",\n      \"step\": \"coding-onsite\"\n    },\n    {\n      \"id\": \"system-design:readiness\",\n      \"text\": \"Drill readiness on system design is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on system design until readiness reaches 70%.\",\n      \"step\": \"system-design\"\n    },\n    {\n      \"id\": \"behavioral:readiness\",\n      \"text\": \"Drill readiness on behavioral is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"behavioral:stories\",\n      \"text\": \"Story bank has >= 6 STAR stories over >= 4 competencies (now 0 stories, 0 competencies)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Add stories with `careerbrew prep story \\\"<title>\\\" --competencies a,b --situation \\\"...\\\" --action \\\"...\\\" --result \\\"...\\\"` (leadership, conflict, failure, impact, ambiguity, ownership).\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"logistics\",\n      \"text\": \"Date, time zone, interviewer names, and the call or onsite link are confirmed\",\n      \"weight\": 2,\n      \"action\": \"Reply to the recruiter to confirm the schedule and ask who you will meet.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"company-research\",\n      \"text\": \"You can explain the product, the team's mission, and two recent company events\",\n      \"weight\": 2,\n      \"action\": \"Read the careers page, the engineering blog, and the latest company news; write 5 bullet notes.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"why-company\",\n      \"text\": \"You have a 60-second, specific answer to 'why this company'\",\n      \"weight\": 2,\n      \"action\": \"Draft it from your Want score reasons and the company's mission; say it out loud twice.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"offer:range\",\n      \"text\": \"You know the market salary range for this level and city from at least two sources\",\n      \"weight\": 2,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"Check levels.fyi and your country's public wage data for the role in your city; write your walk-away number.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"environment\",\n      \"text\": \"Camera, mic, IDE or coding pad, and internet are tested in the same setup\",\n      \"weight\": 1,\n      \"action\": \"Do a 10-minute test call and open the coding tool they named.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"questions\",\n      \"text\": \"You have at least 3 questions to ask each interviewer type\",\n      \"weight\": 1,\n      \"action\": \"Write 3 questions per interviewer: about the team, the work, and how success is measured.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep1\",\n      \"text\": \"You [REDACTED]d this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep2\",\n      \"text\": \"You [REDACTED]d this: Prepare a specific answer to 'Why this company?'.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Prepare a specific answer to 'Why this company?'.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep1\",\n      \"text\": \"You [REDACTED]d this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep2\",\n      \"text\": \"You [REDACTED]d this: Scan all questions first and choose an order that fits your strengths.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Scan all questions first and choose an order that fits your strengths.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep1\",\n      \"text\": \"You [REDACTED]d this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep2\",\n      \"text\": \"You [REDACTED]d this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep1\",\n      \"text\": \"You [REDACTED]d this: Read the brief carefully and ask about unclear requirements early.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Read the brief carefully and ask about unclear requirements early.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep2\",\n      \"text\": \"You [REDACTED]d this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep1\",\n      \"text\": \"You [REDACTED]d this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep2\",\n      \"text\": \"You [REDACTED]d this: Draw diagrams for trees, graphs, and matrices.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Draw diagrams for trees, graphs, and matrices.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep1\",\n      \"text\": \"You [REDACTED]d this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep2\",\n      \"text\": \"You [REDACTED]d this: Define core entities and the API before the high-level design.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Define core entities and the API before the high-level design.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep1\",\n      \"text\": \"You [REDACTED]d this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep2\",\n      \"text\": \"You [REDACTED]d this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep1\",\n      \"text\": \"You [REDACTED]d this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep2\",\n      \"text\": \"You [REDACTED]d this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep1\",\n      \"text\": \"You [REDACTED]d this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep2\",\n      \"text\": \"You [REDACTED]d this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"done\": false\n    }\n  ]\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "971268209bf4290c0b15a5ab65a36a27d39e9f39c75d9337acb45909372c46ed"
     },
     "settings_and_learning_records_match_python#3": {
       "args": [
@@ -654,7 +681,8 @@
         ],
         "stdout": "imported [REDACTED] acme-eng\n"
       },
-      "served": true
+      "served": true,
+      "start": "07e80c7b02212844d6a2732ccb96dbfb5203fd2ab9162376b2801d93aebbcda4"
     },
     "settings_and_learning_records_match_python#30": {
       "args": [
@@ -675,7 +703,8 @@
         ],
         "stdout": "{\n  \"company\": \"demo\",\n  \"known_loop\": false,\n  \"score\": 0.0,\n  \"trend\": [\n    0.0\n  ],\n  \"gaps\": [\n    {\n      \"id\": \"coding-onsite:readiness\",\n      \"text\": \"Drill readiness on data structures is at least 70% (now 0%)\",\n      \"weight\": 9,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on data structures until readiness reaches 70%.\",\n      \"step\": \"coding-onsite\"\n    },\n    {\n      \"id\": \"system-design:readiness\",\n      \"text\": \"Drill readiness on system design is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on system design until readiness reaches 70%.\",\n      \"step\": \"system-design\"\n    },\n    {\n      \"id\": \"behavioral:readiness\",\n      \"text\": \"Drill readiness on behavioral is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"behavioral:stories\",\n      \"text\": \"Story bank has >= 6 STAR stories over >= 4 competencies (now 0 stories, 0 competencies)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Add stories with `careerbrew prep story \\\"<title>\\\" --competencies a,b --situation \\\"...\\\" --action \\\"...\\\" --result \\\"...\\\"` (leadership, conflict, failure, impact, ambiguity, ownership).\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"logistics\",\n      \"text\": \"Date, time zone, interviewer names, and the call or onsite link are confirmed\",\n      \"weight\": 2,\n      \"action\": \"Reply to the recruiter to confirm the schedule and ask who you will meet.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"company-research\",\n      \"text\": \"You can explain the product, the team's mission, and two recent company events\",\n      \"weight\": 2,\n      \"action\": \"Read the careers page, the engineering blog, and the latest company news; write 5 bullet notes.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"why-company\",\n      \"text\": \"You have a 60-second, specific answer to 'why this company'\",\n      \"weight\": 2,\n      \"action\": \"Draft it from your Want score reasons and the company's mission; say it out loud twice.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"offer:range\",\n      \"text\": \"You know the market salary range for this level and city from at least two sources\",\n      \"weight\": 2,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"Check levels.fyi and your country's public wage data for the role in your city; write your walk-away number.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"environment\",\n      \"text\": \"Camera, mic, IDE or coding pad, and internet are tested in the same setup\",\n      \"weight\": 1,\n      \"action\": \"Do a 10-minute test call and open the coding tool they named.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"questions\",\n      \"text\": \"You have at least 3 questions to ask each interviewer type\",\n      \"weight\": 1,\n      \"action\": \"Write 3 questions per interviewer: about the team, the work, and how success is measured.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep1\",\n      \"text\": \"You practiced this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep2\",\n      \"text\": \"You practiced this: Prepare a specific answer to 'Why this company?'.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Prepare a specific answer to 'Why this company?'.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep1\",\n      \"text\": \"You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep2\",\n      \"text\": \"You practiced this: Scan all questions first and choose an order that fits your strengths.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Scan all questions first and choose an order that fits your strengths.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep1\",\n      \"text\": \"You practiced this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep2\",\n      \"text\": \"You practiced this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep1\",\n      \"text\": \"You practiced this: Read the brief carefully and ask about unclear requirements early.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Read the brief carefully and ask about unclear requirements early.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep2\",\n      \"text\": \"You practiced this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep1\",\n      \"text\": \"You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep2\",\n      \"text\": \"You practiced this: Draw diagrams for trees, graphs, and matrices.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Draw diagrams for trees, graphs, and matrices.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep1\",\n      \"text\": \"You practiced this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep2\",\n      \"text\": \"You practiced this: Define core entities and the API before the high-level design.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Define core entities and the API before the high-level design.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep1\",\n      \"text\": \"You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep2\",\n      \"text\": \"You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep1\",\n      \"text\": \"You practiced this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep2\",\n      \"text\": \"You practiced this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep1\",\n      \"text\": \"You practiced this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep2\",\n      \"text\": \"You practiced this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You practiced this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"done\": false\n    }\n  ]\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "2a0ac256f7abb15cce055eba44dfa4d300b7150b6dd89fd6f6b73bf9315b521f"
     },
     "settings_and_learning_records_match_python#31": {
       "args": [
@@ -697,7 +726,8 @@
         ],
         "stdout": "{\n  \"company\": \"demo\",\n  \"known_loop\": false,\n  \"score\": 0.0,\n  \"trend\": [\n    0.0\n  ],\n  \"gaps\": [\n    {\n      \"id\": \"coding-onsite:readiness\",\n      \"text\": \"Drill readiness on data structures is at least 70% (now 0%)\",\n      \"weight\": 9,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on data structures until readiness reaches 70%.\",\n      \"step\": \"coding-onsite\"\n    },\n    {\n      \"id\": \"system-design:readiness\",\n      \"text\": \"Drill readiness on system design is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on system design until readiness reaches 70%.\",\n      \"step\": \"system-design\"\n    },\n    {\n      \"id\": \"behavioral:readiness\",\n      \"text\": \"Drill readiness on behavioral is at least 70% (now 0%)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Run `careerbrew drill session` focused on behavioral until readiness reaches 70%.\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"behavioral:stories\",\n      \"text\": \"Story bank has >= 6 STAR stories over >= 4 competencies (now 0 stories, 0 competencies)\",\n      \"weight\": 3,\n      \"done\": false,\n      \"auto\": true,\n      \"action\": \"Add stories with `careerbrew prep story \\\"<title>\\\" --competencies a,b --situation \\\"...\\\" --action \\\"...\\\" --result \\\"...\\\"` (leadership, conflict, failure, impact, ambiguity, ownership).\",\n      \"step\": \"behavioral\"\n    },\n    {\n      \"id\": \"logistics\",\n      \"text\": \"Date, time zone, interviewer names, and the call or onsite link are confirmed\",\n      \"weight\": 2,\n      \"action\": \"Reply to the recruiter to confirm the schedule and ask who you will meet.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"company-research\",\n      \"text\": \"You can explain the product, the team's mission, and two recent company events\",\n      \"weight\": 2,\n      \"action\": \"Read the careers page, the engineering blog, and the latest company news; write 5 bullet notes.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"why-company\",\n      \"text\": \"You have a 60-second, specific answer to 'why this company'\",\n      \"weight\": 2,\n      \"action\": \"Draft it from your Want score reasons and the company's mission; say it out loud twice.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"offer:range\",\n      \"text\": \"You know the market salary range for this level and city from at least two sources\",\n      \"weight\": 2,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"Check levels.fyi and your country's public wage data for the role in your city; write your walk-away number.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"environment\",\n      \"text\": \"Camera, mic, IDE or coding pad, and internet are tested in the same setup\",\n      \"weight\": 1,\n      \"action\": \"Do a 10-minute test call and open the coding tool they named.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"questions\",\n      \"text\": \"You have at least 3 questions to ask each interviewer type\",\n      \"weight\": 1,\n      \"action\": \"Write 3 questions per interviewer: about the team, the work, and how success is measured.\",\n      \"step\": \"all\",\n      \"auto\": false,\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep1\",\n      \"text\": \"You [REDACTED]d this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Prepare a short, tailored self-introduction. Cover background, one or two highlights with numbers, and why this role.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"recruiter-screen:prep2\",\n      \"text\": \"You [REDACTED]d this: Prepare a specific answer to 'Why this company?'.\",\n      \"weight\": 1,\n      \"step\": \"recruiter-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Prepare a specific answer to 'Why this company?'.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep1\",\n      \"text\": \"You [REDACTED]d this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Read the invitation for the exact format and time limit. Companies can customize it.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"online-assessment:prep2\",\n      \"text\": \"You [REDACTED]d this: Scan all questions first and choose an order that fits your strengths.\",\n      \"weight\": 1,\n      \"step\": \"online-assessment\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Scan all questions first and choose an order that fits your strengths.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep1\",\n      \"text\": \"You [REDACTED]d this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Ask 2-3 clarifying questions and work a small example before coding.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"technical-phone-screen:prep2\",\n      \"text\": \"You [REDACTED]d this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"weight\": 1,\n      \"step\": \"technical-phone-screen\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Outline approaches and their trade-offs, then code after the interviewer agrees.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep1\",\n      \"text\": \"You [REDACTED]d this: Read the brief carefully and ask about unclear requirements early.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Read the brief carefully and ask about unclear requirements early.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"take-home:prep2\",\n      \"text\": \"You [REDACTED]d this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"weight\": 1,\n      \"step\": \"take-home\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Plan first. List decisions, sketch the design, and break work into small tasks.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep1\",\n      \"text\": \"You [REDACTED]d this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Use the same routine every round: clarify, discuss approaches, code, then test.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"coding-onsite:prep2\",\n      \"text\": \"You [REDACTED]d this: Draw diagrams for trees, graphs, and matrices.\",\n      \"weight\": 1,\n      \"step\": \"coding-onsite\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Draw diagrams for trees, graphs, and matrices.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep1\",\n      \"text\": \"You [REDACTED]d this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Start with a short list of top functional requirements and quantified non-functional requirements.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"system-design:prep2\",\n      \"text\": \"You [REDACTED]d this: Define core entities and the API before the high-level design.\",\n      \"weight\": 1,\n      \"step\": \"system-design\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Define core entities and the API before the high-level design.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep1\",\n      \"text\": \"You [REDACTED]d this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Answer with STAR: Situation, Task, Action, Result. Add a Reflection to show growth.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"behavioral:prep2\",\n      \"text\": \"You [REDACTED]d this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"weight\": 1,\n      \"step\": \"behavioral\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Build a story bank of 3-5 rich projects. One story can answer several questions.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep1\",\n      \"text\": \"You [REDACTED]d this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Ask the recruiter to send an updated, tailored resume to managers or the hiring committee.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"team-match:prep2\",\n      \"text\": \"You [REDACTED]d this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"weight\": 1,\n      \"step\": \"team-match\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Prepare questions about team structure, day-to-day work, and the most important problem you would solve.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep1\",\n      \"text\": \"You [REDACTED]d this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Negotiate every offer. Harvard PON reports negotiators gained about 5,000 USD in starting pay on average.\",\n      \"done\": false\n    },\n    {\n      \"id\": \"offer-negotiation:prep2\",\n      \"text\": \"You [REDACTED]d this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"weight\": 1,\n      \"step\": \"offer-negotiation\",\n      \"auto\": false,\n      \"action\": \"You [REDACTED]d this: Get every detail in writing, including vesting schedule and signing bonus conditions.\",\n      \"done\": false\n    }\n  ]\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "9a41bd56e03892c0d7aa391e435dada9b6c5dd000ddaf02affdd7f8b3497a7ea"
     },
     "settings_and_learning_records_match_python#4": {
       "args": [
@@ -720,7 +750,8 @@
         ],
         "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ce09fad87f378b71b455c971ffad4620252c529b12ad087c64c5a4e186735fee"
     },
     "settings_and_learning_records_match_python#5": {
       "args": [
@@ -744,7 +775,8 @@
         ],
         "stdout": "[REDACTED] = 8800 (saved to settings.yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "adff0d04952dfd51cf848bcb0b331d128ec051df2146aa69858d715178b76413"
     },
     "settings_and_learning_records_match_python#6": {
       "args": [
@@ -766,7 +798,8 @@
         ],
         "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ac06d05463160e3a6390ee2003b62f3d3ad7a059040d569d33414da57766220f"
     },
     "settings_and_learning_records_match_python#7": {
       "args": [
@@ -789,7 +822,8 @@
         ],
         "stdout": "[REDACTED] = 8800 (saved to settings.yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cb9616361f3ec0c6554a7182d9d6019e52ede3e5dcdc025ef210ee6016935a19"
     },
     "settings_and_learning_records_match_python#8": {
       "args": [
@@ -811,7 +845,8 @@
         ],
         "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "62ff9eb51a6cf2223573361d2c22c2ac88c9f77375a144a4091c541adae021cc"
     },
     "settings_and_learning_records_match_python#9": {
       "args": [
@@ -834,7 +869,8 @@
         ],
         "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "f66f0caf69c389ccb5f3bda665ed2b92a7487e33781cd5d9337d5231b67764ea"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
