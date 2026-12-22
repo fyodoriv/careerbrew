@@ -340,8 +340,8 @@ POST /api/teach/complete,init,python,forwarded
 POST /api/teach/draft,init,native,ported
 POST /api/teach/feedback,init,native,ported
 POST /api/goals,init,python,forwarded
-POST /api/jobs/choose,init,python,forwarded
-POST /api/jobs/unchoose,init,python,forwarded
+POST /api/jobs/choose,init,native,ported
+POST /api/jobs/unchoose,init,native,ported
 POST /api/jobs/profession,init,python,forwarded
 POST /api/approvals/*,init,native,ported
 POST /api/cards/*,init,native,ported
@@ -688,8 +688,8 @@ POST /api/teach/complete,plugin,python,forwarded
 POST /api/teach/draft,plugin,native,ported
 POST /api/teach/feedback,plugin,native,ported
 POST /api/goals,plugin,python,forwarded
-POST /api/jobs/choose,plugin,python,forwarded
-POST /api/jobs/unchoose,plugin,python,forwarded
+POST /api/jobs/choose,plugin,native,ported
+POST /api/jobs/unchoose,plugin,native,ported
 POST /api/jobs/profession,plugin,python,forwarded
 POST /api/approvals/*,plugin,native,ported
 POST /api/cards/*,plugin,native,ported
@@ -1036,8 +1036,8 @@ POST /api/teach/complete,tty,python,forwarded
 POST /api/teach/draft,tty,native,ported
 POST /api/teach/feedback,tty,native,ported
 POST /api/goals,tty,python,forwarded
-POST /api/jobs/choose,tty,python,forwarded
-POST /api/jobs/unchoose,tty,python,forwarded
+POST /api/jobs/choose,tty,native,ported
+POST /api/jobs/unchoose,tty,native,ported
 POST /api/jobs/profession,tty,python,forwarded
 POST /api/approvals/*,tty,native,ported
 POST /api/cards/*,tty,native,ported
