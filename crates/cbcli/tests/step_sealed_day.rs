@@ -235,7 +235,13 @@ fn start_matches_python() {
     let gnu = "echo 'sed (GNU sed) 4.9'";
     common::fake_tools(
         &mut h,
-        &[("sed", gnu), ("bash", "echo 5"), ("python3", "exit 0")],
+        &[
+            ("sed", gnu),
+            ("bash", "echo 5"),
+            ("python3", "exit 0"),
+            // `command -v python3` runs in `sh`, which the replay path lacks.
+            ("sh", "exec /bin/sh \"$@\""),
+        ],
     );
     common::with_env(&mut h, "SHELL", "/bin/zsh");
     let settings =

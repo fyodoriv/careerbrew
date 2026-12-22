@@ -72,7 +72,7 @@
         ],
         "stdout": "  warn  shell zsh: zsh does not split $F into words: loop over an array, or `${=F}`, or run the line with bash -c\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  warn  python3 <root>/fake-bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 0 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
       },
-      "start": "a949012e4982e149ac910ad4a16e01e26cfbdfe990b5ed519a6ea43618a11ff9"
+      "start": "9f4514aa18dc28fd3097c1b30f97d8ad6f219187c2df4d0dde755fa937b96fc0"
     },
     "day_commands_match_python_in_an_init_home#0": {
       "args": [
@@ -2487,7 +2487,7 @@
         "mail.yaml": "accounts: []\n",
         "work/sources.yaml": "sources: []\n"
       },
-      "start": "a949012e4982e149ac910ad4a16e01e26cfbdfe990b5ed519a6ea43618a11ff9"
+      "start": "9f4514aa18dc28fd3097c1b30f97d8ad6f219187c2df4d0dde755fa937b96fc0"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
