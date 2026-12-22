@@ -3371,6 +3371,22 @@ No route calls these parts yet.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Day log view, PM report (#1073, 2026-12-22)
+
+`crates/day/src/pm_report.rs` holds the PM lines, the owner notes and `pm_report`.
+The caller passes the day dict, the settings, the ranked projects and the workday test.
+It writes the shown draft, as Python does.
+`build` and `_signals` stay in Python, and no route calls these parts yet.
+
+- **Hypothesis**: the report can live in the library and give Python's output for a given day dict.
+- **Measurement**: `cargo test --locked -p careerbrew-day --test pm_report` on hosted Linux.
+- **Success**: 1 of 1 test passes, with 0 differences in 7 recorded cases.
+  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  Where Python raises, Rust returns an error.
+  Rust also hands back two labels renamed alike when their notes differ.
+- **Pivot**: 1 or more differences keeps the report in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Receipt-backed promise reads (#291, 2026-12-14)
 
 - **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
@@ -8463,6 +8479,30 @@ on train D in each home.
 - CLI handlers it ports out of `cli.py` (14): `cmd_day_decide`, `cmd_day_group`, `cmd_day_handoff`, `cmd_day_inbox`, `cmd_day_log`, `cmd_day_next`, `cmd_day_pm_sent`, `cmd_day_results`, `cmd_day_run`, `cmd_day_suggest`, `cmd_day_suggestions`, `cmd_day_watch`, `cmd_work_promise`, `cmd_work_task`
 - Assertions it ports (22 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`, `test_import_memory_questions.py`, `test_issue_145.py`, `test_issue_210.py`, `test_issue_226.py`, `test_issue_239.py`, `test_issue_264.py`, `test_issue_334.py`, `test_issue_372.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_71.py`, `test_issues_43_46.py`, `test_pm_sent_coverage.py`, `test_watch_probe.py`
 
+#### Learning from a shown update in an encrypted home (#1277)
+
+- **Hypothesis**: The existing sent-day transaction can save a shown update in an encrypted home once it verifies the key for the old state, including the history and receipt files.
+- **Measurement**: Use `scripts/step-oracle.sh record step_sealed_update` on four home variants. Inspect the stored message and edit history after decryption. Test unreadable existing records. Refresh `cargo xtask python-need --write` and run the full `step_rust17` suite on hosted Linux.
+- **Success**: 4 of 4 valid updates match Python, with 0 unsealed records and 0 changes on key failure.
+- **Pivot**: Stop on 1 record changed by an unreadable input or 1 protected file written as plaintext.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+When a draft was shown, `day pm-sent` checks the existing records before
+taking the sent-day lock. It checks the transaction inputs again under the
+lock. The four recorded updates matched Python. The key check includes
+both feed logs because clearing a manual update can make learning read
+the feed. The test compares all paths and bytes
+in the data folder, including locks. The empty-home probe has no shown
+draft, so it cannot measure this write.
+
+Feed key checks before saving a PM update
+
+- **Hypothesis**: Checking both feed logs before a save prevents an unreadable feed from leaving a changed message or a lock.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_update`. Set `pm_slack` without a receipt. Compare the entire synthetic data folder before and after each missing or wrong key case.
+- **Success**: All 24 key failures return 64, with 0 new paths and 0 changed or removed records. The 4 successful recordings still match.
+- **Pivot**: Stop if 1 refusal changes any name or byte.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-18: Port evidence, promotion, standup and work profiles (7 files)
 
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
@@ -8511,6 +8551,20 @@ on train D in each home.
 - `tests/fixtures/voice/` (2): `behavioral-answer.txt`, `behavioral-answer.wav`
 - CLI handlers it ports out of `cli.py` (1): `cmd_drill_speak`
 - Assertions it ports (8 test files, the files themselves are listed under `rust-27`): `us-57-voice-practice.sh`, `test_agent_skill_declaration.py`, `test_issue_371.py`, `test_issue_385.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_judge_completion.py`, `test_llm_evals.py`
+
+#### Project edits and signal resets in encrypted homes (#1277)
+
+- **Hypothesis**: The locked project writer and signal reset handlers already use Store. Checking the old records before writing will let encrypted homes use the same commands. Explanation templates belong in the existing plaintext output folder.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_projects`, `cargo xtask python-need --write` and the full `step_rust24` file on hosted Linux. Check the bytes of all seven outputs and try absent and incorrect keys.
+- **Success**: 28 successful comparisons across four home variants. Expect 0 plaintext records in protected folders and 0 changes on key failure.
+- **Pivot**: Keep the guard on any operation with 1 unverified destination. Stop on 1 unsafe write.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+In encrypted homes the project lock now covers `next`, `reference`,
+`memory` and `set` through the same vault writer. Both signal reset
+files stay sealed. The explanation outline remains in the plaintext
+output folder. The recorder compared 28 successful commands with Python.
+All 14 missing or incorrect key cases stopped before writing.
 
 #### rust-24: Port reports, metrics, checkups and remaining domain helpers (16 files)
 
@@ -8571,6 +8625,23 @@ on train D in each home.
 
 - `./` (3): `.python-version`, `pyproject.toml`, `uv.lock`
 - `src/careerbrew/` (1): `py.typed`
+
+## Replaying train f inbox failures (#303, #1236)
+
+**Hypothesis.** Saving both attempts at a group decision preserves the
+partial writes and retry behavior when Python is absent.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_sealed_update step_sealed_projects step_rust13`.
+Compare the sealed case maps with the train and run
+`heavy-run scripts/step-oracle.sh replay` before environment setup.
+
+**Success.** Zero changed sealed answers and zero lost exit, file or
+event checks on either attempt. All three suites pass without Python.
+
+**Pivot.** Investigate any changed sealed answer or mismatched observation
+before using the refreshed records.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## Keep this page true
 
@@ -8670,6 +8741,11 @@ Before, the six commands were native only for decisions that change nothing but 
 
 Still in Python: `POST /api/inbox/*` and `POST /api/inbox-group/*`.
 Both answer with the whole day log, which has no Rust code yet.
+
+A group is saved one item at a time, as Python saves it: the item's records, their event rows, `inbox.json`, then the decision's event row.
+The inbox lock is held for the whole group, and a first pass in memory finds every refusal before the first write.
+When a write fails, the items before it stay decided, Python does not run the command again, and the exit code is Python's.
+A repository link given as a ticket key, a channel or a document fails natively with Python's error.
 
 Rust refuses before its first write, and Python then runs the command:
 

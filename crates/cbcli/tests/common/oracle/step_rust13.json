@@ -68,6 +68,36 @@
       },
       "served": true
     },
+    "a_group_with_failing_members_matches_python#3": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-bac108cb4b",
+        "--yes",
+        "--count",
+        "3"
+      ],
+      "label": "day.accept-all: one member fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"accept\";event\": \"day.inbox.group\";failed\": 1;items\": 2;source_kind\": \"source\";status\": \"partial\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1425",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 361"
+        ],
+        "stdout": "grp-bac108cb4b: 2 accepted, 1 failed (still open)\n  source-c: source link has kind repo, not tracker; use work project source <name> repo <ref>\n"
+      },
+      "served": true
+    },
     "a_not_json_line_gives_a_different_add_error#0": {
       "args": [
         "work",
@@ -2165,6 +2195,14 @@
       },
       "served": true
     },
+    "group/a_group_keeps_the_members_saved_before_a_failed_write#0": {
+      "group": "grp-c6dbc3f608",
+      "inputs": "4b60006db6783eb84a9a8b144baf4794993b52ab428c7b0bb14ca099810a6b08"
+    },
+    "group/a_group_saves_each_task_before_the_inbox_write_fails#0": {
+      "group": "grp-65d863be50",
+      "inputs": "7553f9dbde6248b64d5c1e7413a2e1f623ceab22623db6eb69358e3079bfd075"
+    },
     "group/a_group_with_failing_members_matches_python#0": {
       "group": "grp-dbe437a0e9",
       "inputs": "d3914a7de3bf3079924c5f3ac65480b8c392899f3c670bfa50c0fd901dfe70f8"
@@ -2590,6 +2628,131 @@
         "stdout": "no open group grp-0000000000 (see: [REDACTED] day [REDACTED])\n"
       },
       "served": true
+    },
+    "locked/a_group_keeps_the_members_saved_before_a_failed_write#1": {
+      "inputs": [
+        "work",
+        [
+          "day",
+          "accept-all",
+          "grp-c6dbc3f608",
+          "--yes",
+          "--count",
+          "4"
+        ],
+        [
+          "day",
+          "accept-all",
+          "grp-c6dbc3f608",
+          "--yes",
+          "--count",
+          "3"
+        ]
+      ],
+      "result": {
+        "failed": {
+          "code": 2,
+          "events": [
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 997 1a15b839f97ac609",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/.tasks.yaml.lock 0 cbf29ce484222325",
+            "work/feed/keep 0 cbf29ce484222325"
+          ]
+        },
+        "inbox": "{\n  \"items\": [\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\"\n      },\n      \"decided_at\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"a\",\n      \"kind\": \"plugin\",\n      \"status\": \"accepted\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic b\"\n      },\n      \"id\": \"b\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic c\"\n      },\n      \"id\": \"c\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic d\"\n      },\n      \"id\": \"d\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    }\n  ]\n}",
+        "retry": {
+          "code": 0,
+          "events": [
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"accept\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"plugin\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+            "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 1357 1fdd495148a941c5",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/.tasks.yaml.lock 0 cbf29ce484222325",
+            "work/feed/keep 0 cbf29ce484222325",
+            "work/tasks.yaml 649 d4f74c9d76e226e1"
+          ]
+        },
+        "tasks": "tasks:\n- id: t001\n  title: synthetic b\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t002\n  title: synthetic c\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t003\n  title: synthetic d\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n"
+      }
+    },
+    "locked/a_group_saves_each_task_before_the_inbox_write_fails#1": {
+      "inputs": [
+        "day",
+        [
+          "day",
+          "accept-all",
+          "grp-65d863be50",
+          "--yes",
+          "--count",
+          "3"
+        ],
+        [
+          "day",
+          "accept-all",
+          "grp-65d863be50",
+          "--yes",
+          "--count",
+          "3"
+        ]
+      ],
+      "result": {
+        "failed": {
+          "code": 2,
+          "events": [
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 387 cfd79c68adb4748d",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/.tasks.yaml.lock 0 cbf29ce484222325",
+            "work/feed/keep 0 cbf29ce484222325",
+            "work/tasks.yaml 229 2898b713e60b6932"
+          ]
+        },
+        "inbox": "{\"items\": [\n{\"id\": \"a\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-1 one\"}},\n{\"id\": \"b\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-2 two\"}},\n{\"id\": \"c\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-3 three\"}}\n]}",
+        "retry": {
+          "code": 0,
+          "events": [
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+            "action\": \"accept\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"new-task\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+            "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 939 7df4260f0f04ea8c",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/.tasks.yaml.lock 0 cbf29ce484222325",
+            "work/feed/keep 0 cbf29ce484222325",
+            "work/tasks.yaml 897 bd5d980d2264c11e"
+          ]
+        },
+        "tasks": "tasks:\n- id: t001\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t002\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t003\n  title: SYN-2 two\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t004\n  title: SYN-3 three\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n"
+      }
     },
     "route302_feed_review#0": {
       "args": [

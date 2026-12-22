@@ -532,6 +532,13 @@ fn save_pm_projects(
 /// transaction starts, an error ends this invocation without a retry.
 fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
+    let context = store_of()?;
+    let store = context.store();
+    // The clock reader can create a key. Never replace a missing key for
+    // encrypted settings while deciding whether to serve the command.
+    if store.encryption_enabled() {
+        store.read_bytes(&root.join("settings.yaml"), false).ok()?;
+    }
     pin_clock(root)?;
     let day = match args.text("day") {
         // Python takes any text; only the plain form is served (it is
@@ -548,13 +555,11 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Python's to report.
     let bytes = std::fs::read(file).ok()?;
     let body = String::from_utf8(bytes).ok()?;
-    let context = store_of()?;
-    let shown = context
-        .store()
+    let shown = store
         .read_json(
-            &root.join(format!("day/pm-shown-{day}.json")),
+            &root.join(careerbrew_day::pm_learn::shown_relative(&day)),
             Canon::Map(Vec::new()),
-            true,
+            false,
         )
         .ok()?;
     if truthy(Some(&shown))? {
@@ -564,22 +569,44 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for key in ["raw", "shown"] {
             stored_text(lookup(fields, key).ok()?)?;
         }
-        if context.store().encryption_enabled()
-            || careerbrew_day::iso_day(&day).is_err()
-            || day.starts_with("0000")
-        {
+        if careerbrew_day::iso_day(&day).is_err() || day.starts_with("0000") {
             return None;
         }
         let path = root.join("work/projects.yaml");
         if path.exists() {
-            let initial = super::rust16::projects_load(&context.store(), &path)?;
+            let initial = super::rust16::projects_load(&store, &path)?;
             if !super::rust16::plain_canon(&Canon::Map(initial)) {
                 return None;
             }
         }
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
+        // Manual saves can clear receipts and update promises before
+        // learning reads the history or looks up a sent message in the feed.
+        let check_records = || -> careerbrew_day::Result<()> {
+            if store.encryption_enabled() {
+                use careerbrew_feed::feed;
+                for relative in [
+                    pm_learn::sent_relative(&day).as_str(),
+                    pm_learn::receipt_relative(&day).as_str(),
+                    pm_learn::outcome_relative(&day).as_str(),
+                    pm_learn::HISTORY,
+                    pm_learn::RESETS,
+                    "work/sources.yaml",
+                    "work/connectors.yaml",
+                ] {
+                    store.read_bytes(&root.join(relative), false)?;
+                }
+                for path in [feed::events_path(root), feed::originals_path(root)] {
+                    store.read_bytes(&path, false)?;
+                }
+            }
+            Ok(())
+        };
+        check_records().ok()?;
+        store.prepare_write_key().ok()?;
         let writer = WithWriter(save_pm_projects);
         let result = pm_learn::with_sent_lock(root, &day, || {
+            check_records()?;
             pm_learn::save_sent_locked(root, &day, &body, None, &writer)?;
             pm_learn::learn_sent_locked(root, &day, &writer)
         });
