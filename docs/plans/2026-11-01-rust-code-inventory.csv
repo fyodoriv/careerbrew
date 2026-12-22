@@ -532,7 +532,6 @@ tests/unit/test_regrade.py,port,rust-27,Port each assertion/helper with its doma
 tests/unit/test_regrade_notion.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_repo_health.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_run_pages.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_second_user.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_slow_start.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_split_plugin_evidence.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -768,7 +767,6 @@ tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls 
 hooks/lefthook/pre-push/privacy.sh,port,rust-27,Preserve pre-push context and strict scan
 scripts/benchmark-day-start-discovery.py,port,rust-27,Measure isolated update discovery with owned synthetic checkouts
 tests/unit/test_issue_426.py,port,rust-27,Check invocation-scoped update discovery and Git behavior
-tests/unit/test_issue_423_metadata_temp.py,port,rust-27,Check owned temporary metadata publication and cleanup
 scripts/browser-test-receipts.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-110-pm-promise-outcomes.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-111-native-actions.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

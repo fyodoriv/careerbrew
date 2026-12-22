@@ -2252,6 +2252,36 @@ unexpectedly accepted destination.
 
 ### rust-07: Port plugin, machine and account setup
 
+**Hypothesis.** Shared plugins can flag personal values for a second
+user and update their command list without deleting an unowned file.
+A temporary file that Rust drops after a failed identity check may
+otherwise remove a different entry at the same path.
+
+**Measurement.** Run the native plugin metadata tests in
+`cargo test --locked -p careerbrew-setup --lib metadata` and the
+second-user checks in `cargo test --locked -p careerbrew-cli --test plugin_users`.
+Compare with the five Python metadata controls and four second-user cases.
+
+**Success.** Two concurrent writers produce separate, complete files
+with mode 0600. No temporary appears in a vault scan. On failure, keep
+all previous and foreign contents and close the descriptor. Flag only
+the plugin with personal values, preserve both setup errors and limit
+discovery to two levels. Retire both Python suites.
+
+**Pivot.** Keep the affected suite after one lost file, leaked value,
+changed readiness result, extra repository or missing assertion.
+
+**Anchor.** [POSIX.1-2024 rename](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html)
+(2024) describes atomic replacement of a directory entry.
+
+The metadata tests pause two real command-list writes before replacement.
+They read each temporary file and verify its mode and contents, then
+release both writers. A failed descriptor lookup must leave the path
+alone. A later replacement at the same name must survive both failure
+and cleanup. The second-user test installs a temporary plugin through
+the setup library and runs `machine ready` and `machine new-user`
+through the native CLI.
+
 - **Depends on:** `rust-04`, `rust-05`.
 - **Boundary:** plugin manifest, machine role and credential adapters.
 - **Change:**
