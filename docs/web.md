@@ -251,6 +251,14 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 - **Dashboard blocks** (issue #142): the blocks a page asks for at once share one `focus.Build` (kept per minute and data version on the server's cache), which computes each shared input (the ranked tasks, the day and week plans, the ladder assessment) once, even for parallel requests.
 - **Lifecycle**: one `ResponseCache` per server (server-instance scope); it holds one entry per view and query (at most 64, oldest out first) and goes away with the server. Two requests for the same view wait for one rebuild. Responses stay `Cache-Control: no-store`, so nothing lands in the browser's disk cache.
 - **Measure**: `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
+### Today reads during work hours (#1234, 2026-12-21)
+
+- **Hypothesis**: Saving only meaningful plan changes keeps the live version stable when a minute passes without new work.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures today_read_keeps_version`. Read Today at 10:00 and 10:01, then add a task and read Today again.
+- **Success**: Both minute counts update with zero changes to `/api/changes` during the idle minute. After adding a task, the next read shows one new version and the saved schedule includes that task.
+- **Pivot**: If one view needs the saved minutes to be current, separate the live counters from the saved plan.
+- **Anchor**: [Reproduction with the cache warmer (2026)](https://github.com/fyodoriv/careerbrew/pull/1233).
+
 
 ## Blocks: loading, errors, the page's cache, and spacing
 
