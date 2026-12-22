@@ -9930,3 +9930,8 @@ Retire four Python suites.
 **Pivot.** Keep a suite if a report disappears, a refused choice writes
 a pick, or a different input order changes the winning tier.
 **Anchor.** [The pinned report templates](../config/career-ops.yaml) (2026).
+
+`crates/cbcli/tests/strategy_contracts.rs` uses an empty executable
+search path and runs the native CLI directly. It reads back the choices
+and Markdown plan after each change. The CLI stores report scores on
+a scale of 100, so a template score of 4.2 out of 5 must yield 84.0.
