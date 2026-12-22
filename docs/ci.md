@@ -327,7 +327,8 @@ On a pull request:
   Without a merged member it is judged as a normal pull request.
   A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
   The train's own commits that add Python must be fixes. The step prints the net total of the train.
-  A line that only a merge adds fails the train, until a commit of the train takes a line away in the same file.
+  When the merges together add lines that no commit holds, the train fails.
+  Only a net deletion by the train's own commits in the same file offsets such a line, and it counts once.
 - A change that was open at the decision has a row in `config/python-growth-allowed.csv`.
   A row names the number, the first own commit, the most net lines and the last day.
   The number alone allows nothing. Do not add a pull request opened after 22 December 2026.
