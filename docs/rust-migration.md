@@ -9687,6 +9687,14 @@ from the failed Linux run. The control now gives its own child process
 a fixed time and zone. Advancing that time by one minute changes the
 signature. Restoring it restores the original signature.
 
+### Notification lists and tied terms (#1248)
+
+- **Hypothesis**: Reading the team layers before listing notifications will catch a broken default. Two plugins can supply different terms to the same message. Equal-length matches that overlap need Python because it sorts a set by length.
+- **Measurement**: Record `step_plugin_inputs`. Check the exit code and files before fallback, then compare Python output, files and events for two plugins and for an empty term file.
+- **Success**: 0 writes on invalid settings or overlapping tied terms, 2 terms hidden in one answer, and 0 replacements with empty files.
+- **Pivot**: On 1 mismatch, keep the uncertain input in Python before writing.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## The focus build in the day library (#1073)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
