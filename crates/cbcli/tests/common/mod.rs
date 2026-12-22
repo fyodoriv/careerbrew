@@ -102,6 +102,21 @@ pub fn with_env(home: &mut Home, key: &str, value: &str) {
     home.env.push((key.to_owned(), value.to_owned()));
 }
 
+/// The model servers a test declares, as `host:port` with commas. `base`
+/// sets it empty: no command a test starts reaches a model (#1382). The
+/// native client and the Python guard both read it.
+pub const MODEL_SERVERS: &str = "CAREERBREW_MODEL_SERVERS";
+
+/// The folder whose `sitecustomize` guards the Python side. It comes from
+/// this checkout, also while the recorder runs a pinned tree.
+pub fn model_guard() -> String {
+    concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/oracles/model_guard"
+    )
+    .to_owned()
+}
+
 pub fn base(cmd: &mut Command, home: &Home) {
     cmd.env_clear()
         .current_dir(repo())
@@ -112,7 +127,9 @@ pub fn base(cmd: &mut Command, home: &Home) {
         .env("CAREERBREW_EVENTS", "on")
         .env("DO_NOT_TRACK", "1")
         .env("COLUMNS", "80")
-        .env("LINES", "24");
+        .env("LINES", "24")
+        .env(MODEL_SERVERS, "")
+        .env("PYTHONPATH", model_guard());
     if let Some(now) = pinned_now() {
         cmd.env("CAREERBREW_NOW", now);
     }
@@ -120,7 +137,11 @@ pub fn base(cmd: &mut Command, home: &Home) {
         cmd.env("TZ", zone);
     }
     for (key, value) in &home.env {
-        cmd.env(key, value);
+        if key == "PYTHONPATH" {
+            cmd.env(key, format!("{}:{value}", model_guard()));
+        } else {
+            cmd.env(key, value);
+        }
     }
     // A step test that needs a PostHog read key value (empty: no key) sets
     // `CAREERBREW_TEST_POSTHOG_PERSONAL_KEY`; both sides then see it.
