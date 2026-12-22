@@ -11161,3 +11161,25 @@ Gap until #1499: only the native CLI serves in-process. With
   the separate `web-component` front only.
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
+
+## Real hand-overs to Python (#1602)
+
+**Hypothesis.** Fewer than 15 command and reason pairs account for at
+least 90% of hand-overs in seven days of normal use. The census covers
+one argument list per command and cannot measure this distribution.
+
+**Measurement.** Run `careerbrew metrics field --handovers` after seven
+days of use. Compare the top 14 counts with the seven-day total.
+For the implementation check, use synthetic homes on hosted CI only.
+Exercise CLI refusal, actual web forwarding, native success, logging off,
+old records, both window boundaries and untrusted input.
+
+**Success.** Each hand-over has one fixed reason. The two windows count
+each hand-over once and expose zero user values. The table takes less
+than one second to produce on the synthetic event log.
+
+**Pivot.** A single leaked value or incorrect count stops the change.
+More than 40 real pairs in seven days calls for a new estimate before
+the January migration decision.
+
+**Anchor.** Martin Fowler, [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html), 2024.
