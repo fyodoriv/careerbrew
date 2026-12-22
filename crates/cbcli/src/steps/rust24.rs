@@ -3908,18 +3908,11 @@ fn yaml_or_null(store: &Store, path: &Path) -> Option<Canon> {
     store.read_yaml(path, Canon::Null, false).ok()
 }
 
-/// `telemetry.consent()`. None refuses: a saved yes with no time makes
-/// Python write one (`_accept`), and a machine file it may read otherwise.
-fn telemetry_consent(
-    store: &Store,
-    root: &Path,
-    settings: &Pairs,
-    state: &Pairs,
-) -> Option<&'static str> {
+/// Let Python stamp a saved yes only when PostHog is available.
+fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Option<&'static str> {
     match get(settings, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "yes" => {
-            return get(state, "telemetry_consent_time")
-                .is_some_and(truthy)
+            return (restricted || get(state, "telemetry_consent_time").is_some_and(truthy))
                 .then_some("yes");
         }
         Some(Canon::Str(answer)) if answer == "no" => return Some("no"),
@@ -3928,21 +3921,18 @@ fn telemetry_consent(
     if matches!(get(settings, "telemetry"), Some(Canon::Bool(false))) {
         return Some("no");
     }
-    let info = yaml_or_null(store, &root.join("machine.yaml"))?;
-    let corporate = if !truthy(&info) {
-        false
-    } else {
-        matches!(get(plain_map(&info)?, "role"), Some(Canon::Str(role)) if role == "corporate")
-    };
-    Some(if corporate { "no" } else { "unset" })
+    Some(if restricted { "no" } else { "unset" })
 }
 
 /// `telemetry.blocked()` for the default endpoint. An override still
 /// goes to Python for URL validation.
-fn telemetry_blocked(consent: &str) -> Option<&'static str> {
+fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'static str> {
     let off = telemetry_env_off()?;
     if !off.is_empty() {
         return Some(off);
+    }
+    if let Some(why) = refusal {
+        return Some(why);
     }
     let installed = careerbrew_setup::redaction::installed()?;
     if installed.iter().any(|plugin| {
@@ -3995,8 +3985,9 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
     let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
-    let consent = telemetry_consent(&store, &ctx.root, &settings, &state)?;
-    let blocked = telemetry_blocked(consent)?;
+    let refusal = posthog_refusal(ctx)?;
+    let consent = telemetry_consent(refusal.is_some(), &settings, &state)?;
+    let blocked = telemetry_blocked(refusal, consent)?;
     let (on, why) = if !blocked.is_empty() {
         (false, blocked)
     } else if !has_key {
@@ -4069,27 +4060,74 @@ fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
     Some(())
 }
 
-/// Only a missing machine file or a readable personal role can opt in.
-/// Do not resolve the write key or repair consent on an uncertain role.
-fn telemetry_personal(store: &Store, root: &Path) -> Option<()> {
-    let path = root.join("machine.yaml");
+/// The default destinations are PostHog. Leave company endpoints and
+/// ambiguous overrides to the Python transport, which checks each hop.
+pub(super) fn posthog_destination(variable: &str) -> bool {
+    let Some(url) = std::env::var_os(variable) else {
+        return true;
+    };
+    url.to_str()
+        .and_then(careerbrew_voice::models::hostname)
+        .is_some_and(|host| {
+            let host = host.trim_end_matches('.');
+            host == "posthog.com" || host.ends_with(".posthog.com")
+        })
+}
+
+/// The outer None hands uncertain YAML to Python. Only an absent file
+/// or an explicit personal role permits PostHog.
+pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+    use careerbrew_vault::json_yaml::{yaml_error_line, yaml_read};
+    const UNREADABLE: &str =
+        "PostHog is disabled because machine.yaml is unreadable. Repair the file and retry.";
+    const NO_ROLE: &str = "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`.";
+    let path = ctx.root.join("machine.yaml");
     match std::fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(None),
         Ok(meta) if meta.is_file() => {}
-        _ => return None,
+        _ => return Some(Some(UNREADABLE)),
     }
-    let raw = store.read_text(&path, None, false).ok()??;
-    let info = careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()?;
-    match get(plain_map(&info)?, "role") {
-        Some(Canon::Str(role)) if role == "personal" => Some(()),
-        _ => None,
+    let vault = vault_context()?;
+    let Ok(Some(raw)) = vault.store().read_text(&path, None, false) else {
+        return Some(Some(UNREADABLE));
+    };
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+    // PyYAML and yaml-rust2 disagree on which characters end a comment.
+    if text.contains("<<") || text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
+        return None;
     }
+    let info = match yaml_read(text) {
+        Ok(value) => value,
+        Err(_) if yaml_error_line(text).is_some() => return Some(Some(UNREADABLE)),
+        Err(_) => return None,
+    };
+    if !matches!(info, Canon::Map(_)) {
+        return Some(Some(NO_ROLE));
+    }
+    Some(match get(plain_map(&info)?, "role") {
+        Some(Canon::Str(role)) if role == "personal" => None,
+        Some(Canon::Str(role)) if role == "corporate" => {
+            Some("PostHog is disabled on corporate machines")
+        }
+        _ => Some(NO_ROLE),
+    })
 }
 
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
+    if !posthog_destination("CAREERBREW_TELEMETRY_URL") {
+        return None;
+    }
+    let refusal = posthog_refusal(ctx)?;
+    if let Some(why) = refusal {
+        return Some(Outcome {
+            stdout: format!("error: {why}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        });
+    }
     let vault = vault_context()?;
     let store = vault.store();
-    telemetry_personal(&store, &ctx.root)?;
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
@@ -4107,7 +4145,7 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
     if install_left {
         return None;
     }
-    let blocked = telemetry_blocked("yes")?;
+    let blocked = telemetry_blocked(refusal, "yes")?;
     let note = if !blocked.is_empty() {
         format!("note: nothing is sent while {blocked}\n")
     } else {
