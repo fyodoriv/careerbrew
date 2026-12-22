@@ -5355,9 +5355,9 @@ and event sequences with a separate Python reference process.
     | no owner | 12 | 0 | `indie.*`, `peer.*`: their handlers (`cmd_indie`, `cmd_peer`) are in no step's handler list; a plan change must assign them |
 
   - rust-28f (issue 401): `jobs.search-start`, `jobs.hours`, `jobs.metric`,
-    `jobs.week` and `jobs.plan` route native (`steps/rust28f.rs`). Still
-    Python: `jobs week` and `jobs plan` without `--json` (they end with a
-    run page), any folder with a `tutor/` file (card and drill clocks), any
+    `jobs.week` and `jobs.plan` route native (`steps/rust28f.rs`), with their
+    run pages and the plan preview (#1279). Still
+    Python: any folder with a `tutor/` file (card and drill clocks), any
     folder with a saved job-switch plan (`out/reports/job-switch-*.json`: its
     weeks set the target, issue 534), an explicit or saved aggregate baseline funnel (issue 398), every error path, and a date Python
     reads in a compact or week form.
@@ -6104,13 +6104,14 @@ then names the form of its `say` calls for `steps::said`.
 
 - A text that Python prints with `print` stays as it is: the JSON of
   `cards explain-queue`, `metrics time-saved --json` and `indie review
-  --json`. A JSON text that Python prints with `say` is redacted as one text.
+  --json`. The text form of `indie review` redacts its own lines. A JSON text that Python prints with `say` is redacted as one text.
 - `cards review`, `drill session` and `drill speak` redact each `say` text
   inside the handler (`steps::say_text`). The `input()` prompt of a review or
   a session is not a `say` text, and `drill speak` cannot refuse after the
   speech engine ran.
 - A writer whose every `say` call is one line is redacted line by line
-  (`project add`, `project sync`, `project source`, `telemetry on`). A reader
+  (`project add`, `project check`, `project sync`, `project source`,
+  `telemetry on`). A reader
   whose lines do not show where one `say` text ends uses the guarded form
   (`project show`, `project list`, `checklist`, `signals`), so it can still
   refuse.
@@ -6675,6 +6676,16 @@ with `research.read`, which has no Rust port yet, so
 `tests/unit/test_issue_309.py` stays.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, unreadable terms, a plugin lock, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
+
+**Output forms (#1279):** `jobs week`, `jobs plan` and `indie review` (with no
+active bet) now end natively, through one run page writer
+(`crates/cbcli/src/steps/run_page.rs`: the page, the content-free summary,
+pruning and the `report.write` event, or the step lines with `run_pages` off).
+`work project add` and `work project check` write natively, and `work proofs
+view linkedin` counts its privacy findings natively. Python still runs `work
+project add` with `--memory`, a prep kind or an inactive project, `work project
+check` with a source alias, and `work promo` for a known ladder and level: its
+summary can come from a model, and Rust has no model client for that.
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) unreadable terms, a plugin lock, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
