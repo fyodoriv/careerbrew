@@ -502,7 +502,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="metrics"></a>
 ### Opt-in team and field signals
 
-**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`. [Workflow guide](observability.md).
+**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md).
 
 **Setup (3/5)** — Consent and role/policy eligibility.
 

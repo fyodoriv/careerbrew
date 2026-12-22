@@ -144,6 +144,7 @@ pub fn web_daylog() -> Option<String> {
     let reg = Registry::load().ok()?;
     let root = env.caps.data_root()?;
     let ctx = Ctx {
+        reason: Default::default(),
         env: &env,
         root,
         reg: &reg,

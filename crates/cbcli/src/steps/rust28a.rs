@@ -654,7 +654,13 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
     let argv = handoff_argv(name, args)?;
     let python = python()?;
-    let _failed = Command::new(python)
+    let mut child = Command::new(python);
+    if std::env::var("CAREERBREW_NATIVE_REASON").as_deref() == Ok("1") {
+        child
+            .env("CAREERBREW_PYTHON_HANDOFF", name)
+            .env_remove("CAREERBREW_NATIVE_REASON");
+    }
+    let _failed = child
         .arg("-m")
         .arg("careerbrew")
         .args(argv)

@@ -277,6 +277,11 @@ fn launch_failures_and_refusals_emit_one_content_free_event_and_no_output() {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0]["command"], "actions");
         assert_eq!(
+            events[0]["reason"],
+            if refused { "legacy" } else { "binary" }
+        );
+        assert!(!events[0].to_string().contains("fake stderr"));
+        assert_eq!(
             events[0]["event"],
             if refused {
                 "cli.native_unsupported"
@@ -380,4 +385,69 @@ fn only_a_supported_server_argv_replaces_the_original_process() {
     let text = String::from_utf8(out.stdout).unwrap();
     let (pid, child) = text.split_once('\n').unwrap();
     assert_eq!(child, format!("{pid} 1 serve --port 8999\n"));
+}
+
+#[test]
+fn native_refusals_carry_only_a_fixed_reason_to_the_local_table() {
+    let case = Case::new("actions native\nconnect native\nmetrics.field native");
+    let probe = |args: &[&str]| {
+        let mut cmd = case.probe(ROUTE, args);
+        cmd.env("CAREERBREW_NATIVE_BIN", common::BIN);
+        cmd
+    };
+    let refused = ["actions", "--json=secret_argument"];
+    for _ in 0..2 {
+        let out = run(&mut probe(&refused), SKIPPED);
+        assert!(out.stdout.is_empty() && out.stderr.is_empty());
+    }
+    run(
+        &mut probe(&["connect", "outlook", "--client-id", "synthetic"]),
+        SKIPPED,
+    );
+    run(probe(&refused).env("CAREERBREW_EVENTS", "off"), SKIPPED);
+    run(&mut probe(ACTIONS), 0);
+    let rows = case.events();
+    let handovers: Vec<_> = rows
+        .iter()
+        .filter(|row| row["event"] == "cli.native_unsupported")
+        .collect();
+    assert_eq!(handovers.len(), 3);
+    assert_eq!(handovers[0]["reason"], "arguments");
+    assert_eq!(handovers[2]["reason"], "handler");
+    assert!(!serde_json::to_string(&rows)
+        .unwrap()
+        .contains("secret_argument"));
+    let out = run(&mut probe(&["metrics", "field", "--handovers"]), 0);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        text.matches("actions arguments 2\nconnect handler 1\n")
+            .count(),
+        2
+    );
+    assert_eq!(case.events(), rows);
+}
+
+#[test]
+fn streamed_refusals_and_delegated_runs_are_counted_once() {
+    let case = Case::new("checkup native");
+    let args = ["checkup", "--offline"];
+    fs::write(case.0.home.join("native"), "#!/bin/sh\nexit 64\n").unwrap();
+    run(&mut case.probe(ROUTE, &args), SKIPPED);
+    run(
+        case.probe(ROUTE, &args)
+            .env("CAREERBREW_NATIVE", "off")
+            .env("CAREERBREW_PYTHON_HANDOFF", "checkup"),
+        SKIPPED,
+    );
+    run(
+        case.probe(ROUTE, &args)
+            .env("CAREERBREW_NATIVE", "off")
+            .env("CAREERBREW_PYTHON_HANDOFF", "private_word"),
+        SKIPPED,
+    );
+    let rows = case.events();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["reason"], "stream");
+    assert_eq!(rows[1]["reason"], "delegate");
+    assert!(rows.iter().all(|r| r["command"] == "checkup"));
 }
