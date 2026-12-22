@@ -54,6 +54,14 @@ initialized-home total falls from 183 to 110 or less. **Pivot.** Above
 130, classify the remaining guards before choosing more ports.
 **Anchor.** McKeeman, [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
 
+The proof, peer, operations, report, data and workday handlers read
+redaction terms before the first write. Text follows the Python call
+boundaries. A JSON document sent to `say` is one text. Direct `print`
+output stays unchanged. A peer transfer checks the complete lesson,
+including its metric and verdict, before export or import. Review and
+indie reports redact each summary field before truncating it. An
+unreadable term source still returns the command to Python.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
