@@ -4348,6 +4348,14 @@ ones. The single-goal path looks for the same title after case folding.
 `crates/cbcli/tests/goal_identity.rs` checks both paths and reads back the
 saved queue. The owner CLI still uses Python for goal writes and replanning.
 
+#### First confirmed drill grade (#1553, #303)
+
+- **Hypothesis** — The native tutor can record the first grade of a base drill item and print the same feedback as Python without a second attempt through fallback.
+- **Measurement** — Run the first-grade comparison in `cargo test --locked -p careerbrew-cli --test parity` on hosted `native-cli`. Use the same clock and a short first interval so scheduling needs no random adjustment. Validate each generated card ID separately.
+- **Success** — Both sides exit 0 with matching feedback, attempt, readiness, event rows and card state apart from the generated ID. A repeated item forwards with zero writes.
+- **Pivot** — Forward an unsupported input before writing. Keep the Python suite for any difference or double attempt.
+- **Anchor** — [Python tutor record and feedback](../src/careerbrew/tutor/engine.py) at `011bda764` (2026).
+
 ### rust-22: Port exercise execution and complexity checks
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-08`, `rust-20`.
