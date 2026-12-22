@@ -545,18 +545,92 @@ fn work_project_update_source_check_and_prd_match_python() {
     ] {
         same(&home, &args, label);
     }
-    for (args, label) in [
-        (
-            vec!["work", "project", "update", "alpha", "team", "Synthetic"],
-            "work.project.update real write",
-        ),
-        (
-            vec!["work", "project", "prd", "alpha", "--slot", "2"],
-            "work.project.prd scaffold",
-        ),
-    ] {
-        refused(&home, &args, label);
+    same(
+        &home,
+        &["work", "project", "update", "alpha", "team", "Synthetic"],
+        "work.project.update real write",
+    );
+    refused(
+        &home,
+        &["work", "project", "prd", "alpha", "--slot", "2"],
+        "work.project.prd scaffold",
+    );
+}
+
+#[test]
+fn project_updates_drop_only_the_oldest_row() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "full-update-history",
+        cli: &[],
+        files: &[PLAIN, ZONE],
+    });
+    let mut file = String::from("projects:\n  alpha:\n    updates:\n");
+    for i in 0..20 {
+        file.push_str(&format!(
+            "    - at: '2026-11-19T08:00:00+00:00'\n      kind: team\n      text: entry {i}\n"
+        ));
     }
+    plant(&home, "work/projects.yaml", &file);
+    let args = [
+        "work",
+        "project",
+        "update",
+        "alpha",
+        "project",
+        "  Ready: checked  ",
+    ];
+    same(&home, &args, "work.project.update full history");
+    let result = observe(&home, &args, &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert_eq!(
+        result
+            .events
+            .iter()
+            .filter(|row| row.contains("event\": \"work.project\""))
+            .count(),
+        1
+    );
+    assert!(!result.stdout.contains("Ready: checked"));
+    assert!(result
+        .events
+        .iter()
+        .all(|row| !row.contains("Ready: checked")));
+    let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let rows = saved["projects"]["alpha"]["updates"].as_array().unwrap();
+    assert_eq!(rows.len(), 20);
+    for (i, row) in rows[..19].iter().enumerate() {
+        assert_eq!(row["text"], format!("entry {}", i + 1));
+    }
+    assert_eq!(
+        rows[19],
+        serde_json::json!({"at":"2026-11-20T09:00:00+00:00","kind":"project","text":"Ready: checked"})
+    );
+}
+
+#[test]
+fn project_update_checks_sealed_and_unsupported_inputs() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-sealed",
+        cli: &[
+            &["machine", "set", "personal"],
+            &["data", "encrypt"],
+            &["work", "project", "add", "alpha"],
+        ],
+        files: &[ZONE],
+    });
+    same(
+        &home,
+        &["work", "project", "update", "alpha", "approval", "Ready"],
+        "sealed project update",
+    );
+    refused(
+        &home,
+        &["work", "project", "update", "alpha", "other", "révision"],
+        "non-ASCII label",
+    );
 }
 
 /// What one side did, with the new record's random id masked.

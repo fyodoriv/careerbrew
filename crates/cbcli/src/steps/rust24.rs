@@ -19,6 +19,8 @@
 //!   (an unknown project, a project that is not a prep project, a bad kind
 //!   or label), after taking the same `work/.projects.yaml.lock` Python's
 //!   `@_writes` takes;
+//! - `work project update` with a printable label and a list or no history.
+//!   The project lock protects the read and the write of the newest 20 rows.
 //! - `work project source <name> <kind> <ref>` with a known kind: the add
 //!   (`rust28absorb::source`, #452) with its canonical ref and errors;
 //! - `work project check --since --status`, and `work project prd --slot`
@@ -728,13 +730,42 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         );
     }
-    match label(text, "an update", 200)? {
-        Err(message) => writer_early_error(ctx, &message),
+    let value = match label(text, "an update", 200)? {
+        Err(message) => return writer_early_error(ctx, &message),
         Ok(value) if value.is_empty() => {
-            writer_early_error(ctx, "an update needs one line of text")
+            return writer_early_error(ctx, "an update needs one line of text");
         }
-        Ok(_) => writer_error(ctx, |every| unknown(every, name)),
-    }
+        Ok(value) => value,
+    };
+    super::rust16::pin_clock(&ctx.root)?;
+    let stamp = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        // projects.UPDATES_KEPT includes the new row.
+        const KEPT: usize = 20;
+        let mut updates = match get(record, "updates") {
+            None | Some(Canon::Null) => Vec::new(),
+            Some(Canon::List(rows)) => rows[rows.len().saturating_sub(KEPT - 1)..].to_vec(),
+            _ => return None,
+        };
+        updates.push(Canon::Map(vec![
+            (Canon::Str("at".into()), Canon::Str(stamp.clone())),
+            (Canon::Str("kind".into()), Canon::Str(kind.into())),
+            (Canon::Str("text".into()), Canon::Str(value.clone())),
+        ]));
+        put(record, "updates", Canon::List(updates));
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"),
+            event: Some(vec![("action", quoted("update")), ("status", quoted("ok"))]),
+        })
+    })
 }
 
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];

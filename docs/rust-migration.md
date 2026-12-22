@@ -5086,6 +5086,20 @@ deactivation preserves the original pause date. Commitments require the
 promise commands. Python still checks prep readiness and handles records
 with redaction inputs or unsupported YAML.
 
+#### Native project updates (#1538, #303)
+
+- **Hypothesis** — A validated `work project update` can save the newest 20 updates in Rust with the same message, file and events as Python.
+- **Measurement** — On hosted `native-cli`, run `cargo test --locked -p careerbrew-cli --test step_rust24` against synthetic projects. Compare real writes, a full history, unknown projects and bad inputs.
+- **Success** — Each supported update exits 0 with one matching `work.project` event and zero differences in stdout, stderr or saved files. A full history loses exactly the oldest row.
+- **Pivot** — Keep a case on Python if a message, row or event differs, or if a refusal writes an update.
+- **Anchor** — [Project update writer](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
+The CLI saves printable ASCII project updates through the same locked
+writer as project source checks. It keeps the latest 20 changes and reports
+the update kind and UTC time. The event excludes the project name and
+update text. Non-ASCII labels, unsupported records and a changed write plan
+still go to Python before Rust saves the record.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
