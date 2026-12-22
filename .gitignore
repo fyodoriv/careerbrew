@@ -311,6 +311,7 @@ __pycache__/
 !/xtask/src/sites_tests.rs
 !/xtask/src/baseline.rs
 !/xtask/src/verify.rs
+!/xtask/src/phase_oracle.rs
 !/xtask/src/depvec.rs
 !/xtask/src/vecdriver.rs
 !/xtask/src/sources.rs
