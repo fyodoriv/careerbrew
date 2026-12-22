@@ -4,10 +4,10 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
-const PIN: &str = "7a3aa98ffb12d28af038aab77113b62b2bfed486";
+const PIN: &str = "b24f2b1e9a51e8a79d044981afd84a0c8c5352e7";
 // Recording always uses PIN. Replay may use a reviewed older tree while
 // independent suites move to the current Python revision.
-const REPLAY_PINS: &[&str] = &[PIN];
+const REPLAY_PINS: &[&str] = &[PIN, "7a3aa98ffb12d28af038aab77113b62b2bfed486"];
 const ZONE: &str = "UTC";
 
 fn accepts_revision(revision: &str, writing: bool) -> bool {
