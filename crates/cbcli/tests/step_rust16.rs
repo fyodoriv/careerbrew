@@ -2191,8 +2191,8 @@ fn afternoon_day_plan_matches_python() {
 fn day_plan_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "day.plan";
-    // Run pages on (the default): the page holds the run's lines.
-    native_refuses(&prepare_setup(&PLAIN), &["day", "plan"], label);
+    // Run pages on (the default): the native run writes the same page.
+    assert_same(&prepare_setup(&PLAIN), &["day", "plan"], true, label);
     assert_same(&prepare_setup(&PLAN_SEALED), &["day", "plan"], true, label);
     refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
     let zone = prepare_setup(&PLAN_ZONE);
@@ -2201,6 +2201,32 @@ fn day_plan_refuses_what_it_cannot_match() {
     let utc = prepare_setup(&PLAN_PAGES_OFF);
     native_refuses(&utc, &["day", "plan", "--date", "20261121"], label);
     native_refuses(&utc, &["day", "plan", "--date", "2026-02-30"], label);
+}
+
+/// A page file the run cannot replace refuses before the plan file and the
+/// `day.plan` event row.
+#[test]
+fn day_plan_refuses_a_read_only_page_before_it_writes() {
+    strict(NOW);
+    let home = prepare_setup(&PLAIN);
+    for name in ["latest.html", "latest.json"] {
+        restore(&home);
+        let page = home.data.join("out/reports").join(name);
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        std::fs::write(&page, "{}").unwrap();
+        let mut mode = std::fs::metadata(&page).unwrap().permissions();
+        mode.set_readonly(true);
+        std::fs::set_permissions(&page, mode).unwrap();
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        let got = observe_current(&home, &["day", "plan"], &Side::Native);
+        assert_eq!(got.code, Some(64), "{name}: served");
+        assert!(got.stdout.is_empty() && got.events.is_empty(), "{name}");
+        let mut after = got.files;
+        before.sort();
+        after.sort();
+        assert_eq!(after, before, "{name}: wrote");
+    }
 }
 
 /// The comparison sees a difference the handlers must not hide: an
@@ -2370,4 +2396,5 @@ fn a_plugin_that_grants_business_reading_refuses() {
         false,
         "plugin grant"
     ));
+    assert_refused_unwritten(&home, &["day", "question", "list"], "plugin grant");
 }

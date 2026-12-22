@@ -130,6 +130,13 @@ pub fn read_yaml(path: &Path, default: Value) -> Result<Value> {
     Ok(from_canon(&value))
 }
 
+/// `read_yaml` for a check before a refusal: it never creates a key.
+pub fn peek_yaml(path: &Path, default: Value) -> Result<Value> {
+    let context = context()?;
+    let value = context.store().read_yaml(path, to_canon(&default), false)?;
+    Ok(from_canon(&value))
+}
+
 pub fn write_yaml(path: &Path, value: &Value) -> Result<()> {
     let context = context()?;
     context.store().write_yaml(path, &to_canon(value))?;

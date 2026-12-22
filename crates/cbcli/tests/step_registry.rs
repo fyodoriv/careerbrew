@@ -1,6 +1,10 @@
-//! rust-26 registry contracts. The live generator, parser and web API remain
-//! comparison points until their Python entry points retire.
+//! rust-26 registry contracts. Record the pinned generator, parser and web API.
+//! Replay the results against the current compiled registry and catalog.
 mod common;
+// Registry probes drive the generator directly instead of the CLI.
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
 #[allow(dead_code)]
 mod catalog {
     include!("../../../xtask/tests/fixtures/capture/catalog.rs");
@@ -10,7 +14,8 @@ use careerbrew_cli::{
     registry::{Registry, REGISTRY},
     render::json_listing,
 };
-use common::{base, prepare_setup, repo, routes, Home, Setup};
+use common::{base, repo, routes, Home, Setup};
+use oracle::prepare_setup;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::fs;
@@ -28,7 +33,7 @@ fn home() -> Home {
     })
 }
 
-fn probe(home: &Home, code: &str, args: &[&str]) -> Output {
+fn live_probe(home: &Home, code: &str, args: &[&str]) -> Output {
     let mut cmd = Command::new(repo().join(".venv/bin/python"));
     base(&mut cmd, home);
     cmd.env("COLUMNS", "200")
@@ -53,6 +58,163 @@ gen.ROUTES = root / "native-routes.txt"
         .args(args)
         .output()
         .unwrap()
+}
+
+// The existing registry and catalog are already frozen fixtures. Refer to
+// them by content so replay detects drift without copying them per probe.
+fn reference(value: &Value) -> Option<Value> {
+    let known = [
+        ("registry", json!(REGISTRY)),
+        ("catalog", json!(catalog::ACTIONS)),
+        ("rows", committed()["rows"].take()),
+    ];
+    known.into_iter().find_map(|(name, expected)| {
+        if &expected == value {
+            Some(
+                json!({"fixture":name, "digest":careerbrew_day::sha256_hex(&expected.to_string())}),
+            )
+        } else {
+            None
+        }
+    })
+}
+
+// Adding a synthetic web action changes the count and appends one row.
+// Reuse the tracked registry so its help text is never copied into a record.
+fn registry_parts() -> (String, &'static str) {
+    let count = committed()["rows"].as_array().unwrap().len();
+    let end = REGISTRY.find("\n ],\n \"exclusive\":").unwrap();
+    let (rows, rest) = REGISTRY.split_at(end);
+    let before = rows.replacen(
+        &format!("\"rows\": {count},"),
+        &format!("\"rows\": {},", count + 1),
+        1,
+    );
+    (before, rest)
+}
+
+fn pack_registry(text: &str) -> Value {
+    if text == REGISTRY {
+        return pack(json!(text));
+    }
+    let (before, after) = registry_parts();
+    let row = text
+        .strip_prefix(&before)
+        .and_then(|s| s.strip_suffix(after))
+        .expect("the web probe must only append one action");
+    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(text)});
+    assert_eq!(unpack(&saved).as_str().unwrap(), text);
+    saved
+}
+
+#[test]
+#[should_panic(expected = "stale web registry")]
+fn changed_registry_row_fails_replay() {
+    let (before, after) = registry_parts();
+    let mut saved = pack_registry(&format!("{before}, {{}}{after}"));
+    saved["append"] = json!(", null");
+    unpack(&saved);
+}
+
+fn pack(value: Value) -> Value {
+    reference(&value).unwrap_or_else(|| json!({"value":value}))
+}
+
+fn unpack(saved: &Value) -> Value {
+    if let Some(row) = saved["append"].as_str() {
+        let (before, after) = registry_parts();
+        let text = format!("{before}{row}{after}");
+        assert_eq!(
+            saved["digest"],
+            careerbrew_day::sha256_hex(&text),
+            "stale web registry"
+        );
+        return json!(text);
+    }
+    if let Some(v) = saved.get("value") {
+        return v.clone();
+    }
+    let result = match saved["fixture"].as_str().unwrap() {
+        "registry" => json!(REGISTRY),
+        "catalog" => json!(catalog::ACTIONS),
+        "rows" => committed()["rows"].take(),
+        _ => panic!("unknown fixture"),
+    };
+    assert_eq!(
+        saved["digest"],
+        careerbrew_day::sha256_hex(&result.to_string()),
+        "stale registry fixture"
+    );
+    result
+}
+
+fn probe(home: &Home, code: &str, args: &[&str]) -> Output {
+    use std::os::unix::process::ExitStatusExt;
+    let inputs = json!([careerbrew_day::sha256_hex(code), args]);
+    let key = oracle::next_case();
+    let files = ["registry.json", "native-routes.txt"];
+    // Bind even the deliberately stale registry to the probe.
+    let before = files.map(|file| fs::read_to_string(home.home.join(file)).ok());
+    let saved = oracle::answer(
+        &key,
+        json!([oracle::start(home, args), inputs, before]),
+        || {
+            let out = live_probe(home, code, args);
+            let encode = |bytes: Vec<u8>| {
+                String::from_utf8(bytes)
+                    .unwrap()
+                    .replace(home.home.to_str().unwrap(), "<home>")
+                    .replace(repo().to_str().unwrap(), "<repo>")
+            };
+            let stdout = encode(out.stdout);
+            let mut outputs = json!({});
+            for (file, old) in files.into_iter().zip(before) {
+                let changed = fs::read_to_string(home.home.join(file)).ok();
+                if changed != old {
+                    outputs[file] = changed
+                        .map(|text| {
+                            if file == "registry.json" {
+                                pack_registry(&text)
+                            } else {
+                                pack(json!(text))
+                            }
+                        })
+                        .unwrap_or(Value::Null);
+                }
+            }
+            let stdout = if let Ok(Value::Array(values)) = serde_json::from_str::<Value>(&stdout) {
+                json!({"items":values.into_iter().map(pack).collect::<Vec<_>>()})
+            } else {
+                json!({"text":stdout})
+            };
+            json!({"inputs":inputs,"code":out.status.code().unwrap(),"stdout":stdout,"stderr":encode(out.stderr),"files":outputs})
+        },
+    );
+    assert_eq!(saved["inputs"], inputs, "stale generator probe");
+    for file in files {
+        if let Some(value) = saved["files"].get(file) {
+            let path = home.home.join(file);
+            if value.is_null() {
+                fs::remove_file(path).unwrap();
+            } else {
+                fs::write(path, unpack(value).as_str().unwrap()).unwrap();
+            }
+        }
+    }
+    let stdout = if let Some(items) = saved["stdout"]["items"].as_array() {
+        serde_json::to_vec(&items.iter().map(unpack).collect::<Vec<_>>()).unwrap()
+    } else {
+        saved["stdout"]["text"]
+            .as_str()
+            .unwrap()
+            .as_bytes()
+            .to_vec()
+    };
+    Output {
+        status: std::process::ExitStatus::from_raw((saved["code"].as_i64().unwrap() as i32) << 8),
+        stdout,
+        stderr: saved["stderr"].as_str().unwrap().as_bytes().to_vec(),
+    }
 }
 
 fn observe(home: &Home, code: &str, args: &[&str]) -> Value {
@@ -333,7 +495,7 @@ with patch.object(cli, "build_parser", side_effect=RuntimeError("unexpected CLI 
             except server.ApiError as exc:
                 response = str(exc)
             responses.append([response, list(calls)])
-print(json.dumps(dict(generated=generated, status=status, rows=rows, web=web,
+print(json.dumps(dict(generated=generated, status=status, rows=rows, web=[item for item in web if item["name"] == name],
     names=cli_names, responses=responses, builds=build.call_count)))
 "#,
         &[name, &json!(requests).to_string()],

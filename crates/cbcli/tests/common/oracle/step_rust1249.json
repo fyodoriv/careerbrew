@@ -21,7 +21,8 @@
         ],
         "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
       },
-      "served": true
+      "served": true,
+      "start": "59f332946046a774cb793b3939af7ada14b155721284a7dc1ed378d38396b058"
     },
     "plugin_commands_match_python#1": {
       "args": [
@@ -49,7 +50,8 @@
         ],
         "stdout": "alpha: parent none, links none, group none\n"
       },
-      "served": true
+      "served": true,
+      "start": "f61e0dd3beef240fadfb35e7fd0a3cbc71ba1ae039f54c974771b02902c7b633"
     },
     "plugin_commands_match_python#2": {
       "args": [
@@ -71,7 +73,8 @@
         ],
         "stdout": "this signs out every open web app tab and bookmark (they need a new link from `careerbrew open`); rerun with --yes to confirm\n"
       },
-      "served": true
+      "served": true,
+      "start": "a18120d470a441a575a4a4f9908722e84a71319c6e2e09d7fa62b1256e0c4e15"
     },
     "plugin_commands_match_python#3": {
       "args": [
@@ -94,7 +97,8 @@
         ],
         "stdout": "error: no [REDACTED] missing (careerbrew indie [REDACTED]s; careerbrew indie scan finds new repos) (breaks US-112)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7b32ae27654b49c89891c1a69a7634bd11d60ce9334527d35e74e90d00fd3f30"
     },
     "plugin_commands_match_python#4": {
       "args": [
@@ -118,7 +122,8 @@
         ],
         "stdout": "session done: 0 card(s); due now 0, [REDACTED]ed today 0\n"
       },
-      "served": true
+      "served": true,
+      "start": "f98448cb35b7e70e5fddd6f3dda3ee76031b80820a8fc136636a78a9a43222b8"
     },
     "signed_plugin_planner_parity#0": {
       "args": [
@@ -137,7 +142,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/plan-2026-11-30.json 425 2d2c7f331161c833",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "settings.yaml 35 b9d1fc057ec69422",
@@ -145,7 +150,8 @@
         ],
         "stdout": "Right now: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nToday: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "cafcd54b971dc8da506a516a88d714810701f1f0d78104288161a2701c823a1d"
     },
     "signed_plugin_planner_parity#1": {
       "args": [
@@ -164,7 +170,7 @@
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/plan-2026-11-30.json 425 2d2c7f331161c833",
           "day/suggestions.jsonl 66 2f0cfa8fc7750291",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "settings.yaml 35 b9d1fc057ec69422",
@@ -172,7 +178,8 @@
         ],
         "stdout": "next: Work on [REDACTED] now (450 min free).\nwhy: impact 3\n"
       },
-      "served": false
+      "served": false,
+      "start": "9f32978e94736b8fa229c5de016ff9c2f5488f57aa0dea47a46839212346891b"
     },
     "signed_plugin_planner_parity#2": {
       "args": [
@@ -189,7 +196,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/plan-2026-11-30.json 425 2d2c7f331161c833",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "settings.yaml 35 b9d1fc057ec69422",
@@ -197,7 +204,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  [REDACTED]  (title hidden; run in your terminal)  (impact 3)\n"
       },
-      "served": false
+      "served": false,
+      "start": "afbab7c481b82c8ca6f6e323e6ef52e42cb4ee05673f1a5341face3f3c7085b1"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

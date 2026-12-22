@@ -1,6 +1,7 @@
 //! `GET /api/teach` (#1280, `server.teach_view`): the next step, today's
 //! summary and the rules version, from the teacher component. It reads only,
-//! so None forwards the request to the Python handler.
+//! and `POST /api/teach/complete`. None forwards
+//! the request to the Python handler, always before the first write.
 //!
 //! `serde_json` sorts object keys, so the answer is written in the order
 //! Python keeps: the objects the teacher builds in a fixed order, and a
@@ -9,6 +10,7 @@
 
 use crate::json::J;
 use crate::views::Answer;
+use careerbrew_exercises::runner::PythonPractice;
 use careerbrew_teacher::seams::{Planner, Runner, Seams};
 use careerbrew_teacher::{interview::KnowledgeLoops, teacher};
 use careerbrew_vault::canon::Canon;
@@ -16,6 +18,7 @@ use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 const ANSWER: &[&str] = &["step", "summary", "rules_version"];
 const STEP: &[&str] = &[
@@ -58,6 +61,12 @@ const EXERCISE: &[&str] = &[
 const EXAMPLE: &[&str] = &["title", "statement", "solution"];
 const TEST: &[&str] = &["args", "expected", "note"];
 /// A public card as `all_cards` builds it, and the keys every card gains.
+const COMPLETE: &[&str] = &["message", "result", "next"];
+const RESULT: &[&str] = &["grade", "error", "failing", "mistakes", "solution"];
+const GRADE: &[&str] = &["passed", "total", "correct", "complexity", "style", "score"];
+const COMPLEXITY: &[&str] = &["expected", "slope", "ok"];
+const FAILING: &[&str] = &["i", "ok", "got", "error", "line", "ms", "args", "expected"];
+const MISTAKE: &[&str] = &["at", "source", "pattern", "kind", "detail", "tip", "repeat"];
 const CARD: &[&str] = &[
     "id",
     "question",
@@ -96,7 +105,13 @@ fn refused() -> careerbrew_teacher::TutorError {
 fn built(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "" => ANSWER,
-        "step" => STEP,
+        "step" | "next" => STEP,
+        "complete" => COMPLETE,
+        "result" => RESULT,
+        "grade" => GRADE,
+        "complexity" => COMPLEXITY,
+        "failing" => FAILING,
+        "mistakes" => MISTAKE,
         "summary" => SUMMARY,
         "exercise" => EXERCISE,
         "example" | "worked_example" => EXAMPLE,
@@ -283,18 +298,60 @@ fn out(value: &Value, name: &str, stored: &Stored) -> Option<J> {
     })
 }
 
-/// `repo` is the checkout Python reads, `public` its card folder.
-pub fn read(ctx: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
-    // Python reads an empty override as unset.
-    if std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty()) {
-        return None;
+/// Python's `BAD_INPUT` classes: a refused act, not a failure.
+const BAD_INPUT: &[&str] = &[
+    "ValueError",
+    "TypeError",
+    "KeyError",
+    "AttributeError",
+    "OverflowError",
+    "RecursionError",
+];
+
+/// The answer and, for a real failure, the `web.api` row `do_POST` writes.
+/// The teacher may have written by now, so the request never goes to Python.
+fn failed(root: &Path, class: &str, message: &str, since: Instant) -> (u16, String) {
+    let cut = |text: String| text.chars().take(300).collect::<String>();
+    if BAD_INPUT.contains(&class) {
+        return (400, cut(format!("bad request: {message}")));
     }
-    let vault = ctx;
-    let ctx = careerbrew_teacher::Ctx {
-        root: ctx.root.clone(),
+    // A log that cannot be written does not change the answer.
+    let _ = careerbrew_tutor::emit(
+        root,
+        "web.api",
+        vec![
+            ("status", Canon::Str("error".into())),
+            ("route", Canon::Str("teach.complete".into())),
+            ("error", Canon::Str(class.to_ascii_lowercase())),
+            (
+                "ms",
+                Canon::Int((since.elapsed().as_millis() as i64).into()),
+            ),
+        ],
+    );
+    (500, cut(format!("server error: {message}")))
+}
+
+/// `datetime.fromisoformat` with an offset. `chrono` also reads a `z` and a
+/// leap second, which Python refuses.
+fn python_reads_time(text: &str) -> bool {
+    !text.contains('z')
+        && text.get(17..19) != Some("60")
+        && chrono::DateTime::parse_from_rfc3339(text).is_ok()
+}
+
+/// The teacher over the data home, with `runner` for learner code.
+fn teacher_ctx(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+    runner: Box<dyn Runner>,
+) -> careerbrew_teacher::Ctx {
+    careerbrew_teacher::Ctx {
+        root: vault.root.clone(),
         public,
         seams: Seams {
-            runner: Box::new(ReadOnly),
+            runner,
             loops: Box::new(KnowledgeLoops {
                 base: repo.join("knowledge"),
             }),
@@ -302,7 +359,16 @@ pub fn read(ctx: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
             plant_utc_day: false,
         },
         repo,
-    };
+    }
+}
+
+/// `repo` is the checkout Python reads (`knowledge/`), `public` its card decks.
+pub fn read(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
+    // Python reads an empty override as unset.
+    if std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty()) {
+        return None;
+    }
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
     let view = json!({
         "step": teacher::next_step(&ctx).ok()?,
         "summary": teacher::summary(&ctx).ok()?,
@@ -311,4 +377,151 @@ pub fn read(ctx: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
     let kind = view["step"]["kind"].as_str()?.to_owned();
     let stored = Stored::load(&ctx, vault, &kind);
     Some(Ok(out(&view, "", &stored)?))
+}
+
+/// A field that is missing or text.
+fn optional_text(value: &Value) -> bool {
+    value.is_null() || value.is_string()
+}
+
+/// A field that is missing or a flag.
+fn optional_flag(value: &Value) -> bool {
+    value.is_null() || value.is_boolean()
+}
+
+/// True when every record and value this step needs is there, so Python would
+/// accept it and nothing can stop the teacher between two writes.
+fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<bool> {
+    let named = |value: &Value| value.as_str().is_some_and(|text| !text.is_empty());
+    let has_card = |id: &str| {
+        Some(
+            teacher::ordered_cards(ctx)
+                .ok()?
+                .iter()
+                .any(|card| card["id"] == id),
+        )
+    };
+    Some(match step["kind"].as_str()? {
+        "goal" | "done" => true,
+        "approve" => {
+            let id = step["approval"]["id"].as_str()?;
+            matches!(result["decision"].as_str(), Some("approved" | "rejected"))
+                && result.get("note").is_none_or(Value::is_string)
+                && teacher::pending(ctx)
+                    .ok()?
+                    .iter()
+                    .any(|row| row["id"] == id)
+        }
+        "mistake" => named(&step["mistake"]["at"]) && named(&step["mistake"]["tip"]),
+        "card" => {
+            matches!(
+                result["rating"].as_str(),
+                Some("again" | "hard" | "good" | "easy")
+            ) && has_card(step["card"]["id"].as_str()?)?
+        }
+        "lesson" => {
+            named(&step["pattern"])
+                && optional_flag(&result["confirmed"])
+                && optional_text(&result["explanation"])
+        }
+        "exercise" => {
+            let id = step["exercise"]["id"].as_str()?;
+            result["code"].is_string()
+                && optional_flag(&step["retry"])
+                // `len(None)` raises in Python; a missing list is empty.
+                && step["exercise"].get("hints").is_none_or(Value::is_array)
+                && careerbrew_teacher::seams::get(ctx, id).is_ok()
+        }
+        "validate" => {
+            matches!(
+                result["decision"].as_str(),
+                None | Some("keep" | "fix" | "drop")
+            ) && result.get("decision").is_none_or(Value::is_string)
+                && optional_text(&result["answer"])
+                && has_card(step["card"]["id"].as_str()?)?
+        }
+        "resume" => {
+            named(&step["job"]["company"])
+                && named(&step["job"]["posting_id"])
+                && optional_flag(&result["sent"])
+                && (result["sent"] != true
+                    || matches!(step["tier"].as_str(), Some("dream" | "target" | "practice")))
+        }
+        _ => false,
+    })
+}
+
+/// `POST /api/teach/complete`. None, before any write, hands the request to
+/// Python. A failure after that is an error answer: a step is never run twice.
+pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -> Option<Answer> {
+    let (step, result) = (&body["step"], &body["result"]);
+    if !step.is_object() || !result.is_object() {
+        return None;
+    }
+    // `datetime.fromisoformat(step["started"])`, with an offset.
+    let started = &step["started"];
+    if !started.is_null() && !python_reads_time(started.as_str()?) {
+        return None;
+    }
+    let since = Instant::now();
+    // Every file the next step reads must be one Rust reads.
+    read(vault, repo.clone(), public.clone())?.ok()?;
+    // The runner starts it from an empty folder, so a relative path is lost.
+    let interpreter = std::path::absolute(repo.join(".venv/bin/python")).ok()?;
+    if step["kind"] == "exercise" && !interpreter.is_file() {
+        return None;
+    }
+    let runner = Box::new(PythonPractice { interpreter });
+    let ctx = teacher_ctx(vault, repo, public, runner);
+    if !ready(&ctx, step, result)? {
+        return None;
+    }
+    let done = match teacher::complete(&ctx, step, result) {
+        Ok(done) => done,
+        // The runner fails before the first write.
+        Err(error) if error.class == "RuntimeError" => return None,
+        Err(error) => {
+            let message = error.message;
+            return Some(Err(failed(&ctx.root, error.class, &message, since)));
+        }
+    };
+    let kind = done["next"]["kind"].as_str().unwrap_or_default().to_owned();
+    let stored = Stored::load(&ctx, vault, &kind);
+    Some(
+        out(&done, "complete", &stored)
+            .ok_or_else(|| failed(&ctx.root, "OSError", "the answer cannot be written", since)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_act_is_400_and_a_failure_is_500_with_its_row() {
+        let root = std::env::temp_dir().join(format!("cb-teach-failed-{}", std::process::id()));
+        let since = Instant::now();
+        assert_eq!(
+            failed(&root, "ValueError", "already approved", since),
+            (400, "bad request: already approved".into())
+        );
+        assert_eq!(
+            failed(&root, "OSError", "disk", since),
+            (500, "server error: disk".into())
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_start_time_python_refuses_is_refused() {
+        assert!(python_reads_time("2026-11-20T08:00:00+00:00"));
+        assert!(python_reads_time("2026-11-20T08:00:00Z"));
+        for text in [
+            "2026-11-20T08:00:60Z",
+            "2026-11-20T08:00:00z",
+            "2026-11-20T08:00:00",
+        ] {
+            assert!(!python_reads_time(text), "{text}");
+        }
+    }
 }

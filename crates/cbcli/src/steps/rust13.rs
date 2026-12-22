@@ -906,8 +906,8 @@ fn clock_ok() -> bool {
     }
 }
 
-/// `work team feed` with no feed events: no settings or projects file to
-/// read, and a clock Python reads.
+/// `work team feed` with no feed events: no priority setting, team or
+/// projects file to read, and a clock Python reads.
 fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let days = args.int("days")?;
@@ -917,10 +917,14 @@ fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         || !dirs_ok(root, &["work", "feed"])
         || !absent(&root.join("work/feed/events.jsonl"))
         || !absent(&root.join("work/projects.yaml"))
-        || !absent(&root.join("settings.yaml"))
+        || super::rust18::peek_map_yaml(&root.join("settings.yaml")).is_none_or(|settings| {
+            settings.contains_key("project_priority") || settings.contains_key("selected_team")
+        })
     {
         return None;
     }
+    // Python stops on a time zone it does not know.
+    super::rust18::zone_file_name(ctx)?;
     make_dirs(root, &["work", "feed"])?;
     done(format!(
         "no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
@@ -1158,7 +1162,7 @@ const INBOX_ABSENT: [&str; 10] = [
 
 /// The settings keys this handler reads as Python does. Any other key could
 /// change a `config.get` value (`inbox_expire_done`, `project_priority`).
-const INBOX_SETTINGS: [&str; 3] = ["ladder", "target_level", "timezone"];
+const INBOX_SETTINGS: [&str; 4] = ["backup_targets", "ladder", "target_level", "timezone"];
 
 /// One gap: its id, name and coverage.
 pub(super) type Gap = (String, String, f64);
@@ -1321,7 +1325,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let day = at.date_naive();
     let today = day.to_string();
     for rel in INBOX_ABSENT {
-        if !absent(&root.join(rel.replace("{day}", &today))) {
+        if !absent(&root.join(rel.replace("{day}", &today)))
+            && !super::rust15::initial_list_ok(root, rel)
+        {
             return None;
         }
     }

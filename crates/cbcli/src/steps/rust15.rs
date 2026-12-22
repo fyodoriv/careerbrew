@@ -146,18 +146,6 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The clock is UTC for both sides: a pinned `+00:00` stamp, or a local
-/// zone at offset zero now.
-fn utc_clock() -> bool {
-    match std::env::var("CAREERBREW_NOW") {
-        Ok(value) => iso(&value) == Some(Some(0)) && value.ends_with("+00:00"),
-        Err(std::env::VarError::NotPresent) => {
-            careerbrew_feed::now().offset().local_minus_utc() == 0
-        }
-        Err(_) => false,
-    }
-}
-
 /// A stored `YYYY-MM-DD` day, as `date.fromisoformat(day).isoformat() == day`.
 fn plain_day(day: &str) -> bool {
     day.len() == 10 && iso(&format!("{day}T00:00:00")).is_some()
@@ -236,7 +224,8 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let target = args.text("id")?;
     let raw = args.text("text")?;
     let link = args.text("link").unwrap_or("");
-    if !utc_clock() || [target, raw, link].iter().any(|text| odd_space(text)) {
+    super::rust16::pin_local_clock(root)?;
+    if [target, raw, link].iter().any(|text| odd_space(text)) {
         return None;
     }
     // Python's own refusals (an empty text, a link that is not http(s))
@@ -246,6 +235,11 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         || !(link.is_empty() || link.starts_with("https://") || link.starts_with("http://"))
     {
         return None;
+    }
+    if find(&ask_sessions(root)?, target).is_none() {
+        let terms = ctx.say_terms()?;
+        let message = careerbrew_policy::outputs::redact(&no_session(target)?, &terms);
+        return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
         || careerbrew_sessions::sessions::load(root).is_err()
@@ -276,7 +270,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         None | Some(Canon::Null) => {}
         Some(Canon::Str(at)) if at.is_empty() => {}
         // `max(now, requested + 1us)` keeps the winner's offset in Python.
-        Some(Canon::Str(at)) if iso(at) == Some(Some(0)) && at.ends_with("+00:00") => {}
+        Some(Canon::Str(at)) if matches!(iso(at), Some(Some(_))) && !at.ends_with("-00:00") => {}
         Some(_) => return None,
     }
     if format!("{project}: {text}").chars().count() > MAX_TEXT {
@@ -489,12 +483,30 @@ fn lock_beside(root: &Path, dir: &str, name: &str) -> Option<std::fs::File> {
 /// exit 2, after `projects.locked()` made its lock file.
 fn session_error(root: &Path, message: String) -> Option<Outcome> {
     let _lock = lock_beside(root, "work", "projects.yaml")?;
+    refused_session(message)
+}
+
+/// The same from a writer that locks only the session store (`_changing`).
+fn store_error(root: &Path, message: String) -> Option<Outcome> {
+    let _lock = lock_beside(root, "work", "sessions.json")?;
+    refused_session(message)
+}
+
+fn refused_session(message: String) -> Option<Outcome> {
     Some(Outcome {
         stdout: format!("error: {message} (breaks US-107)\n"),
         stderr: String::new(),
         code: 2,
         emit_event: true,
     })
+}
+
+/// `sessions._must` on an unknown target. None for a target whose `repr`
+/// needs escapes.
+pub(super) fn no_session(target: &str) -> Option<String> {
+    let shown: String = target.chars().take(64).collect();
+    let shown = plain_repr(&shown)?;
+    Some(format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
 }
 
 /// The saved sessions as `sessions._load` accepts them (none when the file
@@ -634,16 +646,12 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     {
         return None;
     }
+    super::rust16::pin_naive_clock(root)?;
     let (stamp, today) = ask_clock()?;
     let sessions = ask_sessions(root)?;
     // `live`: `_must`, then `state`, then `projects.quiet`.
     let Some(session) = find(&sessions, target) else {
-        let shown: String = target.chars().take(64).collect();
-        let shown = plain_repr(&shown)?;
-        return session_error(
-            root,
-            format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"),
-        );
+        return session_error(root, no_session(target)?);
     };
     let sid = string(session, "id")?;
     let day = string(session, "day")?;
@@ -837,7 +845,8 @@ fn aware_stamp(text: &str) -> bool {
 /// (a plugin, the machine record, a PM draft, a session, a project) is read
 /// by `plan.build` in ways not checked here, so the command goes to Python.
 fn plan_file_ok(rel: &str) -> bool {
-    if rel.starts_with("logs/") {
+    // Run pages are output: no command here reads them.
+    if rel.starts_with("logs/") || rel.starts_with("out/reports/") {
         return true;
     }
     if matches!(
@@ -866,6 +875,50 @@ fn plan_file_ok(rel: &str) -> bool {
             .is_some_and(day_form)
     };
     dated("work-", ".json") || dated(".work-", ".json.lock") || dated(".pm-sent-", ".lock")
+}
+
+/// A list file that still says what `careerbrew init` wrote: no entry.
+/// Python reads it the same way as a missing file.
+pub(super) fn initial_list_ok(root: &Path, rel: &str) -> bool {
+    let key = match rel {
+        "day/calendars.yaml" => "calendars",
+        "mail.yaml" => "accounts",
+        "work/sources.yaml" => "sources",
+        _ => return false,
+    };
+    careerbrew_projects::read_yaml(root, rel, Default::default())
+        .is_ok_and(|data| data == serde_json::json!({ key: [] }))
+}
+
+/// A settings value `careerbrew init` writes; no day command reads it.
+pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
+    match key {
+        "ladder" => value.as_str() == Some("generic-swe"),
+        "target_level" => value.as_str() == Some("senior"),
+        "backup_targets" => value.is_array() && strings_ok(value),
+        _ => false,
+    }
+}
+
+/// Settings with a key `careerbrew init` writes are served only with its
+/// values, in the machine's own time zone.
+pub(super) fn init_settings_ok(settings: &Value) -> bool {
+    let mut present = false;
+    for key in ["ladder", "target_level", "backup_targets"] {
+        if let Some(value) = settings.get(key) {
+            if !initial_setting_ok(key, value) {
+                return false;
+            }
+            present = true;
+        }
+    }
+    let zone = settings
+        .get("timezone")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let utc = |name: &str| matches!(name, "UTC" | "Etc/UTC");
+    let machine = || careerbrew_tutor::system_zone().name();
+    !present || zone.is_empty() || zone == machine() || (utc(zone) && utc(machine()))
 }
 
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
@@ -907,7 +960,7 @@ fn plan_home_with(root: &Path, dir: &Path, extra: &dyn Fn(&str) -> bool) -> Opti
             continue;
         }
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        if !plan_file_ok(rel) && !extra(rel) {
+        if !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
             return None;
         }
     }
@@ -960,7 +1013,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.started && value.is_string(),
         "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
-        _ => false,
+        _ => !opts.started && initial_setting_ok(key, value),
     })
 }
 
@@ -1169,7 +1222,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     }
     plan_home_with(root, root, &|rel| opts.started && start_file_ok(rel))?;
     let settings = pin_clock(root)?;
-    if !plan_settings_ok(&settings, opts) {
+    if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
     }
     let day = careerbrew_workday::today();
@@ -1699,24 +1752,31 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return fail(MISSING_RECHECK.to_owned());
     }
     let day = careerbrew_workday::today();
-    plan_locks(root, &plan)?;
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
     let base = day_number(&day.to_string())?;
-    for n in 0..=CARRY_DAYS {
-        let d = day_text(base - n)?;
-        let rel = format!("day/work-{d}.json");
-        if root.join(&rel).exists() {
-            let file = read_json(root, &rel)?;
-            if let Some(Canon::List(saved)) = get(&file, "questions") {
-                if saved
-                    .iter()
-                    .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
-                {
-                    return None;
+    // Every saved day is readable and holds no ask like this one. Checked
+    // before the locks exist, so a refusal writes nothing.
+    let distinct = || {
+        for n in 0..=CARRY_DAYS {
+            let d = day_text(base - n)?;
+            let rel = format!("day/work-{d}.json");
+            if root.join(&rel).exists() {
+                let file = read_json(root, &rel)?;
+                if let Some(Canon::List(saved)) = get(&file, "questions") {
+                    if saved
+                        .iter()
+                        .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
+                    {
+                        return None;
+                    }
                 }
             }
         }
-    }
+        Some(())
+    };
+    distinct()?;
+    plan_locks(root, &plan)?;
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
+    distinct()?;
     let q = careerbrew_workday::questions::add(
         root,
         &step,
@@ -1845,7 +1905,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         return None;
     }
     plan_home_ok(root, root)?;
-    pin_clock(root)?;
+    if !init_settings_ok(&pin_clock(root)?) {
+        return None;
+    }
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
@@ -2078,7 +2140,11 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_sessions::sessions;
     let target = args.text("id")?;
     let state = args.text("state")?;
-    find(&ask_sessions(&ctx.root)?, target)?;
+    if find(&ask_sessions(&ctx.root)?, target).is_none() {
+        let terms = ctx.say_terms()?;
+        let message = careerbrew_policy::outputs::redact(&no_session(target)?, &terms);
+        return store_error(&ctx.root, message);
+    }
     // Resolve again under the session lock. A reused id can also name an
     // ended session, so match the exact row returned by find.
     let changed = sessions::changing(&ctx.root, |data| {
@@ -2138,15 +2204,18 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `questions.STAMP_MINUTES`: how long a live check stays fresh.
 const STAMP_MINUTES: i64 = 15;
 
-/// The home both commands read: plain text, the plan home, a UTC clock,
+/// The home both commands read: plain text, the plan home, the local clock,
 /// and carried day files whose questions may hold a live stamp.
 fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
-    if !plan_store_ok(root)? || !utc_clock() {
+    if !plan_store_ok(root)? {
         return None;
     }
     plan_home_ok(root, root)?;
-    pin_clock(root)?;
+    if !init_settings_ok(&super::rust16::zone_settings(root)?) {
+        return None;
+    }
+    super::rust16::pin_local_clock(root)?;
     carried_days_with(
         root,
         Opts {

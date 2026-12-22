@@ -629,7 +629,8 @@ fn read_connector(root: &Path, source: &Value) -> Result<Vec<Value>> {
                 "connector {connector} is not connected (fix: careerbrew connect {connector})"
             ))
         })?;
-    Ok(careerbrew_feed::sources::read(&fixtures, &cfg)?
+    let transport = careerbrew_sources::transport::Transport::Recorded(fixtures);
+    Ok(careerbrew_feed::sources::read(&transport, &cfg)?
         .into_iter()
         .map(|mut row| {
             row["source"] = json!(text(field(source, "name")));

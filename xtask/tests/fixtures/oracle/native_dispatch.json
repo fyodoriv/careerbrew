@@ -1,0 +1,44 @@
+{
+  "browser_test_receipts_give_the_same_result_through_both_paths#0": {
+    "args": [
+      "browser-test-receipts.sh",
+      "d.json",
+      "e.json",
+      "CAREERBREW_NATIVE_TOOLS=0"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "bcb00c9e56b44503459e05c9f53e24c7220369075330f0eecd1324d2e1b05d2a",
+    "stderr": "",
+    "stdout": "browser test receipts: all discovered tests passed once\n"
+  },
+  "browser_test_receipts_give_the_same_result_through_both_paths#1": {
+    "args": [
+      "browser-test-receipts.sh",
+      "d.json",
+      "e.json",
+      "CAREERBREW_NATIVE_TOOLS=0"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "64c4a563fc3a368578a5177a9a54bd6df0539161fe893a744ebcc0a2a3c143ed",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  },
+  "browser_test_receipts_give_the_same_result_through_both_paths#2": {
+    "args": [
+      "browser-test-receipts.sh",
+      "d.json",
+      "e.json",
+      "CAREERBREW_NATIVE_TOOLS=0"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "56fc3b7e1c08e74363ddf978080c08359e13b2a9a102c15be0f7b86ef5c01706",
+    "stderr": "browser test receipts: incomplete or mismatched reports\n",
+    "stdout": ""
+  }
+}

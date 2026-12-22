@@ -1,7 +1,7 @@
 //! Differential test of the native PyYAML emitter (`careerbrew_cli::pyyaml`)
 //! against pinned PyYAML output: seeded synthetic values dumped by both
 //! sides. Every value the native side writes must match byte for byte, and
-//! the native side must write at least 90% of the corpus.
+//! each seed must retain its recorded native coverage.
 use careerbrew_cli::pyyaml::safe_dump;
 use careerbrew_day::sha256_hex;
 use careerbrew_vault::canon::Canon;
@@ -9,14 +9,13 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-/// Values per seed, and the seeds: 24,000 values in all.
+/// Each pair holds a seed and its minimum number of native answers.
 const CASES: usize = 8000;
-const SEEDS: [u64; 3] = [
-    0x5EED_CAFE_F00D_0001,
-    0x0DDB_A115_5EED_0002,
-    0x7E57_DA7A_0000_0003,
+const SEEDS: [(u64, usize); 3] = [
+    (0x5EED_CAFE_F00D_0001, 7906),
+    (0x0DDB_A115_5EED_0002, 7934),
+    (0x7E57_DA7A_0000_0003, 7921),
 ];
-const MIN_SHARE: f64 = 0.90;
 
 /// xorshift64*: deterministic, no dependency.
 struct Rng(u64);
@@ -439,7 +438,7 @@ fn changed_input_fails() {
 fn native_emitter_matches_pyyaml() {
     let cases: Vec<Canon> = SEEDS
         .iter()
-        .flat_map(|seed| {
+        .flat_map(|(seed, _)| {
             let mut rng = Rng(*seed);
             (0..CASES).map(move |_| value(&mut rng, 0))
         })
@@ -452,14 +451,14 @@ fn native_emitter_matches_pyyaml() {
     if let Some(dir) = &recording {
         let answers = record(Path::new(dir), &input);
         assert_eq!(answers.len(), cases.len());
-        for (seed, rows) in SEEDS.iter().zip(answers.as_chunks::<CASES>().0) {
+        for ((seed, _), rows) in SEEDS.iter().zip(answers.as_chunks::<CASES>().0) {
             let file = format!("{PIN}\n{corpus}\n{}\n", rows.join("\n"));
             fs::write(Path::new(dir).join(format!("seed-{seed:x}.txt")), file).unwrap();
         }
     }
     let dir = recording.as_deref().map_or(root.as_path(), Path::new);
-    let mut written = 0;
-    for (index, seed) in SEEDS.iter().enumerate() {
+    for (index, &(seed, minimum)) in SEEDS.iter().enumerate() {
+        let mut written = 0;
         let file = fs::read_to_string(dir.join(format!("seed-{seed:x}.txt"))).unwrap();
         let rows = replay(&file, &corpus);
         assert_eq!(rows.len(), CASES);
@@ -467,17 +466,26 @@ fn native_emitter_matches_pyyaml() {
             let i = index * CASES + offset;
             written += usize::from(check(&cases[i], want, i));
         }
+        eprintln!("seed {seed:x}: {written}/{CASES} written natively");
+        check_coverage(seed, written, minimum).unwrap();
     }
-    let share = written as f64 / cases.len() as f64;
-    eprintln!(
-        "pyyaml emitter: {written}/{} written natively ({:.1}%)",
-        cases.len(),
-        share * 100.0
-    );
-    assert!(
-        share >= MIN_SHARE,
-        "native share {share:.3} is under {MIN_SHARE}"
-    );
+}
+
+fn check_coverage(seed: u64, written: usize, minimum: usize) -> Result<(), String> {
+    if written < minimum {
+        return Err(format!(
+            "seed {seed:x}: native coverage fell to {written}/{CASES}, expected at least {minimum}"
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn one_fewer_native_answer_fails_for_each_seed() {
+    for (seed, minimum) in SEEDS {
+        check_coverage(seed, minimum + 1, minimum).unwrap();
+        assert!(check_coverage(seed, minimum - 1, minimum).is_err());
+    }
 }
 
 /// Negative control: a value the native side refuses still dumps in Python.

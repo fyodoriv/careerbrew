@@ -110,6 +110,55 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
     Ok(count)
 }
 
+type Pairs = Vec<(Canon, Canon)>;
+
+/// A deck as stored, so a rewrite keeps the key order of every card.
+fn read_deck(root: &Path, relative: &str) -> Result<Pairs> {
+    let empty = Canon::Map(vec![(Canon::Str("cards".into()), Canon::List(Vec::new()))]);
+    let value = crate::context()?
+        .store()
+        .read_yaml(&root.join(relative), empty, true)?;
+    Ok(match value {
+        Canon::Map(pairs) => pairs,
+        _ => Vec::new(),
+    })
+}
+
+/// `store.write_yaml`: PyYAML's bytes, or the plain emitter for a value the
+/// PyYAML one does not serve.
+fn write_stored_deck(root: &Path, relative: &str, deck: Pairs) -> Result<()> {
+    let path = root.join(relative);
+    let deck = Canon::Map(deck);
+    let context = crate::context()?;
+    match crate::pyyaml::safe_dump(&deck) {
+        Some(text) => context.store().write_text(&path, &text)?,
+        None => context.store().write_yaml(&path, &deck)?,
+    }
+    Ok(())
+}
+
+fn key<'a>(pairs: &'a mut Pairs, name: &str) -> Option<&'a mut Canon> {
+    pairs
+        .iter_mut()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
+}
+
+/// The deck's card list, added at the end when the file has none.
+fn rows_of(deck: &mut Pairs) -> Vec<Canon> {
+    match key(deck, "cards") {
+        Some(Canon::List(rows)) => std::mem::take(rows),
+        _ => Vec::new(),
+    }
+}
+
+fn put_rows(deck: &mut Pairs, rows: Vec<Canon>) {
+    match key(deck, "cards") {
+        Some(slot) => *slot = Canon::List(rows),
+        None => deck.push((Canon::Str("cards".into()), Canon::List(rows))),
+    }
+}
+
 /// `cards.update`: update one card's answer in place, keeping its id and FSRS state.
 pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
     if answer.trim().is_empty() {
@@ -131,25 +180,29 @@ pub fn update(root: &Path, card_id: &str, answer: &str) -> Result<Value> {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default()
         );
-        let mut data = read_yaml(root, &relative, json!({"cards": []}))?;
-        let mut rows = field(&data, "cards")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+        let mut data = read_deck(root, &relative)?;
+        let mut rows = rows_of(&mut data);
         let mut updated = None;
         let mut previous = String::new();
         for row in &mut rows {
-            if text(field(row, "id")) == card_id {
-                previous = text(field(row, "answer")).trim().to_owned();
-                row["answer"] = json!(answer.trim());
-                updated = Some(row.clone());
+            let card = careerbrew_setup::value::from_canon(row);
+            if text(field(&card, "id")) != card_id {
+                continue;
             }
+            previous = text(field(&card, "answer")).trim().to_owned();
+            let Canon::Map(pairs) = row else { continue };
+            let fixed = Canon::Str(answer.trim().into());
+            match key(pairs, "answer") {
+                Some(slot) => *slot = fixed,
+                None => pairs.push((Canon::Str("answer".into()), fixed)),
+            }
+            updated = Some(careerbrew_setup::value::from_canon(row));
         }
         let Some(mut card) = updated else {
             continue;
         };
-        data["cards"] = Value::Array(rows);
-        write_yaml(root, &relative, &data)?;
+        put_rows(&mut data, rows);
+        write_stored_deck(root, &relative, data)?;
         let mut overrides = read_json(root, overrides_path(), json!({}))?
             .as_object()
             .cloned()
@@ -190,23 +243,31 @@ pub fn add(
         return Err(TutorError::value("a card needs an answer"));
     }
     let relative = deck_path(deck);
-    let mut data = read_yaml(root, &relative, json!({"cards": []}))?;
+    let mut data = read_deck(root, &relative)?;
     let id = format!("{}-{}", slug(deck), &digest(question)[..10]);
+    let topic = casefold(tags.first().map(String::as_str).unwrap_or("general"));
     let card = json!({
         "id": id,
         "question": question.trim(),
         "answer": answer.trim(),
-        "topic": casefold(tags.first().map(String::as_str).unwrap_or("general")),
+        "topic": topic,
         "tags": tags,
     });
-    let mut rows = field(&data, "cards")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    rows.retain(|old| text(field(old, "id")) != id);
-    rows.push(card.clone());
-    data["cards"] = Value::Array(rows);
-    write_yaml(root, &relative, &data)?;
+    // The keys in the order Python writes them.
+    let row = Canon::Map(
+        ["id", "question", "answer", "topic", "tags"]
+            .into_iter()
+            .map(|name| {
+                let value = careerbrew_setup::value::to_canon(&card[name]);
+                (Canon::Str(name.into()), value)
+            })
+            .collect(),
+    );
+    let mut rows = rows_of(&mut data);
+    rows.retain(|old| text(field(&careerbrew_setup::value::from_canon(old), "id")) != id);
+    rows.push(row);
+    put_rows(&mut data, rows);
+    write_stored_deck(root, &relative, data)?;
     emit(root, "cards.add", vec![("status", Canon::Str("ok".into()))])?;
     let mut card = card;
     card["deck"] = json!(slug(deck));
@@ -505,6 +566,7 @@ pub fn review(
     let card = cards
         .get(id)
         .ok_or_else(|| TutorError::new("KeyError", format!("unknown card {id}")))?;
+    let _review = careerbrew_vault::lock::acquire_parent(&root.join(state_path()))?;
     if suspended(root)?.contains(id) {
         return Err(TutorError::value(format!(
             "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"

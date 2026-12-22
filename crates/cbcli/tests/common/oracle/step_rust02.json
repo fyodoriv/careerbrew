@@ -20,7 +20,8 @@
         ],
         "stdout": "install numbers not recorded (an off switch is set)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ade4940a9e2d59d32f87c08e82970b53e0337f33b240e7a821add812b080827b"
     },
     "telemetry_record_install_matches_python#1": {
       "args": [
@@ -42,7 +43,8 @@
         ],
         "stdout": "install numbers not recorded (an off switch is set)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9a4513da0ec1c5fbb3cf7c5ffdd14934e1cf1f6be21f64e59ede26cd3c6bf843"
     },
     "telemetry_record_install_matches_python#2": {
       "args": [
@@ -65,7 +67,8 @@
         ],
         "stdout": "install numbers not recorded (an off [REDACTED] is set)\n"
       },
-      "served": true
+      "served": true,
+      "start": "aa440ab8851665590afbeb25d0e284db1242516ed9058fae74de436a7809a04c"
     },
     "telemetry_send_matches_python#0": {
       "args": [
@@ -83,7 +86,8 @@
         ],
         "stdout": "nothing sent: DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "040b9e65d91e9c06ef3060e44837bf51bf0c329c11964b3b123cbfae6eb0cd49"
     },
     "telemetry_send_matches_python#1": {
       "args": [
@@ -99,7 +103,8 @@
         "files": [],
         "stdout": "nothing sent: DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "ae2ef476926f92cb08a2edc7f85e9ede692728c07961f9318294b4b741bf0bce"
     },
     "telemetry_send_matches_python#2": {
       "args": [
@@ -118,7 +123,8 @@
         ],
         "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": []\n },\n \"events_pending\": 0,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"DO_NOT_TRACK is set\",\n \"would_send\": false\n}\ndry run: nothing sent\n"
       },
-      "served": false
+      "served": false,
+      "start": "e4150933416b500730b9a392e579cd919d90889f72a5b91fe752e50308dcbc21"
     },
     "telemetry_send_matches_python#3": {
       "args": [
@@ -138,7 +144,8 @@
         ],
         "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": []\n },\n \"events_pending\": 0,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"DO_NOT_TRACK is set\",\n \"would_send\": false\n}\n"
       },
-      "served": false
+      "served": false,
+      "start": "df20c6c4e190064602695526834a5a203724fcdc9c6978335ddb19cecadbebc1"
     },
     "telemetry_send_matches_python#4": {
       "args": [
@@ -157,7 +164,8 @@
         ],
         "stdout": "[REDACTED]: DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "d499204cb48d0985f808470f5671244f0dbec95c6b6850cc4ef3893a55692f16"
     },
     "telemetry_send_matches_python#5": {
       "args": [
@@ -175,7 +183,8 @@
         ],
         "stdout": "[REDACTED]: DO_NOT_TRACK is set\n"
       },
-      "served": true
+      "served": true,
+      "start": "2e30b1ea791171a7597cbecc4045657c8bacb4f6e6ea76387e5fbabe34ef75a8"
     },
     "telemetry_send_matches_python#6": {
       "args": [
@@ -194,7 +203,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "3d14de07ea3c871bdd991f81d4df15f3c9c258bb4987e95c368c71783db4d44e"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

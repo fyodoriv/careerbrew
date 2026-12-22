@@ -46,7 +46,7 @@ fn run(dir: &Path, args: &[&str], native: bool) -> Output {
     } else {
         &[]
     };
-    reference::with_files(dir, args, paths, || {
+    reference::with_files(dir, args, paths, "", || {
         let root = reference::pinned();
         Command::new(root.join(".venv/bin/python"))
             .arg(root.join("scripts/public-readiness.py"))
@@ -371,7 +371,7 @@ else:
     (inventory/'extra.tsv').write_text('three\tbut\tlines\n\n')
     (inventory.parent/'public-readiness-binaries.tsv').write_text('obsolete')
 "#;
-    let result = reference::with_files(dir, &[case], &["docs", "public"], || {
+    let result = reference::with_files(dir, &[case], &["docs", "public"], script, || {
         Command::new(reference::pinned().join(".venv/bin/python"))
             .current_dir(dir)
             .arg("-c")

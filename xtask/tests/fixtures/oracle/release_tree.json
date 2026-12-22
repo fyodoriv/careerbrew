@@ -59,6 +59,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "916a4b6d5d84e3aafdf8d859ad98b2b87d0efa70de24559861532934e86d2155",
     "stderr": "",
     "stdout": ""
   },
@@ -71,6 +72,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "8d614e724386be6d099523fbdc68e85486babc29873a9d23cbdea433edb69df3",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -174,6 +176,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "28bde17f9862c190a55507af1a43f7f6d8b91e0f194d5a5e374f374c28f6b2ab",
     "stderr": "",
     "stdout": ""
   },
@@ -186,6 +189,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "32d31c8a9b650252435ee39317ae5558060da8e98b7a6199b8bd8e2275d6ba2f",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"fail\",11,\"inventory: missing=0 pending=0 changed=0 metadata=11 unverified=0 stale=0 malformed=0\"]}\n"
   },
@@ -277,6 +281,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "014e982ac62a992b393b15e6f8e5ca6b2a9ec278f3a8b1f42da181ade64639f2",
     "stderr": "",
     "stdout": ""
   },
@@ -289,6 +294,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "e674468e31a22614c6ca402b0280e5c1e3c90a0fc018f57c81d1762e0e489a44",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"fail\",12,\"inventory: missing=3 pending=1 changed=1 metadata=0 unverified=3 stale=1 malformed=3\"]}\n"
   },
@@ -304,6 +310,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "aba22d6f57102883cca9ebf6e1b22f4d9e85f26e0146ed37811a4f299dace406",
     "stderr": "",
     "stdout": "2\tpublic/guide.md\n1\tpublic/link\npublic/one.gif\t982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1\npublic/three\te16fa5d9b51928755db85b917f0297babaf22c7a47e97d9212adab56e61ba04e\npublic/two\tabbcf79ff90cb9cacbd711362f928da8e71e36667c392ded90aac64449284141\n75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
   },
@@ -315,6 +322,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "b9922e3c4fa982ca4c38b93a9f2a8ab6f46691191714b3dc6085dd09f380715b",
     "stderr": "public-readiness: config/public-release-exclude.txt: the release commit holds files that the exclusion list leaves out (2)\n",
     "stdout": ""
   },
@@ -360,6 +368,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c286004f44cf6f8bdce7d48e231d94762da0417210f15671278fff20c787a214",
     "stderr": "",
     "stdout": "public-readiness: wrote 9 file(s), left out 2\n"
   },
@@ -371,6 +380,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ef88409f0a2033df8d501ddf5511c7bc2ee119c0e9b3e477e0a77258fb7408f0",
     "stderr": "public-readiness: the release tree folder must be new or empty\n",
     "stdout": ""
   },
@@ -383,6 +393,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "320355d48753d216514c7987c2d502ede5ebf59b640a3beae1bbbce9ed464312",
     "stderr": "",
     "stdout": "75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
   },
@@ -394,6 +405,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "95c61ae8a6a13b25b89740593f8bdbf649d722c6f1cdee0829aa380783d84a32",
     "stderr": "",
     "stdout": "2\tpublic/guide.md\n1\tpublic/link\n"
   },
@@ -406,6 +418,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "320355d48753d216514c7987c2d502ede5ebf59b640a3beae1bbbce9ed464312",
     "stderr": "",
     "stdout": "75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
   },
@@ -417,6 +430,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "95c61ae8a6a13b25b89740593f8bdbf649d722c6f1cdee0829aa380783d84a32",
     "stderr": "",
     "stdout": "2\tpublic/guide.md\n1\tpublic/link\n"
   },
@@ -429,6 +443,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "4b273570787dcb3e0f46aeac8a29e0281222de89ba4fb8a5672772cf42a4541f",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",1,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -441,6 +456,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "29b3bb30e04bbd12f513876825c0b0ca7e29d3396faddd1fd73381f53701c7f4",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -453,6 +469,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fa739e427f236c2d27fdde23a5533632b7951287a3db7838b82cadc8007687a3",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -465,6 +482,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d11172cb0bbbb5503332730dd5f34cd1d034bacc5843f249038e5047ac2b3181",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -477,6 +495,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "8019118f7bc57a118f65fe9ee84bfe7e9a3d356416152dccd185e44897c5bcc5",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",1,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -489,6 +508,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fbce115d6cd07534b8e8a79fb9a5da7fbe11b57eaf5a5d4a73ce3900abb5a548",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -501,6 +521,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c4720df04654d4937921ccaee2201df0370f8525ea581a0b8a5840e66bf06143",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -513,6 +534,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "73fc95926872e244e786fdd911484d0f800ca74aab3a03ab96293787222f733e",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",7,\"\"],\"S7\":[\"fail\",2,\"inventory: missing=2 pending=0 changed=0 metadata=0 unverified=0 stale=0 malformed=0\"]}\n"
   },
@@ -525,6 +547,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "3331519e87ad76d281d1ae0f7036cd8e79c41ce63fcc63649636054c68145e2f",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",8,\"\"],\"S7\":[\"fail\",2,\"inventory: missing=2 pending=0 changed=0 metadata=0 unverified=0 stale=0 malformed=0\"]}\n"
   },
@@ -537,6 +560,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c2ccf634ccd41ac8edad484abcf9f05f508fc01cea23dba79d71db147a45685e",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an owner marker is shorter than 3 characters\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -549,6 +573,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "848bb794d5e3825a138deba442b439959ba7399aafb8155d4d303b85c0fb1b1e",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an owner marker is shorter than 3 characters\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -561,6 +586,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "436b5debabb817d7677c63c7994f5964b59db09966005b874c4b860ead52af8b",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"no link names the owner's GitHub user\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -573,6 +599,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "08c17495085ae03699cc88f25037dcbef5e37568601bee59c49dd2289522b453",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",0,\"no author in pyproject.toml\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -585,6 +612,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "5417b451fb93fccd19719284b3355f47eebef66bfc1767fc75628a47155eddb2",
     "stderr": "public-readiness: the ref is not a commit\n",
     "stdout": ""
   },
@@ -597,6 +625,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "6c1649c2247eee5aa4d30e8ea0a646a1a549238d1658ed523b5eb9d1fb954a03",
     "stderr": "usage: scripts/public-readiness.sh [-h] [--release] [--tree <git-ref>]\n                                   [--tree-hash] [--release-tree-id]\n                                   [--write-release-tree <dir>]\n                                   [--list-dangling] [--list-binaries]\n                                   [--first-run] [--allow-home-override]\n                                   [--released]\nscripts/public-readiness.sh: error: argument --tree: expected one argument\n",
     "stdout": ""
   },
@@ -607,6 +636,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "2463391245782cf4ee9aef6913e85e3da880b834c7d2269c5bc494de04a2469c",
     "stderr": "public-readiness: config/public-release-exclude.txt: a path differs from a line of the exclusion list only by letter case (1)\n",
     "stdout": ""
   },
@@ -618,6 +648,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "7a7f90989b2ea58804d202bef6cc1b609997603f75985a936d4f597c12d40d4a",
     "stderr": "public-readiness: config/public-release-exclude.txt: a path differs from a line of the exclusion list only by letter case (1)\n",
     "stdout": ""
   },
@@ -628,6 +659,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d6f1764f8eb978ad37958fd71a8a2f34f223de9e48e2bfe01a2c1bbbf9c6571a",
     "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves no file out (0)\n",
     "stdout": ""
   },
@@ -639,6 +671,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "5dd4f71ed42db53d6a3d07a8f74ce020495c6d753ef193f37b0c39a02c636f3a",
     "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves no file out (0)\n",
     "stdout": ""
   },
@@ -649,6 +682,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c1e46d4ae2a7afc4262c7fba41128f546ace7c4ae76eb8d1c1724a89df05b234",
     "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
     "stdout": ""
   },
@@ -660,6 +694,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "6cf9102b5d148c0fe155674058657b7e2d465a54721d4b6bca57e984a5751d68",
     "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
     "stdout": ""
   },
@@ -670,6 +705,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ffd4e4fe3fcd466fcdb13be5daa1305ca4e33553ca20bb1cbf7835e0f0af2583",
     "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves every file out (3)\n",
     "stdout": ""
   },
@@ -681,6 +717,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "da90fea85e0b73be7f1cc1261c0caab331bccf49d39c28e6d408eceff5a37005",
     "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves every file out (3)\n",
     "stdout": ""
   },
@@ -693,6 +730,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "9eeb0b620fe6335d98c2ce8f2d4fc59fdeb06c0bb45b477c3deaad4b39dad3fa",
     "stderr": "usage: scripts/public-readiness.sh [-h] [--release] [--tree <git-ref>]\n                                   [--tree-hash] [--release-tree-id]\n                                   [--write-release-tree <dir>]\n                                   [--list-dangling] [--list-binaries]\n                                   [--first-run] [--allow-home-override]\n                                   [--released]\nscripts/public-readiness.sh: error: argument --write-release-tree: expected one argument\n",
     "stdout": ""
   },
@@ -703,6 +741,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "40d69c338a8a1b75ff7f706bda63dd461d92b10ddaabc0d98d65f9c8813bb6b8",
     "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list is missing (0)\n",
     "stdout": ""
   },
@@ -713,6 +752,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c45fef3fcc3024546d8fe04ba24dca8824300b4ae4cc50dc3fadaa55559e6f89",
     "stderr": "public-readiness: config/public-release-exclude.txt: no line of the exclusion list leaves a path out (0)\n",
     "stdout": ""
   },
@@ -724,6 +764,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "8483dcb7520c5f1a575ff97b2d00babfff869c6bf8bf6a456d4c6c259f29b6e6",
     "stderr": "public-readiness: config/public-release-exclude.txt: no line of the exclusion list leaves a path out (0)\n",
     "stdout": ""
   },
@@ -734,6 +775,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "a673c58bb77a71de480cfcc5fd6e72a8115a876bf5618944d8853ac0916b9a67",
     "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves itself out (1)\n",
     "stdout": ""
   },
@@ -745,6 +787,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ba642033e0829db1fb2cc8ba25611cccd79f9fe89439119d2328800a62c7e934",
     "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves itself out (1)\n",
     "stdout": ""
   },
@@ -755,6 +798,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "4ffd334b1adb8bf3a77aa1acce0d12706ad2908470fe2cf9c8bff298862ac445",
     "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
     "stdout": ""
   },
@@ -766,6 +810,7 @@
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "78fb8f919715fc65bdc3aa49972f0c4c1c7574b9d7f2c3a1690bb97d6e682823",
     "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
     "stdout": ""
   },
@@ -778,6 +823,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "9a409045ef2b823218d4522f6e28d532e8de0ff20ee942b69436567caf01fea3",
     "stderr": "",
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -790,6 +836,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "7403b43222cac6b38597006bec4f552c714bb5cd028e9bd71d737f55c1dbab77",
     "stderr": "",
     "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -802,6 +849,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "66f0a7b384b9f4557637a20ff0e181c745963ffc10ae933e084b7cedeca94c02",
     "stderr": "",
     "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -814,6 +862,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f91e5a450a1edc8c002587c429ca60173e4ee7c64c4daee38007e1b54d3ed142",
     "stderr": "",
     "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -826,6 +875,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "1b5d41d852af5c67308d088026169eabdcc5a4944d82df34655140e217201dd3",
     "stderr": "",
     "stdout": "{\"S11\":[\"fail\",2,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -838,6 +888,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f352780cccf00f9f06080344fbe1f1b1bf7da47427b802ae7b7a2098d4dbc819",
     "stderr": "",
     "stdout": "{\"S11\":[\"error\",1,\"the tree holds a gitleaks config or ignore file\"],\"S13\":[\"fail\",1,\"\"],\"S21\":[\"fail\",1,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
@@ -850,6 +901,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "0ef008692d51966d0619641672c8e86902eaf9d53692bfecd036edc6b78ade7c",
     "stderr": "",
     "stdout": "{\"S11\":[\"error\",0,\"gitleaks is not installed\"],\"S13\":[\"error\",0,\"no project name in pyproject.toml\"],\"S21\":[\"fail\",1,\"\"],\"S3\":[\"fail\",0,\"no author in pyproject.toml\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   }

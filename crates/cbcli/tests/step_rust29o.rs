@@ -77,30 +77,7 @@ fn run_home(id: &'static str, files: Files) -> Home {
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
     let top = repo().display().to_string();
     h.aliases.push((top.clone(), "<repo>"));
-    // Native workday steps resolve workflows from their build checkout.
-    // Each side must validate its own sources before we normalize the paths.
-    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap();
-    h.aliases.push((built.display().to_string(), "<repo>"));
-    if built != repo() {
-        // The pinned console supplies its own root. Restore the native
-        // build root so public_about can validate the compiled step paths.
-        let launcher = h._dir.path().join("day-run");
-        std::fs::write(
-            &launcher,
-            r#"#!/bin/sh
-export CAREERBREW_NATIVE_REPO="$BUILD_ROOT"
-exec "$DAY_BIN" "$@"
-"#,
-        )
-        .unwrap();
-        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
-        with_env(&mut h, "BUILD_ROOT", built.to_str().unwrap());
-        with_env(&mut h, "DAY_BIN", BIN);
-        h.console_bin = launcher;
-    }
+    native_checkout(&mut h);
     with_env(&mut h, "FAKE_TOP", &top);
     with_env(
         &mut h,
