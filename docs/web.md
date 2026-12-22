@@ -314,7 +314,7 @@ Every form, button, and inline answer shows a "working" note (Saving…, Sending
 - **Measurement**: Compare watched file metadata across the boundary. Run `npx playwright test live-source-health.spec.ts --grep "both views expire"` from `web/` on five fresh Linux runners.
 - **Success**: All five runs keep the initial version through both views’ expiry and change it after intake. No retry and no change to the timeouts.
 - **Pivot**: If one version changes early, trace the changed path to its writer before changing the fixture again.
-- **Anchor**: [Playwright, Best Practices (2026)](https://github.com/microsoft/playwright/blob/v1.59.1/docs/src/best-practices-js.md#make-tests-as-isolated-as-possible) and the [original expiry failure (2026)](https://github.com/fyodoriv/careerbrew/actions/runs/50943710936/job/157281816740).
+- **Anchor**: [Playwright, Best Practices (2026)](https://github.com/microsoft/playwright/blob/v1.59.1/docs/src/best-practices-js.md#make-tests-as-isolated-as-possible) and the original expiry failure (Actions run 50943710936, 2026).
 
 The live fixture uses the real clock near local noon to keep both incidents on the same date.
 Its workday starts at 14:00. Starting later keeps the remaining work minutes constant
