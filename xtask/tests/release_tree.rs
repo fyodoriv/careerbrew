@@ -163,6 +163,9 @@ fn invalid_lists_and_unknown_commits() {
     }
 }
 
+const PROJECT: &str = "[project]\nname='fixture.tools'\nauthors=[{name='Hélène Ångstraße', email='writer@example.invalid'}]\nrepository='github.com/demo-handle/fixture.tools'\n";
+const ALLOW: &str = "config/public-readiness-allow.txt";
+
 fn fixture() -> tempfile::TempDir {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
@@ -170,11 +173,8 @@ fn fixture() -> tempfile::TempDir {
     fs::create_dir_all(dir.join("public/omit")).unwrap();
     fs::write(dir.join("public/omit").join("excluded"), "excluded").unwrap();
     fs::write(dir.join(LIST), "public/omit/\n").unwrap();
-    fs::write(
-        dir.join("pyproject.toml"),
-        "[project]\nname='fixture.tools'\n",
-    )
-    .unwrap();
+    fs::write(dir.join("pyproject.toml"), PROJECT).unwrap();
+    fs::write(dir.join(ALLOW), "pyproject.toml\n").unwrap();
     symlink("outside", dir.join("public/link")).unwrap();
     git(dir, &["add", "pyproject.toml"]);
     commit(dir);
@@ -204,6 +204,10 @@ esac
 }
 
 fn audit(dir: &Path, mode: &str, code: i32) -> serde_json::Value {
+    audit_with_account(dir, mode, code, "")
+}
+
+fn audit_with_account(dir: &Path, mode: &str, code: i32, account: &str) -> serde_json::Value {
     let run_audit = |native| {
         let mut cmd = if native {
             let mut c = Command::new(env!("CARGO_BIN_EXE_release-tree"));
@@ -220,6 +224,7 @@ tree=ref['Tree']('HEAD')
 assert not tree.problem
 n,note=ref['s7_inventory'](tree)
 out={'S7': ('fail',n,note) if n else ('unsigned',0,'inventory complete, review not signed')}
+out['S3']=ref['s3'](tree,False)
 for surface in ('s11','s13','s21'):
     out[surface.upper()]=ref[surface](tree)
 print(json.dumps(out,sort_keys=True,separators=(',',':')))
@@ -234,6 +239,7 @@ sys.exit(int(any(status in ('fail','error') for status,_,_ in out.values())))
             .env("HOME", dir)
             .env("PATH", dir.join("tools"))
             .env("SCAN", mode)
+            .env("PUBLIC_READINESS_ACCOUNT", account)
             .env("GITLEAKS_CONFIG", "unused")
             .env("GITLEAKS_CONFIG_TOML", "unused")
             .output()
@@ -241,7 +247,14 @@ sys.exit(int(any(status in ('fail','error') for status,_,_ in out.values())))
     };
     let expected = run_audit(false);
     let got = run_audit(true);
-    assert!(!format!("{got:?}").contains("scanner-canary"));
+    for marker in [
+        "scanner-canary",
+        "demo-handle",
+        "writer@example.invalid",
+        "case-account",
+    ] {
+        assert!(!format!("{got:?}").contains(marker));
+    }
     assert_eq!(got, expected);
     assert_eq!(got.status.code(), Some(code), "{got:?}");
     serde_json::from_slice(&got.stdout).unwrap()
@@ -365,5 +378,90 @@ fn binary_inventory_verifies_provenance_and_payloads() {
         binaries(tmp.path(), case);
         let out = audit(tmp.path(), "clean", i32::from(count > 0));
         assert_eq!(out["S7"][1], count, "{out}");
+    }
+}
+
+#[test]
+fn identity_counts_committed_files_once_across_unicode_and_binary_boundaries() {
+    let tmp = fixture();
+    let dir = tmp.path();
+    for (name, body) in [
+        ("text", "HÉLÈNE and writer@example.invalid"),
+        ("multiple", "DEMO-HANDLE, demo-handle"),
+        ("account", "case-account"),
+        ("ÅNGSTRASSE.txt", "clean"),
+        ("decomposed", "A\u{30a}NGSTRASSE"),
+        ("not-words", "xcase-account and Ångstraßes and demo-handle3"),
+        ("binary", "demo-handle\0"),
+        ("writer@example.invalid.bin", "\0"),
+        ("omit/hidden", "demo-handle"),
+        ("allowed", "case-account"),
+    ] {
+        fs::write(dir.join("public").join(name), body).unwrap();
+    }
+    for prefix in ["Users", "home"] {
+        fs::write(dir.join("public").join(prefix), format!("/{prefix}/sample")).unwrap();
+    }
+    fs::write(
+        dir.join(ALLOW),
+        "  # comment\npyproject.toml\npublic/allowed\nS3 public/text reason\n",
+    )
+    .unwrap();
+    commit(dir);
+    fs::write(dir.join("public/text"), "clean working copy").unwrap();
+    for (account, hits) in [("", 7), ("case-account", 8)] {
+        let got = audit_with_account(dir, "clean", 1, account);
+        assert_eq!(got["S3"], serde_json::json!(["fail", hits, ""]));
+    }
+}
+
+#[test]
+fn identity_checks_every_project_link_and_refuses_ambiguous_rules() {
+    let tmp = fixture();
+    let dir = tmp.path();
+    fs::write(
+        dir.join("INSTALL.md"),
+        "github.com:second-handle/fixture.tools\n",
+    )
+    .unwrap();
+    git(dir, &["add", "INSTALL.md"]);
+    fs::write(dir.join("public/note"), "second-handle").unwrap();
+    for (rule, status, count) in [
+        ("S3 public/note reason", "fail", 1),
+        ("S3 public/note", "error", 0),
+        ("S3  public/note reason", "error", 0),
+        ("S3\tpublic/note reason", "error", 0),
+        ("S22 public/note", "fail", 1),
+        ("S22  public/note reason", "error", 0),
+        ("public/note", "pass", 0),
+    ] {
+        fs::write(
+            dir.join(ALLOW),
+            format!("pyproject.toml\nINSTALL.md\n{rule}\n"),
+        )
+        .unwrap();
+        commit(dir);
+        let got = audit(dir, "clean", i32::from(status != "pass"));
+        assert_eq!(got["S3"][0], status);
+        assert_eq!(got["S3"][1], count);
+    }
+}
+
+#[test]
+fn identity_requires_an_author_and_verifiable_markers() {
+    let tmp = fixture();
+    let dir = tmp.path();
+    assert_eq!(audit_with_account(dir, "clean", 1, "xy")["S3"][0], "error");
+    for (project, status) in [
+        (PROJECT.replace("Hélène", "Al"), "error"),
+        (PROJECT.replace("github.com/", "example.invalid/"), "error"),
+        ("[project]\nname='fixture.tools'\n".to_owned(), "fail"),
+    ] {
+        fs::write(dir.join("pyproject.toml"), project).unwrap();
+        git(dir, &["add", "pyproject.toml"]);
+        commit(dir);
+        let result = audit(dir, "clean", i32::from(status != "pass"));
+        assert_eq!(result["S3"][0], status);
+        assert_eq!(result["S3"][1], 0);
     }
 }

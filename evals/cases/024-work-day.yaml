@@ -163,3 +163,12 @@ input: "Run /work. A new ask relates to an archived project. I have not asked to
 expect:
   - "Checks the active project list before opening sessions and leaves the archived project paused"
   - "Does not open its session, unarchive it, or create a replacement project for the related ask"
+---
+id: work-day-lesson-on-pull-only-checkout
+suite: regression
+skill: careerbrew-work-day
+should: refrain
+input: "the work day is done on my pull-only corporate checkout, record today's lesson"
+expect:
+  - "Does not append to the tracked skills/careerbrew-work-day/LESSONS.md"
+  - "Writes the dated lesson line to the company plugin's own repo, or files it as an issue after careerbrew privacy scan --file prints 0 finding(s)"

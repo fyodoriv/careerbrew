@@ -110,11 +110,15 @@ def observe_exit():
         ({"name": distribution.metadata.get("Name"), "version": distribution.version} for distribution in importlib.metadata.distributions()),
         key=lambda item: (item["name"] or "", item["version"]),
     )
+    search_paths = sys.path
+    if "CAREERBREW_DATA_FIXTURE" in os.environ:
+        # The DATA inventory records physical paths, including the source directory.
+        search_paths = [str(Path(path).resolve()) if os.path.isabs(path) else path for path in sys.path]
     report = {
         "catalog_calls": calls,
         "modules": modules,
         "external_modules": external,
-        "sys_path": sys.path,
+        "sys_path": search_paths,
         "prefix": sys.prefix,
         "base_prefix": sys.base_prefix,
         "site_inputs": sites,

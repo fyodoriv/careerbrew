@@ -3,6 +3,7 @@
 //! Each view below is `src/careerbrew/server.py`'s view of the same route,
 //! for the data shapes it reads the same way here:
 //!
+//! - `GET /api/work/projects`: saved projects with status and source counts;
 //! - `GET /api/promises` (`promises.open_list`);
 //! - `GET /api/priority` (`project_priority.summary`: open tasks, the
 //!   projects that link them, their links and ticket keys, and today's
@@ -15,9 +16,10 @@
 
 use crate::json::{self, J};
 use crate::views::{canon_to_j, effective_values, Answer};
-use careerbrew_projects::project_priority;
+use careerbrew_projects::{project_priority, projects};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
+use chrono::DateTime;
 use serde_json::Value;
 use std::path::Path;
 
@@ -45,6 +47,138 @@ pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
         "/api/time-saved" => time_saved(ctx).map(Ok),
         _ => None,
     }
+}
+
+/// Projects without coach-specific prep state. All records are read before any
+/// response is returned so an unsupported record can keep using Python.
+pub(crate) fn work_projects(ctx: &Context) -> Option<J> {
+    if !clock_ok(ctx) {
+        return None;
+    }
+    let data = read_stored(ctx, "work/projects.yaml", true)?;
+    let projects = map_or_empty(mget(map_or_empty(&data)?, "projects").unwrap_or(&Canon::Null))?;
+    let mut ordered: Vec<_> = projects.iter().collect();
+    ordered.sort_by(|(a, _), (b, _)| match (a, b) {
+        (Canon::Str(a), Canon::Str(b)) => a.cmp(b),
+        _ => std::cmp::Ordering::Equal,
+    });
+    let now = crate::token::local_now(ctx);
+    let mut rows = Vec::new();
+    for (name, project) in ordered {
+        let (Canon::Str(name), Canon::Map(record)) = (name, project) else {
+            return None;
+        };
+        if !unique(record) {
+            return None;
+        }
+        match mget(record, "kind") {
+            Some(Canon::Str(kind)) if kind == "promise" => continue,
+            Some(Canon::Str(kind)) if kind == "prep" => return None,
+            _ => {}
+        }
+        let status_keys = [
+            "created_at",
+            "archived_at",
+            "status",
+            "status_since",
+            "status_reason",
+        ];
+        let mut status_values = serde_json::Map::new();
+        for key in status_keys {
+            match mget(record, key) {
+                Some(Canon::Str(value)) => {
+                    status_values.insert(key.into(), Value::String(value.clone()));
+                }
+                None | Some(Canon::Null) => {}
+                _ => return None,
+            }
+        }
+        let archived = status_values
+            .get("archived_at")
+            .and_then(Value::as_str)
+            .is_some_and(|at| !at.is_empty());
+        let status = projects::status_fields(&Value::Object(status_values));
+        let stale_days = match mget(record, "stale_after_days") {
+            Some(Canon::Int(value)) => value.to_string().parse::<i64>().ok()?,
+            None => 7,
+            _ => return None,
+        };
+        let Canon::List(sources) = mget(record, "sources")? else {
+            return None;
+        };
+        let mut last_checked = None;
+        let mut stale = 0;
+        for source in sources {
+            let Canon::Map(source) = source else {
+                return None;
+            };
+            if !unique(source) {
+                return None;
+            }
+            let (Some(Canon::Str(kind)), Some(Canon::Str(reference))) =
+                (mget(source, "kind"), mget(source, "ref"))
+            else {
+                return None;
+            };
+            let reference_only = match mget(source, "reference") {
+                Some(Canon::Bool(value)) => *value,
+                None | Some(Canon::Null) if kind != "url" && !reference.contains("://") => false,
+                _ => return None,
+            };
+            let checked = match mget(source, "checked_at") {
+                None | Some(Canon::Null) => None,
+                Some(Canon::Str(stamp)) if stamp.is_empty() => None,
+                Some(Canon::Str(stamp)) => {
+                    last_checked =
+                        Some(last_checked.map_or(stamp.as_str(), |last: &str| last.max(stamp)));
+                    Some(DateTime::parse_from_rfc3339(stamp).ok()?)
+                }
+                _ => return None,
+            };
+            if !archived
+                && !reference_only
+                && checked.is_none_or(|checked| {
+                    (now - checked).num_microseconds().is_some_and(|age| {
+                        i128::from(age) > i128::from(stale_days) * 86_400_000_000
+                    })
+                })
+            {
+                stale += 1;
+            }
+        }
+        let latest: &[Canon] = match mget(record, "updates") {
+            None | Some(Canon::Null) => &[],
+            Some(Canon::List(rows)) => rows,
+            _ => return None,
+        };
+        let last_update = match latest.last() {
+            Some(row) => match mget(map_or_empty(row)?, "at") {
+                Some(Canon::Str(stamp)) if !stamp.is_empty() => Some(stamp.as_str()),
+                None | Some(Canon::Null | Canon::Str(_)) => last_checked,
+                _ => return None,
+            },
+            None => last_checked,
+        };
+        let field = |key| match mget(record, key) {
+            None => Some(json::s("")),
+            Some(Canon::Str(value)) => Some(json::s(value)),
+            _ => None,
+        };
+        rows.push(json::obj(vec![
+            ("name", json::s(name)),
+            ("title", field("title")?),
+            ("group", field("group")?),
+            ("parent", field("parent")?),
+            ("status", json::s(status["status"].as_str()?)),
+            ("status_reason", json::s(status["status_reason"].as_str()?)),
+            ("status_since", json::s(status["status_since"].as_str()?)),
+            ("last_update", last_update.map_or(J::Null, json::s)),
+            ("sources", J::Int(sources.len() as i64)),
+            ("stale", J::Int(stale)),
+        ]));
+    }
+    make_dirs(ctx, &["work"])?;
+    Some(json::obj(vec![("projects", J::List(rows))]))
 }
 
 // ---------- shared readers ----------

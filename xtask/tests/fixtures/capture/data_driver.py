@@ -13,7 +13,8 @@ _store_source = os.environ["CAREERBREW_CAPTURE_ROOT"] + "/src/careerbrew/store.p
 
 
 def _store_profile(frame, event, _argument):
-    if event == "call" and frame.f_code.co_filename == _store_source and frame.f_code.co_name != "<module>":
+    filename = frame.f_code.co_filename
+    if event == "call" and frame.f_code.co_name != "<module>" and filename.endswith("/store.py") and os.path.realpath(filename) == _store_source:
         if len(_store_calls) >= 1024:
             raise RuntimeError("bootstrap call ledger exceeds bound")
         _store_calls.append({"ordinal": len(_store_calls) + 1, "function": frame.f_code.co_name})
@@ -138,7 +139,7 @@ def invoke(spec, arguments, target, owned, case, role):
     observed_target = actual_target(bound.arguments["path"], owned, spec["observed_target"]["relative"])
     bindings = {name: observed_target if name == "path" else encode(value) for name, value in bound.arguments.items()}
     wire = json.dumps(bindings, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    source = Path(original.__code__.co_filename)
+    source = Path(original.__code__.co_filename).resolve(strict=True)
     entry = {
         "sequence": spec["sequence"],
         "purpose": spec["purpose"],

@@ -1,5 +1,5 @@
-//! Read-only diagnostics for one command and the two primary agent runtimes.
-use careerbrew_setup::value::yaml_read;
+//! Read-only diagnostics for a checkout, one command and the two primary agent runtimes.
+use careerbrew_setup::{value::yaml_read, workflow};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -215,8 +215,303 @@ fn bridge_ok(root: &Path, hashes: &Value, source: &[u8]) -> bool {
             .is_ok_and(|settings| settings["policy"]["allow_implicit_invocation"] == false)
 }
 
+fn git(repo: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git")
+        .current_dir(repo)
+        .args(args)
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn common(repo: &Path) -> Option<PathBuf> {
+    let dir = git(
+        repo,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    Path::new(&dir).canonicalize().ok()
+}
+
+fn source_checkout(repo: &Path, state: &Value, home: &Path) -> Option<PathBuf> {
+    let mine = common(repo)?;
+    let expand = |s: &str| {
+        s.strip_prefix("~/")
+            .map_or_else(|| PathBuf::from(s), |rel| home.join(rel))
+    };
+    for record in state["commandSourceDirs"].as_array()? {
+        let path = record["path"].as_str().map(expand);
+        let dir = path
+            .as_deref()
+            .and_then(|p| if p.is_dir() { Some(p) } else { p.parent() });
+        let owner = record["agentfile"].as_str().map(expand);
+        for folder in [owner.as_deref(), dir].into_iter().flatten() {
+            if common(folder).as_ref() == Some(&mine) {
+                if let Some(top) = git(folder, &["rev-parse", "--show-toplevel"]) {
+                    return Path::new(&top).canonicalize().ok();
+                }
+            }
+        }
+    }
+    None
+}
+
+// Compare only required resources. Extra files in the deployed copy belong to its owner.
+fn same_skill(source: &Path, target: &Path, repo: &Path) -> bool {
+    if !target.is_dir() {
+        return false;
+    }
+    if source
+        .canonicalize()
+        .is_ok_and(|p| target.canonicalize().ok().as_ref() == Some(&p))
+    {
+        return true;
+    }
+    let mut pending = vec![source.to_owned()];
+    while let Some(dir) = pending.pop() {
+        let Ok(children) = fs::read_dir(dir) else {
+            return false;
+        };
+        for child in children {
+            let Ok(child) = child else { return false };
+            if child.file_name() == "__pycache__" || child.file_name() == ".DS_Store" {
+                continue;
+            }
+            let path = child.path();
+            if path.is_dir() {
+                if !path.is_symlink() {
+                    pending.push(path)
+                }
+            } else if path.is_file() {
+                let deployed = target.join(path.strip_prefix(source).unwrap());
+                let Ok(want) = workflow::read(&path, repo, None) else {
+                    return false;
+                };
+                if !deployed.is_file() || fs::read(deployed).ok() != Some(want) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+fn short(home: &Path, path: &Path) -> String {
+    path.strip_prefix(home).map_or_else(
+        |_| path.display().to_string(),
+        |s| format!("~/{}", s.display()),
+    )
+}
+
+struct Deployment<'a> {
+    home: &'a Path,
+    claude: Option<PathBuf>,
+    codex: Option<PathBuf>,
+    hashes: Value,
+    paths: Vec<PathBuf>,
+}
+
+impl Deployment<'_> {
+    fn check_repository(
+        &self,
+        report: &mut Report,
+        repo: &Path,
+        state: &Value,
+    ) -> Result<(), &'static str> {
+        let checkout = if let Some(src) = source_checkout(repo, state, self.home) {
+            src
+        } else if self.claude.is_none() && self.codex.is_none() {
+            println!("ok    careerbrew commands not deployed by agentbrew (optional: agentbrew sync in this repo)");
+            return Ok(());
+        } else {
+            report.fail("required Careerbrew command source is not registered; sync from the Careerbrew checkout",SYNC);
+            repo.canonicalize().map_err(|_| "unreadable checkout")?
+        };
+        let inventory = workflow::repository(&checkout).map_err(|_| "unreadable inventory")?;
+        for problem in inventory.problems {
+            report.fail(&problem, SYNC)
+        }
+        let mut commands = vec![];
+        for entry in inventory.entries {
+            if entry.kind == workflow::Kind::Command {
+                commands.push(entry.path);
+                continue;
+            }
+            let skill = entry.path.parent().unwrap();
+            let name = skill.file_name().unwrap();
+            for (agent, root) in [("claude-code", &self.claude), ("codex", &self.codex)] {
+                let Some(root) = root else { continue };
+                if same_skill(skill, &root.join("skills").join(name), &checkout)
+                    || (agent == "codex"
+                        && same_skill(
+                            skill,
+                            &self.home.join(".agents/skills").join(name),
+                            &checkout,
+                        ))
+                {
+                    continue;
+                }
+                report.fail(&format!("required {agent} skill {} missing or stale; preserve owner edits and sync its source",name.to_string_lossy()),SYNC)
+            }
+        }
+        let branch = git(&checkout, &["branch", "--show-current"]).unwrap_or_default();
+        let label = short(self.home, &checkout);
+        let pull = format!("git -C {label} pull --ff-only && {SYNC}");
+        if branch == "main" {
+            let mut added = std::collections::BTreeSet::new();
+            for source in inventory.command_sources {
+                let rel = source.strip_prefix(&checkout).unwrap().to_string_lossy();
+                let diff = git(
+                    &checkout,
+                    &[
+                        "diff",
+                        "--name-only",
+                        "--diff-filter=A",
+                        "HEAD...origin/main",
+                        "--",
+                        &rel,
+                    ],
+                )
+                .unwrap_or_default();
+                for line in diff.lines() {
+                    let path = Path::new(line);
+                    if path.extension().is_some_and(|ext| ext == "md")
+                        && !commands.iter().any(|p| p.file_name() == path.file_name())
+                    {
+                        added.insert(path.file_stem().unwrap().to_string_lossy().into_owned());
+                    }
+                }
+            }
+            for name in added {
+                report.fail(
+                    &format!("/{name} is on origin/main but not in the source checkout {label}"),
+                    &pull,
+                )
+            }
+        } else if !branch.is_empty() {
+            println!("ok    commands deploy from branch {branch} in {label}");
+        }
+        commands.sort();
+        for source in commands {
+            let Ok(want) = workflow::read(&source, &checkout, None) else {
+                report.fail(
+                    "declared command body is outside its checkout or unreadable",
+                    SYNC,
+                );
+                continue;
+            };
+            let rel = source.strip_prefix(&checkout).unwrap().to_string_lossy();
+            let behind = branch == "main"
+                && git(
+                    &checkout,
+                    &["rev-list", "--count", "HEAD..origin/main", "--", &rel],
+                )
+                .is_some_and(|n| n != "0");
+            self.check_command(report, &source, &want, behind.then_some((&label, &pull)))?;
+        }
+        Ok(())
+    }
+
+    fn check_command(
+        &self,
+        report: &mut Report,
+        source: &Path,
+        want: &[u8],
+        behind: Option<(&str, &str)>,
+    ) -> Result<(), &'static str> {
+        let Self {
+            home,
+            claude,
+            codex,
+            hashes,
+            paths,
+        } = self;
+        let required = claude.is_some() || codex.is_some();
+        let short = |p: &Path| short(home, p);
+
+        let stem = source
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or("invalid command")?;
+        let name = source.file_name().unwrap();
+        if let Some(client) = claude {
+            let path = client.join("commands").join(name);
+            if !paths.contains(&path) && fs::read(path).ok().as_deref() != Some(want) {
+                report.fail(&format!("required Claude command /{stem} missing or stale; inspect agentbrew prerequisites and preserve owner edits"),SYNC)
+            }
+        }
+        if let Some(client) = codex {
+            let suffix = Path::new("prompts").join(name);
+            let bridge = format!("agentbrew-command-{stem}");
+            let mut roots = std::collections::BTreeSet::from([client.join("skills").join(&bridge)]);
+            for path in paths.iter().filter(|p| p.starts_with(client)) {
+                if path.ends_with(&suffix) && !prompt_ok(path, want) {
+                    report.fail(&format!("/{stem} native prompt missing, edited or stale: {} (preserve owner edits before source sync)",short(path)),SYNC);
+                }
+                if path.ends_with(Path::new(&bridge).join("references/command.md")) {
+                    roots.insert(path.ancestors().nth(2).unwrap().to_owned());
+                }
+            }
+            for root in roots {
+                if !bridge_ok(&root, hashes, want) {
+                    report.fail(&format!("/{stem} native command bridge missing, edited or unsafe: {} (preserve owner edits before source sync)",short(&root)),SYNC);
+                }
+            }
+        }
+        let suffix = Path::new("commands").join(name);
+        let (mut edited, mut stale, mut missing) = (vec![], vec![], vec![]);
+        let mut count = 0;
+        for path in paths
+            .iter()
+            .filter(|p| p.ends_with(&suffix) && p.ancestors().nth(2).is_some_and(Path::is_dir))
+        {
+            count += 1;
+            if !path.is_file() {
+                missing.push(format!("{} (missing)", short(path)));
+                continue;
+            }
+            let data = fs::read(path).map_err(|_| "unreadable copy")?;
+            if data != want {
+                if hashes[path.to_string_lossy().as_ref()] != digest(&data) {
+                    edited.push(short(path))
+                }
+                stale.push(format!("{} (older than its source)", short(path)));
+            }
+        }
+        if count == 0 {
+            if !required {
+                println!("ok    /{stem} not deployed yet (optional: {SYNC})")
+            }
+        } else if !edited.is_empty() {
+            report.fail(
+                &format!(
+                    "/{stem} deployed copy was edited by hand, so agentbrew sync skips it: {}",
+                    edited.join(", ")
+                ),
+                "agentbrew status --verbose",
+            )
+        } else if !missing.is_empty() || !stale.is_empty() {
+            stale.extend(missing);
+            report.fail(
+                &format!("/{stem} deployed copy is out of date: {}", stale.join(", ")),
+                SYNC,
+            )
+        } else if let Some((label, pull)) = behind {
+            report.fail(
+                &format!("/{stem} source checkout {label} is behind origin/main"),
+                pull,
+            )
+        } else {
+            println!("ok    /{stem} deployed and current ({count} copies)")
+        }
+        Ok(())
+    }
+}
+
 fn audit(
-    source: &Path,
+    target: &Path,
+    repository: bool,
     manifest: &Path,
     state: &Value,
     home: &Path,
@@ -225,11 +520,11 @@ fn audit(
     let codex = configured(state, home, "codex", ".codex");
     let required = claude.is_some() || codex.is_some();
     let mut report = Report::default();
-    let doc: Value = fs::read(manifest)
+    let mut doc: Value = fs::read(manifest)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
-    let hashes = &doc["hashes"];
+    let hashes = doc.get_mut("hashes").map(Value::take).unwrap_or_default();
     let mut paths = vec![];
     if let Some(map) = hashes.as_object() {
         paths.extend(map.keys().map(PathBuf::from));
@@ -242,82 +537,18 @@ fn audit(
         println!("ok    deployed commands not checked: no agentbrew manifest (agentbrew sync deploys them)");
         return Ok(report);
     }
-    let stem = source
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .ok_or("invalid command")?;
-    let name = source.file_name().unwrap();
-    let want = fs::read(source).map_err(|_| "unreadable command")?;
-    let short = |p: &Path| {
-        p.strip_prefix(home).map_or_else(
-            |_| p.display().to_string(),
-            |s| format!("~/{}", s.display()),
-        )
+    let deployment = Deployment {
+        home,
+        claude,
+        codex,
+        hashes,
+        paths,
     };
-    if let Some(client) = claude {
-        let path = client.join("commands").join(name);
-        if !paths.contains(&path) && fs::read(path).ok().as_ref() != Some(&want) {
-            report.fail(&format!("required Claude command /{stem} missing or stale; inspect agentbrew prerequisites and preserve owner edits"),SYNC)
-        }
-    }
-    if let Some(client) = codex {
-        let suffix = Path::new("prompts").join(name);
-        let bridge = format!("agentbrew-command-{stem}");
-        let mut roots = std::collections::BTreeSet::from([client.join("skills").join(&bridge)]);
-        for path in paths.iter().filter(|p| p.starts_with(&client)) {
-            if path.ends_with(&suffix) && !prompt_ok(path, &want) {
-                report.fail(&format!("/{stem} native prompt missing, edited or stale: {} (preserve owner edits before source sync)",short(path)),SYNC);
-            }
-            if path.ends_with(Path::new(&bridge).join("references/command.md")) {
-                roots.insert(path.ancestors().nth(2).unwrap().to_owned());
-            }
-        }
-        for root in roots {
-            if !bridge_ok(&root, hashes, &want) {
-                report.fail(&format!("/{stem} native command bridge missing, edited or unsafe: {} (preserve owner edits before source sync)",short(&root)),SYNC);
-            }
-        }
-    }
-    let suffix = Path::new("commands").join(name);
-    let (mut edited, mut stale, mut missing) = (vec![], vec![], vec![]);
-    let mut count = 0;
-    for path in paths
-        .iter()
-        .filter(|p| p.ends_with(&suffix) && p.ancestors().nth(2).is_some_and(Path::is_dir))
-    {
-        count += 1;
-        if !path.is_file() {
-            missing.push(format!("{} (missing)", short(path)));
-            continue;
-        }
-        let data = fs::read(path).map_err(|_| "unreadable copy")?;
-        if data != want {
-            if hashes[path.to_string_lossy().as_ref()] != digest(&data) {
-                edited.push(short(path))
-            }
-            stale.push(format!("{} (older than its source)", short(path)));
-        }
-    }
-    if count == 0 {
-        if !required {
-            println!("ok    /{stem} not deployed yet (optional: {SYNC})")
-        }
-    } else if !edited.is_empty() {
-        report.fail(
-            &format!(
-                "/{stem} deployed copy was edited by hand, so agentbrew sync skips it: {}",
-                edited.join(", ")
-            ),
-            "agentbrew status --verbose",
-        )
-    } else if !missing.is_empty() || !stale.is_empty() {
-        stale.extend(missing);
-        report.fail(
-            &format!("/{stem} deployed copy is out of date: {}", stale.join(", ")),
-            SYNC,
-        )
+    if repository {
+        deployment.check_repository(&mut report, target, state)?;
     } else {
-        println!("ok    /{stem} deployed and current ({count} copies)")
+        let want = fs::read(target).map_err(|_| "unreadable command")?;
+        deployment.check_command(&mut report, target, &want, None)?;
     }
     Ok(report)
 }
@@ -325,15 +556,27 @@ fn audit(
 fn run() -> Result<Report, &'static str> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let [mode, state, rest @ ..] = args.as_slice() else {
-        return Err("expected runtime STATE or command STATE MANIFEST SOURCE");
+        return Err(
+            "expected runtime STATE, command STATE MANIFEST SOURCE or check STATE MANIFEST REPO",
+        );
     };
     let home = PathBuf::from(env::var_os("HOME").ok_or("missing HOME")?);
     let saved = fs::read_to_string(state)
         .ok()
         .and_then(|text| yaml_read(&text).ok())
         .unwrap_or_default();
-    if mode == "runtime" && rest.is_empty() {
-        let mut report = Report::default();
+    if (mode == "runtime" && rest.is_empty()) || (mode == "check" && rest.len() == 2) {
+        let mut report = if mode == "check" {
+            audit(
+                Path::new(&rest[1]),
+                true,
+                Path::new(&rest[0]),
+                &saved,
+                &home,
+            )?
+        } else {
+            Report::default()
+        };
         for (name, folder, bin) in [
             ("claude-code", ".claude", "claude"),
             ("codex", ".codex", "codex"),
@@ -346,9 +589,15 @@ fn run() -> Result<Report, &'static str> {
         }
         Ok(report)
     } else if mode == "command" && rest.len() == 2 {
-        audit(Path::new(&rest[1]), Path::new(&rest[0]), &saved, &home)
+        audit(
+            Path::new(&rest[1]),
+            false,
+            Path::new(&rest[0]),
+            &saved,
+            &home,
+        )
     } else {
-        Err("expected runtime STATE or command STATE MANIFEST SOURCE")
+        Err("expected runtime STATE, command STATE MANIFEST SOURCE or check STATE MANIFEST REPO")
     }
 }
 fn main() -> ExitCode {

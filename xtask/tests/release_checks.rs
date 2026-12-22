@@ -5,20 +5,6 @@ use std::{
     process::{Command, Stdio},
 };
 
-const ORACLE: &str = r#"
-import sys, json, runpy
-r = runpy.run_path("scripts/release-on-need.py")
-def decision(d):
-    if d["op"] == "workflow":
-        return r["evaluate_workflow_run"](d["event"],d["payload"],d["candidate"],d["main"],d["ci"])
-    if d["op"] == "checks":
-        return r["evaluate_checks"](d["runs"], d.get("required", r["DEFAULT_REQUIRED_CHECKS"]))
-    plan = r["plan_release"]([r["Commit"]("synthetic", **c) for c in d["commits"]], d["tags"], d["file"])
-    if plan:
-        return dict(version=plan.version, tag=plan.tag, bump=plan.bump, previous_tag=plan.previous_tag, notes=r["build_notes"](plan,d["repo"]))
-print(json.dumps([decision(d) for d in json.load(sys.stdin)]))
-"#;
-
 fn run(cmd: &mut Command, input: &Value) -> Value {
     let mut child = cmd
         .stdin(Stdio::piped())
@@ -36,20 +22,18 @@ fn run(cmd: &mut Command, input: &Value) -> Value {
     serde_json::from_slice(&out.stdout).unwrap()
 }
 
-fn compare(cases: Vec<Value>) {
-    let inputs = Value::Array(cases);
-    let expected = run(
-        Command::new("python3")
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
-            .args(["-c", ORACLE]),
-        &inputs,
-    );
-    for (i, case) in inputs.as_array().unwrap().iter().enumerate() {
+fn compare(name: &str, cases: Vec<Value>) {
+    // Expected decisions and exact notes from the Python driver at 00a3c0297.
+    let recorded: Value =
+        serde_json::from_str(include_str!("fixtures/release-policy.json")).unwrap();
+    let expected = recorded[name].as_array().unwrap();
+    assert_eq!(cases.len(), expected.len(), "{name}");
+    for (case, want) in cases.iter().zip(expected) {
         let actual = run(
             &mut Command::new(env!("CARGO_BIN_EXE_release-checks")),
             case,
         );
-        assert_eq!(actual, expected[i], "{case}");
+        assert_eq!(&actual, want, "{case}");
         assert!(!actual.to_string().contains("BODY_ONLY"));
     }
 }
@@ -75,7 +59,14 @@ fn workflow_trigger_and_tip() {
         cases.push(json!({"op":"workflow","event":"workflow_run","payload":{"workflow_run":{"event":event,"head_branch":branch,"conclusion":conclusion}},"candidate":"aaaa1111","main":tip,"ci":ci}));
     }
     cases.push(json!({"op":"workflow","event":"workflow_dispatch","payload":{},"candidate":"abcd","main":"abcd","ci":"success"}));
-    compare(cases);
+    for (candidate, ci) in [
+        ("old", Some("success")),
+        ("abcd", None),
+        ("abcd", Some("failure")),
+    ] {
+        cases.push(json!({"op":"workflow","event":"workflow_dispatch","payload":{},"candidate":candidate,"main":"abcd","ci":ci}));
+    }
+    compare("workflow", cases);
 }
 
 #[test]
@@ -106,7 +97,17 @@ fn latest_run_wins_and_extra_failures_block() {
         }
         cases.push(json!({"op":"checks","runs":[good,ready,{"id":3,"name":name,"status":"queued","conclusion":null}]}));
     }
-    compare(cases);
+    for name in ["public-readiness", "extra-check"] {
+        for status in ["queued", "in_progress"] {
+            cases.push(json!({"op":"checks","runs":[good,ready,{"id":6,"name":name,"status":status,"conclusion":null}]}));
+        }
+    }
+    let failed =
+        json!({"id":10,"name":"public-readiness","status":"completed","conclusion":"failure"});
+    cases.push(json!({"op":"checks","runs":[good]}));
+    cases.push(json!({"op":"checks","runs":[good,ready,failed]}));
+    cases.push(json!({"op":"checks","runs":[good,ready,failed,{"id":11,"name":"public-readiness","status":"completed","conclusion":"success"}]}));
+    compare("checks", cases);
 }
 
 #[test]
@@ -134,5 +135,5 @@ fn semantic_versions_and_subject_only_notes() {
             cases.push(json!({"op":"plan","repo":"example/project","file":file,"tags":tags,"commits":commits}));
         }
     }
-    compare(cases);
+    compare("plans", cases);
 }

@@ -23,6 +23,7 @@ import struct
 import subprocess
 import unicodedata
 import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -145,6 +146,16 @@ def term_pattern(term: str) -> re.Pattern[str]:
     return re.compile(body, re.IGNORECASE)
 
 
+def _public_term_pattern(term: str) -> str | None:
+    """Use word boundaries and allow spaces only where the configured term has them."""
+    core = normalize(term)
+    if not core.strip():
+        return None
+    body = _SEP.join(r"[_\-.]*".join(map(_char, word)) for word in core.split()) if len(core) >= 5 else re.escape(core)
+    return rf"(?:\b(?:the|a|an)\s+)?(?<!\w)(?:{body})(?!\w)"
+
+
+_OFFICE_ID = r"(?=[\w-]*\d)\w+(?:-\w+)*\b"
 PUBLIC_PATTERNS = [
     re.compile(r"(?:https?|hxxps?|ftp)s?:/+\S*|mailto:\S*", re.IGNORECASE),  # URLs and remnants
     re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"),  # email addresses
@@ -166,7 +177,7 @@ PUBLIC_PATTERNS = [
     re.compile(r"\b[A-Z][A-Z0-9]{1,9}-\d+\b"),  # ticket keys (ZBR-7)
     re.compile(r"(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b"),  # phone numbers
     re.compile(r"\b\d{1,6}\s+(?:[A-Z][a-z]+\s+){1,3}(?:St|Street|Ave|Avenue|Rd|Road|Blvd|Dr|Drive|Ln|Lane|Way)\b\.?"),  # street addresses
-    re.compile(r"\b(?:room|rm|bldg|building|floor|desk)\s+\w+(?:\s+(?:bldg|building|floor)\s+\w+)?", re.IGNORECASE),  # office locations
+    re.compile(rf"\b(?:room|rm|bldg|building|floor|desk)\s+{_OFFICE_ID}(?:\s+(?:bldg|building|floor)\s+{_OFFICE_ID})?", re.IGNORECASE),  # numbered office locations
     re.compile(r"\b(?:employee|badge|staff|personnel)\s+(?:id|number|no\.?|#)\s*\w+", re.IGNORECASE),  # employee ids
 ]
 TECH_WORDS = {"OAuth2", "IPv4", "IPv6", "HTTP2", "HTTP3", "Python3", "ES2015", "ES2020", "UTF-8", "SHA256", "S3", "EC2", "ARM64", "x86_64", "AV1", "H264", "WCAG2"}
@@ -212,6 +223,35 @@ COMMON_COMPOUNDS = {
     "follow-up",
     "user-facing",
     "customer-facing",
+    "event-driven",
+    "server-side",
+    "client-side",
+    "cross-functional",
+    "cross-platform",
+    "cross-cutting",
+    "cloud-native",
+    "test-driven",
+    "domain-driven",
+    "behavior-driven",
+    "model-driven",
+    "high-throughput",
+    "high-availability",
+    "high-volume",
+    "fault-tolerant",
+    "zero-downtime",
+    "multi-tenant",
+    "multi-cloud",
+    "multi-threaded",
+    "single-page",
+    "machine-learning",
+    "cost-effective",
+    "well-known",
+    "backward-compatible",
+    "first-class",
+    "long-running",
+    "time-series",
+    "state-of-the-art",
+    "time-to-market",
 }
 COMMON_CAMEL = {
     "JavaScript",
@@ -242,14 +282,47 @@ COMMON_CAMEL = {
     "WebSocket",
     "OAuth",
     "YouTube",
+    "gRPC",
+    "tRPC",
+    "iPhone",
+    "iPad",
+    "watchOS",
+    "tvOS",
+    "visionOS",
+    "WebAssembly",
+    "WebRTC",
+    "NumPy",
+    "RabbitMQ",
+    "ClickHouse",
+    "CockroachDB",
+    "OpenAPI",
+    "OpenSearch",
+    "OpenShift",
+    "GitOps",
+    "FinOps",
+    "DevSecOps",
+    "NodeJS",
+    "PhD",
+    "SonarQube",
+    "ArgoCD",
+    "TeamCity",
+    "CloudWatch",
+    "eBPF",
+    "mTLS",
+    "WebSockets",
 }
 
 
-def public_suspects(text: str) -> list[str]:
-    """Words that may be internal names no rule can detect; the user reviews them before posting."""
+def public_suspects(text: str, approved: Iterable[str] = ()) -> list[str]:
+    """Words that may be internal names no rule can detect; the user reviews them before posting.
+
+    `approved` holds words the user marked public (the `approved_words` list in profile.yaml), compared with no case."""
+    ok = {w.lower() for w in approved}
     out = set()
     for raw in text.split():
         t = raw.strip(".,;:!?()[]{}\"'")
+        if t.lower() in ok:
+            continue
         parts = t.split("-")
         if len(parts) > 1 and t.lower() not in COMMON_COMPOUNDS and all(p.isalpha() for p in parts) and any(len(p) >= 5 for p in parts):
             out.add(t)
@@ -265,11 +338,12 @@ _DANGLING = re.compile(
 
 
 def scrub_public(text: str, terms: list[str] | None = None, replacement: str = "an internal project") -> str:
-    """Make text safe to publish: drop URLs, emails, hosts, IPs, paths, refs, ids, and secrets; replace terms."""
+    """Clean up public text before the caller checks it with the broad leak detector."""
     terms = sensitive_terms() if terms is None else terms
     text = normalize(text)
     for t in terms:
-        text = re.sub(rf"(?:\b(?:the|a|an)\s+)?\w*(?:{term_pattern(t).pattern})\w*", replacement, text, flags=re.IGNORECASE)
+        if pattern := _public_term_pattern(t):
+            text = re.sub(pattern, replacement, text, flags=re.IGNORECASE)
     for pat in PUBLIC_PATTERNS:
         text = pat.sub("", text)
     text = " ".join(tok for tok in text.split() if not _identifier_shaped(tok))

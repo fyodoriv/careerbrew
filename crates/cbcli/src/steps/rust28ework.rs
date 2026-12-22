@@ -112,13 +112,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// could read differently from Python.
 fn redaction_terms(ctx: &Ctx) -> Option<Vec<String>> {
     let plugins = super::machine_facts::plugins()?;
-    let mut terms = super::machine_facts::sensitive_terms(ctx, &plugins)?;
-    let mut seen = std::collections::HashSet::new();
-    terms.retain(|term| seen.insert(term.clone()));
-    // `sorted(set(terms), key=len, reverse=True)`: equal lengths keep set
-    // order in Python, which no overlap of two distinct terms can show.
-    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
-    Some(terms)
+    // `sensitive_terms` already dedupes and sorts longest first.
+    super::machine_facts::sensitive_terms(ctx, &plugins)
 }
 
 /// Python's `say` on each printed line: `print(privacy.redact(text))`.
@@ -841,7 +836,8 @@ fn graph_problems(every: &[(String, Canon)]) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-/// `calendar.now().isoformat(timespec="seconds")`.
+/// `calendar.now().astimezone(UTC).isoformat(timespec="seconds")`: the
+/// `created_at` of a new record is UTC (`projects.py` schema docstring).
 fn now_iso(ctx: &Ctx, store: &Store) -> Option<String> {
     use chrono::TimeZone;
     let settings = match store
@@ -878,7 +874,11 @@ fn now_iso(ctx: &Ctx, store: &Store) -> Option<String> {
         }
         _ => chrono::Utc::now().with_timezone(&zone).fixed_offset(),
     };
-    Some(at.format("%Y-%m-%dT%H:%M:%S%:z").to_string())
+    Some(
+        at.with_timezone(&chrono::Utc)
+            .format("%Y-%m-%dT%H:%M:%S+00:00")
+            .to_string(),
+    )
 }
 
 /// True when `json.dumps(value, sort_keys=True)` writes it: no date or

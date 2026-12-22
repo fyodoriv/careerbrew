@@ -119,7 +119,8 @@ pub(super) fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
 }
 
 /// `privacy.sensitive_terms()`: the data root's terms file, the profile's
-/// name, employer, email and `sensitive` list, then each plugin's terms.
+/// name, employer, email and `sensitive` list, then each plugin's terms,
+/// deduplicated and longest first.
 pub(super) fn sensitive_terms(ctx: &Ctx, plugins: &[Installed]) -> Option<Vec<String>> {
     let context = Context::from_env().ok()?;
     let store = context.store();
@@ -160,7 +161,19 @@ pub(super) fn sensitive_terms(ctx: &Ctx, plugins: &[Installed]) -> Option<Vec<St
             }
         }
     }
+    dedupe_longest_first(&mut terms);
     Some(terms)
+}
+
+/// `sorted(set(terms), key=len, reverse=True)`: drop repeats, then put the
+/// longest term first so redaction removes a whole phrase before its parts.
+/// Python's `len` counts code points, as `chars().count()` does. Equal
+/// lengths keep set order in Python, which no overlap of two distinct terms
+/// can show.
+pub(super) fn dedupe_longest_first(terms: &mut Vec<String>) {
+    let mut seen = std::collections::HashSet::new();
+    terms.retain(|term| seen.insert(term.clone()));
+    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
 }
 
 /// `store.read_yaml(profile.yaml, {}) or {}` as a map; None when it is not

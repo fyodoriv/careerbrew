@@ -66,6 +66,24 @@ fn new_user_with_an_installed_plugin_writes_the_same_page_as_python() {
     assert_same(&h, &args(&[]), true, "machine.new-user");
 }
 
+/// A short term in the data root and a longer one from the plugin (#700):
+/// Python redacts the longer term whole. Synthetic terms.
+#[test]
+fn new_user_redacts_overlapping_terms_longest_first() {
+    strict(NOW);
+    let h = home(
+        "rust28b-newuser-overlap",
+        &[&["plugin", "new", "Zyxquo", "--no-prompt"]],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("sensitive-terms.txt", "zyx\n"),
+        ],
+    );
+    plant_repos(&h);
+    assert_same(&h, &args(&[]), true, "machine.new-user");
+}
+
 /// Pages off: the step lines, on a corporate machine, in a sealed home,
 /// with no tools and a `--repos` folder that does not exist.
 #[test]

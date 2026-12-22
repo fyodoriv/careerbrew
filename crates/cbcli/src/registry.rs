@@ -253,6 +253,7 @@ impl Reader<'_> {
 pub struct Registry {
     pub rows: Vec<Json>,
     pub help: Vec<(String, String)>,
+    list_options: Json,
 }
 
 impl Registry {
@@ -274,7 +275,22 @@ impl Registry {
                 .collect::<Result<Vec<_>, _>>()?,
             _ => return Err("registry has no help".into()),
         };
-        Ok(Registry { rows, help })
+        let list_options = root
+            .get("meta")
+            .and_then(|m| m.get("list_options"))
+            .cloned()
+            .unwrap_or(Json::Null);
+        Ok(Registry {
+            rows,
+            help,
+            list_options,
+        })
+    }
+
+    /// The public "many" field also covers positional lists and does not
+    /// distinguish a single value per occurrence from a group of values.
+    pub(crate) fn list_mode(&self, command: &str, dest: &str) -> Option<&str> {
+        self.list_options.get(command)?.get(dest)?.as_str()
     }
 
     /// The help text of one parser path ("" for the root).

@@ -1489,6 +1489,20 @@ fn render(info: &Info, src: &[(String, Pairs)], with_sources: bool) -> Option<St
     Some(lines.join("\n") + "\n")
 }
 
+/// True when `settings.yaml` holds a `pro_data_url` that is not empty.
+fn pro_data_url_set(ctx: &Ctx, io: &Io) -> Option<bool> {
+    let value = io
+        .store()
+        .read_yaml(
+            &ctx.root.join("settings.yaml"),
+            Canon::Map(Vec::new()),
+            false,
+        )
+        .ok()?;
+    let settings = pairs(value)?;
+    Some(get(&settings, "pro_data_url").is_some_and(truthy))
+}
+
 fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let raw = args.text("company")?;
     if !printable(raw) {
@@ -1502,6 +1516,10 @@ fn interview(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let level = args.int("level")?;
     let show = args.flag("show");
     let with_sources = !args.flag("no_sources");
+    // A set `pro_data_url` adds one link line (issue #306): only Python writes it.
+    if pro_data_url_set(ctx, io)? {
+        return None;
+    }
     let cs = companies(io)?;
     let steps_file = yaml_map(io, &knowledge().join("interview").join("steps.yaml"))?;
     let all = match get(&steps_file, "steps") {
