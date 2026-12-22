@@ -377,6 +377,16 @@ pub(crate) fn which(name: &str) -> Option<PathBuf> {
 /// `self_update.FRESH_SECONDS`: a successful refresh is reused for 30 minutes.
 const FRESH_SECONDS: i64 = 30 * 60;
 
+/// `build-native.sh --check`: false means that the next call really builds.
+fn native_fresh(argv: &[String], repo: &Path) -> bool {
+    std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .arg("--check")
+        .current_dir(repo)
+        .output()
+        .is_ok_and(|done| done.status.success())
+}
+
 /// `self_update._clean_heads`: `(top, git status --porcelain=v2 --branch)`
 /// for every checkout, or None when any checkout is dirty, behind, ahead,
 /// detached, or git fails (then no stamp is written or reused).
@@ -667,6 +677,18 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .to_vec(),
             ),
         ];
+        // The daily refresh keeps this program as new as the source it pulls.
+        // The script puts the new file in place with one rename, so this
+        // running process keeps the file it started from.
+        if repo.join("scripts/build-native.sh").is_file() {
+            commands.insert(
+                1,
+                (
+                    "native program",
+                    vec!["bash".into(), "scripts/build-native.sh".into()],
+                ),
+            );
+        }
         let mut blocked = false;
         if agents && repo.join("Agentfile.yaml").is_file() {
             match &agentbrew {
@@ -687,20 +709,28 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         if !blocked {
             for (name, argv) in commands {
+                if name == "native program" && !native_fresh(&argv, &repo) {
+                    eprintln!("native program: building; this can take several minutes");
+                }
                 let (mut good, mut detail) =
                     careerbrew_setup::preflight::repair_detail(&argv, &repo);
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
                     (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
                 }
                 repairs.push((name.to_owned(), good, detail));
-                if !good {
+                // Python still runs the day without a new program.
+                if !good && name != "native program" {
                     ok = false;
                     break;
                 }
             }
         }
     }
-    if ok && !write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
+    // A failed native build is not a recent success: the next start tries again.
+    if ok
+        && repairs.iter().all(|(_, good, _)| *good)
+        && !write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh)
+    {
         return None;
     }
 
@@ -763,6 +793,8 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for (name, good, detail) in &repairs {
             let note = if *good {
                 "ok"
+            } else if name == "native program" {
+                "failed; the work day still starts, on Python"
             } else {
                 "failed; repair this before starting /work"
             };

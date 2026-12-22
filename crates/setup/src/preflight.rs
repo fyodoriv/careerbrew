@@ -596,7 +596,16 @@ pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
         Ok(child) => child,
         Err(_) => return (false, "could not start".into()),
     };
-    let deadline = Instant::now() + Duration::from_secs(300);
+    // A first release build takes minutes (`self_update.repair_detail`).
+    let limit = if argv
+        .last()
+        .is_some_and(|arg| arg == "scripts/build-native.sh")
+    {
+        1800
+    } else {
+        300
+    };
+    let deadline = Instant::now() + Duration::from_secs(limit);
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return (true, String::new()),
@@ -622,7 +631,7 @@ pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return (false, "timed out after 300 seconds".into());
+                return (false, format!("timed out after {limit} seconds"));
             }
             Err(_) => {
                 let _ = child.kill();

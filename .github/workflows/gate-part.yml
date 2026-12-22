@@ -182,17 +182,6 @@ jobs:
           TZ=UTC scripts/release-oracle.sh replay
           TZ=Asia/Tokyo scripts/release-oracle.sh replay
 
-      - name: TEMPORARY record the component verification again
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
-        run: scripts/component-oracle.sh record-verify
-
-      - name: TEMPORARY keep the recording
-        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: verify-json
-          path: xtask/tests/fixtures/oracle/verify.json
-
       - name: Replay component comparisons without Python
         if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
         run: scripts/component-oracle.sh replay
@@ -230,8 +219,6 @@ jobs:
         # needs `careerbrew` on PATH.
         run: |
           PATH="$RUNNER_TEMP/bin:$PATH" CAREERBREW_BIN_DIR="$RUNNER_TEMP/bin" scripts/setup.sh
-          # TEMPORARY: time a build that changes nothing. Removed before the final head.
-          SECONDS=0; scripts/build-native.sh; echo "NATIVE-NOOP ${SECONDS}s"; du -sh target/native-build || true
 
       # A hung apt or download once held a gate part for its whole 60-minute
       # limit. Each try gets 10 minutes; a failed or stuck first try runs once more.
