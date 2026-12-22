@@ -1122,6 +1122,8 @@ mod tests {
 
     #[test]
     fn effective_rows_follow_the_settings_vectors() {
+        // `from_env` needs a data root; this one holds no plugin lock.
+        std::env::set_var("CAREERBREW_HOME", "/nonexistent-root");
         let mut ctx = Context::from_env().unwrap();
         ctx.root = "/nonexistent-root".into();
         let J::Obj(top) = effective(&ctx, &Canon::Map(Vec::new())).unwrap() else {
