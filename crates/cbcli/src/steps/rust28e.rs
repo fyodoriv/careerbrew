@@ -9,8 +9,7 @@
 //!   new random one, as Python does, after the last refusal;
 //! - the host name is printable ASCII;
 //! - every event-log row the reader counts has a shape Python reads the
-//!   same way (a string stamp, a finite run time, no NaN token), and the
-//!   run-time sum needs no compensation (Python 3.12's float `sum`);
+//!   same way (a string stamp, a finite run time, no NaN token);
 //! - every `time_baseline_*` setting is one `time_saved` reads the same way.
 //!
 //! It writes `out/field.json` (a plaintext-by-design folder) only when the
@@ -212,64 +211,33 @@ fn negative_zero_inside(value: &Canon) -> bool {
 }
 
 /// One row `field._rows` or `time_saved._runs` counts, in a shape both
-/// readers read the same way. Returns its run time in seconds (or None
-/// when it has none), or Err to refuse.
-fn counted_row(line: &str) -> Result<Option<f64>, ()> {
-    let row = careerbrew_vault::json_yaml::json_read(line).map_err(|_| ())?;
-    let pairs = plain_map(&row).ok_or(())?;
+/// readers read the same way. None refuses.
+fn row_ok(line: &str) -> Option<()> {
+    let row = careerbrew_vault::json_yaml::json_read(line).ok()?;
+    let pairs = plain_map(&row)?;
     if nonfinite_inside(&row) {
-        return Err(());
+        return None;
     }
-    let event = match get(pairs, "event") {
-        Some(Canon::Str(event)) => event.as_str(),
-        _ => return Ok(None),
-    };
-    if !matches!(event, "cli.run" | "cli.error" | "web.timing") {
-        return Ok(None);
+    match get(pairs, "event") {
+        Some(Canon::Str(event))
+            if matches!(event.as_str(), "cli.run" | "cli.error" | "web.timing") => {}
+        _ => return Some(()),
     }
     for key in ["saves", "step"] {
         if matches!(get(pairs, key), Some(Canon::List(_) | Canon::Map(_))) {
-            return Err(());
+            return None;
         }
     }
-    let mut seconds = None;
     for key in ["ms", "seconds"] {
         match get(pairs, key) {
-            None | Some(Canon::Null | Canon::Str(_)) => {}
+            None | Some(Canon::Null | Canon::Str(_) | Canon::Float(_)) => {}
             Some(int @ Canon::Int(_)) => {
-                let n = small_int(int).ok_or(())?;
-                if key == "ms" {
-                    seconds = Some(n as f64 / 1000.0);
-                }
+                small_int(int)?;
             }
-            Some(Canon::Float(f)) => {
-                if key == "ms" {
-                    seconds = Some(f / 1000.0);
-                }
-            }
-            Some(_) => return Err(()),
+            Some(_) => return None,
         }
     }
-    if !matches!(get(pairs, "ts"), Some(Canon::Str(ts)) if utc_stamp(ts)) {
-        return Err(());
-    }
-    Ok(if event == "web.timing" { None } else { seconds })
-}
-
-/// Python 3.12's float `sum` adds a Neumaier compensation; serve only when
-/// it is zero, so the plain sum the native reader takes is the same.
-fn plain_sum_is_exact(values: &[f64]) -> bool {
-    let (mut sum, mut comp) = (0.0_f64, 0.0_f64);
-    for &x in values {
-        let t = sum + x;
-        if sum.abs() >= x.abs() {
-            comp += (sum - t) + x;
-        } else {
-            comp += (x - t) + sum;
-        }
-        sum = t;
-    }
-    comp == 0.0
+    matches!(get(pairs, "ts"), Some(Canon::Str(ts)) if utc_stamp(ts)).then_some(())
 }
 
 /// The event log, when Python's `read_text().splitlines()` and the native
@@ -291,19 +259,15 @@ fn event_log_ok(log: &Path) -> Option<()> {
     {
         return None;
     }
-    let mut seconds = Vec::new();
     for line in text.split('\n') {
-        if !(line.contains("\"cli.run\"")
+        if line.contains("\"cli.run\"")
             || line.contains("\"cli.error\"")
-            || line.contains("\"web.timing\""))
+            || line.contains("\"web.timing\"")
         {
-            continue;
-        }
-        if let Some(s) = counted_row(line).ok()? {
-            seconds.push(s);
+            row_ok(line)?;
         }
     }
-    plain_sum_is_exact(&seconds).then_some(())
+    Some(())
 }
 
 /// The host name `platform.node()` reads (`uname().nodename`).

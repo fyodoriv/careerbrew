@@ -142,6 +142,55 @@ pub fn items(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<BTreeM
     Ok(ordered_items(root, repo_root, plugin)?.0)
 }
 
+/// The keys of item `id` in the order its file writes them. Python's dict
+/// keeps that order; `Value` does not.
+pub fn item_keys(
+    root: &Path,
+    repo_root: &Path,
+    plugin: &Resources,
+    id: &str,
+) -> Result<Vec<String>> {
+    let mut files = vec![repo_root.join("knowledge/topics.yaml")];
+    files.extend(plugin.iter().map(|(_, path)| path.clone()).filter(|path| {
+        matches!(
+            path.extension().and_then(|extension| extension.to_str()),
+            Some("yaml" | "yml")
+        )
+    }));
+    files.push(root.join(gap_items_path()));
+    let context = crate::context()?;
+    let store = context.store();
+    let mut keys = Vec::new();
+    for path in files {
+        let data = store.read_yaml(&path, Canon::Map(Vec::new()), true)?;
+        let Canon::Map(top) = &data else { continue };
+        let rows = top
+            .iter()
+            .find(|(key, _)| *key == Canon::Str("items".into()));
+        let Some((_, Canon::List(rows))) = rows else {
+            continue;
+        };
+        // The last row with this id wins, as in `items`.
+        for row in rows {
+            let Canon::Map(pairs) = row else { continue };
+            let found = pairs.iter().any(|(key, value)| {
+                *key == Canon::Str("id".into())
+                    && text(Some(&careerbrew_setup::value::from_canon(value))) == id
+            });
+            if found {
+                keys = pairs
+                    .iter()
+                    .filter_map(|(key, _)| match key {
+                        Canon::Str(key) => Some(key.clone()),
+                        _ => None,
+                    })
+                    .collect();
+            }
+        }
+    }
+    Ok(keys)
+}
+
 /// The items, and their ids in the order Python's dict keeps them.
 fn ordered_items(
     root: &Path,

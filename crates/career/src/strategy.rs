@@ -1,8 +1,8 @@
 //! Season planning (`jobs/strategy.py`), shared by the CLI and the web
 //! server. Build and render both outputs before touching either file.
 use crate::career_ops::{
-    company_key, digits_id, plugin_tutor_knowledge, report_files, report_id, report_text,
-    tracker_paths, ReportFile,
+    company_key, plugin_tutor_knowledge, report_files, report_id, report_text, tracker_rows,
+    ReportFile,
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
@@ -193,151 +193,21 @@ struct Application {
     notion: bool,
 }
 
-fn stage(status: &str) -> Option<&'static str> {
-    match status
-        .replace('*', "")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
-        "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
-        | "online assessment" | "online screening" => Some("screen"),
-        "interview" | "entrevista" => Some("onsite"),
-        "offer" | "hired" | "oferta" | "accepted" | "accept" | "contratado" | "contratada" => {
-            Some("offer")
-        }
-        "rejected" | "rechazado" | "rechazada" => Some("rejected"),
-        "discarded" | "descartado" | "descartada" | "lapsed" => Some("withdrawn"),
-        _ => None,
-    }
-}
-
-fn link_id(link: &str) -> Option<String> {
-    for (i, _) in link.char_indices() {
-        for (prefix, end) in [("[#", ']'), ("[", ']'), ("reports/", '-')] {
-            if let Some((digits, _)) = link[i..]
-                .strip_prefix(prefix)
-                .and_then(|s| s.split_once(end))
-            {
-                if let Some(id) = digits_id(digits)? {
-                    return Some(id);
-                }
-            }
-        }
-    }
-    Some(String::new())
-}
-
-/// Join status-log.tsv transitions to tracker rows before appending the
-/// current stage. A report link takes precedence over the tracker company.
+/// The tracker's rows as applications, keyed by company, with the owner's tier.
 fn tracker(
     root: &Path,
     reports: &[ReportFile],
     picks: &[(Canon, Canon)],
     apps: &mut Vec<Application>,
 ) -> Option<()> {
-    let Some(path) = tracker_paths(root).into_iter().find(|p| p.is_file()) else {
-        return Some(());
-    };
-    let ledger = path.with_file_name("status-log.tsv");
-    let mut history = BTreeMap::<String, Vec<_>>::new();
-    if ledger.is_file() {
-        let text = std::fs::read_to_string(ledger).ok()?;
-        if !text.is_ascii() || !report_text(&text) {
-            return None;
-        }
-        for line in text.lines() {
-            let cols: Vec<_> = line.split('\t').collect();
-            if cols.len() >= 4 {
-                if let Some(id) = digits_id(cols[0].trim())? {
-                    history.entry(id).or_default().push((
-                        cols[1].trim().to_owned(),
-                        stage(cols[2]),
-                        stage(cols[3]),
-                    ));
-                }
-            }
-        }
-    }
-    let text = std::fs::read_to_string(path).ok()?;
-    if !text.is_ascii() || !report_text(&text) {
-        return None;
-    }
-    let mut header = BTreeMap::new();
-    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
-        if header.is_empty() {
-            for (i, cell) in cells.iter().enumerate() {
-                let mut name = cell.to_ascii_lowercase();
-                if name == "#" {
-                    name = "num".into()
-                }
-                if [
-                    "num", "date", "company", "role", "score", "status", "report", "notes",
-                ]
-                .contains(&name.as_str())
-                {
-                    header.insert(name, i);
-                }
-            }
-            continue;
-        }
-        let col = |name: &str| {
-            header
-                .get(name)
-                .and_then(|&i| cells.get(i))
-                .copied()
-                .unwrap_or("")
-        };
-        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
-            continue;
-        };
-        let Some(now) = stage(col("status")) else {
-            continue;
-        };
-        let events = history.entry(num.clone()).or_default();
-        events.sort_by(|a, b| a.0.cmp(&b.0));
-        if now == "withdrawn"
-            && !events.is_empty()
-            && !events.iter().any(|(_, from, to)| {
-                [from, to]
-                    .into_iter()
-                    .any(|s| s.is_some_and(|s| s != "withdrawn"))
-            })
-        {
-            continue;
-        }
-        let id = link_id(col("report"))?;
-        let company = match reports.iter().rev().find(|r| r.id == id) {
-            Some(r) => key(&r.company)?,
-            None if matches!(col("company"), "" | "?") => format!("? #{num}"),
-            None => key(col("company"))?,
-        };
-        let tier = text_or(picks, &id, "")?;
-        let mut push = |stage: &str, at: &str| {
-            apps.push(Application {
-                company: company.clone(),
-                tier: tier.clone(),
-                stage: stage.into(),
-                at: at.into(),
-                notion: false,
-            })
-        };
-        let mut last = None;
-        let mut date = col("date");
-        for (at, _, to) in events.iter() {
-            date = date.max(at);
-            if let Some(s) = to {
-                push(s, at);
-                last = *to
-            }
-        }
-        if last != Some(now) {
-            push(now, date)
-        }
+    for row in tracker_rows(root, reports)? {
+        apps.push(Application {
+            company: key(&row.company)?,
+            tier: text_or(picks, &row.report, "")?,
+            stage: row.stage,
+            at: row.at,
+            notion: false,
+        });
     }
     Some(())
 }
@@ -643,14 +513,24 @@ pub struct Plan {
 impl Plan {
     /// Writes both outputs. The caller logs `jobs.strategy`.
     pub fn save(&self, root: &Path, vault: &Context) -> Result<(), StoreError> {
+        self.save_plan(root, vault)?;
+        Ok(self.save_page(root)?)
+    }
+
+    /// The first output, `jobs/strategy.json`.
+    pub fn save_plan(&self, root: &Path, vault: &Context) -> Result<(), StoreError> {
         for dir in ["jobs", "out", "tutor"] {
             std::fs::create_dir_all(root.join(dir))?;
         }
         vault
             .store()
             .write_json(&root.join("jobs/strategy.json"), &self.stored)?;
-        std::fs::write(root.join("out/strategy.md"), &self.markdown)?;
         Ok(())
+    }
+
+    /// The second output, `out/strategy.md`.
+    pub fn save_page(&self, root: &Path) -> std::io::Result<()> {
+        std::fs::write(root.join("out/strategy.md"), &self.markdown)
     }
 }
 

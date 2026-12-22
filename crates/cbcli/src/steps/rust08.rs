@@ -1,15 +1,18 @@
 //! Native CLI handlers owned by `rust-08` (see `steps/mod.rs`).
 //!
-//! `pair init` and `pair join <key>` write the pairing key, as Python's
-//! `sync.pair_init` and `sync.pair_join` do. Only the success path is
-//! served. A run refuses (exit 64, Python then runs it) before any write
-//! when Python could print `error:`, read a terminal, or print a path that
-//! `pathlib` would spell otherwise:
+//! `pair init` and `pair join [key]` write the pairing key, as Python's
+//! `sync.pair_init` and `sync.pair_join` do. With no key, `pair join` reads
+//! one line from stdin, and answers for every line: a read cannot be given
+//! back to Python. The key is never printed. A run refuses (exit 64, Python
+//! then runs it) before any read or write when Python could read a terminal,
+//! or print a path that `pathlib` would spell otherwise:
 //! - `pair init` on a terminal (Python then prints the key itself), and
-//!   `pair join` with no key (Python reads a hidden prompt or stdin);
-//! - a key that is not the canonical 44-character form;
+//!   `pair join` with no key on a terminal (Python shows a hidden prompt);
 //! - a key path inside the data folder, relative, or not plain;
-//! - a key path or a folder above it that is not a file or folder;
+//! - a key path or a folder above it that is not a file or folder, or that
+//!   this user cannot write (`access`, and the owner for an older key);
+//! - `pair join` with no key when `PYTHONIOENCODING` or the locale's codeset
+//!   leaves open how Python decodes stdin;
 //! - a redaction source that could read differently from Python
 //!   (`Ctx::say_terms`), or a `machine.yaml` Python could read otherwise.
 //!
@@ -18,7 +21,9 @@ use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Read, Write};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -40,7 +45,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     match name {
         "pair.init" => pair_init(ctx, &terms),
-        "pair.join" => super::said(pair_join(args.text("key")?, ctx)?, &terms, Said::One),
+        "pair.join" => super::said(
+            pair_join(args.text("key").unwrap_or(""), ctx)?,
+            &terms,
+            Said::One,
+        ),
         _ => None,
     }
 }
@@ -180,25 +189,200 @@ fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     served(stdout)
 }
 
-/// The form `Fernet.generate_key` writes: 43 URL-safe characters and one
-/// `=`. Python's lenient decoder and the Rust one read it alike.
-fn canonical_key(key: &str) -> bool {
-    key.len() == 44
-        && key.ends_with('=')
-        && key[..43]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+/// Python's `Fernet(key.encode())`: `urlsafe_b64decode` skips what is not
+/// base64, stops at a full padding, and must give 32 bytes.
+fn accepts_key(key: &str) -> bool {
+    let (mut quad, mut pads, mut bytes) = (0usize, 0usize, 0usize);
+    for b in key.bytes() {
+        if b == b'=' {
+            if quad >= 2 {
+                pads += 1;
+                if quad + pads >= 4 {
+                    return bytes == 32;
+                }
+            }
+            continue;
+        }
+        if !(b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'-' | b'_')) {
+            continue;
+        }
+        pads = 0;
+        if quad > 0 {
+            bytes += 1;
+        }
+        quad = (quad + 1) % 4;
+    }
+    quad == 0 && bytes == 32
 }
 
-fn pair_join(key: &str, ctx: &Ctx) -> Option<Outcome> {
-    // An empty key makes Python read stdin or a hidden prompt.
-    if key.is_empty() || !canonical_key(key) {
+/// How Python's `sys.stdin` reads bytes that are not UTF-8.
+#[derive(Clone, Copy, PartialEq)]
+enum Stdin {
+    /// The C and POSIX locales and UTF-8 mode: `surrogateescape`, so the
+    /// line reads and then `key.encode()` fails.
+    Escapes,
+    /// Any other UTF-8 locale: `readline` raises `UnicodeDecodeError`.
+    Strict,
+}
+
+/// The mode CPython picks from the environment, or None when this cannot
+/// tell (`PYTHONIOENCODING`, or a locale with another codeset).
+fn stdin_mode() -> Option<Stdin> {
+    let var = |key: &str| std::env::var_os(key).filter(|value| !value.is_empty());
+    if var("PYTHONIOENCODING").is_some() {
         return None;
     }
-    // The Rust Fernet reader must accept the key too; a key it refuses
-    // (non-zero trailing bits) goes to Python, which may accept it.
-    careerbrew_vault::seal(key, b"").ok()?;
+    if var("PYTHONUTF8").is_some_and(|value| value == "1") {
+        return Some(Stdin::Escapes);
+    }
+    let Some(name) = var("LC_ALL")
+        .or_else(|| var("LC_CTYPE"))
+        .or_else(|| var("LANG"))
+    else {
+        return Some(Stdin::Escapes);
+    };
+    let name = name.into_string().ok()?;
+    if matches!(
+        name.as_str(),
+        "C" | "POSIX" | "C.UTF-8" | "C.utf8" | "UTF-8"
+    ) || !locale_exists(&name)?
+    {
+        // A locale the system lacks leaves Python in the C locale.
+        return Some(Stdin::Escapes);
+    }
+    let codeset = name.split('@').next()?.rsplit_once('.')?.1;
+    matches!(codeset.to_ascii_lowercase().as_str(), "utf-8" | "utf8").then_some(Stdin::Strict)
+}
+
+fn locale_exists(name: &str) -> Option<bool> {
+    let name = std::ffi::CString::new(name).ok()?;
+    // SAFETY: `name` is a C string, and a null base asks for a new object.
+    let locale =
+        unsafe { libc::newlocale(libc::LC_CTYPE_MASK, name.as_ptr(), std::ptr::null_mut()) };
+    if locale.is_null() {
+        return Some(false);
+    }
+    // SAFETY: `newlocale` returned this object, and nothing else holds it.
+    unsafe { libc::freelocale(locale) };
+    Some(true)
+}
+
+/// `sys.stdin.readline().strip()`: the key, or the decode error Python
+/// raises. It reads in chunks as Python does, and a strict decoder sees each
+/// whole chunk, also what follows the first line.
+fn stdin_line(mode: Stdin) -> Result<String, String> {
+    let mut input = std::io::stdin().lock();
+    let mut raw = Vec::new();
+    let mut pending = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        // A failed read leaves what arrived, which then decides the answer.
+        let read = match input.read(&mut chunk) {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            read => read.unwrap_or(0),
+        };
+        raw.extend_from_slice(&chunk[..read]);
+        let last = read == 0 || chunk[..read].contains(&b'\n');
+        if mode == Stdin::Strict {
+            // As Python's decoder: an error counts from the bytes it was
+            // given, a cut character and then this chunk.
+            pending.extend_from_slice(&chunk[..read]);
+            match std::str::from_utf8(&pending) {
+                Ok(_) => pending.clear(),
+                Err(error) if error.error_len().is_none() && read > 0 => {
+                    pending.drain(..error.valid_up_to());
+                }
+                Err(_) => {
+                    if let Some(message) = super::rust28a::decode_error(&pending) {
+                        return Err(message);
+                    }
+                }
+            }
+        }
+        if last {
+            break;
+        }
+    }
+    // Only `\n` ends a line here: a `\r` inside one stays in the key.
+    let end = raw.iter().position(|b| *b == b'\n').unwrap_or(raw.len());
+    Ok(std::str::from_utf8(&raw[..end])
+        .unwrap_or("")
+        .trim_matches(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
+        .to_owned())
+}
+
+fn access(path: &Path, mode: libc::c_int) -> bool {
+    std::ffi::CString::new(path.as_os_str().as_bytes()).is_ok_and(|path| {
+        // SAFETY: `path` is a C string that outlives the call.
+        unsafe { libc::access(path.as_ptr(), mode) == 0 }
+    })
+}
+
+/// True when `write_key` cannot fail on permissions: this user owns and may
+/// write the key file (`chmod` needs the owner), or may add to the nearest
+/// folder that exists.
+fn can_write(path: &Path) -> bool {
+    match std::fs::metadata(path) {
+        // SAFETY: `geteuid` has no preconditions.
+        Ok(meta) => meta.uid() == unsafe { libc::geteuid() } && access(path, libc::W_OK),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => path
+            .ancestors()
+            .skip(1)
+            .find(|folder| folder.exists())
+            .is_some_and(|folder| access(folder, libc::W_OK | libc::X_OK)),
+        Err(_) => false,
+    }
+}
+
+/// `sync._write_key`: the folders and the text, in a file of mode 600. An
+/// older file gets the mode before it gets the key.
+fn write_key(path: &Path, key: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.set_len(0)?;
+    file.write_all(key.as_bytes())
+}
+
+fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
+    let piped = given.is_empty();
+    // Every refusal comes before the read: Python could not read again.
+    if piped && std::io::stdin().is_terminal() {
+        return None;
+    }
     let path = checked_key_path(ctx)?;
-    careerbrew_vault::sync::pair_join(&path, &ctx.root, key).ok()?;
+    if !can_write(&path) {
+        return None;
+    }
+    let mode = match piped {
+        true => Some(stdin_mode()?),
+        false => None,
+    };
+    let failed = |class: &str, message: &str| {
+        Some(super::rust14::cli_error(ctx, "pair.join", class, message))
+    };
+    let key = match mode {
+        Some(mode) => match stdin_line(mode) {
+            Ok(key) => key,
+            Err(message) => return failed("unicodedecodeerror", &message),
+        },
+        None => given.to_owned(),
+    };
+    if !accepts_key(&key) {
+        return failed(
+            "syncerror",
+            "not a valid pairing key (fix: copy it exactly from `pair init`)",
+        );
+    }
+    if write_key(&path, &key).is_err() {
+        return failed("oserror", "could not write the pairing key");
+    }
     served("paired\n".to_owned())
 }

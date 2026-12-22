@@ -800,6 +800,15 @@ fn collect_files(root: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
+/// Python gives up on the whole source at its limit, so a late answer and a
+/// late failure (a slow Keychain) both read as a timeout.
+fn unless_late<T>(late: bool, answer: Result<T>) -> Result<T> {
+    if late {
+        return Err(FeedError::new("TimeoutError", "source read timed out"));
+    }
+    answer
+}
+
 pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
     let config = inventory(root)?;
     let transport = Transport::from_env();
@@ -812,13 +821,8 @@ pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
         }
         stats["sources"] = json!(stats["sources"].as_i64().unwrap_or_default() + 1);
         let source = transport.within(PULL_TIMEOUT);
-        let items = read(&source, cfg).and_then(|items| {
-            // A reader that keeps a partial answer still stores nothing late.
-            if source.expired() {
-                return Err(FeedError::new("TimeoutError", "source read timed out"));
-            }
-            Ok(items)
-        });
+        let items = read(&source, cfg);
+        let items = unless_late(source.expired(), items);
         match items.and_then(|items| {
             crate::feed::ingest(
                 root,
@@ -904,5 +908,21 @@ impl EmptyDefault for String {
         } else {
             self
         }
+    }
+}
+
+#[cfg(test)]
+mod late_tests {
+    use super::*;
+
+    #[test]
+    fn a_late_source_reads_as_a_timeout() {
+        let slow_secret = Err::<(), _>(FeedError::new("TimeoutError", "security did not answer"));
+        for answer in [Ok(()), slow_secret] {
+            let late = unless_late(true, answer).unwrap_err();
+            assert_eq!(late.class, "TimeoutError");
+            assert_eq!(late.message, "source read timed out");
+        }
+        assert!(unless_late(false, Ok(())).is_ok());
     }
 }

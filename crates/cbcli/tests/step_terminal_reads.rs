@@ -127,6 +127,35 @@ fn terminal_reads_match_in_an_empty_home() {
     }
 }
 
+/// Python stops with `UnicodeEncodeError` on stored text it cannot encode.
+#[test]
+fn a_terminal_that_is_not_utf8_refuses_stored_text() {
+    strict(NOW);
+    let mut full = sealed("tty-latin");
+    let mut history = home("tty-latin-history", &[PLAIN, ZONE, HISTORY]);
+    for h in [&mut full, &mut history] {
+        with_env(h, "LC_ALL", "en_US.ISO8859-1");
+    }
+    for (h, args) in [
+        (&full, &["draft", "show", "chat:a1"][..]),
+        (&full, &["day", "question", "list"]),
+        (&history, &["day", "history"]),
+    ] {
+        assert_refused_tty(h, args, &format!("latin-1 {args:?}"));
+    }
+}
+
+/// The titles of `day results --show` stay with Python.
+#[test]
+fn day_results_show_on_a_terminal_refuses() {
+    strict(NOW);
+    assert_refused_tty(
+        &sealed("tty-results-show"),
+        &["day", "results", "--date", "2026-11-20", "--show"],
+        "results --show",
+    );
+}
+
 /// A plugin's policy decides what shows, so a terminal with any plugin lock
 /// refuses, and so does a lock that does not read.
 #[test]

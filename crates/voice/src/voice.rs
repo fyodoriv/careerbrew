@@ -76,6 +76,16 @@ impl TutorPractice {
         })
     }
 
+    /// The keys of item `id` in the order its file writes them.
+    pub fn item_keys(&self, id: &str) -> Result<Vec<String>> {
+        Ok(careerbrew_tutor::engine::item_keys(
+            &self.root,
+            &self.repo,
+            &self.knowledge,
+            id,
+        )?)
+    }
+
     /// `server.drill_view`'s item and its rubric's criteria (`id` and
     /// `text`): the next drill for a `level` target, or None when nothing
     /// is left. A rubric Python would fail on is an error.

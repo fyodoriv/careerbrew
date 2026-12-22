@@ -359,3 +359,135 @@ fn simultaneous_decisions_preserve_both_updates() {
         }
     }
 }
+
+#[test]
+fn malformed_approval_lookup_reports_only_the_fixed_error() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("records");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join(".plaintext"), "").unwrap();
+    let path = root.join("approvals.json");
+    let records = br#"[{"id":"a1","status":"SYNTHCANARY","title":"Review","at":"now"}]"#;
+    fs::write(&path, records).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
+        .args(["approvals", "show", "a1"])
+        .env_clear()
+        .env("HOME", home.path())
+        .env("CAREERBREW_HOME", &root)
+        .env("CAREERBREW_KEY_FILE", home.path().join("key"))
+        .env("CAREERBREW_EVENTS", "off")
+        .env("PATH", "")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        output.stdout,
+        b"error: approvals record 0: unknown status\n"
+    );
+    assert!(output.stderr.is_empty());
+    assert_eq!(fs::read(path).unwrap(), records);
+}
+
+#[test]
+fn approval_readers_and_writers_validate_the_entire_queue() {
+    use careerbrew_policy::{approvals, vectors::Out, Rules};
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("approvals.json");
+    let store = Store::new(dir.path(), false, &no_key);
+    let runtime = Approval {
+        id: "new",
+        deciding: None,
+    };
+    let queue = Receipts::new(&store, &runtime);
+    assert!(queue.pending().unwrap().is_empty());
+    assert!(queue.guidance(10).unwrap().is_empty());
+    let pending = json!({"id":"a1","title":"Open a PR","at":"2026-11-01T09:00:00+00:00","status":"pending","note":""});
+    let done = json!({"id":"a2","title":"Ship it","at":"2026-11-01T09:00:00+00:00","status":"rejected","note":"ask first","decided_at":"2026-11-02T09:00:00+00:00"});
+    let canary = "SYNTHCANARY";
+    let mut invalid = vec![
+        (json!([canary]), "approvals record 0: not an object"),
+        (json!({"id":canary}), "approvals file: not a list"),
+    ];
+    for (key, message) in [
+        ("id", "approvals record 0: missing id"),
+        ("status", "approvals record 0: missing status"),
+        ("title", "approvals record 0: missing title"),
+        ("at", "approvals record 0: missing at"),
+        (
+            "decided_at",
+            "approvals record 0: decided without decided_at",
+        ),
+    ] {
+        let mut row = if key == "decided_at" {
+            done.clone()
+        } else {
+            pending.clone()
+        };
+        if key == "id" {
+            row[key] = serde_json::Value::Null;
+        } else {
+            row.as_object_mut().unwrap().remove(key);
+        }
+        row[if key == "decided_at" {
+            "note"
+        } else {
+            "detail"
+        }] = json!(canary);
+        invalid.push((json!([row]), message));
+    }
+    let mut unknown = pending.clone();
+    unknown["status"] = json!(canary);
+    invalid.push((json!([unknown]), "approvals record 0: unknown status"));
+    let mut duplicate = pending.clone();
+    duplicate["title"] = json!(canary);
+    invalid.push((
+        json!([pending, duplicate]),
+        "approvals record 1: duplicate id",
+    ));
+    for (records, message) in invalid {
+        let bytes = serde_json::to_vec(&records).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        let error =
+            approvals::validate_records(&Rules::python(), &Out::from_value(&records)).unwrap_err();
+        assert_eq!(
+            (error.class, error.message.as_str()),
+            ("ApprovalRecordError", message)
+        );
+        for error in [
+            queue.pending().unwrap_err(),
+            queue.guidance(10).unwrap_err(),
+            queue.get("a1").unwrap_err(),
+            queue.decide("a1", "approved", "").unwrap_err(),
+            queue.request("a new ask", "", "agent").unwrap_err(),
+        ] {
+            let ReceiptError::Policy(problem) = error else {
+                panic!("expected a policy error")
+            };
+            assert_eq!(
+                (problem.class, problem.message.as_str()),
+                ("ApprovalRecordError", message)
+            );
+        }
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    let valid = json!([pending, done]);
+    fs::write(&path, serde_json::to_vec(&valid).unwrap()).unwrap();
+    assert_eq!(queue.pending().unwrap(), [Out::from_value(&pending)]);
+    assert_eq!(queue.get("a2").unwrap(), Out::from_value(&done));
+    let guidance = queue.guidance(10).unwrap();
+    assert_eq!(guidance.len(), 1);
+    let row: serde_json::Value = serde_json::from_str(&guidance[0].dumps(false)).unwrap();
+    assert_eq!(
+        row,
+        json!({"status":"rejected","title":"Ship it","note":"ask first","at":done["decided_at"]})
+    );
+    let decided = queue.decide("a1", "approved", "").unwrap();
+    let row: serde_json::Value = serde_json::from_str(&decided.dumps(false)).unwrap();
+    assert_eq!(row["status"], "approved");
+    let ReceiptError::Policy(error) = queue.get("zz").unwrap_err() else {
+        panic!("expected key error")
+    };
+    assert_eq!(error.class, "KeyError");
+}

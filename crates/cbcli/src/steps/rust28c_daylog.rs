@@ -4,11 +4,11 @@
 //! It refuses (None, Python then runs it) before the first write on every
 //! home `rust28c` refuses for another file or setting, on a ranked project
 //! priority, and on a row only Python can read.
-use careerbrew_career::py::Re;
 use super::{
     calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, planner,
     settings, week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
+use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, project_priority, projects};
 use chrono::{Datelike, NaiveDate};
@@ -17,19 +17,23 @@ use std::collections::BTreeSet;
 
 /// The saved log: the day dict, its text, and the settings the PM update
 /// reads.
-pub(super) struct Saved {
-    pub day: Value,
-    pub text: String,
-    pub work_days: [bool; 7],
-    pub title: String,
-    pub via: &'static str,
-    pub to: String,
+pub(in crate::steps) struct Saved {
+    pub(in crate::steps) day: Value,
+    pub(in crate::steps) text: String,
+    pub(in crate::steps) work_days: [bool; 7],
+    pub(in crate::steps) title: String,
+    pub(in crate::steps) via: &'static str,
+    pub(in crate::steps) to: String,
 }
 
 /// `len()` of every done group.
 pub(super) fn done_count(day: &Value) -> usize {
     day["done"].as_object().map_or(0, |groups| {
-        groups.values().filter_map(Value::as_array).map(Vec::len).sum()
+        groups
+            .values()
+            .filter_map(Value::as_array)
+            .map(Vec::len)
+            .sum()
     })
 }
 
@@ -52,7 +56,10 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
         if careerbrew_day::truthy(event.as_object()?.get("personal")) {
             let id = event["id"].as_str()?;
             out.insert(id.to_owned());
-            if let Some(ts) = slack.captures(id).and_then(|g| g.into_iter().next().flatten()) {
+            if let Some(ts) = slack
+                .captures(id)
+                .and_then(|g| g.into_iter().next().flatten())
+            {
                 out.insert(format!("slack:{ts}"));
             }
         }
@@ -64,10 +71,12 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
 /// is a failed save. `check` runs on the built day before the first write of
 /// the log: None from it refuses, so a caller makes every later check there.
 /// `wall` is the one clock read of the run (`wall_now`).
-pub(super) fn save_today<T>(
+pub(in crate::steps) fn save_today<T>(
     ctx: &Ctx,
     wall: i64,
     show: bool,
+    // Files the caller reads or writes itself, which the log reads nothing of.
+    also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     // Only `--show` prints the log, and on a terminal Python prints all of it.
@@ -90,11 +99,12 @@ pub(super) fn save_today<T>(
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || output_terms_file(rel)
             || data_file(rel)
+            || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
     })?;
     let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
-    if root.join(PROJECTS).exists() && !week_gates_read(ctx, &today, &planner) {
+    if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, &planner) {
         return None;
     }
     let parts = focus_parts(root, &planner, &today, &home)?;
@@ -166,14 +176,16 @@ pub(super) fn save_today<T>(
             cfg.email
         },
     };
-    let checked = check(&saved)?;
+    // Every refusal of this function comes before `check`, which may write.
     let reads = week_reads(&planner, &today)?;
     let items = i64::try_from(done_count(&saved.day)).ok()?;
+    let days = usize::try_from(ahead + 1).ok()?;
+    let checked = check(&saved)?;
 
     // The writes and event rows, in Python's order: the week plan reads the
     // calendar each day, then the focus build, then the log.
     let calendar = &planner.inputs.calendar;
-    calendar_errors(ctx, calendar.errors.len(), usize::try_from(ahead + 1).ok()?);
+    calendar_errors(ctx, calendar.errors.len(), days);
     let written = focus_writes(ctx, &store, &today, calendar, &parts).and_then(|()| {
         store
             .write_text_if_changed(&root.join(format!("day/log-{}.md", today.day)), &saved.text)
@@ -192,6 +204,6 @@ pub(super) fn save_today<T>(
 }
 
 /// `calendar.is_workday` of the settings' days, Monday first.
-pub(super) fn is_workday(days: &[bool; 7], date: NaiveDate) -> bool {
+pub(in crate::steps) fn is_workday(days: &[bool; 7], date: NaiveDate) -> bool {
     days[date.weekday().num_days_from_monday() as usize]
 }

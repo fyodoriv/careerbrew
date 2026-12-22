@@ -11,6 +11,7 @@ pub mod projects;
 pub mod promises;
 pub mod synthetic;
 pub mod team;
+pub mod views;
 
 use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
 use serde_json::Value;

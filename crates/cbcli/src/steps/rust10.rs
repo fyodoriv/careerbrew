@@ -1441,9 +1441,7 @@ pub(crate) mod work {
                 Some(resource) => (*resource).to_owned(),
                 None => format!("{kind}:(hidden)"),
             };
-            out.push_str(&format!(
-                "  {resource}  session {session}  until {hhmm}\n"
-            ));
+            out.push_str(&format!("  {resource}  session {session}  until {hhmm}\n"));
         }
         out.push_str(&format!("claims: {} held\n", rows.len()));
         served(out, 0)
@@ -1717,6 +1715,10 @@ pub(crate) mod work {
     /// length.
     pub(super) fn draft_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let show = ctx.shows_business()?;
+        // Python cannot print the stored text where stdout is not UTF-8.
+        if show && !super::super::unowned::utf8_stdout() {
+            return None;
+        }
         let raw = args.text("target")?;
         let target = match check_target(raw)? {
             Target::Ok(target) => target,
