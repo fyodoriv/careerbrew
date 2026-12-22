@@ -1,0 +1,673 @@
+{
+  "cases": {
+    "route302_proof_history#0": {
+      "args": [
+        "work",
+        "proofs",
+        "retire",
+        "p1",
+        "--reason",
+        " superseded "
+      ],
+      "label": "work.proofs.retire",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"retire\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 880 c7a472b4b8c9c40f"
+        ],
+        "stdout": "proof p1: retired; it stays in the store and readers skip it\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#1": {
+      "args": [
+        "work",
+        "proofs",
+        "retire",
+        "p3",
+        "--reason",
+        " superseded "
+      ],
+      "label": "work.proofs.retire",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "proof p3: already retired; nothing changed\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#10": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "metric-scope",
+        "--value",
+        "month",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 845 68bfbde45879357b"
+        ],
+        "stdout": "proof p1: metric-scope corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#11": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "role",
+        "--value",
+        "executed",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 840 cdb4c5983e5e7c7d"
+        ],
+        "stdout": "proof p1: role corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#12": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "status",
+        "--value",
+        "shipped",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 841 5cf650a8a1f2142d"
+        ],
+        "stdout": "proof p1: status corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#13": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "role",
+        "--value",
+        "unknown",
+        "--reason",
+        "wrong"
+      ],
+      "label": "invalid role",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "error: role is one of: led, co-led, executed (breaks US-129)\n"
+      },
+      "served": false
+    },
+    "route302_proof_history#14": {
+      "args": [
+        "work",
+        "proofs",
+        "list"
+      ],
+      "label": "proof redaction",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 7425c5eb1d71d87e",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\n[REDACTED]: 2 (claims, projects and links print only in your own terminal or the web app)\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#15": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--json"
+      ],
+      "label": "proof redaction",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 7425c5eb1d71d87e",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "{\"count\": 2, \"proofs\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#16": {
+      "args": [
+        "work",
+        "proofs",
+        "retire",
+        "p1",
+        "--reason",
+        "superseded"
+      ],
+      "label": "proof redaction",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"retire\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 7425c5eb1d71d87e",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 880 c7a472b4b8c9c40f"
+        ],
+        "stdout": "proof p1: [REDACTED]; it stays in the store and readers skip it\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#2": {
+      "args": [
+        "work",
+        "proofs",
+        "retire",
+        "absent",
+        "--reason",
+        " superseded "
+      ],
+      "label": "work.proofs.retire",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "error: no proof has this id (see careerbrew work proofs list) (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#3": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "project",
+        "--value",
+        "beta",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 839 19206ff4285c3d89"
+        ],
+        "stdout": "proof p1: project corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#4": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "when",
+        "--value",
+        "2024-02",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 858 2cdad5cea7dc881c"
+        ],
+        "stdout": "proof p1: when corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#5": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "when",
+        "--value",
+        "2026-03-01..2026-03-24",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 858 f67245d42e4703f1"
+        ],
+        "stdout": "proof p1: when corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#6": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "co-owners",
+        "--value",
+        "Alex, Sam, Alex",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 869 10d1243413e64152"
+        ],
+        "stdout": "proof p1: co-owners corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#7": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "project",
+        "--value",
+        "Delta",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "proof p1: project already has this value; nothing changed\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#8": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "claim",
+        "--value",
+        "revised claim",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 846 18b2efae96c5c69a"
+        ],
+        "stdout": "proof p1: claim corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_history#9": {
+      "args": [
+        "work",
+        "proofs",
+        "correct",
+        "p1",
+        "--field",
+        "metric",
+        "--value",
+        "4",
+        "--reason",
+        " wrong "
+      ],
+      "label": "work.proofs.correct",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"correct\";event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 835 75d8526c65ed8ef2"
+        ],
+        "stdout": "proof p1: metric corrected; the old value, the reason and the time are kept (2 correction(s))\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#0": {
+      "args": [
+        "work",
+        "proofs",
+        "list"
+      ],
+      "label": "work.proofs.list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\nproofs: 2 (claims, projects and links print only in your own terminal or the web app)\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#1": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--json",
+        "--retired"
+      ],
+      "label": "work.proofs.list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "{\"count\": 3, \"proofs\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"id\": \"p3\", \"metric\": false, \"month\": \"\", \"retired\": true, \"role\": \"\", \"round\": 0, \"snapshots\": 0, \"sources\": 0, \"status\": \"\", \"verdict\": \"unjudged\"}]}\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#2": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--month",
+        "2026-11",
+        "--project",
+        "delta",
+        "--json"
+      ],
+      "label": "work.proofs.list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "{\"count\": 1, \"proofs\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#3": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--role",
+        "led",
+        "--status",
+        "merged",
+        "--verdict",
+        "pass"
+      ],
+      "label": "work.proofs.list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\nproofs: 1 (claims, projects and links print only in your own terminal or the web app)\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#4": {
+      "args": [
+        "work",
+        "proofs",
+        "list",
+        "--month",
+        "2026-09"
+      ],
+      "label": "work.proofs.list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "proofs: 0 (claims, projects and links print only in your own terminal or the web app)\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#5": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "promo"
+      ],
+      "label": "work.proofs.view",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "led: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\nco-led: 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\npromo view: 2 judged proof(s)\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#6": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "promo",
+        "--json",
+        "--month",
+        "2026-11"
+      ],
+      "label": "work.proofs.view",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"led\", \"rows\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}, {\"name\": \"co-led\", \"rows\": [{\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}], \"month\": \"2026-11\", \"view\": \"promo\"}\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#7": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "monthly"
+      ],
+      "label": "work.proofs.view",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "group 1: 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\ngroup 2: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\nmonthly view: 2 judged proof(s)\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#8": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "monthly",
+        "--json",
+        "--month",
+        "2026-11"
+      ],
+      "label": "work.proofs.view",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 614 047655a7373b673a"
+        ],
+        "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"group 1\", \"rows\": [{\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}, {\"name\": \"group 2\", \"rows\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}], \"month\": \"2026-11\", \"view\": \"monthly\"}\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

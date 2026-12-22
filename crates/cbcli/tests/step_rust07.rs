@@ -1061,3 +1061,33 @@ fn route302_team_selection_and_unsigned_update() {
     });
     assert_same(&two, &["settings", "team", "team-a"], true, "ambiguous");
 }
+
+/// `init` and `machine set` read nothing from a plugin but its terms.
+#[test]
+fn init_and_machine_set_match_python_in_a_plugin_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "init-plugin",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "created\npersonal\n"),
+        ],
+    });
+    for (args, label) in [
+        (&["init"][..], "init"),
+        (&["machine", "set", "personal"], "machine.set"),
+    ] {
+        assert!(assert_same(&home, args, true, label));
+        let native = observe(&home, args, &Side::Native);
+        assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    }
+}

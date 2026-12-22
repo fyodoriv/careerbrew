@@ -13,6 +13,7 @@ publish = false
 [dependencies]
 careerbrew-purevec = { path = "../purevec" }
 careerbrew-vault = { path = "../vault" }
+careerbrew-day = { path = "../day" }
 careerbrew-policy = { path = "../policy" }
 careerbrew-reports = { path = "../reports" }
 careerbrew-memory = { path = "../memory" }

@@ -59,6 +59,7 @@ pub fn append_jsonl_text(
     }
     with_lock(path, || -> Result<(), StoreError> {
         if !seal {
+            crate::write_mark::mark();
             let mut fh = OpenOptions::new().append(true).create(true).open(path)?;
             fh.write_all(rows_text.as_bytes())?;
             return Ok(());
