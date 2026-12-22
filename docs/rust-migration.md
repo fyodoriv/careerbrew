@@ -271,6 +271,14 @@ These are a signed release (`plugin add --signer`, and `plugin update` of a sign
 The census rows measure one call of each command.
 For these four that call is mostly an error path, so a `native` row does not mean that every form is ported.
 
+### `learn replay measure` and `machine split-plugin-evidence` (#1518)
+
+Replay measures local Git history. The CLI redacts each text line or the
+complete JSON response with the installed terms. Splitting evidence can
+report that nothing moves when no plugin contributes evidence files. It
+checks each origin and counts local sources and connectors. Python handles
+plugin evidence files before any folder, event or source change.
+
 ## Native commands with an installed plugin (#1249)
 
 The first part removes four lock-only refusals. Exercise commands and the
