@@ -10,6 +10,7 @@ publish = false
 careerbrew-vault = { path = "../vault" }
 careerbrew-career = { path = "../career" }
 careerbrew-setup = { path = "../setup" }
+careerbrew-sources = { path = "../sources" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-feed = { path = "../feed" }
 careerbrew-memory = { path = "../memory" }

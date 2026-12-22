@@ -3406,8 +3406,10 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if ctx.root.join("work/tasks.yaml").exists() && args.text("date").is_none() {
         let (day, record, n) = super::rust28c::task_plan(ctx)?;
         let data = careerbrew_setup::value::from_canon(&record);
+        let meetings = data["meetings"].as_array()?.len();
+        let errors = data["calendar_errors"].as_array()?;
         let mut line = format!(
-            "plan for {day}: 0 meeting(s), {} free min, {} focus min, estimates x{}\n",
+            "plan for {day}: {meetings} meeting(s), {} free min, {} focus min, estimates x{}\n",
             data["free_minutes"], data["focus_minutes"], data["calibration"]
         );
         for item in data["schedule"].as_array()? {
@@ -3430,6 +3432,9 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         if !unplaced.is_empty() {
             line.push_str(&format!("  not today (no room): {}\n", unplaced.join(", ")));
         }
+        for error in errors {
+            line.push_str(&format!("  calendar error {}\n", error.as_str()?));
+        }
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
         if context
@@ -3442,7 +3447,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
                 1,
             ));
         }
-        super::rust28c::plan_event(ctx, n);
+        super::rust28c::calendar_errors(ctx, errors.len(), 1);
+        super::rust28c::plan_event(ctx, meetings, n);
         return Some(plan_output(ctx, started, line));
     }
     let plan = plan_ctx(ctx, false)?;

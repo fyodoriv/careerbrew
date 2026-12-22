@@ -61,6 +61,7 @@ use crate::args::Parsed;
 use crate::events;
 use crate::Outcome;
 use careerbrew_day::focus;
+use careerbrew_day::meetings;
 use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -126,11 +127,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some("email") => "email",
         Some(_) => return None,
     };
-    let day_plan = DayPlan::new(local_now(&ctx.root)?, cfg.inputs.end_min);
+    let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let day = day_plan.day;
     let focus = name == "work.focus";
     let home = home(&ctx.root, day, true, true, &|rel| {
-        (focus && (rel == PROJECTS || rel == GOALS)) || output_terms_file(rel)
+        (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
+            || output_terms_file(rel)
     })?;
     let planner = planner(
         ctx,
@@ -752,6 +754,30 @@ fn has_sources(value: &serde_json::Value) -> bool {
     }
 }
 
+/// The local calendar files of the home; None refuses a source Python reads
+/// and this port cannot: a remote one, or a plugin's Outlook connector.
+fn calendar(ctx: &Ctx, store: &Store, day: i64) -> Option<meetings::Calendar> {
+    // No lock file means no plugin here.
+    let plugins = careerbrew_setup::redaction::installed()?;
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
+        if std::fs::read_to_string(path).ok()?.contains("outlook") {
+            return None;
+        }
+    }
+    if !ctx.root.join(meetings::FILE).exists() {
+        return Some(meetings::Calendar::default());
+    }
+    let zone = careerbrew_tutor::local_zone(&ctx.root);
+    let home = std::env::var_os("HOME")?;
+    meetings::load(
+        store,
+        &ctx.root,
+        Path::new(&home),
+        zone.name(),
+        day..day + 7,
+    )
+}
+
 /// The planner over the task list (checked by `plain_tasks` when `plain`)
 /// and the home's other inputs.
 fn planner(
@@ -771,6 +797,7 @@ fn planner(
         Vec::new()
     };
     let mut inputs = inputs(store, &ctx.root, day_plan.day, home, cfg_inputs)?;
+    inputs.calendar = calendar(ctx, store, day_plan.day.0)?;
     // Only the plan commands accept this file (`home`).
     if ctx.root.join(PROJECTS).exists() {
         let day = day_plan.day.0;
@@ -993,6 +1020,21 @@ fn output_terms_file(rel: &str) -> bool {
     )
 }
 
+/// The `calendar.error` rows of `calls` runs of `calendar.events_for`.
+pub(super) fn calendar_errors(ctx: &Ctx, errors: usize, calls: usize) {
+    // The only note `meetings::load` makes is a missing file.
+    for _ in 0..errors * calls {
+        emit(
+            ctx,
+            "calendar.error",
+            &[
+                ("error", F::S("filenotfounderror")),
+                ("source_kind", F::S("ics")),
+            ],
+        );
+    }
+}
+
 /// A standalone plan uses the remaining time in today's work hours.
 pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     if !hidden_view(ctx)? {
@@ -1012,9 +1054,13 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
         return None;
     }
     let cfg = settings(&store, root, true)?;
-    let today = DayPlan::new(local_now(root)?, cfg.inputs.end_min);
+    let today = DayPlan::new(local_now(root)?);
     let home = home(root, today.day, true, true, &|rel| {
-        rel == ".plaintext" || rel == PROJECTS || rel == GOALS || output_terms_file(rel)
+        rel == ".plaintext"
+            || rel == PROJECTS
+            || rel == GOALS
+            || rel == meetings::FILE
+            || output_terms_file(rel)
     })?;
     let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
     let day = today.day.0;
@@ -1047,10 +1093,10 @@ fn today_focus(
             .timestamp_micros(),
         None => local_now(&ctx.root)?,
     };
-    let today = DayPlan::new(wall, cfg.inputs.end_min);
+    let today = DayPlan::new(wall);
     let home = home(&ctx.root, today.day, true, true, &|rel| {
         rel == ".plaintext"
-            || (!plain && (rel == PROJECTS || rel == GOALS))
+            || (!plain && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
             || output_terms_file(rel)
     })?;
     let planner = planner(ctx, store, &today, &home, cfg.inputs, plain)?;
@@ -1062,7 +1108,22 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let (today, home, planner, parts) = today_focus(ctx, &store, false)?;
-    let window = today.window();
+    let errors = planner.inputs.calendar.errors.len();
+    let window = match planner.moment(today.day.0, today.now) {
+        plan::Moment::Meeting => {
+            calendar_errors(ctx, errors, 1);
+            let line = "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n";
+            return Some(super::rust16::out(line.into(), 0));
+        }
+        plan::Moment::Prepare(minutes) => {
+            calendar_errors(ctx, errors, 1);
+            let line = format!(
+                "next: Meeting in {minutes} min: skim its agenda and write one question.\n"
+            );
+            return Some(super::rust16::out(line, 0));
+        }
+        plan::Moment::Free(window) => window,
+    };
     let next = parts.now_task?;
     if matches!(next, plan::NextTask::Fallback(_)) {
         return None;
@@ -1139,12 +1200,14 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             1,
         ))
     };
+    calendar_errors(ctx, errors, 1);
     if let Some((record, count)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", today.day));
         if store.write_json_if_changed(&path, record).is_err() {
             return failure();
         }
-        plan_event(ctx, *count);
+        calendar_errors(ctx, errors, 1);
+        plan_event(ctx, planner.inputs.calendar.day(today.day.0).len(), *count);
     }
     // `log_suggestion` keeps task and gate suggestions only.
     if kind != Some("study")
@@ -1198,13 +1261,27 @@ fn focus_parts(
 
 /// The writes and `day.plan` rows of `focus.build(now)`: `next_step` keeps
 /// today's plan when it builds one, and each build emits one row.
-fn focus_writes(ctx: &Ctx, store: &Store, day_plan: &DayPlan, parts: &focus::Build) -> Option<()> {
-    if let Some((canon, n)) = &parts.kept {
+fn focus_writes(
+    ctx: &Ctx,
+    store: &Store,
+    day_plan: &DayPlan,
+    calendar: &meetings::Calendar,
+    parts: &focus::Build,
+) -> Option<()> {
+    let (errors, meetings) = (calendar.errors.len(), calendar.day(day_plan.day.0).len());
+    // `next_step` reads the day, and again when it builds a plan.
+    // The write comes first: a failed one must leave no row.
+    if let Some((canon, _)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
         store.write_json_if_changed(&path, canon).ok()?;
-        plan_event(ctx, *n);
     }
-    plan_event(ctx, parts.today_n);
+    calendar_errors(ctx, errors, 1);
+    if let Some((_, n)) = &parts.kept {
+        calendar_errors(ctx, errors, 1);
+        plan_event(ctx, meetings, *n);
+    }
+    calendar_errors(ctx, errors, 1);
+    plan_event(ctx, meetings, parts.today_n);
     Some(())
 }
 
@@ -1269,7 +1346,13 @@ fn focus_tasks(
     line("This year", Some(parts.year_first.clone()?), "");
     line("This company", Some(parts.company_first.clone()?), "");
 
-    focus_writes(ctx, store, day_plan, &parts)?;
+    // The week plan reads seven days. `tomorrow` plans again only when the
+    // next workday is a week away. No workday at all refuses, before a write.
+    let ahead = (1..8).find(|n| planner.inputs.workday(day_plan.day.0 + n))?;
+    let again = if ahead < 7 { 0 } else { ahead + 1 };
+    let reads = 7 + usize::try_from(again).ok()?;
+    focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts)?;
+    calendar_errors(ctx, planner.inputs.calendar.errors.len(), reads);
     emit(
         ctx,
         "work.focus",
@@ -1297,42 +1380,31 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> O
     Some(())
 }
 
-/// `planner.next_step` for a home with no calendar: the work window runs
-/// from now to `work_end`.
+/// The clock of one run.
 struct DayPlan {
     /// Local wall-clock microseconds since the epoch.
     now: i64,
     day: Day,
-    /// `work_end`, in minutes after midnight.
-    end_min: i64,
 }
 
 impl DayPlan {
-    fn new(now: i64, end_min: i64) -> Self {
+    fn new(now: i64) -> Self {
         DayPlan {
             now,
             day: Day(now.div_euclid(DAY_US)),
-            end_min,
         }
-    }
-
-    /// Python's `int(td.total_seconds() // 60)`.
-    fn minutes(span_us: i64) -> i64 {
-        span_us.div_euclid(60_000_000)
-    }
-
-    /// The `next_step` work window, in minutes.
-    fn window(&self) -> i64 {
-        Self::minutes(self.day.0 * DAY_US + self.end_min * 60_000_000 - self.now)
     }
 }
 
-pub(super) fn plan_event(ctx: &Ctx, tasks: usize) {
+pub(super) fn plan_event(ctx: &Ctx, meetings: usize, tasks: usize) {
     emit(
         ctx,
         "day.plan",
         &[
-            ("meetings", F::I(0)),
+            (
+                "meetings",
+                F::I(i64::try_from(meetings).unwrap_or(i64::MAX)),
+            ),
             ("status", F::S("ok")),
             ("tasks", F::I(i64::try_from(tasks).unwrap_or(i64::MAX))),
         ],
@@ -1720,7 +1792,8 @@ fn save_core(
     parts: &focus::Build,
     log: &DayLog,
 ) -> Option<()> {
-    focus_writes(ctx, store, day_plan, parts)?;
+    // The day log's homes hold no calendar file (`home`).
+    focus_writes(ctx, store, day_plan, &meetings::Calendar::default(), parts)?;
     store
         .write_text_if_changed(
             &ctx.root.join(format!("day/log-{}.md", day_plan.day)),
@@ -1787,7 +1860,7 @@ pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<Sa
         return None;
     }
     let cfg = settings(&store, &ctx.root, false)?;
-    let day_plan = DayPlan::new(local_now(&ctx.root)?, cfg.inputs.end_min);
+    let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let home = home(&ctx.root, day_plan.day, true, false, extra)?;
     let planner = planner(ctx, &store, &day_plan, &home, cfg.inputs, true)?;
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
