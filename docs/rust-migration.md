@@ -8217,6 +8217,14 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (14): `cmd_day_decide`, `cmd_day_group`, `cmd_day_handoff`, `cmd_day_inbox`, `cmd_day_log`, `cmd_day_next`, `cmd_day_pm_sent`, `cmd_day_results`, `cmd_day_run`, `cmd_day_suggest`, `cmd_day_suggestions`, `cmd_day_watch`, `cmd_work_promise`, `cmd_work_task`
 - Assertions it ports (22 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`, `test_import_memory_questions.py`, `test_issue_145.py`, `test_issue_210.py`, `test_issue_226.py`, `test_issue_239.py`, `test_issue_264.py`, `test_issue_334.py`, `test_issue_372.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_71.py`, `test_issues_43_46.py`, `test_pm_sent_coverage.py`, `test_watch_probe.py`
 
+#### Learning from a shown update in an encrypted home (#1277)
+
+- **Hypothesis**: The existing sent-day transaction can save a shown update in an encrypted home once it verifies the key for the old state, including the history and receipt files.
+- **Measurement**: Use `scripts/step-oracle.sh record step_sealed_update` on four home variants. Inspect the stored message and edit history after decryption. Test unreadable existing records. Refresh `cargo xtask python-need --write` and run the full `step_rust17` suite on hosted Linux.
+- **Success**: 4 of 4 valid updates match Python, with 0 unsealed records and 0 changes on key failure.
+- **Pivot**: Stop on 1 record changed by an unreadable input or 1 protected file written as plaintext.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-18: Port evidence, promotion, standup and work profiles (7 files)
 
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
