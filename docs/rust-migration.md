@@ -6107,7 +6107,6 @@ Store and review appends its history under the vault lock. The 16 recorded
 successes cover four home variants per command. This changes no census
 rows because those probes do not reach the writes.
 
-||||||| 24882562f
 #### Profile-aware CLI output (#1250)
 
 **Hypothesis.** Reading terms before a write and matching each Python
