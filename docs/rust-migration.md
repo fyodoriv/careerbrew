@@ -10107,3 +10107,22 @@ The row is for the route prefix: five of its nine blocks still forward.
 - **Success**: 100% of the recorded answers match byte for byte.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Job choices and strategy reports (#303)
+
+**Hypothesis.** The native job commands preserve report parsing, stale
+choices, choice refusals and tier selection when imported rows move.
+**Measurement.** Run the #677, #833, #836 and #838 suites on the parent.
+Run `cargo test --locked -p careerbrew-cli --test strategy_contracts`
+in UTC and Asia/Tokyo, then `cargo xtask migration inventory --check`.
+**Success.** Cover 37 original examples including 23 pinned headings.
+Preserve all decisions and expose zero report names in the summary.
+Retire four Python suites.
+**Pivot.** Keep a suite if a report disappears, a refused choice writes
+a pick, or a different input order changes the winning tier.
+**Anchor.** [The pinned report templates](../config/career-ops.yaml) (2026).
+
+`crates/cbcli/tests/strategy_contracts.rs` uses an empty executable
+search path and runs the native CLI directly. It reads back the choices
+and Markdown plan after each change. The CLI stores report scores on
+a scale of 100, so a template score of 4.2 out of 5 must yield 84.0.
