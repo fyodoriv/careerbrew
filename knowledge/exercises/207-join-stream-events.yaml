@@ -1,0 +1,73 @@
+id: join-stream-events
+order: 207
+pattern: calling a model
+difficulty: medium
+title: Put a streamed reply back together
+lesson: |
+  A model can stream its reply in small events, so the user sees words as they arrive.
+  A tool call also arrives in pieces: first its name, then its arguments as parts of one JSON string.
+  You can read the arguments only after all pieces are joined.
+  The trap: the connection can drop in the middle, so the joined JSON may be cut off and your code must not crash.
+statement: |
+  Write `join_stream(events)`. Each event is a dict with a `"type"`:
+
+  - `{"type": "text", "text": "..."}`: a piece of the answer.
+  - `{"type": "tool_start", "index": i, "name": "..."}`: a new tool call with number `i`.
+  - `{"type": "tool_args", "index": i, "partial": "..."}`: a piece of the JSON arguments of call `i`.
+  - `{"type": "stop", "reason": "..."}`: the reply ended.
+
+  Return `{"text": str, "tool_calls": [...], "stop_reason": str or None}`.
+
+  - `text` is all text pieces joined.
+  - `tool_calls` has one `{"name", "args"}` per started call, ordered by index.
+  - `args` is the parsed JSON of the joined pieces. No pieces (or only empty ones) means `{}`. Broken JSON means `None`.
+  - `tool_args` for an index that was never started is ignored. Unknown event types are ignored.
+  - `stop_reason` is the reason of the stop event, or `None` if there is none.
+function: join_stream
+signature: 'def join_stream(events: list[dict]) -> dict:'
+starter: |
+  def join_stream(events: list[dict]) -> dict:
+      pass
+tests:
+- {args: [[{type: text, text: Hel}, {type: text, text: lo}, {type: stop, reason: end}]], expected: {text: Hello,
+    tool_calls: [], stop_reason: end}}
+- {args: [[]], expected: {text: '', tool_calls: [], stop_reason: null}, note: no events}
+- {args: [[{type: tool_start, index: 0, name: search}, {type: tool_args, index: 0, partial: '{"q": "ca'},
+      {type: tool_args, index: 0, partial: 't"}'}, {type: stop, reason: tool}]], expected: {text: '',
+    tool_calls: [{name: search, args: {q: cat}}], stop_reason: tool}}
+- {args: [[{type: tool_start, index: 1, name: b}, {type: tool_start, index: 0, name: a}, {type: tool_args,
+        index: 1, partial: '{"n": 2}'}, {type: tool_args, index: 7, partial: '{}'}, {type: ping}]], expected: {
+    text: '', tool_calls: [{name: a, args: {}}, {name: b, args: {n: 2}}], stop_reason: null}, note: 'two
+    calls, out of order'}
+- {args: [[{type: tool_start, index: 0, name: save}, {type: tool_args, index: 0, partial: '{"text": "cut
+          of'}]], expected: {text: '', tool_calls: [{name: save, args: null}], stop_reason: null}, note: the
+    stream dropped}
+hints:
+- Keep one buffer per tool call index.
+- Parse only at the end, inside try and except.
+- sorted(calls) gives the index order.
+solution: |
+  import json
+
+
+  def join_stream(events: list[dict]) -> dict:
+      text, calls, reason = [], {}, None
+      for event in events:
+          kind = event["type"]
+          if kind == "text":
+              text.append(event["text"])
+          elif kind == "tool_start":
+              calls[event["index"]] = [event["name"], ""]
+          elif kind == "tool_args" and event["index"] in calls:
+              calls[event["index"]][1] += event["partial"]
+          elif kind == "stop":
+              reason = event["reason"]
+      tool_calls = []
+      for index in sorted(calls):
+          name, raw = calls[index]
+          try:
+              args = json.loads(raw) if raw else {}
+          except ValueError:
+              args = None
+          tool_calls.append({"name": name, "args": args})
+      return {"text": "".join(text), "tool_calls": tool_calls, "stop_reason": reason}

@@ -1,0 +1,64 @@
+id: build-messages
+order: 205
+pattern: calling a model
+difficulty: easy
+title: Build the message list to send to a chat model
+lesson: |
+  A chat model reads a list of messages, each with a role (system, user or assistant) and text.
+  The system message sets the rules, and the rest is the conversation so far.
+  Your app keeps that history itself and sends it again on every call, because the model remembers nothing.
+  Many APIs want the roles to alternate, so join two messages in a row from the same role.
+  The trap: an empty message can make the whole request fail.
+statement: |
+  Write `build_messages(system, history, user)`.
+  `history` is a list of `[role, text]` pairs, where role is `"user"` or `"assistant"`.
+  Return a list of `{"role": ..., "content": ...}` dicts.
+
+  1. If `system.strip()` is not empty, the first message is `{"role": "system", "content": system}`.
+  2. Then add the history turns in order, and after them the new `user` text with role `"user"`.
+  3. Skip any turn, the new one included, whose text is empty after `strip()`.
+  4. When a turn has the same role as the message before it, join it to that message with `"\n\n"` in between.
+
+  Keep the text as it is (do not strip it).
+function: build_messages
+signature: 'def build_messages(system: str, history: list[list[str]], user: str) -> list[dict]:'
+starter: |
+  def build_messages(system: str, history: list[list[str]], user: str) -> list[dict]:
+      pass
+tests:
+- {args: [Be brief., [[user, Hi], [assistant, Hello]], 'Why?'], expected: [{role: system, content: Be
+        brief.}, {role: user, content: Hi}, {role: assistant, content: Hello}, {role: user, content: 'Why?'}]}
+- {args: ['', [], ''], expected: [], note: nothing to send}
+- {args: ['   ', [], Hi], expected: [{role: user, content: Hi}], note: a blank system prompt is left out}
+- {args: [S, [[user, one]], two], expected: [{role: system, content: S}, {role: user, content: 'one
+
+
+        two'}], note: two user turns in a row are joined}
+- {args: ['', [[user, a], [assistant, '  '], [user, b]], c], expected: [{role: user, content: 'a
+
+
+        b
+
+
+        c'}], note: an empty assistant turn (a failed call) is skipped}
+- {args: ['', [[assistant, x]], ''], expected: [{role: assistant, content: x}]}
+hints:
+- Make one list of (role, text) for the history plus the new turn.
+- Before appending, look at the role of the last message you added.
+- The system message never joins a history turn, because no history turn has the role system.
+solution: |
+  def build_messages(system: str, history: list[list[str]], user: str) -> list[dict]:
+      out = [{"role": "system", "content": system}] if system.strip() else []
+      for role, text in [*history, ["user", user]]:
+          if not text.strip():
+              continue
+          if out and out[-1]["role"] == role:
+              out[-1]["content"] += "\n\n" + text
+          else:
+              out.append({"role": role, "content": text})
+      return out
+guides:
+- title: 'Microsoft: Generative AI for Beginners'
+  url: https://github.com/microsoft/generative-ai-for-beginners
+- title: Prompt Engineering Guide
+  url: https://www.promptingguide.ai

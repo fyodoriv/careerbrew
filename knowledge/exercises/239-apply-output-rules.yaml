@@ -1,0 +1,74 @@
+id: apply-output-rules
+order: 239
+pattern: safety
+difficulty: medium
+title: Check a reply against your rules before showing it
+lesson: |
+  Instructions in a prompt are wishes, not guarantees.
+  Guardrails are code checks on the reply: banned words, length limits and more.
+  Each rule says what to do when it fires: remove the bad part, or block the whole reply.
+  The trap: a case-sensitive check is beaten by capital letters.
+statement: |
+  Write `apply_rules(reply, rules)`. Each rule is `{"id", "type", "value", "action"}`:
+
+  - type `"banned_phrase"`: `value` is a non-empty phrase, found without regard to letter case.
+  - type `"max_length"`: `value` is a number of characters; the rule fires when the text is longer.
+  - `action` is `"redact"` or `"block"`.
+
+  Apply the rules in order, each to the text left by the earlier ones. A firing `"redact"` rule changes the text: a banned phrase is replaced everywhere with `[redacted]`, and a long text is cut to `value` characters. A `"block"` rule does not change the text.
+
+  Return `{"action": a, "reply": r, "hits": [rule ids that fired, in order]}`.
+
+  - Any `"block"` hit: action `"block"` and reply `None`. Still apply the later rules so `hits` is complete.
+  - Else any hit: action `"redact"` with the new text.
+  - Else: action `"allow"` with the original text.
+function: apply_rules
+signature: 'def apply_rules(reply: str, rules: list[dict]) -> dict:'
+starter: |
+  def apply_rules(reply: str, rules: list[dict]) -> dict:
+      pass
+tests:
+- {args: [The code name is Falcon., [{id: name, type: banned_phrase, value: falcon, action: redact}]],
+  expected: {action: redact, reply: 'The code name is [redacted].', hits: [name]}}
+- {args: ['', [{id: len, type: max_length, value: 5, action: block}]], expected: {action: allow, reply: '',
+    hits: []}, note: empty reply}
+- {args: [all good, []], expected: {action: allow, reply: all good, hits: []}, note: no rules}
+- {args: ['GUARANTEED returns, guaranteed!', [{id: promise, type: banned_phrase, value: Guaranteed, action: block},
+      {id: len, type: max_length, value: 10, action: redact}]], expected: {action: block, reply: null,
+    hits: [promise, len]}}
+- {args: [hello world, [{id: cut, type: max_length, value: 5, action: redact}, {id: w, type: banned_phrase,
+        value: world, action: block}]], expected: {action: redact, reply: hello, hits: [cut]}, note: a
+    cut removes the later match}
+- {args: [a+b a+b, [{id: s, type: banned_phrase, value: a+b, action: redact}]], expected: {action: redact,
+    reply: '[redacted] [redacted]', hits: [s]}, note: 'the phrase is text, not a pattern'}
+hints:
+- re.escape turns the phrase into a safe pattern, and re.IGNORECASE ignores case.
+- Keep a flag for block, and keep applying rules.
+- Decide the action at the end from the flag and the hits list.
+solution: |
+  import re
+
+
+  def apply_rules(reply: str, rules: list[dict]) -> dict:
+      text, hits, blocked = reply, [], False
+      for rule in rules:
+          if rule["type"] == "max_length":
+              fired = len(text) > rule["value"]
+              changed = text[: rule["value"]]
+          else:
+              pattern = re.escape(rule["value"])
+              fired = re.search(pattern, text, re.IGNORECASE) is not None
+              changed = re.sub(pattern, "[redacted]", text, flags=re.IGNORECASE)
+          if not fired:
+              continue
+          hits.append(rule["id"])
+          if rule["action"] == "block":
+              blocked = True
+          else:
+              text = changed
+      if blocked:
+          return {"action": "block", "reply": None, "hits": hits}
+      return {"action": "redact" if hits else "allow", "reply": text, "hits": hits}
+guides:
+- title: OWASP top 10 risks for LLM apps
+  url: https://genai.owasp.org/llm-top-10/

@@ -81,10 +81,10 @@ cross	teacher._sent_jobs	store.read_jsonl	3	store.read_jsonl(
 cross	teacher._sent_jobs	jobs.strategy.applications_path	3	strategy.applications_path()
 cross	teacher.next_step	tutor.exercises.next_exercise	22	exercises.next_exercise(
 cross	teacher.next_step	tutor.exercises.load	27	exercises.load()
-cross	teacher.next_step	tutor.exercises.attempts	39	exercises.attempts(
-cross	teacher.next_step	tutor.exercises.status	44	exercises.status()
-cross	teacher.next_step	tutor.exercises.load	45	exercises.load()
-cross	teacher.next_step	store.read_json	60	store.read_json(
+cross	teacher.next_step	tutor.exercises.attempts	41	exercises.attempts(
+cross	teacher.next_step	tutor.exercises.status	46	exercises.status()
+cross	teacher.next_step	tutor.exercises.load	47	exercises.load()
+cross	teacher.next_step	store.read_json	62	store.read_json(
 cross	teacher._retry_due	tutor.exercises.status	3	exercises.status()
 cross	teacher._retry_due	tutor.exercises.attempts	7	exercises.attempts(
 cross	teacher._retry_due	tutor.exercises.get	9	exercises.get(
@@ -110,7 +110,7 @@ local	tutor.engine.mastery	tutor.engine.items	2	items()
 local	tutor.engine.mastery	tutor.engine.cards	3	cards()
 local	tutor.engine.mastery	tutor.engine.attempts	5	attempts()
 local	teacher.next_step	teacher._retry_due	17	_retry_due()
-local	teacher.next_step	teacher._sent_jobs	63	_sent_jobs()
+local	teacher.next_step	teacher._sent_jobs	65	_sent_jobs()
 local	teacher.complete	teacher.next_step	54	next_step()
 local	teacher.complete	teacher.next_step	78	next_step()
 local	tutor.exercises.submit	tutor.exercises.get	4	get(ex_id)
@@ -128,4 +128,4 @@ unresolved	tutor.engine.mastery	11	sched.get_card_retrievability(	provider call 
 unresolved	tutor.exercises._child	21	[sys.executable, "-I", "-c", HARNESS]	embedded learner interpreter runs in a child process
 data	strategy-snapshot	write	jobs.strategy.build	69	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	changes.current	12	paths.sub("jobs", "strategy.json")
-data	strategy-snapshot	read	teacher.next_step	60	paths.sub("jobs", "strategy.json")
+data	strategy-snapshot	read	teacher.next_step	62	paths.sub("jobs", "strategy.json")

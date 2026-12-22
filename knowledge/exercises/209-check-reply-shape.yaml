@@ -1,0 +1,68 @@
+id: check-reply-shape
+order: 209
+pattern: calling a model
+difficulty: medium
+title: Check that a model's JSON has the fields you need
+lesson: |
+  Valid JSON is not the same as useful JSON: fields can be missing, have the wrong type or hold a value you never allowed.
+  Check the reply against a small description of the shape before your code uses it.
+  Return every problem, not just the first, so you can send the list back to the model and ask it to fix them.
+  The trap: in Python, True counts as an int, so a boolean passes a careless number check.
+statement: |
+  Write `check_shape(value, schema)`. `schema` maps a field name to
+  `{"type": t, "required": bool, "allowed": [...]}`. `required` defaults to `False`, and `allowed` is optional.
+  `t` is `"string"`, `"integer"`, `"number"`, `"boolean"`, `"list"` or `"object"`.
+
+  Return a list of error strings.
+
+  1. If `value` is not a dict, return `["not an object"]`.
+  2. For each schema field, in schema order:
+     - missing and required: `"missing field: NAME"`;
+     - present with the wrong type: `"wrong type: NAME"`;
+     - right type, but `allowed` is given and the value is not in it: `"not allowed: NAME"`.
+  3. Then, for each key of `value` that is not in the schema, sorted by name: `"unknown field: NAME"`.
+
+  Types: a boolean is only `"boolean"` (never `"integer"` or `"number"`). An integer also counts as `"number"`. `None` matches no type.
+function: check_shape
+signature: 'def check_shape(value: object, schema: dict) -> list[str]:'
+starter: |
+  def check_shape(value: object, schema: dict) -> list[str]:
+      pass
+tests:
+- {args: [{label: spam, score: 1}, {label: {type: string, required: true, allowed: [spam, ok]}, score: {
+        type: number}}], expected: []}
+- {args: [{}, {}], expected: [], note: nothing to check}
+- {args: [[spam], {label: {type: string}}], expected: [not an object], note: a list instead of an object}
+- {args: [{score: '0.9', zeta: 1, alpha: 2}, {label: {type: string, required: true}, score: {type: number,
+        required: true}}], expected: ['missing field: label', 'wrong type: score', 'unknown field: alpha',
+    'unknown field: zeta']}
+- {args: [{n: true}, {n: {type: integer}}], expected: ['wrong type: n'], note: a boolean is not an integer}
+- {args: [{label: maybe, note: null}, {label: {type: string, allowed: ['yes', 'no']}, note: {type: string}}],
+  expected: ['not allowed: label', 'wrong type: note']}
+- {args: [{n: 3, l: [], o: {}, b: false}, {n: {type: number}, l: {type: list}, o: {type: object}, b: {
+        type: boolean}}], expected: []}
+hints:
+- Write one helper that answers 'does this value have this type'.
+- Check isinstance(v, bool) before the int check.
+- Python dicts keep the schema order; sort only the unknown keys.
+solution: |
+  def check_shape(value: object, schema: dict) -> list[str]:
+      if not isinstance(value, dict):
+          return ["not an object"]
+      kinds = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "list": list, "object": dict}
+      errors = []
+      for name, rule in schema.items():
+          if name not in value:
+              if rule.get("required"):
+                  errors.append(f"missing field: {name}")
+              continue
+          item = value[name]
+          ok = isinstance(item, kinds[rule["type"]])
+          if isinstance(item, bool) and rule["type"] != "boolean":
+              ok = False
+          if not ok:
+              errors.append(f"wrong type: {name}")
+          elif "allowed" in rule and item not in rule["allowed"]:
+              errors.append(f"not allowed: {name}")
+      errors += [f"unknown field: {name}" for name in sorted(value) if name not in schema]
+      return errors
