@@ -2382,6 +2382,9 @@ synthetic Git index. It sets the role through the setup library and
 runs the native plugin, encryption, readiness and status commands.
 The terms file must stay byte identical. The test also verifies the
 installed plugin directly and requires both readiness rows to appear.
+A new home with no key must return 64 from native `data encrypt` so
+the launcher can forward the request. The test compares the names and
+bytes in the home and data folders before and after the refusal.
 
 ### rust-08: Port HTTP sources, calendar and mail
 

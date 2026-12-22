@@ -3,7 +3,11 @@ mod common;
 
 use careerbrew_setup::{machine, plugins};
 use common::{Home, Setup};
-use std::{env, fs, process::Command};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 fn run(h: &Home, args: &[&str], expected: i32) -> String {
     let mut cmd = Command::new(common::BIN);
@@ -73,8 +77,8 @@ fn plugin_after_encryption(h: &Home) {
     assert!(!run(h, &["data", "status"], 0).contains("still plaintext"));
 }
 
-// This binary has a single test because the setup library uses the process
-// environment and reads the example profile from the checkout.
+// Only this test changes the parent environment. The setup library uses that
+// environment and the example profile from the checkout.
 #[test]
 fn readiness_uses_file_contents_and_preserves_installed_plugins() {
     common::strict("2026-11-30T09:00:00");
@@ -100,4 +104,44 @@ fn readiness_uses_file_contents_and_preserves_installed_plugins() {
     machine::set_role("corporate", "").unwrap();
     reader_leftovers(&h);
     plugin_after_encryption(&h);
+}
+
+#[test]
+fn encrypt_without_a_key_forwards_without_changing_files() {
+    fn contents(folder: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+        fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| {
+                let path = entry.unwrap().path();
+                // This fixture has only regular files. A new folder also fails.
+                assert!(path.symlink_metadata().unwrap().is_file());
+                let bytes = fs::read(&path).unwrap();
+                (path, bytes)
+            })
+            .collect()
+    }
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("records");
+    let home = root.path().join("home");
+    fs::create_dir(&data).unwrap();
+    fs::create_dir(&home).unwrap();
+    fs::write(data.join(".plaintext"), "").unwrap();
+    fs::write(data.join("settings.yaml"), "timezone: UTC\n").unwrap();
+    let key = home.join("backup.key");
+    assert!(!key.exists());
+    let before = (contents(&home), contents(&data));
+    let output = Command::new(common::BIN)
+        .env_clear()
+        .current_dir(common::repo())
+        .env("HOME", &home)
+        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_KEY_FILE", &key)
+        .env("TZ", "UTC")
+        .args(["data", "encrypt"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(64));
+    assert!(output.stdout.is_empty());
+    assert_eq!(output.stderr, b"native: unsupported data.encrypt\n");
+    assert_eq!((contents(&home), contents(&data)), before);
 }
