@@ -60,13 +60,11 @@ use super::Ctx;
 use crate::args::Parsed;
 use crate::events;
 use crate::Outcome;
+use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::io::Write;
 use std::path::Path;
-
-#[path = "rust28c_plan.rs"]
-mod plan;
 
 #[path = "rust29g_real.rs"]
 mod real;
