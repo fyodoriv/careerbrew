@@ -9598,6 +9598,13 @@ The total needing Python falls from 102 to 64. The combination also
 handles `day inbox` with the initial files and the two local-clock
 question commands, `check-text` and `stamp`.
 
+Train I adds the local page writer for `day render`. With the plugin
+checks, 39 more commands run in Rust. The count drops from 96 to 57
+in the plugin home. It stays at 35 after init and 65 on a terminal.
+Like Python, the owner’s local HTML page keeps row details. The JSON
+summary excludes those details and redacts the remaining fields.
+The paired test checks the page, summary and terminal output.
+
 The handlers read the plugin policy and redaction terms before writing.
 Python handles unreadable inputs and grants to read business text.
 
@@ -9661,7 +9668,7 @@ Bad defaults, a missing team file and an ambiguous selection must leave
 the notification and inbox files unchanged.
 
 The output checks pair each command with a control that changes only
-the plugin terms. They cover 37 newly native commands with visible
+the plugin terms. They cover 38 newly native commands with visible
 output, the unknown-plugin error from `day suggest` and the missing
 session error from `work session handoff`. The other newly native
 command, `day active`, returns only an exit status.

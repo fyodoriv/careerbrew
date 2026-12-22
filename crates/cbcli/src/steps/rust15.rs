@@ -28,8 +28,8 @@
 //! differently stay with Python.
 //!
 //! Wave 9 adds `day question recheck` (links and empty rechecks only: no
-//! command runs, nothing closes), `day render` with `run_pages` off (the
-//! summary line, no page) and `day end` on a day that already ended (one
+//! command runs, nothing closes), `day render` (the local page and summary
+//! or just a line with pages off) and `day end` on an already ended day (one
 //! line, no loop). Each reuses the plan home checks above.
 //!
 //! rust-28 adds the text of `day run` (`day_run`, routed from `rust28b2`)
@@ -44,8 +44,8 @@
 //! Every line goes through Python's `say`, which redacts it. The handler
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; a `--json` text is printed with `print` and stays as it is.
-//! `day render` is served only with pages off and `day end` only on an ended
-//! day, so neither cuts a redacted text to a length.
+//! The `day render` page keeps the owner's details. Its JSON summary
+//! and terminal output use the same terms, including plugin terms.
 use super::rust14::{
     cli_error, context_ok, event_version_ok, get, int, iso, list, printable, read_json, read_yaml,
     string, written,
@@ -135,8 +135,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.question.recheck" => question_recheck(args, ctx, &terms),
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
-        // `day render` with pages off and a second `day end` print one `say`
-        // text each, and cut nothing (only a written page does).
         "day.render" => one(day_render(ctx)?),
         "day.end" => one(day_end(args, ctx)?),
         _ => None,

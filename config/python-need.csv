@@ -405,7 +405,7 @@ day.question.close,plugin,native,handled
 day.question.list,plugin,native,handled
 day.question.recheck,plugin,native,handled
 day.question.stamp,plugin,native,handled
-day.render,plugin,python,exit-64
+day.render,plugin,native,handled
 day.reopen,plugin,native,handled
 day.results,plugin,native,handled
 day.run,plugin,python,exit-64

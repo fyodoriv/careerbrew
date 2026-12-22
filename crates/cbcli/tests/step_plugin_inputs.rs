@@ -336,6 +336,7 @@ fn check_feed_and_day(mut home: Home) {
             "--evidence",
             "https://example.com/x",
         ],
+        &["day", "render"],
         &["day", "active"],
         &["day", "question", "recheck"],
         &["day", "update", "/careerbrew", "--status", "running"],
@@ -745,6 +746,45 @@ fn check_output(h: &Home, probes: &[(&[&str], &str)]) {
         fs::write(&terms, "unrelatedterm\n").unwrap();
         let (out, _) = oracle::compare_live(h, args, true, "control without the matching term");
         assert!(out.stdout.contains(term), "{args:?}: {}", out.stdout);
+    }
+}
+
+#[test]
+fn day_render_redacts_the_summary_and_keeps_details_on_the_owner_page() {
+    common::strict(NOW);
+    let h = output_home();
+    let root = h._dir.path().join("snap/data");
+    let day = root.join("day");
+    fs::create_dir_all(&day).unwrap();
+    fs::write(
+        day.join("work-2026-11-20.json"),
+        r#"{"day":"2026-11-20","handled":{},"rows":[{"step":"/careerbrew","status":"done","at":"2026-11-20T08:15:00+00:00","seconds":900,"summary":"synthetic mintglow note"}]}"#,
+    ).unwrap();
+    for (terms, hidden) in [
+        ("mintglow\nnext action\nupdated\n", true),
+        ("unrelatedterm\n", false),
+    ] {
+        fs::write(root.join("plugins/demo/terms.txt"), terms).unwrap();
+        let (out, _) = oracle::compare_live(
+            &h,
+            &["day", "render"],
+            true,
+            if hidden {
+                "plugin term in output"
+            } else {
+                "control without the matching term"
+            },
+        );
+        assert_eq!(out.code, Some(0), "{}", out.stdout);
+        assert_eq!(out.stdout.contains("next action"), !hidden);
+        assert_eq!(out.stdout.contains("[REDACTED]"), hidden);
+        let page = fs::read_to_string(h.data.join("out/reports/latest.html")).unwrap();
+        // report.py keeps details on the local HTML page only.
+        assert!(page.contains("synthetic mintglow note"));
+        let summary = fs::read_to_string(h.data.join("out/reports/latest.json")).unwrap();
+        assert!(!summary.contains("mintglow"));
+        assert_eq!(summary.contains("updated 08:15"), !hidden);
+        assert_eq!(summary.contains("[REDACTED] 08:15"), hidden);
     }
 }
 
