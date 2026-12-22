@@ -8872,6 +8872,24 @@ drivers. The standalone Python exercise result must match its full
 report during recording. Replay checks that full report before it
 compares the faulty result.
 
+### Learning and report replay (#303, #1236)
+
+**Hypothesis.** Capturing the nested pytest commands of rust-12 and
+checking the platform fields of rust-24 independently will let all 19
+component comparisons run without Python.
+
+**Measurement.** Repeat `heavy-run scripts/component-oracle.sh record`
+and `heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare all records and count Python starts on the replay path.
+
+**Success.** All 19 reports agree, zero comparisons launch Python,
+and one changed nested input or incorrect platform field fails.
+
+**Pivot.** Leave a comparison live if a changed input passes or a
+platform difference cannot be checked before normalization.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
