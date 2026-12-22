@@ -7,6 +7,7 @@
 
 pub mod difflib;
 pub mod done_elsewhere;
+pub mod focus;
 pub mod handoff;
 pub mod inbox;
 pub mod log_detail;

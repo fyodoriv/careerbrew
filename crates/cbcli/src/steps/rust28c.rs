@@ -60,6 +60,7 @@ use super::Ctx;
 use crate::args::Parsed;
 use crate::events;
 use crate::Outcome;
+use careerbrew_day::focus;
 use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
@@ -94,16 +95,6 @@ const COMPETENCIES: &[(&str, &str)] = &[
 
 /// The draft `pm_report` builds when nothing is recorded.
 const EMPTY_DRAFT: &str = "Nothing recorded yet.";
-
-/// `work focus` for a non-owner: the ladder horizons' top refs, fixed for a
-/// home with no evidence (`generic-swe` at `senior`).
-const LADDER_TEXT: &str = "This quarter: delivery
-  why: run in your terminal or open the Dashboard view
-This year: impact
-  why: run in your terminal or open the Dashboard view
-This company: delivery
-  why: run in your terminal or open the Dashboard view
-";
 
 const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
@@ -977,18 +968,6 @@ fn home(
     })
 }
 
-/// What `focus.build(now)` computes over the native planner: the right-now
-/// task, the plan `next_step` keeps, and each task horizon's first item.
-struct Focus {
-    now_task: Option<plan::NextTask>,
-    /// The plan `next_step` builds and keeps, and its item count.
-    kept: Option<(Canon, usize)>,
-    /// Items of the Today horizon's fresh build.
-    today_n: usize,
-    today_first: Option<String>,
-    week_first: Option<String>,
-    month_first: Option<usize>,
-}
 fn plan_time(root: &Path, wall: i64) -> Option<String> {
     let zone = careerbrew_tutor::local_zone(root);
 
@@ -1067,7 +1046,7 @@ fn today_focus(
     ctx: &Ctx,
     store: &Store,
     plain: bool,
-) -> Option<(DayPlan, Home, plan::Planner, Focus)> {
+) -> Option<(DayPlan, Home, plan::Planner, focus::Build)> {
     if !hidden_view(ctx)? {
         return None;
     }
@@ -1209,87 +1188,32 @@ pub(super) fn log_today(ctx: &Ctx) -> Option<(String, bool)> {
     Some((line, save_core(ctx, &store, &today, &parts, &log).is_some()))
 }
 
-/// `focus.build(now)` with no writes: `next_step`, then the Today, This
-/// week and This month horizons.
+/// `focus::build(now)` over today's kept plan, with no writes.
 fn focus_parts(
     root: &Path,
     planner: &plan::Planner,
     day_plan: &DayPlan,
     home: &Home,
-) -> Option<Focus> {
-    let day = day_plan.day.0;
-    let now = day_plan.now;
-    let offset = |wall| plan_time(root, wall);
-
-    // Right now: `next_step`. With no meeting the window runs to work end.
-    let window = day_plan.window();
-    let mut kept: Option<(Canon, usize)> = None;
-    let now_task = if window <= 0 {
-        None
-    } else {
-        let ids = match &home.plan {
-            // `_study_open`: a study block is open until its planned end.
-            Plan::Kept(ids, _) => ids
-                .iter()
-                .filter(|id| {
-                    !home
-                        .study_ends
-                        .iter()
-                        .any(|(s, end)| s == *id && *end <= now)
-                })
-                .cloned()
-                .collect(),
-            Plan::Missing => {
-                let built = planner.build(day, now);
-                let canon = planner.plan_canon(day, &built, &offset)?;
-                let ids = planner.ids(day, &built);
-                kept = Some((canon, built.len()));
-                ids
-            }
-        };
-        planner.next_task(&ids, day, now, window)
+) -> Option<focus::Build> {
+    let saved = match &home.plan {
+        Plan::Kept(ids, _) => Some(focus::Saved {
+            ids,
+            study_ends: &home.study_ends,
+        }),
+        Plan::Missing => None,
     };
-
-    // Today: the first three items of a fresh build.
-    let today = planner.build(day, now);
-    let mut used = planner.ids(day, &today);
-    used.truncate(3);
-    let today_first = used.first().cloned();
-    // This week: the week plan from now, minus Today's items, three at most.
-    let mut week_first = None;
-    let mut week_count = 0;
-    for (d, built) in (day..).zip(planner.week_built(day, now, 7)) {
-        for id in planner.ids(d, &built) {
-            if used.contains(&id) || week_count >= 3 {
-                continue;
-            }
-            week_count += 1;
-            week_first.get_or_insert_with(|| id.clone());
-            used.push(id);
-        }
-    }
-    // This month: due within 31 days or 4h and more, not in Today or This week.
-    let month_first = (0..planner.ranked.len()).find(|ri| {
-        if used.contains(&planner.tasks[planner.ranked[*ri].task].id) {
-            return false;
-        }
-        let t = &planner.tasks[planner.ranked[*ri].task];
-        let due = t.due.as_deref().and_then(|d| plan::due_days(d, day));
-        due.is_some_and(|d| d <= 31) || t.est >= 4.0
-    });
-    Some(Focus {
-        now_task,
-        kept,
-        today_n: today.len(),
-        today_first,
-        week_first,
-        month_first,
-    })
+    focus::build(
+        planner,
+        day_plan.now,
+        saved,
+        &|wall| plan_time(root, wall),
+        &careerbrew_teacher::now_local(root),
+    )
 }
 
 /// The writes and `day.plan` rows of `focus.build(now)`: `next_step` keeps
 /// today's plan when it builds one, and each build emits one row.
-fn focus_writes(ctx: &Ctx, store: &Store, day_plan: &DayPlan, parts: &Focus) -> Option<()> {
+fn focus_writes(ctx: &Ctx, store: &Store, day_plan: &DayPlan, parts: &focus::Build) -> Option<()> {
     if let Some((canon, n)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
         store.write_json_if_changed(&path, canon).ok()?;
@@ -1330,7 +1254,7 @@ fn focus_tasks(
         )
     ));
     out.push_str(&say(WHY));
-    let mut horizons = 4;
+    let mut horizons = 1;
     let mut line = |label: &str, first: Option<String>, empty: &str| match first {
         Some(first) => {
             horizons += 1;
@@ -1346,7 +1270,7 @@ fn focus_tasks(
     );
     line(
         "This week",
-        parts.week_first.clone(),
+        parts.week_first.as_ref().map(|(id, _)| id.clone()),
         "Nothing beyond today fits this week: add tasks with due dates.",
     );
     line(
@@ -1354,7 +1278,11 @@ fn focus_tasks(
         parts.month_first.map(id),
         "No task is due within 31 days or bigger than a day.",
     );
-    out.push_str(&crate::say_lines(LADDER_TEXT, terms));
+    // Python prints another line for a horizon with nothing left: refuse.
+    let quarter = parts.quarter_first.as_ref().map(|(id, _)| id.clone())?;
+    line("This quarter", Some(quarter), "");
+    line("This year", Some(parts.year_first.clone()?), "");
+    line("This company", Some(parts.company_first.clone()?), "");
 
     focus_writes(ctx, store, day_plan, &parts)?;
     emit(
@@ -1504,7 +1432,7 @@ const PLAIN_MARKS: &[char] = &['-', '\'', ',', '&', '/', '(', ')'];
 fn day_log(
     planner: &plan::Planner,
     day_plan: &DayPlan,
-    parts: &Focus,
+    parts: &focus::Build,
     questions: &[String],
 ) -> DayLog {
     let day = day_plan.day;
@@ -1579,15 +1507,13 @@ fn day_log(
         }
         text.push('\n');
     }
-    text.push_str("## Focus\n\n");
-    if let Some(ri) = parts
-        .week_first
-        .as_deref()
-        .and_then(|id| planner.ranked_of(id))
-    {
-        text.push_str(&format!("- This week: {}\n", task(ri).title));
+    let advice = parts.advice();
+    if !advice.is_empty() {
+        text.push_str("## Focus\n\n");
+        for line in advice {
+            text.push_str(&format!("- {line}\n"));
+        }
     }
-    text.push_str("- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n");
 
     // `_pm_build`: every row has no project, repo or ticket, so all go on
     // the `Other` line: work later today and on the next workday, then
@@ -1777,7 +1703,7 @@ fn save_log(
     ctx: &Ctx,
     store: &Store,
     day_plan: &DayPlan,
-    parts: &Focus,
+    parts: &focus::Build,
     log: &DayLog,
     tagged: &[Vec<usize>],
 ) -> Option<()> {
@@ -1806,7 +1732,7 @@ fn save_core(
     ctx: &Ctx,
     store: &Store,
     day_plan: &DayPlan,
-    parts: &Focus,
+    parts: &focus::Build,
     log: &DayLog,
 ) -> Option<()> {
     focus_writes(ctx, store, day_plan, parts)?;
@@ -1830,7 +1756,7 @@ fn save_core(
 /// those), and `write` does the writes.
 pub(crate) struct SavedLog {
     day_plan: DayPlan,
-    parts: Focus,
+    parts: focus::Build,
     log: DayLog,
 }
 

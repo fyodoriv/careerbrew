@@ -109,6 +109,7 @@ __pycache__/
 !/crates/day/src/log_parts.rs
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
+!/crates/day/src/focus.rs
 !/crates/day/src/promises/
 /crates/day/src/promises/*
 !/crates/day/src/promises/resolution.rs
