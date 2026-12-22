@@ -283,6 +283,7 @@ __pycache__/
 !/crates/cbcli/tests/strategy_contracts.rs
 !/crates/cbcli/tests/career_ops_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
+!/crates/cbcli/tests/ladder_evidence.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/goal_identity.rs

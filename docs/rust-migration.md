@@ -264,6 +264,19 @@ A checkout named in `CAREERBREW_NATIVE_REPO` is served when its `knowledge` fold
 
 Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
 
+### Native promotion evidence checks (#1505, #303)
+
+- **Hypothesis** — Rust can check ladder grading and promotion evidence together without launching Python.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test ladder_evidence` on hosted Linux. Compare the checks with the two Python suites.
+- **Success** — Preserve all 15 cases. Three graded lines must add three records on the first pass and zero on the second. No line text may reach the agent. Retire two Python files.
+- **Pivot** — Keep the affected suite if one assertion needs Python, a record repeats or an agent sees a line.
+- **Anchor** — The [ladder grader](../src/careerbrew/work/ladder_grade.py) and [promotion matcher](../src/careerbrew/work/promo.py) at `49a1ad70b` (2026).
+
+Four isolated cases cover the two original suites. The privacy check first
+finds the synthetic task in the saved draft. It then checks that the agent
+receives the grade without the task text. A repeat grade must leave both
+the record count and the design credit unchanged.
+
 ## Plugin commands in an initialized home (#1279)
 
 Four commands no longer go to Python in the census homes.
