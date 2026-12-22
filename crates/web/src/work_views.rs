@@ -8,7 +8,7 @@
 //! - `GET /api/priority` (`project_priority.summary`: open tasks, the
 //!   projects that link them, their links and ticket keys, and today's
 //!   work rows with their evidence links);
-//! - `GET /api/checklist` (`checklist.build`) with no plugin installed;
+//! - `GET /api/checklist` (`checklist.build`);
 //! - `GET /api/time-saved` (`time_saved.compute`).
 //!
 //! Any other data shape returns None, and the request goes to the Python
@@ -182,10 +182,6 @@ pub(crate) fn work_projects(ctx: &Context) -> Option<J> {
 }
 
 // ---------- shared readers ----------
-
-fn exists(ctx: &Context, rel: &str) -> bool {
-    std::fs::symlink_metadata(ctx.root.join(rel)).is_ok()
-}
 
 /// `paths.sub` makes each folder; a non-folder there goes to Python.
 pub(crate) fn make_dirs(ctx: &Context, dirs: &[&str]) -> Option<()> {
@@ -760,19 +756,11 @@ fn no_base_sources() -> bool {
     same_repo && std::fs::symlink_metadata(base).is_err()
 }
 
-/// `bool(evidence.sources_list())` with no plugin installed: the user's
-/// sources and connectors lists. An installed plugin goes to Python.
+/// `bool(evidence.sources_list())`: the user's sources and connectors
+/// lists, then each installed plugin's `evidence_sources` files.
 fn connected(ctx: &Context) -> Option<bool> {
     if !no_base_sources() {
         return None;
-    }
-    if exists(ctx, "plugins.lock.json") {
-        let lock = read_stored(ctx, "plugins.lock.json", false)?;
-        let Canon::Map(lock) = lock else { return None };
-        if !unique(&lock) || !matches!(mget(&lock, "plugins"), Some(Canon::Map(p)) if p.is_empty())
-        {
-            return None;
-        }
     }
     let mut any = false;
     for (rel, key) in [
@@ -780,21 +768,35 @@ fn connected(ctx: &Context) -> Option<bool> {
         ("work/connectors.yaml", "connectors"),
     ] {
         let data = read_stored(ctx, rel, true)?;
+        any |= has_source(map_or_empty(&data)?, key)?;
+    }
+    let plugins = careerbrew_setup::plugins::installed_in(ctx, true).ok()?;
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
+        let data = ctx.store().read_yaml(&path, Canon::Null, false).ok()?;
         let data = map_or_empty(&data)?;
-        match mget(data, key) {
-            None => {}
-            Some(Canon::List(items)) => {
-                for item in items {
-                    match item {
-                        Canon::Map(pairs) if unique(pairs) => any = true,
-                        _ => return None,
-                    }
-                }
-            }
-            Some(_) => return None,
+        for key in ["sources", "connectors"] {
+            any |= has_source(data, key)?;
         }
     }
     Some(any)
+}
+
+/// True when the list under `key` has a source; None for a list or a source
+/// Python would raise on.
+fn has_source(data: &[(Canon, Canon)], key: &str) -> Option<bool> {
+    match mget(data, key) {
+        None => Some(false),
+        Some(Canon::List(items)) => {
+            for item in items {
+                match item {
+                    Canon::Map(pairs) if unique(pairs) => {}
+                    _ => return None,
+                }
+            }
+            Some(!items.is_empty())
+        }
+        Some(_) => None,
+    }
 }
 
 /// `bool(g["queue"] or g["long_term"])` for `goals.load()`, with the

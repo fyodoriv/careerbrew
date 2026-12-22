@@ -154,9 +154,23 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
     // checkout override is part of the signature on both sides.
     let env: Vec<_> = cmd
         .get_envs()
-        .filter(|(key, _)| !matches!(key.to_str(), Some("BUILD_ROOT" | "STEP_BIN" | "STEP_EXEC")))
-        .map(|(key, value)| {
+        .filter(|(key, _)| {
+            !matches!(key.to_str(), Some("BUILD_ROOT" | "STEP_BIN" | "STEP_EXEC"))
+                && *key != common::MODEL_SERVERS
+        })
+        // The model guard is no input of a case: a value without it is.
+        .filter_map(|(key, value)| {
             let value = value.unwrap().to_str().unwrap();
+            let value = if key == "PYTHONPATH" {
+                value
+                    .strip_prefix(&common::model_guard())?
+                    .strip_prefix(':')?
+            } else {
+                value
+            };
+            Some((key, value))
+        })
+        .map(|(key, value)| {
             let value = if key == "PATH" {
                 value.replace(&tools, "<tools>")
             } else {
