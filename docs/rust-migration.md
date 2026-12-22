@@ -9977,6 +9977,13 @@ and six metrics (`readiness`, `retention`, `promo_coverage`, `gap_closure`,
 `crates/cbcli/src/steps/rust28e3.rs` to `crates/reports/src/review.rs`, so the
 CLI and the coming web route share them. Behavior does not change.
 
+**Review story metrics (#1280, step B):** the seven story metrics moved to
+`crates/reports/src/stories.rs`. The library now also measures `loops_sourced`
+(companies from `knowledge/` and plugins) and `plugin_setup_minutes`, which the
+web route needs. `careerbrew metrics weekly` behaves as before: it still hands
+a strategy with dream or target companies, and any installed plugin, to
+Python.
+
 ### Indie confirmation reference check (#303, #355)
 
 **Hypothesis.** Rust can check the confirmation change from study-hours
