@@ -152,6 +152,18 @@ fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>> {
     Some(rows)
 }
 
+/// `jobs.strategy.report_rows()` as (company, want): the scored reports, by
+/// report number. None where Python might read a report another way.
+pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
+    let mut rows = reports(root, report_files(root)?)?;
+    rows.sort_by_key(|row| row.id.parse::<u64>().unwrap_or(0));
+    Some(
+        rows.into_iter()
+            .filter_map(|row| row.want.map(|want| (row.company, want)))
+            .collect(),
+    )
+}
+
 fn url_key(url: &str) -> Option<String> {
     let rest = url
         .strip_prefix("https://")

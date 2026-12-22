@@ -5,8 +5,8 @@
 //! are the reference; `careerbrew_reports::field::compute` holds the totals.
 //! The handler serves a run only when:
 //! - redaction terms can be read and no team layer can change the time baselines;
-//! - `field-salt` already exists (Python writes a new random salt when it
-//!   is missing) and reads as printable ASCII;
+//! - `field-salt` reads as printable ASCII, or is missing: then it writes a
+//!   new random one, as Python does, after the last refusal;
 //! - the host name is printable ASCII;
 //! - every event-log row the reader counts has a shape Python reads the
 //!   same way (a string stamp, a finite run time, no NaN token), and the
@@ -322,13 +322,22 @@ fn host_name() -> Option<String> {
     (!name.is_empty() && printable(name)).then(|| name.to_owned())
 }
 
-/// `field.machine_label` when the salt already exists.
-fn machine_label(store: &careerbrew_vault::store::Store, root: &Path) -> Option<String> {
-    let salt_file = root.join("field-salt");
-    if !std::fs::metadata(&salt_file).ok()?.is_file() {
-        return None;
+/// The machine salt. A missing file gives a new one and `true`: the caller
+/// writes it, as `field.machine_label` does, after its last refusal.
+fn salt(store: &careerbrew_vault::store::Store, path: &Path) -> Option<(String, bool)> {
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Some((careerbrew_day::token_hex16().ok()?, true))
+        }
+        Ok(_) if std::fs::metadata(path).ok()?.is_file() => {
+            Some((store.read_text(path, None, false).ok()??, false))
+        }
+        _ => None,
     }
-    let salt = store.read_text(&salt_file, None, false).ok()??;
+}
+
+/// `field.machine_label` for this salt.
+fn machine_label(salt: &str) -> Option<String> {
     let salt = salt.trim_matches([' ', '\t', '\n']);
     if !printable(salt) || salt.starts_with(' ') || salt.ends_with(' ') {
         return None;
@@ -403,7 +412,9 @@ fn field(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let log = ctx.root.join("logs").join("events.jsonl");
     event_log_ok(&log)?;
-    let label = machine_label(&store, &ctx.root)?;
+    let salt_file = ctx.root.join("field-salt");
+    let (salt, new_salt) = salt(&store, &salt_file)?;
+    let label = machine_label(&salt)?;
     let value =
         careerbrew_reports::field::compute(&log, &careerbrew_reports::field::Pinned(label)).ok()?;
     let data = careerbrew_reports::canon(&value);
@@ -435,6 +446,9 @@ fn field(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match std::fs::symlink_metadata(ctx.root.join("out")) {
         Ok(meta) if !meta.is_dir() => return None,
         _ => {}
+    }
+    if new_salt {
+        store.write_text(&salt_file, &salt).ok()?;
     }
     std::fs::create_dir_all(ctx.root.join("out")).ok()?;
     store.write_text_if_changed(&path, &file_text).ok()?;
