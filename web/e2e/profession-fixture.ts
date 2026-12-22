@@ -19,7 +19,7 @@ export function profession(checked: boolean): ProfessionSwitch {
         estimate: checked ? { low: 0.04, high: 0.31 } : null,
       }],
       tables: [
-        { title: "Posted yearly pay against yours", headers: ["Meaning", "Kind", "Currency", "Middle", "Middle against now"], rows: [["Product AI engineer", "base", "CAD", "170,000", "+6.3%"], ["Product AI engineer", "total", "CAD", "-", "-"]], empty: "Nothing here." },
+        { title: "Posted yearly pay against yours", headers: ["Meaning", "Kind", "Currency", "Middle", "Change"], rows: [["Product AI engineer", "base", "CAD", "170,000 (without Sample Co 2: 158,000, -7.1%)", "+6.3%"], ["Product AI engineer", "total", "CAD", "-", "-"]], empty: "Nothing here." },
         { title: "Not read or not checked", headers: ["What"], rows: [["1 of 6 job sources could not be read: Broken Board."], ["A licence or registration that the job needs is not checked. Look at the regulator for this country."]], empty: "Nothing here." },
         { title: "Sources and their terms", headers: ["Source", "Terms"], rows: [[["O*NET 31.1", "https://www.onetcenter.org/license_db.html"], "CC BY 4.0"]], empty: "Nothing here." },
       ],

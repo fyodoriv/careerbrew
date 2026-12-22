@@ -105,39 +105,41 @@ export function ProfessionSwitchBlock() {
         const waiting = r?.samples.filter((s) => s.rows.length > 0 && s.status !== "checked").length ?? 0;
         return (
           <Section title="Is another profession realistic?" block="profession" action={r ? <span className="count">{waiting ? `${waiting} to check` : "checked"}</span> : undefined}>
-            {r ? (
-              <>
-                <p><strong>{r.question.from} to {r.question.to}</strong></p>
-                <ul className="tiles">{r.verdicts.map((v) => (
-                  <li key={v.name} className="tile">
-                    <div className="row-head"><strong>{v.name}</strong><span className="tag">{v.estimate ? `Estimate: ${percent(v.estimate.low)} to ${percent(v.estimate.high)}` : "No estimate yet"}</span></div>
-                    <div>{v.text}</div>
-                    <div className="small">First step: {v.first_step}</div>
-                    {v.stop_after !== null && <div className="small">Change course after {v.stop_after} applications with no interview.</div>}
-                  </li>
-                ))}</ul>
-                {waiting > 0 && <p className="callout">Mark each sample row right or wrong. An estimate shows only after its samples are complete.</p>}
-                <h3>Check the samples</h3>
-                {r.samples.filter((s) => s.rows.length > 0).map((s) => (
-                  <Sample key={`${r.id}-${s.rule}`} s={s} busy={act.busy} onSave={(labels) => send({ action: "label", id: r.id, rule: s.rule, labels }, "Saving your marks…")} />
-                ))}
-                <h3>Behind the answer</h3>
-                {r.tables.map((t) => (
-                  <details key={t.title} className="row-details">
-                    <summary>{t.title}</summary>
-                    {t.rows.length ? (
-                      <DataTable>
-                        <thead><tr>{t.headers.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-                        <tbody>{t.rows.map((row, i) => <tr key={i}>{row.map((c, j) => <td key={j}><Cell cell={c} /></td>)}</tr>)}</tbody>
-                      </DataTable>
-                    ) : <Empty>{t.empty}</Empty>}
-                  </details>
-                ))}
-                <h3>Ask again</h3>
-              </>
-            ) : <Empty>Ask one question: can you move from your job to another one? careerbrew counts live postings and shows the rows behind each number.</Empty>}
-            <Ask key={r ? `${r.id}-${r.at}` : "first"} d={d} busy={act.busy} onAsk={(body) => send(body, "Reading public job sites. This can take a few minutes…")} />
-            <ActStatus act={act} label={doing} />
+            <div className="stack">
+              {r ? (
+                <>
+                  <p><strong>{r.question.from} to {r.question.to}</strong></p>
+                  <ul className="tiles">{r.verdicts.map((v) => (
+                    <li key={v.name} className="tile">
+                      <div className="row-head"><strong>{v.name}</strong><span className="tag">{v.estimate ? `Estimate: ${percent(v.estimate.low)} to ${percent(v.estimate.high)}` : "No estimate yet"}</span></div>
+                      <div>{v.text}</div>
+                      <div className="small">First step: {v.first_step}</div>
+                      {v.stop_after !== null && <div className="small">Change course after {v.stop_after} applications with no interview.</div>}
+                    </li>
+                  ))}</ul>
+                  {waiting > 0 && <p className="callout">Mark each sample row right or wrong. An estimate shows only after its samples are complete.</p>}
+                  <h3>Check the samples</h3>
+                  {r.samples.filter((s) => s.rows.length > 0).map((s) => (
+                    <Sample key={`${r.id}-${s.rule}`} s={s} busy={act.busy} onSave={(labels) => send({ action: "label", id: r.id, rule: s.rule, labels }, "Saving your marks…")} />
+                  ))}
+                  <h3>Behind the answer</h3>
+                  {r.tables.map((t) => (
+                    <details key={t.title} className="row-details">
+                      <summary>{t.title}</summary>
+                      {t.rows.length ? (
+                        <DataTable>
+                          <thead><tr>{t.headers.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+                          <tbody>{t.rows.map((row, i) => <tr key={i}>{row.map((c, j) => <td key={j}><Cell cell={c} /></td>)}</tr>)}</tbody>
+                        </DataTable>
+                      ) : <Empty>{t.empty}</Empty>}
+                    </details>
+                  ))}
+                  <h3>Ask again</h3>
+                </>
+              ) : <Empty>Ask one question: can you move from your job to another one? careerbrew counts live postings and shows the rows behind each number.</Empty>}
+              <Ask key={r ? `${r.id}-${r.at}` : "first"} d={d} busy={act.busy} onAsk={(body) => send(body, "Reading public job sites. This can take a few minutes…")} />
+              <ActStatus act={act} label={doing} />
+            </div>
           </Section>
         );
       }}
