@@ -1,0 +1,344 @@
+{
+  "cases": {
+    "new_user_after_init_writes_the_same_profile_as_python#0": {
+      "args": [
+        "machine",
+        "new-user",
+        "--email",
+        "a@example.com",
+        "--name",
+        "Synthetic Person",
+        "--github-user",
+        "synthetic-login"
+      ],
+      "label": "machine.new-user after init",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 2;command\": \"machine-new-user\";done\": 13;event\": \"report.write\";next\": 6;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "machine.yaml 33 fc6b73858cace75b",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 7379 390e9e00c4bc67eb",
+          "out/reports/latest.json 4451 b2982e84282227c5",
+          "out/reports/machine-new-user-20261130-090000.html 7379 390e9e00c4bc67eb",
+          "out/reports/machine-new-user-20261130-090000.json 4451 b2982e84282227c5",
+          "plugins.lock.json 496 923eb7466f510554",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 828 89cf904653c14efe",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 135 978d1360d256c51c",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 219 e4830d0ab8347962",
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "new_user_after_init_writes_the_same_profile_as_python#1": {
+      "args": [
+        "machine",
+        "new-user",
+        "--email",
+        "a@example.com",
+        "--name",
+        "Synthetic Person",
+        "--github-user",
+        "synthetic-login"
+      ],
+      "label": "machine.new-user after init sealed",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "machine.yaml 145",
+          "mail.yaml 721",
+          "plugins.lock.json 809",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 273",
+          "sensitive-terms.txt 233",
+          "settings.yaml 169",
+          "work/connectors.yaml 105",
+          "work/sources.yaml 401"
+        ],
+        "stdout": {
+          "sha256": "ae6346e4d63ff5fc61d83df034b31706757dd299cbbb52eacc872f2254c3e72f"
+        }
+      },
+      "served": true
+    },
+    "new_user_installs_a_plugin_folder_like_python#0": {
+      "args": [
+        "machine",
+        "new-user",
+        "--email",
+        "a@example.com",
+        "--name",
+        "Synthetic Person",
+        "--github-user",
+        "synthetic-login",
+        "--plugin",
+        "<home>/careerbrew-plugins/careerbrew-zyxquo"
+      ],
+      "label": "machine.new-user install",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 2;command\": \"machine-new-user\";done\": 13;event\": \"report.write\";next\": 5;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "out/reports/latest.html 7116 f18f4aa9c12db274",
+          "out/reports/latest.json 4178 dc174ace8522c6a0",
+          "out/reports/machine-new-user-20261130-090000.html 7116 f18f4aa9c12db274",
+          "out/reports/machine-new-user-20261130-090000.json 4178 dc174ace8522c6a0",
+          "plugins.lock.json 496 3fec98c53e31b9b0",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 817 de8bb915f0c341c0",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 40 6a87446fec528b17",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 135 d8bfcd84bb9a611e",
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 1 connector(s), 1 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-e5c691.jira (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "new_user_prints_the_steps_with_pages_off#0": {
+      "args": [
+        "machine",
+        "new-user",
+        "--email",
+        "a@example.com",
+        "--name",
+        "Synthetic Person",
+        "--github-user",
+        "synthetic-login"
+      ],
+      "label": "machine.new-user text",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145",
+          "plugins.lock.json 809",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 493 fa13313c09121f48",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 145",
+          "settings.yaml 169",
+          "work/connectors.yaml 105",
+          "work/sources.yaml 401"
+        ],
+        "stdout": {
+          "sha256": "ae6346e4d63ff5fc61d83df034b31706757dd299cbbb52eacc872f2254c3e72f"
+        }
+      },
+      "served": true
+    },
+    "new_user_prints_the_steps_with_pages_off#1": {
+      "args": [
+        "machine",
+        "new-user",
+        "--email",
+        "a@example.com",
+        "--name",
+        "Synthetic Person",
+        "--github-user",
+        "synthetic-login",
+        "--repos",
+        "/nonexistent-synthetic"
+      ],
+      "label": "machine.new-user missing repos",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145",
+          "plugins.lock.json 809",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 493 fa13313c09121f48",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 145",
+          "settings.yaml 169",
+          "work/connectors.yaml 105",
+          "work/sources.yaml 105"
+        ],
+        "stdout": {
+          "sha256": "c7414a4d655bcc7461d7be0cc4b5f4472a7ec217ab774bd3af56313559d76e49"
+        }
+      },
+      "served": true
+    },
+    "new_user_redacts_overlapping_terms_longest_first#0": {
+      "args": [
+        "machine",
+        "new-user",
+        "--email",
+        "a@example.com",
+        "--name",
+        "Synthetic Person",
+        "--github-user",
+        "synthetic-login"
+      ],
+      "label": "machine.new-user",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 2;command\": \"machine-new-user\";done\": 13;event\": \"report.write\";next\": 4;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "out/reports/latest.html 6794 f1e0529db1325b6f",
+          "out/reports/latest.json 3848 a55db5924ae8bfd6",
+          "out/reports/machine-new-user-20261130-090000.html 6794 f1e0529db1325b6f",
+          "out/reports/machine-new-user-20261130-090000.json 3848 a55db5924ae8bfd6",
+          "plugins.lock.json 496 5bdb498342f28621",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 40 6a87446fec528b17",
+          "sensitive-terms.txt 4 876cd7616ff8bdf2",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 15 7a1995188fb54a37",
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 0 connector(s), 0 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 4 next action(s); next: edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "new_user_with_an_installed_plugin_writes_the_same_page_as_python#0": {
+      "args": [
+        "machine",
+        "new-user",
+        "--email",
+        "a@example.com",
+        "--name",
+        "Synthetic Person",
+        "--github-user",
+        "synthetic-login"
+      ],
+      "label": "machine.new-user",
+      "python": {
+        "code": 1,
+        "events": [
+          "blockers\": 2;command\": \"machine-new-user\";done\": 13;event\": \"report.write\";next\": 6;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"machine.new-user\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 33 fc6b73858cace75b",
+          "out/reports/latest.html 7379 390e9e00c4bc67eb",
+          "out/reports/latest.json 4451 b2982e84282227c5",
+          "out/reports/machine-new-user-20261130-090000.html 7379 390e9e00c4bc67eb",
+          "out/reports/machine-new-user-20261130-090000.json 4451 b2982e84282227c5",
+          "plugins.lock.json 496 923eb7466f510554",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 828 89cf904653c14efe",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "profile.yaml 40 6a87446fec528b17",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 219 e4830d0ab8347962",
+          "work/sources.yaml 148 b51d8b1e9dc0e76b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "new_user_with_no_email_prints_the_error#0": {
+      "args": [
+        "machine",
+        "new-user"
+      ],
+      "label": "machine.new-user no email",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"machine.new-user\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4917 ef9f08d1fc4a5ef9",
+          "out/reports/latest.json 1234 cf784044820081a1",
+          "out/reports/plugin-new-20261130-090000.html 4917 ef9f08d1fc4a5ef9",
+          "out/reports/plugin-new-20261130-090000.json 1234 cf784044820081a1",
+          "plugins.lock.json 496 5bdb498342f28621",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 472 94bba7d291cfffc3",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 15 7a1995188fb54a37"
+        ],
+        "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
+      },
+      "served": true
+    },
+    "new_user_with_no_email_prints_the_error#1": {
+      "args": [
+        "machine",
+        "new-user",
+        "--plugin",
+        "<home>/careerbrew-plugins/careerbrew-zyxquo"
+      ],
+      "label": "machine.new-user no email install",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"plugin.add\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"machine.new-user\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 496 3fec98c53e31b9b0",
+          "plugins/zyxquo/README.md 307 c9ca16c45a3e95d1",
+          "plugins/zyxquo/careerbrew-plugin.yaml 817 de8bb915f0c341c0",
+          "plugins/zyxquo/evidence.yaml 114 e839b4dcf8789982",
+          "plugins/zyxquo/ladders/zyxquo-eng.yaml 2805 5c16c23363fc8303",
+          "plugins/zyxquo/sensitive-terms.txt 79 245c686bff6519b8",
+          "settings.yaml 37 d172ad5f97d6679c",
+          "work/connectors.yaml 112 cb334a1962d6120c"
+        ],
+        "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

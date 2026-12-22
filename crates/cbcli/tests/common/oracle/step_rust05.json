@@ -1,6 +1,6 @@
 {
   "cases": {
-    "approvals_decide_matches_python#0": {
+    "approvals_decide_matches_python#1": {
       "inputs": [
         [
           "approvals",
@@ -31,7 +31,7 @@
       },
       "served": true
     },
-    "approvals_decide_matches_python#1": {
+    "approvals_decide_matches_python#2": {
       "inputs": [
         [
           "approvals",
@@ -64,7 +64,7 @@
       },
       "served": true
     },
-    "approvals_decide_matches_python#2": {
+    "approvals_decide_matches_python#3": {
       "args": [
         "approvals",
         "decide",
@@ -85,7 +85,7 @@
       },
       "served": true
     },
-    "approvals_decide_matches_python#3": {
+    "approvals_decide_matches_python#4": {
       "inputs": [
         [
           "approvals",
@@ -117,7 +117,7 @@
       },
       "served": true
     },
-    "approvals_decide_matches_python#4": {
+    "approvals_decide_matches_python#5": {
       "inputs": [
         [
           "approvals",
@@ -151,7 +151,7 @@
       },
       "served": true
     },
-    "approvals_decide_matches_python#5": {
+    "approvals_decide_matches_python#6": {
       "args": [
         "approvals",
         "decide",
@@ -173,7 +173,92 @@
       },
       "served": true
     },
-    "approvals_decide_refuses_before_any_write#1": {
+    "approvals_decide_matches_python#7": {
+      "inputs": [
+        [
+          "approvals",
+          "decide",
+          "aaaa0001",
+          "approved"
+        ],
+        [
+          [
+            "CAREERBREW_TEST_OWNER",
+            "1"
+          ]
+        ],
+        "approvals.decide"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"approvals.decide\";status\": \"approved\";v\": \"0.1.0\";",
+          "command\": \"approvals.decide\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".approvals.json.lock 0 cbf29ce484222325",
+          "approvals.json 1341",
+          "machine.yaml 125"
+        ],
+        "stdout": "aaaa0001 approved\n"
+      },
+      "served": true
+    },
+    "approvals_decide_matches_python#8": {
+      "inputs": [
+        [
+          "approvals",
+          "decide",
+          "aaaa0001",
+          "rejected",
+          "--note",
+          "  synthetic note  "
+        ],
+        [
+          [
+            "CAREERBREW_TEST_OWNER",
+            "1"
+          ]
+        ],
+        "approvals.decide"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"approvals.decide\";status\": \"rejected\";v\": \"0.1.0\";",
+          "command\": \"approvals.decide\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".approvals.json.lock 0 cbf29ce484222325",
+          "approvals.json 1361",
+          "machine.yaml 125"
+        ],
+        "stdout": "aaaa0001 rejected\n"
+      },
+      "served": true
+    },
+    "approvals_decide_matches_python#9": {
+      "args": [
+        "approvals",
+        "decide",
+        "aaaa0001",
+        "approved"
+      ],
+      "label": "approvals.decide",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"approvals.decide\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "approvals.json 1105",
+          "machine.yaml 125"
+        ],
+        "stdout": "only you set goals: run this in your own terminal, or use Goals in the web app\n"
+      },
+      "served": true
+    },
+    "approvals_decide_refuses_before_any_write#0": {
       "args": [
         "approvals",
         "list"
@@ -190,7 +275,7 @@
         "stdout": "aaaa0001  pending   Synthetic pending\naaaa0002  approved  Synthetic approved\naaaa0003  rejected  Synthetic rejected\naaaa0004  approved  Synthetic four\n"
       }
     },
-    "approvals_decide_refuses_before_any_write#2": {
+    "approvals_decide_refuses_before_any_write#1": {
       "inputs": [
         [
           "approvals",
@@ -220,7 +305,7 @@
       },
       "served": false
     },
-    "approvals_decide_refuses_before_any_write#3": {
+    "approvals_decide_refuses_before_any_write#2": {
       "args": [
         "approvals",
         "list"
@@ -237,7 +322,7 @@
         "stdout": "aaaa0001  pending   Synthetic pending\naaaa0002  approved  Synthetic approved\naaaa0003  rejected  Synthetic rejected\naaaa0004  approved  Synthetic four\n"
       }
     },
-    "approvals_decide_refuses_before_any_write#4": {
+    "approvals_decide_refuses_before_any_write#3": {
       "inputs": [
         [
           "approvals",
@@ -267,24 +352,7 @@
       },
       "served": false
     },
-    "approvals_decide_refuses_before_any_write#5": {
-      "args": [
-        "approvals",
-        "list"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "approvals.json 1105",
-          "machine.yaml 125"
-        ],
-        "stdout": "aaaa0001  pending   Synthetic pending\naaaa0002  approved  Synthetic approved\naaaa0003  rejected  Synthetic rejected\naaaa0004  approved  Synthetic four\n"
-      }
-    },
-    "approvals_decide_refuses_before_any_write#6": {
+    "approvals_decide_refuses_before_any_write#4": {
       "args": [
         "approvals",
         "list"
@@ -301,7 +369,7 @@
         "stdout": "aaaa0001  pending   Synthetic pending\naaaa0002  approved  Synthetic approved\naaaa0003  rejected  Synthetic rejected\naaaa0004  approved  Synthetic four\n"
       }
     },
-    "approvals_decide_refuses_before_any_write#7": {
+    "approvals_decide_refuses_before_any_write#5": {
       "inputs": [
         [
           "approvals",
@@ -2430,29 +2498,12 @@
     },
     "config_set_refuses_before_any_write#1": {
       "args": [
-        "approvals",
-        "list"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "settings.yaml 139 d76580418fea09c5"
-        ],
-        "stdout": ""
-      }
-    },
-    "config_set_refuses_before_any_write#10": {
-      "args": [
         "config",
         "set",
         "serve_port",
         "8800"
       ],
-      "label": "config.set",
+      "label": "sealed config",
       "python": {
         "code": 0,
         "events": [
@@ -2460,50 +2511,15 @@
           "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 51 025af99933d500e9"
-        ],
-        "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
-      },
-      "served": false
-    },
-    "config_set_refuses_before_any_write#11": {
-      "args": [
-        "approvals",
-        "list"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
           ".settings.yaml.lock 0 cbf29ce484222325",
           "machine.yaml 125",
           "settings.yaml 125"
         ],
-        "stdout": ""
-      }
+        "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
+      },
+      "served": true
     },
-    "config_set_refuses_before_any_write#12": {
-      "args": [
-        "approvals",
-        "list"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "settings.yaml 139 d76580418fea09c5"
-        ],
-        "stdout": ""
-      }
-    },
-    "config_set_refuses_before_any_write#13": {
+    "config_set_refuses_before_any_write#10": {
       "args": [
         "config",
         "set",
@@ -2525,10 +2541,10 @@
       "args": [
         "config",
         "set",
-        "work_steps",
-        "synthetic"
+        "pm_report_title",
+        "Two words"
       ],
-      "label": "config.set",
+      "label": "settings strings",
       "python": {
         "code": 0,
         "events": [
@@ -2538,37 +2554,43 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 164 97cc220c8fab4929"
+          "settings.yaml 166 4db418354b4f0a89"
         ],
-        "stdout": "work_steps = ['/synthetic'] (saved to settings.yaml)\n"
+        "stdout": "pm_report_title = Two words (saved to settings.yaml)\n"
       },
-      "served": false
+      "served": true
     },
     "config_set_refuses_before_any_write#3": {
       "args": [
-        "approvals",
-        "list"
+        "config",
+        "set",
+        "timezone",
+        "Europe/Berlin"
       ],
-      "control": {
+      "label": "settings strings",
+      "python": {
         "code": 0,
         "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "settings.yaml 139 d76580418fea09c5"
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 148 d7487e144c16fea5"
         ],
-        "stdout": ""
-      }
+        "stdout": "timezone = Europe/Berlin (saved to settings.yaml)\n"
+      },
+      "served": true
     },
     "config_set_refuses_before_any_write#4": {
       "args": [
         "config",
         "set",
-        "standup_tz",
-        "UTC"
+        "serve_port",
+        "8800"
       ],
-      "label": "config.set",
+      "label": "settings strings",
       "python": {
         "code": 0,
         "events": [
@@ -2578,11 +2600,11 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 155 26c78f59c17a4c8f"
+          "settings.yaml 51 025af99933d500e9"
         ],
-        "stdout": "standup_tz = UTC (saved to settings.yaml)\n"
+        "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
       },
-      "served": false
+      "served": true
     },
     "config_set_refuses_before_any_write#5": {
       "args": [
@@ -2605,8 +2627,8 @@
       "args": [
         "config",
         "set",
-        "pm_report_title",
-        "Two words"
+        "work_steps",
+        "synthetic"
       ],
       "label": "config.set",
       "python": {
@@ -2618,9 +2640,9 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 166 4db418354b4f0a89"
+          "settings.yaml 164 97cc220c8fab4929"
         ],
-        "stdout": "pm_report_title = Two words (saved to settings.yaml)\n"
+        "stdout": "work_steps = ['/synthetic'] (saved to settings.yaml)\n"
       },
       "served": false
     },
@@ -2645,8 +2667,8 @@
       "args": [
         "config",
         "set",
-        "timezone",
-        "Europe/Berlin"
+        "standup_tz",
+        "UTC"
       ],
       "label": "config.set",
       "python": {
@@ -2658,9 +2680,9 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 148 d7487e144c16fea5"
+          "settings.yaml 155 26c78f59c17a4c8f"
         ],
-        "stdout": "timezone = Europe/Berlin (saved to settings.yaml)\n"
+        "stdout": "standup_tz = UTC (saved to settings.yaml)\n"
       },
       "served": false
     },
@@ -2676,7 +2698,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "settings.yaml 34 fac0d92d67f8d824"
+          "settings.yaml 139 d76580418fea09c5"
         ],
         "stdout": ""
       }
@@ -2869,6 +2891,135 @@
         "stdout": "jobs_weakest_first []                       default        drill areas in priority order: coding, system-design, behavioral (comma-separated)\njobs_last_funnel   []                       default        last search counts in order: applied, screen, onsite, offer (comma-separated)\nladder             generic-swe              default        promotion ladder id (a company plugin sets its own)\ntarget_level       senior                   default        the level you are working toward, a level of the ladder\nwork_start         09:00                    default        work day start, local time\nwork_end           17:30                    default        work day end, local time\nwork_wrap_minutes  30                       default        the /work day switches to wrap-up this many minutes before work_end: the loops keep running, tomorrow's handoff is written, and one reminder pops up (with notify_events on); at work_end the day ends by itself\nwork_days          [0, 1, 2, 3, 4]          default        workdays, Monday=0\ntimezone                                    default        IANA time zone; empty means the system one\nbackup_targets     []                       default        backup folders, comma-separated (empty: ~/Backups/careerbrew)\nbackup_icloud      False                    default        also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)\nserve_port         9001                     settings.yaml  port of the local web app\nweb_cache_seconds  300                      default        web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off\nweb_token_max_days 30                       default        the web app's sign-in token lasts this many days across restarts, then the next `careerbrew open` makes a new one (`careerbrew web rotate-token` does it now)\nweb_tab_cache      True                     default        each browser tab keeps the last data of every view it showed, encrypted with a key only the running app holds, so a reload shows it at once (off: memory only, a reload loads again)\nweb_server         python                   default        which program serves the web app: python (the default) or native (the opt-in rust-25 front, which passes views it has not ported to Python)\nstart_watch        True                     default        `careerbrew` with no arguments turns the day watcher on\nstart_web          True                     default        `careerbrew` with no arguments starts the web app in the background\nquestions_per_day  5                        default        most open questions careerbrew asks at once\ninbox_group_min    3                        default        this many or more alike suggestions (same kind, project, and source) show as one group with Accept all, Review each, and Dismiss all\ninbox_expire_done  True                     default        hide a suggestion when data careerbrew already reads shows it done elsewhere (a PR merged, a review you gave, CI green); an unsure match only says maybe done; Bring back undoes it\nfirst_run_checklist True                     default        show the Getting started checklist on Dashboard until every step is done (false: hide it)\nrun_pages          True                     default        long runs (scripts/checkup.sh, `careerbrew`, review, work collect, day plan, day render, checkup, machine ready, machine new-user, plugin new) end with an HTML page (done, blockers, next) and print only its path and one summary line (off: their step text)\npm_report_title    Daily update             default        subject and first line of the PM report\nmetrics_share      False                    default        write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)\ntelemetry_consent  unset                    default        your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off\ncheckup_artifact_url                          default        this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)\npro_data_url                                default        the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)\npm_send_via        slack                    default        how Send delivers the PM update: slack (posts it) or email (opens a draft)\npm_slack                                    default        Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)\npm_email                                    default        your PM's address when pm_send_via is email: Send opens a draft to it\nproject_priority   []                       default        projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it\nfeed_keep_days     30                       default        days the work feed keeps each original event (encrypted); its analysis (triage, personal flag) stays\nfeed_tool_sources  []                       default        MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)\nlive_source_max_age_minutes 15                       default        maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it\nlive_open_links    False                    default        the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page\nfeed_ask_overdue_hours 8                        default        work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue\nproject_memory_sync True                     default        a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes\nstt_command                                 default        local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)\nstt_model                                   default        path to a whisper.cpp model file (ggml-*.bin) used when stt_command is empty\nnotify_events      False                    default        notify me about important new events: pages, direct messages, review requests, mentions, high-priority suggestions (opt-in)\nnotify_min_priority 4                        default        notify only at or above this priority: 5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion (+1 for your rank-1 project)\nnotify_quiet_hours 19:00-08:00              default        no pop-ups between these local times, HH:MM-HH:MM (none: no quiet hours); held ones arrive together after\nnotify_daily_cap   6                        default        most pop-ups a day; past it, new ones wait in the web app's Notifications view\nnotify_batch_minutes 10                       default        new events within this many minutes of the last pop-up arrive together in the next one\nnotify_snooze_minutes 60                       default        Snooze hides a notification for this many minutes, then it comes back\nnotify_backend     auto                     default        how pop-ups show: auto picks alerter (buttons), then terminal-notifier (click opens), then osascript (plain)\nstandup_days       [0, 1, 2, 3, 4]          default        standup weekdays, Monday=0; a Monday report counts from the last standup day of the week before\nstandup_time       10:00                    default        standup start, HH:MM in standup_tz\nstandup_tz                                  default        IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)\nstandup_window     previous-day             default        where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)\nstandup_minutes    15                       default        standup length; a report run during the standup still counts from the one before\nstandup_proof_minutes 60                       default        how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)\nagent_quiet_minutes 60                       default        a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)\nwork_session_cap   3                        default        most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)\nindie_roots        ~/apps                   default        folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)\nindie_repos                                 default        the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)\nindie_red_first    False                    default        prefer an owned GitHub pull request with failing checks over the next indie task\nindie_agent_time_command                          default        a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)\nindie_session_model opus                     default        the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)\nindie_session_effort low                      default        the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max\nwork_claim_minutes 30                       default        minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)\nagent_keep_days    7                        default        days Agent activity keeps each background agent's events (`work agent event`, issue #272)\noutlook_client_id                           default        the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id\noutlook_tenant                              default        the Microsoft tenant for Outlook sign-in (a tenant ID or domain; empty: the plugin's, else organizations)\nwork_steps         []                       default        your own `/work` steps before plugin steps: comma-separated names or a JSON list of names and mappings (docs/plugins.md)\nwork_step_timeout  30                       default        minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)\nwork_slow_percent  200                      default        a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)\nwork_checkouts     ['careerbrew']           default        checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated\nwork_signin_probe                           default        a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)\nstandup_me         []                       default        names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup\njobs_scan_daily    False                    default        the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)\ntime_baseline_pm_update 0                        default        minutes pm_update takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_standup 0                        default        minutes standup takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_log 0                        default        minutes day_log takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_plan 0                        default        minutes day_plan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_evidence 0                        default        minutes evidence takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_promo_doc 0                        default        minutes promo_doc takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_job_scan 0                        default        minutes job_scan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_inbox 0                        default        minutes inbox takes you by hand, timed once (0: use the labeled estimate)\n"
       },
       "served": true
+    },
+    "config_show_orders_and_skips_plugins_as_python#1": {
+      "args": [
+        "config",
+        "show"
+      ],
+      "label": "config.show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 75 7ac11fbe13a4f1ac",
+          "plugins/base-co/careerbrew-plugin.yaml 173 2115ca8607e3bdd5",
+          "plugins/base-co/teams.yaml 118 f6be59aa9e78f22f"
+        ],
+        "stdout": "jobs_weakest_first []                       default        drill areas in priority order: coding, system-design, behavioral (comma-separated)\njobs_last_funnel   []                       default        last search counts in order: applied, screen, onsite, offer (comma-separated)\nladder             generic-swe              default        promotion ladder id (a company plugin sets its own)\ntarget_level       senior                   default        the level you are working toward, a level of the ladder\nwork_start         08:00                    plugin         work day start, local time\nwork_end           16:00                    plugin         work day end, local time\nwork_wrap_minutes  45                       plugin         the /work day switches to wrap-up this many minutes before work_end: the loops keep running, tomorrow's handoff is written, and one reminder pops up (with notify_events on); at work_end the day ends by itself\nwork_days          [0, 1, 2, 3, 4]          default        workdays, Monday=0\ntimezone                                    default        IANA time zone; empty means the system one\nbackup_targets     []                       default        backup folders, comma-separated (empty: ~/Backups/careerbrew)\nbackup_icloud      False                    default        also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)\nserve_port         8765                     default        port of the local web app\nweb_cache_seconds  300                      default        web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off\nweb_token_max_days 30                       default        the web app's sign-in token lasts this many days across restarts, then the next `careerbrew open` makes a new one (`careerbrew web rotate-token` does it now)\nweb_tab_cache      True                     default        each browser tab keeps the last data of every view it showed, encrypted with a key only the running app holds, so a reload shows it at once (off: memory only, a reload loads again)\nweb_server         python                   default        which program serves the web app: python (the default) or native (the opt-in rust-25 front, which passes views it has not ported to Python)\nstart_watch        True                     default        `careerbrew` with no arguments turns the day watcher on\nstart_web          True                     default        `careerbrew` with no arguments starts the web app in the background\nquestions_per_day  5                        default        most open questions careerbrew asks at once\ninbox_group_min    3                        default        this many or more alike suggestions (same kind, project, and source) show as one group with Accept all, Review each, and Dismiss all\ninbox_expire_done  True                     default        hide a suggestion when data careerbrew already reads shows it done elsewhere (a PR merged, a review you gave, CI green); an unsure match only says maybe done; Bring back undoes it\nfirst_run_checklist True                     default        show the Getting started checklist on Dashboard until every step is done (false: hide it)\nrun_pages          True                     default        long runs (scripts/checkup.sh, `careerbrew`, review, work collect, day plan, day render, checkup, machine ready, machine new-user, plugin new) end with an HTML page (done, blockers, next) and print only its path and one summary line (off: their step text)\npm_report_title    Daily update             default        subject and first line of the PM report\nmetrics_share      False                    default        write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)\ntelemetry_consent  unset                    default        your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off\ncheckup_artifact_url                          default        this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)\npro_data_url                                default        the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)\npm_send_via        slack                    default        how Send delivers the PM update: slack (posts it) or email (opens a draft)\npm_slack                                    default        Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)\npm_email                                    default        your PM's address when pm_send_via is email: Send opens a draft to it\nproject_priority   []                       default        projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it\nfeed_keep_days     30                       default        days the work feed keeps each original event (encrypted); its analysis (triage, personal flag) stays\nfeed_tool_sources  []                       default        MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)\nlive_source_max_age_minutes 15                       default        maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it\nlive_open_links    False                    default        the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page\nfeed_ask_overdue_hours 8                        default        work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue\nproject_memory_sync True                     default        a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes\nstt_command                                 default        local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)\nstt_model                                   default        path to a whisper.cpp model file (ggml-*.bin) used when stt_command is empty\nnotify_events      False                    default        notify me about important new events: pages, direct messages, review requests, mentions, high-priority suggestions (opt-in)\nnotify_min_priority 4                        default        notify only at or above this priority: 5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion (+1 for your rank-1 project)\nnotify_quiet_hours 19:00-08:00              default        no pop-ups between these local times, HH:MM-HH:MM (none: no quiet hours); held ones arrive together after\nnotify_daily_cap   6                        default        most pop-ups a day; past it, new ones wait in the web app's Notifications view\nnotify_batch_minutes 10                       default        new events within this many minutes of the last pop-up arrive together in the next one\nnotify_snooze_minutes 60                       default        Snooze hides a notification for this many minutes, then it comes back\nnotify_backend     auto                     default        how pop-ups show: auto picks alerter (buttons), then terminal-notifier (click opens), then osascript (plain)\nstandup_days       [0, 2]                   plugin         standup weekdays, Monday=0; a Monday report counts from the last standup day of the week before\nstandup_time       10:00                    default        standup start, HH:MM in standup_tz\nstandup_tz                                  default        IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)\nstandup_window     previous-day             default        where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)\nstandup_minutes    15                       default        standup length; a report run during the standup still counts from the one before\nstandup_proof_minutes 60                       default        how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)\nagent_quiet_minutes 60                       default        a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)\nwork_session_cap   3                        default        most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)\nindie_roots        ~/apps                   default        folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)\nindie_repos                                 default        the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)\nindie_red_first    False                    default        prefer an owned GitHub pull request with failing checks over the next indie task\nindie_agent_time_command                          default        a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)\nindie_session_model opus                     default        the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)\nindie_session_effort low                      default        the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max\nwork_claim_minutes 30                       default        minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)\nagent_keep_days    7                        default        days Agent activity keeps each background agent's events (`work agent event`, issue #272)\noutlook_client_id                           default        the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id\noutlook_tenant                              default        the Microsoft tenant for Outlook sign-in (a tenant ID or domain; empty: the plugin's, else organizations)\nwork_steps         []                       default        your own `/work` steps before plugin steps: comma-separated names or a JSON list of names and mappings (docs/plugins.md)\nwork_step_timeout  30                       default        minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)\nwork_slow_percent  200                      default        a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)\nwork_checkouts     ['careerbrew']           default        checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated\nwork_signin_probe                           default        a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)\nstandup_me         []                       default        names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup\njobs_scan_daily    False                    default        the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)\ntime_baseline_pm_update 0                        default        minutes pm_update takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_standup 0                        default        minutes standup takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_log 0                        default        minutes day_log takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_plan 0                        default        minutes day_plan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_evidence 0                        default        minutes evidence takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_promo_doc 0                        default        minutes promo_doc takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_job_scan 0                        default        minutes job_scan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_inbox 0                        default        minutes inbox takes you by hand, timed once (0: use the labeled estimate)\n"
+      },
+      "served": true
+    },
+    "config_show_orders_and_skips_plugins_as_python#2": {
+      "args": [
+        "config",
+        "show"
+      ],
+      "label": "config.show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 142 22414faad090fa9e",
+          "plugins/aa-squad/careerbrew-plugin.yaml 110 2a28e88d4f043db3",
+          "plugins/aa-squad/teams.yaml 9 c16e929ab14f5092",
+          "plugins/base-co/careerbrew-plugin.yaml 173 2115ca8607e3bdd5",
+          "plugins/base-co/teams.yaml 118 f6be59aa9e78f22f"
+        ],
+        "stdout": "jobs_weakest_first []                       default        drill areas in priority order: coding, system-design, behavioral (comma-separated)\njobs_last_funnel   []                       default        last search counts in order: applied, screen, onsite, offer (comma-separated)\nladder             generic-swe              default        promotion ladder id (a company plugin sets its own)\ntarget_level       senior                   default        the level you are working toward, a level of the ladder\nwork_start         08:00                    plugin         work day start, local time\nwork_end           18:00                    plugin         work day end, local time\nwork_wrap_minutes  45                       plugin         the /work day switches to wrap-up this many minutes before work_end: the loops keep running, tomorrow's handoff is written, and one reminder pops up (with notify_events on); at work_end the day ends by itself\nwork_days          [0, 1, 2, 3, 4]          default        workdays, Monday=0\ntimezone                                    default        IANA time zone; empty means the system one\nbackup_targets     []                       default        backup folders, comma-separated (empty: ~/Backups/careerbrew)\nbackup_icloud      False                    default        also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)\nserve_port         8765                     default        port of the local web app\nweb_cache_seconds  300                      default        web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off\nweb_token_max_days 30                       default        the web app's sign-in token lasts this many days across restarts, then the next `careerbrew open` makes a new one (`careerbrew web rotate-token` does it now)\nweb_tab_cache      True                     default        each browser tab keeps the last data of every view it showed, encrypted with a key only the running app holds, so a reload shows it at once (off: memory only, a reload loads again)\nweb_server         python                   default        which program serves the web app: python (the default) or native (the opt-in rust-25 front, which passes views it has not ported to Python)\nstart_watch        True                     default        `careerbrew` with no arguments turns the day watcher on\nstart_web          True                     default        `careerbrew` with no arguments starts the web app in the background\nquestions_per_day  5                        default        most open questions careerbrew asks at once\ninbox_group_min    3                        default        this many or more alike suggestions (same kind, project, and source) show as one group with Accept all, Review each, and Dismiss all\ninbox_expire_done  True                     default        hide a suggestion when data careerbrew already reads shows it done elsewhere (a PR merged, a review you gave, CI green); an unsure match only says maybe done; Bring back undoes it\nfirst_run_checklist True                     default        show the Getting started checklist on Dashboard until every step is done (false: hide it)\nrun_pages          True                     default        long runs (scripts/checkup.sh, `careerbrew`, review, work collect, day plan, day render, checkup, machine ready, machine new-user, plugin new) end with an HTML page (done, blockers, next) and print only its path and one summary line (off: their step text)\npm_report_title    Daily update             default        subject and first line of the PM report\nmetrics_share      False                    default        write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)\ntelemetry_consent  unset                    default        your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off\ncheckup_artifact_url                          default        this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)\npro_data_url                                default        the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)\npm_send_via        slack                    default        how Send delivers the PM update: slack (posts it) or email (opens a draft)\npm_slack                                    default        Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)\npm_email                                    default        your PM's address when pm_send_via is email: Send opens a draft to it\nproject_priority   []                       default        projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it\nfeed_keep_days     30                       default        days the work feed keeps each original event (encrypted); its analysis (triage, personal flag) stays\nfeed_tool_sources  []                       default        MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)\nlive_source_max_age_minutes 15                       default        maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it\nlive_open_links    False                    default        the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page\nfeed_ask_overdue_hours 8                        default        work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue\nproject_memory_sync True                     default        a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes\nstt_command                                 default        local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)\nstt_model                                   default        path to a whisper.cpp model file (ggml-*.bin) used when stt_command is empty\nnotify_events      False                    default        notify me about important new events: pages, direct messages, review requests, mentions, high-priority suggestions (opt-in)\nnotify_min_priority 4                        default        notify only at or above this priority: 5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion (+1 for your rank-1 project)\nnotify_quiet_hours 19:00-08:00              default        no pop-ups between these local times, HH:MM-HH:MM (none: no quiet hours); held ones arrive together after\nnotify_daily_cap   6                        default        most pop-ups a day; past it, new ones wait in the web app's Notifications view\nnotify_batch_minutes 10                       default        new events within this many minutes of the last pop-up arrive together in the next one\nnotify_snooze_minutes 60                       default        Snooze hides a notification for this many minutes, then it comes back\nnotify_backend     auto                     default        how pop-ups show: auto picks alerter (buttons), then terminal-notifier (click opens), then osascript (plain)\nstandup_days       [0, 2]                   plugin         standup weekdays, Monday=0; a Monday report counts from the last standup day of the week before\nstandup_time       10:00                    default        standup start, HH:MM in standup_tz\nstandup_tz                                  default        IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)\nstandup_window     previous-day             default        where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)\nstandup_minutes    15                       default        standup length; a report run during the standup still counts from the one before\nstandup_proof_minutes 60                       default        how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)\nagent_quiet_minutes 60                       default        a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)\nwork_session_cap   3                        default        most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)\nindie_roots        ~/apps                   default        folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)\nindie_repos                                 default        the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)\nindie_red_first    False                    default        prefer an owned GitHub pull request with failing checks over the next indie task\nindie_agent_time_command                          default        a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)\nindie_session_model opus                     default        the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)\nindie_session_effort low                      default        the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max\nwork_claim_minutes 30                       default        minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)\nagent_keep_days    7                        default        days Agent activity keeps each background agent's events (`work agent event`, issue #272)\noutlook_client_id                           default        the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id\noutlook_tenant                              default        the Microsoft tenant for Outlook sign-in (a tenant ID or domain; empty: the plugin's, else organizations)\nwork_steps         []                       default        your own `/work` steps before plugin steps: comma-separated names or a JSON list of names and mappings (docs/plugins.md)\nwork_step_timeout  30                       default        minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)\nwork_slow_percent  200                      default        a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)\nwork_checkouts     ['careerbrew']           default        checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated\nwork_signin_probe                           default        a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)\nstandup_me         []                       default        names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup\njobs_scan_daily    False                    default        the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)\ntime_baseline_pm_update 0                        default        minutes pm_update takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_standup 0                        default        minutes standup takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_log 0                        default        minutes day_log takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_plan 0                        default        minutes day_plan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_evidence 0                        default        minutes evidence takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_promo_doc 0                        default        minutes promo_doc takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_job_scan 0                        default        minutes job_scan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_inbox 0                        default        minutes inbox takes you by hand, timed once (0: use the labeled estimate)\n"
+      },
+      "served": true
+    },
+    "config_show_orders_and_skips_plugins_as_python#3": {
+      "args": [
+        "config",
+        "show"
+      ],
+      "label": "config.show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 56 ac842d2e407a2155",
+          "plugins/base-co/careerbrew-plugin.yaml 68 1620e21458200de5"
+        ],
+        "stdout": "jobs_weakest_first []                       default        drill areas in priority order: coding, system-design, behavioral (comma-separated)\njobs_last_funnel   []                       default        last search counts in order: applied, screen, onsite, offer (comma-separated)\nladder             generic-swe              default        promotion ladder id (a company plugin sets its own)\ntarget_level       senior                   default        the level you are working toward, a level of the ladder\nwork_start         09:00                    default        work day start, local time\nwork_end           17:30                    default        work day end, local time\nwork_wrap_minutes  30                       default        the /work day switches to wrap-up this many minutes before work_end: the loops keep running, tomorrow's handoff is written, and one reminder pops up (with notify_events on); at work_end the day ends by itself\nwork_days          [0, 1, 2, 3, 4]          default        workdays, Monday=0\ntimezone                                    default        IANA time zone; empty means the system one\nbackup_targets     []                       default        backup folders, comma-separated (empty: ~/Backups/careerbrew)\nbackup_icloud      False                    default        also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)\nserve_port         8765                     default        port of the local web app\nweb_cache_seconds  300                      default        web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off\nweb_token_max_days 30                       default        the web app's sign-in token lasts this many days across restarts, then the next `careerbrew open` makes a new one (`careerbrew web rotate-token` does it now)\nweb_tab_cache      True                     default        each browser tab keeps the last data of every view it showed, encrypted with a key only the running app holds, so a reload shows it at once (off: memory only, a reload loads again)\nweb_server         python                   default        which program serves the web app: python (the default) or native (the opt-in rust-25 front, which passes views it has not ported to Python)\nstart_watch        True                     default        `careerbrew` with no arguments turns the day watcher on\nstart_web          True                     default        `careerbrew` with no arguments starts the web app in the background\nquestions_per_day  5                        default        most open questions careerbrew asks at once\ninbox_group_min    3                        default        this many or more alike suggestions (same kind, project, and source) show as one group with Accept all, Review each, and Dismiss all\ninbox_expire_done  True                     default        hide a suggestion when data careerbrew already reads shows it done elsewhere (a PR merged, a review you gave, CI green); an unsure match only says maybe done; Bring back undoes it\nfirst_run_checklist True                     default        show the Getting started checklist on Dashboard until every step is done (false: hide it)\nrun_pages          True                     default        long runs (scripts/checkup.sh, `careerbrew`, review, work collect, day plan, day render, checkup, machine ready, machine new-user, plugin new) end with an HTML page (done, blockers, next) and print only its path and one summary line (off: their step text)\npm_report_title    Daily update             default        subject and first line of the PM report\nmetrics_share      False                    default        write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)\ntelemetry_consent  unset                    default        your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off\ncheckup_artifact_url                          default        this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)\npro_data_url                                default        the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)\npm_send_via        slack                    default        how Send delivers the PM update: slack (posts it) or email (opens a draft)\npm_slack                                    default        Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)\npm_email                                    default        your PM's address when pm_send_via is email: Send opens a draft to it\nproject_priority   []                       default        projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it\nfeed_keep_days     30                       default        days the work feed keeps each original event (encrypted); its analysis (triage, personal flag) stays\nfeed_tool_sources  []                       default        MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)\nlive_source_max_age_minutes 15                       default        maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it\nlive_open_links    False                    default        the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page\nfeed_ask_overdue_hours 8                        default        work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue\nproject_memory_sync True                     default        a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes\nstt_command                                 default        local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)\nstt_model                                   default        path to a whisper.cpp model file (ggml-*.bin) used when stt_command is empty\nnotify_events      False                    default        notify me about important new events: pages, direct messages, review requests, mentions, high-priority suggestions (opt-in)\nnotify_min_priority 4                        default        notify only at or above this priority: 5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion (+1 for your rank-1 project)\nnotify_quiet_hours 19:00-08:00              default        no pop-ups between these local times, HH:MM-HH:MM (none: no quiet hours); held ones arrive together after\nnotify_daily_cap   6                        default        most pop-ups a day; past it, new ones wait in the web app's Notifications view\nnotify_batch_minutes 10                       default        new events within this many minutes of the last pop-up arrive together in the next one\nnotify_snooze_minutes 60                       default        Snooze hides a notification for this many minutes, then it comes back\nnotify_backend     auto                     default        how pop-ups show: auto picks alerter (buttons), then terminal-notifier (click opens), then osascript (plain)\nstandup_days       [0, 1, 2, 3, 4]          default        standup weekdays, Monday=0; a Monday report counts from the last standup day of the week before\nstandup_time       10:00                    default        standup start, HH:MM in standup_tz\nstandup_tz                                  default        IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)\nstandup_window     previous-day             default        where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)\nstandup_minutes    15                       default        standup length; a report run during the standup still counts from the one before\nstandup_proof_minutes 60                       default        how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)\nagent_quiet_minutes 60                       default        a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)\nwork_session_cap   3                        default        most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)\nindie_roots        ~/apps                   default        folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)\nindie_repos                                 default        the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)\nindie_red_first    False                    default        prefer an owned GitHub pull request with failing checks over the next indie task\nindie_agent_time_command                          default        a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)\nindie_session_model opus                     default        the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)\nindie_session_effort low                      default        the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max\nwork_claim_minutes 30                       default        minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)\nagent_keep_days    7                        default        days Agent activity keeps each background agent's events (`work agent event`, issue #272)\noutlook_client_id                           default        the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id\noutlook_tenant                              default        the Microsoft tenant for Outlook sign-in (a tenant ID or domain; empty: the plugin's, else organizations)\nwork_steps         []                       default        your own `/work` steps before plugin steps: comma-separated names or a JSON list of names and mappings (docs/plugins.md)\nwork_step_timeout  30                       default        minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)\nwork_slow_percent  200                      default        a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)\nwork_checkouts     ['careerbrew']           default        checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated\nwork_signin_probe                           default        a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)\nstandup_me         []                       default        names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup\njobs_scan_daily    False                    default        the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)\ntime_baseline_pm_update 0                        default        minutes pm_update takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_standup 0                        default        minutes standup takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_log 0                        default        minutes day_log takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_plan 0                        default        minutes day_plan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_evidence 0                        default        minutes evidence takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_promo_doc 0                        default        minutes promo_doc takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_job_scan 0                        default        minutes job_scan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_inbox 0                        default        minutes inbox takes you by hand, timed once (0: use the labeled estimate)\n"
+      },
+      "served": true
+    },
+    "config_show_orders_and_skips_plugins_as_python#4": {
+      "args": [
+        "config",
+        "show"
+      ],
+      "label": "config.show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 125",
+          "plugins.lock.json 253",
+          "plugins/aa-squad/careerbrew-plugin.yaml 110 2a28e88d4f043db3",
+          "plugins/aa-squad/teams.yaml 9 c16e929ab14f5092",
+          "plugins/base-co/careerbrew-plugin.yaml 173 2115ca8607e3bdd5",
+          "plugins/base-co/teams.yaml 118 f6be59aa9e78f22f",
+          "settings.yaml 125"
+        ],
+        "stdout": "jobs_weakest_first []                       default        drill areas in priority order: coding, system-design, behavioral (comma-separated)\njobs_last_funnel   []                       default        last search counts in order: applied, screen, onsite, offer (comma-separated)\nladder             generic-swe              default        promotion ladder id (a company plugin sets its own)\ntarget_level       staff                    team           the level you are working toward, a level of the ladder\nwork_start         07:30                    team           work day start, local time\nwork_end           18:00                    plugin         work day end, local time\nwork_wrap_minutes  45                       plugin         the /work day switches to wrap-up this many minutes before work_end: the loops keep running, tomorrow's handoff is written, and one reminder pops up (with notify_events on); at work_end the day ends by itself\nwork_days          [0, 1, 2, 3, 4]          default        workdays, Monday=0\ntimezone                                    default        IANA time zone; empty means the system one\nbackup_targets     []                       default        backup folders, comma-separated (empty: ~/Backups/careerbrew)\nbackup_icloud      False                    default        also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)\nserve_port         8765                     default        port of the local web app\nweb_cache_seconds  300                      default        web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off\nweb_token_max_days 30                       default        the web app's sign-in token lasts this many days across restarts, then the next `careerbrew open` makes a new one (`careerbrew web rotate-token` does it now)\nweb_tab_cache      True                     default        each browser tab keeps the last data of every view it showed, encrypted with a key only the running app holds, so a reload shows it at once (off: memory only, a reload loads again)\nweb_server         python                   default        which program serves the web app: python (the default) or native (the opt-in rust-25 front, which passes views it has not ported to Python)\nstart_watch        True                     default        `careerbrew` with no arguments turns the day watcher on\nstart_web          True                     default        `careerbrew` with no arguments starts the web app in the background\nquestions_per_day  5                        default        most open questions careerbrew asks at once\ninbox_group_min    3                        default        this many or more alike suggestions (same kind, project, and source) show as one group with Accept all, Review each, and Dismiss all\ninbox_expire_done  True                     default        hide a suggestion when data careerbrew already reads shows it done elsewhere (a PR merged, a review you gave, CI green); an unsure match only says maybe done; Bring back undoes it\nfirst_run_checklist True                     default        show the Getting started checklist on Dashboard until every step is done (false: hide it)\nrun_pages          True                     default        long runs (scripts/checkup.sh, `careerbrew`, review, work collect, day plan, day render, checkup, machine ready, machine new-user, plugin new) end with an HTML page (done, blockers, next) and print only its path and one summary line (off: their step text)\npm_report_title    Daily update             default        subject and first line of the PM report\nmetrics_share      False                    default        write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)\ntelemetry_consent  unset                    default        your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off\ncheckup_artifact_url                          default        this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)\npro_data_url                                default        the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)\npm_send_via        slack                    default        how Send delivers the PM update: slack (posts it) or email (opens a draft)\npm_slack                                    default        Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)\npm_email                                    default        your PM's address when pm_send_via is email: Send opens a draft to it\nproject_priority   []                       default        projects by priority, rank 1 first: name=glob|glob, ... (globs match repos, ticket keys, titles); the PM update, plan, and Next step follow it\nfeed_keep_days     30                       default        days the work feed keeps each original event (encrypted); its analysis (triage, personal flag) stays\nfeed_tool_sources  []                       default        MCP tools whose replies `work feed transcript` stores from an agent session, glob=source, comma-separated (for example mcp__chat__*=chat, mcp__tickets__*=tickets)\nlive_source_max_age_minutes 15                       default        maximum acquisition age in minutes for a validated live-source reply; a source max_age_minutes overrides it\nlive_open_links    False                    default        the live cycle opens the links in kept events to summarize them (off: each link waits for your agent); never private or local addresses, at most 1 MB per page\nfeed_ask_overdue_hours 8                        default        work hours (work_start to work_end on work_days) an open ask waits before Today and `work feed show` mark it overdue\nproject_memory_sync True                     default        a project's memory file edit updates the project (links, trackers, status), and matching work-tool items go into it as dated notes\nstt_command                                 default        local speech-to-text command for voice practice; {audio} is the file, stdout is the transcript (empty: whisper-cli with stt_model)\nstt_model                                   default        path to a whisper.cpp model file (ggml-*.bin) used when stt_command is empty\nnotify_events      False                    default        notify me about important new events: pages, direct messages, review requests, mentions, high-priority suggestions (opt-in)\nnotify_min_priority 4                        default        notify only at or above this priority: 5 a page on you, 4 a DM or review request, 3 a mention, important mail, or suggestion (+1 for your rank-1 project)\nnotify_quiet_hours 19:00-08:00              default        no pop-ups between these local times, HH:MM-HH:MM (none: no quiet hours); held ones arrive together after\nnotify_daily_cap   6                        default        most pop-ups a day; past it, new ones wait in the web app's Notifications view\nnotify_batch_minutes 10                       default        new events within this many minutes of the last pop-up arrive together in the next one\nnotify_snooze_minutes 60                       default        Snooze hides a notification for this many minutes, then it comes back\nnotify_backend     auto                     default        how pop-ups show: auto picks alerter (buttons), then terminal-notifier (click opens), then osascript (plain)\nstandup_days       [0, 2]                   plugin         standup weekdays, Monday=0; a Monday report counts from the last standup day of the week before\nstandup_time       10:00                    default        standup start, HH:MM in standup_tz\nstandup_tz                                  default        IANA time zone of the standup and of evidence times with no offset (empty: the timezone setting)\nstandup_window     previous-day             default        where the standup report starts: previous-day (the previous standup day's standup, all day long) or since-last (the last standup that has ended, today's too)\nstandup_minutes    15                       default        standup length; a report run during the standup still counts from the one before\nstandup_proof_minutes 60                       default        how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)\nagent_quiet_minutes 60                       default        a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)\nwork_session_cap   3                        default        most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)\nindie_roots        ~/apps                   default        folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)\nindie_repos                                 default        the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)\nindie_red_first    False                    default        prefer an owned GitHub pull request with failing checks over the next indie task\nindie_agent_time_command                          default        a command that prints JSON with `toolMs` for one repo; {project} is the bet and {days} the window (empty: hours come from the day's sessions)\nindie_session_model opus                     default        the model each /work indie bet session starts on: an alias from session_models in config/models.yaml (opus, sonnet, haiku, fable)\nindie_session_effort low                      default        the reasoning effort each /work indie bet session starts with: low, medium, high, xhigh, or max\nwork_claim_minutes 30                       default        minutes a project session's claim on a shared thread or draft lasts after it was last taken (`work claim take`, issue #274)\nagent_keep_days    7                        default        days Agent activity keeps each background agent's events (`work agent event`, issue #272)\noutlook_client_id                           default        the app registration (client ID) `careerbrew connect outlook` signs in with: your company's approved app; empty: a company plugin's connector_defaults.outlook.client_id\noutlook_tenant                              default        the Microsoft tenant for Outlook sign-in (a tenant ID or domain; empty: the plugin's, else organizations)\nwork_steps         []                       default        your own `/work` steps before plugin steps: comma-separated names or a JSON list of names and mappings (docs/plugins.md)\nwork_step_timeout  30                       default        minutes a `/work` step may run; `careerbrew day check` then retries it once, and marks it failed after the second timeout (a plugin step's `timeout:` overrides it)\nwork_slow_percent  200                      default        a finished `/work` step that took more than this percent of its median (its done runs on earlier days) is flagged slow on the day's page (issue #263)\nwork_checkouts     ['careerbrew']           default        checkouts `careerbrew day start` fast-forwards before the first `/work` step, besides each plugin's folder and each step's source: careerbrew (its own checkout) and full paths, comma-separated\nwork_signin_probe                           default        a command `careerbrew day start` runs to check the shared browser is signed in (exit 0: signed in); when it fails, the day gets one sign-in question and the sign-in steps run last (empty: no probe)\nstandup_me         []                       default        names, handles, or emails that mean you in a standup row's owner (owner `me` always does); your rows show when they have an update since the last standup\njobs_scan_daily    False                    default        the day watcher runs career-ops's job scan once a day and keeps its counts (needs `careerbrew ops install`); `careerbrew ops status` shows the last run (opt-in)\ntime_baseline_pm_update 0                        default        minutes pm_update takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_standup 0                        default        minutes standup takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_log 0                        default        minutes day_log takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_day_plan 0                        default        minutes day_plan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_evidence 0                        default        minutes evidence takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_promo_doc 0                        default        minutes promo_doc takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_job_scan 0                        default        minutes job_scan takes you by hand, timed once (0: use the labeled estimate)\ntime_baseline_inbox 0                        default        minutes inbox takes you by hand, timed once (0: use the labeled estimate)\n"
+      },
+      "served": true
+    },
+    "config_show_refuses_a_missing_or_invalid_team_file#0": {
+      "args": [
+        "config",
+        "show"
+      ],
+      "label": "config.show",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"config\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 56 ac842d2e407a2155",
+          "plugins/base-co/careerbrew-plugin.yaml 173 2115ca8607e3bdd5"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "config_show_refuses_a_missing_or_invalid_team_file#1": {
+      "args": [
+        "config",
+        "show"
+      ],
+      "label": "config.show",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"config\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 56 ac842d2e407a2155",
+          "plugins/base-co/careerbrew-plugin.yaml 173 2115ca8607e3bdd5",
+          "plugins/base-co/teams.yaml 14 690dfe393d6ba879"
+        ],
+        "stdout": ""
+      },
+      "served": false
     },
     "config_show_refuses_team_settings_it_cannot_layer#0": {
       "args": [
@@ -3418,23 +3569,6 @@
     },
     "config_unset_refuses_writes_it_cannot_match#1": {
       "args": [
-        "approvals",
-        "list"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "settings.yaml 51 cc8f4520047cf56e"
-        ],
-        "stdout": ""
-      }
-    },
-    "config_unset_refuses_writes_it_cannot_match#2": {
-      "args": [
         "config",
         "unset",
         "serve_port"
@@ -3452,27 +3586,30 @@
         ],
         "stdout": "serve_port back to its default\n"
       },
-      "served": false
+      "served": true
     },
-    "config_unset_refuses_writes_it_cannot_match#3": {
+    "config_unset_refuses_writes_it_cannot_match#2": {
       "args": [
-        "approvals",
-        "list"
+        "config",
+        "unset",
+        "serve_port"
       ],
-      "control": {
+      "label": "config.unset",
+      "python": {
         "code": 0,
         "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".settings.yaml.lock 0 cbf29ce484222325",
           "machine.yaml 125",
-          "settings.yaml 125"
+          "settings.yaml 105"
         ],
-        "stdout": ""
-      }
+        "stdout": "serve_port back to its default\n"
+      },
+      "served": true
     },
-    "config_unset_refuses_writes_it_cannot_match#4": {
+    "config_unset_refuses_writes_it_cannot_match#3": {
       "args": [
         "approvals",
         "list"
@@ -3489,7 +3626,7 @@
         "stdout": ""
       }
     },
-    "config_unset_refuses_writes_it_cannot_match#5": {
+    "config_unset_refuses_writes_it_cannot_match#4": {
       "args": [
         "config",
         "unset",
@@ -3510,7 +3647,7 @@
       },
       "served": false
     },
-    "config_unset_refuses_writes_it_cannot_match#6": {
+    "config_unset_refuses_writes_it_cannot_match#5": {
       "args": [
         "config",
         "unset",
@@ -3531,7 +3668,7 @@
       },
       "served": true
     },
-    "config_unset_refuses_writes_it_cannot_match#7": {
+    "config_unset_refuses_writes_it_cannot_match#6": {
       "args": [
         "config",
         "unset",
@@ -3938,7 +4075,7 @@
       },
       "served": true
     },
-    "setup/approvals_decide_refuses_before_any_write#0": {
+    "setup/approvals_decide_matches_python#0": {
       "files": {
         "approvals.json": {
           "sealed": true,
@@ -4120,6 +4257,52 @@
         "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
       }
     },
+    "setup/config_show_orders_and_skips_plugins_as_python#0": {
+      "files": {
+        "machine.yaml": {
+          "sealed": true,
+          "text": "role: personal\nlabel: personal\n"
+        },
+        "plugins.lock.json": {
+          "sealed": true,
+          "text": "{\"plugins\":{\"aa-squad\":{\"name\":\"aa-squad\",\"version\":\"1\",\"extends\":\"base-co\"},\"base-co\":{\"name\":\"base-co\",\"version\":\"1\"}}}"
+        },
+        "plugins/aa-squad/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: aa-squad\nversion: '1'\nextends: base-co\nteam_settings: teams.yaml\nsettings_defaults: {work_end: '18:00'}\n"
+        },
+        "plugins/aa-squad/teams.yaml": {
+          "sealed": false,
+          "text": "both: {}\n"
+        },
+        "plugins/base-co/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: base-co\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00', work_end: '16:00', standup_days: [0, 2], work_wrap_minutes: 45, serve_port: 1}\n"
+        },
+        "plugins/base-co/teams.yaml": {
+          "sealed": false,
+          "text": "team-a: {work_start: '07:30', target_level: staff}\nboth: {}\nbad: {work_start: wrong}\nzone: {standup_tz: Europe/Paris}\n"
+        },
+        "settings.yaml": {
+          "sealed": true,
+          "text": "selected_team: team-a\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "machine",
+            "set",
+            "personal"
+          ],
+          [
+            "data",
+            "encrypt"
+          ]
+        ],
+        "start": "f6fdf3899a7ab2519ebd8da0de505efa16a855362570b18fe31013530576b7bb"
+      }
+    },
     "setup/config_unset_matches_python#0": {
       "files": {
         ".plaintext": {
@@ -4195,7 +4378,7 @@
         "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
       }
     },
-    "setup/telemetry_off_refuses_before_any_write#0": {
+    "setup/telemetry_off_preserves_spaced_and_sealed_settings#0": {
       "files": {
         ".settings.yaml.lock": {
           "sealed": false,
@@ -4294,42 +4477,28 @@
       },
       "served": true
     },
-    "telemetry_off_refuses_before_any_write#1": {
+    "telemetry_off_preserves_spaced_and_sealed_settings#1": {
       "args": [
-        "approvals",
-        "list"
+        "telemetry",
+        "off"
       ],
-      "control": {
+      "label": "sealed opt-out",
+      "python": {
         "code": 0,
         "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "settings.yaml 34 fac0d92d67f8d824"
-        ],
-        "stdout": ""
-      }
-    },
-    "telemetry_off_refuses_before_any_write#2": {
-      "args": [
-        "approvals",
-        "list"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "command\": \"approvals.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".settings.yaml.lock 0 cbf29ce484222325",
           "machine.yaml 125",
-          "settings.yaml 125"
+          "settings.yaml 145"
         ],
-        "stdout": ""
-      }
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true
     },
-    "telemetry_off_refuses_before_any_write#3": {
+    "telemetry_off_preserves_spaced_and_sealed_settings#2": {
       "args": [
         "telemetry",
         "off"
@@ -4348,7 +4517,7 @@
         ],
         "stdout": "telemetry off: nothing is sent\n"
       },
-      "served": false
+      "served": true
     },
     "the_comparison_detects_a_planted_difference#0": {
       "control": {
@@ -4436,5 +4605,5 @@
       }
     }
   },
-  "revision": "ef2375a11e52777c4610d95a2a34db77ccded8bb"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

@@ -266,7 +266,7 @@
         ],
         "stdout": "added card mine-9b1ba914b8 to deck mine\n"
       },
-      "served": false
+      "served": true
     },
     "cards_explain_queue_matches_python#0": {
       "args": [
@@ -1693,6 +1693,33 @@
       },
       "served": false
     },
+    "drill_reads_the_last_plugin_rubric_and_the_overridden_base_item#1": {
+      "args": [
+        "drill",
+        "next",
+        "--item",
+        "beh-conflict-1"
+      ],
+      "label": "a base item and plugin rubric are overridden",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 1046 876f75970796d1ca",
+          "plugins/demo-drill-rubric-z/careerbrew-plugin.yaml 218 a8d221e5c11b1f8f",
+          "plugins/demo-drill-rubric-z/item.yaml 178 52fee47b3492d3f9",
+          "plugins/demo-drill-rubric-z/rubric.yaml 110 5bf754338b31c960",
+          "plugins/demo-drill-rubric-z/terms.txt 9 ec07f6b37c5b3cde",
+          "plugins/demo-drill-rubric/careerbrew-plugin.yaml 149 7fd364776c0f4149",
+          "plugins/demo-drill-rubric/rubric.yaml 107 e2f6f0f52da10e5e"
+        ],
+        "stdout": "[learn] beh-conflict-1 · topic: behavioral · round: behavioral\nLesson: Practice a synthetic review.\nQuestion: Describe a synthetic review.\nRubric (binary): compare-options: Compared two synthetic options.\ngrade with: careerbrew drill answer beh-conflict-1 --met <criterion,ids>\n"
+      },
+      "served": true
+    },
     "grade/cards_grade_first_reviews_match_python#1": {
       "args": [
         "cards",
@@ -2634,7 +2661,7 @@
         ],
         "stdout": "imported from notion: pages 1, jobs 1, flashcards 2, plan 1, skills 2, stories 1, past_job 0\ncards in the notion deck: 1 (blank cards skipped: 1); applications logged: 1; skills added: 2; leak terms added: 0\n"
       },
-      "served": false
+      "served": true
     },
     "library_matches_python#0": {
       "args": [
@@ -2891,18 +2918,78 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 480 1ec888400430c492",
+          "plugins.lock.json 985 9c93688773fd8b32",
           "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
           "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
           "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
           "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
           "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
           "plugins/acme/rules.md 46 670934ec940e7f60",
-          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8"
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "plugins/demo-drill-rubric/careerbrew-plugin.yaml 149 7fd364776c0f4149",
+          "plugins/demo-drill-rubric/rubric.yaml 107 e2f6f0f52da10e5e"
         ],
         "stdout": "cards 654  new 654  due now 0  due today 0  reviewed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  backend dev                63 cards    0 due    63 new\n  ai engineering             60 cards    0 due    60 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
       },
-      "served": false
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#17": {
+      "args": [
+        "drill",
+        "list"
+      ],
+      "label": "plugin drill list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 985 9c93688773fd8b32",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "plugins/demo-drill-rubric/careerbrew-plugin.yaml 149 7fd364776c0f4149",
+          "plugins/demo-drill-rubric/rubric.yaml 107 e2f6f0f52da10e5e"
+        ],
+        "stdout": "acme-values-1                behavioral         behavioral     plugin:acme\nai-debug-cost-1              ai debugging       system-design  base\nai-debug-drift-1             ai debugging       system-design  base\nai-debug-loop-1              ai debugging       system-design  base\nai-debug-rag-1               ai debugging       system-design  base\nai-deep-evals-1              ai project deep-dive behavioral     base\nai-deep-failure-1            ai project deep-dive behavioral     base\nai-deep-no-ai-1              ai project deep-dive behavioral     base\nai-deep-overview-1           ai project deep-dive behavioral     base\nai-sd-actions-1              llm system design  system-design  base\nai-sd-code-1                 llm system design  system-design  base\nai-sd-evals-1                llm system design  system-design  base\nai-sd-extract-1              llm system design  system-design  base\nai-sd-gateway-1              llm system design  system-design  base\nai-sd-search-1               llm system design  system-design  base\nai-sd-support-1-worked       llm system design  system-design  base\nai-sd-support-2-faded        llm system design  system-design  base\nai-sd-support-3-solo         llm system design  system-design  base\nai-sd-voice-1                llm system design  system-design  base\narrays-two-pointers-1        data structures    coding         base\nbeh-conflict-1               behavioral         behavioral     base\nbeh-impact-1                 behavioral         behavioral     base\nbeh-staff-ambiguity-1        staff behavioral   behavioral     base\nbeh-staff-failure-1          staff behavioral   behavioral     base\nbeh-staff-influence-1        staff behavioral   behavioral     base\nbeh-staff-multiplier-1       staff behavioral   behavioral     base\nbeh-staff-scope-1            staff behavioral   behavioral     base\ndeep-dive-decisions-1        project deep-dive  behavioral     base\ndeep-dive-hindsight-1        project deep-dive  behavioral     base\ndeep-dive-overview-1         project deep-dive  behavioral     base\ngraphs-bfs-1                 data structures    coding         base\nhashmap-counting-1           data structures    coding         base\nsd-rate-limiter-1            system design      system-design  base\nsd-staff-feed-1-worked       staff system design system-design  base\nsd-staff-feed-2-faded        staff system design system-design  base\nsd-staff-feed-3-faded        staff system design system-design  base\nsd-staff-migration-1         staff system design system-design  base\nsd-staff-notify-solo-1       staff system design system-design  base\nsd-staff-platform-1          staff system design system-design  base\nsd-url-shortener-1           system design      system-design  base\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#18": {
+      "args": [
+        "drill",
+        "next",
+        "--item",
+        "acme-values-1"
+      ],
+      "label": "plugin drill item",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"drill.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 985 9c93688773fd8b32",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "plugins/demo-drill-rubric/careerbrew-plugin.yaml 149 7fd364776c0f4149",
+          "plugins/demo-drill-rubric/rubric.yaml 107 e2f6f0f52da10e5e"
+        ],
+        "stdout": "[learn] acme-values-1 · topic: behavioral · round: behavioral\nLesson: Map your story to the company values.\nQuestion: Tell me about a time you raised the bar on quality.\nRubric (binary): measured-result: Named a measurable outcome.\ngrade with: careerbrew drill answer acme-values-1 --met <criterion,ids>\n"
+      },
+      "served": true
     },
     "lines_are_redacted_as_say_does#2": {
       "args": [
@@ -3086,6 +3173,36 @@
         "stdout": "guides    a1b2c3d4  [REDACTED]\n"
       },
       "served": true
+    },
+    "setup/broken_plugin_inputs_refuse_before_writing#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"demo-drill-rubric\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-rubric\",\n      \"name\": \"demo-drill-rubric\",\n      \"origin\": \"plugin:demo-drill-rubric\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"d8386ae7f6939e993e9ccfc74b588e272d660e7bcc8442f5396c6d420b059e6a\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/demo-drill-rubric/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: demo-drill-rubric\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic override for native drill parity.\nprovides:\n  rubrics: rubric.yaml\n"
+        },
+        "plugins/demo-drill-rubric/rubric.yaml": {
+          "sealed": false,
+          "text": "id: behavioral\ncriteria:\n  - id: measured-result\n    text: Named a measurable outcome.\n    cues: [outcome]\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
     },
     "setup/cards_add_matches_python#0": {
       "files": {
@@ -3710,6 +3827,57 @@
         "start": "336dbb5e787d0790f08e910462fa48a059c380265521893da9a9a6bb66112b25"
       }
     },
+    "setup/drill_reads_the_last_plugin_rubric_and_the_overridden_base_item#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"demo-drill-rubric\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-rubric\",\n      \"name\": \"demo-drill-rubric\",\n      \"origin\": \"plugin:demo-drill-rubric\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"d8386ae7f6939e993e9ccfc74b588e272d660e7bcc8442f5396c6d420b059e6a\",\n      \"version\": \"1.0.0\"\n    },\n    \"demo-drill-rubric-z\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-rubric-override\",\n      \"name\": \"demo-drill-rubric-z\",\n      \"origin\": \"plugin:demo-drill-rubric-z\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"4a81f1172f08d14da1865126179cd871b4093e0627625f04fa1d0bc694eb3a01\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/demo-drill-rubric-z/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: demo-drill-rubric-z\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic duplicate item and rubric for native drill parity.\nprovides:\n  knowledge: item.yaml\n  rubrics: rubric.yaml\nsensitive_terms: terms.txt\n"
+        },
+        "plugins/demo-drill-rubric-z/item.yaml": {
+          "sealed": false,
+          "text": "items:\n  - id: beh-conflict-1\n    topic: behavioral\n    round: behavioral\n    rubric: behavioral\n    teach: Practice a synthetic review.\n    prompt: Describe a synthetic review.\n"
+        },
+        "plugins/demo-drill-rubric-z/rubric.yaml": {
+          "sealed": false,
+          "text": "id: behavioral\ncriteria:\n  - id: compare-options\n    text: Compared two synthetic options.\n    cues: [option]\n"
+        },
+        "plugins/demo-drill-rubric-z/terms.txt": {
+          "sealed": false,
+          "text": "p-a\nmade\n"
+        },
+        "plugins/demo-drill-rubric/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: demo-drill-rubric\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic override for native drill parity.\nprovides:\n  rubrics: rubric.yaml\n"
+        },
+        "plugins/demo-drill-rubric/rubric.yaml": {
+          "sealed": false,
+          "text": "id: behavioral\ncriteria:\n  - id: measured-result\n    text: Named a measurable outcome.\n    cues: [outcome]\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric-override"
+          ],
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
     "setup/import_notion_check_matches_python#2": {
       "files": {
         ".plaintext": {
@@ -4230,7 +4398,7 @@
         },
         "plugins.lock.json": {
           "sealed": false,
-          "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+          "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    },\n    \"demo-drill-rubric\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-rubric\",\n      \"name\": \"demo-drill-rubric\",\n      \"origin\": \"plugin:demo-drill-rubric\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"d8386ae7f6939e993e9ccfc74b588e272d660e7bcc8442f5396c6d420b059e6a\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
         },
         "plugins/acme/careerbrew-plugin.yaml": {
           "sealed": false,
@@ -4259,6 +4427,14 @@
         "plugins/acme/sensitive-terms.txt": {
           "sealed": false,
           "text": "PROJECTZEBRA\nAcmeSecretCustomer\n"
+        },
+        "plugins/demo-drill-rubric/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: demo-drill-rubric\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic override for native drill parity.\nprovides:\n  rubrics: rubric.yaml\n"
+        },
+        "plugins/demo-drill-rubric/rubric.yaml": {
+          "sealed": false,
+          "text": "id: behavioral\ncriteria:\n  - id: measured-result\n    text: Named a measurable outcome.\n    cues: [outcome]\n"
         }
       },
       "inputs": {
@@ -4267,11 +4443,16 @@
             "plugin",
             "add",
             "tests/fixtures/plugin-acme"
+          ],
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric"
           ]
         ],
         "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
       }
     }
   },
-  "revision": "ef2375a11e52777c4610d95a2a34db77ccded8bb"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

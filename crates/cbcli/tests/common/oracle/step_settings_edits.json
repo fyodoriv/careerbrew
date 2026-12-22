@@ -1,0 +1,957 @@
+{
+  "cases": {
+    "consent-incomplete-false-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 25 6c3a9486a439b93a"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-incomplete-false-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 25 6c3a9486a439b93a"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-incomplete-true-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-incomplete-true-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 125"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-new-false-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-new-false-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-new-true-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 317"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-new-true-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 317"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-partial-false-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          ";",
+          "part;"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 3
+      }
+    },
+    "consent-partial-false-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          ";",
+          "part;"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 3
+      }
+    },
+    "consent-partial-true-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          ";",
+          "part;"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 317"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 3
+      }
+    },
+    "consent-partial-true-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          ";",
+          "part;"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 317"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 3
+      }
+    },
+    "consent-renew-false-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 25 6c3a9486a439b93a"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-renew-false-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 25 6c3a9486a439b93a"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-renew-true-false": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "consent-renew-true-true": {
+      "run": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 125"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      },
+      "settings": "telemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 84
+      }
+    },
+    "initial_settings_match_python#0": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 159 b2cac83e00d975f2"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#1": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 159 b2cac83e00d975f2"
+        ],
+        "stdout": "project [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#10": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "docs"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"remove\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 273"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#11": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "docs"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"remove\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 273"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#12": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 157 0aed1dd053bb9799"
+        ],
+        "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#13": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 157 0aed1dd053bb9799"
+        ],
+        "stdout": "serve_port = 8800 (saved to [REDACTED].yaml)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#14": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 297"
+        ],
+        "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#15": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 297"
+        ],
+        "stdout": "serve_port = 8800 (saved to [REDACTED].yaml)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#16": {
+      "args": [
+        "config",
+        "unset",
+        "ladder"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 120 ab6464eadce5c007"
+        ],
+        "stdout": "ladder back to its default\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#17": {
+      "args": [
+        "config",
+        "unset",
+        "ladder"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 120 ab6464eadce5c007"
+        ],
+        "stdout": "ladder back to its default\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#18": {
+      "args": [
+        "config",
+        "unset",
+        "ladder"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 253"
+        ],
+        "stdout": "ladder back to its default\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#19": {
+      "args": [
+        "config",
+        "unset",
+        "ladder"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 253"
+        ],
+        "stdout": "ladder back to its default\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#2": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 297"
+        ],
+        "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#20": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 164 40ea5fb56ec03703"
+        ],
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#21": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 164 40ea5fb56ec03703"
+        ],
+        "stdout": "[REDACTED] off: nothing is sent\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#22": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 317"
+        ],
+        "stdout": "telemetry off: nothing is sent\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#23": {
+      "args": [
+        "telemetry",
+        "off"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"telemetry.off\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 317"
+        ],
+        "stdout": "[REDACTED] off: nothing is sent\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#24": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "12"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 168 1731ed75ed176d54"
+        ],
+        "stdout": "baseline pm_update: 12 min (measured)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#25": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "12"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 168 1731ed75ed176d54"
+        ],
+        "stdout": "[REDACTED] pm_update: 12 min (measured)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#26": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "12"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 317"
+        ],
+        "stdout": "baseline pm_update: 12 min (measured)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#27": {
+      "args": [
+        "time",
+        "baseline",
+        "pm_update",
+        "12"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"time.baseline\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 317"
+        ],
+        "stdout": "[REDACTED] pm_update: 12 min (measured)\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#3": {
+      "args": [
+        "work",
+        "priority",
+        "show"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 297"
+        ],
+        "stdout": "project [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#4": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "docs",
+        "--rank",
+        "1"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 140 70e5b6372cfc94c4"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#5": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "docs",
+        "--rank",
+        "1"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 140 70e5b6372cfc94c4"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#6": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "docs",
+        "--rank",
+        "1"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 273"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#7": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "docs",
+        "--rank",
+        "1"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 273"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#8": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "docs"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"remove\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 133 de4c455b929a5cd2"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "initial_settings_match_python#9": {
+      "args": [
+        "work",
+        "priority",
+        "remove",
+        "docs"
+      ],
+      "label": "initial choices",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"remove\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 133 de4c455b929a5cd2"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

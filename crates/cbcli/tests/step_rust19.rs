@@ -560,7 +560,7 @@ fn prep_check_matches_python() {
         cli: &[],
         files: &[],
     });
-    refused(
+    same(
         &sealed,
         &["prep", "check", "Stripe"],
         "prep.check encrypted",
@@ -1199,4 +1199,145 @@ fn redaction_refuses_what_it_cannot_copy() {
         &["jobs", "log", "Synthetic Co", "practice", "applied"],
         "say-across log",
     );
+}
+
+#[test]
+fn installed_plugin_supplies_company_knowledge_and_terms() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust19-company-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-company"]],
+        files: &[PLAINTEXT],
+    });
+    for args in [
+        &["interview", "Synthetic Grove", "--show"][..],
+        &["jobs", "log", "Synthetic Grove", "practice", "applied"],
+    ] {
+        same(&home, args, "plugin company knowledge and terms");
+        let got = observe(&home, args, &Side::Native);
+        assert!(got.stdout.contains("[REDACTED]"), "{got:?}");
+    }
+    let got = observe(&home, &["interview", "Synthetic Grove"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    let guide =
+        std::fs::read_to_string(home.data.join("out/interview-synthetic-grove.md")).unwrap();
+    assert!(guide.contains("Review the rehearsal notes."));
+}
+
+#[test]
+fn jobs_strategy_reads_installed_tutor_knowledge() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust19-strategy-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            PLAINTEXT,
+            (
+                "tutor/cards.json",
+                r#"{"acme-values-1":{"card_id":1,"state":2,"step":null,"stability":6.5,"difficulty":4.2,"due":"2026-11-24T00:00:00+00:00","last_review":"2026-11-21T00:00:00+00:00"}}"#,
+            ),
+            (
+                "tutor/attempts.jsonl",
+                "{\"item\":\"acme-values-1\",\"score\":0.8}\n",
+            ),
+        ],
+    });
+    let args = ["jobs", "strategy", "--json"];
+    let inputs = careerbrew_day::sha256_hex(&serde_json::json!(args).to_string());
+    let plan = oracle::answer("tutor-readiness", || {
+        let python = observe(&home, &args, &Side::Python);
+        let plan: serde_json::Value = serde_json::from_str(&python.stdout).unwrap();
+        serde_json::json!({"inputs": inputs, "readiness": plan["readiness"]})
+    });
+    assert_eq!(plan["inputs"], inputs, "stale tutor inputs");
+    assert!(plan["readiness"].as_f64().unwrap() > 0.0, "{plan}");
+    let direct = observe(&home, &args, &Side::Native);
+    let native: serde_json::Value = serde_json::from_str(&direct.stdout).unwrap();
+    assert_eq!(
+        native["readiness"], plan["readiness"],
+        "graded plugin item affects readiness"
+    );
+    same(&home, &args, "plugin tutor knowledge changes readiness");
+}
+
+fn assert_plugin_refusal_in_current_home(home: &Home, args: &[&str], label: &str) {
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let got = observe_current(home, args, &Side::Native);
+    assert_eq!(got.code, Some(64), "{label}: {got:?}");
+    assert!(
+        got.stdout.is_empty() && got.events.is_empty(),
+        "{label}: {got:?}"
+    );
+    assert_eq!(got.files, before, "{label}");
+}
+
+#[test]
+fn installed_team_defaults_defer_strategy_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust19-strategy-team",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[PLAINTEXT],
+    });
+    assert_plugin_refusal_in_current_home(&home, &["jobs", "strategy", "--json"], "team settings");
+}
+
+#[test]
+fn invalid_plugin_inputs_defer_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust19-invalid-plugin-input",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAINTEXT],
+    });
+    for (file, bytes, label) in [
+        ("plugins.lock.json", b"{".as_slice(), "broken plugin lock"),
+        (
+            "plugins/acme/sensitive-terms.txt",
+            b"\xff".as_slice(),
+            "unreadable plugin terms",
+        ),
+        (
+            "plugins/acme/knowledge/acme-items.yaml",
+            b"\xff".as_slice(),
+            "unreadable plugin item",
+        ),
+    ] {
+        restore(&home);
+        std::fs::write(home.data.join(file), bytes).unwrap();
+        assert_plugin_refusal_in_current_home(&home, &["jobs", "strategy", "--json"], label);
+    }
+}
+
+#[test]
+fn malformed_plugin_items_match_python_error_by_refusing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust19-malformed-plugin-item",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAINTEXT],
+    });
+    let item = home.data.join("plugins/acme/knowledge/acme-items.yaml");
+    let args = ["prep", "check", "Stripe", "--json"];
+    for (key, body) in [
+        ("id", "items: [{topic: behavioral}]\n"),
+        ("topic", "items: [{id: demo-item}]\n"),
+    ] {
+        restore(&home);
+        std::fs::write(&item, body).unwrap();
+        let inputs = careerbrew_day::sha256_hex(&serde_json::json!([args, body]).to_string());
+        let saved = oracle::answer(&format!("missing-{key}"), || {
+            let python = observe_current(&home, &args, &Side::Python);
+            serde_json::json!({"inputs": inputs, "code": python.code, "stdout": python.stdout})
+        });
+        assert_eq!(saved["inputs"], inputs, "stale plugin inputs");
+        assert_eq!(saved["code"], 2);
+        assert_eq!(saved["stdout"], format!("error: '{key}'\n"));
+        restore(&home);
+        std::fs::write(&item, body).unwrap();
+        assert_plugin_refusal_in_current_home(&home, &args, key);
+        assert_plugin_refusal_in_current_home(&home, &["jobs", "strategy", "--json"], key);
+    }
 }

@@ -1,0 +1,491 @@
+{
+  "cases": {
+    "prep_gates_take_the_first_free_minutes#0": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 10;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 3947 e232f3d7f5e9e4d1",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:15  gate:synthetic-day:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:20-10:35  gate:synthetic-day:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:40-10:55  gate:synthetic-day:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:00-11:15  gate:synthetic-day:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:20-11:35  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  11:40-11:55  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:00-12:15  gate:synthetic-loop:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:20-12:35  gate:synthetic-loop:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:40-14:40  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  14:45-15:45  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 10;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 3947 e232f3d7f5e9e4d1",
+          "day/suggestions.jsonl 84 91da3376c4e1320a",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#10": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 464 b9489b32a371d03a",
+          "day/suggestions.jsonl 49 1520eca2215e87f9",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Work on t001 now (150 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#11": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 464 b9489b32a371d03a",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t002\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#12": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-04.json 2359 91ff1ef97a27546e",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2026-12-04: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:15  gate:synthetic-later:tool  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  10:20-10:35  gate:synthetic-later:links  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  10:40-10:55  gate:synthetic-later:questions  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  11:00-11:15  gate:synthetic-later:quiz  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  11:20-13:20  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:25-14:25  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#13": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-04.json 2359 91ff1ef97a27546e",
+          "day/suggestions.jsonl 86 2d73f33e7a38486e",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#14": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-04.json 2359 91ff1ef97a27546e",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: gate:synthetic-later:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-later:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-later:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#15": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-05.json 703 677ed5dd6eec059a",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2026-12-05: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  12:05-13:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#16": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-05.json 703 677ed5dd6eec059a",
+          "day/suggestions.jsonl 49 3e8b596f7b9ebd4e",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#17": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 2;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-05.json 703 677ed5dd6eec059a",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#18": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "rust28c-gates-kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 3947 e232f3d7f5e9e4d1",
+          "day/suggestions.jsonl 84 91da3376c4e1320a",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#19": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-project-ratio",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 9;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 3706 26834c658296cd9b",
+          "metrics.jsonl 173 bff3d8adc6948d5e",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x2\n  10:00-10:15  gate:synthetic-day:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:20-10:35  gate:synthetic-day:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:40-10:55  gate:synthetic-day:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:00-11:15  gate:synthetic-day:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:20-11:35  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  11:40-11:55  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:00-12:15  gate:synthetic-loop:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:20-12:35  gate:synthetic-loop:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:40-16:40  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  not today (no room): t002\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#2": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 10;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 10;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 3947 e232f3d7f5e9e4d1",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: gate:synthetic-day:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-day:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-day:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#3": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 2319 d41120289024b87f",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2026-12-01: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-09:15  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  09:20-09:35  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  09:40-09:55  gate:synthetic-loop:questions  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  10:00-10:15  gate:synthetic-loop:quiz  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  10:20-12:20  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  12:25-13:25  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#4": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 2319 d41120289024b87f",
+          "day/suggestions.jsonl 85 cf8283674d69c6a7",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Close this prep gate now (300 min free).\nwhy: the event is today and this gate is open (see: careerbrew work project show synthetic-loop)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#5": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 6;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 2319 d41120289024b87f",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-loop:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#6": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 1339 17c82773d57a8a0b",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2026-12-01: 0 meeting(s), 250 free min, 200 focus min, estimates x1.0\n  13:20-13:35  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  13:40-13:55  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  14:00-16:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  not today (no room): gate:synthetic-loop:questions, gate:synthetic-loop:quiz, t002\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#7": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 1339 17c82773d57a8a0b",
+          "day/suggestions.jsonl 85 47a2182bbef38cba",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "next: Close this prep gate now (40 min free).\nwhy: the event is today and this gate is open (see: careerbrew work project show synthetic-loop)\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#8": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 6;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 1339 17c82773d57a8a0b",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "Right now: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nThis week: t002\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "prep_gates_take_the_first_free_minutes#9": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "rust28c-gates",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-12-01.json 464 b9489b32a371d03a",
+          "settings.yaml 17 4ad6317c02e51ed4",
+          "work/projects.yaml 545 2dbacc024130b508",
+          "work/tasks.yaml 168 66a5c8ad5f1e10f6"
+        ],
+        "stdout": "plan for 2026-12-01: 0 meeting(s), 150 free min, 120 focus min, estimates x1.0\n  15:00-17:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  not today (no room): t002\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

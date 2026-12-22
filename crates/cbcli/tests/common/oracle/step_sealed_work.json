@@ -1,0 +1,601 @@
+{
+  "cases": {
+    "work_and_day_writes_match_python#0": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1.5"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.done\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 112 099f8a63bafc6a2d",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 132 8f33f784063b9a22"
+        ],
+        "stdout": "done t001 (1.5h vs 1.0h planned)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#1": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1.5"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.done\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 112 099f8a63bafc6a2d",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 132 8f33f784063b9a22"
+        ],
+        "stdout": "[REDACTED] t001 (1.5h vs 1.0h [REDACTED]ned)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#10": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 125"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#11": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 125"
+        ],
+        "stdout": "on your [REDACTED]: a [REDACTED]mate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#12": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 397 30e3d7fa450945c7",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 199 cf2e75dfcad33adb"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#13": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 397 30e3d7fa450945c7",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 199 cf2e75dfcad33adb"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#14": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 617",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 361"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#15": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 617",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 361"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#16": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "q",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 359 58e49a0551da66da",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "question q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#17": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "q",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 359 58e49a0551da66da",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "[REDACTED] q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day [REDACTED] recheck\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#18": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "q",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 573",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "question q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#19": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "q",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 573",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "[REDACTED] q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day [REDACTED] recheck\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#2": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1.5"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.done\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "metrics.jsonl 253",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 273"
+        ],
+        "stdout": "done t001 (1.5h vs 1.0h planned)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#20": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#21": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-20.json 204 902fcb6e7f0dc1f0",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#22": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-11-20.json 361"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#23": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/plan-2026-11-20.json 361",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d"
+        ],
+        "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#3": {
+      "args": [
+        "work",
+        "done",
+        "t001",
+        "1.5"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.done\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "metrics.jsonl 253",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 273"
+        ],
+        "stdout": "[REDACTED] t001 (1.5h vs 1.0h [REDACTED]ned)\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#4": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "notes"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 26 afd0cf6da74da08b"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#5": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "notes"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "settings.yaml 26 afd0cf6da74da08b"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved [REDACTED] for `day next` with: careerbrew day [REDACTED]\nproject priority, rank 1 first (the PM update, the [REDACTED], and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#6": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "notes"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#7": {
+      "args": [
+        "work",
+        "priority",
+        "set",
+        "notes"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"set\";event\": \"work.priority\";projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.priority\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "settings.yaml 125"
+        ],
+        "stdout": "saved: the PM update and the web app use it now; rebuild today's saved [REDACTED] for `day next` with: careerbrew day [REDACTED]\nproject priority, rank 1 first (the PM update, the [REDACTED], and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#8": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 22 32db6edcbdd431f1"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "work_and_day_writes_match_python#9": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee"
+      ],
+      "label": "work and day storage",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 24 5d3bc6012f1a2a8d",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 22 32db6edcbdd431f1"
+        ],
+        "stdout": "on your [REDACTED]: a [REDACTED]mate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}
