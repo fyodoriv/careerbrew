@@ -215,6 +215,11 @@ fn load(path: &str) -> Option<Result<Out, String>> {
     if !raw.chars().all(|ch| ch == '\n' || printable(ch)) || !plain_escapes(&raw) {
         return None;
     }
+    if super::no_json_at_start(&raw) {
+        return Some(Err(
+            "could not read the directory file: JSONDecodeError".into()
+        ));
+    }
     let mut directory = to_out(&registry::parse(&raw).ok()?)?;
     // `d.setdefault("threads", [])`.
     if let Out::Dict(items) = &mut directory {

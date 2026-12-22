@@ -16,7 +16,7 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::{evidence, ladder_grade, promo, py, standup, when};
 use careerbrew_day::clock;
-pub(super) use careerbrew_day::clock::read_map_yaml;
+pub(super) use careerbrew_day::clock::{as_map, read_map_yaml};
 use careerbrew_day::standup as assembly;
 use careerbrew_vault::canon::Canon;
 use std::io::Write;
@@ -110,8 +110,21 @@ pub(super) fn same_repo() -> bool {
     }
 }
 
+/// `read_map_yaml` for a check before a refusal: it never creates a key.
+pub(super) fn peek_map_yaml(path: &Path) -> Option<Map> {
+    let value = careerbrew_career::peek_yaml(path, Map::new().into()).ok()?;
+    as_map(&value)
+}
+
 pub(super) fn zone_name(ctx: &Ctx) -> Option<String> {
     clock::zone_name(&ctx.root)
+}
+
+/// `zone_name` for a zone this machine also has a file for, so Python's
+/// `ZoneInfo` loads it.
+pub(super) fn zone_file_name(ctx: &Ctx) -> Option<String> {
+    let name = zone_name(ctx)?;
+    super::rust20::zone_ok(&name, &name).then_some(name)
 }
 
 pub(super) fn py_now(ctx: &Ctx) -> Option<when::At> {

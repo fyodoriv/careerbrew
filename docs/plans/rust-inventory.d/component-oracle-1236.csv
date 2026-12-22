@@ -1,0 +1,3 @@
+scripts/component-oracle.sh,keep-native,rust-00,Record and replay exact component answers from a pinned commit
+xtask/tests/support/component_replay.rs,keep-native,rust-00,Check nested learning runs and host fields during component replay
+xtask/tests/fixtures/component-pytest.sh,keep-native,rust-00,Record or replay pytest exit codes only for the synthetic learning fixture

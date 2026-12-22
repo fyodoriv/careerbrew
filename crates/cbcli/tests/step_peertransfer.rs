@@ -95,7 +95,7 @@ fn route302_import() {
     let corp = scratch(&[(FILE, FIRST), ("machine.yaml", "role: corporate\n")]);
     assert_refused(&corp, args, "corporate");
     std::fs::write(&source, "not a trial").unwrap();
-    assert_refused(&h, args, "malformed");
+    assert_same(&h, args, true, "malformed");
     for unsafe_text in [
         "read private/notes",
         "read exampleCorp",

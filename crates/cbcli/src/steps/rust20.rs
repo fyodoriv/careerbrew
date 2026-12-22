@@ -113,11 +113,11 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "cards.grade" => {
             files.personal()?;
-            cards_grade(args, &files)
+            cards_grade(args, &files, ctx)
         }
         "cards.unsuspend" => {
             files.personal()?;
-            cards_unsuspend(args, &files)
+            cards_unsuspend(args, &files, ctx)
         }
         "cards.stats" => {
             files.personal()?;
@@ -133,7 +133,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "library.show" => {
             files.personal()?;
-            library_show(args, &files)
+            library_show(args, &files, ctx)
         }
         "drill.list" => {
             files.personal()?;
@@ -753,17 +753,16 @@ fn cards_add(args: &Parsed, files: &Files) -> Option<Outcome> {
     ok(format!("added card {id} to deck {name}\n"), 0)
 }
 
-fn cards_unsuspend(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn cards_unsuspend(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
     let meta = files.meta()?;
     let reviews = files.reviews_ok()?;
-    // An unknown id is Python's `KeyError` (exit 2): Python prints it.
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
     if !cards.contains_key(id) {
-        return None;
+        return ctx.python_key_error("cards.unsuspend", &format!("unknown card {id}"));
     }
     let suspended: std::collections::BTreeSet<String> = texts(&meta, "suspended")
         .into_iter()
@@ -1494,7 +1493,7 @@ fn library_list(files: &Files) -> Option<Outcome> {
     ok(out, 0)
 }
 
-fn library_show(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn library_show(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
     let entries = library_entries(files)?;
     // `notion_import.page(id)` takes the first entry with an id: two entries
@@ -1503,14 +1502,18 @@ fn library_show(args: &Parsed, files: &Files) -> Option<Outcome> {
     if !entries.iter().all(|entry| ids.insert(text(entry, "id"))) {
         return None;
     }
-    let entry = entries
+    let found = entries
         .iter()
         .find(|entry| text(entry, "id") == Some(id))
         .or_else(|| {
             entries
                 .iter()
                 .find(|entry| text(entry, "id").is_some_and(|known| known.starts_with(id)))
-        })?;
+        });
+    let Some(entry) = found else {
+        let message = format!("no library page {id} (see careerbrew library list)");
+        return ctx.python_key_error("library.show", &message);
+    };
     let file = Path::new(text(entry, "file")?);
     let plain = !file.as_os_str().is_empty()
         && file
@@ -1639,7 +1642,7 @@ fn pin_shape(pin: &str) -> Option<bool> {
 
 /// A zone name that Python's `ZoneInfo` (the system zone files) and the
 /// domain crate both resolve to the same zone.
-fn zone_ok(name: &str, resolved: &str) -> bool {
+pub(super) fn zone_ok(name: &str, resolved: &str) -> bool {
     let plain = !name.is_empty()
         && !name.starts_with('/')
         && name.split('/').all(|part| {
@@ -1812,6 +1815,30 @@ fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
     Some(out)
 }
 
+/// True when `tutor.engine.target_topics()` surely gives `CORE_TOPICS` for
+/// the saved settings: a map or no file, no saved team, and no staff word in
+/// `target_level`. A plugin's defaults are refused before this
+/// (`team_defaults_present`).
+pub(super) fn core_target(settings: &Canon) -> bool {
+    if !matches!(settings, Canon::Null | Canon::Map(_)) || get(settings, "selected_team").is_some()
+    {
+        return false;
+    }
+    match get(settings, "target_level") {
+        None => true,
+        Some(Canon::Str(level)) if level.is_ascii() => !level
+            .to_ascii_lowercase()
+            .split(|c: char| c == '-' || c == '_' || c.is_whitespace() || c < ' ')
+            .any(|word| {
+                matches!(
+                    word,
+                    "staff" | "staff+" | "principal" | "distinguished" | "fellow"
+                )
+            }),
+        Some(_) => false,
+    }
+}
+
 /// `careerbrew drill next` while no item has a card yet (no
 /// `tutor/cards.json` and no `tutor/attempts.jsonl`): every mastery is 0,
 /// so the next item is the new focus item with the smallest id.
@@ -1830,10 +1857,11 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     if format!("{:?}", files.yaml("goals.yaml")?).contains("\"ai engineering\"") {
         return None;
     }
+    super::rust21::goals_readable(files.vault)?;
     let plan = files.json("jobs/strategy.json")?;
     // Python resolves configured targets, including team settings.
     let settings = files.yaml("settings.yaml")?;
-    if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+    if !core_target(&settings) {
         return None;
     }
     let mut focus: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
@@ -2428,7 +2456,7 @@ fn review_card(old: &FsrsCard, rating: u32, at: i64, draw: f64) -> Option<FsrsCa
 /// review takes a wall-clock `card_id`: this port draws its own fuzz from
 /// the same range and takes its own wall-clock id, so the parity test
 /// compares those two fields by range and every other byte exactly.
-fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn cards_grade(args: &Parsed, files: &Files, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
     let rating_name = args.text("rating")?;
     let rating = match rating_name {
@@ -2442,15 +2470,20 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
     let public = public_dir()?;
     files.decks_ok()?;
     files.public_ok(&public)?;
+    // Grade writes state directly. Serialize with web and Python reviews.
+    let state_path = files.root.join("tutor/card-state.json");
+    let _review = careerbrew_vault::lock::acquire_parent(&state_path).ok()?;
     let meta = files.meta()?;
     let reviews = files.reviews_ok()?;
     for row in &reviews {
         // `r["card"]` on every row, and `lapse` read as a truth value.
         text(row, "card")?;
     }
-    // An unknown or suspended card is Python's error: Python prints it.
     let cards = careerbrew_tutor::cards::all_cards(&files.root, &public).ok()?;
-    let card = cards.get(id)?;
+    let Some(card) = cards.get(id) else {
+        return ctx.python_key_error("cards.grade", &format!("unknown card {id}"));
+    };
+    // A suspended card is Python's error: Python prints it.
     let topic = card.get("topic")?.as_str()?.to_owned();
     if texts(&meta, "suspended").iter().any(|known| known == id) {
         return None;
@@ -2536,10 +2569,7 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
         .with_timezone(&careerbrew_tutor::local_zone(&files.root))
         .date_naive();
     let store = files.vault.store();
-    std::fs::create_dir_all(files.root.join("tutor")).ok()?;
-    store
-        .write_json(&files.root.join("tutor/card-state.json"), &state_json)
-        .ok()?;
+    store.write_json(&state_path, &state_json).ok()?;
     if leech {
         let suspended: std::collections::BTreeSet<String> = texts(&meta, "suspended")
             .into_iter()

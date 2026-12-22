@@ -1802,13 +1802,17 @@ fn group_probe(home: &Home, code: &str) -> String {
     files.sort();
     let key = format!("group/{}", oracle::next_case());
     let inputs = careerbrew_day::sha256_hex(&serde_json::json!([code, files]).to_string());
-    let saved = oracle::answer(&key, || {
-        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
-        base(&mut cmd, home);
-        let out = cmd.args(["-c", code]).output().unwrap();
-        assert!(out.status.success(), "{out:?}");
-        serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
-    });
+    let saved = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(home, &["-c", code]), inputs]),
+        || {
+            let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+            base(&mut cmd, home);
+            let out = cmd.args(["-c", code]).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
+        },
+    );
     assert_eq!(
         saved["inputs"], inputs,
         "{key}: stale inbox probe, record again"
@@ -1910,6 +1914,59 @@ fn inbox_values_python_reads_another_way_refuse() {
     }
 }
 
+#[test]
+fn team_feed_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-feed-init",
+        cli: &[&["init"]],
+        files: &[(".plaintext", "")],
+    });
+    let args = ["work", "team", "feed"];
+    assert!(assert_same(&home, &args, true, "team feed after init"));
+    let all: &[&[&str]] = &[&args];
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["team-feed-terms", "team-feed-sealed"],
+        all,
+        all,
+    );
+}
+
+/// The setting is refused before any write: a team or priority setting is
+/// Python's to read, and Python stops on a zone it does not know.
+#[test]
+fn team_feed_refuses_the_settings_it_does_not_read() {
+    strict(NOW);
+    let cases: [(&'static str, &'static [(&'static str, &'static str)]); 4] = [
+        (
+            "team-feed-priority",
+            &[PLAIN, ("settings.yaml", "project_priority: [parsers]\n")],
+        ),
+        (
+            "team-feed-team",
+            &[PLAIN, ("settings.yaml", "selected_team: platform\n")],
+        ),
+        (
+            "team-feed-zone-name",
+            &[PLAIN, ("settings.yaml", "timezone: Not/AZone\n")],
+        ),
+        (
+            "team-feed-zone-number",
+            &[PLAIN, ("settings.yaml", "timezone: 5\n")],
+        ),
+    ];
+    for (id, files) in cases {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused_unwritten(&home, &["work", "team", "feed"], id);
+    }
+}
+
 /// Runs one group decision on both sides while `folder` cannot be written,
 /// then again when it can, and checks the codes, files and events of each run.
 /// The error line names Python's own temporary file, so it is not compared.
@@ -1917,6 +1974,7 @@ fn inbox_values_python_reads_another_way_refuse() {
 /// the second.
 fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (String, String) {
     use std::os::unix::fs::PermissionsExt;
+    const LOCKED_MODE: u32 = 0o555;
     let group = first_group(home);
     let path = home.data.join(folder);
     let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
@@ -1925,7 +1983,7 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
     let run = |side| {
         observe(home, &["day", "inbox", "--help"], &Side::Native);
         let original = path.metadata().unwrap().permissions();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(LOCKED_MODE)).unwrap();
         let failed = observe_current(home, &first, &side);
         std::fs::set_permissions(&path, original).unwrap();
         let inbox = read("day/inbox.json");
@@ -1941,9 +1999,10 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
         (result, inbox, tasks)
     };
     let key = format!("locked/{}", oracle::next_case());
-    let inputs = serde_json::json!([folder, first, retry]);
+    let inputs = serde_json::json!([folder, LOCKED_MODE, first, retry]);
     let saved = oracle::answer(
         &key,
+        serde_json::json!([oracle::start(home, &first), inputs]),
         || serde_json::json!({"inputs": inputs, "result": run(Side::Python).0}),
     );
     assert_eq!(
@@ -2007,4 +2066,35 @@ fn a_group_keeps_the_members_saved_before_a_failed_write() {
     // The first member stays decided, and no task is added twice.
     assert_eq!(inbox.matches("\"accepted\"").count(), 1, "{inbox}");
     assert_eq!(tasks.matches("title: synthetic ").count(), 3, "{tasks}");
+}
+
+/// A scenario id, its files, and whether native serves it.
+type ZoneCase = (&'static str, &'static [(&'static str, &'static str)], bool);
+
+/// A pin without a zone makes Python read the `timezone` setting.
+#[test]
+fn team_feed_reads_the_zone_as_python_does() {
+    strict(NOW);
+    let cases: [ZoneCase; 2] = [
+        (
+            "team-feed-naive-zone",
+            &[PLAIN, ("settings.yaml", "timezone: Europe/Paris\n")],
+            true,
+        ),
+        (
+            "team-feed-naive-bad-zone",
+            &[PLAIN, ("settings.yaml", "timezone: Not/AZone\n")],
+            false,
+        ),
+    ];
+    for (id, files, served) in cases {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+        let args = ["work", "team", "feed"];
+        assert_eq!(assert_same(&home, &args, served, id), served);
+    }
 }
