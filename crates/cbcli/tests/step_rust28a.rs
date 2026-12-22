@@ -765,7 +765,7 @@ fn open_starts_the_rust_server_over_an_old_pid() {
     );
     let browser = fake_browser(&h.home);
     // Stops the tracked server, also when a check below fails.
-    let _server = Server(h.data.clone());
+    let _server = Server::of(&h);
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let pid = tracked_pid(&h.data);
