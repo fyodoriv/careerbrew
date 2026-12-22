@@ -3675,7 +3675,7 @@ def cmd_day_start(a: argparse.Namespace) -> int:
             for result in got["refresh"]:
                 say(f"  {result['path']}: {result['status']}")
             for result in got["repairs"]:
-                say(f"  {result['check']}: {'ok' if result['ok'] else 'failed; repair this before starting /work'}")
+                say(f"  {result['check']}: {'ok' if result['ok'] else 'failed; the work day still starts, on Python' if result['check'] == 'native program' else 'failed; repair this before starting /work'}")
                 for line in result.get("detail", "").splitlines():
                     say(f"    {line}")
             say("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.")

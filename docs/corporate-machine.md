@@ -52,9 +52,25 @@ git -C ~/apps/careerbrew remote set-url --push origin no-push-from-corporate
 
 ## 2. Install with the corporate role
 
+First install Rust through your company's approved package manager. The release
+is the one in `rust-toolchain.toml`, with Cargo, rustfmt and Clippy. New features
+live only in the native program, and the install builds it.
+
 ```bash
 cd ~/apps/careerbrew && scripts/install.sh --role corporate --label work-laptop
 ```
+
+No Rust yet? The install still finishes. Add Rust later and type this once:
+
+```bash
+cd ~/apps/careerbrew && scripts/build-native.sh
+```
+
+After that, the daily refresh rebuilds the program after each pull. A first build
+takes a few minutes; the refresh waits up to 30 minutes. A failed build never
+stops the work day: Python answers, and `scripts/doctor.sh` and
+`careerbrew machine ready` show the fix. The build may need network access to
+your crate registry for new crates.
 
 The installer writes a work-only `profile.yaml`, with no salary or job-search fields.
 Set `name` and `employer` with `uv run careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"`, or use `uv run careerbrew data edit profile.yaml` in a terminal. Replace the placeholders with your own values. Both become leak terms. Command arguments can appear in local process listings and shell history; do not use this action for secrets.

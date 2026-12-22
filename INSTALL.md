@@ -46,6 +46,7 @@ Tell the person, in your own short words:
 - what they need: git, [uv](https://docs.astral.sh/uv/), and Node.js for the
   web app (optional), a few minutes, and network for the first install,
 - what will change: a `.venv` in the clone, the built web app in `web/dist`,
+  the built native program in `target/` (when Rust is installed),
   and their data root (`<DIR>/private`, or `$CAREERBREW_HOME`). Data records
   are encrypted at rest (`docs/privacy.md` lists the plaintext exceptions). Outside the clone, the install writes the data key
   `~/.config/careerbrew/backup.key` and fills the uv and npm caches. The
@@ -101,6 +102,13 @@ for the role itself (Enter keeps the current one); with no terminal it never
 waits. Exit 0 means installed, 1 a missing tool or a failed step (the line
 before it names the fix), 2 a bad option. On a failure, tell the person what
 failed and the fix line, and offer the report in step 8.
+
+New features live only in the native program. The install builds it when the
+Rust release in `rust-toolchain.toml` is installed, with Cargo, rustfmt and
+Clippy. A first build takes a few minutes. Without that Rust the install still
+finishes, and its last lines say what is missing. Then add Rust through the
+approved package manager and run `scripts/build-native.sh`. The daily refresh
+(`careerbrew day start --update-only`) rebuilds the program after a pull.
 
 Then check it: `scripts/doctor.sh` prints one line per check and ends with
 the failed count.

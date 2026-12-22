@@ -38,16 +38,7 @@ else
   if [ -f Cargo.toml ]; then PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch; fi
   # Rebuild each Rust crate that ships, so a pulled Rust change reaches this machine.
   # The list and the crate files in docs/rust-crates.d stay in step (xtask/tests/rust_layout.rs).
-  if [ -f Cargo.toml ] && [ -f scripts/rust-shipped-crates.txt ]; then
-    if [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then
-      echo "release CLI build skipped (SETUP_SKIP_RELEASE=1)"
-    else
-      while read -r crate; do
-        case "$crate" in ''|'#'*) continue ;; esac
-        PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" build --release --locked --manifest-path "$crate/Cargo.toml"
-      done < scripts/rust-shipped-crates.txt
-    fi
-  fi
+  if [ -f Cargo.toml ]; then bash scripts/build-native.sh; fi
 fi
 
 step "Web app (TypeScript)"

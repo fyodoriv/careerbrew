@@ -62,7 +62,7 @@ def test_text_impact_or_nan_urgency_in_old_tasks_cannot_break_ranking(home):
     assert all(r["score"] == r["score"] for r in ranked), "no NaN scores"
 
 
-def test_machine_ready_lists_what_is_missing_then_passes_with_a_real_plugin(home, tmp_path):
+def test_machine_ready_lists_what_is_missing_then_passes_with_a_real_plugin(home, tmp_path, monkeypatch):
     import shutil
 
     from .conftest import FIXTURES
@@ -82,6 +82,10 @@ def test_machine_ready_lists_what_is_missing_then_passes_with_a_real_plugin(home
     from careerbrew import plugins
 
     plugins.add(str(plugin))
+    built = tmp_path / "careerbrew-native"  # newer than every Rust source
+    built.write_text("#!/bin/sh\n")
+    built.chmod(0o755)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(built))
     store.write_text(home / "settings.yaml", store.read_text(home / "settings.yaml").replace("generic-swe", "acme-eng").replace("target_level: senior", "target_level: e5"))
     prof = home / "profile.yaml"
     store.write_text(prof, store.read_text(prof).replace("Your Name", canary[2]).replace("Your Employer", canary[3]))

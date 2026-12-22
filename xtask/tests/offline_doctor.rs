@@ -198,6 +198,7 @@ fn installed() -> tempfile::TempDir {
         "scripts/telemetry-install.sh",
         "scripts/setup.sh",
         "scripts/rust-readiness.sh",
+        "scripts/build-native.sh",
         "src/careerbrew/jobs/node_runtime.py",
         "rust-toolchain.toml",
     ] {
@@ -205,7 +206,8 @@ fn installed() -> tempfile::TempDir {
     }
     let bin = root.join("bin");
     for name in [
-        "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date",
+        "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date", "find",
+        "mv", "cp", "rm",
     ] {
         let found = Command::new("/bin/sh")
             .env("PATH", "/usr/bin:/bin")
@@ -446,7 +448,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
     assert_eq!(
         default_calls,
         format!(
-            "{skip_calls}cargo build --release --locked --manifest-path crates/example/Cargo.toml auto=0\n"
+            "{skip_calls}rustc -Vv\ncargo --version auto=0\nrustfmt --version\nclippy-driver --version\ncargo build --release --locked --manifest-path crates/example/Cargo.toml auto=0\n"
         )
     );
     stub(&root.join("bin/rustc"), "echo 'release: 1.98.0'");
