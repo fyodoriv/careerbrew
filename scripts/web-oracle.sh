@@ -8,8 +8,10 @@ record=xtask/tests/fixtures/oracle/web.json
 case ${1:-} in
     record)
         git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
-        # New routes supply their own cases against the frozen handler.
+        # New routes supply their own cases, and the driver that sets them up,
+        # against the frozen handler.
         cp tests/fixtures/web/rust25-cases.json "$scratch/tests/fixtures/web/"
+        cp tests/oracles/rust25.py "$scratch/tests/oracles/"
         printf '%s\n' "$pin" > "$scratch/revision"
         uv sync --locked --no-dev --quiet --directory "$scratch"
         ;;
