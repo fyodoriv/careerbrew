@@ -1,2 +1,3 @@
 crates/day/src/planner.rs,keep-native,rust-00,native planner owned by step rust28c (task rank and the day and week plans and next step for a home whose only career data is its task list)
 crates/cbcli/tests/step_rust28c_gates.rs,keep-native,rust-00,recorded parity cases for prep gates in the day plan and next step and work focus
+crates/cbcli/tests/step_rust28c_study.rs,keep-native,rust-00,recorded parity cases for study blocks in the day plan and next step and work focus
