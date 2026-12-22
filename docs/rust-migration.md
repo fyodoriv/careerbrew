@@ -9062,3 +9062,17 @@ To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
 This reads the emitter and locked dependencies from the commit named
 in the script. Keep that revision and `PIN` in the Rust test in sync.
 Review the changed records and replay before committing them.
+
+### Setup decisions and plugin detection (#303)
+
+**Hypothesis.** The setup crate can check manifest shapes and pure
+decisions directly. Detection of a path under `~/` should use the
+configured home, as Python does.
+**Measurement.** Run `cargo test --locked -p careerbrew-setup --test setup_contracts`,
+`cargo xtask migration inventory --check` and `git ls-files '*.py' | wc -l`.
+**Success.** Cover all cases from the rust-07a and rust-07b suites.
+A missing marker gives no suggestion. An existing home marker or a
+nonempty configured variable suggests the corporate role. Remove two
+Python test files with zero unassigned inventory entries.
+**Pivot.** Keep any suite with an unmatched assertion or a live probe.
+**Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
