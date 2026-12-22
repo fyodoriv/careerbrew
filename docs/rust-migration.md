@@ -4366,10 +4366,17 @@ JSON values and printed feedback with the same clock on both sides.
 For the #1554 follow-up, run the same hosted comparison on a perfect grade.
 Expect both saved dates and the printed day to agree within each run.
 Allow only the 6 to 11 whole days that the pinned Python scheduler can draw
-for the first easy review. Require 15 unsupported inputs to exit 64 with
+for the first easy review. Require 17 unsupported inputs to exit 64 with
 zero file changes. Any mismatch keeps this writer out of the train.
 After a write starts, Rust uses a fixed recovery message on failure.
 It differs from Python's error text and asks the user to check progress.
+
+The hosted checks must reject every missing or mistyped attempt field
+before the first write. Check file types independently of decoding and
+require zero visible fragments of a sensitive phrase across a line break.
+The Python and Rust writers have no common schedule lock. Two simultaneous
+grades can lose a card. [Issue #1590](https://github.com/fyodoriv/careerbrew/issues/1590)
+tracks a single lock around both writers' read and save operations.
 
 #### Weekly drill guide (#1551, #303)
 

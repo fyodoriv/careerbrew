@@ -819,6 +819,7 @@ fn unsupported_first_grades_forward_without_changing_files() {
         EmptyRubric,
         Generated,
         OtherVoiceRepo,
+        BadAttempt(&'static str),
         Link(&'static str),
         WrongType(&'static str),
         Broken(&'static str),
@@ -829,6 +830,8 @@ fn unsupported_first_grades_forward_without_changing_files() {
         Case::EmptyRubric,
         Case::Generated,
         Case::OtherVoiceRepo,
+        Case::BadAttempt(r#"{"item":"arrays-two-pointers-1"}"#),
+        Case::BadAttempt(r#"{"item":"arrays-two-pointers-1","score":"1"}"#),
     ];
     for path in [
         "tutor",
@@ -854,7 +857,7 @@ fn unsupported_first_grades_forward_without_changing_files() {
                 let tutor = data.join("tutor");
                 match case {
                     Case::Plugin => {
-                        fs::write(data.join("plugins.lock.json"), r#"{"plugins":{"demo":{"name":"demo","source":"local-folder","version":"1.0.0","origin":"plugin:demo"}}}"#).unwrap();
+                        fs::write(data.join(steps::PLUGIN_LOCK), r#"{"plugins":{"demo":{"name":"demo","source":"local-folder","version":"1.0.0","origin":"plugin:demo"}}}"#).unwrap();
                         let dir = data.join("plugins/demo");
                         fs::create_dir_all(&dir).unwrap();
                         fs::write(
@@ -878,6 +881,10 @@ fn unsupported_first_grades_forward_without_changing_files() {
                         fs::write(tutor.join("gap-items.yaml"), "items:\n- {id: arrays-two-pointers-1, topic: practice, rubric: coding}\n").unwrap();
                     }
                     Case::OtherVoiceRepo => {}
+                    Case::BadAttempt(row) => {
+                        fs::create_dir(&tutor).unwrap();
+                        fs::write(tutor.join("attempts.jsonl"), row).unwrap();
+                    }
                     Case::Link("tutor") => {
                         fs::create_dir(data.join("target")).unwrap();
                         symlink("target", &tutor).unwrap();
