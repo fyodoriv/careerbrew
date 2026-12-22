@@ -9931,3 +9931,8 @@ load, route and judge. Leak no input text. Remove two Python files.
 **Pivot.** Keep a suite if a refusal differs, a draft passes in the wrong
 channel or a valid ask loses its owning channel or thread.
 **Anchor.** [Python 3.12 unittest comparisons](https://docs.python.org/3.12/library/unittest.html#unittest.TestCase.assertEqual) (2023).
+
+The test module `crates/cbcli/src/steps/access_contracts.rs` checks the
+policy with synthetic channels and the loader with temporary files.
+The draft test parses registry arguments and checks the handler response
+including the exit code and the absence of diagnostic output on stderr.
