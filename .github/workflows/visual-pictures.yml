@@ -50,7 +50,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -100,21 +99,4 @@ jobs:
         env:
           UPDATE: ${{ inputs.update || 'changed' }}
           GREP: ${{ inputs.grep }}
-        run: |
-          record() {
-            name=$1 file=$2
-            shift 2
-            if "$@"; then
-              echo "ORACLE-BEGIN $name"
-              gzip -9nc "$file" | base64 -w 200
-              echo "ORACLE-END $name"
-            else
-              echo "ORACLE-FAILED $name"
-            fi
-          }
-          record verify xtask/tests/fixtures/oracle/verify.json scripts/component-oracle.sh record-verify
-          record web xtask/tests/fixtures/oracle/web.json scripts/web-oracle.sh record
-          record components xtask/tests/fixtures/oracle/components.json scripts/component-oracle.sh record
-          record step_registry crates/cbcli/tests/common/oracle/step_registry.json scripts/step-oracle.sh record step_registry
-          git checkout -- xtask crates
-          scripts/visual-pictures.sh draw "$UPDATE" "$GREP"
+        run: scripts/visual-pictures.sh draw "$UPDATE" "$GREP"
