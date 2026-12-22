@@ -150,6 +150,77 @@ def test_no_answer_asks_again_at_most_once_a_day_and_three_times(endpoint, home,
     assert state["ask_count"] == 1
 
 
+@pytest.fixture
+def corporate_guard(home, monkeypatch):
+    _switches_off(monkeypatch)
+    monkeypatch.delenv("CAREERBREW_TELEMETRY_URL", raising=False)
+    monkeypatch.delenv("CAREERBREW_POSTHOG_API_URL", raising=False)
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    monkeypatch.setenv("CAREERBREW_POSTHOG_KEY", FAKE_KEY)
+    monkeypatch.setattr(telemetry.connectors, "open_url", lambda *a, **kw: pytest.fail("unexpected request"))
+    monkeypatch.setattr(telemetry.connectors, "http_json", lambda *a, **kw: pytest.fail("unexpected query"))
+    home.mkdir(exist_ok=True)
+    (home / ".plaintext").touch()
+    return home / "machine.yaml"
+
+
+@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n", "role: unknown\n"])
+def test_corporate_opt_in_writes_nothing(corporate_guard, home, capsys, machine):
+    corporate_guard.write_text(machine)
+    before = set(home.rglob("*"))
+    assert cli.main(["telemetry", "on"]) == 2
+    assert capsys.readouterr().out.splitlines() == [f"error: {telemetry.blocked()}"]
+    assert set(home.rglob("*")) == before
+    assert telemetry.ask_on_start(interactive=True, read=lambda: "yes", write=lambda _: None) is None
+
+
+@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n"])
+def test_corporate_restored_yes_never_sends(corporate_guard, home, capsys, machine):
+    corporate_guard.write_text(machine)
+    (home / "settings.yaml").write_text("telemetry_consent: 'yes'\n")
+    _log({"event": "cli.run", "command": "start"})
+    why = telemetry.blocked()
+    assert "PostHog" in why
+    assert telemetry.send() == {"sent": 0, "status": "off", "why": why}
+    assert telemetry.maybe_send() is None
+    assert cli.main(["telemetry", "send"]) == 0
+    assert capsys.readouterr().out == f"nothing sent: {why}\n"
+    assert not (home / "telemetry.json").exists()
+
+
+def test_corporate_role_change_stops_saved_yes_and_queries(corporate_guard, monkeypatch):
+    telemetry.set_consent("yes")
+    _log({"event": "cli.run", "command": "start"})
+    assert telemetry.enabled()[0]
+    corporate_guard.write_text("role: corporate\n")
+    assert telemetry.send()["status"] == "off"
+    assert not telemetry.dry_run()["would_send"]
+    assert telemetry.maybe_send() is None
+    monkeypatch.setattr(telemetry, "read_key", lambda: pytest.fail("blocked before key lookup"))
+    with pytest.raises(telemetry.UsersError, match="corporate"):
+        telemetry.users()
+
+
+@pytest.mark.parametrize("host", ["posthog.com", "US.I.POSTHOG.COM.:443", "eu.posthog.com"])
+def test_corporate_destination_checked_for_each_batch_and_redirect(corporate_guard, monkeypatch, host):
+    corporate_guard.write_text("role: corporate\n")
+    url = f"https://{host}"
+    monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", url)
+    assert "corporate" in telemetry.blocked()
+    with pytest.raises(telemetry.connectors.ConnectorError, match="corporate"):
+        telemetry._post({})
+    monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
+    telemetry.set_consent("yes")
+    assert telemetry.enabled()[0]
+
+    def redirect(req, timeout, also):
+        also(url)
+
+    monkeypatch.setattr(telemetry.connectors, "open_url", redirect)
+    with pytest.raises(telemetry.connectors.ConnectorError, match="corporate"):
+        telemetry._post({})
+
+
 def test_a_corporate_machine_defaults_to_no(endpoint, home, monkeypatch):
     monkeypatch.setattr(telemetry, "_role", lambda: "corporate")
     assert telemetry.consent() == "no"

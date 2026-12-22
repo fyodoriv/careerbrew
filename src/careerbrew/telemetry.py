@@ -10,8 +10,9 @@ Consent: careerbrew asks its own one-time question (the `telemetry_consent` sett
 `unset`, `yes`, `no`; default `unset`). Nothing is sent unless the answer is `yes`. The
 question shows only when `careerbrew` starts on a real terminal (never with no terminal:
 an agent, a script, CI, the watcher). A yes covers only what happens after it: the log
-cursor moves to the end, and no event stamped before the yes is ever sent. A corporate
-machine defaults to `no`. An owner install from before the question (a Keychain key and
+cursor moves to the end, and no event stamped before the yes is ever sent. PostHog is unavailable on a corporate
+machine or when the machine role cannot be read. This applies to saved answers,
+restored backups, each batch and redirects. A company can use its own sink. An owner install from before the question (a Keychain key and
 `telemetry` not false) counts as `yes`.
 
 What leaves the machine: per event, its name (from a fixed list), a timestamp, a random
@@ -56,6 +57,8 @@ import urllib.request
 import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
+
+import yaml
 
 from . import __version__, calendar, config, connectors, events, linkedin_mcp, paths, plugins, secrets, store
 
@@ -239,12 +242,40 @@ def _now_ts() -> str:
 
 
 def _role() -> str:
+    """Only a missing machine file defaults to personal. Never create a key to read it."""
     try:
-        from . import machine
+        path = paths.data_root(create=False) / "machine.yaml"
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return "personal"
+        info = yaml.safe_load(store.read_text_nofollow(path, create_key=False))
+        if isinstance(info, dict) and info.get("role") in ("personal", "corporate"):
+            return str(info["role"])
+    except Exception:  # noqa: BLE001 (damaged, inaccessible or sealed with a missing key)
+        return "unknown"
+    return "unknown"
 
-        return machine.role()
-    except Exception:  # noqa: BLE001 (an unreadable machine file reads as personal)
-        return "personal"
+
+def _posthog_block(url: str) -> str:
+    """Check the current role at each PostHog destination, including redirects."""
+    try:
+        host = urllib.parse.unquote(urllib.parse.urlsplit(url).hostname or "").encode("idna").decode().lower().rstrip(".")
+    except ValueError:
+        return "the telemetry endpoint is not a valid address"
+    if host != "posthog.com" and not host.endswith(".posthog.com"):
+        return ""
+    role = _role()
+    if role == "corporate":
+        return "PostHog is disabled on corporate machines"
+    if role != "personal":
+        return "PostHog is disabled because machine.yaml is unreadable"
+    return ""
+
+
+def _check_destination(url: str) -> None:
+    if why := _posthog_block(url):
+        raise connectors.ConnectorError(why)
 
 
 def consent() -> str:
@@ -254,12 +285,12 @@ def consent() -> str:
     saved = config._file()
     answer = saved.get("telemetry_consent")
     if answer in ("yes", "no"):
-        if answer == "yes" and not _state().get("telemetry_consent_time"):
+        if answer == "yes" and not _posthog_block(endpoint()) and not _state().get("telemetry_consent_time"):
             _accept()  # a yes saved with `config set`: it still covers only what happens after it
         return str(answer)
     if saved.get("telemetry") is False:
         return "no"
-    if _role() == "corporate":
+    if _role() != "personal":
         return "no"  # until a company plugin sets its own sink (task telemetry-plugin-sink)
     return "unset"
 
@@ -278,17 +309,20 @@ def _accept() -> None:
     _patch(telemetry_consent_time=_now_ts(), offset=_log_end())
 
 
-def set_consent(answer: str) -> None:
+def set_consent(answer: str) -> str | None:
     """Save the answer (`telemetry on`, `telemetry off`, the question). A new yes covers only what happens after it,
     and then emits the saved install numbers once (task telemetry-outcome-events)."""
     if answer not in ("yes", "no"):
         raise ValueError("use yes or no")
+    if answer == "yes" and (why := _posthog_block(endpoint())):
+        return why
     was = config._file().get("telemetry_consent")
     config.set_value("telemetry_consent", answer)
     if answer == "yes":
         if was != "yes" or not _state().get("telemetry_consent_time"):
             _accept()
         _emit_install()
+    return None
 
 
 def _events_on() -> bool:
@@ -343,6 +377,8 @@ def _valid_host(host: str) -> bool:
 def blocked() -> str:
     """Why nothing may be sent (a switch, the answer, or the host policy), or ""."""
     if why := env_off():
+        return why
+    if why := _posthog_block(endpoint()):
         return why
     if any((p["manifest"].get("policy") or {}).get("telemetry") is False for p in plugins.installed()):
         return "a plugin policy forbids telemetry on this machine"
@@ -502,9 +538,11 @@ def body(batch: list[dict[str, Any]], api_key: str) -> dict[str, Any]:
 
 
 def _post(payload: dict[str, Any], timeout: float = MANUAL_TIMEOUT_S) -> None:
-    connectors.check_host(endpoint())  # the same host policy as the connector calls
-    req = urllib.request.Request(endpoint(), data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "User-Agent": f"careerbrew/{__version__}"})
-    with connectors.open_url(req, timeout=timeout) as resp:
+    url = endpoint()
+    _check_destination(url)
+    connectors.check_host(url)
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "User-Agent": f"careerbrew/{__version__}"})
+    with connectors.open_url(req, timeout=timeout, also=_check_destination) as resp:
         if not 200 <= resp.status < 300:
             raise OSError(f"status {resp.status}")
 
@@ -736,7 +774,9 @@ def _ask_locked(read, write) -> str | None:
         write(QUESTION)
         answer = (read() or "").strip().lower()
         if answer in ("y", "yes"):
-            set_consent("yes")
+            if why := set_consent("yes"):
+                write(f"{why}\n")
+                return None
             write("Thank you. Telemetry is on. Change it any time: careerbrew telemetry off\n")
             return "yes"
         if answer in ("n", "no"):
@@ -826,12 +866,14 @@ def users(days: int = 28, project: str = "@current") -> int:
     """Distinct installs active in the last `days` days, read from PostHog. Raises UsersError; never prints the key."""
     query = users_query(days)
     url = users_url(project)
+    if why := _posthog_block(url):
+        raise UsersError(why)
     api_key = read_key()
     if not api_key:
         raise UsersError(READ_NO_KEY)
     headers = {"Authorization": f"Bearer {api_key}", "User-Agent": f"careerbrew/{__version__}"}
     try:
-        answer = connectors.http_json(url, headers, {"query": {"kind": "HogQLQuery", "query": query}}, timeout=READ_TIMEOUT_S)
+        answer = connectors.http_json(url, headers, {"query": {"kind": "HogQLQuery", "query": query}}, allow_redirects=False, timeout=READ_TIMEOUT_S)
     except urllib.error.HTTPError as exc:
         hint = " (check the key's query:read scope and the project)" if exc.code in (401, 403, 404) else ""
         raise UsersError(f"PostHog answered {exc.code}{hint}") from None

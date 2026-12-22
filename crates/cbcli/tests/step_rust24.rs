@@ -2008,6 +2008,48 @@ const YES: &str = "telemetry_consent: 'yes'\n";
 const YES_TIME: &str = ", \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\"";
 
 #[test]
+fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
+    strict(NOW);
+    for (machine, reason) in [
+        ("role: corporate\n", "corporate"),
+        ("role: [\n", "unreadable"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "corporate-telemetry",
+            cli: &[],
+            files: files(vec![
+                PLAIN,
+                ("settings.yaml", YES),
+                ("machine.yaml", machine),
+                ("telemetry.json", state(YES_TIME)),
+            ]),
+        });
+        for sub in ["on", "send", "status"] {
+            let args = ["telemetry", sub];
+            let got = observe_env(&home, &args, &Side::Native, TRACK_NO_KEY);
+            assert_eq!(got.code, Some(if sub == "on" { 2 } else { 0 }));
+            assert!(
+                got.stdout.contains("PostHog") && got.stdout.contains(reason),
+                "{got:?}"
+            );
+            if sub == "on" {
+                assert!(got.events.is_empty());
+                assert!(!home.data.join(".settings.yaml.lock").exists());
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join("settings.yaml")).unwrap(),
+                    YES
+                );
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join("telemetry.json")).unwrap(),
+                    state(YES_TIME)
+                );
+            }
+            same_env(&home, &args, TRACK_NO_KEY, true, "corporate guard");
+        }
+    }
+}
+
+#[test]
 fn telemetry_status_matches_python() {
     strict(NOW);
     // Route key: "telemetry.status".

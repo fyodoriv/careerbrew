@@ -16,8 +16,8 @@ pub const STEP: super::Step = super::Step {
 };
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
-/// Only the cases where an off switch makes Python return at once are
-/// served: nothing is read, written or sent there.
+/// Off switches and the PostHog role check can stop a send locally.
+/// The Python transport handles every request that may leave the machine.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Each command prints one `say` text. The terms are read first.
     let terms = ctx.say_terms()?;
@@ -29,7 +29,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if args.flag("dry_run") || args.flag("json") {
                 return None;
             }
-            format!("nothing sent: {}\n", why?)
+            let reason = match why {
+                Some(off) => off,
+                None if super::rust24::posthog_destination("CAREERBREW_TELEMETRY_URL") => {
+                    super::rust24::posthog_refusal(ctx)?
+                }
+                None => return None,
+            };
+            format!("nothing sent: {reason}\n")
         }
         // `record_install` returns None at once when a switch is set or
         // `CAREERBREW_EVENTS=off`.

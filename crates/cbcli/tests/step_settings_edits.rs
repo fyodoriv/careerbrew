@@ -115,8 +115,8 @@ fn corporate_or_unreadable_machine_refuses_before_consent() {
         common::with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "");
         fs::write(h._dir.path().join("snap/data/machine.yaml"), machine).unwrap();
         let got = common::observe(&h, &["telemetry", "on"], &Side::Native);
-        assert_eq!(got.code, Some(64), "{machine:?}");
-        assert!(got.stdout.is_empty() && got.events.is_empty());
+        assert_eq!(got.code, Some(2), "{machine:?}");
+        assert!(got.stdout.contains("PostHog") && got.events.is_empty());
         assert_eq!(bytes(&h, "settings.yaml"), SETTINGS.as_bytes());
         assert!(!h.data.join(".settings.yaml.lock").exists());
         assert!(!h.data.join("telemetry.json").exists());
