@@ -245,7 +245,6 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
-!/crates/cbcli/tests/goal_identity.rs
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/python_need/
@@ -258,6 +257,7 @@ __pycache__/
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
+!/crates/cbcli/tests/goal_identity.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
 !/crates/cbcli/registry/
