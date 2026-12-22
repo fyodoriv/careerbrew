@@ -2708,10 +2708,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let days = parse_days(stale)?.ok()?;
         let mut record: Pairs = vec![
             (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
-            (
-                Canon::Str("created_at".into()),
-                Canon::Str(created.clone()),
-            ),
+            (Canon::Str("created_at".into()), Canon::Str(created.clone())),
             (Canon::Str("memory".into()), Canon::Str(String::new())),
             (
                 Canon::Str("stale_after_days".into()),

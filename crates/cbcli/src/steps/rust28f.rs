@@ -1610,7 +1610,8 @@ fn week_page(data: &J) -> Option<run_page::Run> {
             weeks_vs.clone(),
         ),
     ];
-    let per_week = at(data, &["baseline", "hours"])?.num() / at(data, &["baseline", "weeks"])?.num();
+    let per_week =
+        at(data, &["baseline", "hours"])?.num() / at(data, &["baseline", "weeks"])?.num();
     done.push(item(
         format!(
             "This week: {} h (plan {}, cap {})",
@@ -1702,11 +1703,8 @@ fn week_page(data: &J) -> Option<run_page::Run> {
         "careerbrew jobs log <company> <tier> <stage>",
     ));
     let total = value("hours-total")?;
-    let count = |name: &'static str, shown: String, json: String| run_page::Count {
-        name,
-        shown,
-        json,
-    };
+    let count =
+        |name: &'static str, shown: String, json: String| run_page::Count { name, shown, json };
     let whole = |name: &'static str, n: usize| count(name, n.to_string(), n.to_string());
     let counts = vec![
         whole("weeks", weeks.len()),
@@ -1877,11 +1875,8 @@ fn plan_page(
             },
         );
     }
-    let count = |name: &'static str, shown: String, json: String| run_page::Count {
-        name,
-        shown,
-        json,
-    };
+    let count =
+        |name: &'static str, shown: String, json: String| run_page::Count { name, shown, json };
     Some(run_page::Run {
         run: "job-search-plan",
         title: "Job search plan",
