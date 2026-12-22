@@ -583,7 +583,8 @@ fn day_watch_on_signals_no_stranger() {
     let done = home.run(&["day", "watch", "on"]);
     assert!(done.status.success(), "{done:?}");
     // A signal sent above reaches the child before this line.
-    other.0.stdin.take().unwrap().write_all(b"\n").unwrap();
+    // A shell whose `read` the signal ended is already gone, so this may fail.
+    let _ = other.0.stdin.take().unwrap().write_all(b"\n");
     out.read_to_string(&mut said).unwrap();
     assert_eq!(said, "ready\nend\n", "it got a signal");
 }
