@@ -109,6 +109,11 @@ fn route302_proof_history() {
         &["work", "proofs", "retire", "p1", "--reason", "superseded"],
     ] {
         assert_same(&protected, args, true, "proof redaction");
+        let result = observe(&protected, args, &Side::Native);
+        assert_eq!(
+            result.stdout.contains("[REDACTED]"),
+            !args.contains(&"--json")
+        );
     }
 }
 
