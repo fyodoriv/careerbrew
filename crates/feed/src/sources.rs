@@ -1,23 +1,31 @@
-//! Recorded source-reader adapters used by the feed component.
-//! Every request goes through careerbrew-sources' bounded fixture transport.
+//! The work feed's source readers. Every request goes through
+//! careerbrew-sources' bounded transport: recorded fixtures or the network.
 
 use crate::{emit, field, now_utc, read_yaml, text, truthy, ComponentProvider, FeedError, Result};
-use careerbrew_sources::{connectors as source_connectors, http};
+use careerbrew_sources::connectors as source_connectors;
+use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-fn fixture_root() -> Result<PathBuf> {
-    std::env::var_os("CAREERBREW_HTTP_FIXTURES")
-        .map(PathBuf::from)
-        .ok_or_else(|| FeedError::value("CAREERBREW_HTTP_FIXTURES is required"))
+/// `PULL_TIMEOUT_SECONDS`: the time limit of one source in a pull.
+const PULL_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn get(transport: &Transport, url: &str, headers: &[(&str, String)]) -> Result<Value> {
+    let allowed = careerbrew_sources::allowed_hosts()?;
+    Ok(transport.get_json(url, headers, allowed.as_deref())?)
 }
 
-fn get(root: &Path, url: &str) -> Result<Value> {
-    let allowed = careerbrew_sources::allowed_hosts()?;
-    Ok(http::get_json(root, url, allowed.as_deref())?)
+fn bearer(token: &str) -> (&'static str, String) {
+    ("Authorization", format!("Bearer {token}"))
+}
+
+fn api(cfg: &Value, default: &str) -> String {
+    let api = text(field(cfg, "api")).pipe_empty(default);
+    api.trim_end_matches('/').to_owned()
 }
 
 fn window(cfg: &Value) -> (DateTime<Utc>, DateTime<Utc>) {
@@ -182,7 +190,8 @@ fn slack_code(data: &Value) -> String {
 use regex::Regex;
 
 fn slack_replies(
-    root: &Path,
+    transport: &Transport,
+    auth: &[(&str, String)],
     me: &str,
     roots: &BTreeMap<String, Value>,
     base: &str,
@@ -226,7 +235,7 @@ fn slack_replies(
                         "synthetic transport failure",
                     ))
                 } else {
-                    get(root, &url)
+                    get(transport, &url, auth)
                 };
             let data = match data {
                 Ok(data) => data,
@@ -316,9 +325,9 @@ fn slack_replies(
     Ok(out)
 }
 
-pub fn slack(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
-    let _token = careerbrew_sources::resolve(&text(field(cfg, "token")))?;
-    let who = get(root, "https://slack.com/api/auth.test")?;
+pub fn slack(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+    let auth = [bearer(&transport::secret(&text(field(cfg, "token")))?)];
+    let who = get(transport, "https://slack.com/api/auth.test", &auth)?;
     if !truthy(field(&who, "ok")) {
         return Err(FeedError::new(
             "ConnectorError",
@@ -341,11 +350,12 @@ pub fn slack(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
         .unwrap_or_else(|| vec!["to:me".into(), "from:me".into()]);
     for query in queries {
         let data = get(
-            root,
+            transport,
             &format!(
                 "https://slack.com/api/search.messages?query={}&count=100&sort=timestamp",
                 source_connectors::urlencode(&format!("{query} after:{after}"))
             ),
+            &auth,
         )?;
         if !truthy(field(&data, "ok")) {
             return Err(FeedError::new("ConnectorError", "slack search failed"));
@@ -373,11 +383,12 @@ pub fn slack(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
                     ))
                 } else {
                     get(
-                        root,
+                        transport,
                         &format!(
                             "https://slack.com/api/search.messages?query={}&count=100&sort=timestamp",
                             source_connectors::urlencode(&format!("{query} after:{after}"))
                         ),
+                        &auth,
                     )
                 };
                 let data = match data {
@@ -412,7 +423,7 @@ pub fn slack(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
         }
     }
     let base = text(field(&who, "url")).trim_end_matches('/').to_owned();
-    for item in slack_replies(root, &me, &roots, &base)? {
+    for item in slack_replies(transport, &auth, &me, &roots, &base)? {
         let id = text(field(&item, "id"));
         if let Some(selected) = found.iter_mut().find(|old| text(field(old, "id")) == id) {
             if field(selected, "thread") == field(selected, "id")
@@ -429,7 +440,9 @@ pub fn slack(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
 }
 
 fn pagerduty_actions(
-    root: &Path,
+    transport: &Transport,
+    api: &str,
+    auth: &[(&str, String)],
     me: &str,
     start: DateTime<Utc>,
     end: DateTime<Utc>,
@@ -437,7 +450,7 @@ fn pagerduty_actions(
     let mut out = Vec::new();
     let mut offset = 0usize;
     for _ in 0..source_connectors::PD_MAX_PAGES {
-        let data = get(root, &format!("https://api.pagerduty.com/users/{me}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100&offset={offset}", iso(start), iso(end)))?;
+        let data = get(transport, &format!("{api}/users/{me}/log_entries?since={}&until={}&time_zone=UTC&is_overview=true&limit=100&offset={offset}", iso(start), iso(end)), auth)?;
         let entries = rows(&data, "log_entries");
         for entry in entries {
             if text(field(object(entry, "agent"), "id")) != me {
@@ -477,9 +490,14 @@ fn pagerduty_actions(
     Ok(out)
 }
 
-pub fn pagerduty(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
-    let _token = careerbrew_sources::resolve(&text(field(cfg, "token")))?;
-    let who = get(root, "https://api.pagerduty.com/users/me")?;
+pub fn pagerduty(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+    let token = transport::secret(&text(field(cfg, "token")))?;
+    let auth = [
+        ("Authorization", format!("Token token={token}")),
+        ("Accept", "application/vnd.pagerduty+json;version=2".into()),
+    ];
+    let api = api(cfg, "https://api.pagerduty.com");
+    let who = get(transport, &format!("{api}/users/me"), &auth)?;
     let me = text(field(object(&who, "user"), "id"));
     if me.is_empty() {
         return Err(FeedError::new(
@@ -488,7 +506,15 @@ pub fn pagerduty(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
         ));
     }
     let (start, end) = window(cfg);
-    let data = get(root, &format!("https://api.pagerduty.com/incidents?user_ids%5B%5D={me}&since={}&until={}&time_zone=UTC&limit=100", iso(start), iso(end)))?;
+    let data = get(
+        transport,
+        &format!(
+            "{api}/incidents?user_ids%5B%5D={me}&since={}&until={}&time_zone=UTC&limit=100",
+            iso(start),
+            iso(end)
+        ),
+        &auth,
+    )?;
     let mut out = Vec::new();
     for incident in rows(&data, "incidents") {
         let id = text(field(incident, "id"));
@@ -512,20 +538,29 @@ pub fn pagerduty(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
             "tags": ["ownership"], "text": text(field(incident, "title")), "original": incident,
         }));
     }
-    out.extend(pagerduty_actions(root, &me, start, end)?);
+    out.extend(pagerduty_actions(transport, &api, &auth, &me, start, end)?);
     Ok(out)
 }
 
-pub fn outlook(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
-    let _token = careerbrew_sources::resolve(&text(field(cfg, "token")))?;
-    let me = get(root, "https://graph.microsoft.com/v1.0/me")?;
+pub fn outlook(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
+    let allowed = careerbrew_sources::allowed_hosts()?;
+    let auth = [
+        bearer(&transport::outlook_bearer(
+            transport,
+            cfg,
+            allowed.as_deref(),
+        )?),
+        ("Prefer", r#"outlook.timezone="UTC""#.into()),
+    ];
+    let api = api(cfg, "https://graph.microsoft.com/v1.0");
+    let me = get(transport, &format!("{api}/me"), &auth)?;
     let mine = ["mail", "userPrincipalName"]
         .into_iter()
         .map(|key| text(field(&me, key)).to_lowercase())
         .filter(|value| !value.is_empty())
         .collect::<Vec<_>>();
     let (start, end) = window(cfg);
-    let calendar = get(root, &format!("https://graph.microsoft.com/v1.0/me/calendarView?startDateTime={}&endDateTime={}&$select=id,subject,start,isOrganizer,isCancelled,sensitivity,organizer,webLink&$top=200", iso(start), iso(end)))?;
+    let calendar = get(transport, &format!("{api}/me/calendarView?startDateTime={}&endDateTime={}&$select=id,subject,start,isOrganizer,isCancelled,sensitivity,organizer,webLink&$top=200", iso(start), iso(end)), &auth)?;
     let mut out = Vec::new();
     for event in rows(&calendar, "value") {
         let id = text(field(event, "id"));
@@ -556,7 +591,7 @@ pub fn outlook(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
             "tags": source_connectors::meeting_tags(&subject), "text": subject, "original": event,
         }));
     }
-    let mail = get(root, &format!("https://graph.microsoft.com/v1.0/me/messages?$select=id,conversationId,subject,from,toRecipients,receivedDateTime,importance,flag,webLink&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{}", iso(start)))?;
+    let mail = get(transport, &format!("{api}/me/messages?$select=id,conversationId,subject,from,toRecipients,receivedDateTime,importance,flag,webLink&$top=100&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{}", iso(start)), &auth)?;
     let no_reply = Regex::new(r"^(?:no-?reply|do-?not-?reply|notifications?|alerts?|mailer-daemon|bounces?)(?:[+._-].*)?$").expect("no-reply regex");
     for message in rows(&mail, "value") {
         let sender = object(object(message, "from"), "emailAddress");
@@ -602,7 +637,7 @@ pub fn outlook(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
     Ok(out)
 }
 
-pub fn read(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
+pub fn read(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
     let kind = text(field(cfg, "kind"));
     if let Ok(mode) = std::env::var("CAREERBREW_RUST13_SOURCE_FAILURE") {
         let marker = if mode == "root-only" {
@@ -624,17 +659,38 @@ pub fn read(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
             ));
         }
     }
+    // Rejects a literal token in the config.
+    careerbrew_sources::secret_backend(&text(field(cfg, "token")))?;
     let items = match kind.as_str() {
-        "slack" => slack(root, cfg),
-        "pagerduty" => pagerduty(root, cfg),
-        "outlook" => outlook(root, cfg),
+        "slack" => slack(transport, cfg),
+        "pagerduty" => pagerduty(transport, cfg),
+        "outlook" => outlook(transport, cfg),
         _ => Err(FeedError::new(
             "KeyError",
             format!("unknown connector {kind}"),
         )),
-    }?;
+    };
+    if let Err(error) = &items {
+        let (event, status) = match error.class {
+            "MissingSecretError" => ("secret.missing", None),
+            "ReconnectNeeded" => ("connector.reconnect", Some("expired")),
+            _ => ("", None),
+        };
+        if !event.is_empty() {
+            let source = match status {
+                Some(_) => kind.clone(),
+                None => careerbrew_sources::secret_backend(&text(field(cfg, "token")))?.to_owned(),
+            };
+            let mut fields = vec![("source_kind", Canon::Str(source))];
+            if let Some(status) = status {
+                fields.push(("status", Canon::Str(status.into())));
+            }
+            emit(&crate::root()?, event, fields)?;
+        }
+    }
+    let items = items?;
     emit(
-        root,
+        &crate::root()?,
         "connector.feed",
         vec![
             ("source_kind", Canon::Str(kind)),
@@ -751,7 +807,8 @@ fn collect_files(root: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
 
 pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
     let config = inventory(root)?;
-    let fixtures = fixture_root()?;
+    let transport = Transport::from_env();
+    let mut not_stored: Vec<String> = Vec::new();
     let mut stats = json!({"sources": 0, "new": 0, "updated": 0, "errors": 0, "reasons": []});
     for cfg in &config {
         let kind = text(field(cfg, "kind"));
@@ -759,7 +816,15 @@ pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
             continue;
         }
         stats["sources"] = json!(stats["sources"].as_i64().unwrap_or_default() + 1);
-        match read(&fixtures, cfg).and_then(|items| {
+        let source = transport.within(PULL_TIMEOUT);
+        let items = read(&source, cfg).and_then(|items| {
+            // A reader that keeps a partial answer still stores nothing late.
+            if source.expired() {
+                return Err(FeedError::new("TimeoutError", "source read timed out"));
+            }
+            Ok(items)
+        });
+        match items.and_then(|items| {
             crate::feed::ingest(
                 root,
                 &items,
@@ -780,7 +845,13 @@ pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
                 );
             }
             Err(error) => {
-                crate::feed::note_failure(root, &kind)?;
+                if error.class == "TimeoutError" {
+                    if !not_stored.contains(&kind) {
+                        not_stored.push(kind.clone());
+                    }
+                } else {
+                    crate::feed::note_failure(root, &kind)?;
+                }
                 stats["errors"] = json!(stats["errors"].as_i64().unwrap_or_default() + 1);
                 let reason = redacted_reason(root, &error)?;
                 stats["reasons"]
@@ -798,6 +869,12 @@ pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
                 )?;
             }
         }
+    }
+    for kind in &not_stored {
+        crate::feed::note_failure(root, kind)?;
+    }
+    if !not_stored.is_empty() {
+        stats["not_stored"] = json!(not_stored);
     }
     emit(
         root,
