@@ -9573,3 +9573,15 @@ The answer has private terms redacted, which the Python view did not do.
 A damaged settings file, machine policy or plugin lock, a locked key, and a plugin entry with no version go to Python, which gives its own status and body.
 A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
 The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.
+
+### Verify policy answers without Python (#303)
+
+**Hypothesis.** Both verification commands can compare all 276 registered
+policy cases with the fixed Python answers from #1340. The native binary
+must still run on all eleven sets and report the same failures.
+**Measurement.** Build `careerbrew-policy` and run
+`cargo test --locked -p careerbrew-xtask --test rust04_verify --test vecdriver`.
+**Success.** Both commands agree on 276 cases and 24 file checks. A wrong
+case, a Unicode mismatch and a stale input must each fail.
+**Pivot.** Keep the live driver for any uncovered set or missed fault.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
