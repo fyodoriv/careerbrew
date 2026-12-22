@@ -81,7 +81,7 @@ fn keys(home: &Home) -> impl Fn(bool) -> Result<String, careerbrew_vault::atomic
 
 fn store<'a>(
     home: &'a Home,
-    keys: &'a dyn Fn(bool) -> Result<String, careerbrew_vault::atomic::StoreError>,
+    keys: &'a dyn careerbrew_vault::store::KeyProvider,
 ) -> careerbrew_vault::store::Store<'a> {
     careerbrew_vault::store::Store::new(&home.data, true, keys)
 }
