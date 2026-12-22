@@ -137,6 +137,23 @@ impl Ctx<'_> {
         shows_business(self.terminal(), self.plugins_present())
     }
 
+    /// Check terminal writes before reading plugin policy or taking a lock.
+    /// Off a terminal each writer keeps its existing policy and output.
+    pub fn terminal_write(&self) -> Option<bool> {
+        if !self.shows_business()? {
+            return Some(false);
+        }
+        if !unowned::utf8_stdout() {
+            return None;
+        }
+        let machine = careerbrew_setup::machine::info().ok()?;
+        match machine.as_object()?.get("role") {
+            None => Some(true), // machine.role() defaults to personal
+            Some(role) if matches!(role.as_str(), Some("personal" | "corporate")) => Some(true),
+            _ => None,
+        }
+    }
+
     /// Python's `sys.stdout.isatty()`, the terminal half of
     /// `may_show_business()`. The console script captures this binary's
     /// output, so its own stdout is never a terminal there: the script says
