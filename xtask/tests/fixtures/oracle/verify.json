@@ -2,13 +2,14 @@
   "revision": "89c48ca85c8a4aeba941dec3a5a2c2deaca386c9",
   "steps": {
     "rust-07": {
-      "start": "b424f78d450ca4b02bdcd489629619ec754e811c21bb9c2de526965d37efb229",
+      "start": "4fbf8c6f75d41187c8972beeef835b64d4dbab12aa1ac7042a37814e9cc6f239",
       "cases": [
         {
           "id": "manifest-policy",
           "ran": true,
           "stdout_sha256": "eced2379167b82b8bae271cca3faff138b0725f5d688c589d630b1dd1125153c",
           "writes": {
+            "<fixture-home>": "directory:700",
             "backups": "directory:700",
             "cache": "directory:700",
             "commands": "directory:700",
@@ -16,9 +17,8 @@
             "data": "directory:700",
             "data/rust07-workload": "directory:755",
             "data/rust07-workload/manifest-provider": "directory:755",
+            "data/rust07-workload/manifest-provider/<fixture-home>": "directory:755",
             "data/rust07-workload/manifest-provider/data": "directory:755",
-            "data/rust07-workload/manifest-provider/home": "directory:755",
-            "home": "directory:700",
             "keys": "directory:700",
             "state": "directory:700",
             "tmp": "directory:700"
@@ -27,8 +27,8 @@
             "data": 1,
             "data/rust07-workload": 1,
             "data/rust07-workload/manifest-provider": 1,
-            "data/rust07-workload/manifest-provider/data": 1,
-            "data/rust07-workload/manifest-provider/home": 1
+            "data/rust07-workload/manifest-provider/<fixture-home>": 1,
+            "data/rust07-workload/manifest-provider/data": 1
           },
           "operations": [],
           "leaked": false
@@ -39,6 +39,7 @@
           "stdout_sha256": "ad50da123e4c78d1302f2639530ec475d3ea2dd2617527d0a02040b7733ad858",
           "writes": {
             "data/rust07-workload/plugin-lifecycle": "directory:755",
+            "data/rust07-workload/plugin-lifecycle/<fixture-home>": "directory:755",
             "data/rust07-workload/plugin-lifecycle/data": "directory:700",
             "data/rust07-workload/plugin-lifecycle/data/agentbrew": "directory:700",
             "data/rust07-workload/plugin-lifecycle/data/agentbrew/Agentfile.yaml": "file:600:yaml:a9c3a7631d2a488d1a25c667c554f206b08ddd4ed9f3f6b3c9a4bec2e7f3bd84",
@@ -50,7 +51,6 @@
             "data/rust07-workload/plugin-lifecycle/data/settings.yaml": "file:644:sealed",
             "data/rust07-workload/plugin-lifecycle/data/work": "directory:755",
             "data/rust07-workload/plugin-lifecycle/data/work/events.jsonl": "file:644:sealed",
-            "data/rust07-workload/plugin-lifecycle/home": "directory:755",
             "data/rust07-workload/plugin-lifecycle/keys": "directory:755",
             "data/rust07-workload/plugin-lifecycle/keys/backup.key": "file:600:random",
             "data/rust07-workload/plugin-lifecycle/source": "directory:755",
@@ -64,6 +64,13 @@
             "data/rust07-workload/plugin-lifecycle/team/evidence.yaml": "file:644:yaml:1c8ea105fc2938e419ed1b60b3d2639c687a4caa48dc2a7503beee132e9ab6d3",
             "data/rust07-workload/plugin-lifecycle/team/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
             "data/rust07-workload/plugin-sources": "directory:755",
+            "data/rust07-workload/plugin-sources/<fixture-home>": "directory:755",
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin": "directory:755",
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/careerbrew-plugin.yaml": "file:644:yaml:b414d215abc0d187b766cac0d9b320084a26bba9429b3ac3898f667688c1ef6a",
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/commands": "directory:755",
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/commands/acme-check.md": "file:644:dcca405d4a717de88a03cd6de0b8d49ae94ec2fa266af17e036e7dc32ac5c53c",
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/evidence.yaml": "file:644:yaml:1c8ea105fc2938e419ed1b60b3d2639c687a4caa48dc2a7503beee132e9ab6d3",
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
             "data/rust07-workload/plugin-sources/data": "directory:700",
             "data/rust07-workload/plugin-sources/data/agentbrew": "directory:700",
             "data/rust07-workload/plugin-sources/data/agentbrew/Agentfile.yaml": "file:600:yaml:a9c3a7631d2a488d1a25c667c554f206b08ddd4ed9f3f6b3c9a4bec2e7f3bd84",
@@ -77,19 +84,13 @@
             "data/rust07-workload/plugin-sources/git-source/commands/acme-next.md": "file:644:d6a424ab611fc3994d15ea237303352b7683a98d813720a1d26f4bf44c59fa04",
             "data/rust07-workload/plugin-sources/git-source/evidence.yaml": "file:644:yaml:1c8ea105fc2938e419ed1b60b3d2639c687a4caa48dc2a7503beee132e9ab6d3",
             "data/rust07-workload/plugin-sources/git-source/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
-            "data/rust07-workload/plugin-sources/home": "directory:755",
-            "data/rust07-workload/plugin-sources/home/home-plugin": "directory:755",
-            "data/rust07-workload/plugin-sources/home/home-plugin/careerbrew-plugin.yaml": "file:644:yaml:b414d215abc0d187b766cac0d9b320084a26bba9429b3ac3898f667688c1ef6a",
-            "data/rust07-workload/plugin-sources/home/home-plugin/commands": "directory:755",
-            "data/rust07-workload/plugin-sources/home/home-plugin/commands/acme-check.md": "file:644:dcca405d4a717de88a03cd6de0b8d49ae94ec2fa266af17e036e7dc32ac5c53c",
-            "data/rust07-workload/plugin-sources/home/home-plugin/evidence.yaml": "file:644:yaml:1c8ea105fc2938e419ed1b60b3d2639c687a4caa48dc2a7503beee132e9ab6d3",
-            "data/rust07-workload/plugin-sources/home/home-plugin/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
             "data/rust07-workload/plugin-sources/keys": "directory:755",
             "data/rust07-workload/plugin-sources/keys/backup.key": "file:600:random"
           },
           "counts": {
             "data/rust07-workload": 1,
             "data/rust07-workload/plugin-lifecycle": 1,
+            "data/rust07-workload/plugin-lifecycle/<fixture-home>": 1,
             "data/rust07-workload/plugin-lifecycle/data": 1,
             "data/rust07-workload/plugin-lifecycle/data/agentbrew": 1,
             "data/rust07-workload/plugin-lifecycle/data/agentbrew/Agentfile.yaml": 1,
@@ -101,7 +102,6 @@
             "data/rust07-workload/plugin-lifecycle/data/settings.yaml": 1,
             "data/rust07-workload/plugin-lifecycle/data/work": 1,
             "data/rust07-workload/plugin-lifecycle/data/work/events.jsonl": 1,
-            "data/rust07-workload/plugin-lifecycle/home": 1,
             "data/rust07-workload/plugin-lifecycle/keys": 1,
             "data/rust07-workload/plugin-lifecycle/keys/backup.key": 1,
             "data/rust07-workload/plugin-lifecycle/source": 1,
@@ -115,6 +115,13 @@
             "data/rust07-workload/plugin-lifecycle/team/evidence.yaml": 1,
             "data/rust07-workload/plugin-lifecycle/team/terms.txt": 1,
             "data/rust07-workload/plugin-sources": 1,
+            "data/rust07-workload/plugin-sources/<fixture-home>": 1,
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin": 1,
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/careerbrew-plugin.yaml": 1,
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/commands": 1,
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/commands/acme-check.md": 1,
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/evidence.yaml": 1,
+            "data/rust07-workload/plugin-sources/<fixture-home>/home-plugin/terms.txt": 1,
             "data/rust07-workload/plugin-sources/data": 1,
             "data/rust07-workload/plugin-sources/data/agentbrew": 1,
             "data/rust07-workload/plugin-sources/data/agentbrew/Agentfile.yaml": 1,
@@ -128,13 +135,6 @@
             "data/rust07-workload/plugin-sources/git-source/commands/acme-next.md": 1,
             "data/rust07-workload/plugin-sources/git-source/evidence.yaml": 1,
             "data/rust07-workload/plugin-sources/git-source/terms.txt": 1,
-            "data/rust07-workload/plugin-sources/home": 1,
-            "data/rust07-workload/plugin-sources/home/home-plugin": 1,
-            "data/rust07-workload/plugin-sources/home/home-plugin/careerbrew-plugin.yaml": 1,
-            "data/rust07-workload/plugin-sources/home/home-plugin/commands": 1,
-            "data/rust07-workload/plugin-sources/home/home-plugin/commands/acme-check.md": 1,
-            "data/rust07-workload/plugin-sources/home/home-plugin/evidence.yaml": 1,
-            "data/rust07-workload/plugin-sources/home/home-plugin/terms.txt": 1,
             "data/rust07-workload/plugin-sources/keys": 1,
             "data/rust07-workload/plugin-sources/keys/backup.key": 1
           },
@@ -147,9 +147,9 @@
           "stdout_sha256": "1178b6574e6362d371651df8e7ee7dff69338fdc723a162abd2cd630be4b268d",
           "writes": {
             "data/rust07-workload/command-collision": "directory:755",
+            "data/rust07-workload/command-collision/<fixture-home>": "directory:755",
             "data/rust07-workload/command-collision/data": "directory:700",
             "data/rust07-workload/command-collision/data/plugins": "directory:755",
-            "data/rust07-workload/command-collision/home": "directory:755",
             "data/rust07-workload/command-collision/legacy-commands": "directory:755",
             "data/rust07-workload/command-collision/legacy-commands/acme-check.md": "file:644:cee73d040a0570c8230650bb9b3045fd1f840b297e08e85ca99ab3953f5cca19",
             "data/rust07-workload/command-collision/source": "directory:755",
@@ -159,6 +159,7 @@
             "data/rust07-workload/command-collision/source/evidence.yaml": "file:644:yaml:1c8ea105fc2938e419ed1b60b3d2639c687a4caa48dc2a7503beee132e9ab6d3",
             "data/rust07-workload/command-collision/source/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
             "data/rust07-workload/command-lifecycle": "directory:755",
+            "data/rust07-workload/command-lifecycle/<fixture-home>": "directory:755",
             "data/rust07-workload/command-lifecycle/data": "directory:700",
             "data/rust07-workload/command-lifecycle/data/agentbrew": "directory:700",
             "data/rust07-workload/command-lifecycle/data/agentbrew/Agentfile.yaml": "file:600:yaml:a9c3a7631d2a488d1a25c667c554f206b08ddd4ed9f3f6b3c9a4bec2e7f3bd84",
@@ -170,7 +171,6 @@
             "data/rust07-workload/command-lifecycle/data/plugins": "directory:755",
             "data/rust07-workload/command-lifecycle/data/plugins.lock.json": "file:644:sealed",
             "data/rust07-workload/command-lifecycle/data/settings.yaml": "file:644:sealed",
-            "data/rust07-workload/command-lifecycle/home": "directory:755",
             "data/rust07-workload/command-lifecycle/keys": "directory:755",
             "data/rust07-workload/command-lifecycle/keys/backup.key": "file:600:random",
             "data/rust07-workload/command-lifecycle/legacy-commands": "directory:755",
@@ -181,9 +181,9 @@
             "data/rust07-workload/command-lifecycle/source/evidence.yaml": "file:644:yaml:1c8ea105fc2938e419ed1b60b3d2639c687a4caa48dc2a7503beee132e9ab6d3",
             "data/rust07-workload/command-lifecycle/source/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
             "data/rust07-workload/command-symlink": "directory:755",
+            "data/rust07-workload/command-symlink/<fixture-home>": "directory:755",
             "data/rust07-workload/command-symlink/data": "directory:700",
             "data/rust07-workload/command-symlink/data/plugins": "directory:755",
-            "data/rust07-workload/command-symlink/home": "directory:755",
             "data/rust07-workload/command-symlink/source": "directory:755",
             "data/rust07-workload/command-symlink/source/careerbrew-plugin.yaml": "file:644:yaml:b414d215abc0d187b766cac0d9b320084a26bba9429b3ac3898f667688c1ef6a",
             "data/rust07-workload/command-symlink/source/commands": "directory:755",
@@ -192,21 +192,21 @@
             "data/rust07-workload/command-symlink/source/evidence.yaml": "file:644:yaml:1c8ea105fc2938e419ed1b60b3d2639c687a4caa48dc2a7503beee132e9ab6d3",
             "data/rust07-workload/command-symlink/source/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
             "data/rust07-workload/metadata-symlink": "directory:755",
+            "data/rust07-workload/metadata-symlink/<fixture-home>": "directory:755",
             "data/rust07-workload/metadata-symlink/data": "directory:700",
             "data/rust07-workload/metadata-symlink/data/agentbrew": "symlink:78b15ca5befcebddc86d086b6271d5d06f85c27fe3929ad2e37a47de1f055351",
             "data/rust07-workload/metadata-symlink/data/plugins": "directory:755",
             "data/rust07-workload/metadata-symlink/data/plugins/acme": "directory:755",
             "data/rust07-workload/metadata-symlink/data/plugins/acme/acme-check.md": "file:644:739144218036492f1ceb2816cf68442f9a8b2bf353872404636e79015339144d",
             "data/rust07-workload/metadata-symlink/data/plugins/acme/careerbrew-plugin.yaml": "file:644:yaml:8d12cdc2454fbbb1c603b85d32ccd7fc534a8372ce7db77360456496f828aa93",
-            "data/rust07-workload/metadata-symlink/home": "directory:755",
             "data/rust07-workload/metadata-symlink/outside": "directory:755"
           },
           "counts": {
             "data/rust07-workload": 1,
             "data/rust07-workload/command-collision": 1,
+            "data/rust07-workload/command-collision/<fixture-home>": 1,
             "data/rust07-workload/command-collision/data": 1,
             "data/rust07-workload/command-collision/data/plugins": 1,
-            "data/rust07-workload/command-collision/home": 1,
             "data/rust07-workload/command-collision/legacy-commands": 1,
             "data/rust07-workload/command-collision/legacy-commands/acme-check.md": 1,
             "data/rust07-workload/command-collision/source": 1,
@@ -216,6 +216,7 @@
             "data/rust07-workload/command-collision/source/evidence.yaml": 1,
             "data/rust07-workload/command-collision/source/terms.txt": 1,
             "data/rust07-workload/command-lifecycle": 1,
+            "data/rust07-workload/command-lifecycle/<fixture-home>": 1,
             "data/rust07-workload/command-lifecycle/data": 1,
             "data/rust07-workload/command-lifecycle/data/agentbrew": 1,
             "data/rust07-workload/command-lifecycle/data/agentbrew/Agentfile.yaml": 1,
@@ -227,7 +228,6 @@
             "data/rust07-workload/command-lifecycle/data/plugins": 1,
             "data/rust07-workload/command-lifecycle/data/plugins.lock.json": 1,
             "data/rust07-workload/command-lifecycle/data/settings.yaml": 1,
-            "data/rust07-workload/command-lifecycle/home": 1,
             "data/rust07-workload/command-lifecycle/keys": 1,
             "data/rust07-workload/command-lifecycle/keys/backup.key": 1,
             "data/rust07-workload/command-lifecycle/legacy-commands": 1,
@@ -238,9 +238,9 @@
             "data/rust07-workload/command-lifecycle/source/evidence.yaml": 1,
             "data/rust07-workload/command-lifecycle/source/terms.txt": 1,
             "data/rust07-workload/command-symlink": 1,
+            "data/rust07-workload/command-symlink/<fixture-home>": 1,
             "data/rust07-workload/command-symlink/data": 1,
             "data/rust07-workload/command-symlink/data/plugins": 1,
-            "data/rust07-workload/command-symlink/home": 1,
             "data/rust07-workload/command-symlink/source": 1,
             "data/rust07-workload/command-symlink/source/careerbrew-plugin.yaml": 1,
             "data/rust07-workload/command-symlink/source/commands": 1,
@@ -249,13 +249,13 @@
             "data/rust07-workload/command-symlink/source/evidence.yaml": 1,
             "data/rust07-workload/command-symlink/source/terms.txt": 1,
             "data/rust07-workload/metadata-symlink": 1,
+            "data/rust07-workload/metadata-symlink/<fixture-home>": 1,
             "data/rust07-workload/metadata-symlink/data": 1,
             "data/rust07-workload/metadata-symlink/data/agentbrew": 1,
             "data/rust07-workload/metadata-symlink/data/plugins": 1,
             "data/rust07-workload/metadata-symlink/data/plugins/acme": 1,
             "data/rust07-workload/metadata-symlink/data/plugins/acme/acme-check.md": 1,
             "data/rust07-workload/metadata-symlink/data/plugins/acme/careerbrew-plugin.yaml": 1,
-            "data/rust07-workload/metadata-symlink/home": 1,
             "data/rust07-workload/metadata-symlink/outside": 1
           },
           "operations": [],
@@ -267,31 +267,32 @@
           "stdout_sha256": "72903e8ef46a23cb7d800a068fe8699d593ee0667ba40c27560fa936cbb105fd",
           "writes": {
             "data/rust07-workload/goals-history": "directory:755",
+            "data/rust07-workload/goals-history/<fixture-home>": "directory:755",
             "data/rust07-workload/goals-history/data": "directory:700",
             "data/rust07-workload/goals-history/data/goals.yaml": "file:644:sealed",
-            "data/rust07-workload/goals-history/home": "directory:755",
             "data/rust07-workload/goals-history/keys": "directory:755",
             "data/rust07-workload/goals-history/keys/backup.key": "file:600:random",
             "data/rust07-workload/goals-malformed": "directory:755",
+            "data/rust07-workload/goals-malformed/<fixture-home>": "directory:755",
             "data/rust07-workload/goals-malformed/data": "directory:700",
             "data/rust07-workload/goals-malformed/data/goals.yaml": "file:644:sealed",
-            "data/rust07-workload/goals-malformed/home": "directory:755",
             "data/rust07-workload/goals-malformed/keys": "directory:755",
             "data/rust07-workload/goals-malformed/keys/backup.key": "file:600:random",
             "data/rust07-workload/goals-safe": "directory:755",
+            "data/rust07-workload/goals-safe/<fixture-home>": "directory:755",
             "data/rust07-workload/goals-safe/data": "directory:700",
             "data/rust07-workload/goals-safe/data/goals.yaml": "file:644:sealed",
             "data/rust07-workload/goals-safe/data/machine.yaml": "file:644:sealed",
-            "data/rust07-workload/goals-safe/home": "directory:755",
             "data/rust07-workload/goals-safe/keys": "directory:755",
             "data/rust07-workload/goals-safe/keys/backup.key": "file:600:random",
             "data/rust07-workload/goals-upcoming": "directory:755",
+            "data/rust07-workload/goals-upcoming/<fixture-home>": "directory:755",
             "data/rust07-workload/goals-upcoming/data": "directory:700",
             "data/rust07-workload/goals-upcoming/data/goals.yaml": "file:644:sealed",
-            "data/rust07-workload/goals-upcoming/home": "directory:755",
             "data/rust07-workload/goals-upcoming/keys": "directory:755",
             "data/rust07-workload/goals-upcoming/keys/backup.key": "file:600:random",
             "data/rust07-workload/machine-role": "directory:755",
+            "data/rust07-workload/machine-role/<fixture-home>": "directory:755",
             "data/rust07-workload/machine-role/data": "directory:700",
             "data/rust07-workload/machine-role/data/machine.yaml": "file:644:sealed",
             "data/rust07-workload/machine-role/data/out": "directory:755",
@@ -300,7 +301,6 @@
             "data/rust07-workload/machine-role/data/out/reports": "directory:755",
             "data/rust07-workload/machine-role/data/tutor": "directory:755",
             "data/rust07-workload/machine-role/data/tutor/.readiness.jsonl.123.abc.tmp": "file:644:354b76b9c013d7eef025da18810524d86f29e6a524601db62379bc286a6681f0",
-            "data/rust07-workload/machine-role/home": "directory:755",
             "data/rust07-workload/machine-role/keys": "directory:755",
             "data/rust07-workload/machine-role/keys/backup.key": "file:600:random",
             "data/rust07-workload/machine-role/repos": "directory:755",
@@ -315,31 +315,32 @@
           "counts": {
             "data/rust07-workload": 1,
             "data/rust07-workload/goals-history": 1,
+            "data/rust07-workload/goals-history/<fixture-home>": 1,
             "data/rust07-workload/goals-history/data": 1,
             "data/rust07-workload/goals-history/data/goals.yaml": 1,
-            "data/rust07-workload/goals-history/home": 1,
             "data/rust07-workload/goals-history/keys": 1,
             "data/rust07-workload/goals-history/keys/backup.key": 1,
             "data/rust07-workload/goals-malformed": 1,
+            "data/rust07-workload/goals-malformed/<fixture-home>": 1,
             "data/rust07-workload/goals-malformed/data": 1,
             "data/rust07-workload/goals-malformed/data/goals.yaml": 1,
-            "data/rust07-workload/goals-malformed/home": 1,
             "data/rust07-workload/goals-malformed/keys": 1,
             "data/rust07-workload/goals-malformed/keys/backup.key": 1,
             "data/rust07-workload/goals-safe": 1,
+            "data/rust07-workload/goals-safe/<fixture-home>": 1,
             "data/rust07-workload/goals-safe/data": 1,
             "data/rust07-workload/goals-safe/data/goals.yaml": 1,
             "data/rust07-workload/goals-safe/data/machine.yaml": 1,
-            "data/rust07-workload/goals-safe/home": 1,
             "data/rust07-workload/goals-safe/keys": 1,
             "data/rust07-workload/goals-safe/keys/backup.key": 1,
             "data/rust07-workload/goals-upcoming": 1,
+            "data/rust07-workload/goals-upcoming/<fixture-home>": 1,
             "data/rust07-workload/goals-upcoming/data": 1,
             "data/rust07-workload/goals-upcoming/data/goals.yaml": 1,
-            "data/rust07-workload/goals-upcoming/home": 1,
             "data/rust07-workload/goals-upcoming/keys": 1,
             "data/rust07-workload/goals-upcoming/keys/backup.key": 1,
             "data/rust07-workload/machine-role": 1,
+            "data/rust07-workload/machine-role/<fixture-home>": 1,
             "data/rust07-workload/machine-role/data": 1,
             "data/rust07-workload/machine-role/data/machine.yaml": 1,
             "data/rust07-workload/machine-role/data/out": 1,
@@ -348,7 +349,6 @@
             "data/rust07-workload/machine-role/data/out/reports": 1,
             "data/rust07-workload/machine-role/data/tutor": 1,
             "data/rust07-workload/machine-role/data/tutor/.readiness.jsonl.123.abc.tmp": 1,
-            "data/rust07-workload/machine-role/home": 1,
             "data/rust07-workload/machine-role/keys": 1,
             "data/rust07-workload/machine-role/keys/backup.key": 1,
             "data/rust07-workload/machine-role/repos": 1,
@@ -369,16 +369,16 @@
           "stdout_sha256": "95b71a5003dd77eb47c5c18a8f3d062244f554c5f39422529e98830ab1d8da39",
           "writes": {
             "data/rust07-workload/oauth": "directory:755",
+            "data/rust07-workload/oauth/<fixture-home>": "directory:755",
             "data/rust07-workload/oauth/data": "directory:700",
-            "data/rust07-workload/oauth/data/work": "directory:755",
-            "data/rust07-workload/oauth/home": "directory:755"
+            "data/rust07-workload/oauth/data/work": "directory:755"
           },
           "counts": {
             "data/rust07-workload": 1,
             "data/rust07-workload/oauth": 1,
+            "data/rust07-workload/oauth/<fixture-home>": 1,
             "data/rust07-workload/oauth/data": 1,
-            "data/rust07-workload/oauth/data/work": 1,
-            "data/rust07-workload/oauth/home": 1
+            "data/rust07-workload/oauth/data/work": 1
           },
           "operations": [],
           "leaked": false
@@ -399,48 +399,48 @@
           "writes": {
             "data/rust07-workload/foreign": "directory:755",
             "data/rust07-workload/foreign/.owned-config.json.careerbrew-mcp.lock": "file:644:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "data/rust07-workload/foreign/<fixture-home>": "directory:755",
             "data/rust07-workload/foreign/claude.json": "symlink:de033a78a7e7b2e888e4c18858fdb805d16dd8ce0b082d5a1baf9a153c6e9237",
             "data/rust07-workload/foreign/data": "directory:755",
-            "data/rust07-workload/foreign/home": "directory:755",
             "data/rust07-workload/foreign/owned-config.json": "file:640:json:62d55a603cb892e90dda9ec9d3955d52c7eb38f446893b0b359d36d60e59c177",
             "data/rust07-workload/managed": "directory:755",
             "data/rust07-workload/managed/.owned-config.json.careerbrew-mcp.lock": "file:644:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "data/rust07-workload/managed/<fixture-home>": "directory:755",
+            "data/rust07-workload/managed/<fixture-home>/.config": "directory:755",
+            "data/rust07-workload/managed/<fixture-home>/.config/agentbrew": "directory:755",
+            "data/rust07-workload/managed/<fixture-home>/.config/agentbrew/state.yaml": "file:644:yaml:fdf49340653efbb3a5791c4f462e91028cae1ffa761bc468fec4a0cc6460f424",
             "data/rust07-workload/managed/claude.json": "symlink:d79b03aa0d36149cdeaa21aa60bc2dde2daffa4f254a492ecb6dc2e6f53edddf",
             "data/rust07-workload/managed/data": "directory:755",
-            "data/rust07-workload/managed/home": "directory:755",
-            "data/rust07-workload/managed/home/.config": "directory:755",
-            "data/rust07-workload/managed/home/.config/agentbrew": "directory:755",
-            "data/rust07-workload/managed/home/.config/agentbrew/state.yaml": "file:644:yaml:fdf49340653efbb3a5791c4f462e91028cae1ffa761bc468fec4a0cc6460f424",
             "data/rust07-workload/managed/owned-config.json": "file:640:json:aef66595a60927468101bb41be4dfeb598f03dd662b9cee5795906f5f152a68c",
             "data/rust07-workload/repair": "directory:755",
             "data/rust07-workload/repair/.owned-config.json.careerbrew-mcp.lock": "file:644:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "data/rust07-workload/repair/<fixture-home>": "directory:755",
             "data/rust07-workload/repair/claude.json": "symlink:5fc797ec12f90b3936e1c97e3c397a42ba57c4a871253e1082ee38a7623b18fe",
             "data/rust07-workload/repair/data": "directory:755",
-            "data/rust07-workload/repair/home": "directory:755",
             "data/rust07-workload/repair/owned-config.json": "file:640:json:0bb654fe3d7808dfabc56d18484d5ea2d6c928bd2ef3d25d222662f66edf72c7"
           },
           "counts": {
             "data/rust07-workload": 1,
             "data/rust07-workload/foreign": 1,
             "data/rust07-workload/foreign/.owned-config.json.careerbrew-mcp.lock": 1,
+            "data/rust07-workload/foreign/<fixture-home>": 1,
             "data/rust07-workload/foreign/claude.json": 1,
             "data/rust07-workload/foreign/data": 1,
-            "data/rust07-workload/foreign/home": 1,
             "data/rust07-workload/foreign/owned-config.json": 1,
             "data/rust07-workload/managed": 1,
             "data/rust07-workload/managed/.owned-config.json.careerbrew-mcp.lock": 1,
+            "data/rust07-workload/managed/<fixture-home>": 1,
+            "data/rust07-workload/managed/<fixture-home>/.config": 1,
+            "data/rust07-workload/managed/<fixture-home>/.config/agentbrew": 1,
+            "data/rust07-workload/managed/<fixture-home>/.config/agentbrew/state.yaml": 1,
             "data/rust07-workload/managed/claude.json": 1,
             "data/rust07-workload/managed/data": 1,
-            "data/rust07-workload/managed/home": 1,
-            "data/rust07-workload/managed/home/.config": 1,
-            "data/rust07-workload/managed/home/.config/agentbrew": 1,
-            "data/rust07-workload/managed/home/.config/agentbrew/state.yaml": 1,
             "data/rust07-workload/managed/owned-config.json": 1,
             "data/rust07-workload/repair": 1,
             "data/rust07-workload/repair/.owned-config.json.careerbrew-mcp.lock": 1,
+            "data/rust07-workload/repair/<fixture-home>": 1,
             "data/rust07-workload/repair/claude.json": 1,
             "data/rust07-workload/repair/data": 1,
-            "data/rust07-workload/repair/home": 1,
             "data/rust07-workload/repair/owned-config.json": 1
           },
           "operations": [],
@@ -452,10 +452,10 @@
           "stdout_sha256": "a9590497b743a54347ebcfd4813ffdf897fe8cd7292c0f47fbef0b620c6cbc9b",
           "writes": {
             "data/rust07-workload/update-workflow": "directory:755",
+            "data/rust07-workload/update-workflow/<fixture-home>": "directory:755",
             "data/rust07-workload/update-workflow/bin": "directory:755",
             "data/rust07-workload/update-workflow/bin/careerbrew": "file:600:5b222034b3b9b21df063065e1ae1bf544f97a99729b70221c6f13669bc68427e",
             "data/rust07-workload/update-workflow/data": "directory:755",
-            "data/rust07-workload/update-workflow/home": "directory:755",
             "data/rust07-workload/update-workflow/installed.md": "file:644:9bb296b5b237ed85618a5c1b44307fd610edea973111741c4fcbd8547e23dd4b",
             "data/rust07-workload/update-workflow/plugin-Agentfile.yaml": "file:644:yaml:211f65ea5bbcd58d7ca5e8005c7da0d9fcc09026796679095a68ce339f014987",
             "data/rust07-workload/update-workflow/repair-fail": "file:700:275239824e00e61b0a220e61a41791c7e9b4bd726f8b0c27077a338f8131c9dc",
@@ -468,10 +468,10 @@
           "counts": {
             "data/rust07-workload": 1,
             "data/rust07-workload/update-workflow": 1,
+            "data/rust07-workload/update-workflow/<fixture-home>": 1,
             "data/rust07-workload/update-workflow/bin": 1,
             "data/rust07-workload/update-workflow/bin/careerbrew": 1,
             "data/rust07-workload/update-workflow/data": 1,
-            "data/rust07-workload/update-workflow/home": 1,
             "data/rust07-workload/update-workflow/installed.md": 1,
             "data/rust07-workload/update-workflow/plugin-Agentfile.yaml": 1,
             "data/rust07-workload/update-workflow/repair-fail": 1,
@@ -490,6 +490,7 @@
           "stdout_sha256": "0d3ca67ac343a0cda6c97f0f7e128d2d0f378dca8f625a78a9ab784a3897ed14",
           "writes": {
             "data/rust07-workload/cli-handlers": "directory:755",
+            "data/rust07-workload/cli-handlers/<fixture-home>": "directory:755",
             "data/rust07-workload/cli-handlers/data": "directory:700",
             "data/rust07-workload/cli-handlers/data/agentbrew": "directory:700",
             "data/rust07-workload/cli-handlers/data/agentbrew/Agentfile.yaml": "file:600:yaml:a9c3a7631d2a488d1a25c667c554f206b08ddd4ed9f3f6b3c9a4bec2e7f3bd84",
@@ -505,7 +506,6 @@
             "data/rust07-workload/cli-handlers/data/work": "directory:755",
             "data/rust07-workload/cli-handlers/data/work/connectors.yaml": "file:644:sealed",
             "data/rust07-workload/cli-handlers/data/work/sources.yaml": "file:644:sealed",
-            "data/rust07-workload/cli-handlers/home": "directory:755",
             "data/rust07-workload/cli-handlers/keys": "directory:755",
             "data/rust07-workload/cli-handlers/keys/backup.key": "file:600:random",
             "data/rust07-workload/cli-handlers/keys/pair.key": "file:600:random",
@@ -516,16 +516,17 @@
             "data/rust07-workload/cli-handlers/source/evidence.yaml": "file:644:yaml:83bdb43104340c2fe6caa09c36ba43abc2e32a21d9faa14463a719490a332ef6",
             "data/rust07-workload/cli-handlers/source/terms.txt": "file:644:fd3ad7b185c6c7abc6faf51a55fcf41bcb998e9d9fd3a99af660a57396ed43ed",
             "data/rust07-workload/cli-invalid-secret": "directory:755",
+            "data/rust07-workload/cli-invalid-secret/<fixture-home>": "directory:755",
             "data/rust07-workload/cli-invalid-secret/data": "directory:700",
             "data/rust07-workload/cli-invalid-secret/data/work": "directory:755",
             "data/rust07-workload/cli-invalid-secret/data/work/connectors.yaml": "file:644:sealed",
-            "data/rust07-workload/cli-invalid-secret/home": "directory:755",
             "data/rust07-workload/cli-invalid-secret/keys": "directory:755",
             "data/rust07-workload/cli-invalid-secret/keys/backup.key": "file:600:random"
           },
           "counts": {
             "data/rust07-workload": 1,
             "data/rust07-workload/cli-handlers": 1,
+            "data/rust07-workload/cli-handlers/<fixture-home>": 1,
             "data/rust07-workload/cli-handlers/data": 1,
             "data/rust07-workload/cli-handlers/data/agentbrew": 1,
             "data/rust07-workload/cli-handlers/data/agentbrew/Agentfile.yaml": 1,
@@ -541,7 +542,6 @@
             "data/rust07-workload/cli-handlers/data/work": 1,
             "data/rust07-workload/cli-handlers/data/work/connectors.yaml": 1,
             "data/rust07-workload/cli-handlers/data/work/sources.yaml": 1,
-            "data/rust07-workload/cli-handlers/home": 1,
             "data/rust07-workload/cli-handlers/keys": 1,
             "data/rust07-workload/cli-handlers/keys/backup.key": 1,
             "data/rust07-workload/cli-handlers/keys/pair.key": 1,
@@ -552,10 +552,10 @@
             "data/rust07-workload/cli-handlers/source/evidence.yaml": 1,
             "data/rust07-workload/cli-handlers/source/terms.txt": 1,
             "data/rust07-workload/cli-invalid-secret": 1,
+            "data/rust07-workload/cli-invalid-secret/<fixture-home>": 1,
             "data/rust07-workload/cli-invalid-secret/data": 1,
             "data/rust07-workload/cli-invalid-secret/data/work": 1,
             "data/rust07-workload/cli-invalid-secret/data/work/connectors.yaml": 1,
-            "data/rust07-workload/cli-invalid-secret/home": 1,
             "data/rust07-workload/cli-invalid-secret/keys": 1,
             "data/rust07-workload/cli-invalid-secret/keys/backup.key": 1
           },
@@ -565,7 +565,7 @@
       ]
     },
     "rust-08": {
-      "start": "aa1faa8027c551eecd255cbe1d3bc2f0712b12b458f7e7c56694a4ae8f943a31",
+      "start": "d1cd0ced16e981ef447ffe3ecd051c44a1e320e7bc0ce06c51d5331a9eea7571",
       "cases": [
         {
           "id": "http-policy",
@@ -777,7 +777,7 @@
       ]
     },
     "rust-09": {
-      "start": "b7e7001753c3dd9ec41f507b3983c7718fc7d97212dff927ec10fb69fe35784d",
+      "start": "31b8ad40e08203c5425fa6e9c70511768605d3ee037a788853d1ce71331d51ec",
       "cases": [
         {
           "id": "project-lifecycle",
@@ -983,7 +983,7 @@
       ]
     },
     "rust-10": {
-      "start": "ae125147f563d622fd95fc33d7263e37e392697eb64e86f63ff885c253fbc18f",
+      "start": "0512e12282b5312f7a56f3afedb95f904b6761c72db345c2134721fe159e96a4",
       "cases": [
         {
           "id": "session-lifecycle",
@@ -1311,7 +1311,7 @@
       ]
     },
     "rust-14": {
-      "start": "e6a0434c66aabde823ecfb66aa78a43799f4f2f75394ef116dc4225660d19d32",
+      "start": "73a9a260ebc0b4d2458885fdbd3c8add93359449014b845de554be2411aa989c",
       "cases": [
         {
           "id": "source-roster",
@@ -2882,7 +2882,7 @@
       ]
     },
     "rust-15": {
-      "start": "54412a87f605e2884703ee107c4cbbe8024d22008afe7005aec87f1d40e00a92",
+      "start": "1de5706db74bcf8b5e9dee32522aedb9a650fc1fc8fefa870552eb7a3b72944f",
       "cases": [
         {
           "id": "status-schema",
@@ -3344,7 +3344,7 @@
       ]
     },
     "rust-16": {
-      "start": "e07f54a4f56f0ae1af83f4f53c42344fe6ee5566173b8588fe5c9a9a853fd43e",
+      "start": "84f63369d5f0b659a77eb2218f4c8cdde4dc15aed6a4456d3d078713974ff7e2",
       "cases": [
         {
           "id": "gate-check",
@@ -3787,7 +3787,7 @@
       ]
     },
     "rust-17": {
-      "start": "2e462a90831f5f4ec2524439ede62d188258c6756bfb1d846b1c0cae635aed75",
+      "start": "a2feb77c79aeb20247556641460ad241c1c8e3945a9889291f1f50954923ab94",
       "cases": [
         {
           "id": "difflib-vectors",
@@ -5041,7 +5041,7 @@
       ]
     },
     "rust-18": {
-      "start": "6d422e27f721f07ad6f525b46e58161ced6663e57d247bd39d3d2f1bbeffcddc",
+      "start": "2cbaf523534cecd42403a831506200293f6ae9c62a1374cec1efda0087e09a37",
       "cases": [
         {
           "id": "evidence-tags",
@@ -5209,7 +5209,7 @@
       ]
     },
     "rust-21": {
-      "start": "61c448340f536b892389be2a20a534d4af2814697885b2ae838d75060d790bbb",
+      "start": "95c16b9b63628c0ef817729db9c32c9c10c44332443452171dedcc62994849f3",
       "cases": [
         {
           "id": "goals-queue",

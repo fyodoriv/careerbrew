@@ -96,7 +96,22 @@ fn normalize_value(value: &mut Value, root: &Path, key: Option<&str>) {
 }
 
 fn normalized_path(path: &str) -> String {
-    path.to_owned()
+    // Name the synthetic home explicitly in recorded trees. Escape literal
+    // markers so a real file with the same spelling stays distinguishable.
+    path.split('/')
+        .map(|part| match part {
+            "home" => "<fixture-home>".to_owned(),
+            other => other.replace('<', "<<"),
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+#[test]
+fn fixture_home_paths_are_distinct_from_literal_markers() {
+    let path = normalized_path(&["plugin", "home", "commands"].join("/"));
+    assert_eq!(path, "plugin/<fixture-home>/commands");
+    assert_ne!(path, normalized_path("plugin/<fixture-home>/commands"));
 }
 
 fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
@@ -251,7 +266,7 @@ pub(crate) fn component_side(
 ) -> Result<Vec<Phase>, String> {
     let scratch = tempfile::tempdir().map_err(|_| "cannot create rust-07 home")?;
     let owned = scratch.path().join("owned");
-    let mut environment = crate::phase_oracle::environment(root, &owned, "rust-07")?;
+    let mut environment = crate::phase_oracle::environment(root, &owned, "rust-07", native)?;
     if native {
         environment.remove("PYTHONPATH");
         environment.insert(

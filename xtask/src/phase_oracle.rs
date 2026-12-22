@@ -76,8 +76,21 @@ pub(crate) fn environment(
     root: &Path,
     home: &Path,
     id: &str,
+    native: bool,
 ) -> Result<BTreeMap<String, String>, String> {
     let mut env = capture_actions::owned_environment(root, home)?;
+    // The reference always uses UTC. Exercise the native candidate in
+    // the caller's zone even though each component clears its environment.
+    let zone = if native {
+        std::env::var("TZ").ok()
+    } else {
+        None
+    };
+    env.insert(
+        "TZ".into(),
+        zone.filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "UTC".into()),
+    );
     if matches!(
         id,
         "rust-14" | "rust-15" | "rust-16" | "rust-17" | "rust-18"
@@ -100,7 +113,10 @@ fn signature(root: &Path, id: &str, ids: &[&str]) -> Result<String, String> {
     for name in step
         .sources
         .iter()
-        .filter(|path| path.ends_with(".py"))
+        .filter(|path| {
+            !path.ends_with(".rs")
+                && !matches!(path.rsplit('/').next(), Some("Cargo.toml" | "Cargo.lock"))
+        })
         .chain(step.fixtures)
     {
         let bytes = fs::read(root.join(name)).map_err(|_| format!("missing {id} input {name}"))?;
@@ -108,7 +124,7 @@ fn signature(root: &Path, id: &str, ids: &[&str]) -> Result<String, String> {
     }
     let tmp = tempfile::tempdir().map_err(|_| "cannot stage the phase environment")?;
     let home = tmp.path().join("owned");
-    let mut env = environment(root, &home, id)?;
+    let mut env = environment(root, &home, id, false)?;
     for value in env.values_mut() {
         *value = value
             .replace(home.to_string_lossy().as_ref(), "<owned>")
@@ -234,4 +250,30 @@ fn verification_rejects_stale_and_unused_cases() {
     step.cases.swap(0, 1);
     step.cases[0].leaked = true;
     assert!(validate(step, &signature, ids).is_err());
+}
+
+#[test]
+fn non_code_sources_invalidate_the_reference() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for (id, ids, changed) in [
+        (
+            "rust-18",
+            crate::rust18::CASE_IDS,
+            "knowledge/ladders/generic-swe.yaml",
+        ),
+        ("rust-15", crate::rust15::CASE_IDS, "Agentfile.yaml"),
+        ("rust-15", crate::rust15::CASE_IDS, "commands/work.md"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let step = baseline::step(id).unwrap();
+        for name in step.sources.iter().chain(step.fixtures) {
+            let path = dir.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::copy(root.join(name), path).unwrap();
+        }
+        let sign = || signature(dir.path(), id, ids).unwrap();
+        let original = sign();
+        fs::write(dir.path().join(changed), "changed").unwrap();
+        assert_ne!(original, sign(), "stale {changed} accepted");
+    }
 }

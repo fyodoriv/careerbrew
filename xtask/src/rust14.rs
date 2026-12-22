@@ -281,7 +281,7 @@ pub(crate) fn component_side(
 ) -> Result<Vec<Phase>, String> {
     let scratch = tempfile::tempdir().map_err(|_| "cannot create rust-14 home")?;
     let owned = scratch.path().join("owned");
-    let mut environment = crate::phase_oracle::environment(root, &owned, "rust-14")?;
+    let mut environment = crate::phase_oracle::environment(root, &owned, "rust-14", native)?;
     let write_trace = owned.join("write-operations.log");
     if native {
         environment.remove("PYTHONPATH");

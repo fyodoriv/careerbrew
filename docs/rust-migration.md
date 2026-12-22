@@ -9626,8 +9626,15 @@ Baseline and measurement runs still need Python for real timings.
 To refresh, set the same revision in `phase_oracle.rs` and the
 `record-verify` branch of `scripts/component-oracle.sh`. Run the commands
 above. Review the source and fixture changes with the answers. Each
-step signs its registered Python files, fixtures, arguments, environment
-and case order. The record stores output digests, file changes from the
+step signs its registered source inputs except Rust and Cargo files,
+plus every fixture, the arguments, reference environment and case order.
+The Python reference uses UTC. CI runs the native cases in UTC and
+Asia/Tokyo and checks exactly 68 results per zone. A planted local offset
+changes one answer only in Tokyo. Two further controls change the study
+day and add a file. Replay must reject both.
+Setup paths name the synthetic home directory `<fixture-home>`. A literal
+marker in a file name remains distinct.
+The record stores output digests, file changes from the
 previous case, write counts and ordered operations where traced.
 The recorder checks that replay reconstructs every full tree.
 

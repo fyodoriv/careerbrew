@@ -4,6 +4,46 @@ set -euo pipefail
 pin=06dc61a5dc3d78192816f67ba9b383264dddf118
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+# Run the real teacher component. Only the first case of the planted
+# wrapper appends the local offset if the host is outside UTC.
+phase_controls() {
+    local teacher="$bins/teacher-component" zone status out plant
+    local -a verify21=("$bins/careerbrew-xtask" migration verify --step rust-21)
+    ln -s "$teacher" "$scratch/clock.bin"
+    cat > "$scratch/clock" <<'SH'
+#!/bin/sh
+set -eu
+"$0.bin" "$@"
+if [ "$2" = goals-queue ]; then
+    offset=$(/bin/date +%z)
+    if [ "$offset" != +0000 ]; then printf '%s\n' "$offset"; fi
+fi
+SH
+    chmod 700 "$scratch/clock"
+    for zone in UTC Asia/Tokyo; do
+        out="$scratch/clock-${zone##*/}.json"
+        status=0
+        env -i "PATH=$scratch/tools" "HOME=$scratch" "TZ=$zone" "${verify21[@]}" --test-candidate "$scratch/clock" --out "$out" || status=$?
+        if [[ $zone == UTC ]]; then
+            [[ $status == 0 ]]
+            jq -e '.passed and .case_count == 7' "$out" >/dev/null
+        else
+            [[ $status == 1 ]]
+            jq -e '.passed == false and .violations.contract == 1 and
+                .failed_cases == ["component:goals-queue"]' "$out" >/dev/null
+        fi
+    done
+    for plant in utc-day extra; do
+        out="$scratch/$plant.json"
+        status=0
+        env -i "PATH=$scratch/tools" "HOME=$scratch" TZ=UTC "${verify21[@]}" --test-candidate "$teacher" --test-plant-home-write "$plant" --out "$out" || status=$?
+        [[ $status == 1 ]]
+        jq -e --arg plant "$plant" '.passed == false and .oracle_revision and
+            (if $plant == "utc-day" then .violations.contract > 0 and (.failed_cases | index("component:teacher-local-day") != null)
+             else .violations.side_effect > 0 and (.failed_cases | index("component:goals-queue") != null) end)' "$out" >/dev/null
+    done
+}
+
 mode=${1:-}
 verify=xtask/tests/fixtures/oracle/verify.json
 if [[ $mode == record-verify ]]; then
@@ -45,13 +85,22 @@ if [[ $mode != record ]]; then
     mkdir "$scratch/tools"
     ln -s "$(type -P git)" "$scratch/tools/git"
     jq -e --args '.steps | keys == $ARGS.positional' "${phases[@]/#/rust-}" < "$verify" >/dev/null
-    for n in "${phases[@]}"; do
-        candidate=$(jq -er --arg k "rust$n" '.[$k].bin' "$spec")
-        run=(env -i "PATH=$scratch/tools" "HOME=$scratch" "TZ=${TZ:-UTC}" "$bins/careerbrew-xtask"
-             migration verify --step "rust-$n" --test-candidate "$bins/$candidate")
-        "${run[@]}" --out "$scratch/$n.json"
-        jq -e '.passed and .oracle_revision and .case_count > 0' "$scratch/$n.json" >/dev/null
+    zones=(UTC Asia/Tokyo)
+    if [[ $mode == replay-verify && -n ${TZ:-} ]]; then zones=("$TZ"); fi
+    for zone in "${zones[@]}"; do
+        echo "Verification replay TZ=$zone"
+        total=0
+        for n in "${phases[@]}"; do
+            candidate=$(jq -er --arg k "rust$n" '.[$k].bin' "$spec")
+            run=(env -i "PATH=$scratch/tools" "HOME=$scratch" "TZ=$zone" "$bins/careerbrew-xtask"
+                 migration verify --step "rust-$n" --test-candidate "$bins/$candidate")
+            "${run[@]}" --out "$scratch/${zone##*/}-$n.json"
+            count=$(jq -er 'select(.passed and .oracle_revision) | .case_count' "$scratch/${zone##*/}-$n.json")
+            total=$((total + count))
+        done
+        [[ $total == 68 ]] || { echo "expected 68 verification cases, got $total" >&2; exit 1; }
     done
+    phase_controls
     if [[ $mode == replay-verify ]]; then exit 0; fi
 fi
 binary=$(cargo test --locked --no-run -p careerbrew-xtask --test component_parity --message-format=json |
