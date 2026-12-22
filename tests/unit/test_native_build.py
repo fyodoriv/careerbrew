@@ -4,6 +4,7 @@ Each test uses a made-up checkout with a fake rustc and cargo, so nothing is com
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -136,7 +137,8 @@ def test_the_daily_refresh_rebuilds_and_the_day_still_starts(checkout, monkeypat
 
     monkeypatch.setattr(paths, "REPO_ROOT", checkout)
     monkeypatch.setattr(start, "checkouts", lambda declared, **kwargs: [{"top": str(checkout), "for": ["careerbrew"], "duplicate_of": ""}])
-    monkeypatch.setattr(start, "refresh_one", lambda top: {"status": "current", "path": top})
+    monkeypatch.setattr(start, "refresh_one", lambda top: {"status": "current", "path": top, "after": "a"})
+    monkeypatch.setattr(self_update, "_clean_heads", lambda found: {str(checkout): "# branch.oid a"})
     monkeypatch.setattr(self_update, "declared_steps", lambda: [])
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
     monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
@@ -150,3 +152,19 @@ def test_the_daily_refresh_rebuilds_and_the_day_still_starts(checkout, monkeypat
     if rust == "old":
         assert "found 1.0.0" in repair["detail"]
     assert _program(checkout).exists() == (rust == "pinned")
+    # A failed or stopped build is not a recent success: the next start builds again.
+    assert (paths.data_root() / "work" / "update-success.json").exists() == (rust == "pinned")
+
+
+def test_check_looks_at_every_file_a_crate_embeds():
+    script = (REPO / "scripts" / "build-native.sh").read_text()
+    listed = script.split("sources=(", 1)[1].split(")", 1)[0].split()
+    embedded = set()
+    for source in REPO.glob("crates/*/src/**/*.rs"):
+        for found in re.findall(r'include_(?:str|bytes)!\(\s*"([^"]+)"', source.read_text()):
+            target = Path(os.path.normpath(source.parent / found)).relative_to(REPO)
+            if target.parts[0] != "crates":
+                embedded.add(target.as_posix())
+    assert embedded, "the scan finds the embedded files"
+    missing = sorted(path for path in embedded if not any(path == entry or path.startswith(entry + "/") for entry in listed))
+    assert not missing, f"add to sources= in scripts/build-native.sh: {missing}"

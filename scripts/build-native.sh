@@ -12,9 +12,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 program=target/release/careerbrew-native
+# What the program is made of: the crates, plus each file outside them that a crate embeds
+# (include_str!; tests/unit/test_native_build.py keeps this list complete).
+sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml pyproject.toml config/native-routes.txt
+  src/careerbrew/agent-web-mirrors.txt src/careerbrew/tutor/exercises.py
+  tests/fixtures/web tests/fixtures/pm-promise-outcomes)
 
 fresh() { # fresh <program>
-  [ -x "$1" ] && [ -z "$(find crates Cargo.toml Cargo.lock rust-toolchain.toml -newer "$1" -print -quit 2>/dev/null)" ]
+  [ -x "$1" ] && [ -z "$(find "${sources[@]}" -newer "$1" -print -quit 2>/dev/null)" ]
 }
 
 if [ "${1:-}" = --check ]; then
@@ -44,6 +49,7 @@ if ! rust_readiness >"$log"; then
 fi
 rm -f "$log"
 
+[ -e "$program" ] || echo "building the native program; this can take several minutes"
 out="$PWD/target/native-build"
 while read -r crate; do
   case "$crate" in '' | '#'*) continue ;; esac

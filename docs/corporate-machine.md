@@ -67,7 +67,8 @@ cd ~/apps/careerbrew && scripts/build-native.sh
 ```
 
 After that, the daily refresh rebuilds the program after each pull. A first build
-takes a few minutes; the refresh waits up to 30 minutes. A failed build never
+takes a few minutes; the refresh waits up to 30 minutes, and a failed build runs
+again at the next refresh. A failed build never
 stops the work day: Python answers, and `scripts/doctor.sh` and
 `careerbrew machine ready` show the fix. The build may need network access to
 your crate registry for new crates.

@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unicodedata
 from pathlib import Path
 from typing import Any
@@ -176,6 +177,8 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
             return out
         commands.append(("agent commands", [str(Path(agentbrew).absolute()), "sync"]))
     for name, argv in commands:
+        if name == "native program" and subprocess.run([*argv, "--check"], cwd=root, capture_output=True, check=False).returncode:  # noqa: S603
+            print("native program: building; this can take several minutes", file=sys.stderr, flush=True)
         ok, detail = repair_detail(argv, root)
         if ok and name == "launcher" and not launcher_ready():  # the installer preserves foreign commands and skips linked worktrees
             ok, detail = False, "exit code 0\nlauncher not ready"
@@ -183,7 +186,7 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
         if not ok and name != "native program":  # Python still runs the day
             out["ok"] = False
             break
-    if out["ok"] and discovery_ok and all(r.get("after") for r in refresh):
+    if all(r["ok"] for r in out["repairs"]) and discovery_ok and all(r.get("after") for r in refresh):  # a failed native build tries again
         heads = _clean_heads(found)
         if heads and all(any(row.startswith("# branch.oid " + r["after"]) for row in heads[c["top"]].splitlines()) for c, r in zip(found, refresh, strict=True)):
             store.write_json(stamp, {"at": int(calendar.now_utc().timestamp()), "root": own, "heads": heads, "clients": clients})
