@@ -6031,6 +6031,14 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Sealed writes outside the initial probes (#1277)
+
+- **Hypothesis**: The census misses encrypted writes when a probe has no draft, concept source, profile fields or fresh review home. Store can handle all four without a plaintext append or deletion before key validation.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_records`, the full `step_rust10`, `step_rust12` and `step_unowned` files and `cargo xtask python-need --write`. Check the encrypted header and decrypt synthetic output. Try missing and incorrect keys against existing records.
+- **Success**: All 4 writes match Python, 0 sealed records become plaintext and 0 existing records change on key failure. The census must add 0 Python dependencies.
+- **Pivot**: Stop on 1 unsafe write or 1 new fallback. Keep a guard where the corresponding storage operation lacks coverage.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
 #### Profile-aware CLI output (#1250)
 
 **Hypothesis.** Reading terms before a write and matching each Python
