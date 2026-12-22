@@ -43,7 +43,7 @@ concepts:
       and limit the tool.
 - id: py-decorator-registry
   section: python
-  title: Register tools with a decorator
+  title: Mark a function as a tool with a decorator
   prereqs:
   - py-type-hints-tools
   cites:
@@ -53,14 +53,14 @@ concepts:
     prompt: What does a decorator do to a function?
     answer: It takes the function and returns a new object or a wrapped function.
   - bloom: understand
-    prompt: Why is a decorator a good place to register a tool?
-    answer: Registration sits next to the code, so the list cannot drift from the functions.
+    prompt: What does the @tool decorator save you from writing?
+    answer: The tool description; it is built from the name, type hints and docstring.
   - bloom: apply
-    prompt: Write the idea of a @tool decorator that adds each function to a dictionary.
-    answer: The decorator stores the function under its name in a dictionary and returns the function.
+    prompt: You have a calculator function. How do you mark it as a tool?
+    answer: Put the @tool decorator above it and keep its type hints and docstring.
   - bloom: analyze
-    prompt: Two modules register a tool with the same name. What should the registry do, and why?
-    answer: Raise at import time, because a silent overwrite calls the wrong code later.
+    prompt: A decorated tool has no docstring. What does the model miss?
+    answer: A description of what the tool does and when to use it.
 - id: py-validate-output
   section: python
   title: Validate model output with a typed model
@@ -135,7 +135,8 @@ concepts:
     answer: The model samples the next token from a probability distribution.
   - bloom: apply
     prompt: You extract invoice fields. Which temperature do you choose?
-    answer: A low one, because you want the same stable answer each time.
+    answer: A low one if the model accepts the setting. Many reasoning models do not, so rely on a schema,
+      validation and repeated test runs.
   - bloom: analyze
     prompt: A writing assistant repeats the same three ideas. What setting do you try and what is the
       cost?
@@ -192,7 +193,8 @@ concepts:
       one.
   - bloom: understand
     prompt: Why is a constrained output safer than a prompt request?
-    answer: The service forces the shape, so parsing cannot fail on extra text.
+    answer: The service constrains the shape, so extra prose is prevented in a complete reply. A cut or
+      refused reply can still fail, so check the stop reason.
   - bloom: apply
     prompt: A reply wraps JSON in prose. How do you handle it?
     answer: Ask for JSON only, extract the object, validate it and retry with the error.
@@ -551,7 +553,7 @@ concepts:
     answer: One.
   - bloom: understand
     prompt: Why pass or fail instead of a 1 to 5 score?
-    answer: People and judges cannot agree on the difference between 3 and 4.
+    answer: People and judges often disagree on the difference between 3 and 4.
   - bloom: apply
     prompt: Write the two definitions for a judge of "answer invents a policy".
     answer: 'Pass: every claim is in the given documents. Fail: any claim is not.'
@@ -1122,8 +1124,8 @@ concepts:
   - repo:AIMLInterviews/src/MLSD/ml-system-design.md:91
   questions:
   - bloom: remember
-    prompt: 'Which comes before an agent: a workflow or nothing?'
-    answer: A rule or fixed workflow.
+    prompt: What do you try before an agent?
+    answer: A rule or a fixed workflow.
   - bloom: understand
     prompt: Why avoid an agent for a known sequence?
     answer: Code is cheaper, faster and testable.

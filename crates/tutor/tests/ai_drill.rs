@@ -24,5 +24,12 @@ fn the_ai_engineering_goal_serves_its_drill_topics_first() {
         let ai = ["llm system design", "ai debugging", "ai project deep-dive"]
             .contains(&item["topic"].as_str().unwrap());
         assert_eq!(ai, expected, "topics [{topics}] served {}", item["topic"]);
+        if expected {
+            // The worked example comes first, not the smallest id.
+            let first = engine::next_item(root, &repo, &[], &[], at)
+                .unwrap()
+                .unwrap();
+            assert_eq!(first["id"], "ai-sd-support-1-worked");
+        }
     }
 }

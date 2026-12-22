@@ -1,7 +1,7 @@
 //! `cargo xtask ai-coverage`: is every AI engineering area ready to study (docs/ai-engineering.md)?
 use careerbrew_setup::value::yaml_read;
 use serde_json::Value;
-use std::{fs, path::Path, process::ExitCode};
+use std::{collections::HashSet, fs, path::Path, process::ExitCode};
 
 const COURSE: &str = "knowledge/curricula/ai-engineering";
 const OPEN: &[&str] = &["MIT", "Apache-2.0", "CC-BY-SA-4.0"];
@@ -36,6 +36,7 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
     let drills = read(&root.join("knowledge/topics.yaml"))?;
     let exercises = folder(&root.join("knowledge/exercises"))?;
     let cards = folder(&root.join("knowledge/cards"))?;
+    let concepts = read(&course.join("concepts.yaml"))?;
     let areas = rows(&areas["areas"]);
     if areas.len() != AREAS {
         return Err(format!(
@@ -45,8 +46,23 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
     }
     let mut lines = Vec::new();
     let mut ready = 0;
+    let mut area_ids = HashSet::new();
+    let mut drill_ids = HashSet::new();
     for area in areas {
         let id = text(&area["id"]);
+        if !area_ids.insert(id) {
+            return Err(format!("areas.yaml: area '{id}' is listed twice"));
+        }
+        let section = &area["course_section"];
+        if !rows(&concepts["concepts"])
+            .iter()
+            .any(|concept| concept["section"] == *section)
+        {
+            return Err(format!(
+                "concepts.yaml: no concept for section '{}'",
+                text(section)
+            ));
+        }
         let pattern = text(&area["pattern"]);
         let mut own = exercises
             .iter()
@@ -55,6 +71,12 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
         own.sort_by_key(|e| e["order"].as_i64().unwrap_or(i64::MAX));
         let mut worked = false;
         for drill in rows(&area["drills"]) {
+            if !drill_ids.insert(text(drill)) {
+                return Err(format!(
+                    "areas.yaml: drill '{}' is listed twice",
+                    text(drill)
+                ));
+            }
             let item = rows(&drills["items"])
                 .iter()
                 .find(|item| item["id"] == *drill)

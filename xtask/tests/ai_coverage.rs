@@ -17,7 +17,7 @@ fn course(root: &Path, cards_each: usize, licence: &str) {
     for area in 0..10 {
         let ids = (0..4).map(|n| format!("d{area}-{n}")).collect::<Vec<_>>();
         areas += &format!(
-            "  - {{id: a{area}, pattern: null, card_tag: t{area}, drills: [{}], guides: [g]}}\n",
+            "  - {{id: a{area}, pattern: null, card_tag: t{area}, drills: [{}], guides: [g], course_section: s{area}}}\n",
             ids.join(", ")
         );
         for (n, id) in ids.iter().enumerate() {
@@ -36,6 +36,14 @@ fn course(root: &Path, cards_each: usize, licence: &str) {
         &format!("guides:\n  - {{name: g, licence: {licence}}}\n"),
     );
     write(root, "knowledge/topics.yaml", &drills);
+    let concepts = (0..10)
+        .map(|area| format!("  - {{id: c{area}, section: s{area}}}\n"))
+        .collect::<String>();
+    write(
+        root,
+        &format!("{base}/concepts.yaml"),
+        &format!("concepts:\n{concepts}"),
+    );
     write(root, "knowledge/cards/a.yaml", &cards);
     write(root, "knowledge/exercises/x.yaml", "pattern: other\n");
 }
@@ -73,4 +81,22 @@ fn an_unknown_drill_is_refused() {
     course(dir.path(), 5, "MIT");
     write(dir.path(), "knowledge/topics.yaml", "items: []\n");
     assert_eq!(run(dir.path()).0, Some(2));
+}
+
+#[test]
+fn repeated_ids_and_a_section_without_concepts_are_refused() {
+    let base = "knowledge/curricula/ai-engineering";
+    for (file, old, new) in [
+        ("areas.yaml", "id: a1,", "id: a0,"),
+        ("areas.yaml", "d0-1,", "d0-0,"),
+        ("concepts.yaml", "section: s3}", "section: s4}"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        course(dir.path(), 5, "MIT");
+        let path = dir.path().join(base).join(file);
+        let body = fs::read_to_string(&path).unwrap();
+        assert!(body.contains(old), "{old}");
+        fs::write(&path, body.replacen(old, new, 1)).unwrap();
+        assert_eq!(run(dir.path()).0, Some(2), "{old} -> {new}");
+    }
 }

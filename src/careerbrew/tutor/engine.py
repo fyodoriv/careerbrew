@@ -130,7 +130,8 @@ def next_item(focus_topics: list[str] | None = None, at: datetime | None = None)
     if due:
         return {**its[due[0][1]], "mode": "review"}
     new = [it for iid, it in its.items() if iid not in cs]
-    if ai := [it for it in new if it["topic"] in goal_topics()]:
+    wanted = goal_topics()
+    if ai := [it for it in new if it["topic"] in wanted]:
         new, focus_topics = ai, None
     if focus_topics:
         focus = [it for it in new if it["topic"] in focus_topics]
@@ -138,7 +139,9 @@ def next_item(focus_topics: list[str] | None = None, at: datetime | None = None)
     if not new:
         return None
     m = mastery(at)
-    new.sort(key=lambda it: (m.get(it["topic"], 0.0), it["id"]))
+    # An AI goal learns in file order (the worked example first); others by id.
+    order = {iid: place for place, iid in enumerate(its)} if wanted else {}
+    new.sort(key=lambda it: (m.get(it["topic"], 0.0), order.get(it["id"], 0), it["id"]))
     return {**new[0], "mode": "learn"}
 
 

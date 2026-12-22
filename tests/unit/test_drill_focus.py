@@ -68,3 +68,16 @@ def test_the_ai_engineering_goal_serves_its_drill_topics_first(topics):
 def test_ai_cards_come_up_under_the_ai_engineering_goal():
     goals.set_upcoming({"kind": "job-search", "title": "Synthetic", "topics": ["ai engineering"]})
     assert cards.queue(limit=1, topics=goals.focus()["card_topics"])[0]["topic"] == "ai engineering"
+
+
+def test_an_ai_learner_meets_the_worked_example_first():
+    goals.set_upcoming({"kind": "job-search", "title": "Synthetic", "topics": ["ai engineering"]})
+    assert engine.next_item()["id"] == "ai-sd-support-1-worked"
+    for item, row in engine.items().items():
+        if row["topic"] in engine.AI_DRILL_TOPICS and item not in ("ai-sd-support-2-faded", "ai-sd-support-3-solo"):
+            engine.record(item, [])
+    assert engine.next_item()["id"] == "ai-sd-support-2-faded"
+
+
+def test_without_the_ai_goal_ties_still_break_by_id():
+    assert engine.next_item()["id"] == min(engine.items())
