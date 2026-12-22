@@ -3371,6 +3371,22 @@ No route calls these parts yet.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Day log view, PM report (#1073, 2026-12-22)
+
+`crates/day/src/pm_report.rs` holds the PM lines, the owner notes and `pm_report`.
+The caller passes the day dict, the settings, the ranked projects and the workday test.
+It writes the shown draft, as Python does.
+`build` and `_signals` stay in Python, and no route calls these parts yet.
+
+- **Hypothesis**: the report can live in the library and give Python's output for a given day dict.
+- **Measurement**: `cargo test --locked -p careerbrew-day --test pm_report` on hosted Linux.
+- **Success**: 1 of 1 test passes, with 0 differences in 7 recorded cases.
+  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  Where Python raises, Rust returns an error.
+  Rust also hands back two labels renamed alike when their notes differ.
+- **Pivot**: 1 or more differences keeps the report in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Receipt-backed promise reads (#291, 2026-12-14)
 
 - **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
