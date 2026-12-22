@@ -244,7 +244,7 @@ impl Prepared {
     }
 
     fn terms_at(&self, ctx: &Ctx, root: &Path) -> Option<Vec<String>> {
-        let mut terms = super::machine_facts::sensitive_terms(ctx, &[])?;
+        let mut terms = super::machine_facts::terms_for(ctx, &[])?;
         match self.manifest.get("sensitive_terms") {
             None | Some(Value::Null) => {}
             Some(Value::String(rel)) if rel.is_empty() => {}
@@ -252,7 +252,7 @@ impl Prepared {
                 let path = root.join(rel);
                 if path.exists() {
                     let text = std::fs::read_to_string(path).ok()?;
-                    terms.extend(super::machine_facts::term_lines(&text, 3)?);
+                    terms.extend(careerbrew_setup::redaction::term_lines(&text, 3));
                 }
             }
             Some(_) => return None,

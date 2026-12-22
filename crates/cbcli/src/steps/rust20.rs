@@ -2230,7 +2230,7 @@ fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
         by_kind.join(", ")
     );
     // `say` redacts: serve only a line no term matches.
-    let terms = sensitive_terms(files)?;
+    let terms = print_terms(files)?;
     if careerbrew_policy::redact(&line, &terms) != line {
         return None;
     }
@@ -2245,71 +2245,13 @@ fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
     ok(format!("{line}\n"), i32::from(have != want))
 }
 
-/// `privacy.sensitive_terms()` (in no set order) when every input reads the
-/// way Python reads it; None refuses. An installed plugin's term file is not
-/// read here: a plugin lock refuses.
-fn sensitive_terms(files: &Files) -> Option<Vec<String>> {
+/// The private terms these lines are checked against, from the shared reader.
+/// A plugin lock refuses: this module reads no other part of a plugin.
+fn print_terms(files: &Files) -> Option<Vec<String>> {
     if files.root.join("plugins.lock.json").exists() {
         return None;
     }
-    let mut terms = Vec::new();
-    let path = files.root.join("sensitive-terms.txt");
-    if path.exists() {
-        let raw = files.vault.store().read_text(&path, None, false).ok()??;
-        // `str.splitlines` also splits on these; a file with one goes to
-        // Python.
-        let odd = |ch: char| {
-            matches!(
-                ch,
-                '\r' | '\u{b}'
-                    | '\u{c}'
-                    | '\u{1c}'
-                    | '\u{1d}'
-                    | '\u{1e}'
-                    | '\u{85}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-            )
-        };
-        if raw.chars().any(odd) {
-            return None;
-        }
-        for line in raw.split_terminator('\n') {
-            let line = line.trim_matches(careerbrew_policy::text::is_space);
-            if !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3 {
-                terms.push(line.to_owned());
-            }
-        }
-    }
-    let profile = files.yaml("profile.yaml")?;
-    if empty_doc(&profile) {
-        return Some(terms);
-    }
-    if !plain_map(&profile) {
-        return None;
-    }
-    for key in ["name", "employer", "email"] {
-        if let Some(Canon::Str(value)) = get(&profile, key) {
-            if value.chars().count() >= 3 && value != "Your Name" && value != "Your Employer" {
-                terms.push(value.clone());
-            }
-        }
-    }
-    match get(&profile, "sensitive") {
-        None => {}
-        Some(value) if falsy(value) => {}
-        Some(Canon::List(items)) => {
-            for item in items {
-                if let Canon::Str(value) = item {
-                    if value.chars().count() >= 3 {
-                        terms.push(value.clone());
-                    }
-                }
-            }
-        }
-        Some(_) => return None,
-    }
-    Some(terms)
+    careerbrew_setup::redaction::sensitive_terms(&files.root, &[])
 }
 
 // ---------- cards grade (rust-28d) ----------

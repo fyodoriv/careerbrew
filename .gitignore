@@ -533,3 +533,5 @@ __pycache__/
 !/crates/live/tests/
 /crates/live/tests/*
 !/crates/live/tests/private_terms.rs
+!/crates/cbcli/tests/one_reader.rs
+!/crates/cbcli/tests/gone_terms.rs

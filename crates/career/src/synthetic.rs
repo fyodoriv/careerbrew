@@ -323,7 +323,7 @@ fn linkedin_case(base: &Path) -> Result<Value> {
         &ws.root.join("sensitive-terms.txt"),
         &format!("# synthetic terms\n{CANARY}\nab\n"),
     )?;
-    let terms = linkedin::sensitive_terms()?;
+    let terms = linkedin::private_terms()?;
     let repos: BTreeSet<String> = ["shopfront".to_owned(), "api".to_owned()].into();
     let mut cleaned = Vec::new();
     for title in [

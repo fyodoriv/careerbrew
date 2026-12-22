@@ -1556,7 +1556,7 @@ mod tests {
 
         let profile = ctx.root.join("profile.yaml");
         fs::write(&profile, "sensitive: [2026-11-20, '2026-11-21']\n").unwrap();
-        let terms = super::super::machine_facts::sensitive_terms(&ctx, &[]).unwrap();
+        let terms = super::super::machine_facts::terms_for(&ctx, &[]).unwrap();
         assert_eq!(terms, ["2026-11-21"]);
         assert_eq!(ctx.say_terms().unwrap(), terms);
         // Exercise the reader itself. The dispatcher rejects even a valid lock.

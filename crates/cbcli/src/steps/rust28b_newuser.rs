@@ -539,7 +539,7 @@ fn no_email(args: &Parsed, ctx: &Ctx, company: &Company) -> Option<Outcome> {
     }
     let plugins = machine_facts::plugins()?;
     machine_facts::plugin_terms(&plugins)?;
-    let terms = machine_facts::sensitive_terms(ctx, &plugins)?;
+    let terms = machine_facts::terms_for(ctx, &plugins)?;
     let line = careerbrew_policy::outputs::redact(
         "error: no email: set it with `git config --global user.email you@company.example` or pass --email",
         &terms,
@@ -742,7 +742,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `machine.readiness()` and the redaction terms, read after the writes.
     let facts = machine_facts::readiness(ctx)?;
     let plugins = machine_facts::plugins()?;
-    let terms = machine_facts::sensitive_terms(ctx, &plugins)?;
+    let terms = machine_facts::terms_for(ctx, &plugins)?;
     let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
     let levels = value::strings(facts.get("active_levels"));
     let levels_text = py_list(&levels)?;
