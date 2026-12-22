@@ -7150,7 +7150,7 @@ The `work.project` event counts changed sources. A report never stamps one.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted native-cli. Compare synthetic reports with Python, including the work.project event and the saved files.
 - **Success** — All compared cases agree on output, exit, files and events. Zero changed timestamps. Zero reader calls or writes before a handover.
 - **Pivot** — Keep any case with a difference or an uncertain reader policy on the Python path. Keep its Python tests.
-- **Anchor** — [Python source report](https://github.com/fyodoriv/careerbrew/blob/cddd663702e1cb1ddc79df03c00cab36c775a9d1/src/careerbrew/work/research.py#L385) (2026).
+- **Anchor** — [Python source report](../src/careerbrew/work/research.py) at `cddd66370` (2026).
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) unreadable terms, a plugin lock, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
