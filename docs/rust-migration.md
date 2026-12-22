@@ -10653,3 +10653,11 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+#### Owner goal queue (#1574, #303)
+
+- **Hypothesis** — Sharing the queue decision and the web planner lets the native command keep a nearer goal when the owner sets a later one.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-queue -f part=native-cli`. Compare CLI output, the saved queue, history, plan and events with Python for the six #828 cases.
+- **Success** — All six cases match, zero files change on hand-over and one Python test file retires.
+- **Pivot** — Keep the Python suite if any case still needs Python. Forward unsupported plans before writing.
+- **Anchor** — [Python queue decisions](../src/careerbrew/goals.py) at `011bda764` (2026).
