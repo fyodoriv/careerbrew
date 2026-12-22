@@ -9822,6 +9822,42 @@ A damaged settings file, machine policy or plugin lock, a locked key, and a plug
 A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
 The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.
 
+### Setup decisions and plugin detection (#303)
+
+**Hypothesis.** The setup crate can check manifest shapes and pure
+decisions directly. Detection of a path under `~/` should use the
+configured home, as Python does.
+**Measurement.** Run `cargo test --locked -p careerbrew-setup --test setup_contracts`,
+`cargo xtask migration inventory --check` and `git ls-files '*.py' | wc -l`.
+**Success.** Cover all cases from the rust-07a and rust-07b suites.
+A missing marker gives no suggestion. An existing home marker or a
+nonempty configured variable suggests the corporate role. Remove two
+Python test files with zero unassigned inventory entries.
+**Pivot.** Keep any suite with an unmatched assertion or a live probe.
+**Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
+
+`crates/setup/tests/setup_contracts.rs` replaces the rust-07a shape
+checks with fixed refusal messages and runtime canaries. It replaces
+the rust-07b checks with tests of supplied path and version facts,
+policy intersections, refresh order, machine guards, readiness, cloud
+folders and sign-in decisions. It also starts an isolated process for
+the home marker check. The rust-07c cases cover installed manifests and
+the comparison of MCP probes with recorded facts.
+
+**Marker expansion (#303, #1380).** **Hypothesis.** A native detection
+must never miss a marker that Python uses to suggest a corporate role.
+**Measurement.** Run `scripts/setup-oracle.sh` from the repository root,
+then `cargo test --locked -p careerbrew-setup --test setup_contracts`.
+The recorder reads the pinned Python package in a temporary checkout.
+It substitutes the current account at run time and records a placeholder
+for the account name. Review `crates/setup/tests/setup_answers.json`
+after each refresh. Replay needs no Python.
+**Success.** Match the recorded decisions for empty markers, doubled
+slashes, account names and unset or empty HOME. Return the exact role
+refusal and cover every recorded reason for ending a sign-in.
+**Pivot.** Defer to Python on any unresolved account before printing a role.
+**Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
+
 #### Day plan page in an initialized home (#1277)
 
 - **Hypothesis**: `day plan` stays with Python in an `init` home only because `run_pages` is on and no shared code writes a day page. A writer in `careerbrew-day` will let the empty plan run natively with the same page bytes.
@@ -9939,3 +9975,13 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+**File markers (#1380).** **Hypothesis.** Removing redundant separators
+and single dots before testing a path will prevent a plain file from
+being treated as a missing directory. Preserve parent steps and links.
+**Measurement.** Run `scripts/setup-oracle.sh` and
+`cargo test --locked -p careerbrew-setup --test setup_contracts`.
+**Success.** Match all recorded markers, including six additional spellings,
+and the full refusal for a reason outside the sign-in end list.
+**Pivot.** Defer to Python if any corporate marker still goes undetected.
+**Anchor.** [Python 3.12 path components](https://docs.python.org/3.12/library/pathlib.html#pure-paths) (2023).
