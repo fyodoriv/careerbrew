@@ -127,13 +127,14 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     ] {
         assert_same(&plugin_plan, args, true, "planner with installed plugin");
     }
-    // The router in rust16 may still hand these two routes to Python.
     for args in [&["day", "next"], &["day", "plan"]] {
+        assert_refused(&plugin_plan, args, "rust16 routes plugin homes to Python");
+        assert!(!plugin_plan.data.join("day/plan-2026-11-30.json").exists());
         assert_same(
             &plugin_plan,
             args,
             false,
-            "task planning with an installed plugin",
+            "task planner handoff matches Python",
         );
     }
 

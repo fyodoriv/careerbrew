@@ -50,6 +50,27 @@ fn route302_cached_bands() {
 }
 
 #[test]
+fn profile_terms_apply_to_say_only() {
+    let h = setup(&[
+        (
+            "profile.yaml",
+            "sensitive: [checkout, installed, mapped, demo]\n",
+        ),
+        ("jobs/pay-bands.json", r#"{"demo":{"levels":[]}}"#),
+        ("checkout/package.json", "{}"),
+        ("checkout/modes/_onboarding.md", "demo"),
+    ]);
+    for args in [
+        &["ops", "coverage"][..],
+        &["ops", "coverage", "--json"],
+        &["ops", "mode", "onboarding"],
+        &["jobs", "levels", "--json"],
+    ] {
+        assert_same(&h, args, true, "ops with profile");
+    }
+}
+
+#[test]
 fn route302_pinned_ops() {
     let h = setup(&[]);
     for args in [

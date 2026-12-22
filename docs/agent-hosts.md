@@ -344,3 +344,35 @@ before retirement. The same five deletions take that base from 599 to 594.
 Four of those deletions also landed in #1063. Against `c77cbd714`,
 the fresh-worktree test accounts for the remaining change from 542 to 541.
 The setup check uses the same timeout helper as the other repository tests.
+
+#### Browser harness tests (#303, 2026-12-17)
+
+- **Hypothesis**. Rust can own browser story coverage, server readiness,
+  seed isolation and fixture cleanup without dropping a failure case
+  from the four Python test modules at `8d142e8f2`.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test story_controls --test browser_fixtures --test repair_fixture`
+  and `git ls-files '*.py' | wc -l`. Hold a loopback port, damage one
+  temporary compile cache entry and inject cleanup errors in the test
+  process. Check the exit status, diagnostics and surviving children.
+- **Success**. Keep 100% of the assertions. Expect zero false ready
+  signals, zero leaked children and zero leaked diagnostic canaries.
+  Reduce tracked Python files from 499 to 495.
+- **Pivot**. Keep any module with a single missed assertion, surviving
+  child or unverified runtime dependency.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A queue pause outlasted the original 25-second wall-clock limit. Killing
+the worker left its synthetic launcher and one child running. The next
+trial keeps a budget of 25 seconds of short waits and gives the synthetic
+child an owner-lifetime check. Run `heavy-run cargo test -p careerbrew-xtask --test repair_fixture interrupted_worker`.
+After the worker exits, both process IDs must disappear within five
+seconds. One surviving process keeps the Python module in place.
+
+A concurrent run found two surviving processes at the five-second limit.
+The launcher announced readiness before the child installed its worker check.
+
+- **Hypothesis**: Have the child signal readiness after installing its check. The interruption will then exercise a running child.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test repair_fixture` and repeat the `interrupted_worker` test five times.
+- **Success**: Zero survivors within five seconds on all six runs. Both the early exit and ignored termination controls still pass.
+- **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

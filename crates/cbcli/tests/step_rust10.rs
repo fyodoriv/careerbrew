@@ -8,6 +8,16 @@ use common::*;
 
 const NOW: &str = "2026-11-20T09:00:00";
 
+/// A profile that is not a mapping: Python's `say` cannot read its terms
+/// and stops, so the native handler refuses.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+
+/// Terms that match the words these commands print.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "careerbrew\ndraft\nclaims\nsession\nclaimed\nrename\nthanks\nevent stored\nhidden\nmessage\nmail\ncharacters\nsynth\nagent\nmerge\nreleased\n",
+);
+
 const ACK_THREAD: &str = r#"{"messages": [{"ts": "1700000000.000100", "text": "Could you rename the flag?", "mine": false}, {"ts": "1700000000.000200", "text": "thanks!", "mine": false}]}"#;
 const DEPLOY_THREAD: &str = r#"{"messages": [{"ts": "1", "text": "Deploy started for the widget service.", "mine": false}, {"ts": "2", "text": "Rolling out to all regions now", "mine": false}]}"#;
 const CHANGE_THREAD: &str = r#"[{"ts": 10, "text": "Here is the first version of the parser."}, {"ts": 11, "text": "I left two notes on the tests.", "author": "someone"}]"#;
@@ -195,10 +205,7 @@ fn draft_fit_refuses_what_it_does_not_port() {
     let redacted = prepare_setup(&Setup {
         id: "draft-fit-redaction",
         cli: &[],
-        files: &[
-            ("profile.yaml", "name: Synthetic Person\n"),
-            ("in/ack.json", ACK_THREAD),
-        ],
+        files: &[ODD_PROFILE, ("in/ack.json", ACK_THREAD)],
     });
     let ack = path(&redacted, "in/ack.json");
     assert!(
@@ -356,36 +363,40 @@ fn the_comparison_detects_a_planted_difference() {
 /// A sealed home (personal role) with three live sessions: `sess-1` on
 /// `synth` holds a claim on `file:notes.md`, `sess-2` is on the quiet
 /// project `calm`, and `sess-3` is on `other`. All names are synthetic.
+/// Three projects with one open session each (one project is quiet), one
+/// claim and one agent event.
+const WORK_CLI: &[&[&str]] = &[
+    &["machine", "set", "personal"],
+    &["config", "set", "timezone", "America/New_York"],
+    &["work", "project", "add", "synth"],
+    &["work", "project", "add", "calm"],
+    &["work", "project", "add", "other"],
+    &["work", "session", "open", "synth", "--id", "sess-1"],
+    &["work", "session", "open", "calm", "--id", "sess-2"],
+    &["work", "session", "open", "other", "--id", "sess-3"],
+    &[
+        "work",
+        "project",
+        "set",
+        "calm",
+        "--quiet-until",
+        "2026-12-01",
+    ],
+    &[
+        "work",
+        "claim",
+        "take",
+        "file:notes.md",
+        "--session",
+        "sess-1",
+    ],
+    &["work", "agent", "event", "bot", "started the review"],
+];
+
 fn work_setup() -> Home {
     prepare_setup(&Setup {
         id: "work-claims",
-        cli: &[
-            &["machine", "set", "personal"],
-            &["config", "set", "timezone", "America/New_York"],
-            &["work", "project", "add", "synth"],
-            &["work", "project", "add", "calm"],
-            &["work", "project", "add", "other"],
-            &["work", "session", "open", "synth", "--id", "sess-1"],
-            &["work", "session", "open", "calm", "--id", "sess-2"],
-            &["work", "session", "open", "other", "--id", "sess-3"],
-            &[
-                "work",
-                "project",
-                "set",
-                "calm",
-                "--quiet-until",
-                "2026-12-01",
-            ],
-            &[
-                "work",
-                "claim",
-                "take",
-                "file:notes.md",
-                "--session",
-                "sess-1",
-            ],
-            &["work", "agent", "event", "bot", "started the review"],
-        ],
+        cli: WORK_CLI,
         files: &[],
     })
 }
@@ -847,7 +858,7 @@ fn work_commands_refuse_what_they_do_not_port() {
     let redacted = prepare_setup(&Setup {
         id: "work-redaction",
         cli: &[],
-        files: &[("profile.yaml", "name: Synthetic Person\n")],
+        files: &[ODD_PROFILE],
     });
     assert!(
         !check(
@@ -1044,10 +1055,7 @@ fn wave4_commands_refuse_what_they_do_not_port() {
     let redacted = prepare_setup(&Setup {
         id: "wave4-redaction",
         cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("profile.yaml", "name: Synthetic Person\n"),
-        ],
+        files: &[(".plaintext", ""), ODD_PROFILE],
     });
     for (words, label) in [
         (
@@ -1195,4 +1203,195 @@ fn wave10_comparison_detects_a_planted_difference() {
     assert_ne!(one, two);
     assert_eq!(one.code, Some(0));
     assert!(one.stdout.starts_with("mail: 0 message(s)"));
+}
+
+// ---------- redaction: the lines Python prints through `say` ----------
+
+fn native(home: &Home, args: &[&str]) -> String {
+    observe(home, args, &Side::Native).stdout
+}
+
+const SAVE_IT: &str = "save it: [REDACTED] [REDACTED] replace <target> --file <[REDACTED] file>\n";
+
+/// Every text line prints through `say`: with terms to redact, the native
+/// lines are Python's lines. A `--json` text is a plain `print` and stays
+/// as it is, except the one of `work agent show`, which is a `say` text.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "say-work",
+        cli: WORK_CLI,
+        files: &[
+            ("in/ack.json", ACK_THREAD),
+            ("in/deploy.json", DEPLOY_THREAD),
+            ("in/change.json", CHANGE_THREAD),
+            ("in/draft-change.txt", DRAFT_CHANGE),
+            ("in/sent.txt", SENT),
+            ("in/same.txt", SENT),
+            (
+                "in/other.txt",
+                "Thanks for the review.\nI fixed the tests.\nMore soon.\n",
+            ),
+            SAY_TERMS,
+        ],
+    });
+    let p = |rel: &str| path(&home, rel);
+    let (ack, deploy, change) = (p("in/ack.json"), p("in/deploy.json"), p("in/change.json"));
+    let (d_change, sent, same, other) = (
+        p("in/draft-change.txt"),
+        p("in/sent.txt"),
+        p("in/same.txt"),
+        p("in/other.txt"),
+    );
+    let cases: Vec<(Vec<&str>, String)> = vec![
+        // `draft fit` appends its event row itself: one `say` per text,
+        // redacted in the handler.
+        (
+            vec!["draft", "fit", "--thread", &ack],
+            "[REDACTED]: emoji (the newest [REDACTED] is a small acknowledgement: react, do not reply)\nemoji: :pray:\n".into(),
+        ),
+        (
+            vec!["draft", "fit", "--thread", &deploy],
+            format!("[REDACTED]: ack (a release has started: approve or acknowledge)\ntext: Looks good, approved. [REDACTED] for shipping this.\n{SAVE_IT}"),
+        ),
+        (
+            vec!["draft", "fit", "--thread", &deploy, "--major", "the totals are wrong"],
+            format!("[REDACTED]: stop (a release has started and you named a major issue)\ntext: Please hold the release: the totals are wrong\n{SAVE_IT}"),
+        ),
+        (
+            vec!["draft", "fit", "--thread", &change, "--draft", &d_change, "--seen", "10"],
+            "[REDACTED]: reply (1 newer [REDACTED](s) since your [REDACTED]: re-read them and re[REDACTED])\nstale: 1 newer [REDACTED](s) since the one your [REDACTED] answers\n".into(),
+        ),
+        (
+            vec!["draft", "check", "--sent", &sent, "--read-back", &same],
+            "[REDACTED] check: the read-back matches (42 [REDACTED])\n".into(),
+        ),
+        // An `error:` line is one `say` text.
+        (
+            vec!["draft", "check", "--sent", &sent, "--read-back", &other],
+            "error: the read-back differs at line 2 (52 vs 42 [REDACTED]): the chat tool kept other text (breaks US-98)\n".into(),
+        ),
+        // A note after a write is one `say` text.
+        (
+            vec!["work", "claim", "take", "browser:sso", "--session", "sess-1"],
+            "[REDACTED] browser:sso for [REDACTED] sess-1 until 09:30; release it when done: [REDACTED] work claim release browser:sso --[REDACTED] sess-1\n".into(),
+        ),
+        (
+            vec!["work", "claim", "release", "file:notes.md", "--session", "sess-1"],
+            "[REDACTED] file:notes.md\n".into(),
+        ),
+        (
+            vec!["work", "claim", "release", "browser:sso", "--session", "sess-1"],
+            "error: [REDACTED] sess-1 holds no claim on browser:sso ([REDACTED] work claim list) (breaks US-107)\n".into(),
+        ),
+        // A listing: served only when the result cannot depend on how
+        // Python groups its lines.
+        (
+            vec!["work", "claim", "list"],
+            "  file:([REDACTED])  [REDACTED] sess-1  until 09:30\n[REDACTED]: 1 held\n".into(),
+        ),
+        (
+            vec!["work", "agent", "event", "bot", "did a thing"],
+            "[REDACTED]: bot running; [REDACTED] activity on Work shows it within seconds\n".into(),
+        ),
+        (
+            vec!["work", "agent", "event", "bot", "x", "--session", "sess-1", "--run", "other"],
+            "error: --[REDACTED] sets the run and the project: leave out --run and --project (breaks US-91)\n".into(),
+        ),
+        (
+            vec!["work", "agent", "show"],
+            concat!(
+                "1 run(s): 1 running, 0 quiet, 0 done, 0 failed\n",
+                "  running  bot  (no project)  1 event(s), last 2026-11-20T14:00:00+00:00\n",
+                "titles and links [REDACTED]: stdout is not a terminal and no plugin policy allows [REDACTED]s to read business data\n",
+            )
+            .into(),
+        ),
+        // Fixed words and counts after the `mail.fetch` event row.
+        (
+            vec!["mail", "scan"],
+            "[REDACTED]: 0 [REDACTED](s) from 0 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n".into(),
+        ),
+        (
+            vec!["research", "page", "http://example.com/page"],
+            "error: research page needs an https URL\n".into(),
+        ),
+    ];
+    for (words, text) in &cases {
+        assert!(check(&home, words, true, "say-work"), "{words:?}");
+        assert_eq!(&native(&home, words), text, "{words:?}");
+    }
+    // Plain `print` calls: the words `message`, `session` and `claims` stay.
+    for (words, kept) in [
+        (
+            vec!["draft", "fit", "--thread", &ack, "--json"],
+            "\"reason\": \"the newest message is a small acknowledgement: react, do not reply\"",
+        ),
+        (
+            vec!["work", "claim", "list", "--json"],
+            "{\"claims\": [{\"session\": \"sess-1\", ",
+        ),
+    ] {
+        assert!(check(&home, &words, true, "say-work json"), "{words:?}");
+        let text = native(&home, &words);
+        assert!(text.contains(kept), "{text}");
+        assert!(!text.contains("[REDACTED]"), "{text}");
+    }
+    // The JSON of `work agent show` is one `say` text: a term hides a key.
+    let shown = ["work", "agent", "show", "--json"];
+    assert!(check(&home, &shown, true, "say-work agent json"));
+    let text = native(&home, &shown);
+    assert!(
+        text.contains("\"runs\": [{\"[REDACTED]\": \"bot\", "),
+        "{text}"
+    );
+    assert!(!text.contains("\"agent\""), "{text}");
+
+    let store = prepare_setup(&Setup {
+        id: "say-drafts",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("in/draft.txt", "Thanks, merged it.\nI will follow up.\n"),
+            (
+                "drafts/c283d17aeab8d626409a5aa3.txt",
+                "Saved reply for the synthetic chat.\n",
+            ),
+            ("drafts/5a732c310e01ae516185c138.txt", "An older draft.\n"),
+            ("work/sessions.json", HELD_SESSIONS),
+            SAY_TERMS,
+        ],
+    });
+    let draft = path(&store, "in/draft.txt");
+    let held = "error: slack-[REDACTED]:([REDACTED]) is [REDACTED] by [REDACTED] sess-7 until 23:00: skip it, or pass that [REDACTED]'s --[REDACTED] (breaks US-98)\n";
+    let cases: Vec<(Vec<&str>, &str)> = vec![
+        (
+            vec!["draft", "show", "chat:a1"],
+            "[REDACTED] chat:a1: 35 [REDACTED], never sent (text [REDACTED]: stdout is not a terminal and no plugin policy allows [REDACTED]s to read business data)\n",
+        ),
+        (
+            vec!["draft", "show", "chat:none"],
+            "error: no [REDACTED] saved for chat:none (the live cycle lists each target it saved: [REDACTED] work live cycle) (breaks US-98)\n",
+        ),
+        (
+            vec!["draft", "replace", TARGET, "--file", &draft],
+            "[REDACTED] saved and read back: 36 [REDACTED] match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-[REDACTED]:C123/1700000000.000100`\n",
+        ),
+        // The JSON of a saved draft is a plain `print`.
+        (
+            vec!["draft", "replace", "C555/1", "--file", &draft, "--json"],
+            "{\"same\": true, \"sent_chars\": 36, \"uses\": \"slack-draft:C555/1\", \"storage\": \"local\", \"chat_tool_saved\": false}\n",
+        ),
+        // An error line is a `say` text with or without `--json`.
+        (vec!["draft", "replace", "C999/1", "--file", &draft], held),
+        (
+            vec!["draft", "replace", "C999/1", "--file", &draft, "--json"],
+            held,
+        ),
+    ];
+    for (words, text) in &cases {
+        assert!(check(&store, words, true, "say-drafts"), "{words:?}");
+        assert_eq!(&native(&store, words), text, "{words:?}");
+    }
 }

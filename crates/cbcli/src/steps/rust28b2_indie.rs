@@ -375,7 +375,7 @@ fn str_of(value: Option<&Canon>) -> Option<&str> {
 }
 
 /// `indie run` beyond the narrow case; None refuses.
-pub fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+pub fn usual(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if args.flag("json") || !plain_root(&ctx.root) {
         return None;
     }
@@ -774,7 +774,7 @@ pub fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = new_id(&kept, &folder, &stamp, seq)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(&page, &id, &day);
-    let data = summary_json(&page, &stamp, &id, &path.display().to_string(), seq);
+    let data = summary_json(&page, &stamp, &id, &path.display().to_string(), seq, terms);
     std::fs::write(&path, &html).ok()?;
     std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
     std::fs::write(folder.join("latest.html"), &html).ok()?;
@@ -972,22 +972,9 @@ fn render(page: &Page, id: &str, day: &str) -> String {
     html
 }
 
-fn s(text: &str) -> Json {
-    Json::Str(clean(text))
-}
-
-/// `report._clean` with no redaction terms.
-fn clean(text: &str) -> String {
-    text.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(300)
-        .collect()
-}
-
 /// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
-fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String {
+fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[String]) -> String {
+    let s = |text: &str| super::unowned::clean_summary(text, terms);
     let mut counts: Vec<(String, Json)> = page
         .counts
         .iter()

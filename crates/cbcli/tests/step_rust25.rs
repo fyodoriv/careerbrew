@@ -868,6 +868,12 @@ fn changes_matches_python() {
         ),
         ("changes-again", BASELINE, &[PLAIN], "changes unchanged"),
         (
+            "changes-empty-plugin-lock",
+            &[],
+            &[PLAIN, ("plugins.lock.json", r#"{"plugins":{}}"#)],
+            "changes with an empty plugin lock",
+        ),
+        (
             "changes-sealed-again",
             BASELINE,
             &[],
