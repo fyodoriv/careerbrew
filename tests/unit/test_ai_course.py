@@ -3,10 +3,18 @@
 import os
 import subprocess
 
+import pytest
+
 from careerbrew import paths
 from careerbrew.tutor import exercises
 
 START = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "start.sh"
+
+
+@pytest.fixture(autouse=True)
+def shipped_exercises(monkeypatch):
+    """These tests check the shipped files, not the small fixture set the other unit tests use."""
+    monkeypatch.delenv("CAREERBREW_EXERCISES")
 
 
 def _ai_exercises():
@@ -35,13 +43,14 @@ def _git(folder, *args):
 
 
 def test_the_course_script_never_changes_a_folder_it_did_not_make(tmp_path):
-    mine = tmp_path / "agents-course"  # the first guide's name, on the reader's own repository
-    mine.mkdir()
+    course = tmp_path / "course"
+    mine = course / "agents-course"  # the first guide's name, on the reader's own repository
+    mine.mkdir(parents=True)
     _git(mine, "init", "-q")
     _git(mine, "remote", "add", "origin", "https://example.com/mine.git")
     env = {**os.environ, "GIT_ALLOW_PROTOCOL": "file"}  # no network in a test
-    done = subprocess.run(["bash", str(START), str(tmp_path)], capture_output=True, text=True, env=env, check=False)
+    done = subprocess.run(["bash", str(START), str(course)], capture_output=True, text=True, env=env, check=False)
     assert done.returncode != 0
     assert str(mine) in done.stderr
     assert _git(mine, "config", "remote.origin.url") == "https://example.com/mine.git"
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["agents-course"]
+    assert sorted(p.name for p in course.iterdir()) == ["agents-course"]

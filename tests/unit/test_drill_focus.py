@@ -65,7 +65,8 @@ def test_the_ai_engineering_goal_serves_its_drill_topics_first(topics):
     assert (served in engine.AI_DRILL_TOPICS) is bool(topics)
 
 
-def test_ai_cards_come_up_under_the_ai_engineering_goal():
+def test_ai_cards_come_up_under_the_ai_engineering_goal(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_PUBLIC_CARDS")  # the shipped deck holds the AI cards
     goals.set_upcoming({"kind": "job-search", "title": "Synthetic", "topics": ["ai engineering"]})
     assert cards.queue(limit=1, topics=goals.focus()["card_topics"])[0]["topic"] == "ai engineering"
 
