@@ -32,6 +32,8 @@ tests:
   expected: 0.0001, note: cached is cut to the input}
 - {args: [{input_tokens: 1, output_tokens: 1}, {input: 0.15, output: 0.6}], expected: 1.0e-06, note: 'a
     tiny call: 0.00000075 rounds up'}
+- {args: [{input_tokens: 1000000, output_tokens: 0}, {input: 3, cached_input: 0.3, output: 15}], expected: 3.0,
+    note: nothing was cached}
 hints:
 - cached = min(usage.get('cached_tokens', 0), usage['input_tokens']).
 - Subtract the cached tokens from the input before pricing the rest.

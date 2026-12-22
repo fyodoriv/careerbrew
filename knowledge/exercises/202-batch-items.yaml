@@ -30,6 +30,8 @@ tests:
     goes alone}
 - {args: [['', '', ''], 2, 1], expected: [['', ''], ['']], note: empty strings still count as items}
 - {args: [[ab, cd, ef], 2, 3], expected: [[ab], [cd], [ef]]}
+- {args: [[aaaa, bb, cc], 10, 4], expected: [[aaaa], [bb, cc]], note: an exact fit stays in a later batch
+      too}
 hints:
 - Keep the current batch and its total size.
 - Start a new batch only when the current one is not empty and the next item would break a limit.

@@ -501,11 +501,15 @@ fn teach_next_matches_python() {
         files: &[],
     };
     // Python's JSON holds the wall clock (`started`), so two Python runs may
-    // differ: check only the native refusal here.
+    // differ: check only that Rust serves it, with the step's id.
     let json = prepare_setup(&json);
     let native = common::observe(&json, &["teach", "next", "--json"], &common::Side::Native);
-    assert_eq!(native.code, Some(64), "teach.next --json served");
-    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert_eq!(native.code, Some(0), "teach.next --json");
+    assert!(
+        native.stdout.contains("\n \"id\": \"goal:"),
+        "{}",
+        native.stdout
+    );
     let refused: [(&str, &'static [(&str, &str)]); 9] = [
         ("next-corp", &[CORPORATE]),
         ("next-terms", &[TERMS, ("approvals.json", APPROVALS)]),
@@ -552,6 +556,166 @@ fn teach_next_matches_python() {
             &["teach", "next"],
             id,
         );
+    }
+}
+
+/// A lesson comes first: no new cards today.
+const LESSON_FIRST: &[(&str, &str)] = &[
+    ("settings.yaml", "timezone: UTC\ncards_new_per_day: 0\n"),
+    ("goals.yaml", SHORT_GOAL),
+];
+
+/// The native job has no Python. `tests/unit/test_teach_drills.py` pins the
+/// same codes and lines for Python.
+#[test]
+fn teach_complete_answers_like_python() {
+    strict(NOW);
+    // Route key: "teach.complete". The text answer holds no wall clock.
+    const AGAIN: &str = "next: Lesson: graphs\nid: lesson:graphs#1\n";
+    let confirmed = "Confirmed. Now try it on a real problem.\nnext: Count the land masses\nid: exercise:number-of-islands\n";
+    let later = "That is fine. Read it once more, then explain it in your own words; it will come back tomorrow.\n";
+    let not_yet = format!("{later}{AGAIN}");
+    // A skipped lesson waits a day, so the next pattern's lesson comes first.
+    let skipped =
+        "Skipped for now.\nnext: Lesson: arrays and hashing\nid: lesson:arrays-and-hashing\n";
+    let cases: [(&str, &[&str], i32, &str); 6] = [
+        (
+            "complete-lesson",
+            &["teach", "complete", "lesson:graphs", "--confirm", "yes", "--seconds", "60"],
+            0,
+            confirmed,
+        ),
+        (
+            "complete-not-yet",
+            &["teach", "complete", "lesson:graphs", "--confirm", "not-yet", "--seconds", "60"],
+            0,
+            &not_yet,
+        ),
+        (
+            "complete-skip",
+            &["teach", "complete", "lesson:graphs", "--skip", "--seconds", "5"],
+            0,
+            skipped,
+        ),
+        (
+            "complete-stale",
+            &["teach", "complete", "lesson:graphs#3", "--confirm", "yes", "--seconds", "60"],
+            2,
+            "error: lesson:graphs#3 is not the current step; it is lesson:graphs. Run `careerbrew teach next --json`.\n",
+        ),
+        (
+            "complete-wrong-flag",
+            &["teach", "complete", "lesson:graphs", "--rating", "good", "--seconds", "60"],
+            2,
+            "error: a lesson step takes --confirm and --explain-file, not --rating\n",
+        ),
+        (
+            "complete-bad-seconds",
+            &["teach", "complete", "lesson:graphs", "--confirm", "yes", "--seconds", "86401"],
+            2,
+            "error: --seconds must be from 0 to 86400\n",
+        ),
+    ];
+    for (id, args, code, stdout) in cases {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: LESSON_FIRST,
+        });
+
+        let seen = common::observe(&home, args, &common::Side::Native);
+        assert_eq!(seen.code, Some(code), "{id}");
+        assert_eq!(seen.stdout, stdout, "{id}");
+        let wrote = seen
+            .files
+            .iter()
+            .any(|f| f.starts_with("teach/steps.jsonl "));
+        assert_eq!(wrote, code == 0, "{id}: {:?}", seen.files);
+    }
+}
+
+/// At work a due card outside the AI areas is not served. The text of a card
+/// step stays Python, so serving it here would exit 64.
+#[test]
+fn teach_next_at_work_skips_an_interview_card() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "next-work-cards",
+        cli: &[],
+        files: &[
+            LESSON_FIRST[0],
+            LESSON_FIRST[1],
+            CORPORATE,
+            (
+                "tutor/card-state.json",
+                r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-19T09:00:00+00:00", "last_review": "2026-11-19T08:59:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#,
+            ),
+        ],
+    });
+
+    let seen = common::observe(&home, &["teach", "next"], &common::Side::Native);
+
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    assert_eq!(
+        seen.stdout,
+        "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
+    );
+}
+
+/// A step is recognised as far back as the last saved step: a card that fell due
+/// during three hours of work, or a lesson that came back at midnight, does not
+/// refuse it. A claim after today's time is spent is still refused.
+#[test]
+fn teach_complete_recognises_a_long_step() {
+    const DUE: &str = r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-20T06:30:00+00:00", "last_review": "2026-11-20T06:29:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#;
+    const SKIPPED: &str = "{\"at\": \"2026-11-19T23:00:00+00:00\", \"kind\": \"lesson\", \"outcome\": \"skipped\", \"seconds\": 0, \"ref\": \"graphs\", \"rules\": \"x\"}\n";
+    const SPENT: &str = "{\"at\": \"2026-11-20T08:00:00+00:00\", \"kind\": \"card\", \"outcome\": \"good\", \"seconds\": 600, \"ref\": \"x\", \"rules\": \"x\"}\n";
+    let cases: [(&str, &str, (&str, &str), &str, &str, i32); 3] = [
+        (
+            "long-card",
+            "2026-11-20T09:00:00",
+            ("tutor/card-state.json", DUE),
+            "lesson:graphs",
+            "10800",
+            0,
+        ),
+        (
+            "long-midnight",
+            "2026-11-20T00:02:00",
+            ("teach/steps.jsonl", SKIPPED),
+            "lesson:arrays-and-hashing",
+            "480",
+            0,
+        ),
+        (
+            "long-spent",
+            "2026-11-20T09:00:00",
+            ("teach/steps.jsonl", SPENT),
+            "lesson:graphs",
+            "86400",
+            2,
+        ),
+    ];
+    for (id, now, file, step, seconds, code) in cases {
+        strict(now);
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[LESSON_FIRST[0], LESSON_FIRST[1], file],
+        });
+
+        let args = [
+            "teach",
+            "complete",
+            step,
+            "--confirm",
+            "yes",
+            "--seconds",
+            seconds,
+        ];
+        let seen = common::observe(&home, &args, &common::Side::Native);
+
+        assert_eq!(seen.code, Some(code), "{id}: {}", seen.stdout);
     }
 }
 
