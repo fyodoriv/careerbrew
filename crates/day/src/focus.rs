@@ -59,7 +59,12 @@ struct Ladder {
 /// None when the ladder cannot be assessed.
 fn ladder(at: &DateTime<FixedOffset>) -> Option<Ladder> {
     let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
-    let gaps = careerbrew_career::promo::gaps(&asm);
+    Some(horizons(&asm))
+}
+
+/// The quarter, year and company competencies of one assessment.
+fn horizons(asm: &careerbrew_career::promo::Assessment) -> Ladder {
+    let gaps = careerbrew_career::promo::gaps(asm);
     let quarter = gaps.first().map(|gap| {
         let how = if gap.how_to_close.is_empty() {
             "add evidence for this competency"
@@ -88,11 +93,11 @@ fn ladder(at: &DateTime<FixedOffset>) -> Option<Ladder> {
                 .then_with(|| a.id.cmp(&b.id))
         })
         .map(|r| r.id.clone());
-    Some(Ladder {
+    Ladder {
         quarter,
         year,
         company,
-    })
+    }
 }
 
 /// `focus.build(now)`: `next_step`, then the Today, This week, This month
@@ -107,8 +112,12 @@ pub fn build(
 ) -> Option<Build> {
     let day = now.div_euclid(DAY_US);
 
-    // Right now: `next_step`. With no meeting the window runs to work end.
-    let window = (plan::at(day, 0, planner.inputs.end_min) - now).div_euclid(60_000_000);
+    // Right now: `next_step`. In a meeting, or just before one, it names no
+    // task and builds no plan.
+    let window = match planner.moment(day, now) {
+        plan::Moment::Free(window) => window,
+        plan::Moment::Meeting | plan::Moment::Prepare(_) => 0,
+    };
     let mut kept: Option<(Canon, usize)> = None;
     let now_task = if window <= 0 {
         None
@@ -186,4 +195,40 @@ pub fn build(
         year_first: ladder.year,
         company_first: ladder.company,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// `focus.py` `_quarter`, `_year`, `_company` with evidence: the year
+    /// skips both of the quarter's gaps, and a tie at the top weight goes to
+    /// the lower coverage, not the first id.
+    #[test]
+    fn evidence_skips_quarter_gaps_and_breaks_the_company_tie() {
+        let comp = |id: &str, weight: i64| {
+            json!({"id": id, "name": id, "weight": weight, "effort": 1,
+                   "signals": {}, "expect": {"senior": 4}})
+        };
+        let ladder = json!({"origin": "base", "levels": ["senior"], "competencies": [
+            comp("alpha", 3), comp("beta", 3), comp("gamma", 2), comp("delta", 1),
+        ]});
+        let at = DateTime::parse_from_rfc3339("2026-11-30T10:00:00+00:00").unwrap();
+        let evidence = [json!({"title": "synthetic", "tags": ["dim:alpha"],
+                               "at": "2026-11-20T10:00:00+00:00"})];
+        let asm = careerbrew_career::promo::assess_inputs(
+            "synthetic",
+            "senior",
+            &at,
+            &ladder,
+            &evidence,
+            &Default::default(),
+        );
+        let got = horizons(&asm);
+        assert_eq!(got.quarter.map(|q| q.0).as_deref(), Some("beta"));
+        // alpha has the largest shortfall, but the quarter already names it.
+        assert_eq!(got.year.as_deref(), Some("gamma"));
+        assert_eq!(got.company.as_deref(), Some("beta"));
+    }
 }

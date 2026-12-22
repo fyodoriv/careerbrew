@@ -795,10 +795,10 @@ fn plugin_add_then_remove_then_add_matches_python() {
         "plugin.add"
     ));
     // Nothing is installed now: Python prints its error.
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["plugin", "remove", "synth-plugin"],
-        false,
+        true,
         "plugin.remove"
     ));
 }
@@ -916,10 +916,10 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
         false,
         "two plugins"
     ));
-    assert!(!assert_same(
+    assert!(assert_same(
         &two,
         &["plugin", "remove", "synth-missing"],
-        false,
+        true,
         "not installed"
     ));
     let one = prepare_setup(&Setup {

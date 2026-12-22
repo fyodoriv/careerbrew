@@ -259,10 +259,19 @@ fn stamp_form(text: &str) -> Option<bool> {
     if !(digits(&b[11..13]) && b[13] == b':' && digits(&b[14..16])) {
         return None;
     }
+    // Python refuses an impossible date or time, and overflows when a time
+    // on the first or last day moves to another offset.
+    let day = chrono::NaiveDate::parse_from_str(text.get(..10)?, "%Y-%m-%d").ok()?;
+    let first = chrono::NaiveDate::from_ymd_opt(1, 1, 1)?;
+    let last = chrono::NaiveDate::from_ymd_opt(9999, 12, 31)?;
+    let at_most = |from: usize, max: &[u8]| &b[from..from + 2] <= max;
+    if day <= first || day >= last || !at_most(11, b"23") || !at_most(14, b"59") {
+        return None;
+    }
     let mut rest = &b[16..];
     let mut seconds = false;
     if rest.first() == Some(&b':') {
-        if rest.len() < 3 || !digits(&rest[1..3]) {
+        if rest.len() < 3 || !digits(&rest[1..3]) || &rest[1..3] > b"59".as_slice() {
             return None;
         }
         rest = &rest[3..];
@@ -278,7 +287,11 @@ fn stamp_form(text: &str) -> Option<bool> {
         [] => Some(false),
         b"Z" if seconds => Some(true),
         [sign, h1, h2, b':', m1, m2]
-            if seconds && (*sign == b'+' || *sign == b'-') && digits(&[*h1, *h2, *m1, *m2]) =>
+            if seconds
+                && (*sign == b'+' || *sign == b'-')
+                && digits(&[*h1, *h2, *m1, *m2])
+                && [*h1, *h2] <= *b"23"
+                && [*m1, *m2] <= *b"59" =>
         {
             Some(true)
         }
@@ -321,6 +334,44 @@ pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
     Some(())
 }
 
+/// `settings.yaml` as Python `local_tz()` can read it: empty or a map, whose
+/// `timezone`, if set, names the zone the components use.
+pub(super) fn zone_settings(root: &Path) -> Option<Value> {
+    let settings: Value =
+        careerbrew_projects::read_yaml(root, "settings.yaml", Default::default()).ok()?;
+    if !(settings.is_null() || settings.is_object()) {
+        return None;
+    }
+    if let Some(zone) = settings.get("timezone").filter(|zone| !zone.is_null()) {
+        let name = zone.as_str()?;
+        if !name.is_empty() && careerbrew_tutor::local_zone(root).name() != name {
+            return None;
+        }
+    }
+    Some(settings)
+}
+
+/// Pins the components' clock to `calendar.now()` for a command that reads
+/// one instant: the local time and its offset, a clock-change day included.
+/// A pin with an offset stays. None for a pin that is not a time, or a
+/// `timezone` setting that names no zone.
+pub(crate) fn pin_local_clock(root: &Path) -> Option<()> {
+    zone_settings(root)?;
+    match std::env::var("CAREERBREW_NOW") {
+        Ok(pin) if !pin.is_empty() => {
+            if stamp_form(&pin)? {
+                return chrono::DateTime::parse_from_rfc3339(&pin).ok().map(|_| ());
+            }
+        }
+        Ok(_) | Err(std::env::VarError::NotPresent) => {}
+        Err(_) => return None,
+    }
+    let (now, _, _) = local_now(root)?;
+    std::env::set_var("CAREERBREW_NOW", now);
+    std::env::set_var("CAREERBREW_VERSION", crate::events::version());
+    Some(())
+}
+
 fn restore_now(pinned: Option<&str>) {
     match pinned {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),
@@ -340,19 +391,7 @@ fn restore_now(pinned: Option<&str>) {
 /// change that the two sides could read differently. It also exports the
 /// package version the components stamp on their event rows.
 pub(crate) fn pin_clock(root: &Path) -> Option<Value> {
-    let settings: Value =
-        careerbrew_projects::read_yaml(root, "settings.yaml", Default::default()).ok()?;
-    if !(settings.is_null() || settings.is_object()) {
-        return None;
-    }
-    if let Some(zone) = settings.get("timezone") {
-        if !zone.is_null() {
-            let name = zone.as_str()?;
-            if !name.is_empty() && careerbrew_tutor::local_zone(root).name() != name {
-                return None;
-            }
-        }
-    }
+    let settings = zone_settings(root)?;
     let pinned = std::env::var("CAREERBREW_NOW").ok();
     let aware = match &pinned {
         Some(text) => stamp_form(text)?,
@@ -1232,7 +1271,8 @@ fn history_home_ok(root: &Path, dir: &Path) -> Option<()> {
                     | "day/.work-history.json.lock"
                     | "work/feed/.lock"
             )
-            || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"));
+            || (rel.starts_with("day/.pm-sent-") && rel.ends_with(".lock"))
+            || super::rust15::initial_list_ok(root, &rel);
         if !known {
             return None;
         }
@@ -1310,9 +1350,12 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
+    // The command reads no setting but the zone; `init`'s own keys change nothing.
+    let init = |key: &str| matches!(key, "ladder" | "target_level" | "backup_targets");
     if settings
         .as_object()
-        .is_some_and(|map| map.keys().any(|key| key != "timezone"))
+        .is_some_and(|map| map.keys().any(|key| key != "timezone" && !init(key)))
+        || !super::rust15::init_settings_ok(&settings)
     {
         return None;
     }
@@ -3100,6 +3143,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
             || rel == plan
+            // Earlier run pages are output: the planner reads none.
+            || rel.starts_with("out/reports/")
             || super::rust15::initial_list_ok(root, &rel)
             || (kind.is_file() && extra(&rel));
         if !known {
@@ -3368,8 +3413,10 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if ctx.root.join("work/tasks.yaml").exists() && args.text("date").is_none() {
         let (day, record, n) = super::rust28c::task_plan(ctx)?;
         let data = careerbrew_setup::value::from_canon(&record);
+        let meetings = data["meetings"].as_array()?.len();
+        let errors = data["calendar_errors"].as_array()?;
         let mut line = format!(
-            "plan for {day}: 0 meeting(s), {} free min, {} focus min, estimates x{}\n",
+            "plan for {day}: {meetings} meeting(s), {} free min, {} focus min, estimates x{}\n",
             data["free_minutes"], data["focus_minutes"], data["calibration"]
         );
         for item in data["schedule"].as_array()? {
@@ -3392,6 +3439,9 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         if !unplaced.is_empty() {
             line.push_str(&format!("  not today (no room): {}\n", unplaced.join(", ")));
         }
+        for error in errors {
+            line.push_str(&format!("  calendar error {}\n", error.as_str()?));
+        }
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
         if context
@@ -3404,13 +3454,11 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
                 1,
             ));
         }
-        super::rust28c::plan_event(ctx, n);
+        super::rust28c::calendar_errors(ctx, errors.len(), 1);
+        super::rust28c::plan_event(ctx, meetings, n);
         return Some(plan_output(ctx, started, line));
     }
     let plan = plan_ctx(ctx, false)?;
-    if !plan.run_pages_off {
-        return None;
-    }
     let day = match args.get("date") {
         crate::args::Value::Missing => plan.today.clone(),
         crate::args::Value::Text(text) if text.is_empty() => plan.today.clone(),
@@ -3434,11 +3482,43 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
     let text = empty_plan(&day, free);
+    // The page's terms and time, read and checked before the first write.
+    let pages = if plan.run_pages_off {
+        None
+    } else if careerbrew_day::page::writable(root) {
+        Some((ctx.say_terms()?, careerbrew_workday::now()))
+    } else {
+        return None;
+    };
     plan.context
         .store()
         .write_text_if_changed(&path, &text)
         .ok()?;
     plan_event(ctx, DAY_PLAN_EVENT, "");
+    if let Some((terms, now)) = pages {
+        let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
+        let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
+        let written =
+            careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)?;
+        super::unowned::emit_fields(
+            root,
+            "report.write",
+            &[
+                ("command", Canon::Str(run.run.into())),
+                ("status", Canon::Str(written.status.into())),
+                ("done", super::unowned::canon_int(run.done.len())),
+                ("blockers", super::unowned::canon_int(run.blockers.len())),
+                ("next", super::unowned::canon_int(run.next.len())),
+            ],
+        );
+        let line = format!("{} (agents: careerbrew report latest --json)", written.line);
+        let text = format!(
+            "{}\n{}\n",
+            redact(&format!("page: {}", written.page.display())),
+            redact(&line)
+        );
+        return Some(plan_output(ctx, started, text));
+    }
     Some(plan_output(
         ctx,
         started,
