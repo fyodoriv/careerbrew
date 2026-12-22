@@ -1,0 +1,209 @@
+//! `day log` over `careerbrew_day::log_build` (#1368): today's log for a home
+//! with tasks, results, the work feed, evidence and local calendars.
+//!
+//! It refuses (None, Python then runs it) before the first write on every
+//! home `rust28c` refuses for another file or setting, on a ranked project
+//! priority, and on a row only Python can read.
+use super::{
+    calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, planner,
+    settings, week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
+};
+use careerbrew_career::py::Re;
+use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
+use careerbrew_projects::{priorities, project_priority, projects};
+use chrono::{Datelike, NaiveDate};
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+/// The saved log: the day dict, its text, and the settings the PM update
+/// reads.
+pub(in crate::steps) struct Saved {
+    pub(in crate::steps) day: Value,
+    pub(in crate::steps) text: String,
+    pub(in crate::steps) work_days: [bool; 7],
+    pub(in crate::steps) title: String,
+    pub(in crate::steps) via: &'static str,
+    pub(in crate::steps) to: String,
+}
+
+/// `len()` of every done group.
+pub(super) fn done_count(day: &Value) -> usize {
+    day["done"].as_object().map_or(0, |groups| {
+        groups
+            .values()
+            .filter_map(Value::as_array)
+            .map(Vec::len)
+            .sum()
+    })
+}
+
+/// The data files the log reads besides the ones the planner checks.
+fn data_file(rel: &str) -> bool {
+    matches!(
+        rel,
+        "work/evidence.jsonl" | "work/feed/events.jsonl" | "work/feed/originals.jsonl"
+    ) || rel
+        .strip_prefix("day/")
+        .and_then(|name| name.strip_suffix(".jsonl"))
+        .is_some_and(|day| day.len() == 10 && careerbrew_day::iso_day(day).is_ok())
+}
+
+/// `feed.personal_ids()`: personal events and their Slack aliases.
+fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
+    let slack = Re::new(r"^slack:[^:]+:(\d+\.\d+)$", false);
+    let mut out = BTreeSet::new();
+    for event in events {
+        if careerbrew_day::truthy(event.as_object()?.get("personal")) {
+            let id = event["id"].as_str()?;
+            out.insert(id.to_owned());
+            if let Some(ts) = slack
+                .captures(id)
+                .and_then(|g| g.into_iter().next().flatten())
+            {
+                out.insert(format!("slack:{ts}"));
+            }
+        }
+    }
+    Some(out)
+}
+
+/// `daylog.save()`: the outer None refuses before any write, the inner one
+/// is a failed save. `check` runs on the built day before the first write of
+/// the log: None from it refuses, so a caller makes every later check there.
+/// `wall` is the one clock read of the run (`wall_now`).
+pub(in crate::steps) fn save_today<T>(
+    ctx: &Ctx,
+    wall: i64,
+    show: bool,
+    // Files the caller reads or writes itself, which the log reads nothing of.
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    // Only `--show` prints the log, and on a terminal Python prints all of it.
+    let served = if ctx.terminal() {
+        !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    } else {
+        hidden_view(ctx)?
+    };
+    if !served {
+        return None;
+    }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let root = &ctx.root;
+    let cfg = settings(&store, root, true)?;
+    let cfg_days = cfg.inputs.days;
+    let today = DayPlan::new(wall);
+    let day = today.day.0;
+    let home = home(root, today.day, true, true, &|rel| {
+        matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
+            || output_terms_file(rel)
+            || data_file(rel)
+            || also(rel)
+            // The empty lists `careerbrew init` writes.
+            || crate::steps::rust15::initial_list_ok(root, rel)
+    })?;
+    let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
+    if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, &planner) {
+        return None;
+    }
+    let parts = focus_parts(root, &planner, &today, &home)?;
+
+    let date = NaiveDate::parse_from_str(&today.day.to_string(), "%Y-%m-%d").ok()?;
+    let ahead = (1..=7).find(|n| planner.inputs.workday(day + n))?;
+    let tomorrow = date.checked_add_signed(chrono::Duration::days(ahead))?;
+    let week = planner.week(day, today.now, ahead + 1);
+    let placed = |ri: &usize| {
+        let task = &planner.tasks[planner.ranked[*ri].task];
+        log_build::Placed {
+            task: task.id.clone(),
+            title: task.title.clone(),
+        }
+    };
+    let (last, before) = week.split_last()?;
+    let held = before.iter().flatten().map(placed).collect::<Vec<_>>();
+    let planned = last.iter().map(placed).collect::<Vec<_>>();
+
+    // The planner places no project bonus, so a ranked project stays Python.
+    let ranked = project_priority::entries(root).ok()?;
+    if !ranked.is_empty() {
+        return None;
+    }
+    let events = careerbrew_feed::feed::load(root).ok()?;
+    let originals = careerbrew_feed::feed::originals(root).ok()?;
+    let rows = results::load(root, date).ok()?;
+    let tasks = priorities::load(root).ok()?;
+    let projects_file = projects::load(root).ok()?;
+    let linked = projects_file
+        .as_object()
+        .into_iter()
+        .flat_map(|every| every.values())
+        .flat_map(|project| project["tasks"].as_array().into_iter().flatten())
+        .map(|task| task.as_str().map(str::to_owned))
+        .collect::<Option<BTreeSet<_>>>()?;
+    let of = projects::task_projects(root).ok()?;
+    let advice = parts.advice();
+    let built = log_build::build(&log_build::Sources {
+        day: date,
+        tomorrow,
+        rows: &rows,
+        personal: &personal_ids(&events)?,
+        links: &log_parts::evidence_links(),
+        events: &events,
+        originals: &originals,
+        ranked: &ranked,
+        held: &held,
+        planned: &planned,
+        tasks: &tasks,
+        linked: &linked,
+        of: &of,
+        questions: &home.questions,
+        advice: &advice,
+        zone: careerbrew_tutor::local_zone(root),
+    })
+    .ok()?;
+    let text = log_view::render(&log_build::log_day(&built));
+    let work_days = cfg_days;
+    let saved = Saved {
+        day: built,
+        text,
+        work_days,
+        title: cfg.title,
+        via: cfg.via,
+        to: if cfg.via == "slack" {
+            cfg.slack
+        } else {
+            cfg.email
+        },
+    };
+    // Every refusal of this function comes before `check`, which may write.
+    let reads = week_reads(&planner, &today)?;
+    let items = i64::try_from(done_count(&saved.day)).ok()?;
+    let days = usize::try_from(ahead + 1).ok()?;
+    let checked = check(&saved)?;
+
+    // The writes and event rows, in Python's order: the week plan reads the
+    // calendar each day, then the focus build, then the log.
+    let calendar = &planner.inputs.calendar;
+    calendar_errors(ctx, calendar.errors.len(), days);
+    let written = focus_writes(ctx, &store, &today, calendar, &parts).and_then(|()| {
+        store
+            .write_text_if_changed(&root.join(format!("day/log-{}.md", today.day)), &saved.text)
+            .ok()
+    });
+    if written.is_none() {
+        return Some(None);
+    }
+    calendar_errors(ctx, calendar.errors.len(), reads);
+    super::emit(
+        ctx,
+        "day.log",
+        &[("items", super::F::I(items)), ("status", super::F::S("ok"))],
+    );
+    Some(Some((saved, checked)))
+}
+
+/// `calendar.is_workday` of the settings' days, Monday first.
+pub(in crate::steps) fn is_workday(days: &[bool; 7], date: NaiveDate) -> bool {
+    days[date.weekday().num_days_from_monday() as usize]
+}

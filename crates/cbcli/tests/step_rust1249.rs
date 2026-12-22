@@ -68,19 +68,11 @@ fn signed_plugin_planner_parity() {
     let focus = common::observe(&target, &focus, &common::Side::Native);
     assert!(focus.stdout.contains("[REDACTED]"), "{focus:?}");
     assert!(!focus.stdout.contains(term), "{focus:?}");
-    common::restore(&target);
-    let mut before = Vec::new();
-    common::walk(&target.data, &target.data, &mut before);
-    before.sort();
     for args in [&["day", "next"], &["day", "plan"]] {
-        let direct = common::observe(&target, args, &common::Side::Native);
-        assert_eq!(direct.code, Some(64), "{args:?}: {direct:?}");
-        assert!(
-            direct.stdout.is_empty() && direct.events.is_empty(),
-            "{direct:?}"
-        );
-        assert_eq!(direct.files, before, "{args:?}: wrote before handing off");
-        oracle::assert_same(&target, args, false, "signed plugin planner handoff");
+        let (out, _) = oracle::compare_live(&target, args, true, "signed plugin planner");
+        assert_eq!(out.code, Some(0), "{args:?}: {out:?}");
+        assert!(out.stdout.contains("[REDACTED]"), "{args:?}: {out:?}");
+        assert!(!out.stdout.contains(term), "{args:?}: {out:?}");
     }
 }
 

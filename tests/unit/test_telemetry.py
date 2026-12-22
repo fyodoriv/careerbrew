@@ -1341,3 +1341,12 @@ def test_users_refuses_a_project_that_is_not_an_id(home, monkeypatch, capsys):
     monkeypatch.setenv("CAREERBREW_POSTHOG_PERSONAL_KEY", READ_KEY)
     code, out, err = _users(capsys, "--project", "../admin")
     assert code == 1 and out == "" and "project id" in err
+
+
+def test_a_system_with_no_keychain_tool_has_no_key(home, monkeypatch):
+    def missing(*_args, **_kwargs):
+        raise FileNotFoundError("security")
+
+    monkeypatch.delenv("CAREERBREW_POSTHOG_KEY", raising=False)
+    monkeypatch.setattr(telemetry.secrets.subprocess, "run", missing)
+    assert telemetry.resolve_key() == ("", "none")

@@ -241,3 +241,160 @@ fn an_unknown_approval_id_with_non_printable_chars_is_reprd_like_python() {
         "'a\\x85\\u2028\\xa0\\u200b\\U000e0001\u{e9}'"
     );
 }
+
+fn scrub(text: &str, terms: &[&str]) -> String {
+    let terms = terms.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    careerbrew_policy::scrub::scrub_public(&Rules::python(), text, &terms, "an internal project")
+        .unwrap()
+}
+
+const TERMS: &[&str] = &[
+    "PROJECTZEBRA",
+    "AcmeSecretCustomer",
+    "Project Zebra",
+    "Acme Secret Customer",
+];
+
+#[test]
+fn public_export_removes_identifiers_and_cleans_the_join() {
+    let key = format!("key {}{} leaked", "AKIA", "ABCDEFGHIJKLMNOP");
+    for (text, fragment) in [
+        (key.as_str(), "AKIA"),
+        ("commit 3f9c2ab1d4e5 fixed it", "3f9c2ab1d4e5"),
+        ("merged PR !42", "!42"),
+        ("closed zebra-42", "zebra-42"),
+        ("for Project-Zebra team", "zebra"),
+        ("for Project Zebra team", "zebra"),
+        ("for project_zebra team", "zebra"),
+        ("with Acme Secret Customer", "secret"),
+        ("with Acme-Secret-Customer", "secret"),
+        ("the ＰＲＯＪＥＣＴＺＥＢＲＡ launch", "ＺＥＢＲＡ"),
+        ("the PROJ\u{200b}ECTZEBRA launch", "ECTZEBRA"),
+        ("ran C:\\Users\\bob\\zebra\\run.ps1", "Users"),
+        ("saved to \\\\fileserver\\share\\plans", "fileserver"),
+        ("host 10.0.0.12 and 192.168.1.5:8080", "10.0"),
+        ("ipv6 [::1] and fe80::1", "::1"),
+        ("posted in #team-zebra and #incidents", "#"),
+        ("thanks @jsmith and @alice.w", "@"),
+        ("see /browse/X-1 and /pages/123", "/browse"),
+        ("use go/zebra-dash", "go/"),
+        ("server host-01.lan", ".lan"),
+        ("mail bob at corp dot example dot com", "corp"),
+        ("mail bob[at]corp[dot]com", "corp"),
+        (
+            "see https://github.example.com/acme/zebra-billing-svc/pull/9",
+            "pull/9",
+        ),
+    ] {
+        let output = scrub(text, TERMS);
+        assert!(
+            !output.to_lowercase().contains(&fragment.to_lowercase()),
+            "{text}"
+        );
+        assert!(!output.contains("  "));
+        for suffix in [" and", " see", ":"] {
+            assert!(!output.ends_with(suffix));
+        }
+    }
+    let old = format!("old key {}{} revoked", "sk-", "ant-abc123def456ghi789");
+    let bot = format!("bot {}{} rotated", "xoxb", "-123-456-abc");
+    for (text, fragment) in [
+        (old.as_str(), "abc123"),
+        (bot.as_str(), "456"),
+        ("bucket s3://acme-zebra-bucket/exports", "s3:"),
+        ("pushed to ssh://git@host:22/r", "ssh"),
+        ("copied gs://b/x", "gs:"),
+        ("DM'd U012ABCDEF about it", "U012"),
+        ("deployed to k8s-prod-useast1 cluster", "useast1"),
+        (
+            "tracked in jira.corp.example.com/browse/ZBR-7 today",
+            "browse",
+        ),
+        ("closed ZBR-7", "ZBR-7"),
+        ("renamed old_service_name", "old_service"),
+    ] {
+        assert!(!scrub(text, TERMS)
+            .to_lowercase()
+            .contains(&fragment.to_lowercase()));
+    }
+    for (text, fragment) in [
+        ("call +1 415 555 0100 now", "555"),
+        ("call 415-555-0100 now", "555"),
+        ("at 1234 Main St office", "Main St"),
+        ("in room 4B Bldg 12 today", "Bldg"),
+        ("Met in building 12 today", "building"),
+        ("Met at desk B12 today", "desk"),
+        ("employee id 556677 noted", "556677"),
+    ] {
+        assert!(!scrub(text, TERMS).contains(fragment));
+    }
+}
+
+#[test]
+fn public_export_keeps_prose_and_flags_suspect_words() {
+    for text in [
+        "Built CI/CD for read/write paths",
+        "Moved to Node.js 20 and v1.2.3",
+        "Ran an A/B test on client/server code",
+        "Cut p99 latency 40% in 3 weeks",
+        "Kept 24/7 uptime with React/Redux in the U.S.",
+        "Moved k8s jobs and cut p99 3x",
+        "Added OAuth2 and IPv6 support",
+    ] {
+        assert_eq!(scrub(text, TERMS), text);
+    }
+    for (text, terms) in [
+        ("Led the migration of billing", &["Ion"][..]),
+        ("Built a cache layer for bit flags", &["Orbit"]),
+        ("Used or bit masks", &["Orbit"]),
+        ("Led building a new search index", &[]),
+        ("Automated the help desk triage", &[]),
+    ] {
+        assert_eq!(scrub(text, terms), text);
+    }
+    assert_eq!(
+        careerbrew_policy::allow::public_suspects(
+            "Ran the zebra-oncall rotation with BillingHub and on-call staff"
+        ),
+        ["BillingHub", "zebra-oncall"]
+    );
+}
+
+#[test]
+fn ambiguous_matches_block_export_and_complete_terms_are_replaced() {
+    let rules = Rules::python();
+    for (text, term) in [
+        ("Led the migration", "Ion"),
+        ("for Project Zebra team", "PROJECTZEBRA"),
+        ("with Acme Secret Customer", "AcmeSecretCustomer"),
+    ] {
+        assert_eq!(scrub(text, &[term]), text);
+        let error = careerbrew_policy::outputs::assert_clean(
+            &rules,
+            text,
+            "public export",
+            &[term.to_string()],
+        )
+        .unwrap_err();
+        assert_eq!(error.class, "PrivacyError");
+        assert!(error.message.starts_with("blocked: 1 sensitive term"));
+    }
+    for (text, term) in [
+        ("shipped the Ion launch", "Ion"),
+        ("shipped the Project   Zebra launch", "Project Zebra"),
+        ("shipped the pr0jectz3bra launch", "PROJECTZEBRA"),
+    ] {
+        assert_eq!(scrub(text, &[term]), "shipped an internal project launch");
+    }
+    let terms = TERMS.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    for text in [
+        "Project-Zebra rollout",
+        "ＰＲＯＪＥＣＴＺＥＢＲＡ",
+        "PROJ\u{200b}ECTZEBRA",
+    ] {
+        assert!(!rules.find_leaks(text, &terms).is_empty());
+    }
+    assert!(!scrub("the pr0jectz3bra launch", TERMS)
+        .to_lowercase()
+        .contains("zebra"));
+}

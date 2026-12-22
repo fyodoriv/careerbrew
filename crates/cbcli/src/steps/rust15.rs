@@ -5,8 +5,8 @@
 //! The handler checks every input Python's `sessions.write_handoff` and
 //! `day/handoff.add` read before it writes anything: the text and link, the
 //! session store (Python's validation is wider than the crate's), the day's
-//! handoff file and the clock. It serves only a UTC clock: the crate stamps
-//! `handoff_at` and picks the handoff day in UTC, Python in the local zone.
+//! handoff file and the clock. The handoff uses the pinned local offset
+//! for both the timestamp and the day.
 //! The `Canon` and clock helpers are shared with `rust14`.
 //!
 //! Wave 6 adds `work session ask` for a new question: the session errors
@@ -21,15 +21,15 @@
 //! Wave 8 adds `day check`, `day update` and `day question add` over the
 //! `careerbrew_workday` and `careerbrew_workexec` components. Each one needs
 //! the steps of `workday/plan.build`; the handler builds them (careerbrew's
-//! step, the `work_steps` setting, no plugin) only in a plain-text data
+//! step and the `work_steps` setting) only in a checked data
 //! folder that holds nothing else the plan could read (`plan_home_ok`), and
 //! makes the two lock files `plan.build` leaves behind. A verify command, a
-//! plugin, a sign-in record, a command recheck and any form Python could read
+//! plugin step, a sign-in record, a command recheck and any form Python could read
 //! differently stay with Python.
 //!
 //! Wave 9 adds `day question recheck` (links and empty rechecks only: no
-//! command runs, nothing closes), `day render` with `run_pages` off (the
-//! summary line, no page) and `day end` on a day that already ended (one
+//! command runs, nothing closes), `day render` (the local page and summary
+//! or just a line with pages off) and `day end` on an already ended day (one
 //! line, no loop). Each reuses the plan home checks above.
 //!
 //! rust-28 adds the text of `day run` (`day_run`, routed from `rust28b2`)
@@ -44,8 +44,10 @@
 //! Every line goes through Python's `say`, which redacts it. The handler
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; a `--json` text is printed with `print` and stays as it is.
-//! `day render` is served only with pages off and `day end` only on an ended
-//! day, so neither cuts a redacted text to a length.
+//! The `day render` page keeps the owner's details. Its JSON summary
+//! and terminal output use the same terms, including plugin terms.
+#[path = "rust15_day_end.rs"]
+mod end_first;
 use super::rust14::{
     cli_error, context_ok, event_version_ok, get, int, iso, list, printable, read_json, read_yaml,
     string, written,
@@ -90,17 +92,29 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    let blocked = if matches!(
-        name,
-        "work.session.pr-state" | "work.session.handoff" | "work.session.open" | "work.session.ask"
-    ) {
-        ctx.plugins_grant_business()
-    } else {
-        // `plan.build` reads plugin steps.
-        ctx.plugins_present()
-    };
-    if blocked {
+    if ctx.plugins_grant_business() {
         return None;
+    }
+    // Session operations and the active-day check do not build the plan.
+    if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
+        let plugins = careerbrew_setup::redaction::installed()?;
+        // plugin_preflight checks installed Agentfiles even without work_steps.
+        if name == "day.check" && !plugins.is_empty() {
+            return None;
+        }
+        if plugins.iter().any(|p| {
+            // plan.build also inspects local checkouts through start.view.
+            p.entry
+                .get("local_path")
+                .is_some_and(|v| !v.is_null() && v.as_str() != Some(""))
+                || p.manifest.get("work_steps").is_some()
+                || ["skills", "commands"]
+                    .iter()
+                    .any(|key| p.manifest["provides"].get(*key).is_some())
+        }) || ctx.team_layers()?.contains_key("work_days")
+        {
+            return None;
+        }
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
@@ -123,8 +137,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.question.recheck" => question_recheck(args, ctx, &terms),
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
-        // `day render` with pages off and a second `day end` print one `say`
-        // text each, and cut nothing (only a written page does).
         "day.render" => one(day_render(ctx)?),
         "day.end" => one(day_end(args, ctx)?),
         _ => None,
@@ -842,7 +854,7 @@ fn aware_stamp(text: &str) -> bool {
 }
 
 /// A data-root file `plan.build` and these commands may meet: anything else
-/// (a plugin, the machine record, a PM draft, a session, a project) is read
+/// (the machine record, a PM draft, a session, a project) is read
 /// by `plan.build` in ways not checked here, so the command goes to Python.
 fn plan_file_ok(rel: &str) -> bool {
     // Run pages are output: no command here reads them.
@@ -903,15 +915,20 @@ pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
 /// Settings with a key `careerbrew init` writes are served only with its
 /// values, in the machine's own time zone.
 pub(super) fn init_settings_ok(settings: &Value) -> bool {
-    let mut present = false;
-    for key in ["ladder", "target_level", "backup_targets"] {
-        if let Some(value) = settings.get(key) {
-            if !initial_setting_ok(key, value) {
-                return false;
-            }
-            present = true;
-        }
-    }
+    let values = INIT_KEYS.iter().all(|key| {
+        settings
+            .get(key)
+            .is_none_or(|value| initial_setting_ok(key, value))
+    });
+    values && init_zone_ok(settings)
+}
+
+const INIT_KEYS: [&str; 3] = ["ladder", "target_level", "backup_targets"];
+
+/// The zone half of `init_settings_ok`. A promotion plan has a ladder and a
+/// level of its own, and still needs this.
+pub(super) fn init_zone_ok(settings: &Value) -> bool {
+    let present = INIT_KEYS.iter().any(|key| settings.get(key).is_some());
     let zone = settings
         .get("timezone")
         .and_then(Value::as_str)
@@ -924,7 +941,13 @@ pub(super) fn init_settings_ok(settings: &Value) -> bool {
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
-    plan_home_with(root, dir, &|_| false)
+    plan_home_with(root, dir, &plugin_file)
+}
+
+// The dispatcher checks plugin steps and resources. Keep the separate
+// day start and day run callers on their own original input set.
+fn plugin_file(rel: &str) -> bool {
+    rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
 }
 
 /// The files only `day start` reads beyond the plan home: projects, the
@@ -980,19 +1003,24 @@ fn small_int(value: &Value) -> bool {
 }
 
 /// One `work_steps` entry with only the fields checked here (no verify
-/// command, cycle, watch or operator turn).
-fn work_step_ok(item: &Value) -> bool {
+/// command, cycle or watch). Only day start and run handle failed sign-in.
+fn work_step_ok(item: &Value, opts: Opts) -> bool {
     if item.is_string() {
         return true;
     }
     let Some(map) = item.as_object() else {
         return false;
     };
+    // Python resolves aliases in input order. A sorted map loses that order.
+    if map.contains_key("operator_turn") && map.contains_key("operatorTurn") {
+        return false;
+    }
     map.get("step").is_some_and(Value::is_string)
         && map.iter().all(|(key, value)| match key.as_str() {
             "step" | "about" => value.is_string(),
             "timeout" => small_int(value),
             "long_running" => value.is_boolean(),
+            "operator_turn" | "operatorTurn" => opts.started && value.is_boolean(),
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
         })
@@ -1009,11 +1037,11 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
         "work_steps" => value
             .as_array()
-            .is_some_and(|items| items.iter().all(work_step_ok)),
+            .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.started && value.is_string(),
         "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
-        _ => !opts.started && initial_setting_ok(key, value),
+        _ => initial_setting_ok(key, value),
     })
 }
 
@@ -1206,6 +1234,8 @@ pub(super) struct Opts {
     pub(super) started: bool,
     /// Questions may hold `questions.stamp`'s `checkedAt` and `evidence`.
     pub(super) stamped: bool,
+    /// The folder may hold the files `end_first::end_file_ok` names.
+    pub(super) ending: bool,
 }
 
 /// Keep the explicit marker requirement when encryption is disabled.
@@ -1220,7 +1250,12 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     if !opts.started && !plan_store_ok(root)? {
         return None;
     }
-    plan_home_with(root, root, &|rel| opts.started && start_file_ok(rel))?;
+    plan_home_with(root, root, &|rel| {
+        // A first `day end` with a plugin stays with Python (#1401).
+        (opts.started && start_file_ok(rel))
+            || (opts.ending && end_first::end_file_ok(rel))
+            || (!opts.started && !opts.ending && plugin_file(rel))
+    })?;
     let settings = pin_clock(root)?;
     if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
@@ -1726,8 +1761,13 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             plan.names.join(", ")
         ));
     }
-    // No plugin is installed here: `plan_home_ok` allows no plugin lock.
     if !plugin.is_empty() {
+        if careerbrew_setup::redaction::installed()?
+            .iter()
+            .any(|p| p.name == plugin)
+        {
+            return None;
+        }
         return fail(format!(
             "plugin {plugin} is not installed (see `careerbrew plugin list`)"
         ));
@@ -1989,84 +2029,224 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
 /// `runs.MAX_NEXT`.
 const MAX_NEXT: usize = 12;
 
-/// `day render` with `run_pages` off: `report.finish` writes no page and
-/// the command prints `runs.work_day`'s summary line. With pages on (the
-/// default) it writes a page with a new id: Python runs it.
-fn day_render(ctx: &Ctx) -> Option<Outcome> {
-    let root = ctx.root.as_path();
-    let settings = pin_clock(root)?;
-    if settings.get("run_pages").and_then(Value::as_bool) != Some(false) {
-        return None;
-    }
-    let plan = plan_with(
-        ctx,
-        Opts {
-            ended: false,
-            pages_off: true,
-            ..Opts::default()
-        },
-    )?;
-    let day = careerbrew_workday::today();
-    let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
-    let flags = careerbrew_workexec::timing::flags(root, &rows, day).ok()?;
-    let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+/// `runs.work_day`: done rows, blocked or failed rows as blockers, then
+/// what is left.
+fn work_day_run(
+    day: chrono::NaiveDate,
+    plan: &Plan,
+    rows: &[Value],
+    flags: &Value,
+    open: &[Value],
+) -> Option<careerbrew_day::page::Run> {
+    use careerbrew_day::page::{Item, Run};
+    use careerbrew_workexec::timing::shown;
     let field = |row: &Value, key: &str| row.get(key).and_then(Value::as_str).map(str::to_owned);
-    let mut done = 0usize;
-    let mut blockers = 0usize;
-    // Each next item's command, in `work_day`'s order.
-    let mut next: Vec<String> = Vec::new();
-    for row in &rows {
+    let seconds = |row: &Value| match row.get("seconds") {
+        None => Some(None),
+        Some(value) if value.is_null() => Some(None),
+        Some(value) => value.as_i64().map(Some),
+    };
+    // A missing or null text is empty, as Python drops it. Any other type
+    // goes to Python.
+    let text = |row: &Value, key: &str| match row.get(key) {
+        None | Some(Value::Null) => Some(String::new()),
+        Some(value) => value.as_str().map(str::to_owned),
+    };
+    let mut abouts = std::collections::BTreeMap::new();
+    for step in &plan.steps {
+        abouts.insert(field(step, "step")?, text(step, "about")?);
+    }
+    let detail = |row: &Value| -> Option<String> {
+        let needs = field(row, "needs_you")?;
+        let parts = [
+            abouts
+                .get(&field(row, "step")?)
+                .cloned()
+                .unwrap_or_default(),
+            text(row, "summary")?,
+            if needs.is_empty() {
+                needs
+            } else {
+                format!("Needs you: {needs}")
+            },
+            text(row, "link")?,
+        ];
+        let kept: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+        Some(kept.join(" \u{b7} "))
+    };
+    let slow_of = |step: &str| flags.get(step)?.get("slow")?.as_bool();
+    let took = |row: &Value| -> Option<String> {
+        let Some(spent) = seconds(row)? else {
+            return Some(String::new());
+        };
+        let step = field(row, "step")?;
+        let mut text = format!("took {}", shown(Some(spent)));
+        if slow_of(&step)? {
+            let median = flags.get(&step)?.get("median")?.as_i64()?;
+            text.push_str(&format!(" (slow: median {})", shown(Some(median))));
+        }
+        Some(text)
+    };
+    let update = |step: &str| format!("careerbrew day update {step} --status done");
+    let item = |id: &str, label: String, command: String, detail: String| Item {
+        id: id.to_owned(),
+        label,
+        command,
+        detail,
+        ..Item::default()
+    };
+    let mut done = Vec::new();
+    let mut blockers = Vec::new();
+    for row in rows {
+        let step = field(row, "step")?;
         match field(row, "status")?.as_str() {
-            "done" => done += 1,
-            "blocked" | "failed" => blockers += 1,
+            "done" => {
+                let at = field(row, "at").unwrap_or_default();
+                let updated = match at.is_empty() {
+                    true => String::new(),
+                    false => format!("updated {}", at.get(11..16)?),
+                };
+                let parts = [updated, took(row)?];
+                let kept: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+                let mut entry = item(&step, format!("{step} done"), step.clone(), detail(row)?);
+                entry.evidence = kept.join(", ");
+                done.push(entry);
+            }
+            status @ ("blocked" | "failed") => {
+                let next = field(row, "next").unwrap_or_default();
+                let fallback = |text: &str| match next.is_empty() {
+                    true => text.to_owned(),
+                    false => next.clone(),
+                };
+                let (mut why, command) = if status == "blocked" {
+                    let why = format!(
+                        "blocked: waits on you; next: {}",
+                        fallback("answer the ask")
+                    );
+                    (why, update(&step))
+                } else {
+                    let class = field(row, "error_class").filter(|c| !c.is_empty());
+                    let class = class.unwrap_or_else(|| "tool".to_owned());
+                    let why = format!("failed ({class}): {}", fallback("run it again"));
+                    (why, step.clone())
+                };
+                let spent = took(row)?;
+                if !spent.is_empty() {
+                    why.push_str(&format!("; {spent}"));
+                }
+                let mut entry = item(&step, format!("{step} {status}"), command, detail(row)?);
+                entry.why = why;
+                blockers.push(entry);
+            }
             _ => {}
         }
     }
-    for q in &open {
-        if field(q, "id")? == "signin" {
-            next.push("careerbrew day start".to_owned());
+    let mut next = Vec::new();
+    for q in open {
+        let id = field(q, "id")?;
+        if id == "signin" {
+            next.push(item(
+                &format!("ask-{id}"),
+                "Sign in once for today's sign-in steps".to_owned(),
+                "careerbrew day start".to_owned(),
+                field(q, "text")?,
+            ));
         }
     }
-    for q in &open {
-        if field(q, "id")? == "signin" || field(q, "source").as_deref() == Some("row") {
+    for q in open {
+        let id = field(q, "id")?;
+        if id == "signin" || field(q, "source").as_deref() == Some("row") {
             continue;
         }
-        field(q, "step")?;
-        next.push("careerbrew day question recheck".to_owned());
+        let options = match q.get("options") {
+            None => Vec::new(),
+            Some(list) => list
+                .as_array()?
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()?,
+        };
+        let mut parts = vec![field(q, "text")?];
+        if !options.is_empty() {
+            parts.push(format!("options: {}", options.join(", ")));
+        }
+        if let Some(pick) = field(q, "pick").filter(|pick| !pick.is_empty()) {
+            parts.push(format!("pick: {pick}"));
+        }
+        next.push(item(
+            &format!("ask-{id}"),
+            format!(
+                "Question from {} ({} old)",
+                field(q, "step")?,
+                field(q, "age")?
+            ),
+            "careerbrew day question recheck".to_owned(),
+            parts.join(" \u{b7} "),
+        ));
     }
-    for row in &rows {
+    for row in rows {
         let step = field(row, "step")?;
         let status = field(row, "status")?;
         if !field(row, "needs_you")?.is_empty() && status != "blocked" && status != "failed" {
-            next.push(format!("careerbrew day update {step} --status done"));
+            next.push(item(
+                &format!("ask-{step}"),
+                format!("{step} needs you"),
+                update(&step),
+                detail(row)?,
+            ));
         }
     }
-    for row in &rows {
+    for row in rows {
         let step = field(row, "step")?;
         let status = field(row, "status")?;
         if (status == "waiting" || status == "running") && field(row, "needs_you")?.is_empty() {
-            next.push(step);
+            let retry = row.get("retry").and_then(Value::as_bool) == Some(true);
+            let verb = match (status.as_str(), retry) {
+                ("running", _) => "Finish",
+                (_, true) => "Retry",
+                _ => "Run",
+            };
+            next.push(item(
+                &step,
+                format!("{verb} {step}"),
+                step.clone(),
+                detail(row)?,
+            ));
         }
     }
     if next.len() > MAX_NEXT {
+        let extra = next.len() - MAX_NEXT + 1;
         next.truncate(MAX_NEXT - 1);
-        next.push("careerbrew day run".to_owned());
+        next.push(item(
+            "more",
+            format!("{extra} more step(s)"),
+            "careerbrew day run".to_owned(),
+            String::new(),
+        ));
     }
-    let counts = careerbrew_workday::status::counts(&rows);
-    let count = |key: &str| counts.get(key).copied();
-    let mut slow = 0usize;
+    let totals = careerbrew_workday::status::counts(rows);
+    let count = |key: &str| totals.get(key).copied();
+    let mut slow = 0i64;
     let mut spent = 0i64;
-    for row in &rows {
-        let step = field(row, "step")?;
-        if flags.get(&step)?.get("slow")?.as_bool()? {
+    for row in rows {
+        if slow_of(&field(row, "step")?)? {
             slow += 1;
         }
-        match row.get("seconds") {
-            None => {}
-            Some(seconds) if seconds.is_null() => {}
-            Some(seconds) => spent += seconds.as_i64()?,
-        }
+        spent += seconds(row)?.unwrap_or(0);
     }
+    let mut counts = Vec::new();
+    for key in [
+        "waiting",
+        "running",
+        "done",
+        "blocked",
+        "failed",
+        "needs_you",
+    ] {
+        counts.push((key, count(key)?));
+    }
+    counts.push(("slow", slow));
+    counts.push(("seconds", spent));
     let mut headline = format!(
         "work day {day}: {} done, {} running, {} waiting, {} blocked, {} failed, {} need(s) you, {slow} slow",
         count("done")?,
@@ -2077,34 +2257,100 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
         count("needs_you")?,
     );
     if spent != 0 {
-        let shown = careerbrew_workexec::timing::shown(Some(spent));
-        headline.push_str(&format!(", {shown} of steps"));
+        headline.push_str(&format!(", {} of steps", shown(Some(spent))));
     }
-    let status = if blockers > 0 { "blocked" } else { "ok" };
-    let first = next
-        .first()
-        .map(|command| format!("; next: {command}"))
-        .unwrap_or_default();
+    Some(Run {
+        run: "work-day",
+        title: format!("Work day {}", day.format("%a %b %-d")),
+        headline,
+        counts,
+        done,
+        blockers,
+        next,
+        commands: ["run", "render", "history"]
+            .iter()
+            .map(|sub| format!("careerbrew day {sub}"))
+            .collect(),
+    })
+}
+
+/// `day render`: `runs.work_day`'s run page, or only its summary line with
+/// `run_pages` off.
+fn day_render(ctx: &Ctx) -> Option<Outcome> {
+    let root = ctx.root.as_path();
+    let settings = pin_clock(root)?;
+    let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
+    let plan = plan_with(
+        ctx,
+        Opts {
+            ended: false,
+            pages_off: !pages,
+            ..Opts::default()
+        },
+    )?;
+    let day = careerbrew_workday::today();
+    let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
+    let flags = careerbrew_workexec::timing::flags(root, &rows, day).ok()?;
+    let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+    let run = work_day_run(day, &plan, &rows, &flags, &open)?;
+    if !pages {
+        plan_locks(root, &plan)?;
+        return Some(out(
+            format!(
+                "{} (no page: run_pages is off; careerbrew config set run_pages true)\n",
+                run.summary_line()
+            ),
+            0,
+        ));
+    }
+    // The page's folder and terms, checked before the first write.
+    if !careerbrew_day::page::writable(root) {
+        return None;
+    }
+    let terms = ctx.say_terms()?;
+    let now = careerbrew_workday::now();
     plan_locks(root, &plan)?;
+    let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
+    let written = careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)?;
+    super::unowned::emit_fields(
+        root,
+        "report.write",
+        &[
+            ("command", Canon::Str(run.run.into())),
+            ("status", Canon::Str(written.status.into())),
+            ("done", super::unowned::canon_int(run.done.len())),
+            ("blockers", super::unowned::canon_int(run.blockers.len())),
+            ("next", super::unowned::canon_int(run.next.len())),
+        ],
+    );
+    let line = format!("{} (agents: careerbrew report latest --json)", written.line);
+    // Raw text: the caller redacts it once.
     Some(out(
-        format!(
-            "work-day: {status}: {headline}; {done} done, {blockers} blocker(s), {} next action(s){first} (no page: run_pages is off; careerbrew config set run_pages true)\n",
-            next.len()
-        ),
+        format!("page: {}\n{line}\n", written.page.display()),
         0,
     ))
 }
 
-/// `day end` on a day that already ended, with no loop running, while
-/// business data is hidden: `finish` finds the `end` record under the day
-/// file's lock and changes nothing, and the command prints one line. A
-/// first end (it saves the day log, reads the PM draft and writes a page)
-/// and `--json` stay with Python.
+/// `day end`. A day with no `end` record is `end_first`. One that already
+/// ended, with no loop running, while business data is hidden: `finish`
+/// finds the record under the day file's lock and changes nothing, and the
+/// command prints one line (`--json` stays with Python there).
 fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let root = ctx.root.as_path();
+    let settings = pin_clock(root)?;
+    let day = careerbrew_workday::today();
+    let rel = format!("day/work-{day}.json");
+    let ended = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default()))
+        .ok()?
+        .get("end")
+        .is_some_and(|end| end.as_object().is_none_or(|end| !end.is_empty()));
+    if !ended {
+        let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
+        return end_first::first_end(args, ctx, pages);
+    }
     if args.flag("json") || !business_hidden(ctx) {
         return None;
     }
-    let root = ctx.root.as_path();
     let plan = plan_with(
         ctx,
         Opts {
@@ -2113,11 +2359,6 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ..Opts::default()
         },
     )?;
-    let day = careerbrew_workday::today();
-    let rel = format!("day/work-{day}.json");
-    if !root.join(&rel).is_file() {
-        return None;
-    }
     let data = careerbrew_workday::read_json(root, &rel, Value::Object(Default::default())).ok()?;
     let end = data.get("end")?.as_object()?;
     let at = end.get("at")?.as_str()?;
@@ -2177,7 +2418,7 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let hours = args.int("window_hours")?;
-    if hours < 1 || ctx.team_defaults_present() {
+    if hours < 1 {
         return None;
     }
     pin_clock(&ctx.root)?;

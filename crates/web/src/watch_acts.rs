@@ -71,9 +71,22 @@ fn pid(state: &Pairs) -> Option<Option<i32>> {
     }
 }
 
-/// `_signal`: only a process that is alive and ours gets it.
-fn signal(pid: Option<i32>, number: libc::c_int) {
+/// The watcher holds its lock. A home with no lock file has no watcher, and
+/// this probe leaves it that way.
+fn running(ctx: &Context) -> Option<bool> {
+    if !ctx.root.join("day/watch.lock").try_exists().ok()? {
+        return Some(false);
+    }
+    day_watcher_running(&ctx.root).ok()
+}
+
+/// `_signal`: only the watcher that holds the lock gets it, so a pid left in
+/// the file after a hard kill never reaches another process.
+fn signal(ctx: &Context, pid: Option<i32>, number: libc::c_int) {
     let Some(pid) = pid else { return };
+    if day_watcher_running(&ctx.root).ok() != Some(true) {
+        return;
+    }
     // SAFETY: `kill` takes two integers; `pid` is positive, so no group.
     unsafe {
         if libc::kill(pid, 0) == 0 {
@@ -103,7 +116,7 @@ fn write_state(ctx: &Context, fields: &[(&str, Canon)]) -> Option<Option<()>> {
 /// The three keys of `watch.status()` that the route answers with.
 fn answer(ctx: &Context) -> Option<J> {
     let state = read_state(ctx)?;
-    let running = day_watcher_running(&ctx.root).ok()?;
+    let running = running(ctx)?;
     let mut rows = Vec::new();
     for (key, value) in &state {
         match key {
@@ -119,7 +132,11 @@ fn answer(ctx: &Context) -> Option<J> {
 
 pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     let action = path.rsplit('/').next()?;
-    let running = day_watcher_running(&ctx.root).ok()?;
+    // The action first: an unknown one leaves the home as it was.
+    if !matches!(action, "on" | "off" | "pause" | "resume" | "reload") {
+        return None;
+    }
+    let running = running(ctx)?;
     let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
     let (fields, number) = match action {
         "on" if running => (vec![("state", text("on"))], Some(libc::SIGUSR1)),
@@ -138,13 +155,19 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     read_stored(ctx, "day/cursors.json", false)?;
     let today = Clock::now(&ctx.root)?.at.date_naive();
     careerbrew_day::results::summary(&ctx.root, today).ok()?;
-    let failed = || Some(Err((500, "the watcher state could not be saved".into())));
+    let before = std::fs::read(ctx.root.join(STATE)).ok();
     if !fields.is_empty() && write_state(ctx, &fields)?.is_none() {
-        return failed();
+        // The write is atomic. With the file as it was, nothing changed, so
+        // Python does the request and words its own error.
+        if std::fs::read(ctx.root.join(STATE)).ok() == before {
+            careerbrew_vault::write_mark::reset();
+            return None;
+        }
+        return Some(Err((500, "the watcher state could not be saved".into())));
     }
     if let Some(number) = number {
         careerbrew_vault::write_mark::mark();
-        signal(pid, number);
+        signal(ctx, pid, number);
     }
     if action == "off" {
         let deadline = Instant::now() + STOP_WAIT;
@@ -152,5 +175,6 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
             std::thread::sleep(Duration::from_millis(100));
         }
     }
+    day_watcher_running(&ctx.root).ok()?;
     answer(ctx).map(Ok)
 }

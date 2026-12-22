@@ -25,14 +25,14 @@
 //!   (`metrics_share`, `higher_is_better`) is not a bool;
 //! - the clock lands in a daylight-saving gap, or the output folder is in
 //!   the data root, or is not a plain absolute path.
-use super::rust28f::company_key;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_reports::review::{
-    get, goals, learning, need_number, number, or_empty_map, plain_map, py_sum, round, small_int,
-    status, story_iso, str_of, upkeep, Clock, Metrics, Num, Pairs, Reader,
+    get, number, or_empty_map, plain_map, py_sum, round, str_of, Clock, Num, Pairs, Reader,
 };
+use careerbrew_reports::run::{evaluate, record};
+use careerbrew_reports::stories::{done_tasks, plan_files, top_companies, watch_history};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{Datelike, Duration, NaiveDate};
@@ -85,365 +85,30 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// `review.measure(at)`: every metric in measure order, None for no data.
-fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
-    let mut out = Metrics::new();
-    // `career_ops.score_separation(career_ops.calibrate())` runs Node on
-    // career-ops data, so a data folder that holds it goes to Python; with
-    // no career-ops folder the value is None (no data).
-    if r.path("career-ops").exists() {
+/// `review.run()`: the KEEP share of rows with a value, after appending the
+/// review row and emitting `review.run`. A data folder with career-ops and a
+/// strategy with top companies stay Python's here; the web view reads them.
+fn review(
+    r: &Reader,
+    vault: &Context,
+    clock: &Clock,
+    repo: &Path,
+    effects: bool,
+) -> Option<Option<Num>> {
+    if r.path("career-ops").exists() || !top_companies(r)?.is_empty() {
         return None;
     }
-    out.push(("score_separation", None));
-    out.extend(learning(r, clock, repo)?);
-
-    let applications = r.rows(&r.path("jobs/applications.jsonl"))?;
-    out.push(("practice_pass_rate", practice_pass_rate(&applications)?));
-
-    out.extend(upkeep(r, clock)?);
-    out.extend(story_metrics(r, clock)?);
-    Some(out)
-}
-
-/// `strategy._interviewed`: a screen or a later stage, or a `rejected` row
-/// from the Notion import (issue 835).
-fn interviewed(row: &Pairs, stage: &str) -> bool {
-    matches!(stage, "screen" | "onsite" | "offer")
-        || (stage == "rejected"
-            && matches!(get(row, "origin"), Some(Canon::Str(origin)) if origin == "notion"))
-}
-
-/// `strategy._sets_tier`: a newer row sets its company's tier when it has
-/// one, and a Notion import's `history` row never replaces a tier the owner
-/// chose (issue 838).
-fn sets_tier(tier: &str, held: &str) -> bool {
-    !tier.is_empty() && (tier != "history" || held.is_empty() || held == "history")
-}
-
-/// `strategy.pass_rates()["practice"]`, None when no loop. A company
-/// rejected or withdrawn before any interview is no loop (issue 835). Rows
-/// count in date order, not file order (issue 838), and join by
-/// `company_key`, so `Acme` and `acme Inc.` are one company (issue 875).
-fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
-    let mut dated: Vec<(&str, &Pairs)> = Vec::new();
-    for row in rows {
-        let at = match get(row, "at") {
-            None | Some(Canon::Null) => "",
-            Some(Canon::Str(at)) => at.as_str(),
-            Some(_) => return None,
-        };
-        dated.push((at, row));
-    }
-    dated.sort_by(|a, b| a.0.cmp(b.0)); // stable, like Python's `sorted`
-    let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
-    for (_, row) in dated {
-        // `strategy.company_key` joins every spelling of a company (issue
-        // 875); Python casefolds a non-ASCII name, so that run is refused.
-        let company = str_of(row, "company")?;
-        if !company.is_ascii() {
-            return None;
-        }
-        let company = company_key(company);
-        let stage = str_of(row, "stage")?.to_owned();
-        let tier = str_of(row, "tier")?.to_owned();
-        let looped = interviewed(row, &stage);
-        match latest.iter_mut().find(|(c, _, _, _)| *c == company) {
-            Some(slot) => {
-                if sets_tier(&tier, &slot.1) {
-                    slot.1 = tier;
-                }
-                slot.2.push(stage);
-                slot.3 |= looped;
-            }
-            None => latest.push((company, tier, vec![stage], looped)),
-        }
-    }
-    let comps: Vec<_> = latest
-        .iter()
-        .filter(|(_, tier, _, looped)| tier == "practice" && *looped)
-        .collect();
-    let passed = comps
-        .iter()
-        .filter(|(_, _, reached, _)| reached.iter().any(|s| s == "onsite" || s == "offer"))
-        .count();
-    Some((!comps.is_empty()).then(|| Num::Float(round(passed as f64 / comps.len() as f64, 3))))
-}
-
-/// The done tasks in `work/tasks.yaml`: id -> its `done_at` local day.
-fn done_tasks(r: &Reader, clock: &Clock) -> Option<Vec<(String, String)>> {
-    let data = or_empty_map(r.yaml(&r.path("work/tasks.yaml"))?)?;
-    let tasks = match get(&data, "tasks") {
-        None => Vec::new(),
-        Some(Canon::List(items)) => items.clone(),
-        Some(_) => return None,
-    };
-    let mut out: Vec<(String, String)> = Vec::new();
-    for task in &tasks {
-        let task = plain_map(task)?;
-        match get(task, "status") {
-            Some(Canon::Str(status)) if status == "done" => {}
-            None | Some(Canon::Str(_) | Canon::Null) => continue,
-            Some(_) => return None,
-        }
-        let id = str_of(task, "id")?.to_owned();
-        let day = match get(task, "done_at") {
-            None | Some(Canon::Null) => String::new(),
-            Some(Canon::Str(text)) => clock.story_day(text)?,
-            Some(_) => return None,
-        };
-        match out.iter_mut().find(|(other, _)| *other == id) {
-            Some(slot) => slot.1 = day,
-            None => out.push((id, day)),
-        }
-    }
-    Some(out)
-}
-
-fn plan_files(r: &Reader) -> Option<Vec<(String, PathBuf)>> {
-    let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(r.path("day")) else {
-        return Some(out);
-    };
-    for entry in entries {
-        let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        if name.starts_with("plan-") && name.ends_with(".json") {
-            if !entry.path().is_file() {
-                return None;
-            }
-            let stem = name.strip_suffix(".json")?;
-            out.push((stem[5..].to_owned(), entry.path()));
-        }
-    }
-    out.sort_by(|a, b| a.1.cmp(&b.1));
-    Some(out)
-}
-
-/// `review.story_metrics(at)`.
-fn story_metrics(r: &Reader, clock: &Clock) -> Option<Vec<(&'static str, Option<Num>)>> {
-    let at = clock.at;
-    let mut out = Vec::new();
-    let plan = or_empty_map(r.json(&r.path("jobs/strategy.json"), Canon::Map(Vec::new()))?)?;
-    let tiers = match get(&plan, "tiers") {
-        None | Some(Canon::Null) => Vec::new(),
-        Some(value) => or_empty_map(value.clone())?,
-    };
-    for tier in ["dream", "target"] {
-        match get(&tiers, tier) {
-            None => {}
-            Some(Canon::List(items)) if items.is_empty() => {}
-            Some(_) => return None,
-        }
-    }
-    out.push(("loops_sourced", None));
-
-    let mut scores = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(r.path("prep")) {
-        let mut files = Vec::new();
-        for entry in entries {
-            let entry = entry.ok()?;
-            let name = entry.file_name().into_string().ok()?;
-            if name.ends_with(".json") && !name.starts_with('.') {
-                files.push(entry.path());
-            }
-        }
-        files.sort();
-        for file in files {
-            let data = or_empty_map(r.json(&file, Canon::Map(Vec::new()))?)?;
-            let runs = match get(&data, "runs") {
-                None | Some(Canon::Null) => continue,
-                Some(Canon::List(runs)) => runs.clone(),
-                Some(_) => return None,
-            };
-            let Some(last) = runs.last() else { continue };
-            let last = plain_map(last)?;
-            let Some(d) = story_iso(str_of(last, "at")?).ok()? else {
-                continue;
-            };
-            if (at - d) <= Duration::days(14) {
-                scores.push(need_number(get(last, "score"))?);
-            }
-        }
-    }
-    out.push((
-        "prep_score",
-        (!scores.is_empty())
-            .then(|| Num::Float(round(py_sum(&scores).f() / scores.len() as f64, 3))),
-    ));
-
-    let mut inbox = r.rows(&r.path("jobs/inbox.jsonl"))?;
-    let mut seen = std::collections::HashSet::new();
-    inbox.reverse(); // Last copy of a message wins, as in the Python review.
-    inbox.retain(|row| match str_of(row, "id") {
-        Some(id) if !id.is_empty() => seen.insert(id.to_owned()),
-        _ => true,
-    });
-    let mut apps = Vec::new();
-    for row in r.rows(&r.path("jobs/applications.jsonl"))? {
-        if let Some(d) = story_iso(str_of(&row, "at")?).ok()? {
-            apps.push(d);
-        }
-    }
-    out.push((
-        "interview_followup",
-        if inbox.is_empty() {
-            None
-        } else {
-            let mut followed = 0_i64;
-            for message in &inbox {
-                let received = match get(message, "received") {
-                    None => "",
-                    Some(Canon::Str(text)) => text.as_str(),
-                    Some(_) => return None,
-                };
-                if let Some(d) = story_iso(received).ok()? {
-                    if apps.iter().any(|a| d <= *a && *a <= d + Duration::days(2)) {
-                        followed += 1;
-                    }
-                }
-            }
-            Some(Num::Float(round(followed as f64 / inbox.len() as f64, 3)))
-        },
-    ));
-    out.push(("plugin_setup_minutes", None));
-
-    let mut hist = watch_history(r)?;
-    hist.sort_by(|a, b| a.f().total_cmp(&b.f()));
-    out.push((
-        "watcher_cpu_ms",
-        (!hist.is_empty()).then(|| {
-            let index = ((0.95 * hist.len() as f64) as usize).min(hist.len() - 1);
-            Num::Float(hist[index].f())
-        }),
-    ));
-
-    let done = done_tasks(r, clock)?;
-    let mut suggestions = Vec::new();
-    for row in r.rows(&r.path("day/suggestions.jsonl"))? {
-        if get(&row, "plugin").is_none() && str_of(&row, "kind") != Some("gate") {
-            suggestions.push((
-                str_of(&row, "task")?.to_owned(),
-                str_of(&row, "at")?.to_owned(),
-            ));
-        }
-    }
-    out.push((
-        "suggestion_follow_rate",
-        if suggestions.is_empty() {
-            None
-        } else {
-            let mut hits = 0_i64;
-            for (task, when) in &suggestions {
-                let day = clock.story_day(when)?;
-                if done.iter().any(|(id, d)| id == task && *d == day) {
-                    hits += 1;
-                }
-            }
-            Some(Num::Float(round(hits as f64 / suggestions.len() as f64, 3)))
-        },
-    ));
-
-    let today = clock.date().to_string();
-    let past: Vec<_> = plan_files(r)?
-        .into_iter()
-        .filter(|(stem, _)| *stem < today)
-        .collect();
-    out.push((
-        "plan_done_rate",
-        match past.last() {
-            None => None,
-            Some((_, path)) => {
-                let data = or_empty_map(r.json(path, Canon::Map(Vec::new()))?)?;
-                let schedule = match get(&data, "schedule") {
-                    None | Some(Canon::Null) => Vec::new(),
-                    Some(Canon::List(items)) => items.clone(),
-                    Some(_) => return None,
-                };
-                let mut hits = 0_i64;
-                for item in &schedule {
-                    let task = str_of(plain_map(item)?, "task")?;
-                    if done.iter().any(|(id, _)| id == task) {
-                        hits += 1;
-                    }
-                }
-                (!schedule.is_empty())
-                    .then(|| Num::Float(round(hits as f64 / schedule.len() as f64, 3)))
-            }
-        },
-    ));
-    Some(out)
-}
-
-/// `watch.read_state()["cpu_history"]`: every entry must be a number.
-fn watch_history(r: &Reader) -> Option<Vec<Num>> {
-    let state = r.json(&r.path("day/watch.json"), Canon::Null)?;
-    let state = or_empty_map(state)?;
-    match get(&state, "version") {
-        None => {}
-        Some(value) => {
-            small_int(value)?;
-        }
-    }
-    match get(&state, "cpu_history") {
-        None | Some(Canon::Null) => Some(Vec::new()),
-        Some(Canon::List(items)) => items.iter().map(|x| need_number(Some(x))).collect(),
-        Some(_) => None,
-    }
-}
-
-fn sorted_map(mut pairs: Vec<(String, Canon)>) -> Canon {
-    pairs.sort_by(|a, b| a.0.cmp(&b.0));
-    Canon::Map(pairs.into_iter().map(|(k, v)| (Canon::Str(k), v)).collect())
-}
-
-/// `review.run()`: the KEEP share of rows with a value, after appending the
-/// review row and emitting `review.run`.
-fn review(r: &Reader, clock: &Clock, repo: &Path, effects: bool) -> Option<Option<Num>> {
-    let goals = goals(r, repo)?;
-    let values = measure(r, clock, repo)?;
-    let mut statuses = Vec::new();
-    let mut with_value = 0_i64;
-    let mut keep = 0_i64;
-    let mut pivots = 0_i64;
-    for (name, goal) in &goals {
-        let value = values.iter().find(|(n, _)| n == name).and_then(|(_, v)| *v);
-        let st = status(value, goal)?;
-        if value.is_some() {
-            with_value += 1;
-            keep += i64::from(st == "KEEP");
-        }
-        pivots += i64::from(st == "PIVOT");
-        statuses.push((name.clone(), Canon::Str(st.into())));
-    }
-    let row = sorted_map(vec![
-        (
-            "at".into(),
-            Canon::Str(clock.at.format("%Y-%m-%dT%H:%M:%S%:z").to_string()),
-        ),
-        (
-            "values".into(),
-            sorted_map(
-                values
-                    .iter()
-                    .map(|(n, v)| ((*n).to_owned(), v.map_or(Canon::Null, Num::canon)))
-                    .collect(),
-            ),
-        ),
-        ("status".into(), sorted_map(statuses)),
-    ]);
+    let review = evaluate(r, vault, clock, repo)?;
     if effects {
-        r.store.append_jsonl(&r.path("review.jsonl"), &[row]).ok()?;
-        careerbrew_tutor::emit(
-            &r.root,
-            "review.run",
-            vec![
-                ("status", Canon::Str("ok".into())),
-                ("pivots", Canon::Int(pivots.into())),
-            ],
-        )
-        .ok()?;
+        record(r, clock, &review)?;
     }
-    Some((with_value > 0).then(|| Num::Float(round(keep as f64 / with_value as f64, 3))))
+    let with_value = review.rows.iter().filter(|row| row.value.is_some());
+    let keep = with_value
+        .clone()
+        .filter(|row| row.status == "KEEP")
+        .count();
+    let all = with_value.count();
+    Some((all > 0).then(|| Num::Float(round(keep as f64 / all as f64, 3))))
 }
 
 /// `metrics_share._machine_id()`: Python makes 16 random hex digits.
@@ -477,6 +142,7 @@ fn machine_id(r: &Reader, effects: bool) -> Option<String> {
 /// event, no machine id is written, so a refusal leaves nothing behind.
 fn collect(
     r: &Reader,
+    vault: &Context,
     clock: &Clock,
     repo: &Path,
     effects: bool,
@@ -509,7 +175,7 @@ fn collect(
         }
     }
     m.push(("sessions", Num::Int(days.len() as i64)));
-    if let Some(share) = review(r, clock, repo, effects)? {
+    if let Some(share) = review(r, vault, clock, repo, effects)? {
         m.push(("keep_share", share));
     }
     let mut coverage = None;
@@ -712,14 +378,14 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         root: ctx.root.clone(),
     };
     // A check pass first: a refusal must come before any write.
-    collect(&reader, &clock, &repo, false)?;
-    let (id, metrics) = collect(&reader, &clock, &repo, true)?;
+    collect(&reader, &vault, &clock, &repo, false)?;
+    let (id, metrics) = collect(&reader, &vault, &clock, &repo, true)?;
     let text = payload_text(&id, &week, &metrics);
     let stdout = match target {
         None => format!("{text}\n{note}\n"),
         Some(dir) => {
             // `write()` collects again: a second review row and event.
-            let (id, metrics) = collect(&reader, &clock, &repo, true)?;
+            let (id, metrics) = collect(&reader, &vault, &clock, &repo, true)?;
             let text = payload_text(&id, &week, &metrics);
             std::fs::create_dir_all(&dir).ok()?;
             let parent = std::fs::canonicalize(&dir).ok()?;

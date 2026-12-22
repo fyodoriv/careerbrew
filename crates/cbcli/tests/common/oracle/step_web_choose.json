@@ -1,0 +1,1187 @@
+{
+  "cases": {
+    "choose_and_unchoose_match_the_python_handler#0": {
+      "answer": [
+        {
+          "answer": "{\"error\": \"unknown career-ops report 7 (evaluate the job first: `careerbrew ops mode oferta`)\"}",
+          "body": "{\"posting_id\": \"7\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"error\": \"bad request: tier must be one of dream, target, practice\"}",
+          "body": "{\"posting_id\": \"7\", \"tier\": \"best\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"error\": \"bad request: tier must be one of dream, target, practice\"}",
+          "body": "{\"posting_id\": \"7\", \"tier\": 3}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"error\": \"posting_id\"}",
+          "body": "{\"tier\": \"dream\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"error\": \"tier\"}",
+          "body": "{\"posting_id\": \"7\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"error\": \"posting_id\"}",
+          "body": "",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"error\": \"posting_id\"}",
+          "body": "{}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";"
+          ],
+          "files": [],
+          "path": "/api/jobs/unchoose",
+          "status": 404
+        },
+        {
+          "answer": "{\"chosen\": {}}",
+          "body": "{\"posting_id\": \"#007\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        },
+        {
+          "answer": "{\"error\": \"unknown career-ops report 0 (evaluate the job first: `careerbrew ops mode oferta`)\"}",
+          "body": "{\"posting_id\": -0, \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"chosen\": {}}",
+          "body": "{\"posting_id\": -0}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        },
+        {
+          "answer": "{\"error\": \"posting_id\"}",
+          "body": "{\"tier\": \"dream\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 404
+        },
+        {
+          "answer": "{\"error\": \"unknown career-ops report None (evaluate the job first: `careerbrew ops mode oferta`)\"}",
+          "body": "{\"posting_id\": null, \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"chosen\": {}}",
+          "body": "{\"posting_id\": null}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {}}",
+          "body": "{\"posting_id\": 12}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        },
+        {
+          "answer": "{\"error\": \"unknown career-ops report  (evaluate the job first: `careerbrew ops mode oferta`)\"}",
+          "body": "{\"posting_id\": \"\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"chosen\": {}}",
+          "body": "{\"posting_id\": \"\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "out/strategy.md 1412 e665449f243764a9"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        }
+      ],
+      "start": "6d4a47d4abaff4b7ecdf2ee5aec9c617fbdfd570d44831f1a601b47b3e042b02"
+    },
+    "choose_and_unchoose_match_the_python_handler#1": {
+      "answer": [
+        {
+          "answer": "{\"error\": \"unknown career-ops report 7 (evaluate the job first: `careerbrew ops mode oferta`)\"}",
+          "body": "{\"posting_id\": 7, \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 404
+        },
+        {
+          "answer": "{\"chosen\": {}}",
+          "body": "{\"posting_id\": \"7\"}",
+          "events": [
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "jobs/chosen.json 105",
+            "jobs/strategy.json 1981",
+            "mail.yaml 721",
+            "out/strategy.md 1412 e665449f243764a9",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        }
+      ],
+      "start": "7d84e6c2905687dde65d0dbaa332d5eea968c4bf773c86fb24009b8f420244dc"
+    },
+    "choose_and_unchoose_match_the_python_handler#2": {
+      "answer": [
+        {
+          "answer": "{\"chosen\": {\"99\": \"dream\", \"2\": \"practice\", \"1\": \"dream\"}}",
+          "body": "{\"posting_id\": \"1\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 54 ec5009db2934ab19",
+            "jobs/strategy.json 3132 2788d7f654883c41",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1780 4803596724dd4ca5",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {\"1\": \"dream\", \"2\": \"practice\", \"99\": \"dream\", \"3\": \"target\"}}",
+          "body": "{\"posting_id\": \"#003\", \"tier\": \"target\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 71 115e5d596035577b",
+            "jobs/strategy.json 3423 38d64ce9089a08f3",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1823 cda9419da271907d",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {\"1\": \"dream\", \"2\": \"target\", \"3\": \"target\", \"99\": \"dream\"}}",
+          "body": "{\"posting_id\": 2, \"tier\": \"target\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 69 7b670f701bdae9fb",
+            "jobs/strategy.json 3418 ae7e42d2f312ceda",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        },
+        {
+          "answer": "{\"error\": \"bad request: report 4 has no score yet, so it would never show in a tier; finish its evaluation first (`careerbrew ops mode oferta`)\"}",
+          "body": "{\"posting_id\": \"4\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 69 7b670f701bdae9fb",
+            "jobs/strategy.json 3418 ae7e42d2f312ceda",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"error\": \"bad request: reports 005-twin-a.md, 005-twin-b.md share number 5, so it cannot name one job; give one of them a free number, then choose again\"}",
+          "body": "{\"posting_id\": \"5\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 69 7b670f701bdae9fb",
+            "jobs/strategy.json 3418 ae7e42d2f312ceda",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"error\": \"bad request: report 6: its company used its interview loop this season (a screen or later in the last 365 days), so it would never show in a tier\"}",
+          "body": "{\"posting_id\": \"6\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 69 7b670f701bdae9fb",
+            "jobs/strategy.json 3418 ae7e42d2f312ceda",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"chosen\": {\"1\": \"dream\", \"2\": \"target\", \"3\": \"target\"}}",
+          "body": "{\"posting_id\": \"99\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 52 d85fae8ab50f835e",
+            "jobs/strategy.json 3318 c03df7f8cf940c86",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1750 2f1b7f1bc81bf0ac",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {\"2\": \"target\", \"3\": \"target\"}}",
+          "body": "{\"posting_id\": \"1\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 36 515cce877531a0c8",
+            "jobs/strategy.json 3004 f6f6f454eb5edeca",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1709 b06cf86efe6ba8ee",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        }
+      ],
+      "start": "db2e429bccc31c1670dbaa60a299689963066eebc73a9f75280e0e56b3c6bda8"
+    },
+    "choose_and_unchoose_match_the_python_handler#3": {
+      "answer": [
+        {
+          "answer": "{\"chosen\": {\"99\": \"dream\", \"2\": \"practice\", \"1\": \"dream\"}}",
+          "body": "{\"posting_id\": \"1\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 54 ec5009db2934ab19",
+            "jobs/strategy.json 3132 4f2c1ab06f3d8c63",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1780 1519f936e03b98ff",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {\"1\": \"dream\", \"2\": \"practice\", \"99\": \"dream\", \"3\": \"target\"}}",
+          "body": "{\"posting_id\": \"#003\", \"tier\": \"target\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+            "jobs/chosen.json 71 115e5d596035577b",
+            "jobs/strategy.json 3423 71b1201e6a87518d",
+            "machine.yaml 15 792977e1bf551cc3",
+            "out/strategy.md 1823 9a772746d362f687",
+            "plugins.lock.json 480 74b542d8e00a1aa8",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        }
+      ],
+      "start": "152c6a73f3eda8f4aafef6402e2cff1a26e934c832f5c9fdf6bc1bab023ec7e5"
+    },
+    "choose_and_unchoose_match_the_python_handler#4": {
+      "answer": {
+        "answer": "{\"error\": \"server error: [Errno 13] Permission denied: '<data>/out/strategy.md'\"}",
+        "events": [
+          "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+          "error\": \"permissionerror\";event\": \"web.api\";route\": \"jobs.choose\";status\": \"error\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"error\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+          "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+          "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+          "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+          "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+          "career-ops/reports/004-later.md 36 423093b7c95c0375",
+          "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+          "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+          "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+          "jobs/applications.jsonl 96 ec5e62cf1a2fcabe",
+          "jobs/chosen.json 54 ec5009db2934ab19",
+          "jobs/strategy.json 3132 2788d7f654883c41",
+          "machine.yaml 15 792977e1bf551cc3",
+          "out/strategy.md 4 19239db4754a52b4",
+          "sensitive-terms.txt 22 d5a4c687d32d4951"
+        ],
+        "status": 500
+      },
+      "start": "b534ffcef0dd1a2ce1a5a4a19967a30147e004cd77d8876727e675f83ab4b29c"
+    },
+    "choose_and_unchoose_match_the_python_handler#5": {
+      "answer": [
+        {
+          "answer": "{\"chosen\": {\"99\": \"dream\", \"2\": \"practice\", \"1\": \"dream\"}}",
+          "body": "{\"posting_id\": \"1\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 169",
+            "jobs/strategy.json 4265",
+            "machine.yaml 105",
+            "out/strategy.md 1780 4803596724dd4ca5",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {\"1\": \"dream\", \"2\": \"practice\", \"99\": \"dream\", \"3\": \"target\"}}",
+          "body": "{\"posting_id\": \"#003\", \"tier\": \"target\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 189",
+            "jobs/strategy.json 4649",
+            "machine.yaml 105",
+            "out/strategy.md 1823 cda9419da271907d",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {\"1\": \"dream\", \"2\": \"target\", \"3\": \"target\", \"99\": \"dream\"}}",
+          "body": "{\"posting_id\": 2, \"tier\": \"target\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 189",
+            "jobs/strategy.json 4649",
+            "machine.yaml 105",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 200
+        },
+        {
+          "answer": "{\"error\": \"bad request: report 4 has no score yet, so it would never show in a tier; finish its evaluation first (`careerbrew ops mode oferta`)\"}",
+          "body": "{\"posting_id\": \"4\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 189",
+            "jobs/strategy.json 4649",
+            "machine.yaml 105",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"error\": \"bad request: reports 005-twin-a.md, 005-twin-b.md share number 5, so it cannot name one job; give one of them a free number, then choose again\"}",
+          "body": "{\"posting_id\": \"5\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 189",
+            "jobs/strategy.json 4649",
+            "machine.yaml 105",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"error\": \"bad request: report 6: its company used its interview loop this season (a screen or later in the last 365 days), so it would never show in a tier\"}",
+          "body": "{\"posting_id\": \"6\", \"tier\": \"dream\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 189",
+            "jobs/strategy.json 4649",
+            "machine.yaml 105",
+            "out/strategy.md 1846 5cc64ae2c44bea21",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 400
+        },
+        {
+          "answer": "{\"chosen\": {\"1\": \"dream\", \"2\": \"target\", \"3\": \"target\"}}",
+          "body": "{\"posting_id\": \"99\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 169",
+            "jobs/strategy.json 4521",
+            "machine.yaml 105",
+            "out/strategy.md 1750 2f1b7f1bc81bf0ac",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        },
+        {
+          "answer": "{\"chosen\": {\"2\": \"target\", \"3\": \"target\"}}",
+          "body": "{\"posting_id\": \"1\"}",
+          "events": [
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"dream\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"jobs.choose\";status\": \"ok\";tier\": \"target\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"ok\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+            "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+            "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+          ],
+          "files": [
+            "career-ops/data/applications.md 184 36ee8f2e1e2d5fe8",
+            "career-ops/data/liveness-checks.tsv 68 4bbd73790194e181",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "career-ops/reports/002-example.md 102 2bfe164352c080b8",
+            "career-ops/reports/003-acme.md 78 4a5eb339f5e319a9",
+            "career-ops/reports/004-later.md 36 423093b7c95c0375",
+            "career-ops/reports/005-twin-a.md 53 502bf01f699abe3d",
+            "career-ops/reports/005-twin-b.md 56 f0df86b5d72e79c0",
+            "career-ops/reports/006-spent.md 52 12e4cad85d56a2fe",
+            "jobs/applications.jsonl 233",
+            "jobs/chosen.json 145",
+            "jobs/strategy.json 4093",
+            "machine.yaml 105",
+            "out/strategy.md 1709 b06cf86efe6ba8ee",
+            "sensitive-terms.txt 125"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 200
+        }
+      ],
+      "start": "c16d27e7ff1cffcddfc9915b0024c60bb9097f3c518142d28033b60bd3f14b21"
+    },
+    "choose_and_unchoose_match_the_python_handler#6": {
+      "answer": [
+        {
+          "answer": "{\"error\": \"job-hunt views are personal-only; this is a corporate machine\"}",
+          "body": "{\"posting_id\": \"1\", \"tier\": \"dream\"}",
+          "events": [],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "machine.yaml 16 e1724df6f39d0a08"
+          ],
+          "path": "/api/jobs/choose",
+          "status": 403
+        },
+        {
+          "answer": "{\"error\": \"job-hunt views are personal-only; this is a corporate machine\"}",
+          "body": "{\"posting_id\": \"1\"}",
+          "events": [],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+            "machine.yaml 16 e1724df6f39d0a08"
+          ],
+          "path": "/api/jobs/unchoose",
+          "status": 403
+        }
+      ],
+      "start": "c4b761928852e9d143b6c6bc092dc5a875b33130618651c90fb49f95bf376eb8"
+    },
+    "plugin/web-choose-filled": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "d848be01db8aa6d52f69779e742337b2e542d156c0d26ff0b54ea16b86f3b2b0"
+    },
+    "plugin/web-choose-team": {
+      "answer": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "135bfaee821138f508fcba30a85f34265ef60e4f1a3de2f6758319147139fd6e"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

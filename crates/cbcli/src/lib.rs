@@ -109,7 +109,11 @@ pub(crate) fn say_terms(root: &std::path::Path) -> Option<Vec<String>> {
         return None;
     }
     let plugins = careerbrew_setup::redaction::installed()?;
-    careerbrew_setup::redaction::sensitive_terms(root, &plugins)
+    let terms = careerbrew_setup::redaction::sensitive_terms(root, &plugins)?;
+    if !plugins.is_empty() && careerbrew_policy::canary::overlapping_ties(&terms) {
+        return None;
+    }
+    Some(terms)
 }
 
 /// Python's `say` for each line of `stdout`: `print(privacy.redact(line))`.

@@ -214,14 +214,20 @@ fn approvals_readers_refuse_what_they_cannot_match() {
             ("profile.yaml", "- one\n- two\n"),
         ]),
     });
-    for home in [&malformed, &odd] {
+    for (home, malformed_queue) in [(&malformed, true), (&odd, false)] {
         for args in [
             &["approvals", "list"][..],
             &["approvals", "guidance"],
             &["approvals", "show", "aaaa0002"],
         ] {
-            assert!(refused(home, args, &[]), "{args:?} must refuse");
-            assert_same(home, args, false, "approvals.show");
+            // A validation error has a fixed message. A profile error
+            // still requires the fallback before the first event.
+            let served = malformed_queue && args[1] == "show";
+            assert_eq!(
+                assert_same(home, args, served, "approvals.show"),
+                served,
+                "{args:?}"
+            );
         }
     }
     // An id whose `repr` needs other quotes goes to Python.

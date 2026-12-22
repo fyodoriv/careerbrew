@@ -167,6 +167,7 @@ dependencies = [
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
+ "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
@@ -174,6 +175,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -222,6 +224,8 @@ dependencies = [
  "careerbrew-projects",
  "careerbrew-setup",
  "careerbrew-sources",
+ "careerbrew-teacher",
+ "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",
@@ -402,9 +406,11 @@ dependencies = [
 name = "careerbrew-reports"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-career",
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",
+ "careerbrew-teacher",
  "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
@@ -467,6 +473,7 @@ dependencies = [
 name = "careerbrew-teacher"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-career",
  "careerbrew-exercises",
  "careerbrew-policy",
  "careerbrew-projects",
@@ -545,6 +552,7 @@ name = "careerbrew-web"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-career",
  "careerbrew-day",
  "careerbrew-exercises",
  "careerbrew-learn",

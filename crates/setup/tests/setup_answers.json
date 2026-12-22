@@ -1,0 +1,133 @@
+{
+  "pin": "714a16396b702d7c1fb19af69495a15b56d1f092",
+  "markers": [
+    {
+      "home": "fixture",
+      "path": "~/.setup-marker",
+      "flag": "",
+      "present": false,
+      "answer": null
+    },
+    {
+      "home": "fixture",
+      "path": "~/.setup-marker",
+      "flag": "1",
+      "present": false,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "",
+      "flag": "",
+      "present": false,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "~//.setup-marker",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "~/.setup-marker",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "~/.setup-marker/",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": ".setup-marker/",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "~/.setup-marker/.",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": ".setup-marker/.",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "~/./.setup-marker",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": ".//.setup-marker",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "~@account/.",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "fixture",
+      "path": "~@account/missing-marker-303",
+      "flag": "",
+      "present": true,
+      "answer": null
+    },
+    {
+      "home": "fixture",
+      "path": "~unknown-setup-account-303/x",
+      "flag": "1",
+      "present": true,
+      "answer": "refuse"
+    },
+    {
+      "home": "absent",
+      "path": "~",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "empty",
+      "path": "~",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    },
+    {
+      "home": "empty",
+      "path": "~/tmp",
+      "flag": "",
+      "present": true,
+      "answer": "corporate"
+    }
+  ],
+  "guard": "`jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).",
+  "outside": {
+    "reason": "temporarily_unavailable",
+    "refusal_sha256": "75fd2fd1d33ab24901dc2841bfd192e56e0d98c5c38245dcb756f78da1ec3506"
+  },
+  "ended": {
+    "invalid_grant": "reconnect",
+    "interaction_required": "reconnect"
+  }
+}

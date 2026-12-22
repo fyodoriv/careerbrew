@@ -827,6 +827,24 @@
       "served": true,
       "start": "888c33299f631910f7ea762a4bb4b8f2913b352105eb79ab9948785cfaa20730"
     },
+    "public/public_export_checks_the_plugin_term_in_the_payload#0": {
+      "answer": {
+        "code": 1,
+        "events": [
+          "event\": \"report.public\";status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 8 bb86b19e22f0a97b"
+        ],
+        "stdout": "public export refused: the export holds one of your sensitive terms; nothing was written\n"
+      },
+      "start": "e4fd2af79e426f532d71b406fae925572e8a22f3775089c83830a16aca609cc1"
+    },
     "public/report_public_matches_python#10": {
       "answer": {
         "code": 0,

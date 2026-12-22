@@ -369,6 +369,20 @@ fn missing_or_inconsistent_evidence_fails() {
 }
 
 #[test]
+fn changing_the_pm_projection_test_invalidates_the_proof() {
+    let proof = Proof::new("primary");
+    proof.seed();
+    put(
+        proof.root.join("crates/cbcli/tests/pm_projection.rs"),
+        "changed",
+    );
+    assert_eq!(
+        proof.terminal(2, &["source-drift"])["source_preserved"],
+        false
+    );
+}
+
+#[test]
 fn stale_or_changed_sources_and_real_exit() {
     let proof = Proof::new("paint");
     proof.seed();

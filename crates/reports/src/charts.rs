@@ -103,6 +103,15 @@ impl Report {
         self.parts.push(format!("<ul>{body}</ul>"));
     }
 
+    /// One static link; nothing fetches it.
+    pub fn link(&mut self, text: &str, url: &str) {
+        self.parts.push(format!(
+            r#"<p class="sub"><a href="{}" rel="noopener noreferrer">{}</a></p>"#,
+            esc(url),
+            esc(text)
+        ));
+    }
+
     pub fn heading(&mut self, text: &str) {
         self.parts.push(format!("<h2>{}</h2>", esc(text)));
     }
