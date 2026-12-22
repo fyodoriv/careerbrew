@@ -9,7 +9,9 @@ use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use common::{assert_same, strict, Home};
 use std::{fs, path::Path};
 
-const NOW: &str = "2026-12-03T10:00:00+00:00";
+const NOW: &str = "2026-12-03T10:00:00";
+/// The zone the census home's `init` writes into the settings.
+const ZONE: &str = "America/New_York";
 
 const HISTORY: &str = r#"{"days": {"2026-12-02": {"demo-step": {"status": "failed", "seconds": 5}, "inbox": {"status": "done", "seconds": 90}}}}"#;
 
@@ -18,9 +20,12 @@ const HISTORY: &str = r#"{"days": {"2026-12-02": {"demo-step": {"status": "faile
 /// root.
 fn plugin_home(manifest: &str, plugin: &[(&str, &str)], data: &[(&str, &str)]) -> Home {
     strict(NOW);
+    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
     let h = home::snapshot(true);
     let snap = h.data.parent().unwrap().with_file_name("snap");
     let root = snap.join("records");
+    // A refusal is checked for no events, so start with no earlier rows.
+    fs::remove_file(root.join("logs/events.jsonl")).unwrap();
     let installed = root.join("plugins/demo");
     let path = installed.join("careerbrew-plugin.yaml");
     let text = fs::read_to_string(&path).unwrap();
@@ -62,20 +67,35 @@ fn a_plugin_home_gets_pythons_answers() {
     }
 }
 
+/// Words these commands print, as extra terms beside the plugin's.
+const TERMS: (&str, &str) = ("sensitive-terms.txt", "plan for\nnothing\nstep\nladder\n");
+
 #[test]
 fn plugin_terms_are_redacted_as_python_does() {
-    // The words these commands print, as extra terms beside the plugin's.
-    let h = plugin_home(
-        "",
-        &[],
-        &[
-            ("sensitive-terms.txt", "plan for\nnothing\nstep\nladder\n"),
-            ("day/work-history.json", HISTORY),
-            ("settings.yaml", "run_pages: false\n"),
-        ],
-    );
+    let h = plugin_home("", &[], &[TERMS]);
     for args in READS {
         assert_same(&h, args, true, "plugin home with terms");
+    }
+}
+
+#[test]
+fn recorded_work_days_are_shown_as_python_does() {
+    let h = plugin_home("", &[], &[TERMS, ("day/work-history.json", HISTORY)]);
+    for args in [&["day", "history"][..], &["day", "history", "--json"]] {
+        assert_same(&h, args, true, "plugin home with history");
+    }
+}
+
+#[test]
+fn run_pages_off_plans_as_python_does() {
+    let h = plugin_home("", &[], &[("settings.yaml", "run_pages: false\n")]);
+    for args in [
+        &["day", "next"][..],
+        &["day", "plan"],
+        &["day", "pm-grade"],
+        &["day", "send"],
+    ] {
+        assert_same(&h, args, true, "plugin home, run pages off");
     }
 }
 
