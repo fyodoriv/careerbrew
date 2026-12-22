@@ -9643,3 +9643,15 @@ timestamp when it unlinks its output file. The comparison still checks
 the directory identity, permissions and contents. On Linux and macOS
 the notification cases use the same fake notifier. Its absolute checkout
 prefix varies, so the comparison recognizes only that exact fixture.
+
+**Write log isolation (#303, #1378).** **Hypothesis.** Tracking the appended
+lines in each log separately will make rust-15 through rust-18 independent
+of directory order while preserving the order of writes in each log.
+**Measurement.** Compare the work-session log with the old record, run
+`scripts/component-oracle.sh record-verify`, then run
+`scripts/component-oracle.sh replay-verify` and the log controls.
+**Success.** Both zones pass 68 cases. No previous case contributes
+writes to a new case. Reject a reordered write or a truncated log.
+**Pivot.** Keep investigating if any output, file, write count or
+unrelated step changes or a planted change passes.
+**Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
