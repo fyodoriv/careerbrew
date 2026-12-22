@@ -151,7 +151,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/indie", Ported("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
-    post("/api/pm/draft", Python("rust-17")),
+    post("/api/pm/draft", Ported("rust-17")),
     post("/api/pm/send", Python("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
     post_prefix("/api/notifications/", Ported("rust-14")),
@@ -1247,6 +1247,7 @@ mod tests {
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
         assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
         assert_eq!(owner("GET", "/api/reports"), Some(Ported("rust-24")));
+        assert_eq!(owner("POST", "/api/pm/draft"), Some(Ported("rust-17")));
         assert_eq!(
             owner("POST", "/api/cards/c1/review"),
             Some(Ported("rust-20"))

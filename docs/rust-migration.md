@@ -4724,6 +4724,20 @@ with redaction inputs or unsupported YAML.
   - A native POST that started a data write never forwards: a panic or a
     failure after it answers 500 (`careerbrew_vault::write_mark`, thread
     scope). `server::tests::a_card_review_never_runs_twice` plants the panic.
+- **Web PM draft (rust-25, #1073):** pre-registered before the hosted run.
+  - **Hypothesis**: The native front can save and reset the PM update draft
+    with the Rust learning step, so web routes sent to Python fall from 24 to
+    23.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on hosted Linux.
+  - **Success**: 2 of 2 native `pm-draft-*` cases match Python in status,
+    headers, body, events and written files. 0 other cases change.
+  - **Pivot**: 1 or more differences keeps the route on Python.
+  - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+  - A ranked project, an installed plugin or an unlinked PR or ticket still
+    goes to Python.
+  - So does a text with a line break only Python splits at, or a `#` before a
+    non-ASCII digit: Python may refuse it.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front

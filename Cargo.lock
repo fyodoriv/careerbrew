@@ -540,6 +540,7 @@ name = "careerbrew-web"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "careerbrew-day",
  "careerbrew-learn",
  "careerbrew-memory",
  "careerbrew-policy",
