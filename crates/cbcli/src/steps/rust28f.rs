@@ -255,18 +255,19 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !personal(ctx) {
+    if ctx.plugins_present() || !personal(ctx) {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let io = Io {
         ctx: &store_ctx,
         root: ctx.root.clone(),
     };
     match name {
-        "jobs.search-start" => search_start(args, ctx, &io),
-        "jobs.hours" => hours(args, ctx, &io),
-        "jobs.metric" => metric(args, ctx, &io),
+        "jobs.search-start" => super::said(search_start(args, ctx, &io)?, &terms, super::Said::One),
+        "jobs.hours" => super::said(hours(args, ctx, &io)?, &terms, super::Said::One),
+        "jobs.metric" => metric(args, ctx, &io, &terms),
         "jobs.week" if args.flag("json") => week(ctx, &io),
         "jobs.plan" if args.flag("json") => plan(args, ctx, &io),
         _ => None,
@@ -1440,7 +1441,7 @@ fn hours(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     ok(line, 0)
 }
 
-fn metric(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+fn metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     let name = args.text("name")?;
     let &(_, unit, what) = METRICS.iter().find(|m| m.0 == name)?;
     let data = compute(ctx, io)?;
@@ -1466,7 +1467,8 @@ fn metric(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         J::Float(c) => format!("; {}% against the baseline", fmt_signed(c)),
         _ => String::new(),
     };
-    ok(format!("{name}: {what}{suffix}\n{}\n", fmt_g(value)?), 0)
+    let label = super::say_text(&format!("{name}: {what}{suffix}"), terms);
+    ok(format!("{label}{}\n", fmt_g(value)?), 0)
 }
 
 fn week(ctx: &Ctx, io: &Io) -> Option<Outcome> {

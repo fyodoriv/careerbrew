@@ -79,6 +79,14 @@ fn metrics_field_matches_python() {
         &["metrics", "field", "--json"],
         "metrics.field log json",
     );
+    plant(&home, "profile.yaml", "sensitive: [field, wrote]\n");
+    same(&home, &["metrics", "field"], "metrics.field redacted text");
+    same(
+        &home,
+        &["metrics", "field", "--json"],
+        "metrics.field plain JSON",
+    );
+
     // An earlier report is rewritten in place.
     let stale = field_home("field-stale", true);
     plant(&stale, "out/field.json", "{}\n");
@@ -95,18 +103,30 @@ fn metrics_field_refuses_what_it_cannot_prove() {
         files: &[SETTINGS, PLAIN],
     });
     assert_refused(&home, &["metrics", "field"], "metrics.field no salt");
-    // A redaction input: every line goes through `privacy.redact`.
+    // Unreadable terms must stop the report before it writes.
     let home = prepare_setup(&Setup {
         id: "field-redact",
         cli: &[],
+        files: &[SETTINGS, PLAIN, SALT, ("profile.yaml", "sensitive: true\n")],
+    });
+    assert_refused(
+        &home,
+        &["metrics", "field"],
+        "metrics.field unreadable terms",
+    );
+    assert!(!home.data.join("out/field.json").exists());
+    let home = prepare_setup(&Setup {
+        id: "field-missing-profile-key",
+        cli: &[],
         files: &[
             SETTINGS,
-            PLAIN,
             SALT,
-            ("sensitive-terms.txt", "synthetic\n"),
+            ("profile.yaml", "CBV1\ninvalid synthetic record"),
         ],
     });
-    assert_refused(&home, &["metrics", "field"], "metrics.field redact inputs");
+    assert_refused(&home, &["metrics", "field"], "no key for sealed profile");
+    assert!(!std::path::Path::new(&home.key).exists());
+    assert!(!home.data.join("out/field.json").exists());
     // A NaN run time: Python sums it; the native reader never guesses.
     let home = field_home("field-nan", false);
     plant(

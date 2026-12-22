@@ -20,7 +20,7 @@
 //!   a stamp and stays Python.
 //!
 //! Refused (exit 64, Python runs them): a corporate machine or one with no
-//! `machine.yaml`, any redaction input, any value outside printable ASCII,
+//! `machine.yaml`, unreadable redaction terms, a plugin lock, any value outside printable ASCII,
 //! and every case not listed above. Every refusal comes before any write.
 use super::Ctx;
 use crate::args::{Parsed, Value};
@@ -54,17 +54,22 @@ const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://g
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+    if ctx.plugins_present() || !ctx.root.is_absolute() {
         return None;
     }
-    match name {
-        "telemetry.users" => users(args),
+    let terms = ctx.say_terms()?;
+    let out = match name {
+        "telemetry.users" => return users(args),
         "indie.dashboard" if personal(ctx) && !args.flag("json") => dashboard(args, ctx),
-        "career.gains" if personal(ctx) => gains(args, ctx),
+        "career.gains" if personal(ctx) => return gains(args, ctx, &terms),
         "career.gain.judge" if personal(ctx) => judge(args, ctx),
         "career.gain.add" if personal(ctx) => add(args),
         _ => None,
+    }?;
+    if out.code == 0 && args.flag("json") {
+        return Some(out);
     }
+    super::said(out, &terms, super::Said::One)
 }
 
 /// `machine.guard("jobs")` passes (as `rust28f::personal`).
@@ -344,7 +349,7 @@ fn ledger(ctx: &Ctx) -> Option<Vec<Gain>> {
     rows.iter().map(gain_of).collect()
 }
 
-fn gains(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn gains(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let tool = args.text("tool").filter(|t| !t.is_empty());
     let confirmed = args.flag("confirmed");
     let since = match args.get("since") {
@@ -374,22 +379,24 @@ fn gains(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let mut text = String::new();
     for g in &rows {
-        text.push_str(&format!(
-            "  {}  {}  {:<10} {:<14} {:<11} rounds {}\n",
+        let row = format!(
+            "  {}  {}  {:<10} {:<14} {:<11} rounds {}",
             g.id, g.day, g.tool, g.stage, g.state, g.rounds
-        ));
+        );
+        text.push_str(&super::say_text(&row, terms));
     }
-    text.push_str(&format!("career gains: {n}"));
+    let mut summary = format!("career gains: {n}");
     if confirmed {
-        text.push_str(" confirmed");
+        summary.push_str(" confirmed");
     }
     if let Some(t) = tool {
-        text.push_str(&format!(" for {t}"));
+        summary.push_str(&format!(" for {t}"));
     }
     if let Some(s) = since {
-        text.push_str(&format!(" since {s}"));
+        summary.push_str(&format!(" since {s}"));
     }
-    text.push_str(&format!("\n{n}\n"));
+    text.push_str(&super::say_text(&summary, terms));
+    text.push_str(&format!("{n}\n"));
     out(text, String::new(), 0)
 }
 
