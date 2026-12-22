@@ -13,6 +13,7 @@ pub mod linkedin;
 pub mod promo;
 pub mod py;
 pub mod ranking;
+pub mod search;
 pub mod standup;
 pub mod stored;
 pub mod strategy;

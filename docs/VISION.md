@@ -16,6 +16,30 @@ One programmer (the owner) who runs careerbrew through a coding agent and the CL
 - **Work mode**: the work record (day log, PM update, standup, evidence, promotion docs, work feed) and the work-day runner (`/work`: the day's ordered steps, a status row per step, one page for the day, end of day). All work-day features live in careerbrew because they are career work; agentbrew only deploys careerbrew's commands.
 - **Independent mode** (`/work indie`, personal machines): the owner's own projects as income bets, ranked by outcomes per agent-hour, toward replacing a salary with income from their own software. the indie and work-day tracks of `/work` improve each other through `careerbrew peer`.
 
+## Order of work
+
+People can only trust AI output that is measured. Work in this order.
+
+**1. The floor, always first.** Run each check from the repo root.
+
+| Must hold | Check | Gate | When this order was set |
+|---|---|---|---|
+| Data stays safe: nothing private is committed, an update goes once to the approved target (#1592), owner-only actions ignore test variables (#1462) | `scripts/leak-check.sh` reports 0 findings; `gh issue view` shows 1592 and 1462 closed | blocks | 0 findings; both open |
+| `main` is green | `gh run list --branch main --workflow CI --limit 1` shows success | blocks | success |
+| A fresh install and the daily refresh build the native program (#1449) | `gh issue view 1449 --json state -q .state` prints `CLOSED` | blocks | open |
+| Daily use is complete: the day plan follows your saved plan (#1595), daily lessons (#1550) | `gh issue view 1595` shows closed and `gh pr view 1550` shows merged | watched | both open |
+| Runs without Python by 8 February 2027 (#1236) | `git ls-files '*.py' \| wc -l` prints 0 | watched | 421 files |
+
+Only a row marked `blocks` holds back the track; tasks for a `watched` row come first in the queue but do not block it.
+
+**2. The answer quality track, next in line.** It must show that the AI answers are tested, and that the test is checked against a person.
+When every blocking row holds, this track comes before every other improvement.
+
+- **Number**: how often the judge agrees with a person on 30 held-out answers (`evals/run.sh report`, #1596 and #341).
+- **Baseline**: not measured (0 labels). **Target**: at least 85%, with at least 70% of failed answers caught, by 31 January 2027.
+- **Stop**: under 70% after one change to the judge prompt: check each criterion with code instead. Fewer than 10 failed answers in 60: add harder cases before any claim.
+- **After that**: answers that name their source in the public AI course guides of this repo ([milestones](answer-quality.md)).
+
 ## Success
 
 - **Metric**: the share of outcome metrics in KEEP state for the active mode in `careerbrew review` (job hunt: score_separation, readiness, retention, practice_pass_rate; work: promo_coverage, gap_closure, estimate_ratio, evidence_freshness_days).

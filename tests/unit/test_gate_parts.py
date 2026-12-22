@@ -323,7 +323,7 @@ def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
     linux, macos = jobs["gate-linux"], yaml.safe_load(NIGHTLY.read_text())["jobs"]["nightly-macos"]
     assert linux["needs"] == ["readiness", "marker", "linux", "linux-rust"]
-    assert macos["name"] == "nightly (macos-15)" and macos["needs"] == "macos"
+    assert macos["name"] == "nightly (macos-15)" and macos["needs"] == ["macos", "transport-repeat"]
     for job in (linux, macos):
         assert "!cancelled()" in job["if"]
         assert any("= success ]" in step.get("run", "") for step in job["steps"])
@@ -506,12 +506,13 @@ def test_ready_for_review_starts_the_whole_gate():
     assert _run_of("pull_request", draft=False) == (set(HEAVY), "local-gate")
 
 
-@pytest.mark.parametrize("part", ["checks", "e2e", "native", "native-cli", "xtask"])
+@pytest.mark.parametrize("part", ["checks", "e2e", "native", "native-cli", "xtask", "transport-repeat"])
 def test_a_one_part_dispatch_runs_that_part_and_no_local_gate(part):
-    expected = {"e2e-1", "e2e-2"} if part == "e2e" else {part}
+    # The repeats are no gate part: the dispatch starts none of them.
+    expected = {"e2e": {"e2e-1", "e2e-2"}, "transport-repeat": set()}.get(part, {part})
     assert _run_of("workflow_dispatch", part=part) == (expected, None)
     on = yaml.safe_load(WORKFLOW.read_text())[True]
-    assert on["workflow_dispatch"]["inputs"]["part"]["options"] == ["all", "checks", "e2e", "native", "native-cli", "xtask"]
+    assert on["workflow_dispatch"]["inputs"]["part"]["options"] == ["all", "checks", "e2e", "native", "native-cli", "xtask", "transport-repeat"]
     part_job = yaml.safe_load((WORKFLOW.parent / "gate-part.yml").read_text())["jobs"]["part"]
     assert part_job["if"] == "inputs.selected"
 
