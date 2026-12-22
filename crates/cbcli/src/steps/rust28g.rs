@@ -201,17 +201,19 @@ fn read_key(ctx: &Ctx) -> Option<String> {
     if let Some(value) = std::env::var_os("CAREERBREW_POSTHOG_PERSONAL_KEY") {
         return Some(value.into_string().unwrap_or_default());
     }
-    Some(match careerbrew_sources::transport::secret("keychain:posthog_personal_key") {
-        Ok(value) => value,
-        // Python waits for a slow Keychain, so it reads this one.
-        Err(error) if error.class == "TimeoutError" => return None,
-        Err(error) => {
-            if error.class == "MissingSecretError" {
-                emit(ctx, "secret.missing", &[("source_kind", quote("keychain"))]);
+    Some(
+        match careerbrew_sources::transport::secret("keychain:posthog_personal_key") {
+            Ok(value) => value,
+            // Python waits for a slow Keychain, so it reads this one.
+            Err(error) if error.class == "TimeoutError" => return None,
+            Err(error) => {
+                if error.class == "MissingSecretError" {
+                    emit(ctx, "secret.missing", &[("source_kind", quote("keychain"))]);
+                }
+                String::new()
             }
-            String::new()
-        }
-    })
+        },
+    )
 }
 
 /// The distinct installs that sent `cli.run` in the last `days` days.

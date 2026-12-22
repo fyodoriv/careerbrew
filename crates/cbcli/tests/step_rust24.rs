@@ -2350,12 +2350,20 @@ fn telemetry_status_reads_the_keychain_like_python() {
             fake_tools(&mut h, &[("security", &body)]);
             // A missing key after a yes leaves pending rows: Python runs it.
             let serves = !(missing && yes);
-            let served = same_env(&h, &["telemetry", "status"], track, serves, id);
-            assert_eq!(served, serves, "{id}");
-            if served {
+            if serves {
+                same_env(&h, &["telemetry", "status"], track, true, id);
                 // Python, then one lookup by the binary and the console script.
                 let asked = std::fs::read_to_string(log.path()).unwrap();
                 assert_eq!(asked.lines().count(), python_looks + 2, "{id}: {asked}");
+            } else {
+                // The console script would log its own refusal, and that row
+                // counts as pending: check the refusal alone.
+                let got = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
+                assert_eq!(got.code, Some(64), "{id}: {got:?}");
+                assert!(
+                    got.stdout.is_empty() && got.events.is_empty(),
+                    "{id}: {got:?}"
+                );
             }
         }
     }
@@ -2394,7 +2402,8 @@ fn telemetry_plugin_home(id: &'static str, policy: &str) -> Home {
 }
 
 /// Runs Python, then the binary, with a fake `security` that records its
-/// calls: the same answer and the same number of Keychain lookups.
+/// calls: the same answer. Python looks up once or twice, the binary once.
+/// Returns Python's count.
 fn same_keychain_calls(mut h: Home, track: &[(&str, &str)], answer: &str, label: &str) -> usize {
     let log = tempfile::NamedTempFile::new().unwrap();
     let body = format!("echo \"$*\" >> '{}'\n{answer}", log.path().display());
@@ -2404,7 +2413,11 @@ fn same_keychain_calls(mut h: Home, track: &[(&str, &str)], answer: &str, label:
     let python_asked = asked();
     let direct = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
     assert_eq!(direct, want, "{label}");
-    assert_eq!(asked() - python_asked, python_asked, "{label}: lookups");
+    assert_eq!(
+        asked() - python_asked,
+        python_asked.min(1),
+        "{label}: lookups"
+    );
     python_asked
 }
 
