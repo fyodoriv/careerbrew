@@ -216,6 +216,9 @@ fn fixture() -> io::Result<()> {
     for (name, value) in [
         ("live_source_max_age_minutes", "1"),
         ("feed_tool_sources", "mcp__pages__*=pagerduty"),
+        // The fixture runs at local noon. Before work starts, a late Today
+        // read cannot shrink the saved plan by a minute during expiry.
+        ("work_start", "14:00"),
     ] {
         setting(&root, &["config", "set", name, value], deadline)?;
     }
