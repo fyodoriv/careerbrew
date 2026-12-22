@@ -9952,3 +9952,13 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+**File markers (#1380).** **Hypothesis.** Removing redundant separators
+and single dots before testing a path will prevent a plain file from
+being treated as a missing directory. Preserve parent steps and links.
+**Measurement.** Run `scripts/setup-oracle.sh` and
+`cargo test --locked -p careerbrew-setup --test setup_contracts`.
+**Success.** Match all recorded markers, including six additional spellings,
+and the full refusal for a reason outside the sign-in end list.
+**Pivot.** Defer to Python if any corporate marker still goes undetected.
+**Anchor.** [Python 3.12 path components](https://docs.python.org/3.12/library/pathlib.html#pure-paths) (2023).
