@@ -2,7 +2,11 @@
 //! fresh home. The candidate must reproduce every intermediate state.
 use crate::{baseline, capture_actions};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub(crate) const PIN: &str = "89c48ca85c8a4aeba941dec3a5a2c2deaca386c9";
 const FILE: &str = "xtask/tests/fixtures/oracle/verify.json";
@@ -20,6 +24,58 @@ pub(crate) struct Phase {
     // Only the native duplicate-write control uses this diagnostic.
     #[serde(skip)]
     pub error_class: String,
+}
+
+// A phase may create several independent workspaces. A new log can
+// appear anywhere in read_dir order. Keep a cursor for each file and
+// visit the logs by path, preserving the original order within each.
+#[derive(Default)]
+pub(crate) struct WriteLogs(BTreeMap<PathBuf, Vec<String>>);
+
+impl WriteLogs {
+    fn collect(
+        &mut self,
+        root: &Path,
+        folder: &Path,
+        normalize: fn(&str, &Path) -> String,
+    ) -> Result<(), String> {
+        for entry in fs::read_dir(folder).map_err(|_| "cannot list write logs")? {
+            let entry = entry.map_err(|_| "cannot list write log")?;
+            let kind = entry.file_type().map_err(|_| "cannot inspect write log")?;
+            if kind.is_dir() {
+                self.collect(root, &entry.path(), normalize)?;
+            } else if kind.is_file() && entry.file_name() == "writes.log" {
+                let text = fs::read_to_string(entry.path()).map_err(|_| "cannot read write log")?;
+                self.0.insert(
+                    entry.path(),
+                    text.lines().map(|line| normalize(line, root)).collect(),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn appended(
+        &mut self,
+        root: &Path,
+        normalize: fn(&str, &Path) -> String,
+    ) -> Result<Vec<String>, String> {
+        let mut current = Self::default();
+        current.collect(root, root, normalize)?;
+        let mut added = Vec::new();
+        for (path, lines) in &current.0 {
+            let prefix = self.0.get(path).map(Vec::as_slice).unwrap_or_default();
+            let tail = lines
+                .strip_prefix(prefix)
+                .ok_or("write log truncated or rewritten")?;
+            added.extend_from_slice(tail);
+        }
+        if self.0.keys().any(|path| !current.0.contains_key(path)) {
+            return Err("write log disappeared".into());
+        }
+        *self = current;
+        Ok(added)
+    }
 }
 
 type Run = fn(&Path, &Path, bool, Option<&str>) -> Result<Vec<Phase>, String>;
@@ -276,4 +332,60 @@ fn non_code_sources_invalidate_the_reference() {
         fs::write(dir.path().join(changed), "changed").unwrap();
         assert_ne!(original, sign(), "stale {changed} accepted");
     }
+}
+
+#[test]
+fn rust15_receipts_only_count_the_writes_of_the_current_case() {
+    let suite: Suite =
+        serde_json::from_str(include_str!("../tests/fixtures/oracle/verify.json")).unwrap();
+    let cases = &suite.steps["rust-15"].cases;
+    for (id, count, folders) in [
+        ("work-session", 21, &["work-session"][..]),
+        (
+            "legacy-receipts",
+            23,
+            &[
+                "legacy-receipts",
+                "legacy-session-brief",
+                "quiet-session-receipt",
+            ][..],
+        ),
+    ] {
+        let case = cases.iter().find(|c| c.id == id).unwrap();
+        assert_eq!(case.operations.len(), count);
+        let current = case
+            .operations
+            .iter()
+            .filter(|op| {
+                op.split('/')
+                    .nth(3)
+                    .is_some_and(|name| folders.contains(&name))
+            })
+            .count();
+        assert_eq!(current, count, "{id}: operations from a different case");
+    }
+}
+
+#[test]
+fn log_cursors_follow_files_and_reject_rewritten_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let first = root.join("z/writes.log");
+    let next = root.join("a/writes.log");
+    let mut logs = WriteLogs::default();
+    let mut read = || logs.appended(root, |line, _| line.to_owned());
+    fs::create_dir(root.join("z")).unwrap();
+    fs::write(&first, "z2\nz1\n").unwrap();
+    assert_eq!(read().unwrap(), ["z2", "z1"]);
+    fs::create_dir(root.join("a")).unwrap();
+    fs::write(&next, "a2\na1\n").unwrap();
+    fs::write(&first, "z2\nz1\nz3\n").unwrap();
+    assert_eq!(read().unwrap(), ["a2", "a1", "z3"]);
+    assert!(read().unwrap().is_empty());
+    for changed in ["a1\na2\n", "a2\n"] {
+        fs::write(&next, changed).unwrap();
+        assert!(read().unwrap_err().contains("truncated or rewritten"));
+    }
+    fs::remove_file(&next).unwrap();
+    assert!(read().unwrap_err().contains("disappeared"));
 }

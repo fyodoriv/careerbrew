@@ -90,24 +90,6 @@ fn normalize_event_times(value: &mut Value) {
     }
 }
 
-fn observed_operations(root: &Path, folder: &Path) -> Result<Vec<String>, String> {
-    let mut found = Vec::new();
-    if !folder.exists() {
-        return Ok(found);
-    }
-    for entry in std::fs::read_dir(folder).map_err(|_| "cannot list rust-16 receipts")? {
-        let path = entry.map_err(|_| "cannot list rust-16 receipt")?.path();
-        let metadata = std::fs::symlink_metadata(&path).map_err(|_| "cannot inspect receipt")?;
-        if metadata.is_dir() {
-            found.extend(observed_operations(root, &path)?);
-        } else if metadata.is_file() && path.file_name().is_some_and(|name| name == "writes.log") {
-            let text = std::fs::read_to_string(&path).map_err(|_| "cannot read rust-16 receipt")?;
-            found.extend(text.lines().map(|line| normalized_text(line, root)));
-        }
-    }
-    Ok(found)
-}
-
 fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
     use std::os::unix::fs::MetadataExt;
     let mut found = BTreeMap::new();
@@ -282,7 +264,7 @@ pub(crate) fn component_side(
     }
     let mut phases = Vec::new();
     let mut state = observed_files(&owned, &owned)?;
-    let mut operations_before = observed_operations(&owned, &owned)?;
+    let mut logs = crate::phase_oracle::WriteLogs::default();
     for id in CASE_IDS {
         let mut command = Command::new(program);
         if native {
@@ -295,12 +277,7 @@ pub(crate) fn component_side(
         let after = observed_files(&owned, &owned)?;
         let counts = write_counts(&state, &after);
         let stdout = normalized_text(&stdout, &owned);
-        let operations_after = observed_operations(&owned, &owned)?;
-        let operations = if operations_after.len() < operations_before.len() {
-            operations_after.clone()
-        } else {
-            operations_after[operations_before.len()..].to_vec()
-        };
+        let operations = logs.appended(&owned, normalized_text)?;
         let leaked = PRIVATE_MARKERS
             .iter()
             .any(|marker| stdout.contains(marker) || stderr.contains(marker));
@@ -315,7 +292,6 @@ pub(crate) fn component_side(
             leaked,
         });
         state = after;
-        operations_before = operations_after;
     }
     Ok(phases)
 }
