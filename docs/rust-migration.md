@@ -4515,8 +4515,12 @@ with redaction inputs or unsupported YAML.
     change.
   - **Pivot**: 1 or more differences keeps the route on Python.
   - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-  - A Review interval gets a random fuzz, as in py-fsrs, so the cases cover
-    the new, lapse, leech and refusal paths, which have none.
+  - A Review interval gets a random fuzz, as in py-fsrs, so the byte cases
+    cover the new, lapse, leech and refusal paths, which have none. A separate
+    test checks a fuzzed interval against the ones py-fsrs gives.
+  - A native POST that started a data write never forwards: a panic or a
+    failure after it answers 500 (`careerbrew_vault::write_mark`, thread
+    scope). `server::tests::a_card_review_never_runs_twice` plants the panic.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front

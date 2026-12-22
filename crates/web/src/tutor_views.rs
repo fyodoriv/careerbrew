@@ -1572,6 +1572,28 @@ fn cards_view(ctx: &Context, dist: &Path) -> Option<J> {
 
 // ---------- /api/cards/<id>/review ----------
 
+/// Where a test makes `card_review` panic.
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Plant {
+    BeforeWrite,
+    AfterWrite,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Test-only, thread scope: the owning test sets and clears it.
+    pub(crate) static PLANT: std::cell::Cell<Option<Plant>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn planted_panic(at: Plant) {
+    assert!(
+        PLANT.with(std::cell::Cell::get) != Some(at),
+        "planted panic"
+    );
+}
+
 /// `cards.review`. Every file it reads is checked before the call, so a
 /// forwarded request never follows a partial native write. The refusals come
 /// before the first write; any later error answers 500 and never forwards.
@@ -1598,8 +1620,12 @@ fn card_review(
     }
     let public = public_cards(dist)?;
     deck(ctx, &public)?;
-    // Python fails on a `lapse_base` that is not a whole number.
+    // The core writes into the meta map: any other shape is Python's. Python
+    // also fails on a `lapse_base` that is not a whole number.
     let meta = read_json(ctx, &ctx.root.join("tutor/card-meta.json"))?;
+    if !matches!(meta, Canon::Map(_) | Canon::Null) {
+        return None;
+    }
     if let Some(Canon::Map(base)) = field(&meta, "lapse_base") {
         if base.iter().any(|(_, value)| int(value).is_none()) {
             return None;
@@ -1610,14 +1636,19 @@ fn card_review(
     careerbrew_tutor::cards::states(&ctx.root).ok()?;
     careerbrew_tutor::cards::reviews(&ctx.root).ok()?;
     let at = now_local(&ctx.root)?.with_timezone(&Utc).fixed_offset();
-    let row =
-        match careerbrew_tutor::cards::review(&ctx.root, &public, card_id, &rating, at, seconds) {
-            Ok(row) => row,
-            // The unknown card and the suspended card are refused before any write.
-            Err(error) if error.class == "KeyError" => return key_error(error.message),
-            Err(error) if error.class == "ValueError" => return Some(bad_request(&error.message)),
-            Err(error) => return Some(Err((500, format!("server error: {}", error.message)))),
-        };
+    #[cfg(test)]
+    planted_panic(Plant::BeforeWrite);
+    let outcome =
+        careerbrew_tutor::cards::review(&ctx.root, &public, card_id, &rating, at, seconds);
+    #[cfg(test)]
+    planted_panic(Plant::AfterWrite);
+    let row = match outcome {
+        Ok(row) => row,
+        // The unknown card and the suspended card are refused before any write.
+        Err(error) if error.class == "KeyError" => return key_error(error.message),
+        Err(error) if error.class == "ValueError" => return Some(bad_request(&error.message)),
+        Err(error) => return Some(Err((500, format!("server error: {}", error.message)))),
+    };
     let fields = [
         "card", "topic", "rating", "first", "at", "due", "seconds", "lapse", "lapses", "leech",
     ]
