@@ -1,0 +1,84 @@
+{
+  "cases": {
+    "signed_plugin_planner_parity#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "signed plugin work focus",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 425 2d2c7f331161c833",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 75 a84588d1c6dc28ec"
+        ],
+        "stdout": "Right now: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nToday: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "signed_plugin_planner_parity#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "signed plugin planner handoff",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 425 2d2c7f331161c833",
+          "day/suggestions.jsonl 66 2f0cfa8fc7750291",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 75 a84588d1c6dc28ec"
+        ],
+        "stdout": "next: Work on [REDACTED] now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": false
+    },
+    "signed_plugin_planner_parity#2": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "signed plugin planner handoff",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 425 2d2c7f331161c833",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 75 a84588d1c6dc28ec"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  [REDACTED]  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": false
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

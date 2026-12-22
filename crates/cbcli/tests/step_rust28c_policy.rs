@@ -340,13 +340,36 @@ fn connector_policy_refuses_before_resolving_or_writing() {
         "CAREERBREW_HTTP_FIXTURES",
         fixtures.to_str().unwrap(),
     );
-    for (args, code) in [
-        (&["connect", "github"][..], 3),
-        (&["connect", "slack", "--ref", "keychain:synthetic"], 2),
-        (&["connect", "slack", "--ref", "env:SYNTHETIC_TOKEN"], 1),
+    for (args, code, reason) in [
+        (
+            &["connect", "github"][..],
+            3,
+            "connector github is not allowed by plugin policy",
+        ),
+        (
+            &["connect", "slack", "--ref", "keychain:synthetic"],
+            2,
+            "secret backend keychain is not allowed by plugin policy",
+        ),
+        (
+            &[
+                "connect",
+                "jira",
+                "--base-url",
+                "https://outside.example.com",
+                "--email",
+                "a@example.com",
+                "--ref",
+                "env:SYNTHETIC_TOKEN",
+            ],
+            1,
+            "host outside.example.com is not in the plugin policy allowed_hosts",
+        ),
     ] {
-        assert_same(&h, args, true, "plugin connector policy refusal");
-        assert_eq!(observe(&h, args, &Side::Native).code, Some(code));
+        assert_same(&h, args, true, reason);
+        let direct = observe(&h, args, &Side::Native);
+        assert_eq!(direct.code, Some(code), "{direct:?}");
+        assert!(direct.stdout.contains(reason), "{direct:?}");
         assert!(!h.data.join("work/connectors.yaml").exists());
     }
 }

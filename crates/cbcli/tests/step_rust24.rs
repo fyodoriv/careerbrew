@@ -2575,6 +2575,13 @@ fn telemetry_status_and_on_obey_the_plugin_denial() {
     });
     for args in [&["telemetry", "status"], &["telemetry", "on"]] {
         same_env(&h, args, TRACK_NO_KEY, true, "plugin denies telemetry");
+        let direct = observe_env(&h, args, &Side::Native, TRACK_NO_KEY);
+        assert!(
+            direct
+                .stdout
+                .contains("a plugin policy forbids telemetry on this machine"),
+            "{direct:?}"
+        );
     }
 }
 

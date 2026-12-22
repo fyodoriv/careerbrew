@@ -247,6 +247,11 @@ companies. Job strategy uses plugin tutor items when it computes readiness
 and hands over when a team can change the target level. Strategy and prep
 also hand over before writing if a plugin item has no ID or topic.
 
+The census uses a signed synthetic plugin. The planner parity case records
+Python's answers for native work focus and the Python handoff for day next
+and day plan with that plugin. The connector and telemetry cases check each denial reason before
+the CLI can resolve a token, make a request, or write a connector.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
