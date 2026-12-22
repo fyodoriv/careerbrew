@@ -55,6 +55,11 @@ def _no_caller_env_keys():
         yield
 
 
+def mark_test_owner(root: Path) -> None:
+    """Mark one synthetic home without creating its records folder."""
+    root.with_name(f".{root.name}.careerbrew-test-owner").touch()
+
+
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     from careerbrew import plugins
@@ -73,7 +78,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(plugins, "_run_agentbrew", lambda folder: None)  # external deployment has its own scratch fixture
     monkeypatch.setenv("CAREERBREW_CODEX_CONFIG", str(tmp_path / "no-codex.toml"))
     root = tmp_path / "data"
-    (tmp_path / ".data.careerbrew-test-owner").touch()
+    mark_test_owner(root)
     monkeypatch.setenv("CAREERBREW_HOME", str(root))
     monkeypatch.setenv("CAREERBREW_EVENTS", "off")
     monkeypatch.setenv("CAREERBREW_EXTRA_KNOWLEDGE", "0")  # only the base knowledge set: the same result with or without the optional batch files

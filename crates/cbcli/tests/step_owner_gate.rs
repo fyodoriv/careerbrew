@@ -68,7 +68,7 @@ fn owner_switch_alone_does_not_authorize_writes() {
         Some(1)
     );
     fs::remove_file(&marker).unwrap();
-    fs::write(marker, "").unwrap();
+    common::mark_test_owner(&home.data);
     // A real owner edit is delegated to Python.
     assert_eq!(
         common::observe_current(&home, args, &Side::Native).code,
