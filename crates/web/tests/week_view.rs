@@ -115,6 +115,9 @@ fn timed(day: &str, start: &str, end: &str) -> String {
 
 /// A case file of this name makes `day` a link to a missing folder.
 const DAY_LINK: &str = "day.link";
+/// Working hours from midnight, so a pin half an hour in is before a change.
+const MIDNIGHT: &str = "timezone: America/Toronto\nwork_start: '00:00'\nwork_end: '05:00'\n\
+                        work_days: [0, 1, 2, 3, 4, 5, 6]\n";
 /// A calendar source that only Python reads.
 const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
 /// A goal whose block, in `NIGHT` hours, starts at the doubled 01:00.
@@ -175,6 +178,21 @@ fn cases() -> Vec<Case> {
         case("doubled-block", WeekPython)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT),
+        // The free time left on each change day. With no offset on the pin
+        // Python counts wall-clock minutes (270), and the blocks answer. With
+        // one it counts elapsed minutes (210 and 330): those are Python's.
+        case("march-night", WeekPython)
+            .pin("2026-03-08T00:30")
+            .file("settings.yaml", MIDNIGHT),
+        case("november-night", WeekPython)
+            .pin("2026-11-01T00:30")
+            .file("settings.yaml", MIDNIGHT),
+        case("march-night-offset", Python)
+            .pin("2026-03-08T00:30:00-05:00")
+            .file("settings.yaml", MIDNIGHT),
+        case("november-night-offset", Python)
+            .pin("2026-11-01T00:30:00-04:00")
+            .file("settings.yaml", MIDNIGHT),
         // Calendar shapes.
         case("all-day", Same).file(
             "cal.ics",

@@ -7,10 +7,10 @@
 //! the first write (the `work/` and `day/` folders).
 
 use crate::json::{self, J};
-use crate::{focus_views, tutor_views, work_views};
+use crate::{focus_views, token, tutor_views, work_views};
 use careerbrew_day::focus::{self, Item};
 use careerbrew_day::loader::{self, DayPlan, Files, GOALS, PROJECTS};
-use careerbrew_day::planner::{self, Planner, WeekDay, WeekKind};
+use careerbrew_day::planner::{self, Inputs, Planner, WeekDay, WeekKind};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
@@ -206,6 +206,7 @@ pub(crate) fn load(
     if blocked("work") || blocked("day") {
         return None;
     }
+    one_clock_today(ctx, at, &cfg.inputs)?;
     focus_views::plain_evidence(ctx)?;
     let mut day_plan = DayPlan::new(at.naive_local().and_utc().timestamp_micros());
     day_plan.days = days;
@@ -236,6 +237,26 @@ pub(crate) fn load(
         return None;
     }
     Some(Loaded { planner, day_plan })
+}
+
+/// Python counts the free time after a pin with its own offset in elapsed
+/// minutes. After any other clock it counts wall-clock minutes, as the planner
+/// here does. The two differ when the clocks change during today's working
+/// hours, so that pin goes to Python.
+fn one_clock_today(ctx: &Context, at: &DateTime<FixedOffset>, inputs: &Inputs) -> Option<()> {
+    let pin = std::env::var("CAREERBREW_NOW").unwrap_or_default();
+    if !matches!(token::parse_iso(&pin), Some((_, Some(_)))) {
+        return Some(());
+    }
+    let midnight = at.date_naive().and_hms_opt(0, 0, 0)?.and_utc();
+    let offset = at.format("%:z").to_string();
+    for minute in [inputs.start_min, inputs.end_min] {
+        let wall = midnight.timestamp_micros() + minute * 60_000_000;
+        if !loader::plan_time(&ctx.root, wall)?.ends_with(&offset) {
+            return None;
+        }
+    }
+    Some(())
 }
 
 /// Each task's title, and the `{links, task_why}` of `priorities.context`.
