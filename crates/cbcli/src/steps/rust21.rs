@@ -26,10 +26,8 @@
 //! - `goals.add-long-term` and `goals.set`: only the refusal for a caller
 //!   with no terminal (agents). The owner's own write replans the day
 //!   (`day.planner.build`, rust-24); that stays in Python.
-//! - `drill.answer`: only the two errors `tutor.record` raises before any
-//!   write (an unknown item, unknown criteria). A graded attempt writes
-//!   FSRS cards: py-fsrs takes a new card's id from the wall clock, fuzzes
-//!   review intervals and computes in f64, so those writes stay in Python.
+//! - `drill.answer`: unknown items, unknown criteria and a first grade
+//!   for a base drill. Repeated items keep Python's review scheduling.
 //! - `drill.speak`: local audio and typed proposals use rust-23; a worked
 //!   lesson asked with no answer prints here and records nothing (#399).
 //!   `--aloud` runs `say` here (#299). Never retry a started speech
@@ -117,8 +115,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
         "goals.add-long-term" | "goals.set" => (not_owner()?, Said::One),
-        // Only the `error:` line of `cli.main` is served.
-        "drill.answer" => (drill_answer(args, ctx, &vault)?, Said::One),
+        "drill.answer" => (drill_answer(args, ctx, &vault)?, Said::Lines),
         // These two redact each `say` text inside.
         "drill.speak" => return drill_speak(args, &vault, &terms),
         "drill.session" => return drill_session(args, &vault, &terms),
@@ -1535,8 +1532,7 @@ fn tutor_dir(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     std::fs::create_dir_all(vault.root.join("tutor")).ok()
 }
 
-/// `careerbrew drill answer`, only where `tutor.record` raises before it
-/// writes: an unknown item (`KeyError`) or unknown criteria (`ValueError`).
+/// Validate the item and every criterion before starting a grade.
 fn drill_answer(
     args: &Parsed,
     ctx: &Ctx,
@@ -1583,8 +1579,10 @@ fn drill_answer(
         .into_iter()
         .collect();
     if bad.is_empty() {
-        // A graded attempt writes FSRS cards: Python owns it.
-        return None;
+        if ctx.plugins_present() || ids.is_empty() || text(item, "origin")? != "base" {
+            return None;
+        }
+        return first_grade(vault, &repo, item_id, &met, args.int("seconds"));
     }
     let message = format!(
         "unknown criteria {}; this rubric has {}",
@@ -1593,6 +1591,69 @@ fn drill_answer(
     );
     tutor_dir(vault)?;
     cli_error(ctx, vault, "drill.answer", "valueerror", &message)
+}
+
+/// Only add a new card to a schedule that the tutor can read back intact.
+/// The tutor writes the card before it appends the attempt and readiness.
+/// Once recording starts an error must never trigger a second writer.
+fn first_grade(
+    vault: &careerbrew_vault::transfer::Context,
+    repo: &Path,
+    item: &str,
+    met: &[String],
+    seconds: Option<i64>,
+) -> Option<Outcome> {
+    use careerbrew_tutor::{engine, fsrs};
+    use voice::{Practice, TutorPractice};
+
+    if repo != careerbrew_voice::repo_root() || careerbrew_voice::data_root().ok()? != vault.root {
+        return None;
+    }
+    zone_valid(vault)?;
+    let root = &vault.root;
+    let dir = root.join("tutor");
+    if dir.is_symlink() || dir.exists() && !dir.is_dir() {
+        return None;
+    }
+    for name in ["cards.json", "attempts.jsonl", "readiness.jsonl"] {
+        let path = dir.join(name);
+        if path.is_symlink() || path.exists() && !path.is_file() {
+            return None;
+        }
+    }
+    let store = vault.store();
+    let raw = store
+        .read_json(&dir.join("cards.json"), Canon::Map(Vec::new()), false)
+        .ok()?;
+    if !plain_map(&raw) {
+        return None;
+    }
+    let cards = engine::cards(root).ok()?;
+    if cards.contains_key(item)
+        || fsrs::states_json(&cards) != careerbrew_setup::value::from_canon(&raw)
+    {
+        return None;
+    }
+    for name in ["attempts.jsonl", "readiness.jsonl"] {
+        store.read_jsonl(&dir.join(name), false).ok()?;
+    }
+    let practice = TutorPractice::open().ok()?;
+    if !practice.items().ok()?.contains_key(item) {
+        return None;
+    }
+    store.prepare_write_key().ok()?;
+    careerbrew_tutor::pin_event_version(crate::events::version());
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let row = practice.record(item, met, seconds, "self")?;
+        practice.feedback(&row)
+    }));
+    match result {
+        Ok(Ok(lines)) => ok(lines.join("\n") + "\n", 0),
+        _ => ok(
+            "error: could not finish the grade. Check drill progress before trying again.\n".into(),
+            1,
+        ),
+    }
 }
 
 /// Resolve settings without creating a key or running a child on refusal.

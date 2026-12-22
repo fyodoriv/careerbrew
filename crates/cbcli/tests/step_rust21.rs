@@ -24,8 +24,8 @@ fn may_refuse(setup: &Setup, args: &[&str], label: &str) {
     assert_same(&home, args, false, label);
 }
 
-/// Require refusal when the Python run writes a new FSRS card. Its
-/// `card_id` is the wall clock in milliseconds, so two Python runs differ.
+/// Require refusal without asking Python to rewrite a malformed card or
+/// generate an answer that depends on the wall clock.
 fn refuses_natively(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
     assert_refused(&home, args, label);
@@ -860,12 +860,12 @@ fn drill_answer_matches_python() {
         true,
         "drill.answer unknown criteria on a gap item",
     );
-    // Negative control: a valid grade writes FSRS cards, which stay Python.
+    // An unreadable card must never be replaced with a new schedule.
     refuses_natively(
         &Setup {
             id: "drill-answer-grade",
             cli: &[],
-            files: &[PLAIN],
+            files: &[PLAIN, ("tutor/cards.json", r#"{"old":{}}"#)],
         },
         &[
             "drill",
@@ -874,7 +874,7 @@ fn drill_answer_matches_python() {
             "--met",
             "clarify",
         ],
-        "drill.answer grade",
+        "drill.answer malformed card",
     );
     may_refuse(
         &Setup {

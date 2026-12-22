@@ -632,3 +632,63 @@ fn attached_options_match_python_including_writes_and_errors() {
     assert_usage_error(&["work", "project", "list", "--status=invalid"]);
     assert_usage_error(&["day", "check", "--json=1"]);
 }
+
+#[test]
+fn first_drill_grade_matches_python_and_a_repeat_forwards_unwritten() {
+    use serde_json::Value;
+    let mut home = prepare_setup(&Setup {
+        id: "first-drill",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-20T09:00:00+00:00".into()));
+    let item = "arrays-two-pointers-1";
+    let args = [
+        "drill",
+        "answer",
+        item,
+        "--met",
+        "clarify",
+        "--seconds",
+        "30",
+    ];
+    let folder = home.data.join("tutor");
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    let snapshot = || {
+        let mut cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
+        assert_eq!(cards.as_object().unwrap().len(), 1);
+        // Both card constructors assign the current millisecond as the ID.
+        let id = cards[item]
+            .as_object_mut()
+            .unwrap()
+            .remove("card_id")
+            .unwrap();
+        assert!(id.as_u64().unwrap() > 0);
+        let row = |name| serde_json::from_str::<Value>(&read(name)).unwrap();
+        (cards, row("attempts.jsonl"), row("readiness.jsonl"))
+    };
+    let run = |side| {
+        let result = observe(&home, &args, &side);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        assert!(result.events.iter().any(|r| r.contains("tutor.attempt")));
+        let paths = result
+            .files
+            .into_iter()
+            .map(|s| s.split_once(' ').unwrap().0.to_owned())
+            .collect::<Vec<_>>();
+        (result.stdout, result.events, paths, snapshot())
+    };
+    let expected = run(Side::Python);
+    assert_eq!(run(Side::Console), expected);
+    assert_eq!(run(Side::Native), expected);
+    let before = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read);
+    let again = observe_current(&home, &args, &Side::Native);
+    assert_eq!(again.code, Some(64));
+    assert!(again.stdout.is_empty());
+    assert_eq!(again.events, expected.1);
+    assert_eq!(
+        ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read),
+        before
+    );
+}

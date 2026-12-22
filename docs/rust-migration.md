@@ -4356,6 +4356,13 @@ saved queue. The owner CLI still uses Python for goal writes and replanning.
 - **Pivot** — Forward an unsupported input before writing. Keep the Python suite for any difference or double attempt.
 - **Anchor** — [Python tutor record and feedback](../src/careerbrew/tutor/engine.py) at `011bda764` (2026).
 
+For a first grade, the CLI checks that the tutor can preserve every
+existing card before it writes. It delegates an existing item, a plugin
+home or an unsupported schedule to Python. Once recording starts, a
+failure stops the command so a fallback cannot duplicate the attempt.
+The [live comparison](../crates/cbcli/tests/parity.rs) checks the saved
+JSON values and printed feedback with the same clock on both sides.
+
 ### rust-22: Port exercise execution and complexity checks
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-08`, `rust-20`.
