@@ -1044,3 +1044,21 @@ fn work_gaps_defers_to_the_selected_team_ladder() {
     });
     refused(&h, &["work", "gaps"], "team ladder settings");
 }
+
+#[test]
+fn a_settings_file_that_cannot_be_read_refuses() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "settings-broken",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "selected_team: [\n")],
+    });
+    for args in [
+        &["work", "gaps"][..],
+        &["work", "plan"],
+        &["work", "standup"],
+        &["ladder", "levels"],
+    ] {
+        refused(&home, args, "settings cannot be read");
+    }
+}

@@ -826,6 +826,10 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     if root.starts_with(&resolved) {
         return None;
     }
+    // The plugins folder holds terms files, which the print reads again.
+    if resolved.starts_with(resolve_plain(&ctx.root.join("plugins"))?) {
+        return None;
+    }
     match std::fs::symlink_metadata(&resolved) {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => return None,

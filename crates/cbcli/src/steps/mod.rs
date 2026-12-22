@@ -80,20 +80,21 @@ impl Ctx<'_> {
     }
 
     /// The team layers of the saved settings (`team_settings.layers`). None:
-    /// Python raises on them, or Rust cannot read them. A `settings.yaml`
-    /// that is not a readable map is the handler's to refuse.
+    /// Python raises on them, or Rust cannot read them or `settings.yaml`. A
+    /// `settings.yaml` that is not a map is the handler's to refuse.
     pub fn team_layers(&self) -> Option<careerbrew_setup::team_settings::Layers> {
         use careerbrew_vault::canon::Canon;
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
         if vault.root != self.root {
             return None;
         }
-        let settings =
-            vault
-                .store()
-                .read_yaml(&self.root.join("settings.yaml"), Canon::Null, false);
+        // A missing file reads as null. A file that cannot be read refuses.
+        let settings = vault
+            .store()
+            .read_yaml(&self.root.join("settings.yaml"), Canon::Null, false)
+            .ok()?;
         let selected = match &settings {
-            Ok(Canon::Map(items)) => items
+            Canon::Map(items) => items
                 .iter()
                 .find(|(key, _)| matches!(key, Canon::Str(key) if key == "selected_team"))
                 .map(|(_, value)| value),

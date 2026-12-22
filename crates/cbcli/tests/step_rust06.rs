@@ -1003,4 +1003,8 @@ fn backup_restore_matches_python_in_a_plugin_home() {
     let file = backup_path(&home);
     let native = observe(&home, &["backup", "restore", &file, &dest], &Side::Native);
     assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    for folder in ["plugins", "plugins/example-plugin", "plugins/new"] {
+        let inside = home.data.join(folder).display().to_string();
+        assert!(!restore_case(&home, &inside, false), "{folder}: served");
+    }
 }
