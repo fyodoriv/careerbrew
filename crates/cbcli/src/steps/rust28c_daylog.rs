@@ -104,7 +104,7 @@ pub(in crate::steps) fn save_today<T>(
             || crate::steps::rust15::initial_list_ok(root, rel)
     })?;
     let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
-    if root.join(PROJECTS).exists() && !week_gates_read(ctx, &today, &planner) {
+    if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, &planner) {
         return None;
     }
     let parts = focus_parts(root, &planner, &today, &home)?;

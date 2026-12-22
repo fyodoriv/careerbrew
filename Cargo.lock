@@ -223,6 +223,8 @@ dependencies = [
  "careerbrew-projects",
  "careerbrew-setup",
  "careerbrew-sources",
+ "careerbrew-teacher",
+ "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",
  "chrono-tz",

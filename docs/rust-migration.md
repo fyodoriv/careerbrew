@@ -10312,6 +10312,22 @@ The row is for the route prefix: five of its nine blocks still forward.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## The planner loader in the day library (#1256)
+
+`crates/day/src/loader.rs` now holds what the planner reads from a data folder: the clock, the planner's settings, the calendar, prep gates, study blocks and tasks.
+It moved from the `rust28c` step, so the web server can use the same loader.
+Behaviour does not change, and no census row changes.
+The caller passes the clock pin, the local zone and the time in, so the loader never touches the process-wide panic hook.
+The checks that belong to one command stay with that command: the allowed files of a home, and the PM update's task list check.
+
+Left for #1256: serve the planner focus blocks and `GET /api/focus` with their `why` texts, then `GET /api/today` and `GET /api/week`.
+
+- **Hypothesis**: the loader can move without a change to any recorded answer.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust28c_focus`, and the other `step_rust28c*` suites.
+- **Success**: 100% of the recorded cases pass and 0 recordings change.
+- **Pivot**: more than 2 recorded answers that differ after one fix round. Then drop the move and report.
+- **Anchor**: Fowler, Refactoring (2018), "Move Function".
+
 ### Job choices and strategy reports (#303)
 
 **Hypothesis.** The native job commands preserve report parsing, stale
