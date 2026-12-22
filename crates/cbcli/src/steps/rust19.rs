@@ -26,10 +26,10 @@
 use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone_name};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
-use careerbrew_career::strategy::{self as strategy_core, Choice, TIERS};
 use crate::Outcome;
 use careerbrew_career::career_ops::plugin_tutor_knowledge;
 use careerbrew_career::stored::{j_write, pct, plain_path, printable, score_of, unique, J};
+use careerbrew_career::strategy::{self as strategy_core, Choice, TIERS};
 use careerbrew_teacher::interview::{
     self, ascii_fold, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps,
     map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs,
@@ -93,7 +93,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "interview" if same_repo() => (interview(args, ctx, &io)?, Said::One),
         "interview-patterns" if same_repo() => (interview_patterns(args, &io)?, listing),
         "research.stale" if same_repo() => (research_stale(args, ctx, &io)?, Said::Unknown),
-        "jobs.interview-gaps" if same_repo() => (jobs_interview_gaps(&io)?, Said::Unknown),
+        "jobs.interview-gaps" if same_repo() => {
+            (jobs_interview_gaps(args, ctx, &io)?, Said::Unknown)
+        }
         "prep.check" if same_repo() => {
             let out = prep_check(args, ctx, &io, &terms)?;
             // The text form is redacted inside, after its writes.
@@ -218,7 +220,6 @@ fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
 }
 
 // ---------- jobs choose, jobs unchoose ----------
-
 
 fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let posting = args.text("posting")?;
@@ -602,7 +603,7 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
 
 // ---------- jobs interview-gaps ----------
 
-fn jobs_interview_gaps(io: &Io) -> Option<Outcome> {
+fn jobs_interview_gaps(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let path = io.sub(&["jobs", "strategy.json"])?;
     let plan = pairs(io.read_json(&path)?)?;
     let tiers = map_or_empty(get(&plan, "tiers"))?;
@@ -618,9 +619,17 @@ fn jobs_interview_gaps(io: &Io) -> Option<Outcome> {
             tiered.push((tier, company.clone(), text_or(row, "want", "0")?));
         }
     }
-    // Python handles an empty plan using scored career-ops reports.
+    // An empty plan: the best scored reports, as `strategy.report_rows()`.
     if tiered.is_empty() {
-        return None;
+        let top = usize::try_from(args.int("top").unwrap_or(20)).ok()?;
+        let mut rows = careerbrew_career::strategy::scored_companies(&ctx.root)?;
+        rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (company, want) in rows.into_iter().take(top) {
+            if !printable(&company) {
+                return None;
+            }
+            tiered.push(("unplanned", company, careerbrew_reports::py_repr(want)));
+        }
     }
     let cs = companies(io)?;
     let mut seen: Vec<String> = Vec::new();

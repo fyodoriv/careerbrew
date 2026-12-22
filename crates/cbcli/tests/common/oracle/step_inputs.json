@@ -1,0 +1,1355 @@
+{
+  "cases": {
+    "analyze_refuses_bad_json_as_python_does#0": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "sample"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "e70cc5c47b5d6e246c9448259638c36694b5113259de541c7929a21a7b89708b"
+    },
+    "analyze_refuses_bad_json_as_python_does#1": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        ""
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "3eac563daa33a0d9328977b7b3fa875eb22c04f111e76f6468c0832682805606"
+    },
+    "analyze_refuses_bad_json_as_python_does#10": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "\"text\""
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis requires exactly summary, project and needs_user\n"
+      },
+      "served": true,
+      "start": "e1312205a769ebf0d0c99e67170c4ca48adb11aa5803992fc8b90a3e5f5c9618"
+    },
+    "analyze_refuses_bad_json_as_python_does#11": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "[NaN, -Infinity, 1.5e+3]"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis requires exactly summary, project and needs_user\n"
+      },
+      "served": true,
+      "start": "b81bfc137728a09739bcd2e9518550504b09eba19e0b604d202dab7dd8fd1d1a"
+    },
+    "analyze_refuses_bad_json_as_python_does#12": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "﻿{}"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "23cb2190ae0a3164605109a819fde81aa79c8a781c44422d7b5f921ba0cd3dc7"
+    },
+    "analyze_refuses_bad_json_as_python_does#13": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "1."
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "5fad99135bf7a52bb331d2f0f605f216e3fd419dd028520bd5ea1180daa8f352"
+    },
+    "analyze_refuses_bad_json_as_python_does#14": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "\"\\x\""
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "7c12704c824884c6d647c171e8b7577fa7372a7fcb5af5e6e12970275bceca07"
+    },
+    "analyze_refuses_bad_json_as_python_does#15": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "\"a\u0001b\""
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "76bf31beed9b1cca1f4ca57d4758f38e34df851dadbbc87c70b897e2aab2b78e"
+    },
+    "analyze_refuses_bad_json_as_python_does#2": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "{\"summary\":}"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "00dd5a8d9250b2fb64d034461db0c933d40d635c17bbd7ebe99f910e585b584f"
+    },
+    "analyze_refuses_bad_json_as_python_does#3": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "{\"summary\":\"a\",}"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "3d01bdc3b28a8f9eb686ee6448165cc9abd663a16253ed74e838021293fecd34"
+    },
+    "analyze_refuses_bad_json_as_python_does#4": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "01"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "cda439b9609594f753860fb163151250de65c15bf54e4b92fbf3ab6a9e51e7c0"
+    },
+    "analyze_refuses_bad_json_as_python_does#5": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "\"a\nb\""
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "9f036f0f9a8312b30da3a231deee0ea610cc7311a68c7762899d1390bbb8c161"
+    },
+    "analyze_refuses_bad_json_as_python_does#6": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "{} {}"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "b52eca3e90c75316ded1d84520c54d4ea6551c2fe97acce3c08a6305718dd4e7"
+    },
+    "analyze_refuses_bad_json_as_python_does#7": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "[1]"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis requires exactly summary, project and needs_user\n"
+      },
+      "served": true,
+      "start": "e41e31a7989547b925c450f49a2b1dbc8cd90e5452c78c90c5fbce4fd5011e4e"
+    },
+    "analyze_refuses_bad_json_as_python_does#8": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        " 7 "
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis requires exactly summary, project and needs_user\n"
+      },
+      "served": true,
+      "start": "79288a3084d2fc794da5d87548525e0779d8bb388d801ee119b1d1e5e36cf679"
+    },
+    "analyze_refuses_bad_json_as_python_does#9": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "null"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis requires exactly summary, project and needs_user\n"
+      },
+      "served": true,
+      "start": "a7213883720432c2454528aecaf67fb7dbab8322f43f239d5789544831fd89b2"
+    },
+    "approvals_request_matches_python#0": {
+      "answer": {
+        "args": [
+          "approvals",
+          "request",
+          "sample"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "event\": \"approvals.request\";status\": \"pending\";v\": \"0.1.0\";",
+            "command\": \"approvals.request\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".approvals.json.lock 0 cbf29ce484222325",
+            "approvals.json 317"
+          ],
+          "stdout": "approval 8d79f6a3 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show 8d79f6a3` and act only if approved.\n"
+        }
+      },
+      "start": "20cd1afc32c209464308ff72caa776a595170efcb41da3089408464427fc05cb"
+    },
+    "approvals_request_matches_python#1": {
+      "answer": {
+        "args": [
+          "approvals",
+          "request",
+          "  Synthetic \t ask ",
+          "--detail",
+          " d ",
+          "--by",
+          "helper"
+        ],
+        "control": {
+          "code": 0,
+          "events": [
+            "event\": \"approvals.request\";status\": \"pending\";v\": \"0.1.0\";",
+            "command\": \"approvals.request\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".approvals.json.lock 0 cbf29ce484222325",
+            "approvals.json 657"
+          ],
+          "stdout": "approval 6351bde2 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show 6351bde2` and act only if approved.\nthe owner's notes on past requests (follow them):\n  - rejected: Synthetic deploy · ask later\n"
+        }
+      },
+      "start": "48a691f61c67863944b4b4983ec008693bc380b9e228b9561dc107577a43b3a7"
+    },
+    "cards_with_no_card_list_matches_python#0": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/text.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "a1f163dcb4b8e038962d0a8a8b85ef351502a7fc9f449fbbf9dc373d9fc7abb7"
+    },
+    "cards_with_no_card_list_matches_python#1": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/number.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "b4dbef226be276036672d4512c27485d984bac6053980c5e1f73cc2b7bd722de"
+    },
+    "cards_with_no_card_list_matches_python#2": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/words.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "554c4dd85e6826580eb889506e2cea710b124be4406c327e20fc248857007047"
+    },
+    "cards_with_no_card_list_matches_python#3": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/null.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "d8f098cfead9e24996fb27130610e8cf08378ff9e17b662817b6ace7172d542e"
+    },
+    "cards_with_no_card_list_matches_python#4": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/ones.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "aecaa2b6562c7295f26e230b80aa009a1b49be1a2e2bddbe36dec5139ac957bb"
+    },
+    "cards_with_no_card_list_matches_python#5": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/cards-text.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "4c8510bc6225813863e298d71c5e39218b08810e70f1599c6c04908c38fe5231"
+    },
+    "cards_with_no_card_list_matches_python#6": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/cards-number.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "e4be677bdc3f733cf3bd93a7ef6f19dcc762517ceed6f8ea98a25f631146b6ff"
+    },
+    "concepts_with_no_mapping_matches_python#0": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/zero.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts falsy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true,
+      "start": "f8489bceab2dea9d15fec31b908e37087fefba18824ca144038e14e20d960344"
+    },
+    "concepts_with_no_mapping_matches_python#1": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/empty.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts falsy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true,
+      "start": "d4a8ade02d015a01855a240f8915914ee3b12949b50094059b007e82fb55fcb3"
+    },
+    "concepts_with_no_mapping_matches_python#2": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/false.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts falsy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true,
+      "start": "6c5bc6234ae77a8d2a98abd9639a8fe7a063805a1d20a9d8dd76fd18d0c4ce86"
+    },
+    "concepts_with_no_mapping_matches_python#3": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/text.yaml"
+      ],
+      "label": "learn.concepts no mapping",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "4a108c048cfc9b188c56569b508e26cb425cd45c3631a61756df8ce3df0f26c3"
+    },
+    "concepts_with_no_mapping_matches_python#4": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/number.yaml"
+      ],
+      "label": "learn.concepts no mapping",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "0700280a772321acbb335a89cf41d3457c2c87f36848cb931418d0d88cb90dcb"
+    },
+    "concepts_with_no_mapping_matches_python#5": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/list.yaml"
+      ],
+      "label": "learn.concepts no mapping",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "bf7a56412776896e4f6f6154f40c3dd722f9e0c418e4be42ecbec6a4091d2737"
+    },
+    "concepts_with_no_mapping_matches_python#6": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/true.yaml"
+      ],
+      "label": "learn.concepts no mapping",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "e23f99212f20c68227dd066349560ba94b896679482517b73133035c4512d7ae"
+    },
+    "publish": {
+      "answer": {
+        "deck": [
+          [
+            "backend-dev.yaml",
+            "# Public study cards. Generated by the card-explainer skill; edit through `careerbrew cards publish`.\ncards:\n- id: kb-7ba75f26f07e\n  question: What does a synthetic queue widget do?\n  answer: It holds synthetic items until a synthetic worker takes them.\n  topic: backend dev\n  tags:\n  - queues\n  explanation: \"## In plain words\\n\\nsynthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic \\n\\n## How it works\\n\\nsynthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic \\n\\n##\\\n    \\ Example\\n\\nsynthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic \\n\\n## Common mistakes\\n\\nsynthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic \\n\\n## In the interview\\n\\\n    \\nsynthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic\\n\"\n  match:\n  - 0123456789ab\n  prompt: 1f344914\n"
+          ]
+        ],
+        "input": false,
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"cards.publish\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"cards.publish\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "tutor/public-skipped.json 61 5ddcee896eaa127d"
+          ],
+          "stdout": "published 1 card(s), skipped 2 as personal, 0 private explanation(s) saved; public deck: 1 card(s) in knowledge/cards/\n"
+        },
+        "skips": "{\n  \"aaaa00000000\": \"a story\",\n  \"ffff00000000\": \"personal\"\n}"
+      },
+      "start": "bed53a1ad6cb35f6d1b15d158dd89c4ef4760242ee2c00318ca30840e82499df"
+    },
+    "replay_outside_a_repo_matches_python#0": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<root>/live/data/in"
+      ],
+      "label": "learn.replay.measure no repo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/file 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: git log --first-parent failed in in: fatal: not a git repository (or any of the parent directories): .git\n"
+      },
+      "served": true,
+      "start": "2843c2c3e504be4f0cb32822fc422b1c710dc0e4a51fe2ac5fafbcea92117376"
+    },
+    "replay_outside_a_repo_matches_python#1": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<root>/live/data/in/file"
+      ],
+      "label": "learn.replay.measure no repo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/file 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: git log --first-parent failed in file: fatal: cannot change to '<root>/live/data/in/file': Not a directory\n"
+      },
+      "served": true,
+      "start": "a47b2146038cd6999ff37c2eb580ded36bb5b5f5d25176eb725fb88350d6354f"
+    },
+    "replay_outside_a_repo_matches_python#2": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<root>/live/data/in/none"
+      ],
+      "label": "learn.replay.measure no repo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/file 10 e3a9b307e58c3ab6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: git log --first-parent failed in none: fatal: cannot change to '<root>/live/data/in/none': No such file or directory\n"
+      },
+      "served": true,
+      "start": "8d3b25004a0b2b6685b889a6c2ed4846f25b8139774b28ca3518c4c403e49cc8"
+    },
+    "replay_with_a_failing_git_matches_python#0": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>"
+      ],
+      "label": "learn.replay.measure failing git",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: git log --first-parent failed in home: fatal: not a git repository\n"
+      },
+      "served": true,
+      "start": "a6a76aef904af2169d23501ddfdfbcf18b9c6864981727554843a7a6aa4c0312"
+    },
+    "replay_with_a_failing_git_matches_python#1": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>/no-such-folder"
+      ],
+      "label": "learn.replay.measure failing git",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: git log --first-parent failed in no-such-folder: fatal: not a git repository\n"
+      },
+      "served": true,
+      "start": "10ed3eaa262e03297017a6813e3523aea52109d7277ddd6363d9f7dd9c539af3"
+    },
+    "research_matches_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/text.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "not JSON: research is a list of {url, summary} or {url, opened: false, reason}, one per link\n"
+      },
+      "served": true,
+      "start": "f4fc7fd2c7d5a0850d1f1311792b8ecebf1c1a08626ae3a99415021e4eedc664"
+    },
+    "research_matches_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/object.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: research is a JSON list: one {url, summary} or {url, opened: false, reason} per link\n"
+      },
+      "served": true,
+      "start": "e02b23dcd54e3afd322690a54241183971d67ed26ba57c75617a56ce5923c77c"
+    },
+    "research_matches_python#10": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-3",
+        "<root>/live/data/in/one.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: ev-3 is personal: only kept events are researched (see: careerbrew work feed links --pending)\n"
+      },
+      "served": true,
+      "start": "69c424f20a06732d4b9a856e64e6429c5760be052c4331e6b62a084c5837fa83"
+    },
+    "research_matches_python#11": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-9",
+        "<root>/live/data/in/one.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: no feed event ev-9 (see: careerbrew work feed links)\n"
+      },
+      "served": true,
+      "start": "e23264e5d1a30410881eb57176d2d4294458977d436ced5ce534228363f4970e"
+    },
+    "research_matches_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/good.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 0,
+        "events": [
+          "count\": 2;event\": \"work.feed.research\";opened\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 494 60a67c7aeb4edb58"
+        ],
+        "stdout": "ev-1: 2 link(s) researched (1 opened, 1 not opened, with the reason)\n"
+      },
+      "served": true,
+      "start": "8e4f02dc863581b84006f476beb50b88ac7918fe614a05a993e946631b33252a"
+    },
+    "research_matches_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/one.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: refused: 1 link(s) not researched (link 2 of 2; see: careerbrew work feed links --pending) (fix: add a summary, or opened: false with a reason, for each)\n"
+      },
+      "served": true,
+      "start": "cb966c48de1169e95b339be32fdac212d4962b98803bd422b803d39c6f007345"
+    },
+    "research_matches_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/other.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: entry 1: url must be one of this event's links (see: careerbrew work feed links)\n"
+      },
+      "served": true,
+      "start": "cee56cf1fbf072aa462855846d074f4e516ec9f565e79849d1ff86fae5fa1c00"
+    },
+    "research_matches_python#5": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/words.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: entry 1: url must be one of this event's links (see: careerbrew work feed links)\n"
+      },
+      "served": true,
+      "start": "851a3d1866ea6723b58cda0a020d6765a5bf545ea712e5f0cd242601c2fe2d5b"
+    },
+    "research_matches_python#6": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/twice.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: entry 2: the same link twice; one entry per link\n"
+      },
+      "served": true,
+      "start": "bdbf6dcda58ff6aa9694507b02a5aed4315038961e8362cf0c4c60064cb57e32"
+    },
+    "research_matches_python#7": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/reason.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: entry 1: opened: false needs a reason of at most 120 characters (a sign-in page, say)\n"
+      },
+      "served": true,
+      "start": "08c5d34aa368d2855643296cf534a5c8e2ef845588787f11d2074fd93c18178f"
+    },
+    "research_matches_python#8": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/lines.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: entry 1: summary is one line of at most 200 characters, or set opened: false with a reason\n"
+      },
+      "served": true,
+      "start": "4742c266123c7dac48f66b58125a8bc411412c273c75eb7314de6fe3f1fabc66"
+    },
+    "research_matches_python#9": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-2",
+        "<root>/live/data/in/one.json"
+      ],
+      "label": "work.feed.research",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/good.json 140 03a5f6e051246f38",
+          "in/lines.json 50 e1da1e1ede74495f",
+          "in/object.json 3 c735ad1983dc7ddd",
+          "in/one.json 53 9c5372ecba1cf8a4",
+          "in/other.json 53 de92238a8a43e0d7",
+          "in/reason.json 48 981ee3e7ab90dc6c",
+          "in/text.json 10 e3a9b307e58c3ab6",
+          "in/twice.json 95 c91cc1d3b2bc2afd",
+          "in/words.json 13 d39229f00c2570ba",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 297 217c390b7e0f2acf"
+        ],
+        "stdout": "error: ev-2 is noise: only kept events are researched (see: careerbrew work feed links --pending)\n"
+      },
+      "served": true,
+      "start": "8b26bfa1df43b7e52e0413debc23259d623ad115391220feb72169a776098aa6"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

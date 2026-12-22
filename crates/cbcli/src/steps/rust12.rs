@@ -1177,9 +1177,17 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !all_plain(&doc) {
         return None;
     }
+    // `(yaml.safe_load(...) or {}).get("concepts", [])`.
+    let empty = match &doc {
+        Canon::Null | Canon::Bool(false) => true,
+        Canon::Int(n) => n.to_string() == "0",
+        Canon::Str(s) => s.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(pairs) => pairs.is_empty(),
+        _ => false,
+    };
     let rows: Vec<Canon> = match &doc {
-        Canon::Null => Vec::new(),
-        Canon::Map(pairs) if pairs.is_empty() => Vec::new(),
+        _ if empty => Vec::new(),
         Canon::Map(_) => {
             let map = str_map(&doc)?;
             match lookup(&map, "concepts") {
@@ -1187,6 +1195,17 @@ fn concepts(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Some(Canon::List(items)) => items.clone(),
                 Some(_) => return None,
             }
+        }
+        // Any other truthy value has no `.get`: Python stops before it
+        // reads or writes anything more.
+        Canon::Bool(_) | Canon::Int(_) | Canon::Str(_) | Canon::List(_) => {
+            emit_error(ctx, "learn.concepts", "attributeerror");
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: "AttributeError: the file has no 'concepts' mapping\n".to_owned(),
+                code: 1,
+                emit_event: false,
+            });
         }
         _ => return None,
     };

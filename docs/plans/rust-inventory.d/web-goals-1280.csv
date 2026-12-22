@@ -1,0 +1,2 @@
+crates/web/src/goals_act.rs,keep-native,rust-00,Save goals and re-plan the day for POST /api/goals
+crates/cbcli/tests/step_web_goals.rs,keep-native,rust-00,Compare native goal saves with the recorded Python answers

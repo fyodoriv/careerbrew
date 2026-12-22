@@ -1,0 +1,1 @@
+crates/day/src/loader.rs,keep-native,rust-00,planner inputs as day/planner.py loads them: clock; settings; calendar; prep gates; study blocks and tasks (#1256)

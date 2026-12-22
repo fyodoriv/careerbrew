@@ -22,7 +22,7 @@ const PROXY_VARS: &[&str] = &[
 ];
 /// The longest wait for `security` or `op` (a locked Keychain or a sign-in
 /// prompt never answers), and for `scutil`.
-const SECRET_TOOL_LIMIT: Duration = Duration::from_secs(30);
+const SECRET_TOOL_LIMIT: Duration = Duration::from_secs(60);
 const SCUTIL_LIMIT: Duration = Duration::from_secs(5);
 const LOGIN: &str = "https://login.microsoftonline.com";
 const SCOPES: &str = "offline_access User.Read Calendars.ReadBasic Mail.ReadBasic";
@@ -922,6 +922,13 @@ mod tests {
             run(Command::new("cat"), Some("in"), Duration::from_secs(5)),
             Ok((true, "in".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_secret_tool_has_a_minute_to_answer() {
+        assert_eq!(SECRET_TOOL_LIMIT, Duration::from_secs(60));
+        let late = tool_within("sh", &["-c", "sleep 1; echo x"], Duration::from_secs(3));
+        assert_eq!(late.unwrap(), "x");
     }
 
     #[test]

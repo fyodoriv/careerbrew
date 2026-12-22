@@ -33,9 +33,11 @@ use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
+use std::io::ErrorKind;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
 
 type Pairs = Vec<(Canon, Canon)>;
 
@@ -138,9 +140,46 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     if let Some(tier) = tier {
         emit(root, "jobs.choose", tier);
     }
-    plan.save(root, ctx).ok()?;
+    // A failure here has no error text Python could repeat: its message names
+    // a temporary file.
+    let started = Instant::now();
+    plan.save_plan(root, ctx).ok()?;
+    if let Err(error) = plan.save_page(root) {
+        return Some(Err(page_failed(root, path, started, &error)));
+    }
     emit(root, "jobs.strategy", plan.phase);
     Some(Ok(json::obj(vec![("chosen", J::Obj(chosen))])))
+}
+
+/// The 500 of `do_POST` and its `web.api` row when `out/strategy.md` cannot
+/// be written: `str(exc)` of the `OSError`.
+fn page_failed(root: &Path, path: &str, started: Instant, error: &std::io::Error) -> (u16, String) {
+    let class = match error.kind() {
+        ErrorKind::IsADirectory => "IsADirectoryError",
+        ErrorKind::PermissionDenied => "PermissionError",
+        _ => "OSError",
+    };
+    let text = |value: &str| Canon::Str(value.to_owned());
+    let ms = started.elapsed().as_millis() as i64;
+    crate::server::emit(
+        root,
+        "web.api",
+        vec![
+            ("status", text("error")),
+            ("route", text(&crate::server::act_route(path))),
+            ("error", text(class)),
+            ("ms", Canon::Int(ms.into())),
+        ],
+    );
+    let shown = error.to_string();
+    let reason = shown.split(" (os error ").next().unwrap_or(&shown);
+    let file = root.join("out/strategy.md");
+    let message = format!(
+        "server error: [Errno {}] {reason}: {}",
+        error.raw_os_error().unwrap_or_default(),
+        careerbrew_voice::py_repr_str(&file.display().to_string()),
+    );
+    (500, message.chars().take(300).collect())
 }
 
 fn emit(root: &Path, event: &str, tier: &str) {

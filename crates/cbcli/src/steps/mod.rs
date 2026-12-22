@@ -59,6 +59,8 @@ macro_rules! declare_steps {
 
 step_modules!(declare_steps);
 
+const PLUGIN_LOCK: &str = "plugins.lock.json";
+
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.
 pub struct Ctx<'a> {
@@ -113,7 +115,7 @@ impl Ctx<'_> {
     /// plugin resources or plugin policy keeps this refusal after it
     /// redacts natively.
     pub fn plugins_present(&self) -> bool {
-        self.root.join("plugins.lock.json").exists()
+        self.root.join(PLUGIN_LOCK).exists()
     }
 
     /// True when a plugin may make `may_show_business()` true: its policy

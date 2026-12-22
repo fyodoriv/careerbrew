@@ -426,7 +426,7 @@ fn wave_home() -> Home {
 }
 
 /// "approvals.request" with a blank title: an error line, exit 2 and one
-/// `cli.error` row; a real title (random id) must refuse.
+/// `cli.error` row. A real title is in `step_inputs.rs`.
 #[test]
 fn approvals_request_blank_title_matches_python() {
     strict(NOW);
@@ -445,8 +445,6 @@ fn approvals_request_blank_title_matches_python() {
         true,
         "approvals.request",
     );
-    let real = ["approvals", "request", "Synthetic ask"];
-    assert_eq!(observe(&home, &real, &Side::Native).code, Some(64));
 }
 
 /// "data.edit": a missing file, a folder, a file under a file, and an

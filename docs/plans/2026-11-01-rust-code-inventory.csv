@@ -1,5 +1,4 @@
 path,disposition,task,reason
-tests/unit/test_approvals_validate.py,port,rust-04,Deny-by-default refusal controls for malformed records; tests port with the capability
 .cargo/config.toml,keep-native,rust-00,Native migration workspace source or build configuration
 Cargo.lock,keep-native,rust-00,Native migration workspace source or build configuration
 Cargo.toml,keep-native,rust-00,Native migration workspace source or build configuration
@@ -443,7 +442,6 @@ tests/unit/test_issue_147.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_172.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_180.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_180_threads.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_183.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_184.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_feed.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_185_pm.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -452,7 +450,6 @@ tests/unit/test_issue_185_teach.py,port,rust-27,Port each assertion/helper with 
 tests/unit/test_issue_186.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_198.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_199.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_200.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_210.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_214.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_214_why.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -484,11 +481,7 @@ tests/unit/test_issue_274.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_indie.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_peers.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_276.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_305.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_307.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_308.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_309.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_310.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_312.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_313.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_315.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -533,7 +526,6 @@ tests/unit/test_projects.py,port,rust-27,Port each assertion/helper with its dom
 tests/unit/test_pro_data_sample.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_promo_matching.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_public_cards.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_public_scrub.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_regrade.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_regrade_notion.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_repo_health.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -551,7 +543,6 @@ tests/unit/test_time_saved.py,port,rust-27,Port each assertion/helper with its d
 tests/unit/test_tutor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_v2_grader.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_vault.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_vault_plugins.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_voice.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_idle.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_watch_mail_plan.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -866,7 +857,7 @@ crates/policy/src/allow.rs,keep-native,rust-00,rust-04d allowlists: sensitive_te
 crates/policy/src/vectors.rs,keep-native,rust-00,rust-04d vector sets canary-core canary-match leak-spans assert-redact allowlists private-path in the oracle answer shape
 crates/policy/src/tables.rs,keep-native,rust-00,rust-04d generated Python 3.12 Unicode tables for str predicates and re case folding
 crates/policy/src/bin/policy-vectors.rs,keep-native,rust-00,rust-04d policy-vectors driver binary: the one IO edge that reads the vector file
-crates/policy/tests/controls.rs,keep-native,rust-00,rust-04d controls: planted EXTRA_CASES removal json.dumps form and no-echo refusal
+crates/policy/tests/controls.rs,keep-native,rust-00,rust-04d controls for planted defects and public text and no-echo refusal
 crates/policy/gen_tables.py,port,rust-27,Generates the policy crate Unicode tables from CPython; retire with the Python migration oracle
 crates/policy/src/pyre.rs,keep-native,rust-00,rust-04e backtracking matcher for the fixed re patterns of privacy.py and access.py on Python Unicode tables
 crates/policy/src/scrub.rs,keep-native,rust-00,rust-04e scrub_public over supplied terms with the PUBLIC_PATTERNS and dangling-word rules
