@@ -1,2 +1,3 @@
 crates/cbcli/tests/step_promo.rs,keep-native,rust-00,native CLI parity cases for work promo in an initialized home
 crates/cbcli/tests/common/model.rs,keep-native,rust-00,shared fake model server for native CLI tests
+crates/cbcli/tests/step_run_pages.rs,keep-native,rust-00,native CLI cases for blocked run page files

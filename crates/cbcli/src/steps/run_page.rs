@@ -79,7 +79,8 @@ pub(super) struct Pages {
     folder: Option<(PathBuf, Vec<Summary>)>,
 }
 
-/// Reads the `run_pages` setting and the kept pages. None refuses.
+/// Reads the `run_pages` setting and the kept pages. None refuses, also for
+/// page files that `Pages::finish` could not write.
 pub(super) fn open(ctx: &Ctx) -> Option<Pages> {
     if ctx.team_defaults_present() {
         return None;
@@ -89,10 +90,33 @@ pub(super) fn open(ctx: &Ctx) -> Option<Pages> {
         return Some(Pages { folder: None });
     }
     let folder = ctx.root.join("out").join("reports");
+    let out = ctx.root.join("out");
+    if !writable(&out, true)
+        || !writable(&folder, true)
+        || !writable(&folder.join("latest.html"), false)
+        || !writable(&folder.join("latest.json"), false)
+    {
+        return None;
+    }
     let kept = summaries(&folder)?;
     Some(Pages {
         folder: Some((folder, kept)),
     })
+}
+
+/// Missing, or of the wanted kind with a write bit. A link is neither.
+fn writable(path: &Path, directory: bool) -> bool {
+    match path.symlink_metadata() {
+        Ok(meta) => {
+            let kind = if directory {
+                meta.is_dir()
+            } else {
+                meta.is_file()
+            };
+            kind && !meta.permissions().readonly()
+        }
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
 }
 
 impl Pages {
