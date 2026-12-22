@@ -83,6 +83,29 @@ fn write(out: &mut String, value: &J) {
 }
 
 /// `json.dumps(value)` with Python's default arguments.
+/// `value` with the keys of each object in the order of `order`, the others
+/// after them. `serde_json` sorts keys; Python keeps the order it built.
+pub(crate) fn keys_first(value: J, order: &[&str]) -> J {
+    match value {
+        J::List(items) => J::List(items.into_iter().map(|v| keys_first(v, order)).collect()),
+        J::Obj(mut fields) => {
+            fields.sort_by_key(|(key, _)| {
+                order
+                    .iter()
+                    .position(|name| name == key)
+                    .unwrap_or(order.len())
+            });
+            J::Obj(
+                fields
+                    .into_iter()
+                    .map(|(k, v)| (k, keys_first(v, order)))
+                    .collect(),
+            )
+        }
+        other => other,
+    }
+}
+
 pub fn dumps(value: &J) -> String {
     let mut out = String::new();
     write(&mut out, value);

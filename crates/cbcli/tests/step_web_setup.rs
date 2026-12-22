@@ -1,5 +1,5 @@
-//! `GET /api/setup` answers as the pinned Python view on an empty, an `init`,
-//! a filled and a sealed home (#1280). Synthetic data only.
+//! `GET /api/setup` answers byte for byte as the pinned Python view on an
+//! empty, an `init`, a filled and a sealed home (#1280). Synthetic data only.
 
 mod common;
 #[allow(dead_code)]
@@ -8,9 +8,10 @@ mod oracle;
 
 use careerbrew_vault::transfer::Context;
 use common::{base, fake_tools, repo, Home, Setup};
-use serde_json::Value;
+use serde_json::{json, Value};
 
-/// A private term of the filled homes: it is also the synthetic plugin's name.
+/// A private term of the filled homes: it is also the synthetic plugin's name,
+/// so a setup value holds it. Python does not redact this view.
 const TERM: &str = "acme";
 
 const CONNECTORS: &str = "connectors:\n- {kind: jira, token: 'env:CB_SYNTH_UNSET', base_url: 'https://jira.example.com'}\n- {kind: github, token: 'keychain:cb-synth-present'}\n- {kind: outlook, auth: device, token: 'keychain:cb-synth-missing'}\n- {kind: slack}\n- {kind: zoom, token: 'op://vault/item/field'}\n- {kind: command, run: 'true'}\n";
@@ -74,10 +75,10 @@ fn homes() -> [Setup; 4] {
     ]
 }
 
-/// The pinned Python view's answer, recorded.
-fn python_view(home: &Home, id: &str) -> Value {
+/// The pinned Python view's response body, recorded.
+fn python_view(home: &Home, id: &str) -> String {
     let start = oracle::start(home, &["GET", "/api/setup"]);
-    oracle::answer(&format!("{id}/setup"), start, || {
+    let body = oracle::answer(&format!("{id}/setup"), start, || {
         let code = "from careerbrew import server; print(server._encode(server.setup()).decode())";
         let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
         base(&mut cmd, home);
@@ -87,27 +88,26 @@ fn python_view(home: &Home, id: &str) -> Value {
             .output()
             .unwrap();
         assert!(out.status.success(), "{id}: {out:?}");
-        serde_json::from_slice(&out.stdout).unwrap()
-    })
+        json!(String::from_utf8(out.stdout).unwrap().trim_end())
+    });
+    body.as_str().unwrap().to_owned()
 }
 
-fn native() -> Result<Value, (u16, String)> {
+/// The native response body; None when forwarded.
+fn served() -> Option<String> {
     let ctx = Context::from_env().unwrap();
-    let answer = careerbrew_web::setup_views::setup(&ctx).expect("/api/setup was forwarded");
-    answer.map(|body| serde_json::from_str(&careerbrew_web::json::dumps(&body)).unwrap())
+    let answer = careerbrew_web::setup_views::setup(&ctx)?;
+    Some(careerbrew_web::json::dumps(&answer.unwrap()))
 }
 
-/// `value` with the term redacted, as the native answer must be.
-fn without_term(value: &Value) -> Value {
-    let text = value.to_string();
-    let text = text.replace(TERM, "[REDACTED]");
-    serde_json::from_str(&text.replace(STEP_TERM, "[REDACTED]")).unwrap()
+fn native() -> String {
+    served().expect("/api/setup was forwarded")
 }
 
 /// The pinned Python answer, or null when the view fails (a 500).
 fn python_outcome(home: &Home, key: &str, text: Option<&str>) -> Value {
     let start = oracle::start(home, &["GET", "/api/setup"]);
-    oracle::answer(key, serde_json::json!([start, text]), || {
+    oracle::answer(key, json!([start, text]), || {
         let code = "from careerbrew import server; print(server._encode(server.setup()).decode())";
         let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
         base(&mut cmd, home);
@@ -116,7 +116,7 @@ fn python_outcome(home: &Home, key: &str, text: Option<&str>) -> Value {
         if !out.status.success() {
             return Value::Null;
         }
-        serde_json::from_slice(&out.stdout).unwrap()
+        json!(String::from_utf8(out.stdout).unwrap().trim_end())
     })
 }
 
@@ -129,12 +129,8 @@ fn damaged(home: &Home, label: &str, file: &std::path::Path, text: Option<&str>)
         None => std::fs::remove_file(file).unwrap(),
     }
     let python = python_outcome(home, &format!("damaged/{label}"), text);
-    let ctx = Context::from_env().unwrap();
-    if let Some(answer) = careerbrew_web::setup_views::setup(&ctx) {
-        let body = answer.map(|body| {
-            serde_json::from_str::<Value>(&careerbrew_web::json::dumps(&body)).unwrap()
-        });
-        assert_eq!(body, Ok(without_term(&python)), "{label}");
+    if let Some(body) = served() {
+        assert_eq!(Some(body.as_str()), python.as_str(), "{label}");
     }
     match before {
         Some(bytes) => std::fs::write(file, bytes).unwrap(),
@@ -180,18 +176,15 @@ fn setup_answers_as_python_on_every_home() {
         std::env::set_var("CB_SYNTH_SET", "synthetic");
 
         let filled = !setup.files.is_empty();
-        assert_eq!(python.to_string().contains(TERM), filled, "{id}: fixture");
+        assert_eq!(native(), python, "{id}");
+        assert_eq!(python.contains(TERM), filled, "{id}: fixture");
+        let parsed: Value = serde_json::from_str(&python).unwrap();
         assert_eq!(
-            python["connectors"].as_array().unwrap().len(),
+            parsed["connectors"].as_array().unwrap().len(),
             if filled { 6 } else { 0 },
             "{id}: fixture"
         );
-        assert_eq!(
-            python.to_string().contains(STEP_TERM),
-            filled,
-            "{id}: fixture"
-        );
-        assert_eq!(native(), Ok(without_term(&python)), "{id}");
+        assert_eq!(python.contains(STEP_TERM), filled, "{id}: fixture");
 
         if id == "setup-sealed" {
             damaged(&home, "locked-key", std::path::Path::new(&home.key), None);
@@ -233,21 +226,20 @@ fn setup_answers_as_python_on_every_home() {
                 "connectors:\n- {kind: jira, token: 'env:CB_SYNTH_UNSET'}\n",
             )
             .unwrap();
-            assert!(native().is_ok());
+            assert!(served().is_some());
             std::env::set_var("CAREERBREW_EVENTS", "off");
             let events = std::fs::read_to_string(&log).unwrap_or_default();
             assert!(events.contains("secret.missing"), "{events}");
             std::fs::write(&connectors, CONNECTORS).unwrap();
         }
         if filled {
-            // A term list that cannot be read stops the answer.
+            // Python does not read the term list here, so a list that
+            // cannot be read changes nothing.
+            let python = native();
             let terms = home.data.join("sensitive-terms.txt");
             std::fs::remove_file(&terms).unwrap();
             std::fs::create_dir(&terms).unwrap();
-            let (status, reason) = native().unwrap_err();
-            assert_eq!(status, 500, "{id}");
-            assert!(reason.starts_with("server error: "), "{id}: {reason}");
-            assert!(!reason.contains(TERM), "{id}: {reason}");
+            assert_eq!(native(), python, "{id}");
         }
     }
 }

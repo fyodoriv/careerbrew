@@ -2,9 +2,8 @@
 //! merged policy and the state of each connector, through the libraries the
 //! `machine`, `plugin` and `connectors` commands use.
 //!
-//! The answer has plugin and data-folder private terms redacted. When a term
-//! source cannot be read the answer is an error that names it: nothing is
-//! sent unredacted.
+//! The body is Python's, byte for byte. Python does not redact this view, so
+//! this one does not either.
 //!
 //! None forwards to the Python handler: a shape this view does not serve, or
 //! an input it cannot read (Python then gives its own status and body). A
@@ -19,38 +18,41 @@ use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-/// `value` with every private term replaced in every text it holds.
-fn redacted(value: J, terms: &[String]) -> J {
-    match value {
-        J::Str(text) => J::Str(careerbrew_policy::redact(&text, terms)),
-        J::List(items) => J::List(items.into_iter().map(|v| redacted(v, terms)).collect()),
-        J::Obj(fields) => J::Obj(
-            fields
-                .into_iter()
-                .map(|(k, v)| (careerbrew_policy::redact(&k, terms), redacted(v, terms)))
-                .collect(),
-        ),
-        other => other,
+pub fn setup(ctx: &Context) -> Option<Answer> {
+    let (body, missing) = view(ctx)?;
+    for kind in missing {
+        crate::server::emit(
+            &ctx.root,
+            "secret.missing",
+            vec![("source_kind", Canon::Str(kind))],
+        );
     }
+    Some(Ok(body))
 }
 
-pub fn setup(ctx: &Context) -> Option<Answer> {
-    // The view first: a damaged file it reads is Python's answer to give.
-    let (body, missing) = view(ctx)?;
-    match careerbrew_setup::redaction::terms_or_reason(&ctx.root) {
-        Err(reason) => Some(Err((500, format!("server error: {reason}")))),
-        Ok(terms) => {
-            for kind in missing {
-                crate::server::emit(
-                    &ctx.root,
-                    "secret.missing",
-                    vec![("source_kind", Canon::Str(kind))],
-                );
-            }
-            Some(Ok(redacted(body, &terms)))
-        }
-    }
-}
+/// The key order of Python's dicts: `server.setup`'s plugin rows,
+/// `plugins.merge_policy` and `connectors.status`.
+const PLUGIN_KEYS: &[&str] = &["name", "version", "extends", "exec", "provides"];
+const POLICY_KEYS: &[&str] = &[
+    "allowed_routes",
+    "allowed_connectors",
+    "allowed_hosts",
+    "secret_backends",
+    "require_encrypted_backup",
+    "backup_targets",
+    "export_to_personal",
+    "agent_may_read_business",
+    "public_metrics",
+];
+const STATUS_KEYS: &[&str] = &[
+    "kind",
+    "origin",
+    "secret",
+    "secret_ok",
+    "missing",
+    "ready",
+    "steps",
+];
 
 fn to_j(value: &Value) -> Option<J> {
     crate::views::canon_to_j(&careerbrew_setup::value::to_canon(value))
@@ -155,9 +157,8 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     let mut states = Vec::new();
     for source in sources(ctx, &repo)? {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
-            states.push(to_j(
-                &connectors::status_with(&source, &secrets, reconnect).ok()?,
-            )?);
+            let state = connectors::status_with(&source, &secrets, reconnect).ok()?;
+            states.push(json::keys_first(to_j(&state)?, STATUS_KEYS));
         }
     }
     let body = json::obj(vec![
@@ -170,11 +171,11 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
             J::List(
                 installed
                     .iter()
-                    .map(|plugin| to_j(&plugin_row(plugin)?))
+                    .map(|plugin| Some(json::keys_first(to_j(&plugin_row(plugin)?)?, PLUGIN_KEYS)))
                     .collect::<Option<Vec<_>>>()?,
             ),
         ),
-        ("policy", to_j(&policy)?),
+        ("policy", json::keys_first(to_j(&policy)?, POLICY_KEYS)),
         ("connectors", J::List(states)),
     ]);
     Some((body, unresolved.take()))
