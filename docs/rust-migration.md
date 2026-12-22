@@ -10653,3 +10653,11 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+#### `notify open <id>` (#1499)
+
+`notify open <id>` is native. It is what a pop-up click runs.
+It marks the notification read, records `notify.act`, and opens `#/notifications/<id>`.
+The web app starts before the mark, so a server that cannot start leaves the notification unread for Python.
+An id the store does not hold, or a row with an unexpected shape, hands over before any write.
+`cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.

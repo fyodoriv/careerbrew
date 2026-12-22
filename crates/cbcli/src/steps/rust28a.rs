@@ -105,23 +105,30 @@ fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-/// `careerbrew notify open` with no id; an id marks it read first, so it refuses.
+/// `careerbrew notify open [id]`. An id is marked read before the browser
+/// opens. Every refusal comes before that write; the web app starts first,
+/// so a server that cannot start leaves the notification unread for Python.
 fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("id").is_some() {
-        return None;
+    let id = args.text("id");
+    if let Some(id) = id {
+        super::rust14::readable(ctx, id)?;
     }
-    let (_, url) = running_url(ctx, "notifications")?;
+    let view = id.map_or_else(
+        || "notifications".to_owned(),
+        |id| format!("notifications/{id}"),
+    );
+    let (_, url) = running_url(ctx, &view)?;
+    if let Some(id) = id {
+        careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
+    }
     if !server::open_browser(&url) {
+        let again = id.map_or_else(String::new, |id| format!(" {id}"));
         return outcome(
-            "could not open a browser here; run `careerbrew notify open` on the machine with your desktop\n"
-                .into(),
+            format!("could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n"),
             1,
         );
     }
-    outcome(
-        "opened the web app in your browser: #/notifications\n".into(),
-        0,
-    )
+    outcome(format!("opened the web app in your browser: #/{view}\n"), 0)
 }
 
 /// The configured port and `server.app_url(port, view)`. Under `day/web.lock`

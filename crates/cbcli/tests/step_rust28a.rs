@@ -1,4 +1,4 @@
-//! rust-28a native handlers: "open" and "notify.open" (no id) against a
+//! rust-28a native handlers: "open" and "notify.open" against a
 //! running web app, with a process-level harness: a free port, the Python
 //! server started once by Python's own `careerbrew open`, a fake browser that
 //! logs each link, and a stop guard that ends the server even when a check
@@ -379,7 +379,7 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     );
     assert_refused(&h, &["open"], "open with no python");
     assert!(!h.data.join("day/web-token.json").exists());
-    // A run page, and a notification id that is marked read first.
+    // A run page, and a notification id the store does not hold.
     assert_refused(&h, &["open", "--report", "latest"], "open --report");
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
 }
@@ -720,4 +720,63 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
             "{label}: the started server answers"
         );
     }
+}
+
+/// `notify open <id>` marks the notification read, records `notify.act` and
+/// opens its own view, as `careerbrew.cli` does for a pop-up click. An id the
+/// store does not hold writes nothing and hands over.
+#[test]
+fn notify_open_with_an_id_marks_it_read_and_opens_its_view() {
+    const TOKEN: &str = "synthetic-open-token-0123456789";
+    let port = free_port();
+    let settings = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        vec![
+            ("settings.yaml", &*settings),
+            PLAIN,
+            (
+                "day/web-token.json",
+                r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#,
+            ),
+            (
+                "day/notifications.json",
+                r#"{"items":[{"id":"n1","status":"new","kind":"mention"}],"popups":[]}"#,
+            ),
+        ]
+        .into_boxed_slice(),
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "native-notify-open-id",
+        cli: &[],
+        files,
+    });
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    let browser = fake_browser(&h.home);
+    let _server = Server(h.data.clone());
+    let state = h.data.join("day/notifications.json");
+    let before = std::fs::read(&state).unwrap();
+
+    assert_refused_unwritten(&h, &["notify", "open", "n2"], "unknown id");
+    assert_eq!(std::fs::read(&state).unwrap(), before);
+
+    let got = run(&h, &browser, &["notify", "open", "n1"], true);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    assert_eq!(
+        got.stdout,
+        "opened the web app in your browser: #/notifications/n1\n"
+    );
+    assert_eq!(
+        got.links,
+        [format!(
+            "http://127.0.0.1:{port}/#/notifications/n1&token={TOKEN}"
+        )]
+    );
+    let stored: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    assert_eq!(stored["items"][0]["status"], "read");
+    assert_eq!(stored["items"][0]["acted_at"], "2026-11-20T10:00:00+00:00");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert_eq!(events.matches("\"notify.act\"").count(), 1);
 }
