@@ -8846,6 +8846,24 @@ fixture supplies a fake notifier and selects the Darwin adapter on both
 platforms. Linux must produce the same synthetic notification log.
 The voice driver uses local test programs and a temporary certificate.
 
+### Replay with file, numeric and fault checks (#303, #1236)
+
+**Hypothesis.** Five more comparisons can replay without weakening the
+checks for generated files, ordered writes, float values and planted defects.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` and
+`heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare the two files and all prior entries.
+
+**Success.** The 40 listed cases agree in both zones. All five existing
+faults remain observable. One changed file, reordered write, missing float
+or out-of-range number fails. The first 12 records stay unchanged.
+
+**Pivot.** Keep a live comparison if any fault goes undetected or an
+unchanged report cannot replay on both runs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
