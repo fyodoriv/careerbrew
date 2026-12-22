@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
 const PIN: &str = "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c";
+const ZONE: &str = "UTC";
 // Each test runs on a named thread. Only the recorder writes the suite file.
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
 static WRITE: Mutex<()> = Mutex::new(());
@@ -42,6 +43,9 @@ fn record(key: &str, value: Value) {
 }
 
 pub fn prepare_setup(setup: &Setup) -> Home {
+    // A clock pin without an offset takes the machine's zone. The answers
+    // must not depend on where they were recorded.
+    std::env::set_var("CAREERBREW_TEST_ZONE", ZONE);
     common::prepare_step(setup, |home, scenario| {
         if recording() {
             common::python_setup(home, scenario);
