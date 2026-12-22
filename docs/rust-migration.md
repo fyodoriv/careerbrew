@@ -9562,6 +9562,29 @@ includes the arguments to the simulated pop-up. Linux replay expects no
 pop-up. Pairing records contain argument markers. The native tests still
 check the written key and file mode.
 
+## Local calendar files in the planner (#1256)
+
+`day plan`, `day next` and `work focus` now read the local `.ics` files of `day/calendars.yaml` (`crates/day/src/meetings.rs`, over the parser in `crates/sources`).
+Meetings split the free time, `day next` answers "in a meeting" and "meeting in N min", and a missing file is the `ics: FileNotFoundError` note.
+
+These still hand over to Python before the first write:
+
+- a `graph` calendar, an `ics` link (so every `keychain:`, `op:` or `env:` reference), and a plugin that adds an Outlook connector;
+- an unreadable or relative path, and a file with `DURATION`, `RDATE`, `EXRULE`, `RANGE=`, an escaped title, a floating time or an unknown time zone;
+- a lower-case property name, and a repeated event with more instances than the expansion returns;
+- `work focus` with no workday (`work_days: []`);
+- `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
+- as before, `day next` when no planned task fits.
+
+The web routes of #1256 (`/api/today`, `/api/week`, `/api/focus`) still use Python.
+No census row changes: the three commands were already native, for fewer homes.
+
+- **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
+- **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_calendar`, then the suite on hosted Linux.
+- **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
+- **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Day rows in an initialized home (#1277)
 
 - **Hypothesis**: The nine `day` rows refuse a home made by `init` mostly because the guards do not know the files and settings that `init` writes. Accepting them unchanged will let at least seven run natively.
@@ -9723,6 +9746,8 @@ The Keychain user falls back to the password database, as Python's `getpass.getu
 summary and keeps 20 pages of each run. The table of two Python rows
 above now holds `day end` only. Earlier pages in `out/reports/` no longer
 send `day` commands to Python: none of them reads a page.
+A `latest.html` or `latest.json` that cannot be replaced sends `day plan`
+to Python before the plan file and the event are written.
 
 ## Day history, inbox, PM grade and PM send in an initialized home (#1277)
 

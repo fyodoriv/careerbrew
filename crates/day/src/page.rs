@@ -392,7 +392,25 @@ fn kept(folder: &Path) -> Option<Vec<Kept>> {
 /// Whether `write` can serve this home. A caller asks before its own writes.
 pub fn writable(root: &Path) -> bool {
     let folder = root.join("out").join("reports");
-    !folder.exists() || kept(&folder).is_some()
+    // The summary holds the page path as text, and the page needs a folder
+    // that can be written: the nearest one that exists.
+    let open = folder.to_str().is_some()
+        && folder.ancestors().find(|p| p.exists()).is_some_and(|p| {
+            std::fs::metadata(p).is_ok_and(|m| m.is_dir() && !m.permissions().readonly())
+        });
+    open && (!folder.exists() || kept(&folder).is_some())
+        && ["latest.html", "latest.json"]
+            .iter()
+            .all(|name| replaceable(&folder.join(name)))
+}
+
+/// A file the page write can replace: absent, or one that opens for writing.
+/// The open changes nothing.
+fn replaceable(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => path.is_file() && std::fs::OpenOptions::new().append(true).open(path).is_ok(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
 }
 
 /// `report.write` into `<root>/out/reports`. None, before any write, when the
