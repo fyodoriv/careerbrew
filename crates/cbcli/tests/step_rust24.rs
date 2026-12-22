@@ -85,8 +85,6 @@ fn time_baseline_matches_python() {
     let home = prepare_setup(&Setup {
         id: "time-plain",
         cli: &[],
-        // Without the marker the data folder may be sealed (the hosted
-        // Linux runner), and a sealed write is left to Python.
         files: &[PLAIN],
     });
     for (args, label) in [
@@ -128,7 +126,7 @@ fn time_baseline_matches_python() {
         cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
         files: &[],
     });
-    refused(
+    same(
         &encrypted,
         &["time", "baseline", "pm_update", "12"],
         "time.baseline sealed settings",
@@ -2209,7 +2207,7 @@ fn telemetry_on_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{label}");
         assert_eq!(direct.files, before, "{label}: wrote before refusing");
     }
-    // A sealed data folder (no plaintext marker).
+    // The initial opt-in still needs a consent timestamp.
     let sealed = prepare_setup(&Setup {
         id: "on-sealed",
         cli: &[&["config", "set", "telemetry_consent", "yes"]],
