@@ -7434,6 +7434,11 @@ handoff) and `--fix` still run in Python.
 - **Pivot** — Keep the suite if any edit moves, a count differs, a command forwards or a skill assertion fails.
 - **Anchor** — [Git 2.43 fast-forward behavior](https://git-scm.com/docs/git-merge/2.43.0) (2023).
 
+The command runs in a temporary clone with a local upstream.
+Git may access only that clone and its command directory. The installer
+and dependency commands are stubs. The test reads the index directly
+to check that a staged edit remains staged after a fast-forward.
+
 **`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
 refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
 checkout heads, and agent client roots) under an exclusive lock on the data
