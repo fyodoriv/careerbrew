@@ -387,3 +387,23 @@ The native tests check the JSON fields and endpoint order.
 - **Success**: Keep 28 ordered endpoints, all eight report fields, all six fields per row, both 14-view warm checks and every negative control. Reduce the Python count from 457 to 456 at `12c8879e8`.
 - **Pivot**: Keep the reference if one field, endpoint or cache assertion loses coverage or the story fails.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). US-64 compared independent synthetic servers in #1178 (2026).
+
+### US-59 PM editor seed (#303)
+
+- **Hypothesis**: A Rust fixture can prepare the same encrypted records and learned omission for the real editor, without the Python seed or its shell launcher.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --test pm_cut_seed`, hosted US-59 and `git ls-files '*.py' | wc -l`. Compare the raw and displayed drafts with the fixed assertions at `949327ba7`.
+- **Success**: Three saved edits remove exactly the Other line from the two-line draft. One editor case restores the line with zero saves or file changes. Reject every invalid fixture root before seeding. Reduce tracked Python files from 456 to 455.
+- **Pivot**: Retain the old seed on one changed draft, missing warning, unowned write, bypassed check or failed editor case.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The US-59 fixture and browser assertions at `949327ba7` (2026) specify the expected drafts.
+
+Playwright starts `pm-cut-seed` from the repository root in its own US-59
+directory. The directory must be empty except for the ownership marker.
+The process sets an isolated home and clock, then writes an encrypted
+review, task, project and three edits. The app's email preview prints a
+draft link to a discarded stream. It sends nothing. The seed checks the
+raw and displayed drafts saved by the app before starting the server.
+
+The browser test requests Day log, Today and Day log again before it takes
+a snapshot. It checks the learned omission and restores the line in the
+editor. All records and the server token belong to this story invocation.
+The ordinary app still provides the CLI preview and web server.
