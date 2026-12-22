@@ -1956,3 +1956,148 @@ fn changes_defers_a_changed_or_linked_plugin_folder_before_writing() {
     std::os::unix::fs::symlink("terms.txt", plugin.join("linked.txt")).unwrap();
     common::assert_refused_unwritten(&linked, &["changes"], "a symlink in a plugin folder");
 }
+
+const SHARE_ID: (&str, &str) = (
+    "metrics-share.json",
+    "{\"machine_id\": \"0123456789abcdef\"}\n",
+);
+const DEMO_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo","installed_at":"2026-11-19T08:00:00+00:00"}}}"#,
+);
+const DEMO_MANIFEST: (&str, &str) = (
+    "plugins/demo/careerbrew-plugin.yaml",
+    "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n",
+);
+
+/// A plugin adds no outcome data to a fresh home, so the review and the
+/// weekly metrics answer as Python does, also when its policy forbids
+/// sharing.
+#[test]
+fn review_and_weekly_metrics_with_a_plugin_match_python() {
+    strict(NOW);
+    let fresh = prepare_setup(&Setup {
+        id: "review-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN],
+    });
+    assert_same(&fresh, &["review"], true, "review fresh with a plugin");
+    let weekly = prepare_setup(&Setup {
+        id: "weekly-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN, SHARE_ID],
+    });
+    for args in [
+        &["metrics", "weekly"][..],
+        &["metrics", "weekly", "--dry-run"],
+    ] {
+        assert_same(&weekly, args, true, "weekly metrics with a plugin");
+    }
+    let forbidden = prepare_setup(&Setup {
+        id: "weekly-plugin-forbids",
+        cli: &[],
+        files: &[
+            PLAIN,
+            SHARE_ID,
+            ("settings.yaml", "timezone: Etc/UTC\nmetrics_share: true\n"),
+            DEMO_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy:\n  metrics_share: false\n",
+            ),
+        ],
+    });
+    for args in [
+        &["metrics", "weekly"][..],
+        &["metrics", "weekly", "--dry-run"],
+    ] {
+        assert_same(&forbidden, args, true, "a plugin forbids sharing");
+    }
+}
+
+#[test]
+fn review_hides_a_plugin_term_in_the_output_and_keeps_it_on_the_page() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "review-plugin-term",
+        cli: &[],
+        files: &[
+            PLAIN,
+            DEMO_LOCK,
+            DEMO_MANIFEST,
+            ("plugins/demo/terms.txt", "metric\n"),
+        ],
+    });
+    assert_same(&h, &["review"], true, "review with a plugin term");
+    let native = observe(&h, &["review"], &Side::Native);
+    let read = |name: &str| std::fs::read_to_string(h.data.join("out/reports").join(name)).unwrap();
+    for text in [&native.stdout, &read("latest.json")] {
+        assert!(text.contains("[REDACTED]"), "nothing hidden: {text}");
+        assert!(!text.contains("outcome metric"), "the term shows: {text}");
+    }
+    assert!(read("latest.html").contains("outcome metric"));
+}
+
+#[test]
+fn weekly_metrics_defer_before_writing_when_a_plugin_term_is_in_the_note() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "weekly-plugin-term",
+        cli: &[],
+        files: &[
+            PLAIN,
+            DEMO_LOCK,
+            DEMO_MANIFEST,
+            ("plugins/demo/terms.txt", "nothing\n"),
+        ],
+    });
+    for args in [
+        &["metrics", "weekly"][..],
+        &["metrics", "weekly", "--dry-run"],
+    ] {
+        common::assert_refused_unwritten(&h, args, "a plugin term in the note");
+        assert!(!h.data.join("metrics-share.json").exists());
+    }
+}
+
+/// The plugin allows sharing, and one evidence row is its own: the review
+/// row holds its setup time, and the weekly file is written.
+#[test]
+fn weekly_metrics_with_plugin_evidence_write_the_same_file() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "weekly-plugin-write",
+        cli: &[],
+        files: &[
+            PLAIN,
+            SHARE_ID,
+            ("settings.yaml", "timezone: Etc/UTC\nmetrics_share: true\n"),
+            DEMO_LOCK,
+            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\n"),
+            (
+                "work/evidence.jsonl",
+                "{\"title\": \"Synthetic result\", \"at\": \"2026-11-18T10:00:00+00:00\", \"collected_at\": \"2026-11-19T09:00:00+00:00\", \"origin\": \"plugin:demo\"}\n",
+            ),
+        ],
+    });
+    assert_same(
+        &h,
+        &["metrics", "weekly"],
+        true,
+        "weekly write with a plugin",
+    );
+    let written = |side: &Side| {
+        let seen = observe(&h, &["metrics", "weekly"], side);
+        assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+        let file = h
+            .home
+            .join(".local/share/careerbrew/metrics/weekly-2026-W47.json");
+        std::fs::read_to_string(file).unwrap()
+    };
+    let native = written(&Side::Native);
+    assert_eq!(native, written(&Side::Python));
+    assert!(native.contains("\"evidence_items\": 1"), "{native}");
+    let _ = observe(&h, &["metrics", "weekly"], &Side::Native);
+    let row = std::fs::read_to_string(h.data.join("review.jsonl")).unwrap();
+    assert!(row.contains("\"plugin_setup_minutes\": 60.0"), "{row}");
+}
