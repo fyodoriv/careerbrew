@@ -610,10 +610,7 @@ fn work_project_add_and_check_write_as_python() {
         assert_eq!(native.0, Some(0), "{args:?}");
         assert_eq!(native, python, "{args:?}");
     }
-    for args in [
-        &["work", "project", "add", "zeta", "--memory", "notes.md"][..],
-        &["work", "project", "add", "zeta", "--kind", "prep"],
-    ] {
+    for args in [&["work", "project", "add", "zeta", "--kind", "prep"][..]] {
         // Python saves these with a random id, so only the refusal is checked.
         let direct = observe(&home, args, &Side::Native);
         assert_eq!(direct.code, Some(64), "{args:?}");
@@ -882,7 +879,6 @@ fn work_project_memory_matches_python() {
         "work.project.memory unknown project",
     );
     for (path, label) in [
-        ("/tmp", "work.project.memory a folder"),
         (
             "/nonexistent-synthetic/MEMORY.md",
             "work.project.memory an index",

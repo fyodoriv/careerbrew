@@ -25,8 +25,9 @@
 //!   out of range (Python's `SystemExit`);
 //! - wave 4 writers in plaintext and encrypted homes, saved with
 //!   `pyyaml::safe_dump` under the project lock: `next` (`link_task`),
-//!   `reference` for a ref saved literally, `memory` for an empty path or
-//!   a path that names no folder or `MEMORY.md` index, and `set` with only
+//!   `reference` for a ref saved literally, `memory` (and `add --memory`)
+//!   for an empty path, a file path, or an absolute folder, which gets the
+//!   project's research log (never a `MEMORY.md` index), and `set` with only
 //!   `--title` and `--group` when the project graph has no problem; each
 //!   one's `ProjectError` lines too;
 //! - `work project explain`: the outline of a project with no source, the
@@ -1168,43 +1169,89 @@ fn project_reference(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// What `projects.memory_path` returns for a path it keeps as typed: the
-/// empty path, or one that names no folder, no `MEMORY.md` index, and that
-/// `pathlib` prints unchanged. None for every other path.
-fn memory_value(path: &str) -> Option<String> {
+/// What `projects.memory_path` returns, and the research log it starts.
+struct Memory {
+    value: String,
+    log: Option<PathBuf>,
+}
+
+/// The empty path, a file path kept as typed, or an absolute folder that
+/// gets `<project>-research-log.md`. None for every other path: a
+/// `MEMORY.md` index, `~`, a relative folder, or a spelling `pathlib`
+/// prints another way.
+fn memory_target(name: &str, path: &str) -> Option<Memory> {
     if path.is_empty() {
-        return Some(String::new());
+        return Some(Memory {
+            value: String::new(),
+            log: None,
+        });
     }
-    let odd = path.contains("//")
-        || path.contains("/./")
-        || path.starts_with("./")
-        || path.ends_with("/.")
-        || path.ends_with('/')
-        || path == "."
-        || path.starts_with('~');
-    if odd || !printable(path) {
+    let folder = path.ends_with('/') || Path::new(path).is_dir();
+    let typed = match path.strip_suffix('/') {
+        Some(head) if folder => head,
+        _ => path,
+    };
+    let odd = typed.is_empty()
+        || typed.contains("//")
+        || typed.contains("/./")
+        || typed.starts_with("./")
+        || typed.ends_with("/.")
+        || typed.ends_with('/')
+        || typed == "."
+        || typed.starts_with('~');
+    if odd || !printable(typed) {
         return None;
     }
-    let last = path.rsplit('/').next()?;
-    if last == "MEMORY.md" || last == ".." || Path::new(path).is_dir() {
+    let last = typed.rsplit('/').next()?;
+    if last == "MEMORY.md" {
         return None;
     }
-    Some(path.to_owned())
+    if !folder {
+        return (last != "..").then(|| Memory {
+            value: typed.to_owned(),
+            log: None,
+        });
+    }
+    if !typed.starts_with('/') || !valid_name(name) {
+        return None;
+    }
+    let log = format!("{typed}/{name}-research-log.md");
+    Some(Memory {
+        log: Some(PathBuf::from(&log)),
+        value: log,
+    })
+}
+
+/// Starts the research log when it is not there yet. The store seals it
+/// inside the data root. An existing log is never rewritten.
+fn start_log(store: &Store, name: &str, memory: &Memory) -> Option<()> {
+    let Some(log) = &memory.log else {
+        return Some(());
+    };
+    if log.exists() {
+        return Some(());
+    }
+    std::fs::create_dir_all(log.parent()?).ok()?;
+    let head = format!(
+        "# {name} research log\n\nDated notes written by careerbrew (work project absorb and checkup).\n"
+    );
+    store.write_text(log, &head).ok()
 }
 
 /// `work project memory <name> <path>`: `projects.set_memory`.
 fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let memory = memory_value(args.text("path")?)?;
+    let memory = memory_target(name, args.text("path")?)?;
     project_write(ctx, |store| {
         let mut every = load_projects(store, &ctx.root)?;
         if let Some(message) = unknown_text(&every, name)? {
             return Some(Change::Error(message));
         }
+        start_log(store, name, &memory)?;
         put(
             record_mut(&mut every, name)?,
             "memory",
-            Canon::Str(memory.clone()),
+            Canon::Str(memory.value.clone()),
         );
         Some(Change::Save {
             yaml: save_yaml(&every)?,
@@ -2876,8 +2923,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a project name uses lowercase letters, digits, and dashes (max 40)",
         );
     }
-    // `--memory` may create a research log, which stays Python.
-    let memory = !text("memory").is_empty();
+    let memory = memory_target(name, text("memory"));
     super::rust16::pin_clock(&ctx.root)?;
     let created = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
@@ -2903,14 +2949,19 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                         .is_some_and(|status| !matches!(status, Canon::Str(s) if s == "active"))
             })
         });
-        if memory || inactive {
+        if inactive {
             return None;
         }
         let days = parse_days(stale)?.ok()?;
+        let memory = memory.as_ref()?;
+        start_log(store, name, memory)?;
         let mut record: Pairs = vec![
             (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
             (Canon::Str("created_at".into()), Canon::Str(created.clone())),
-            (Canon::Str("memory".into()), Canon::Str(String::new())),
+            (
+                Canon::Str("memory".into()),
+                Canon::Str(memory.value.clone()),
+            ),
             (
                 Canon::Str("stale_after_days".into()),
                 Canon::Int(days.into()),
