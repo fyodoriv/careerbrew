@@ -3865,6 +3865,14 @@ the next read can validate the saved form. A replay emits no promise
 event. Confirmed corrections use the same receipt-bound writer. Python
 retains unsupported stores. Keep all 25 assertion sources until their native coverage passes.
 
+#### Daily results on a terminal (#1561, #303)
+
+- **Hypothesis** — Rust can display result titles in local time on a permitted terminal while a pipe keeps them hidden.
+- **Measurement** — Run the day results checks in hosted `native-cli`. Compare the five #334 time examples, rows with mixed offsets, missing or malformed dates, and the same rows on a pipe.
+- **Success** — All five times match. Two different offsets sort by instant. Both undated rows stay visible on the terminal, zero titles appear on a pipe and one Python test file retires.
+- **Pivot** — Keep Python coverage for any wrong order, lost row, leaked title or unexpected refusal.
+- **Anchor** — [Python daily results command](../src/careerbrew/cli.py) at `011bda764` (2026).
+
 ### rust-18: Port evidence, promotion, standup and work profiles
 
 - **Depends on:** `rust-09`, `rust-11`, `rust-17`.
