@@ -571,3 +571,15 @@ fn the_data_edit_comparison_detects_a_planted_difference() {
     assert_eq!((a.code, b.code), (Some(1), Some(1)));
     assert_ne!(a.stdout, b.stdout);
 }
+
+#[test]
+fn a_plugin_home_is_served() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-04-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", "")],
+    });
+    let args = ["secret", "set", "synthetic-service"];
+    assert!(assert_same(&home, &args, true, "plugin home"));
+}

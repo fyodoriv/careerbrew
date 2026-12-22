@@ -23,7 +23,8 @@
 //! as Python does it (`Said`). It refuses (exit 64, Python runs it) before
 //! any write when:
 //! - Python's `may_show_business()` could be true where the output depends
-//!   on it (stdout is a terminal), or a plugin lock exists,
+//!   on it (stdout is a terminal, or a plugin grants it), or the command
+//!   reads more from a plugin than that and a plugin lock exists,
 //! - the redaction terms cannot be read, or a reader's `say` texts are not
 //!   known and redact differently as one piece,
 //! - the clock or time zone is a form the components would read
@@ -78,8 +79,21 @@ pub const STEP: super::Step = super::Step {
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    // `may_show_business()` and `plugins.installed()` read a plugin lock.
-    if ctx.plugins_present() {
+    let blocked = if matches!(
+        name,
+        "day.question.list"
+            | "day.question.close"
+            | "work.promise.done"
+            | "work.promise.dropped"
+            | "work.promise.step"
+            | "day.handoff"
+    ) {
+        ctx.plugins_grant_business()
+    } else {
+        // The plan, the inbox and `agent_reads` read the plugin itself.
+        ctx.plugins_present()
+    };
+    if blocked {
         return None;
     }
     let terms = ctx.say_terms()?;

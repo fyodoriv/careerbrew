@@ -5,7 +5,7 @@
 //! the `cli.run` row.
 //!
 //! Both serve only inputs whose meaning is certain in both languages:
-//! - no plugin is locked, and the redaction terms read as Python reads them
+//! - the redaction terms, a plugin's included, read as Python reads them
 //!   (`Ctx::say_terms`): every `say` line is redacted, `--json` is not;
 //! - no path is empty or starts with `~` (`expanduser` on the ask file);
 //! - the ask or draft text is printable ASCII plus newline and tab (no
@@ -57,9 +57,6 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
-        return None;
-    }
     let terms = ctx.say_terms()?;
     // One `say` text per command: an `error:` line or the result.
     let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
