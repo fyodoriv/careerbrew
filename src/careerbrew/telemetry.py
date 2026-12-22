@@ -131,7 +131,7 @@ ACTIONS = frozenset(
     """absorb accept add answer approve archive ask check close control correct dismiss done draft dropped end expire
     export extend gate handoff impact import list measure not-ask open plugin-roster pm-update quiz read reference
     refresh regrade remind remove reopen research retire rules save set show since snooze source start status suggest
-    track unarchive update view""".split()
+    sweep track unarchive update view""".split()
 )
 # Why a work-day step failed (`workday.gate.ERROR_CLASSES`), and where a command ran: a terminal, the web app, or an agent.
 STEP_ERRORS = frozenset({"env", "auth", "network", "conflict", "tool"})

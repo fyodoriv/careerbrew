@@ -887,27 +887,10 @@ fn strip_fences(text: &str) -> String {
         .join("\n")
 }
 
-/// `re.findall(r"~/[^\s`\"'<>),;]+", text)`.
-fn home_paths(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let stop = |c: char| py_space(c) || "`\"'<>),;".contains(c);
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i + 1 < chars.len() {
-        if chars[i] == '~' && chars[i + 1] == '/' {
-            let mut end = i + 2;
-            while end < chars.len() && !stop(chars[end]) {
-                end += 1;
-            }
-            if end > i + 2 {
-                out.push(chars[i..end].iter().collect());
-                i = end;
-                continue;
-            }
-        }
-        i += 1;
-    }
-    out
+/// `workflow_check` path scan: `careerbrew_setup::preflight::home_paths`, so
+/// the native check and the setup preflight read paths one way (#933).
+fn home_paths(text: &str) -> Vec<(String, bool)> {
+    careerbrew_setup::preflight::home_paths(text)
 }
 
 /// `Path(p.rstrip(".:")).expanduser().exists()` for a `~/` path.
@@ -1162,11 +1145,16 @@ fn workflow_rows(repo: &Path, home: &Path, steps: &[Value], required: &[&str]) -
         reported_bodies(&report, &source, required)?
     };
     let mut missing: std::collections::BTreeSet<String> = Default::default();
+    let mut optional: std::collections::BTreeSet<String> = Default::default();
     let first = String::from_utf8_lossy(&want).into_owned();
     for text in std::iter::once(&first).chain(installed.iter()) {
-        for p in home_paths(&strip_fences(text)) {
+        for (p, fallback) in home_paths(&strip_fences(text)) {
             if !home_path_exists(&p, home) {
-                missing.insert(p);
+                if fallback {
+                    optional.insert(p);
+                } else {
+                    missing.insert(p);
+                }
             }
         }
     }
@@ -1209,7 +1197,15 @@ fn workflow_rows(repo: &Path, home: &Path, steps: &[Value], required: &[&str]) -
         J::M(vec![
             ("check", s("command-paths")),
             ("ok", J::B(missing.is_empty())),
-            ("value", s(format!("{} missing path(s)", missing.len()))),
+            (
+                "value",
+                s(format!("{} missing path(s)", missing.len())
+                    + &if optional.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {} optional path(s) not found", optional.len())
+                    }),
+            ),
             ("safe", s("repair the missing ~/ paths in the installed /work source, then agentbrew sync")),
         ]),
         J::M(vec![
@@ -1605,6 +1601,20 @@ fn question_j(q: &Value) -> Option<J> {
     Some(J::M(pairs))
 }
 
+/// Whether an open session record is left from an earlier day; None when the
+/// store cannot be read (Python then reports it).
+fn earlier_day_session(root: &Path) -> Option<bool> {
+    let state = careerbrew_sessions::sessions::load(root).ok()?;
+    let day = careerbrew_workday::today();
+    Some(
+        state["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|session| careerbrew_sessions::sessions::session_state(session, day) == "stale"),
+    )
+}
+
 /// The plain `day start`, with or without `--json`.
 pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_workday::questions;
@@ -1613,6 +1623,10 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let json = args.flag("json");
     let root = ctx.root.as_path();
+    // Python's `work.sessions.sweep` archives or lists an earlier-day session record (issue #47).
+    if earlier_day_session(root) != Some(false) {
+        return None;
+    }
     let plan = plan_with(
         ctx,
         Opts {
@@ -1874,7 +1888,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     record.push(("questions", J::L(asks)));
     let moved = refresh
         .iter()
-        .filter(|(r, _, _)| r.status == "fast-forwarded")
+        .filter(|(r, _, _)| super::start::moved(r.status))
         .count();
     let left = refresh
         .iter()
@@ -1906,13 +1920,18 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         for r in jl(&got, "refresh") {
             let st = jt(r, "status");
-            let note = if st == "fast-forwarded" {
+            let note = if super::start::moved(st) {
                 let behind = match jf(r, "behind") {
                     Some(J::I(n)) => *n,
                     _ => 0,
                 };
+                let kept = if st == super::start::FF_KEPT {
+                    " (local changes kept)"
+                } else {
+                    ""
+                };
                 format!(
-                    "fast-forwarded {behind} commit(s) {} -> {}",
+                    "fast-forwarded {behind} commit(s) {} -> {}{kept}",
                     jt(r, "before"),
                     jt(r, "after")
                 )

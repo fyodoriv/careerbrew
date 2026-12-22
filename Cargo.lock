@@ -601,6 +601,7 @@ dependencies = [
  "crc32fast",
  "flate2",
  "glob",
+ "icu_casemap",
  "libc",
  "regex",
  "ruff_python_ast",
