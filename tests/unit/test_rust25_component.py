@@ -444,6 +444,13 @@ def test_the_pm_draft_saves_and_resets_like_python_with_no_python_at_all(candida
     assert "synthetic guide" in saved["files"]["day/pm-edits.jsonl"]
     reset = json.loads(actual["pm-draft-reset"])
     assert (reset["body"]["edited"], reset["files"]["day/pm-2026-11-20.md"]) == (False, None)
+    for case in ("pm-draft-save", "pm-draft-reset"):
+        rows = [[e for e in json.loads(side[case])["events"] if e["event"] not in PLUMBING_EVENTS] for side in (expected, actual)]
+        assert rows[0] == rows[1], case
+        assert [e["event"] for e in rows[1]] == ["day.pm.learned", "day.pm.draft", "web.act"], case
+    for case in ("pm-draft-line-separator", "pm-draft-other-digits"):
+        assert json.loads(expected[case])["status"] == 400, case
+    assert json.loads(expected["pm-draft-ranked"])["status"] == 200
 
 
 def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_path: Path) -> None:

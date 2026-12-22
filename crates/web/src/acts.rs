@@ -399,7 +399,7 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     if ranked.as_array().is_none_or(|rows| !rows.is_empty()) {
         return None;
     }
-    if careerbrew_day::pm_checks::unlinked_refs(&note) > 0 {
+    if !reads_like_python(&note) || careerbrew_day::pm_checks::unlinked_refs(&note) > 0 {
         return None;
     }
     // The lesson reads these files: a shape it cannot read is Python's.
@@ -429,6 +429,19 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
         ("saved", J::Bool(true)),
         ("edited", J::Bool(edited)),
     ])))
+}
+
+/// False when Python's reference check can see a line or a number that
+/// `unlinked_refs` cannot: `splitlines` breaks at more characters than
+/// `lines`, and `\d` matches digits outside ASCII.
+fn reads_like_python(text: &str) -> bool {
+    let line_break = |c| matches!(c, '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    !text.contains(line_break)
+        && !text.replace("\r\n", "").contains('\r')
+        && !text
+            .split('#')
+            .skip(1)
+            .any(|rest| rest.starts_with(|c: char| !c.is_ascii() && c.is_numeric()))
 }
 
 // ---------- /api/tasks ----------

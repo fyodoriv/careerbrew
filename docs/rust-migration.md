@@ -4538,6 +4538,8 @@ with redaction inputs or unsupported YAML.
   - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
   - A ranked project, an installed plugin or an unlinked PR or ticket still
     goes to Python.
+  - So does a text with a line break only Python splits at, or a `#` before a
+    non-ASCII digit: Python may refuse it.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front
