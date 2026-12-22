@@ -5079,6 +5079,10 @@ with redaction inputs or unsupported YAML.
 - **Pivot** — Investigate any changed byte, new event, unexpected exit or difference on the ordinary day.
 - **Anchor** — [Clock guard in the project writer](../crates/cbcli/src/steps/rust16.rs) at `20fee7a24` (2026).
 
+The [refusal cases](../crates/cbcli/tests/step_rust24.rs) use a scalar
+history and a Toronto clock without an offset. The following day, the
+same 09:00 update must save a 14:00 UTC timestamp.
+
 #### Native project updates (#1538, #303)
 
 - **Hypothesis** — A validated `work project update` can save the newest 20 updates in Rust with the same message, file and events as Python.

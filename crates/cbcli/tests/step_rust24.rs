@@ -558,6 +558,58 @@ fn work_project_update_source_check_and_prd_match_python() {
 }
 
 #[test]
+fn project_update_leaves_a_non_list_history_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-history-shape",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    updates: old\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "update", "alpha", "team", "Ready"];
+    assert_refused_unwritten(&home, &args, "updates is a scalar");
+    refused(&home, &args, "updates is a scalar");
+}
+
+#[test]
+fn project_update_forwards_a_naive_clock_on_an_offset_change_day() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "update-offset-change",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    updates: []\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "update", "alpha", "team", "Ready"];
+    // Toronto changes offset on November 1. Use the same wall time on
+    // both days to isolate the clock guard from the project record.
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-01T09:00:00".into()));
+    assert_refused_unwritten(&home, &args, "two offsets in one day");
+    refused(&home, &args, "two offsets in one day");
+    home.env.last_mut().unwrap().1 = "2026-11-02T09:00:00".into();
+    let (saved, _) = compare_live(&home, &args, true, "one offset all day");
+    assert_eq!(saved.code, Some(0));
+    assert!(
+        saved.stdout.contains("2026-11-02T14:00:00+00:00"),
+        "{}",
+        saved.stdout
+    );
+}
+
+#[test]
 fn project_updates_drop_only_the_oldest_row() {
     strict(NOW);
     let home = prepare_setup(&Setup {
