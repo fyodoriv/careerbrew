@@ -1831,7 +1831,7 @@ fn a_group_with_failing_members_matches_python() {
     });
     let group = first_group(&home);
     let args = ["day", "accept-all", &group, "--yes", "--count", "3"];
-    assert_refused(&home, &args, "one member Python rejects");
+    assert_same(&home, &args, true, "day.accept-all: one member fails");
 }
 
 #[test]
@@ -1904,4 +1904,103 @@ fn inbox_values_python_reads_another_way_refuse() {
         });
         assert_refused(&home, &["day", "accept-all", "grp-nothing"], id);
     }
+}
+
+/// Runs one group decision on both sides while `folder` cannot be written,
+/// then again when it can, and checks the codes, files and events of each run.
+/// The error line names Python's own temporary file, so it is not compared.
+/// Returns `day/inbox.json` after the failed run and `work/tasks.yaml` after
+/// the second.
+fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (String, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let group = first_group(home);
+    let path = home.data.join(folder);
+    let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
+    let first = ["day", "accept-all", &group, "--yes", "--count", counts[0]];
+    let retry = ["day", "accept-all", &group, "--yes", "--count", counts[1]];
+    let run = |side| {
+        observe(home, &["day", "inbox", "--help"], &Side::Native);
+        let original = path.metadata().unwrap().permissions();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let failed = observe_current(home, &first, &side);
+        std::fs::set_permissions(&path, original).unwrap();
+        let inbox = read("day/inbox.json");
+        // Retry the partially written home without restoring it first.
+        let second = observe_current(home, &retry, &side);
+        let tasks = read("work/tasks.yaml");
+        let result = serde_json::json!({
+            "failed": {"code": failed.code, "files": failed.files, "events": failed.events},
+            "retry": {"code": second.code, "files": second.files, "events": second.events},
+            "inbox": inbox,
+            "tasks": tasks,
+        });
+        (result, inbox, tasks)
+    };
+    let key = format!("locked/{}", oracle::next_case());
+    let inputs = serde_json::json!([folder, first, retry]);
+    let saved = oracle::answer(
+        &key,
+        || serde_json::json!({"inputs": inputs, "result": run(Side::Python).0}),
+    );
+    assert_eq!(
+        saved["inputs"], inputs,
+        "{key}: stale inbox retry, record again"
+    );
+    let (native, inbox, tasks) = run(Side::Native);
+    assert_eq!(native, saved["result"], "{folder}");
+    assert_eq!(native["failed"]["code"], 2, "{folder}: the failed run");
+    (inbox, tasks)
+}
+
+#[test]
+fn a_group_saves_each_task_before_the_inbox_write_fails() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-day-read-only",
+        cli: &[],
+        files: &[
+            (
+                "day/inbox.json",
+                r##"{"items": [
+{"id": "a", "type": "proposal", "kind": "new-task", "status": "open", "text": "synthetic", "data": {"title": "SYN-1 one"}},
+{"id": "b", "type": "proposal", "kind": "new-task", "status": "open", "text": "synthetic", "data": {"title": "SYN-2 two"}},
+{"id": "c", "type": "proposal", "kind": "new-task", "status": "open", "text": "synthetic", "data": {"title": "SYN-3 three"}}
+]}"##,
+            ),
+            PLAIN,
+            ("day/inbox.lock", ""),
+            ("work/feed/keep", ""),
+        ],
+    });
+    let (_, tasks) = group_with_a_locked_folder(&home, "day", ["3", "3"]);
+    // One task from the failed run and three from the second.
+    assert_eq!(tasks.matches("title: SYN-").count(), 4, "{tasks}");
+    assert_eq!(tasks.matches("title: SYN-1").count(), 2, "{tasks}");
+}
+
+#[test]
+fn a_group_keeps_the_members_saved_before_a_failed_write() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-work-read-only",
+        cli: &[],
+        files: &[
+            (
+                "day/inbox.json",
+                r##"{"items": [
+{"id": "a", "type": "proposal", "kind": "plugin", "status": "open", "text": "synthetic", "data": {"plugin": "acme", "accept": "Do it."}},
+{"id": "b", "type": "proposal", "kind": "plugin", "status": "open", "text": "synthetic", "data": {"plugin": "acme", "accept": "Do it.", "task": "synthetic b"}},
+{"id": "c", "type": "proposal", "kind": "plugin", "status": "open", "text": "synthetic", "data": {"plugin": "acme", "accept": "Do it.", "task": "synthetic c"}},
+{"id": "d", "type": "proposal", "kind": "plugin", "status": "open", "text": "synthetic", "data": {"plugin": "acme", "accept": "Do it.", "task": "synthetic d"}}
+]}"##,
+            ),
+            PLAIN,
+            ("work/.tasks.yaml.lock", ""),
+            ("work/feed/keep", ""),
+        ],
+    });
+    let (inbox, tasks) = group_with_a_locked_folder(&home, "work", ["4", "3"]);
+    // The first member stays decided, and no task is added twice.
+    assert_eq!(inbox.matches("\"accepted\"").count(), 1, "{inbox}");
+    assert_eq!(tasks.matches("title: synthetic ").count(), 3, "{tasks}");
 }

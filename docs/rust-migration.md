@@ -8742,6 +8742,11 @@ Before, the six commands were native only for decisions that change nothing but 
 Still in Python: `POST /api/inbox/*` and `POST /api/inbox-group/*`.
 Both answer with the whole day log, which has no Rust code yet.
 
+A group is saved one item at a time, as Python saves it: the item's records, their event rows, `inbox.json`, then the decision's event row.
+The inbox lock is held for the whole group, and a first pass in memory finds every refusal before the first write.
+When a write fails, the items before it stay decided, Python does not run the command again, and the exit code is Python's.
+A repository link given as a ticket key, a channel or a document fails natively with Python's error.
+
 Rust refuses before its first write, and Python then runs the command:
 
 - accepting a `feed-task` or a `feed-rule` item;
