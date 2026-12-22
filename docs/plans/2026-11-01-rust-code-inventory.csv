@@ -1,5 +1,4 @@
 path,disposition,task,reason
-tests/unit/test_access_validate.py,port,rust-04,Deny-by-default refusal controls for malformed records; tests port with the capability
 tests/unit/test_approvals_validate.py,port,rust-04,Deny-by-default refusal controls for malformed records; tests port with the capability
 .cargo/config.toml,keep-native,rust-00,Native migration workspace source or build configuration
 Cargo.lock,keep-native,rust-00,Native migration workspace source or build configuration
@@ -495,7 +494,6 @@ tests/unit/test_issue_309.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_310.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_312.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_313.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_314.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_315.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_330.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_331.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

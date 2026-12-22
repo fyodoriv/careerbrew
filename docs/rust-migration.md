@@ -10048,6 +10048,26 @@ pairs. Leave no partial writes or unused files and remove three suites.
 **Pivot.** Keep any suite with a missing check, a missed lock or a lost update.
 **Anchor.** [Rust 1.89 file locks](https://doc.rust-lang.org/1.89.0/std/fs/struct.File.html#method.lock) (2025).
 
+### Access directories and draft decisions (#303)
+
+**Hypothesis.** The native policy and draft handlers can reject each
+malformed directory with the fixed Python message and preserve the
+routing and draft checks of #314.
+**Measurement.** Compare `tests/unit/test_access_validate.py` and
+`tests/unit/test_issue_314.py` on the parent with
+`cargo test --locked -p careerbrew-cli --lib access_contracts`.
+Check the inventory and the tracked Python count.
+**Success.** Cover 30 original cases. Match all 11 refusals at validation,
+load, route and judge. Leak no input text. Remove two Python files.
+**Pivot.** Keep a suite if a refusal differs, a draft passes in the wrong
+channel or a valid ask loses its owning channel or thread.
+**Anchor.** [Python 3.12 unittest comparisons](https://docs.python.org/3.12/library/unittest.html#unittest.TestCase.assertEqual) (2023).
+
+The test module `crates/cbcli/src/steps/access_contracts.rs` checks the
+policy with synthetic channels and the loader with temporary files.
+The draft test parses registry arguments and checks the handler response
+including the exit code and the absence of diagnostic output on stderr.
+
 ## Dashboard blocks with no planner (#1256)
 
 The native web server now answers `GET /api/focus/quarter`, `year`, `company` and `stale` (`crates/web/src/focus_views.rs`).
