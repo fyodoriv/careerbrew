@@ -1,2 +1,1 @@
-src/careerbrew/jobs/work_words.py,port,rust-19,Find job-search words in text meant for use at work (list in config/work-safe-words.yaml)
 tests/unit/test_issue_1331.py,port,rust-27,Port the job-switch plan gap and work-word assertions with the command center

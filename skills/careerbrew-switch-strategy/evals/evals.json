@@ -89,7 +89,7 @@
       "files": [],
       "expectations": [
         "Writes titles with no job-search word from config/work-safe-words.yaml (for example no interview, resume, recruiter or job search)",
-        "Runs `careerbrew.jobs.work_words.find` on the titles and rewrites until it returns an empty list"
+        "Runs `careerbrew.jobs.switch_report.find_job_words` on the titles and rewrites until it returns an empty list"
       ]
     }
   ]

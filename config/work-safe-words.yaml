@@ -1,5 +1,5 @@
 # Words that give away a job search (issue 1331). Text meant for use at work holds none of them.
-# Check a text with `careerbrew.jobs.work_words.find(text)`. Matching ignores case, reads a space, a hyphen and an
+# Check a text with `careerbrew.jobs.switch_report.find_job_words(text)`. Matching ignores case, reads a space, a hyphen and an
 # underscore as the same, matches whole words only, and also matches a plural ("interviews").
 # `allowed` phrases and `allowed_patterns` (regular expressions) are work talk; they are removed from the text before
 # the `blocked` ones are looked for.

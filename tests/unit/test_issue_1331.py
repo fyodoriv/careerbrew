@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from careerbrew import paths
-from careerbrew.jobs import center, switch_report, work_words
+from careerbrew.jobs import center, switch_report
 
 TODAY = date(2026, 12, 21)
 SAMPLE: dict[str, Any] = json.loads((Path(__file__).parents[1] / "fixtures" / "job-switch" / "sample-plan.json").read_text(encoding="utf-8"))
@@ -174,18 +174,18 @@ def test_a_help_flag_does_not_start_a_lesson(line):
 
 @pytest.mark.parametrize("text", ["Update your resume from home.", "I am applying for jobs.", "Send the resume the recruiter asked for."])
 def test_a_resume_the_document_is_never_read_as_the_verb(text):
-    assert work_words.find(text) != []
+    assert switch_report.find_job_words(text) != []
 
 
 @pytest.mark.parametrize("text", ["Resume the run.", "Resume from the saved state.", "Save a checkpoint to resume later."])
 def test_resume_the_verb_is_work_talk(text):
-    assert work_words.find(text) == []
+    assert switch_report.find_job_words(text) == []
 
 
 def test_work_text_with_job_search_words_is_named():
     """Gap 6."""
-    assert work_words.find("Lesson: rehearse for Friday's Mock-Interview, then update your résumé and CVs.") == ["interview", "résumé", "CV"]
-    assert work_words.find("Job_search block, then the hiring managers") == ["job search", "hiring manager"]
+    assert switch_report.find_job_words("Lesson: rehearse for Friday's Mock-Interview, then update your résumé and CVs.") == ["interview", "résumé", "CV"]
+    assert switch_report.find_job_words("Job_search block, then the hiring managers") == ["job search", "hiring manager"]
 
 
 @pytest.mark.parametrize(
@@ -198,4 +198,4 @@ def test_work_text_with_job_search_words_is_named():
     ],
 )
 def test_work_talk_is_left_alone(text):
-    assert work_words.find(text) == []
+    assert switch_report.find_job_words(text) == []

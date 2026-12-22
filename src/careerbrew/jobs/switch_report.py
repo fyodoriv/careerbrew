@@ -2,6 +2,7 @@
 
 import functools
 import re
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from html import escape
@@ -19,6 +20,28 @@ MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 def _patterns() -> dict[str, re.Pattern[str]]:
     raw = yaml.safe_load((paths.config_dir() / "plan-checks.yaml").read_text(encoding="utf-8"))
     return {name: re.compile(text.replace("DATE", raw["date"]), re.IGNORECASE) for name, text in raw.items()}
+
+
+def _word(phrase: str) -> re.Pattern[str]:
+    words = r"[\s_-]+".join(re.escape(w) for w in re.split(r"[\s_-]+", unicodedata.normalize("NFC", phrase)))
+    return re.compile(rf"(?<![^\W_]){words}(?:s|es)?(?![^\W_])", re.IGNORECASE)
+
+
+@functools.lru_cache(maxsize=1)
+def _work_words() -> tuple[list[tuple[str, re.Pattern[str]]], list[re.Pattern[str]]]:
+    data = yaml.safe_load((paths.config_dir() / "work-safe-words.yaml").read_text(encoding="utf-8"))
+    allowed = [_word(w) for w in data["allowed"]] + [re.compile(p, re.IGNORECASE | re.MULTILINE) for p in data["allowed_patterns"]]
+    return [(w, _word(w)) for w in data["blocked"]], allowed
+
+
+def find_job_words(text: str) -> list[str]:
+    """The words in a text meant for use at work that give away a job search (issue 1331), from
+    `config/work-safe-words.yaml`, in list order; an empty list means the text is safe there."""
+    blocked, allowed = _work_words()
+    left = unicodedata.normalize("NFC", text)
+    for pattern in allowed:
+        left = pattern.sub(" | ", left)  # a mark, so the words around it never join into a phrase
+    return [word for word, pattern in blocked if pattern.search(left)]
 
 
 def stage_board(ranked: Iterable[Mapping[str, str]]) -> str:
