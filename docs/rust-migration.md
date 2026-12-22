@@ -4571,6 +4571,23 @@ Evidence limits (not observable as a differential case):
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
+#### Local checkup history (#303, #232)
+
+**Hypothesis.** Both checkup runners can use one Rust reader and writer
+and keep the same per-machine history and the page's last-run line.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test checkup_history`
+and `cargo test --locked -p careerbrew-xtask --test repo_monitor checkup`
+against temporary repositories and a separate state directory.
+**Success.** Match the first run and a blocked rerun after two commits,
+the printed count, the page label, the UTC timestamps, all three results
+and separate plugin state. Reject both invalid requests. Retire the
+history module and its Python test file.
+**Pivot.** Keep the Python entry point on one changed valid history row,
+one state write outside the test folder or a missing page label.
+**Anchor.** [Git 2.43 rev-list](https://git-scm.com/docs/git-rev-list/2.43.0)
+(2023) defines the commit range and its count.
+
+
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
 - **Boundary:** content-free observability and local presentation builders.
 - **Change:**
