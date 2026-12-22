@@ -179,7 +179,7 @@ fn a_refusal_inside_the_check_writes_no_data() {
 fn data_of(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut out = folder(root);
     out.retain(|(path, bytes)| {
-        !path.is_dir() && !(bytes.is_empty() && path.extension().is_some_and(|e| e == "lock"))
+        !path.is_dir() && !(bytes.is_empty() && path.to_string_lossy().ends_with(".lock"))
     });
     out
 }

@@ -612,7 +612,7 @@ fn approvals_request(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outco
     }
     error_row(ctx, "approvals.request", "valueerror");
     Some(Outcome {
-        stdout: "error: an approval request needs a title\n".to_owned(),
+        stdout: say_text("error: an approval request needs a title", terms),
         stderr: String::new(),
         code: 2,
         emit_event: false,

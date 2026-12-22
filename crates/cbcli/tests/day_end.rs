@@ -225,7 +225,7 @@ fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
                 dirs.push(path);
             } else {
                 let bytes = std::fs::read(&path).unwrap();
-                if !(bytes.is_empty() && path.extension().is_some_and(|e| e == "lock")) {
+                if !(bytes.is_empty() && path.to_string_lossy().ends_with(".lock")) {
                     out.push((path, bytes));
                 }
             }
