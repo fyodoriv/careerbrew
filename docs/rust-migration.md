@@ -254,7 +254,10 @@ A failed write of the files logs the same `cli.error` class and exit code as Pyt
 A reply Python crashes on ends the run with exit 1 and the same `cli.error` row, so the model is never asked a second time.
 A checkout named in `CAREERBREW_NATIVE_REPO` is served when its `knowledge` folder is the built one.
 
-Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
+Rust can use an installed plugin's terms for a local report. Python handles
+plugin ladders, relevant team defaults, remote business routes and goal or
+evidence formats the two readers could interpret differently. The report
+reads `pro_data_url` only from local settings.
 
 ## Plugin commands in an initialized home (#1279)
 
@@ -7763,8 +7766,8 @@ plugin keep that refusal until their own change.
 priority commands now run natively: they use nothing from a plugin but its
 terms. The priority commands still refuse when a plugin or team defaults
 `project_priority`. `work feed pull` serves the no-source case with plugin
-terms. Python handles configured sources, connector policy for `work
-review-ask`, and policy and ladders for `backup create`, `sync export`
+terms. `work review-ask` checks connector denials before a network call.
+Python handles configured sources and policy and ladders for `backup create`, `sync export`
 and `import`. `work gaps`, `work plan`, `work standup`,
 `ladder levels` and `day sessions-page` now refuse a saved team that Python
 cannot layer.

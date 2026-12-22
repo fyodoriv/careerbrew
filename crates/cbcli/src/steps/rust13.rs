@@ -128,9 +128,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             use careerbrew_setup::redaction::{installed, plugin_resources};
             let plugins = installed()?;
             if name == "work.promo" {
-                if layers.contains_key("pro_data_url")
-                    || !plugin_resources(&plugins, "ladders")?.is_empty()
-                {
+                if !plugin_resources(&plugins, "ladders")?.is_empty() {
                     return None;
                 }
             } else if !plugin_resources(&plugins, "evidence_sources")?.is_empty()

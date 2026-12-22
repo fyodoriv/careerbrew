@@ -955,6 +955,24 @@ fn work_commands_match_python_in_a_plugin_home() {
 }
 
 #[test]
+fn missing_plugin_folder_stays_missing_for_promo_and_review() {
+    strict(NOW);
+    let h = empty_home("promo-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    for args in [
+        &["work", "promo"][..],
+        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+    ] {
+        assert_refused_unwritten(&h, args, "missing plugin folder");
+    }
+}
+
+#[test]
+fn promo_refuses_a_remote_business_route_before_connecting() {
+    strict(NOW);
+    assert_remote_business_refused(&["work", "promo"]);
+}
+
+#[test]
 fn promotion_and_review_policy_redact_their_reports() {
     strict(NOW);
     let mut h = empty_home(
