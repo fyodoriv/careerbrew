@@ -9164,6 +9164,67 @@ header against the run date in the system zone. A planted stale day must
 fail. Check the same comparisons with TZ unset and with a finite inherited
 address space limit. Expect 16 unchanged records after this extra check.
 
+### Native web case replay (#303, #1236)
+
+**Hypothesis.** Signing each normalized HTTP answer lets native cases
+check status, headers, body, browser calls, files and event order without
+starting the Python server. Forwarded cases still need their handler.
+
+**Measurement.** Run `heavy-run scripts/web-oracle.sh record` against
+the pinned Python checkout. Compare two recordings and replay with
+`heavy-run scripts/web-oracle.sh replay` in UTC and Asia/Tokyo with no
+virtual environment.
+
+**Success.** All 258 native cases match on the event and silent runs.
+The clock without an offset retains its inbox comparison. No missing,
+extra or duplicate cases. A one-byte change to a response or request fails.
+
+**Pivot.** Keep a case live if an input cannot be fixed across machines,
+an existing assertion would be lost or a planted fault passes.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+After adding a native case to `tests/fixtures/web/rust25-cases.json`,
+run `heavy-run scripts/web-oracle.sh record` in a checkout with the
+pinned commit. Review the changes to `xtask/tests/fixtures/oracle/web.json`.
+The recorder supplies the current cases to the pinned handler. If the
+reference itself changes, move the pin in the script and
+`xtask/tests/support/web_answers.rs` together. Replay needs no Python.
+
+The recorder compares the full normalized lines in one synthetic home.
+The record stores digests of requests, the seed and case order, and
+responses including files and events. A new home has different inodes
+and modification times. Replay checks that the three successful
+`/api/changes` versions agree and contain 16 lowercase hex digits before
+replacing that field. The shared-home comparison still compares those
+values exactly. Both Linux and macOS use a browser stub and a path with
+no desktop applications. The no-offset clock applies to the four inbox
+cases from #1255. Forwarding and live baseline measurements still run
+the Python handler.
+
+Only recording compares native web responses with Python in this suite.
+The recorder saves SHA-256 digests of the pinned `src/careerbrew/server.py`
+and `tests/oracles/rust25.py`. The `pinned_web_sources_still_match` test in
+`repository_checks`, run by `scripts/replay-source-guard.sh`, fails on a
+one-byte change to either file. Review the change, update both pins and
+record again. The check covers those two sources, not every imported module.
+
+A second test starts the native server on an OS-assigned port. Two reads
+of `/api/changes` must agree. A write under the synthetic work directory
+must change the version. A final read must keep that new version.
+
+#### Check the replay environment and source files
+
+**Hypothesis.** Passing TZ to the web child, probing changes around a write
+and checking the two pinned Python sources will expose stale web answers.
+**Measurement.** Run `scripts/web-oracle.sh replay` in UTC and Asia/Tokyo,
+then run `scripts/replay-source-guard.sh`.
+**Success.** Both runs agree on all native cases. A constant version, a
+version that moves without a write and one changed byte in either Python
+source must all fail.
+**Pivot.** Keep the affected comparison live if one fault passes.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds

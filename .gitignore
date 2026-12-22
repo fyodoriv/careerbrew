@@ -493,6 +493,7 @@ __pycache__/
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
 !/xtask/tests/support/oracle.rs
+!/xtask/tests/support/web_answers.rs
 !/xtask/tests/support/release_oracle.rs
 !/xtask/tests/support/browser.rs
 
