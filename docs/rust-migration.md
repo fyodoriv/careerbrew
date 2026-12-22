@@ -5981,6 +5981,12 @@ answer or a planted example that passes.
 **Anchor.** [Rust 1.83 set equality and subsets](https://doc.rust-lang.org/1.83.0/std/collections/struct.BTreeSet.html#method.is_subset)
 (2024) defines the set comparisons used by these checks.
 
+The reservation check reads the local route through the voice crate
+and compares it with the single uncommented entry in `.agents/local-models`.
+The query checks compare the tiles with the reports crate's command and
+event lists. They also check work-day counters and the proxy event fields
+that survive filtering. The test does not send telemetry.
+
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
   The step ends after `rust-26`.
 - **Boundary:** repository operations, checks and distribution.
