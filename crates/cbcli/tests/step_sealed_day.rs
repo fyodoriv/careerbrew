@@ -363,9 +363,8 @@ fn unsupported_homes_are_left_alone() {
         common::native_checkout(&mut h);
         std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
         apply(&h, &Change::Write(SETTINGS, PARIS));
-        // These need a clock in UTC.
-        let utc_only = matches!(args[2..].first(), Some(&"stamp") | Some(&"check-text"))
-            || args.contains(&"--date");
+        // This needs a clock in UTC.
+        let utc_only = args.contains(&"--date");
         // The commit tag of `day run` differs in a recording.
         if args != ["day", "run"] {
             oracle::assert_same(&h, args, !utc_only, "paris");
@@ -381,8 +380,11 @@ fn unsupported_homes_are_left_alone() {
             let mut h = home(false);
             std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
             apply(&h, &Change::Write(SETTINGS, PARIS));
-            // These read dates, not the work hours: they follow Python here too.
-            if matches!(args[1], "inbox" | "pm-grade" | "send") {
+            // These read dates or one instant, not the work hours: they follow
+            // Python here too.
+            if matches!(args[1], "inbox" | "pm-grade" | "send")
+                || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
+            {
                 common::native_checkout(&mut h);
                 oracle::assert_same(&h, args, true, now);
             } else {
