@@ -1016,7 +1016,7 @@ def test_teach_complete_answers_and_writes_as_python_does(candidate: Path, tmp_p
         (Path(env["CAREERBREW_HOME"]) / "logs" / "events.jsonl").unlink(missing_ok=True)
     raw = (run([sys.executable, "-B", "-c", answer, body], homes[0]), _teach_native(candidate, homes[1], sent=body))
     # The step timer runs on the wall clock, and a test run takes its own time.
-    python, native = (re.sub(r'"ms": [0-9.]+', '"ms": 0', re.sub(r'"started": "[^"]*"', '"started": "<started>"', text)) for text in raw)
+    python, native = (re.sub(r'"(ms|slope)": -?[0-9][0-9.e+-]*', r'"\1": 0', re.sub(r'"started": "[^"]*"', '"started": "<started>"', text)) for text in raw)
     assert native == python
     assert _done_files(homes[1]) == _done_files(homes[0])
     # `server.post` is below the handler that writes the `web.*` rows.
