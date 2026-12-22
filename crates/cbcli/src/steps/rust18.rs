@@ -539,6 +539,27 @@ fn valid_ladder(data: &Canon) -> Option<String> {
     Some(id.to_owned())
 }
 
+/// `validate_ladder`'s first check: not a mapping, or no `id`, `levels` or
+/// `competencies` value. Python keeps the last of a repeated key.
+fn lacks_parts(data: &Canon) -> bool {
+    let Canon::Map(top) = data else { return true };
+    let empty = |value: &Canon| match value {
+        Canon::Null | Canon::Bool(false) => true,
+        Canon::Int(n) => n.to_string() == "0",
+        Canon::Float(n) => *n == 0.0,
+        Canon::Str(text) => text.is_empty(),
+        Canon::List(items) => items.is_empty(),
+        Canon::Map(items) => items.is_empty(),
+        _ => false,
+    };
+    ["id", "levels", "competencies"].iter().any(|key| {
+        top.iter()
+            .rev()
+            .find(|(k, _)| canon_str(k) == Some(key))
+            .is_none_or(|(_, value)| empty(value))
+    })
+}
+
 /// True when PyYAML could read `text` in a way this module does not model:
 /// anchors and aliases (shared objects dump with `&id001`), tags, merge
 /// keys, directives, complex keys, a BOM or a carriage return.
@@ -559,8 +580,19 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let src = Path::new(file);
-    if !std::fs::symlink_metadata(src).ok()?.is_file() {
-        return None;
+    let refused = || {
+        Some(super::rust14::cli_error(
+            ctx,
+            "ladder.import",
+            "laddererror",
+            "a ladder needs id, levels, and competencies",
+        ))
+    };
+    match std::fs::symlink_metadata(src) {
+        Ok(meta) if meta.is_file() => {}
+        // Python reads a missing file as an empty mapping.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return refused(),
+        _ => return None,
     }
     let raw = std::fs::read(src).ok()?;
     if raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA") {
@@ -571,6 +603,9 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+    if lacks_parts(&data) {
+        return refused();
+    }
     let id = valid_ladder(&data)?;
     let dump = crate::pyyaml::safe_dump(&data)?;
     let dir = ctx.root.join("ladders");

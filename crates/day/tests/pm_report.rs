@@ -1,6 +1,6 @@
 //! Each expected value is what the pinned Python `day/log.py` returned for
 //! the same synthetic home and day (#1073). Record `fixtures/pm_report.json`
-//! again: `uv run python scripts/record-day-log.py`.
+//! again: `uv run python tests/oracles/record_day_log.py`.
 use careerbrew_day::pm_report::{self, Settings};
 use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};

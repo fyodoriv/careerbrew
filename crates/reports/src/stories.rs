@@ -1,6 +1,7 @@
 //! `review.story_metrics`: the outcome metrics of stories US-17..US-25.
 //! None means Python has to answer.
 
+use crate::funnel::truthy;
 use crate::review::{
     get, need_number, or_empty_map, plain_map, py_sum, round, small_int, story_iso, str_of, Clock,
     Metrics, Num, Pairs, Reader,
@@ -97,8 +98,10 @@ fn sourced_share(companies: &[(String, Pairs)], tops: &[String]) -> Option<Optio
 fn setup_minutes(plugins: &[serde_json::Value], evidence: &[Pairs]) -> Option<Option<Num>> {
     let mut best: Option<f64> = None;
     for plugin in plugins {
-        let installed = match plugin.get("first_installed_at").and_then(|v| v.as_str()) {
-            Some(first) if !first.is_empty() => first,
+        // Python takes any true value and reads `str(value)`; only a
+        // string is read here.
+        let installed = match plugin.get("first_installed_at") {
+            Some(first) if truthy(first) => first.as_str()?,
             _ => match plugin.get("installed_at") {
                 None => "",
                 Some(value) => value.as_str()?,
@@ -151,7 +154,7 @@ pub fn story_metrics(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) ->
         for entry in entries {
             let entry = entry.ok()?;
             let name = entry.file_name().into_string().ok()?;
-            if name.ends_with(".json") && !name.starts_with('.') {
+            if name.ends_with(".json") {
                 files.push(entry.path());
             }
         }
@@ -354,5 +357,45 @@ mod tests {
         );
         assert_eq!(setup_minutes(&[plugin], &[]), Some(None));
         assert_eq!(setup_minutes(&[], &evidence), Some(None));
+    }
+
+    #[test]
+    fn a_first_install_that_is_set_and_not_text_is_refused() {
+        let with = |first: serde_json::Value| {
+            json!({"origin": "plugin:a", "installed_at": "2026-11-20T09:00:00+00:00",
+                "first_installed_at": first})
+        };
+        let evidence = [row(&[
+            ("origin", "plugin:a"),
+            ("collected_at", "2026-11-20T09:30:00+00:00"),
+        ])];
+        for set in [json!(20261120), json!(true), json!(["x"])] {
+            assert_eq!(setup_minutes(&[with(set)], &evidence), None);
+        }
+        for unset in [json!(null), json!(false), json!(0), json!("")] {
+            assert_eq!(
+                setup_minutes(&[with(unset)], &evidence),
+                Some(Some(Num::Float(30.0)))
+            );
+        }
+    }
+
+    #[test]
+    fn a_time_without_a_zone_is_utc_and_a_missing_origin_is_refused_once_compared() {
+        let plugin = json!({"origin": "plugin:a", "installed_at": "2026-11-20T09:00:00"});
+        let evidence = [row(&[
+            ("origin", "plugin:a"),
+            ("collected_at", "2026-11-20T09:15:00+00:00"),
+        ])];
+        assert_eq!(
+            setup_minutes(&[plugin], &evidence),
+            Some(Some(Num::Float(15.0)))
+        );
+        let nameless = json!({"installed_at": "2026-11-20T09:00:00+00:00"});
+        assert_eq!(
+            setup_minutes(std::slice::from_ref(&nameless), &evidence),
+            None
+        );
+        assert_eq!(setup_minutes(&[nameless], &[]), Some(None));
     }
 }

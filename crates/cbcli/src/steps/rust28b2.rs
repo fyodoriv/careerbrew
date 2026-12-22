@@ -181,6 +181,57 @@ fn repo_git(repo: &str, args: &[&str]) -> Option<String> {
     git(&all, false)?.ok()
 }
 
+/// `Path(repo).resolve()` for a path that is there, or whose parent is.
+fn resolve(repo: &str) -> Option<std::path::PathBuf> {
+    match std::fs::canonicalize(repo) {
+        Ok(path) => Some(path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let path = Path::new(repo);
+            let name = path.file_name()?;
+            let parent = match path.parent()? {
+                parent if parent.as_os_str().is_empty() => Path::new("."),
+                parent => parent,
+            };
+            // A dangling link resolves to its target in Python.
+            if std::fs::symlink_metadata(path).is_ok() {
+                return None;
+            }
+            Some(std::fs::canonicalize(parent).ok()?.join(name))
+        }
+        Err(_) => None,
+    }
+}
+
+/// The `RuntimeError` text of `replay._git` when the first `git log` fails,
+/// or `Some(None)` when it works.
+fn log_failure(repo: &str) -> Option<Option<String>> {
+    let out = Command::new("git")
+        .args([
+            "-C",
+            repo,
+            "log",
+            "--first-parent",
+            "--format=%H%x09%s",
+            "HEAD",
+        ])
+        .output()
+        .ok()?;
+    if out.status.success() {
+        return Some(None);
+    }
+    let name = Path::new(repo).file_name()?.to_str()?;
+    let stderr = String::from_utf8(out.stderr).ok()?;
+    let stderr = stderr.replace("\r\n", "\n").replace('\r', "\n");
+    let stderr: String = stderr
+        .trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .chars()
+        .take(200)
+        .collect();
+    Some(Some(format!(
+        "git log --first-parent failed in {name}: {stderr}"
+    )))
+}
+
 /// A `--numstat` count: digits, else 0 (`-` for a binary file).
 fn count(text: &str) -> Option<u64> {
     if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
@@ -492,8 +543,11 @@ fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if repo.starts_with('~') {
         return None;
     }
-    let resolved = std::fs::canonicalize(repo).ok()?;
+    let resolved = resolve(repo)?;
     let resolved = resolved.to_str()?;
+    if let Some(message) = log_failure(resolved)? {
+        return Some(cli_error(ctx, "learn.replay", "runtimeerror", &message));
+    }
     let limit = args.int("limit").unwrap_or(50);
     let found = candidates(resolved, limit)?;
     let python = if found.iter().any(runs_tests) {

@@ -2,7 +2,7 @@
 
 Run from the repository root:
 
-    uv run python scripts/record-day-log.py
+    uv run python tests/oracles/record_day_log.py
 
 It writes `log_parts.json`, `log_detail.json` and `pm_report.json` to
 `crates/day/tests/fixtures/`, and `day_log.json` to `crates/cbcli/tests/fixtures/`
@@ -25,7 +25,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 PIN = "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DAY_LOG_PIN = "b7ae17b20b8c2bf04fd59fd70c0e352587a02b17"
 FIXTURES = ROOT / "crates/day/tests/fixtures"
 

@@ -1,1 +1,1 @@
-tests/unit/test_issue_859.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+crates/cbcli/tests/goal_identity.rs,keep-native,rust-00,Preserve goal identity after a title change on both queue write paths
