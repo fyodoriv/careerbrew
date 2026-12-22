@@ -20,6 +20,8 @@ const CASES: &[(&[&str], &str)] = &[
         WORK,
     ),
     (&["day", "next"], PLAN),
+    (&["day", "plan"], PLAN),
+    (&["day", "plan", "--date", "2026-11-23"], PLAN),
     (&["day", "question", "add", "/careerbrew", "q"], WORK),
     (
         &[
@@ -91,12 +93,29 @@ fn day_commands_match_python_in_an_init_home() {
     for &(args, file) in CASES {
         oracle::assert_same(&home(seeds_day(args, file)), args, true, file);
     }
+    later_page_matches_python();
     run_matches_python();
     unsupported_homes_are_left_alone();
 }
 
 fn seeds_day(args: &[&str], file: &str) -> bool {
     file == WORK && !args.contains(&"--recheck")
+}
+
+/// An earlier page of the same second gives the next one a write number.
+fn later_page_matches_python() {
+    let h = home(false);
+    let snap = h._dir.path().join("snap/data/out/reports");
+    fs::create_dir_all(&snap).unwrap();
+    let id = "day-plan-20261120-090000";
+    let row = format!(r#"{{"at":"{NOW}+00:00","run":"day-plan","seq":3}}"#);
+    fs::write(snap.join(format!("{id}.json")), row).unwrap();
+    fs::write(snap.join(format!("{id}.html")), "old\n").unwrap();
+    oracle::assert_same(&h, &["day", "plan"], true, PLAN);
+    // A summary Python would order another way: refused before any write.
+    let row = r#"{"at":"","run":"day-plan","seq":"3"}"#;
+    fs::write(snap.join(format!("{id}.json")), row).unwrap();
+    assert_untouched(&h, &["day", "plan"], "an odd run summary");
 }
 
 /// `day run` ends each step row with the commit of the checkout that holds

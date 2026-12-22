@@ -65,6 +65,87 @@
       },
       "served": true
     },
+    "day_commands_match_python_in_an_init_home#10": {
+      "args": [
+        "day",
+        "question",
+        "stamp",
+        "q1",
+        "--evidence",
+        "https://example.com/e"
+      ],
+      "label": "day/work-2026-11-20.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/work-2026-11-20.json 553",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "live check recorded\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#11": {
+      "args": [
+        "day",
+        "question",
+        "check-text",
+        "is the page up?"
+      ],
+      "label": "day/work-2026-11-20.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 105",
+          "day/work-2026-11-20.json 337",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "error: question needs a fresh live stamp (breaks US-104)\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#12": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "day/plan-2026-11-20.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 105",
+          "day/plan-2026-11-20.json 361",
+          "mail.yaml 105",
+          "out/reports/day-plan-20261120-090000-4.html 4621 447fe64017799309",
+          "out/reports/day-plan-20261120-090000-4.json 896 70153b101bee11bf",
+          "out/reports/day-plan-20261120-090000.html 4 19239db4754a52b4",
+          "out/reports/day-plan-20261120-090000.json 59 b11519e8927dfa5b",
+          "out/reports/latest.html 4621 447fe64017799309",
+          "out/reports/latest.json 896 70153b101bee11bf",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000-4.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
     "day_commands_match_python_in_an_init_home#2": {
       "args": [
         "day",
@@ -134,6 +215,64 @@
     "day_commands_match_python_in_an_init_home#4": {
       "args": [
         "day",
+        "plan"
+      ],
+      "label": "day/plan-2026-11-20.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 105",
+          "day/plan-2026-11-20.json 361",
+          "mail.yaml 105",
+          "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
+          "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
+          "out/reports/latest.html 4619 ed89d19e968a4894",
+          "out/reports/latest.json 892 69e74662ff73aef8",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#5": {
+      "args": [
+        "day",
+        "plan",
+        "--date",
+        "2026-11-23"
+      ],
+      "label": "day/plan-2026-11-20.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 105",
+          "day/plan-2026-11-23.json 361",
+          "mail.yaml 105",
+          "out/reports/day-plan-20261120-090000.html 4619 faacfb3e4c702440",
+          "out/reports/day-plan-20261120-090000.json 892 f146bf8f7677964a",
+          "out/reports/latest.html 4619 faacfb3e4c702440",
+          "out/reports/latest.json 892 f146bf8f7677964a",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-23: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#6": {
+      "args": [
+        "day",
         "question",
         "add",
         "/careerbrew",
@@ -158,7 +297,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#5": {
+    "day_commands_match_python_in_an_init_home#7": {
       "args": [
         "day",
         "question",
@@ -190,7 +329,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#6": {
+    "day_commands_match_python_in_an_init_home#8": {
       "args": [
         "day",
         "question",
@@ -214,7 +353,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#7": {
+    "day_commands_match_python_in_an_init_home#9": {
       "args": [
         "day",
         "question",
@@ -236,57 +375,6 @@
           "work/sources.yaml 105"
         ],
         "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q1\", \"step\": \"/careerbrew\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"day\": \"2026-11-20\", \"age\": \"1 h\", \"state\": \"agent\", \"why\": \"an agent checks the link, then closes the item when it is done\", \"recheck\": \"url\", \"options\": 0}], \"dropped\": [], \"agent\": [\"q1\"], \"deferred\": []}\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#8": {
-      "args": [
-        "day",
-        "question",
-        "stamp",
-        "q1",
-        "--evidence",
-        "https://example.com/e"
-      ],
-      "label": "day/work-2026-11-20.json",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/work-2026-11-20.json 553",
-          "mail.yaml 105",
-          "settings.yaml 98 63cb0987bf5c49f8",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "live check recorded\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#9": {
-      "args": [
-        "day",
-        "question",
-        "check-text",
-        "is the page up?"
-      ],
-      "label": "day/work-2026-11-20.json",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 105",
-          "day/work-2026-11-20.json 337",
-          "mail.yaml 105",
-          "settings.yaml 98 63cb0987bf5c49f8",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "error: question needs a fresh live stamp (breaks US-104)\n"
       },
       "served": true
     }
