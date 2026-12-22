@@ -26,6 +26,13 @@ pub struct Url {
 }
 
 pub fn parse_url(url: &str) -> Result<Url> {
+    // Another reader of the same text may see another host in these.
+    if url
+        .chars()
+        .any(|c| c == '\\' || c.is_whitespace() || c.is_control())
+    {
+        return Err(SourceError::value("invalid URL character"));
+    }
     let (scheme, rest) = url
         .split_once("://")
         .ok_or_else(|| SourceError::value("invalid URL"))?;
@@ -198,6 +205,19 @@ mod tests {
             None
         )
         .is_err());
+    }
+
+    #[test]
+    fn a_url_with_a_backslash_space_or_control_character_is_refused() {
+        for url in [
+            "https://example.org\\@api.example.com/",
+            "https://api.example.com/a b",
+            "https://api.example.com/\n",
+            "https://api.example.com\t/",
+            "https://api.example.com/\u{7}",
+        ] {
+            assert!(parse_url(url).is_err(), "{url:?}");
+        }
     }
 
     #[test]

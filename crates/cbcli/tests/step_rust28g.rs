@@ -103,9 +103,34 @@ fn telemetry_users_matches_python() {
     // A made-up value of the key shape, built at run time (no key literal).
     let shaped = ["phx", "fake"].join("_");
     std::env::set_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY", shaped);
-    assert_refused(&h, &["telemetry", "users"], "users key reads PostHog");
+    // Recorded answers stand for PostHog, so no run here uses the network.
+    let answers = tempfile::tempdir().unwrap();
+    let recorded = answers
+        .path()
+        .join("eu.posthog.com/api_projects__current_query.json");
+    std::fs::create_dir_all(recorded.parent().unwrap()).unwrap();
+    let mut read = home("rust28g-users-read", &[ZONE, PLAIN]);
+    read.env.push((
+        "CAREERBREW_HTTP_FIXTURES".into(),
+        answers.path().to_str().unwrap().into(),
+    ));
+    same(&read, &["telemetry", "users"], "users no recorded answer");
+    for (body, label) in [
+        (r#"{"results": [[42]]}"#, "users count"),
+        (r#"{"results": []}"#, "users no count"),
+        (r#"{"results": [["7"]]}"#, "users count as text"),
+        (r#"{"results": [[1.5]]}"#, "users count with a fraction"),
+        (r#"{"results": [[true]]}"#, "users count as a flag"),
+        (r#"{"__status": 401}"#, "users key refused"),
+        (r#"{"__status": 500}"#, "users server error"),
+        ("not JSON", "users answer is not JSON"),
+    ] {
+        std::fs::write(&recorded, body).unwrap();
+        same(&read, &["telemetry", "users"], label);
+    }
     std::env::remove_var("CAREERBREW_TEST_POSTHOG_PERSONAL_KEY");
-    assert_refused(&h, &["telemetry", "users"], "users Keychain");
+    // No variable: both sides ask the Keychain.
+    same(&read, &["telemetry", "users"], "users Keychain");
 }
 
 #[test]

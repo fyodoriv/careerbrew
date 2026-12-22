@@ -5363,12 +5363,12 @@ and event sequences with a separate Python reference process.
     reads in a compact or week form.
   - rust-28g: `telemetry.users`, `indie.dashboard`, `career.gain.add`,
     `career.gain.judge` and `career.gains` route native (`steps/rust28g.rs`).
-    Served: `telemetry users` argument errors and the "no read key" answer;
+    Served: all of `telemetry users` (#1281);
     `indie dashboard` (text) when the `indie/` folder holds no file;
     `career gains` (text and `--json`); `career gain judge` with no pending
     gain or an unknown id; `career gain add` errors for an empty or too long
     `--how` and an evidence pointer of no known kind. Still Python (exit 64):
-    the PostHog query (a `phx_` key, the Keychain, an API address override),
+    `telemetry users` with an API address override or a proxy,
     a dashboard with any project or goal file and `--json`, a judge round
     (model calls), a valid gain write, and any non-ASCII value.
 
@@ -9040,7 +9040,7 @@ With no `CAREERBREW_HTTP_FIXTURES` it now reads Slack, PagerDuty and Outlook ove
 It sends the same token headers as Python, refreshes a device sign-in for Outlook,
 keeps the host and redirect rules, and gives each source 60 seconds.
 It differs from Python in two ways: it reads the sources one after another,
-and it reads nothing while a proxy is set, because it uses none.
+and it uses no proxy, so it reads nothing through one.
 
 No command calls it yet. `work feed pull` belongs to #1279.
 Still open in #1281: `research.refresh`, the inbox steps, the lock, the re-exec,
@@ -9056,8 +9056,40 @@ and `cargo test --locked -p careerbrew-sources transport`.
 **Pivot.** More than 0 requests that carry a token to another address: remove the redirect support.
 
 **Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
-||||||| 06dc61a5d
 
+
+## Client hardening and `telemetry users` (#1281)
+
+The native HTTP client is stricter before commands use it.
+It honors `NO_PROXY`, names the proxy variable (never its value) and asks `scutil` once.
+It trusts the system's TLS roots, so a company certificate works.
+It refuses a URL with a backslash, space or control character,
+and a first request over plain HTTP outside loopback.
+`security`, `op` and `scutil` each have a time limit.
+
+`telemetry users` is the first command on the client.
+It needed the least new code: one POST, and its argument checks were native already.
+`work feed pull` needs a native component provider first.
+
+Its rows in `config/python-need.csv`:
+
+| Home | Before | After |
+|---|---|---|
+| init | `python,exit-64` | `native,handled` |
+| plugin | `python,exit-64` | `native,handled` |
+| tty | `python,exit-64` | `native,handled` |
+
+Python still runs it with `CAREERBREW_POSTHOG_API_URL` set or behind a proxy.
+
+**Hypothesis.** One command can use the client with the same output as Python.
+
+**Measurement.** `cargo test --locked -p careerbrew-cli --test step_rust28g telemetry_users` on hosted CI.
+
+**Success.** 0 differences from Python, and 3 rows of `telemetry.users` move to native.
+
+**Pivot.** 1 run that sends a request Python would refuse: route the command back to Python.
+
+**Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 ## Recorded YAML emitter comparisons (#303, #1236)
 

@@ -16,8 +16,9 @@ icalendar = { version = "=0.17.17", default-features = false, features = ["parse
 rrule = "=0.14.0"
 regex = "=1.13.2"
 # The HTTPS client of the native connector readers (rust-29b): rustls with
-# ring, no native TLS library, no gzip.
-ureq = { version = "=2.12.1", default-features = false, features = ["tls"] }
+# ring, no native TLS library, no gzip. The trust roots are the system's, so a
+# company certificate works (#1281).
+ureq = { version = "=2.12.1", default-features = false, features = ["tls", "native-certs"] }
 
 [[bin]]
 name = "sources-component"

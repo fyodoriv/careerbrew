@@ -2,11 +2,11 @@
 //! added to `main` after the rust-28 ports, served where the Rust side can
 //! match Python byte for byte.
 //!
-//! - `telemetry users` (`cmd_telemetry`, `telemetry.users`): the argument
-//!   checks and the "no read key" answer. A key that may be valid, or the
-//!   Keychain lookup (no `CAREERBREW_POSTHOG_PERSONAL_KEY` in the
-//!   environment), or a `CAREERBREW_POSTHOG_API_URL` override, refuses:
-//!   the PostHog query stays Python.
+//! - `telemetry users` (`cmd_telemetry`, `telemetry.users`): the whole
+//!   command: the argument checks, the read key (environment, then the
+//!   Keychain) and the one PostHog query. A corporate machine is told no
+//!   before any read. A `CAREERBREW_POSTHOG_API_URL` override, or a proxy,
+//!   refuses: Python runs it.
 //! - `career gains` (`career_gains.gains` and `count`): the whole list, text
 //!   and `--json`, when every row has the plain shape `public` reads.
 //! - `career gain judge`: "no pending gain" and "no such gain" only; a judge
@@ -19,13 +19,15 @@
 //!   gh, git and Stripe and stay Python; `--json` carries the goal block and
 //!   a stamp and stays Python.
 //!
-//! Refused (exit 64, Python runs them): a corporate machine or one with no
-//! `machine.yaml`, unreadable redaction terms, any value outside printable ASCII,
+//! Refused (exit 64, Python runs them): for all but `telemetry users`, a
+//! corporate machine or one with no `machine.yaml`; for every command, unreadable redaction terms, any value outside printable ASCII,
 //! and every case not listed above. Every refusal comes before any write.
 use super::Ctx;
 use crate::args::{Parsed, Value};
 use crate::Outcome;
+use careerbrew_sources::transport::Transport;
 use careerbrew_vault::canon::Canon;
+use std::time::Duration;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -49,6 +51,10 @@ const STORY: &str = "US-120";
 const MAX_HOW: usize = 400;
 const USERS_NOTE: &str = "counts public installs only: distinct installs that sent cli.run to PostHog EU in the window; corporate use never reaches PostHog";
 const READ_NO_KEY: &str = "no read key: set a PostHog personal API key (scope query:read) with `careerbrew secret set posthog_personal_key`";
+const POSTHOG_HOST: &str = "eu.posthog.com";
+const READ_TIMEOUT: Duration = Duration::from_secs(20);
+/// A count past this is not a real one.
+const MAX_COUNT: u64 = 1_000_000_000_000;
 const BAD_PROJECT: &str = "the project must be a PostHog project id (digits) or @current";
 const BAD_EVIDENCE: &str = "the evidence is a public PR or commit URL (https://github.com/<owner>/<repo>/pull/N), an event id (event:<name>@<ts>, from logs/events.jsonl), or a drill score id (drill:<item>@<at>)";
 
@@ -141,12 +147,97 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if std::env::var_os("CAREERBREW_POSTHOG_API_URL").is_some() {
         return None;
     }
-    // Absent: Python asks the Keychain. A `phx_` value may be a key.
-    let key = std::env::var("CAREERBREW_POSTHOG_PERSONAL_KEY").ok()?;
-    if key.starts_with("phx_") {
+    let key = read_key(ctx);
+    // Python's pattern also takes a key with one line break at its end.
+    if key.ends_with('\n') {
         return None;
     }
-    out(String::new(), format!("{note}error: {READ_NO_KEY}\n"), 2)
+    let is_key = key
+        .strip_prefix("phx_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric()));
+    if !is_key {
+        return out(String::new(), format!("{note}error: {READ_NO_KEY}\n"), 2);
+    }
+    let transport = Transport::from_env().within(READ_TIMEOUT);
+    if transport.proxied(POSTHOG_HOST) {
+        return None;
+    }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    match count(&transport, &key, project, days, allowed.as_deref()) {
+        Ok(count) => out(format!("{count}\n"), note, 0),
+        Err(why) => out(String::new(), format!("{note}error: {why}\n"), 1),
+    }
+}
+
+/// `telemetry.read_key`: the variable when it is set (empty means no key),
+/// else the Keychain entry. Empty when neither gives one.
+fn read_key(ctx: &Ctx) -> String {
+    if let Some(value) = std::env::var_os("CAREERBREW_POSTHOG_PERSONAL_KEY") {
+        return value.into_string().unwrap_or_default();
+    }
+    match careerbrew_sources::transport::secret("keychain:posthog_personal_key") {
+        Ok(value) => value,
+        Err(error) => {
+            if error.class == "MissingSecretError" {
+                emit(ctx, "secret.missing", &[("source_kind", quote("keychain"))]);
+            }
+            String::new()
+        }
+    }
+}
+
+/// The distinct installs that sent `cli.run` in the last `days` days.
+fn count(
+    transport: &Transport,
+    key: &str,
+    project: &str,
+    days: u32,
+    allowed: Option<&[String]>,
+) -> Result<u64, String> {
+    let query = format!("SELECT count(DISTINCT distinct_id) FROM events WHERE event = 'cli.run' AND timestamp >= now() - INTERVAL {days} DAY");
+    let headers = [
+        ("Authorization", format!("Bearer {key}")),
+        (
+            "User-Agent",
+            format!("careerbrew/{}", crate::events::version()),
+        ),
+    ];
+    let answer = transport
+        .post_json(
+            &format!("https://{POSTHOG_HOST}/api/projects/{project}/query/"),
+            &headers,
+            &serde_json::json!({"query": {"kind": "HogQLQuery", "query": query}}),
+            allowed,
+        )
+        .map_err(|error| match (error.class, error.status) {
+            ("HTTPError", Some(code)) => {
+                let hint = if matches!(code, 401 | 403 | 404) {
+                    " (check the key's query:read scope and the project)"
+                } else {
+                    ""
+                };
+                format!("PostHog answered {code}{hint}")
+            }
+            ("ConnectorError", _) => error.message,
+            ("ValueError", _) => "could not read PostHog (JSONDecodeError)".to_owned(),
+            (class, _) => format!("could not read PostHog ({class})"),
+        })?;
+    // `answer["results"][0][0]`; Python also indexes into a string.
+    let first = |value: &serde_json::Value| match value {
+        serde_json::Value::Array(items) => items.first().cloned(),
+        serde_json::Value::String(text) => text.chars().next().map(|c| c.to_string().into()),
+        _ => None,
+    };
+    let value = answer
+        .get("results")
+        .and_then(first)
+        .as_ref()
+        .and_then(first)
+        .ok_or("PostHog sent an answer with no count")?;
+    value
+        .as_u64()
+        .filter(|count| *count <= MAX_COUNT)
+        .ok_or_else(|| "PostHog sent a count that is not a whole number".to_owned())
 }
 
 // ---------- indie dashboard ----------
@@ -172,10 +263,10 @@ fn dashboard(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         "indie.dashboard",
         &[
-            ("cached", 0),
-            ("projects", 0),
-            ("refresh", refresh),
-            ("unknown", 0),
+            ("cached", "0".to_owned()),
+            ("projects", "0".to_owned()),
+            ("refresh", refresh.to_string()),
+            ("unknown", "0".to_owned()),
         ],
     );
     out(
@@ -185,8 +276,9 @@ fn dashboard(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-/// `events.emit(event, **fields)` with whole-number fields, keys sorted.
-fn emit(ctx: &Ctx, event: &str, fields: &[(&str, i64)]) {
+/// `events.emit(event, **fields)` with fields already written as JSON, keys
+/// sorted.
+fn emit(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
     use std::io::Write;
     if !ctx.env.caps.events_on {
         return;
@@ -199,7 +291,7 @@ fn emit(ctx: &Ctx, event: &str, fields: &[(&str, i64)]) {
         ("ts", quote(&crate::events::stamp(secs))),
         ("v", quote(crate::events::version())),
     ];
-    pairs.extend(fields.iter().map(|(k, v)| (*k, v.to_string())));
+    pairs.extend(fields.iter().cloned());
     pairs.sort_by(|a, b| a.0.cmp(b.0));
     let body: Vec<String> = pairs
         .iter()
