@@ -5,6 +5,9 @@
 //! a plugin's command), every checkout the day reads with its labels and
 //! duplicate remotes, and the MCP URLs and Codex TOML forms (macOS only).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -46,9 +49,18 @@ fn start_home(id: &'static str, files: &'static [(&'static str, &'static str)]) 
         cli: &[],
         files,
     });
+    // Check preflight with the same synthetic PATH on both hosts.
+    h.path = "/nonexistent".into();
     fake_tools(
         &mut h,
-        &[("git", GIT), ("uv", "exit 0"), ("bash", "exit 0")],
+        &[
+            ("git", GIT),
+            ("uv", "exit 0"),
+            ("bash", "exit 0"),
+            ("true", "exit 0"),
+            ("sed", "echo GNU"),
+            ("sh", r#"exec /bin/sh "$@""#),
+        ],
     );
     let bin = h._dir.path().join("launcher-bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -60,6 +72,9 @@ fn start_home(id: &'static str, files: &'static [(&'static str, &'static str)]) 
     .unwrap();
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
     let top = repo().display().to_string();
+    h.aliases.push((top.clone(), "<repo>"));
+    // The recorder uses the pinned checkout for both workflow inventories.
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", &top);
     with_env(&mut h, "FAKE_TOP", &top);
     with_env(
         &mut h,
@@ -89,12 +104,11 @@ fn home_file(h: &Home, rel: &str, text: &str) -> std::path::PathBuf {
     live
 }
 
-/// Runs the Python day start once and keeps the result as the state every
+/// Runs day start once and keeps the result as the state every
 /// later run restores, so the next case is a same-day rerun.
 fn after_one_start(h: &Home) {
     restore(h);
-    let done = python(h, &["day", "start", "--json"])
-        .env("CAREERBREW_NATIVE", "off")
+    let done = oracle::setup_command(h, &["day", "start", "--json"])
         .output()
         .unwrap();
     assert!(done.status.success(), "first day start: {done:?}");

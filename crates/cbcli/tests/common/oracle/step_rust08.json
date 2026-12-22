@@ -1,0 +1,208 @@
+{
+  "cases": {
+    "pair/corporate": {
+      "code": 0,
+      "events": [
+        "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "machine.yaml 145"
+      ],
+      "stdout": "export level: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+    },
+    "pair_commands_refuse_what_python_must_run#0": {
+      "args": [
+        "pair",
+        "join",
+        "<invalid-key>"
+      ],
+      "label": "pair.join",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"pair.join\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: not a valid pairing key (fix: copy it exactly from `pair init`)\n"
+      },
+      "served": false
+    },
+    "pair_commands_refuse_what_python_must_run#1": {
+      "args": [
+        "pair",
+        "join"
+      ],
+      "label": "pair.join",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"pair.join\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: not a valid pairing key (fix: copy it exactly from `pair init`)\n"
+      },
+      "served": false
+    },
+    "pair_commands_refuse_what_python_must_run#2": {
+      "args": [
+        "pair",
+        "init"
+      ],
+      "label": "pair.init",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"pair.init\";error\": \"parsererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 16 5dac69aef1d65747"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "pair_init_matches_python_in_a_personal_home#0": {
+      "args": [
+        "pair",
+        "init"
+      ],
+      "label": "pair.init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+      },
+      "served": true
+    },
+    "pair_init_overwrites_an_existing_key#0": {
+      "args": [
+        "pair",
+        "init"
+      ],
+      "label": "pair.init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+      },
+      "served": true
+    },
+    "pair_init_prints_the_corporate_line_first#0": {
+      "args": [
+        "pair",
+        "init"
+      ],
+      "label": "pair.init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145"
+        ],
+        "stdout": "export level: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+      },
+      "served": true
+    },
+    "pair_join_matches_python_with_a_key_argument#0": {
+      "args": [
+        "pair",
+        "join",
+        "<pair-key>"
+      ],
+      "label": "pair.join",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "paired\n"
+      },
+      "served": true
+    },
+    "pair_join_replaces_an_existing_key#0": {
+      "args": [
+        "pair",
+        "join",
+        "<pair-key>"
+      ],
+      "label": "pair.join",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145"
+        ],
+        "stdout": "paired\n"
+      },
+      "served": true
+    },
+    "pair_lines_are_redacted_as_say_does#0": {
+      "args": [
+        "pair",
+        "join",
+        "<pair-key>"
+      ],
+      "label": "pair.join",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 37 afd08b6fab201fb8"
+        ],
+        "stdout": "[REDACTED]\n"
+      },
+      "served": true
+    },
+    "pair_lines_are_redacted_as_say_does#1": {
+      "args": [
+        "pair",
+        "init"
+      ],
+      "label": "pair.init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 37 afd08b6fab201fb8"
+        ],
+        "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your [REDACTED] yourself.\n"
+      },
+      "served": true
+    },
+    "pair_lines_are_redacted_as_say_does#2": {
+      "args": [
+        "pair",
+        "init"
+      ],
+      "label": "pair.init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145",
+          "sensitive-terms.txt 37 afd08b6fab201fb8"
+        ],
+        "stdout": "[REDACTED]: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your [REDACTED] yourself.\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

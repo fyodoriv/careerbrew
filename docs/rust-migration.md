@@ -8281,3 +8281,23 @@ pairing keys in recorded inputs or results.
 unstable byte, exposed key or need for a Python process in replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The startup suite records the flag matrix, including rollback. The day
+suites put synthetic shell tools first and run the sign-in probes with
+no Python on PATH. During recording the console launches the native
+binary with its own build root. This lets each side validate the source
+of a workflow description before the comparison replaces checkout paths.
+The test also checks the description text.
+
+Day setup records synthetic update and question files. The replay checks
+the command arguments before restoring them. It never saves the home key.
+A sealed day record must still be sealed. The comparison opens it with
+the test store and checks its contents after replacing temporary paths.
+
+The refresh suite ages the six offset-free cursors in UTC so that the
+child sees the same interval in every time zone. It keeps the loopback
+server, watcher lock and existing
+clock and usage masks. Record the notification case on macOS so the record
+includes the arguments to the simulated pop-up. Linux replay expects no
+pop-up. Pairing records contain argument markers. The native tests still
+check the written key and file mode.
