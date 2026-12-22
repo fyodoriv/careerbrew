@@ -23,7 +23,7 @@ use careerbrew_day::planner::{self, Gate, Inputs, Planner};
 use careerbrew_teacher::{goals, seams};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, FixedOffset, NaiveDate, Offset, TimeZone};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Offset, TimeZone};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -73,12 +73,17 @@ fn plain_text(value: &Value) -> bool {
         .is_some_and(|t| !t.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)))
 }
 
-/// Null, empty, or `YYYY-MM-DD`.
+/// Null, empty, or `YYYY-MM-DD` as Python's `date.fromisoformat` takes it:
+/// the date printed again is the input, and the year is at least 1.
 fn plain_date(value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::String(d) => {
-            d.is_empty() || (d.len() == 10 && NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok())
+            d.is_empty()
+                || (d.len() == 10
+                    && NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok_and(|day| {
+                        day.year() >= 1 && day.format("%Y-%m-%d").to_string() == *d
+                    }))
         }
         _ => false,
     }

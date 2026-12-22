@@ -60,6 +60,43 @@ const QUEUE_EMPTY: &str = r#"{"queue": []}"#;
 const LONG: &str = r#"{"long_term": [{"text": "  Staff   engineer at Zorblatt  "}, {"text": ""}, {"id": "keep", "text": "Ünïcode Quibblefrost", "by": "2027-06-01"}, {}]}"#;
 const LONG_EMPTY: &str = r#"{"long_term": []}"#;
 
+/// A file from before the queue: one `upcoming` goal.
+const LEGACY: (&str, &str) = (
+    "goals.yaml",
+    "upcoming: {id: old-exam, kind: custom, title: Zorblatt exam, date: '2026-12-01', company: null, topics: [], minutes_per_day: 60, set_at: '2026-11-01T10:00:00+00:00'}\n",
+);
+/// 22 history rows: a save keeps the last 20.
+const LONG_HISTORY: (&str, &str) = (
+    "goals.yaml",
+    concat!(
+    "queue:\n- {id: now, kind: custom, title: Quibblefrost, date: '2026-12-01', company: null, topics: [], minutes_per_day: 60, set_at: '2026-11-01T10:00:00+00:00'}\nhistory:\n",
+    "- {id: h01, kind: custom, title: Old 1, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h02, kind: custom, title: Old 2, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h03, kind: custom, title: Old 3, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h04, kind: custom, title: Old 4, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h05, kind: custom, title: Old 5, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h06, kind: custom, title: Old 6, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h07, kind: custom, title: Old 7, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h08, kind: custom, title: Old 8, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h09, kind: custom, title: Old 9, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h10, kind: custom, title: Old 10, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h11, kind: custom, title: Old 11, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h12, kind: custom, title: Old 12, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h13, kind: custom, title: Old 13, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h14, kind: custom, title: Old 14, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h15, kind: custom, title: Old 15, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h16, kind: custom, title: Old 16, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h17, kind: custom, title: Old 17, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h18, kind: custom, title: Old 18, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h19, kind: custom, title: Old 19, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h20, kind: custom, title: Old 20, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h21, kind: custom, title: Old 21, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    "- {id: h22, kind: custom, title: Old 22, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+    ),
+);
+/// Two goals on one date: the first in the queue is current.
+const SAME_DATE: &str = r#"{"queue": [{"title": "Zorblatt second", "date": "2026-12-04"}, {"title": "Quibblefrost first", "date": "2026-12-04", "kind": "learn"}]}"#;
+
 const ALL: &[&str] = &[
     LONG,
     UP_LEARN,
@@ -245,6 +282,21 @@ fn home(
     prepare_setup(&Setup { id, cli, files })
 }
 
+/// The plan file cannot be written after `goals.yaml` is saved: the front
+/// answers 500 and does not forward, so the change never runs twice.
+fn plan_write_fails(home: &Home) {
+    restore(home);
+    std::fs::create_dir_all(home.data.join("day/plan-2026-11-20.json")).unwrap();
+    let before = std::fs::read(home.data.join("goals.yaml")).unwrap();
+    let (status, answer) = native_post(home, "UTC", GOALS, UP_LEARN).expect("forwarded");
+    assert_eq!(status, 500, "{answer}");
+    assert_ne!(std::fs::read(home.data.join("goals.yaml")).unwrap(), before);
+    let rows = events(home);
+    let count = |name: &str| rows.iter().filter(|row| row.contains(name)).count();
+    assert_eq!(count("goals.update"), 1, "{rows:?}");
+    assert_eq!(count("day.plan"), 0, "{rows:?}");
+}
+
 #[test]
 fn goal_saves_match_the_python_handler() {
     strict(NOW);
@@ -257,6 +309,19 @@ fn goal_saves_match_the_python_handler() {
     same(&filled, "America/New_York", false, &[UP_LEARN, LONG, QUEUE]);
     let sealed = home("web-goals-sealed", &[], FILLED);
     same(&sealed, "UTC", true, ALL);
+    plan_write_fails(&filled);
+    let legacy = home("web-goals-legacy", &[], &[PLAIN, PERSONAL, LEGACY]);
+    same(&legacy, "UTC", false, &[LONG, UP_LEARN]);
+    same(&legacy, "UTC", false, &[UP_NONE]);
+    let history = home("web-goals-history", &[], &[PLAIN, PERSONAL, LONG_HISTORY]);
+    same(&history, "UTC", false, &[LONG, UP_LEARN]);
+    same(&history, "UTC", false, &[UP_LEARN, UP_NONE]);
+    same(
+        &empty,
+        "UTC",
+        false,
+        &[SAME_DATE, UP_LEARN, SAME_DATE, UP_NONE],
+    );
     // A plugin changes the planner's inputs: only long-term goals are served.
     let plugin = home(
         "web-goals-plugin",
@@ -289,6 +354,12 @@ fn goal_saves_match_the_python_handler() {
             r#"{"queue": [{"title": "x"}, {"title": "X"}]}"#,
             r#"{"queue": null}"#,
             r#"{"long_term": [{"text": "x", "by": "soon"}]}"#,
+            // chrono reads these; Python refuses them.
+            r#"{"long_term": [{"text": "x", "by": " 2026-1-05"}]}"#,
+            r#"{"long_term": [{"text": "x", "by": "+2026-1-05"}]}"#,
+            r#"{"long_term": [{"text": "x", "by": "2026- 1-05"}]}"#,
+            r#"{"long_term": [{"text": "x", "by": "0000-01-05"}]}"#,
+            r#"{"upcoming": {"title": "x", "date": "+2026-1-05"}}"#,
             r#"{"long_term": ["x"]}"#,
         ],
     );

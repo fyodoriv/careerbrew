@@ -508,6 +508,106 @@
       ],
       "start": "d4d080259eb1ee6b4c807cae012531f307f6cf23dad002f95815aa6968f082af"
     },
+    "goal_saves_match_the_python_handler#10": {
+      "answer": [
+        {
+          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, {\"id\": \"someday\", \"kind\": \"learn\", \"title\": \"Zorblatt notes\", \"date\": null, \"company\": null, \"topics\": [\"evals\"], \"minutes_per_day\": 30, \"set_at\": \"2026-11-02T10:00:00+00:00\", \"note\": \"kept\"}], \"upcoming\": {\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, \"history\": [{\"id\": \"gone\", \"kind\": \"custom\", \"title\": \"Gone\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}]}",
+          "body": "{\"long_term\": [{\"text\": \"  Staff   engineer at Zorblatt  \"}, {\"text\": \"\"}, {\"id\": \"keep\", \"text\": \"Ünïcode Quibblefrost\", \"by\": \"2027-06-01\"}, {}]}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-19.json 67 7a0d4db57ac4e070",
+            "goals.yaml 597 c320bac0085ca16b",
+            "machine.yaml 15 792977e1bf551cc3",
+            "metrics.jsonl 75 959c13eaa9f0ab93",
+            "plugins.lock.json 480 236119a4a3ff1d76",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951",
+            "settings.yaml 65 929bc84936975793",
+            "work/tasks.yaml 301 d2b4c0f7153a44fe"
+          ],
+          "status": 200
+        },
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, {\"id\": \"someday\", \"kind\": \"learn\", \"title\": \"Zorblatt notes\", \"date\": null, \"company\": null, \"topics\": [\"evals\"], \"minutes_per_day\": 30, \"set_at\": \"2026-11-02T10:00:00+00:00\", \"note\": \"kept\"}], \"upcoming\": {\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, \"history\": [{\"id\": \"gone\", \"kind\": \"custom\", \"title\": \"Gone\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}]}",
+          "body": "{\"long_term\": []}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 0;status\": \"long_term\";",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-19.json 67 7a0d4db57ac4e070",
+            "goals.yaml 460 4b6d653306914890",
+            "machine.yaml 15 792977e1bf551cc3",
+            "metrics.jsonl 75 959c13eaa9f0ab93",
+            "plugins.lock.json 480 236119a4a3ff1d76",
+            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+            "plugins/acme/rules.md 46 670934ec940e7f60",
+            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+            "sensitive-terms.txt 22 d5a4c687d32d4951",
+            "settings.yaml 65 929bc84936975793",
+            "work/tasks.yaml 301 d2b4c0f7153a44fe"
+          ],
+          "status": 200
+        }
+      ],
+      "start": "b6f8020c7724ba19c8f5687155f4191feed4fdba5dec98b822519070ef965f6a"
+    },
+    "goal_saves_match_the_python_handler#11": {
+      "answer": [
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in python for ai work\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:10+00:00\", \"end\": \"2026-11-20T10:35+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards (ai engineering, zorblatt)\", \"start\": \"2026-11-20T10:40+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T11:10+00:00\", \"end\": \"2026-11-20T11:22+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": {\"kind\": \"learn\", \"title\": \"  Quibblefrost   evals \", \"date\": \"2026-12-04\", \"topics\": [\"AI Engineering\", \" \", \"Zorblatt\"], \"minutes_per_day\": 120}}",
+          "events": [
+            "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-20.json 1303 714e8a7d463f2b45",
+            "goals.yaml 240 8b7af238289a5863",
+            "machine.yaml 16 e1724df6f39d0a08"
+          ],
+          "status": 200
+        },
+        {
+          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": []}",
+          "body": "{\"long_term\": [{\"text\": \"  Staff   engineer at Zorblatt  \"}, {\"text\": \"\"}, {\"id\": \"keep\", \"text\": \"Ünïcode Quibblefrost\", \"by\": \"2027-06-01\"}, {}]}",
+          "events": [
+            "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-20.json 1303 714e8a7d463f2b45",
+            "goals.yaml 377 a640804e1339bce0",
+            "machine.yaml 16 e1724df6f39d0a08"
+          ],
+          "status": 200
+        }
+      ],
+      "start": "20f1a5ae7b033baae20848cfd2efee0e3a657f87aaedd47ad8da49fef3bc5a15"
+    },
     "goal_saves_match_the_python_handler#2": {
       "answer": [
         {
@@ -1157,7 +1257,7 @@
     "goal_saves_match_the_python_handler#5": {
       "answer": [
         {
-          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, {\"id\": \"someday\", \"kind\": \"learn\", \"title\": \"Zorblatt notes\", \"date\": null, \"company\": null, \"topics\": [\"evals\"], \"minutes_per_day\": 30, \"set_at\": \"2026-11-02T10:00:00+00:00\", \"note\": \"kept\"}], \"upcoming\": {\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, \"history\": [{\"id\": \"gone\", \"kind\": \"custom\", \"title\": \"Gone\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}]}",
+          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"Zorblatt exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}], \"upcoming\": {\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"Zorblatt exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, \"history\": []}",
           "body": "{\"long_term\": [{\"text\": \"  Staff   engineer at Zorblatt  \"}, {\"text\": \"\"}, {\"id\": \"keep\", \"text\": \"Ünïcode Quibblefrost\", \"by\": \"2027-06-01\"}, {}]}",
           "events": [
             "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
@@ -1165,60 +1265,94 @@
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
-            "day/plan-2026-11-19.json 67 7a0d4db57ac4e070",
-            "goals.yaml 597 c320bac0085ca16b",
-            "machine.yaml 15 792977e1bf551cc3",
-            "metrics.jsonl 75 959c13eaa9f0ab93",
-            "plugins.lock.json 480 236119a4a3ff1d76",
-            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
-            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
-            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
-            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
-            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
-            "plugins/acme/rules.md 46 670934ec940e7f60",
-            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
-            "sensitive-terms.txt 22 d5a4c687d32d4951",
-            "settings.yaml 65 929bc84936975793",
-            "work/tasks.yaml 301 d2b4c0f7153a44fe"
+            "goals.yaml 333 a9db652694634f50",
+            "machine.yaml 15 792977e1bf551cc3"
           ],
           "status": 200
         },
         {
-          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, {\"id\": \"someday\", \"kind\": \"learn\", \"title\": \"Zorblatt notes\", \"date\": null, \"company\": null, \"topics\": [\"evals\"], \"minutes_per_day\": 30, \"set_at\": \"2026-11-02T10:00:00+00:00\", \"note\": \"kept\"}], \"upcoming\": {\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"AcmeSecretCustomer exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, \"history\": [{\"id\": \"gone\", \"kind\": \"custom\", \"title\": \"Gone\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}]}",
-          "body": "{\"long_term\": []}",
+          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"Zorblatt exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in python for ai work\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:10+00:00\", \"end\": \"2026-11-20T10:35+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards (ai engineering, zorblatt)\", \"start\": \"2026-11-20T10:40+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T11:10+00:00\", \"end\": \"2026-11-20T11:22+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": {\"kind\": \"learn\", \"title\": \"  Quibblefrost   evals \", \"date\": \"2026-12-04\", \"topics\": [\"AI Engineering\", \" \", \"Zorblatt\"], \"minutes_per_day\": 120}}",
           "events": [
             "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
             "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
-            "event\": \"goals.update\";items\": 0;status\": \"long_term\";",
+            "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
             "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
-            "day/plan-2026-11-19.json 67 7a0d4db57ac4e070",
-            "goals.yaml 460 4b6d653306914890",
-            "machine.yaml 15 792977e1bf551cc3",
-            "metrics.jsonl 75 959c13eaa9f0ab93",
-            "plugins.lock.json 480 236119a4a3ff1d76",
-            "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
-            "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
-            "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
-            "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
-            "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
-            "plugins/acme/rules.md 46 670934ec940e7f60",
-            "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
-            "sensitive-terms.txt 22 d5a4c687d32d4951",
-            "settings.yaml 65 929bc84936975793",
-            "work/tasks.yaml 301 d2b4c0f7153a44fe"
+            "day/plan-2026-11-20.json 1303 714e8a7d463f2b45",
+            "goals.yaml 580 00611fd65e9c8680",
+            "machine.yaml 15 792977e1bf551cc3"
           ],
           "status": 200
         }
       ],
-      "start": "b6f8020c7724ba19c8f5687155f4191feed4fdba5dec98b822519070ef965f6a"
+      "start": "bd4a5004ee04a51af08d2dfc1de3f07062f12a928ac498d6fe46c9e99abcbcd5"
     },
     "goal_saves_match_the_python_handler#6": {
       "answer": [
         {
-          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in python for ai work\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:10+00:00\", \"end\": \"2026-11-20T10:35+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards (ai engineering, zorblatt)\", \"start\": \"2026-11-20T10:40+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T11:10+00:00\", \"end\": \"2026-11-20T11:22+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "answer": "{\"long_term\": [], \"queue\": [], \"upcoming\": null, \"history\": [{\"id\": \"old-exam\", \"kind\": \"custom\", \"title\": \"Zorblatt exam\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": null}",
+          "events": [
+            "event\": \"goals.update\";items\": 0;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-20.json 204 40ec1fa0517ebca2",
+            "goals.yaml 239 58f660183f35e041",
+            "machine.yaml 15 792977e1bf551cc3"
+          ],
+          "status": 200
+        }
+      ],
+      "start": "982f19582677336c7b6b171900ec2cef736be6bbf996653020ec2b903784ee82"
+    },
+    "goal_saves_match_the_python_handler#7": {
+      "answer": [
+        {
+          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"now\", \"kind\": \"custom\", \"title\": \"Quibblefrost\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}], \"upcoming\": {\"id\": \"now\", \"kind\": \"custom\", \"title\": \"Quibblefrost\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\"}, \"history\": [{\"id\": \"h01\", \"kind\": \"custom\", \"title\": \"Old 1\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h02\", \"kind\": \"custom\", \"title\": \"Old 2\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h03\", \"kind\": \"custom\", \"title\": \"Old 3\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h04\", \"kind\": \"custom\", \"title\": \"Old 4\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h05\", \"kind\": \"custom\", \"title\": \"Old 5\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h06\", \"kind\": \"custom\", \"title\": \"Old 6\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h07\", \"kind\": \"custom\", \"title\": \"Old 7\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h08\", \"kind\": \"custom\", \"title\": \"Old 8\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h09\", \"kind\": \"custom\", \"title\": \"Old 9\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h10\", \"kind\": \"custom\", \"title\": \"Old 10\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h11\", \"kind\": \"custom\", \"title\": \"Old 11\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h12\", \"kind\": \"custom\", \"title\": \"Old 12\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h13\", \"kind\": \"custom\", \"title\": \"Old 13\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h14\", \"kind\": \"custom\", \"title\": \"Old 14\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h15\", \"kind\": \"custom\", \"title\": \"Old 15\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h16\", \"kind\": \"custom\", \"title\": \"Old 16\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h17\", \"kind\": \"custom\", \"title\": \"Old 17\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h18\", \"kind\": \"custom\", \"title\": \"Old 18\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h19\", \"kind\": \"custom\", \"title\": \"Old 19\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h20\", \"kind\": \"custom\", \"title\": \"Old 20\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h21\", \"kind\": \"custom\", \"title\": \"Old 21\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h22\", \"kind\": \"custom\", \"title\": \"Old 22\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}]}",
+          "body": "{\"long_term\": [{\"text\": \"  Staff   engineer at Zorblatt  \"}, {\"text\": \"\"}, {\"id\": \"keep\", \"text\": \"Ünïcode Quibblefrost\", \"by\": \"2027-06-01\"}, {}]}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "goals.yaml 1997 88e542bb40757728",
+            "machine.yaml 15 792977e1bf551cc3"
+          ],
+          "status": 200
+        },
+        {
+          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"h04\", \"kind\": \"custom\", \"title\": \"Old 4\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h05\", \"kind\": \"custom\", \"title\": \"Old 5\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h06\", \"kind\": \"custom\", \"title\": \"Old 6\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h07\", \"kind\": \"custom\", \"title\": \"Old 7\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h08\", \"kind\": \"custom\", \"title\": \"Old 8\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h09\", \"kind\": \"custom\", \"title\": \"Old 9\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h10\", \"kind\": \"custom\", \"title\": \"Old 10\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h11\", \"kind\": \"custom\", \"title\": \"Old 11\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h12\", \"kind\": \"custom\", \"title\": \"Old 12\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h13\", \"kind\": \"custom\", \"title\": \"Old 13\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h14\", \"kind\": \"custom\", \"title\": \"Old 14\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h15\", \"kind\": \"custom\", \"title\": \"Old 15\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h16\", \"kind\": \"custom\", \"title\": \"Old 16\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h17\", \"kind\": \"custom\", \"title\": \"Old 17\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h18\", \"kind\": \"custom\", \"title\": \"Old 18\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h19\", \"kind\": \"custom\", \"title\": \"Old 19\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h20\", \"kind\": \"custom\", \"title\": \"Old 20\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h21\", \"kind\": \"custom\", \"title\": \"Old 21\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h22\", \"kind\": \"custom\", \"title\": \"Old 22\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"now\", \"kind\": \"custom\", \"title\": \"Quibblefrost\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in python for ai work\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:10+00:00\", \"end\": \"2026-11-20T10:35+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards (ai engineering, zorblatt)\", \"start\": \"2026-11-20T10:40+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T11:10+00:00\", \"end\": \"2026-11-20T11:22+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": {\"kind\": \"learn\", \"title\": \"  Quibblefrost   evals \", \"date\": \"2026-12-04\", \"topics\": [\"AI Engineering\", \" \", \"Zorblatt\"], \"minutes_per_day\": 120}}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/plan-2026-11-20.json 1303 714e8a7d463f2b45",
+            "goals.yaml 2164 591a360539c3fd89",
+            "machine.yaml 15 792977e1bf551cc3"
+          ],
+          "status": 200
+        }
+      ],
+      "start": "bd4a5004ee04a51af08d2dfc1de3f07062f12a928ac498d6fe46c9e99abcbcd5"
+    },
+    "goal_saves_match_the_python_handler#8": {
+      "answer": [
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"h04\", \"kind\": \"custom\", \"title\": \"Old 4\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h05\", \"kind\": \"custom\", \"title\": \"Old 5\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h06\", \"kind\": \"custom\", \"title\": \"Old 6\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h07\", \"kind\": \"custom\", \"title\": \"Old 7\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h08\", \"kind\": \"custom\", \"title\": \"Old 8\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h09\", \"kind\": \"custom\", \"title\": \"Old 9\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h10\", \"kind\": \"custom\", \"title\": \"Old 10\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h11\", \"kind\": \"custom\", \"title\": \"Old 11\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h12\", \"kind\": \"custom\", \"title\": \"Old 12\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h13\", \"kind\": \"custom\", \"title\": \"Old 13\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h14\", \"kind\": \"custom\", \"title\": \"Old 14\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h15\", \"kind\": \"custom\", \"title\": \"Old 15\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h16\", \"kind\": \"custom\", \"title\": \"Old 16\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h17\", \"kind\": \"custom\", \"title\": \"Old 17\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h18\", \"kind\": \"custom\", \"title\": \"Old 18\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h19\", \"kind\": \"custom\", \"title\": \"Old 19\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h20\", \"kind\": \"custom\", \"title\": \"Old 20\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h21\", \"kind\": \"custom\", \"title\": \"Old 21\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h22\", \"kind\": \"custom\", \"title\": \"Old 22\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"now\", \"kind\": \"custom\", \"title\": \"Quibblefrost\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in python for ai work\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:10+00:00\", \"end\": \"2026-11-20T10:35+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards (ai engineering, zorblatt)\", \"start\": \"2026-11-20T10:40+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T11:10+00:00\", \"end\": \"2026-11-20T11:22+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
           "body": "{\"upcoming\": {\"kind\": \"learn\", \"title\": \"  Quibblefrost   evals \", \"date\": \"2026-12-04\", \"topics\": [\"AI Engineering\", \" \", \"Zorblatt\"], \"minutes_per_day\": 120}}",
           "events": [
             "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
@@ -1228,31 +1362,111 @@
           "files": [
             ".plaintext 0 cbf29ce484222325",
             "day/plan-2026-11-20.json 1303 714e8a7d463f2b45",
-            "goals.yaml 240 8b7af238289a5863",
-            "machine.yaml 16 e1724df6f39d0a08"
+            "goals.yaml 2027 f4ce11ce733365e8",
+            "machine.yaml 15 792977e1bf551cc3"
           ],
           "status": 200
         },
         {
-          "answer": "{\"long_term\": [{\"id\": \"staff-engineer-at-zorblatt\", \"text\": \"Staff engineer at Zorblatt\", \"by\": null}, {\"id\": \"keep\", \"text\": \"\\u00dcn\\u00efcode Quibblefrost\", \"by\": \"2027-06-01\"}], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": []}",
-          "body": "{\"long_term\": [{\"text\": \"  Staff   engineer at Zorblatt  \"}, {\"text\": \"\"}, {\"id\": \"keep\", \"text\": \"Ünïcode Quibblefrost\", \"by\": \"2027-06-01\"}, {}]}",
+          "answer": "{\"long_term\": [], \"queue\": [], \"upcoming\": null, \"history\": [{\"id\": \"h05\", \"kind\": \"custom\", \"title\": \"Old 5\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h06\", \"kind\": \"custom\", \"title\": \"Old 6\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h07\", \"kind\": \"custom\", \"title\": \"Old 7\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h08\", \"kind\": \"custom\", \"title\": \"Old 8\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h09\", \"kind\": \"custom\", \"title\": \"Old 9\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h10\", \"kind\": \"custom\", \"title\": \"Old 10\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h11\", \"kind\": \"custom\", \"title\": \"Old 11\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h12\", \"kind\": \"custom\", \"title\": \"Old 12\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h13\", \"kind\": \"custom\", \"title\": \"Old 13\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h14\", \"kind\": \"custom\", \"title\": \"Old 14\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h15\", \"kind\": \"custom\", \"title\": \"Old 15\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h16\", \"kind\": \"custom\", \"title\": \"Old 16\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h17\", \"kind\": \"custom\", \"title\": \"Old 17\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h18\", \"kind\": \"custom\", \"title\": \"Old 18\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h19\", \"kind\": \"custom\", \"title\": \"Old 19\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h20\", \"kind\": \"custom\", \"title\": \"Old 20\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h21\", \"kind\": \"custom\", \"title\": \"Old 21\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"h22\", \"kind\": \"custom\", \"title\": \"Old 22\", \"replaced_at\": \"2026-10-01T00:00:00+00:00\"}, {\"id\": \"now\", \"kind\": \"custom\", \"title\": \"Quibblefrost\", \"date\": \"2026-12-01\", \"company\": null, \"topics\": [], \"minutes_per_day\": 60, \"set_at\": \"2026-11-01T10:00:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": null}",
           "events": [
             "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
             "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
             "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
-            "event\": \"goals.update\";items\": 2;status\": \"long_term\";",
+            "event\": \"goals.update\";items\": 0;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;",
             "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
           ],
           "files": [
             ".plaintext 0 cbf29ce484222325",
-            "day/plan-2026-11-20.json 1303 714e8a7d463f2b45",
-            "goals.yaml 377 a640804e1339bce0",
-            "machine.yaml 16 e1724df6f39d0a08"
+            "day/plan-2026-11-20.json 204 40ec1fa0517ebca2",
+            "goals.yaml 1990 b2100c69d8fad295",
+            "machine.yaml 15 792977e1bf551cc3"
           ],
           "status": 200
         }
       ],
-      "start": "20f1a5ae7b033baae20848cfd2efee0e3a657f87aaedd47ad8da49fef3bc5a15"
+      "start": "ff0ae7d48590638a188ea6123d0c982aa9d441de31f3258dabb4d17af39bada8"
+    },
+    "goal_saves_match_the_python_handler#9": {
+      "answer": [
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"quibblefrost-first\", \"kind\": \"learn\", \"title\": \"Quibblefrost first\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in arrays and hashing\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T10:25+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:30+00:00\", \"end\": \"2026-11-20T10:50+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"queue\": [{\"title\": \"Zorblatt second\", \"date\": \"2026-12-04\"}, {\"title\": \"Quibblefrost first\", \"date\": \"2026-12-04\", \"kind\": \"learn\"}]}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            "day/plan-2026-11-20.json 1385",
+            "goals.yaml 593"
+          ],
+          "status": 200
+        },
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"quibblefrost-first\", \"kind\": \"learn\", \"title\": \"Quibblefrost first\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in python for ai work\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:10+00:00\", \"end\": \"2026-11-20T10:35+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards (ai engineering, zorblatt)\", \"start\": \"2026-11-20T10:40+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T11:10+00:00\", \"end\": \"2026-11-20T11:22+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": {\"kind\": \"learn\", \"title\": \"  Quibblefrost   evals \", \"date\": \"2026-12-04\", \"topics\": [\"AI Engineering\", \" \", \"Zorblatt\"], \"minutes_per_day\": 120}}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            "day/plan-2026-11-20.json 1833",
+            "goals.yaml 937"
+          ],
+          "status": 200
+        },
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"quibblefrost-first\", \"kind\": \"learn\", \"title\": \"Quibblefrost first\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:exercise\", \"title\": \"Coding: 2 exercise(s) in arrays and hashing\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T10:25+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}, {\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T10:30+00:00\", \"end\": \"2026-11-20T10:50+00:00\", \"carry_over\": false, \"reason\": \"your goal\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"queue\": [{\"title\": \"Zorblatt second\", \"date\": \"2026-12-04\"}, {\"title\": \"Quibblefrost first\", \"date\": \"2026-12-04\", \"kind\": \"learn\"}]}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            "day/plan-2026-11-20.json 1385",
+            "goals.yaml 1213"
+          ],
+          "status": 200
+        },
+        {
+          "answer": "{\"long_term\": [], \"queue\": [{\"id\": \"quibblefrost-first\", \"kind\": \"learn\", \"title\": \"Quibblefrost first\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}], \"upcoming\": {\"id\": \"quibblefrost-first\", \"kind\": \"learn\", \"title\": \"Quibblefrost first\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\"}, \"history\": [{\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"quibblefrost-evals\", \"kind\": \"learn\", \"title\": \"Quibblefrost evals\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [\"ai engineering\", \"zorblatt\"], \"minutes_per_day\": 120, \"set_at\": \"2026-11-20T09:15:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}, {\"id\": \"zorblatt-second\", \"kind\": \"custom\", \"title\": \"Zorblatt second\", \"date\": \"2026-12-04\", \"company\": null, \"topics\": [], \"minutes_per_day\": 90, \"set_at\": \"2026-11-20T09:15:00+00:00\", \"replaced_at\": \"2026-11-20T09:15:00+00:00\"}], \"plan\": {\"day\": \"2026-11-20\", \"meetings\": [], \"free_minutes\": 495, \"focus_minutes\": 396, \"calibration\": 1.0, \"schedule\": [{\"task\": \"goal:lesson\", \"title\": \"Lesson: learn and confirm one topic\", \"start\": \"2026-11-20T09:15+00:00\", \"end\": \"2026-11-20T09:45+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:cards\", \"title\": \"Flashcards: due reviews, then new cards\", \"start\": \"2026-11-20T09:50+00:00\", \"end\": \"2026-11-20T10:20+00:00\", \"carry_over\": false, \"reason\": \"your learning topics\", \"goal\": true}, {\"task\": \"goal:mistakes\", \"title\": \"Mistake review: your prevention cards\", \"start\": \"2026-11-20T10:25+00:00\", \"end\": \"2026-11-20T10:40+00:00\", \"carry_over\": false, \"reason\": \"so mistakes do not repeat\", \"goal\": true}], \"unplaced\": [], \"calendar_errors\": [], \"calendar_connected\": false}}",
+          "body": "{\"upcoming\": null}",
+          "events": [
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 4;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 2;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";",
+            "event\": \"goals.update\";items\": 1;status\": \"upcoming\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 3;",
+            "event\": \"web.act\";route\": \"goals\";status\": \"ok\";"
+          ],
+          "files": [
+            "day/plan-2026-11-20.json 1425",
+            "goals.yaml 1277"
+          ],
+          "status": 200
+        }
+      ],
+      "start": "3ea2395341da86846b4eacdd11b778b8f883290f71680db5793d9be3b433113a"
     },
     "plugin/web-goals-plugin": {
       "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:15:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:15:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
