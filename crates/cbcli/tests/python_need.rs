@@ -1,0 +1,425 @@
+//! The S15 census uses real argv from the step tests and the shipping binary.
+mod common;
+#[path = "python_need/home.rs"]
+mod home;
+
+use careerbrew_cli::{args, registry::Registry};
+use careerbrew_web::server::{Owner, ROUTES};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use std::collections::BTreeMap;
+use std::fs;
+use std::process::Command;
+use syn::parse::Parser;
+use syn::punctuated::Punctuated;
+use syn::{Expr, Lit, Token};
+
+type Cases = BTreeMap<String, Vec<String>>;
+
+// The step tests use slices and vec! with both borrowed and owned
+// strings. Bind their per-test paths and variables to a synthetic value.
+fn word(expr: &Expr) -> String {
+    match expr {
+        Expr::Lit(syn::ExprLit {
+            lit: Lit::Str(s), ..
+        }) => s.value(),
+        Expr::MethodCall(call) if call.method == "into" || call.method == "to_owned" => {
+            word(&call.receiver)
+        }
+        _ => "sample".to_owned(),
+    }
+}
+
+fn rank(words: &[String]) -> (usize, usize) {
+    (
+        words
+            .iter()
+            .filter(|w| w.as_str() == "sample" || w.trim().is_empty())
+            .count(),
+        words.len(),
+    )
+}
+
+fn consider(words: Vec<String>, reg: &Registry, cases: &mut Cases) {
+    if words.iter().any(|w| {
+        w.contains("..") || w.starts_with(['/', '~']) || w.contains("://") || w.contains('\0')
+    }) {
+        return;
+    }
+    for n in (1..=words.len().min(3)).rev() {
+        let name = words[..n].join(".");
+        if let Some(best) = cases.get_mut(&name) {
+            if name == "plugin.new" && !words.iter().any(|s| s == "--no-prompt") {
+                return;
+            }
+            if words[..n].iter().all(|word| !word.contains('.'))
+                && (best.is_empty() || rank(&words) < rank(best))
+                && args::parse(reg, &name, &words[n..]).is_some()
+            {
+                *best = words;
+            }
+            break;
+        }
+    }
+}
+
+// Walk token groups instead of matching source text. This skips comments
+// and handles both raw and escaped Rust strings.
+fn collect(tokens: TokenStream, reg: &Registry, cases: &mut Cases) {
+    for token in tokens {
+        let TokenTree::Group(group) = token else {
+            continue;
+        };
+        if group.delimiter() == Delimiter::Bracket {
+            if let Ok(values) =
+                Punctuated::<Expr, Token![,]>::parse_terminated.parse2(group.stream())
+            {
+                consider(values.iter().map(word).collect(), reg, cases);
+            }
+        }
+        collect(group.stream(), reg, cases);
+    }
+}
+
+fn commands() -> Cases {
+    let reg = Registry::load().unwrap();
+    let mut cases: Cases = common::routes()
+        .into_iter()
+        .filter(|(_, route)| route == "native")
+        .map(|(name, _)| (name, vec![]))
+        .collect();
+    let repo = common::repo();
+    let files = Command::new("git")
+        .current_dir(&repo)
+        .args(["ls-files", "--", "crates/cbcli/tests/step_*.rs"])
+        .output()
+        .unwrap();
+    assert!(files.status.success());
+    for path in String::from_utf8(files.stdout).unwrap().lines() {
+        collect(
+            fs::read_to_string(repo.join(path))
+                .unwrap()
+                .parse()
+                .unwrap(),
+            &reg,
+            &mut cases,
+        );
+    }
+    // These bare routes come from the parity loop, not from literal argv.
+    for name in careerbrew_cli::routed::COMMANDS {
+        if let Some(words) = cases.get_mut(*name) {
+            *words = common::argv(name).into_iter().map(String::from).collect();
+        }
+    }
+    // cli.rs exercises actions. step_rust04::scan pushes each file
+    // separately. In step_rust15 /synth-missing names a step, not a path.
+    for (name, args) in [
+        ("actions", &["actions"][..]),
+        ("privacy.scan", &["privacy", "scan", "--file", "sample"]),
+        (
+            "day.question.add",
+            &["day", "question", "add", "/synth-missing", "q"],
+        ),
+    ] {
+        if let Some(words) = cases.get_mut(name) {
+            *words = args.iter().map(|s| s.to_string()).collect();
+        }
+    }
+    assert!(!cases.is_empty(), "no native routes");
+    for (name, words) in &cases {
+        assert!(!words.is_empty(), "missing step argv for {name}");
+        if name != "actions" {
+            assert_eq!(
+                careerbrew_cli::command_name(words),
+                Some(name.as_str()),
+                "invalid step argv for {name}"
+            );
+        }
+    }
+    cases
+}
+
+const TABLE: &str = "config/python-need.csv";
+
+fn row(table: &mut String, command: &str, home: &str, reason: &str) -> usize {
+    let needs = matches!(reason, "exit-64" | "python-exec" | "forwarded");
+    let result = if needs { "python" } else { "native" };
+    // Domain errors (for example, an absent record) are still native.
+    // Their exit status can differ between platforms and installations.
+    let reason = match reason {
+        "ok" | "exit-2" | "native-error" => "handled",
+        other => other,
+    };
+    table.push_str(&format!("{command},{home},{result},{reason}\n"));
+    usize::from(needs)
+}
+
+fn measure(cases: &Cases) -> String {
+    let mut table = HEADER.to_owned();
+    for kind in ["init", "plugin", "tty"] {
+        let h = home::snapshot(kind == "plugin");
+        let mut cli = 0;
+        let mut usage = Vec::new();
+        for (name, words) in cases {
+            common::restore(&h);
+            let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
+            if reason == "exit-2" {
+                usage.push(name.as_str());
+            }
+            cli += row(&mut table, name, kind, reason);
+        }
+        let mut web = 0;
+        for route in ROUTES {
+            let command = format!(
+                "{} {}{}",
+                route.method,
+                route.path,
+                if route.prefix { "*" } else { "" }
+            );
+            let reason = match route.owner {
+                Owner::Python(_) => "forwarded",
+                Owner::Ported(_) => "ported",
+                Owner::Native => "native-route",
+            };
+            web += row(&mut table, &command, kind, reason);
+        }
+        // day.watch in the step tests asks for status. Starting the separate
+        // loop is the operation in us-23-day-watch.sh.
+        common::restore(&h);
+        let reason = home::run(
+            &h,
+            Command::new(common::BIN).args(["day", "watch", "on", "--interval", "1"]),
+            "watcher",
+            kind,
+        );
+        if reason == "exit-2" {
+            usage.push("watcher");
+        }
+        println!("{kind} exit 2 ({}): {}", usage.len(), usage.join(", "));
+        let watcher = row(&mut table, "watcher", kind, reason);
+        println!(
+            "{kind}: {cli}/{} CLI + {web}/{} web + {watcher} watcher = {} need Python",
+            cases.len(),
+            ROUTES.len(),
+            cli + web + watcher
+        );
+    }
+    table
+}
+
+type Rows<'a> = BTreeMap<(&'a str, &'a str), bool>;
+
+fn rows(table: &str) -> Result<Rows<'_>, String> {
+    let mut out = Rows::new();
+    for line in table
+        .strip_prefix(HEADER)
+        .ok_or("invalid census header")?
+        .lines()
+    {
+        let fields: Vec<_> = line.split(',').collect();
+        let [command, home, result, reason] = fields.as_slice() else {
+            return Err("invalid census row".into());
+        };
+        if command.is_empty()
+            || home.is_empty()
+            || reason.is_empty()
+            || !matches!(*result, "native" | "python")
+        {
+            return Err("invalid census row".into());
+        }
+        if out.insert((*command, *home), *result == "python").is_some() {
+            return Err(format!("duplicate row for {command} in {home}"));
+        }
+    }
+    Ok(out)
+}
+
+enum Baseline {
+    Checkout,
+    History,
+}
+
+fn check(previous: &str, current: &str, baseline: Baseline) -> Result<Vec<String>, String> {
+    let old = rows(previous)?;
+    let new = rows(current)?;
+    let mut notices = Vec::new();
+    let mut errors = Vec::new();
+    for (&(command, home), &needs) in &new {
+        match old.get(&(command, home)) {
+            None if matches!(baseline, Baseline::Checkout) => {
+                errors.push(format!("missing row for {command} in {home}"))
+            }
+            None | Some(false) if needs => {
+                errors.push(format!("new Python dependency: {command} in {home}"))
+            }
+            Some(true) if !needs => notices.push(format!(
+                "improved: {command} in {home}, run cargo xtask python-need --write"
+            )),
+            _ => {}
+        }
+    }
+    if matches!(baseline, Baseline::Checkout) {
+        for &(command, home) in old.keys() {
+            if !new.contains_key(&(command, home)) {
+                errors.push(format!("unmeasured row for {command} in {home}"));
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(notices)
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+fn check_base(current: &str) {
+    // A PR cannot raise the limit by editing its own table. The hosted
+    // checkout has full history. The first census has no table on main.
+    if std::env::var("GITHUB_BASE_REF").is_ok_and(|s| !s.is_empty()) {
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .current_dir(common::repo())
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "cannot read census base");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let base = git(&["merge-base", "HEAD", "origin/main"]);
+        if !git(&["ls-tree", "--name-only", base.trim(), "--", TABLE]).is_empty() {
+            check(
+                &git(&["show", &format!("{}:{TABLE}", base.trim())]),
+                current,
+                Baseline::History,
+            )
+            .unwrap();
+        }
+    }
+}
+
+fn refresh(path: &std::path::Path, current: &str) -> Result<(), String> {
+    match fs::read_to_string(path) {
+        Ok(previous) => {
+            check(&previous, current, Baseline::History)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.to_string()),
+    }
+    fs::write(path, current).map_err(|e| e.to_string())
+}
+
+#[test]
+fn census() {
+    let start = std::time::Instant::now();
+    let cases = commands();
+    let current = measure(&cases);
+    println!(
+        "{} commands in three homes in {:.1}s",
+        cases.len(),
+        start.elapsed().as_secs_f64()
+    );
+    check_base(&current);
+    let path = common::repo().join(TABLE);
+    if std::env::var("CAREERBREW_WRITE_PYTHON_NEED").as_deref() == Ok("1") {
+        assert!(
+            std::env::var_os("GITHUB_ACTIONS").is_none(),
+            "CI must check the committed table"
+        );
+        refresh(&path, &current).unwrap();
+    } else {
+        let expected = fs::read_to_string(path).unwrap();
+        for notice in check(&expected, &current, Baseline::Checkout).unwrap() {
+            println!("{notice}");
+        }
+    }
+}
+
+const HEADER: &str = "command,home,result,reason\n";
+
+#[test]
+fn improvement_passes_with_a_refresh_notice() {
+    let before = format!("{HEADER}init,init,python,exit-64\n");
+    let after = format!("{HEADER}init,init,native,handled\n");
+    assert_eq!(
+        check(&before, &after, Baseline::Checkout).unwrap(),
+        ["improved: init in init, run cargo xtask python-need --write"]
+    );
+}
+
+#[test]
+fn new_refusal_fails() {
+    let before = format!("{HEADER}init,init,native,handled\n");
+    let after = format!("{HEADER}init,init,python,python-exec\n");
+    assert!(check(&before, &after, Baseline::Checkout)
+        .unwrap_err()
+        .contains("init"));
+}
+
+#[test]
+fn missing_coverage_fails_in_both_directions() {
+    let table = format!("{HEADER}init,plugin,native,handled\n");
+    assert!(check(&table, HEADER, Baseline::Checkout).is_err());
+    assert!(check(HEADER, &table, Baseline::Checkout).is_err());
+    assert!(check(
+        &table,
+        &format!("{table}init,plugin,native,handled\n"),
+        Baseline::Checkout
+    )
+    .is_err());
+}
+
+#[test]
+fn history_and_refresh_allow_only_native_additions_and_removals() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("table.csv");
+    let native = format!("{HEADER}init,init,native,handled\n");
+    let python = format!("{HEADER}init,init,python,exit-64\n");
+    for (old, new, allowed) in [
+        (HEADER, native.as_str(), true),
+        (HEADER, python.as_str(), false),
+        (native.as_str(), HEADER, true),
+        (python.as_str(), HEADER, true),
+        (native.as_str(), python.as_str(), false),
+    ] {
+        assert_eq!(check(old, new, Baseline::History).is_ok(), allowed);
+        fs::write(&path, old).unwrap();
+        assert_eq!(refresh(&path, new).is_ok(), allowed);
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            if allowed { new } else { old }
+        );
+    }
+}
+
+#[test]
+fn planted_refusal_fails_even_if_another_disappears() {
+    let mut baseline = HEADER.to_owned();
+    row(&mut baseline, "actions", "init", "ok");
+    row(&mut baseline, "init", "init", "exit-64");
+    let mut planted = HEADER.to_owned();
+    let h = home::snapshot(false);
+    let refusal = home::run(
+        &h,
+        Command::new("/bin/sh").args(["-c", "exit 64"]),
+        "actions",
+        "init",
+    );
+    row(&mut planted, "actions", "init", refusal);
+    row(&mut planted, "init", "init", "ok");
+    assert!(check(&baseline, &planted, Baseline::Checkout)
+        .unwrap_err()
+        .contains("actions"));
+}
+
+#[test]
+fn successful_parent_cannot_hide_python() {
+    let h = home::snapshot(false);
+    for script in [
+        "python3; exit 0",
+        r#""$CAREERBREW_NATIVE_PYTHON" || exit 0"#,
+    ] {
+        let mut cmd = Command::new("/bin/sh");
+        let reason = home::run(&h, cmd.args(["-c", script]), "actions", "init");
+        assert_eq!(reason, "python-exec");
+        assert_eq!(row(&mut String::new(), "actions", "init", reason), 1);
+    }
+}

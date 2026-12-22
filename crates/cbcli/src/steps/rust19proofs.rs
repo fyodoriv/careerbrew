@@ -21,9 +21,10 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    if ctx.plugins_present() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let vault = Context::from_env().ok()?;
     let store = vault.store();
     let path = ctx.root.join("work/proofs/records.jsonl");
@@ -31,14 +32,19 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if ctx.terminal() || args.text("view") == Some("linkedin") {
             return None;
         }
-        return query(args, ctx, load(&store, &path)?);
+        let result = query(args, ctx, load(&store, &path)?)?;
+        return if args.flag("json") {
+            Some(result)
+        } else {
+            super::said(result, &terms, super::Said::Lines)
+        };
     }
     pin_clock(&ctx.root)?;
     let reason = clean(args.text("reason")?)?;
     if reason.is_empty() {
         return None;
     }
-    careerbrew_vault::lock::with_lock(&path, || {
+    let result = careerbrew_vault::lock::with_lock(&path, || {
         let mut rows = load(&store, &path)?;
         let id = args.text("id")?;
         let Some(rec) = rows.iter_mut().find(|r| r["id"] == id) else {
@@ -63,7 +69,8 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Some(out(text, 0))
     })
-    .ok()?
+    .ok()??;
+    super::said(result, &terms, super::Said::One)
 }
 
 fn load(store: &Store, path: &Path) -> Option<Vec<Value>> {

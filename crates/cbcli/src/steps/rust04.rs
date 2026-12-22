@@ -5,7 +5,8 @@
 //! the `cli.run` row.
 //!
 //! Both serve only inputs whose meaning is certain in both languages:
-//! - no file Python's `privacy.redact` reads is present (`say` redacts);
+//! - no plugin is locked, and the redaction terms read as Python reads them
+//!   (`Ctx::say_terms`): every `say` line is redacted, `--json` is not;
 //! - no path is empty or starts with `~` (`expanduser` on the ask file);
 //! - the ask or draft text is printable ASCII plus newline and tab (no
 //!   carriage return, which Python's universal newlines rewrite);
@@ -19,19 +20,19 @@
 //! Anything else returns None before any write, and Python runs it.
 //!
 //! `privacy scan --file <draft>...` (`privacy.scan_files`) is served only
-//! when no sensitive term can exist (no redaction input, so
-//! `sensitive_terms` is empty and `say` prints unchanged), every path and
-//! name prints unchanged through `pathlib`, every draft is a regular file
+//! when every path and name prints unchanged through `pathlib`, every draft is a regular file
 //! whose text is printable ASCII plus tab, newline and carriage return (NFKC
 //! and Python's Unicode `\w` then read it as Rust does), and every read
 //! succeeds. The repo scan (it runs `git`), `--staged`, `--repo` and a
-//! missing draft go to Python. The handler writes nothing: only the
-//! `cli.run` row follows.
-use super::Ctx;
+//! missing draft go to Python, and so does `--show` with a term match (it
+//! writes the matched text to `/dev/tty`). The handler writes nothing: only
+//! the `cli.run` row follows.
+use super::{say_text, Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::registry::{self, Json};
 use crate::Outcome;
 use careerbrew_policy::access;
+use careerbrew_policy::canary::{leak_spans, Span};
 use careerbrew_policy::vectors::Out;
 use careerbrew_policy::Rules;
 
@@ -56,16 +57,23 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    if ctx.plugins_present() {
         return None;
     }
+    let terms = ctx.say_terms()?;
+    // One `say` text per command: an `error:` line or the result.
+    let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
     match name {
-        "draft.route" => draft_route(args),
-        "draft.judge" => draft_judge(args),
-        "privacy.scan" => privacy_scan(args, ctx),
-        "approvals.request" => approvals_request(args, ctx),
-        "data.edit" => data_edit(args, ctx),
-        "secret.set" => secret_set(),
+        "draft.route" => match draft_route(args)? {
+            // `--json` is a plain `print`; its error line is a `say`.
+            routed if args.flag("json") && routed.code == 0 => Some(routed),
+            routed => one(routed),
+        },
+        "draft.judge" => one(draft_judge(args)?),
+        "privacy.scan" => privacy_scan(args, ctx, &terms),
+        "approvals.request" => one(approvals_request(args, ctx)?),
+        "data.edit" => one(data_edit(args, ctx)?),
+        "secret.set" => one(secret_set()?),
         _ => None,
     }
 }
@@ -425,7 +433,7 @@ fn draft_of(bytes: Vec<u8>) -> Option<Draft> {
     Some(Draft::Text(text.replace("\r\n", "\n").replace('\r', "\n")))
 }
 
-fn privacy_scan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let files = args.list("files");
     if files.is_empty() || args.flag("staged") || !matches!(args.get("repo"), Value::Missing) {
         return None;
@@ -477,31 +485,65 @@ fn privacy_scan(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         drafts.push((name.as_str(), draft));
     }
-    let mut findings: Vec<(&str, &str)> = Vec::new();
+    // `ScanReport`: the findings in order, and the term matches by
+    // (path, term id), each (line, how, match) once.
+    let mut findings: Vec<(&str, String)> = Vec::new();
+    let mut spans: Vec<(&str, Span)> = Vec::new();
     let mut scanned = 0usize;
     for (name, draft) in &drafts {
         match draft {
-            Draft::UnderRoot => findings.push((name, "path-under-private")),
-            Draft::NotText => findings.push((name, "not-text")),
+            Draft::UnderRoot => findings.push((name, "path-under-private".to_owned())),
+            Draft::NotText => findings.push((name, "not-text".to_owned())),
             Draft::Text(text) => {
                 scanned += 1;
+                for span in leak_spans(text, terms) {
+                    let same = |row: &(&str, Span)| row.0 == *name && row.1.term_id == span.term_id;
+                    if !spans.iter().any(same) {
+                        findings.push((name, span.term_id.clone()));
+                    }
+                    if !spans.iter().any(|row| same(row) && row.1 == span) {
+                        spans.push((name, span));
+                    }
+                }
                 if names_private_path(text.as_bytes()) {
-                    findings.push((name, "mentions-private-path"));
+                    findings.push((name, "mentions-private-path".to_owned()));
                 }
                 if names.iter().any(|n| text.contains(n.as_str())) {
-                    findings.push((name, "mentions-data-root"));
+                    findings.push((name, "mentions-data-root".to_owned()));
                 }
             }
         }
     }
+    // `--show` writes each matched text to `/dev/tty`: Python does that.
+    if args.flag("show") && !spans.is_empty() {
+        return None;
+    }
+    // One `say` text per line.
     let mut out = String::new();
     for (path, why) in &findings {
-        out.push_str(&format!("LEAK  {path}: {why}\n"));
+        let mut matched = spans
+            .iter()
+            .filter(|(at, span)| at == path && span.term_id == *why)
+            .peekable();
+        if matched.peek().is_none() {
+            out.push_str(&say_text(&format!("LEAK  {path}: {why}"), terms));
+        }
+        for (_, span) in matched {
+            let line = format!("LEAK  {path}:{}: {why} ({})", span.line, span.how);
+            out.push_str(&say_text(&line, terms));
+        }
     }
-    out.push_str(&format!(
-        "privacy scan: {scanned} file(s), {} finding(s)\n",
+    let total = format!(
+        "privacy scan: {scanned} file(s), {} finding(s)",
         findings.len()
-    ));
+    );
+    out.push_str(&say_text(&total, terms));
+    if !spans.is_empty() {
+        out.push_str(&say_text(
+            "see each matched text yourself: add --show (prints the term; never paste it into chat or an issue)",
+            terms,
+        ));
+    }
     served(out, i32::from(!findings.is_empty()))
 }
 

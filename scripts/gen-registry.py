@@ -43,6 +43,13 @@ def _help_texts(parser: argparse.ArgumentParser, path: tuple[str, ...] = ()) -> 
     return out
 
 
+def _group_flag(action: argparse.Action) -> str:
+    flags = action.option_strings
+    if len(flags) != 1 or not flags[0].startswith("--"):
+        raise ValueError(f"exclusive group member {action.dest!r} must have exactly one long option")
+    return flags[0]
+
+
 def export() -> dict[str, Any]:
     """The registry, built in memory at a pinned help width."""
     from careerbrew import actions
@@ -55,7 +62,7 @@ def export() -> dict[str, Any]:
         parser = build_parser()
         help_texts = _help_texts(parser)
         leaves = actions._leaves(parser)
-        exclusive = {".".join(path): [{"required": group.required, "flags": [a.option_strings[0] for a in group._group_actions]} for group in leaf._mutually_exclusive_groups] for path, leaf in leaves if leaf._mutually_exclusive_groups}
+        exclusive = {".".join(path): [{"required": group.required, "flags": [_group_flag(a) for a in group._group_actions]} for group in leaf._mutually_exclusive_groups] for path, leaf in leaves if leaf._mutually_exclusive_groups}
         # Public rows expose only "many". Keep parser details out of the web forms.
         list_options: dict[str, dict[str, str]] = {}
         for path, leaf in leaves:

@@ -94,11 +94,17 @@ fn route302_proof_history() {
     let protected = prepare_setup(&Setup {
         id: "protected",
         cli: &[],
-        files: &[("sensitive-terms.txt", "secret\n")],
+        files: &[
+            (".plaintext", ""),
+            ("work/proofs/records.jsonl", ROWS),
+            ("profile.yaml", "sensitive: [proofs, retired, count]\n"),
+        ],
     });
-    assert_refused(
-        &protected,
+    for args in [
+        &["work", "proofs", "list"][..],
+        &["work", "proofs", "list", "--json"],
         &["work", "proofs", "retire", "p1", "--reason", "superseded"],
-        "redaction",
-    );
+    ] {
+        assert_same(&protected, args, true, "proof redaction");
+    }
 }
