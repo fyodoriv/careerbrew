@@ -7547,6 +7547,20 @@ the matched text to `/dev/tty`). `rust14::inputs_ok` still refuses a
 redaction input for `rust28b2` and `rust28b_day`, which do not redact these
 runs yet.
 
+**Bad and unknown input shapes (#1278).** Six commands no longer exit 64 on
+a sample input. Each answer matches the recorded Python one
+(`crates/cbcli/tests/step_inputs.rs`):
+
+- `approvals request` with a title stores the request and prints the owner's
+  past notes. The request id is random, as in Python.
+- `learn concepts` and `cards publish` exit 1 on a file that is no mapping or
+  card list, before any write. A real publish still goes to Python.
+- `learn replay measure` prints git's error when the first `git log` fails.
+  This replaces "a git failure, a missing repo" in the refusals named above.
+- `work feed analyze` and `work feed research` print Python's error on text
+  that is not JSON. `research` also stores a good list on an existing event.
+  `analyze -` and `research` from stdin still go to Python.
+
 **Team settings are one shared function (#1248).**
 `careerbrew_setup::team_settings::layers` is `team_settings.layers`: the
 workflow defaults of installed team-aware plugins, base plugin first, then the

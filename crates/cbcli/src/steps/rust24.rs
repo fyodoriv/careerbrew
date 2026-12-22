@@ -2166,7 +2166,9 @@ fn card_problems(fields: &[(&str, &str)]) -> Vec<String> {
 /// The input rows: `yaml.safe_load(text) or []`, a `cards` list when it is
 /// a map, every row a map. None for YAML the reader is not checked on
 /// (anchors, tags, merge keys, directives, complex keys, tabs).
-fn publish_rows(text: &str) -> Option<Vec<Pairs>> {
+/// The rows `cards publish` reads, or `Err(class)` when Python raises that
+/// exception on the shape, before it writes anything.
+fn publish_rows(text: &str) -> Option<Result<Vec<Pairs>, &'static str>> {
     if text.contains(['&', '*', '!', '\r', '\t', '\u{feff}'])
         || text.contains("<<")
         || text.lines().any(|line| {
@@ -2178,16 +2180,34 @@ fn publish_rows(text: &str) -> Option<Vec<Pairs>> {
     }
     let data = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
     let rows = match &data {
-        value if !truthy(value) => return Some(Vec::new()),
+        value if !truthy(value) => return Some(Ok(Vec::new())),
         Canon::Map(_) => match get(plain_map(&data)?, "cards") {
-            None => return Some(Vec::new()),
-            Some(Canon::List(items)) => items,
-            Some(_) => return None,
+            None => return Some(Ok(Vec::new())),
+            Some(value) => value,
         },
+        value => value,
+    };
+    let items = match rows {
         Canon::List(items) => items,
+        // `enumerate` takes no number; a text yields characters, which have
+        // no `.get`.
+        Canon::Null | Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) => {
+            return Some(Err("typeerror"))
+        }
+        Canon::Str(s) if !s.is_empty() => return Some(Err("attributeerror")),
         _ => return None,
     };
-    rows.iter().map(|row| plain_map(row).cloned()).collect()
+    if items
+        .first()
+        .is_some_and(|row| !matches!(row, Canon::Map(_)))
+    {
+        return Some(Err("attributeerror"));
+    }
+    items
+        .iter()
+        .map(|row| plain_map(row).cloned())
+        .collect::<Option<Vec<_>>>()
+        .map(Ok)
 }
 
 /// `load()` then `by_q`: the public deck as `{id: card}` (first-seen order,
@@ -2370,6 +2390,19 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
             return None;
         }
     }
+    let rows = match rows {
+        Ok(rows) => rows,
+        Err(class) => {
+            make_dirs(&ctx.root, &["tutor"])?;
+            super::rust04::error_row(ctx, "cards.publish", class);
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("{class}: the cards file is not a list of cards\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
+    };
     // public._personal_terms also matches the stripped name and employer.
     let profile = store
         .read_yaml(&ctx.root.join("profile.yaml"), Canon::Null, false)

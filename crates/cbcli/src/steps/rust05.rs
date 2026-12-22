@@ -731,6 +731,84 @@ impl Runtime for DecideRuntime<'_> {
     }
 }
 
+/// The request runtime: a fresh id, the stamp read before the lock, and
+/// the `approvals.request` row appended after the lock is released.
+struct RequestRuntime<'a> {
+    stamp: String,
+    id: String,
+    ctx: &'a Ctx<'a>,
+}
+
+impl Runtime for RequestRuntime<'_> {
+    fn now(&self) -> String {
+        self.stamp.clone()
+    }
+    fn new_id(&self) -> String {
+        self.id.clone()
+    }
+    fn emit(&self, event: &str, status: &str) -> Result<(), ReceiptError> {
+        append_row(self.ctx, &row(&[("event", event), ("status", status)], &[]));
+        Ok(())
+    }
+}
+
+/// Eight random hex digits, as `uuid.uuid4().hex[:8]`.
+fn random_id() -> Option<String> {
+    use std::io::Read;
+    let mut bytes = [0u8; 4];
+    std::fs::File::open("/dev/urandom")
+        .ok()?
+        .read_exact(&mut bytes)
+        .ok()?;
+    Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// `approvals request` with a title: the lines `cmd_approvals_request`
+/// says, before redaction. Refuses before any write when the stored
+/// requests or the clock are not ones this handler reads as Python does.
+pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<String>> {
+    let title = args.text("title")?;
+    let detail = args.text("detail")?;
+    let by = args.text("by")?;
+    let vault = Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    let path = ctx.root.join("approvals.json");
+    // Receipts::load may create a key. Verify a sealed record first so
+    // a missing or incorrect key cannot change the home before refusal.
+    if store.encryption_enabled() && std::fs::symlink_metadata(&path).is_ok() {
+        store.read_bytes(&path, false).ok()?;
+    }
+    let stamp = decide_stamp(&store, &ctx.root)?;
+    let loaded = Receipts::new(&store, &ReadRuntime).load().ok()?;
+    approvals::guidance(&Rules::python(), &loaded, 5).ok()?;
+    store.prepare_write_key().ok()?;
+    let runtime = RequestRuntime {
+        stamp,
+        id: random_id()?,
+        ctx,
+    };
+    let receipts = Receipts::new(&store, &runtime);
+    let item = receipts.request(title, detail, by).ok()?;
+    let id = text(&item, "id")?;
+    let mut lines = vec![format!("approval {id} is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show {id}` and act only if approved.")];
+    let rules = receipts.guidance(5).ok()?;
+    if !rules.is_empty() {
+        lines.push("the owner's notes on past requests (follow them):".to_owned());
+        for rule in &rules {
+            lines.push(format!(
+                "  - {}: {} · {}",
+                text(rule, "status")?,
+                text(rule, "title")?,
+                text(rule, "note")?
+            ));
+        }
+    }
+    Some(lines)
+}
+
 fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     // `cli._owner_terminal`; `actions.OWNER_UI` is set only in the web app.
     let owner = std::io::stdin().is_terminal()
