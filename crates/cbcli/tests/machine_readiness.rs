@@ -53,6 +53,8 @@ fn reader_leftovers(h: &Home) {
     assert!(!folder.exists());
 }
 
+// The success case needs terms with an unambiguous redaction order.
+// A separate case checks that equal-length overlapping terms hand off.
 fn plugin_after_encryption(h: &Home) {
     let source = h._dir.path().join("source");
     fs::create_dir_all(source.join("ladders")).unwrap();
