@@ -238,6 +238,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 **Setup (1/5)** — A company, stage, interview context or story.
 
+- **Behavioral check** — Six complete stories covering four distinct competencies.
 - **Actions** — `prep.check`, `prep.story`, `jobs.interview-gaps`
 - **Stories** — `US-18`
 
