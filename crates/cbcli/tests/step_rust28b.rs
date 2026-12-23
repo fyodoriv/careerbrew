@@ -1201,19 +1201,23 @@ fn denied_plugin_verify_matches_python_and_keeps_the_step_unchanged() {
     );
     let snap = home._dir.path().join("snap/data");
     let manifest = snap.join("plugins/sample/careerbrew-plugin.yaml");
-    let mut text = std::fs::read_to_string(&manifest).unwrap();
-    text.push_str("work_steps:\n  - step: /sample-check\n    about: Check the synthetic update.\n    verify: /usr/bin/false\n");
-    std::fs::write(manifest, text).unwrap();
-    let args = ["day", "update", "/sample-check", "--status", "done"];
-    let (out, _) = compare_live(&home, &args, true, "verify without permission");
-    assert_eq!(out.code, Some(2));
-    assert!(out.stdout.contains("which may not run commands"));
-    assert!(out.events.iter().all(|row| !row.contains("workday.verify")));
-    let day = "day/work-2026-11-20.json";
-    assert_eq!(
-        std::fs::read(home.data.join(day)).unwrap(),
-        std::fs::read(snap.join(day)).unwrap()
-    );
+    let base = std::fs::read_to_string(&manifest).unwrap();
+    for command in ["/usr/bin/false", "/usr/bin/test -f résumé.md"] {
+        std::fs::write(
+            &manifest,
+            format!("{base}work_steps:\n  - step: /sample-check\n    about: Check the synthetic update.\n    verify: {command}\n"),
+        ).unwrap();
+        let args = ["day", "update", "/sample-check", "--status", "done"];
+        let (out, _) = compare_live(&home, &args, true, "verify without permission");
+        assert_eq!(out.code, Some(2));
+        assert!(out.stdout.contains("which may not run commands"));
+        assert!(out.events.iter().all(|row| !row.contains("workday.verify")));
+        let day = "day/work-2026-11-20.json";
+        assert_eq!(
+            std::fs::read(home.data.join(day)).unwrap(),
+            std::fs::read(snap.join(day)).unwrap()
+        );
+    }
 }
 
 #[test]
@@ -1242,4 +1246,94 @@ fn day_run_reports_a_failed_locked_read_without_handing_over() {
         std::fs::read(home.data.join("day/pm-sent-2026-11-18.md")).unwrap(),
         [0xff]
     );
+}
+
+/// Wait until the command holds the first lock and is blocked on the feed.
+fn while_plan_waits_for_feed(
+    home: &Home,
+    args: &[&str],
+    side: &Side,
+    while_waiting: impl FnOnce() -> std::io::Result<()>,
+) -> Observed {
+    use std::time::{Duration, Instant};
+
+    restore(home);
+    let feed = careerbrew_vault::lock::acquire_exact(&home.data.join("work/feed/.lock")).unwrap();
+    let sent = home.data.join("day/.pm-sent-2026-11-18.lock");
+    std::thread::scope(move |scope| {
+        let command = scope.spawn(|| observe_current(home, args, side));
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let mut waiting = false;
+        while !command.is_finished() && Instant::now() < deadline {
+            if std::fs::File::open(&sent)
+                .is_ok_and(|file| matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+            {
+                waiting = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let edited = while_waiting();
+        drop(feed);
+        let output = command.join().unwrap();
+        assert!(
+            waiting,
+            "{args:?} completed or failed to take the sent lock: {output:?}"
+        );
+        edited.unwrap();
+        output
+    })
+}
+
+#[test]
+fn day_check_waits_for_the_feed_before_saving_a_retry() {
+    strict(NOW);
+    let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
+    let day = "day/work-2026-11-20.json";
+    let snap = home._dir.path().join("snap/data").join(day);
+    std::fs::create_dir_all(snap.parent().unwrap()).unwrap();
+    let running = r#"{"day":"2026-11-20","rows":[{"step":"/careerbrew","status":"running","started":"2026-11-20T07:00:00+00:00","attempt":0}],"handled":{}}"#;
+    std::fs::write(snap, running).unwrap();
+    let args = ["day", "check", "--json"];
+    let run = |side| {
+        let mut before_unlock = String::new();
+        let out = while_plan_waits_for_feed(&home, &args, side, || {
+            before_unlock = std::fs::read_to_string(home.data.join(day))?;
+            Ok(())
+        });
+        assert_eq!(before_unlock, running);
+        out
+    };
+    let python = run(&Side::Python);
+    let native = run(&Side::Native);
+    assert_eq!(native, python);
+    let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
+    assert_eq!(result["retry"], serde_json::json!(["/careerbrew"]));
+}
+
+#[test]
+fn day_run_reads_sessions_that_appear_while_the_feed_is_locked() {
+    strict(NOW);
+    let home = team_day_home("timezone: Etc/UTC\nselected_team: sample-team\n", false);
+    let work = home._dir.path().join("snap/data/work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("projects.yaml"),
+        "projects:\n  sample-plan:\n    title: Review the synthetic plan\n    kind: promise\n    promise:\n      source: pm-update\n      pm_day: '2026-11-18'\n      identity_digest: fixture\n      due: '2026-11-20'\n      weight: 1\n",
+    )
+    .unwrap();
+    let args = ["day", "run", "--json"];
+    let run = |side| {
+        while_plan_waits_for_feed(&home, &args, side, || {
+            std::fs::write(
+                home.data.join("work/sessions.json"),
+                r#"{"sessions":[{"id":"sample-session","project":"sample-plan","day":"2026-11-20","started":"2026-11-20T08:55:00+00:00","ended":""}],"claims":[]}"#,
+            )
+        })
+    };
+    let python = run(&Side::Python);
+    let native = run(&Side::Native);
+    assert_eq!(native, python);
+    let result: serde_json::Value = serde_json::from_str(&native.stdout).unwrap();
+    assert_eq!(result["pm_promises"]["items"][0]["covered"], true);
 }

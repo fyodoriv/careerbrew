@@ -1630,6 +1630,13 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     } else {
         Default::default()
     };
+    if !layers.is_empty()
+        && installed
+            .iter()
+            .any(|plugin| !local_path(plugin).is_empty())
+    {
+        return None;
+    }
     let days = settings.get("work_days").cloned().or_else(|| {
         layers
             .get("work_days")
@@ -1722,10 +1729,10 @@ pub(super) fn plugin_steps(installed: &[Installed]) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// The lock files `plan.build` leaves: `pm_promises.view` opens the sent-day
-/// lock of the previous workday and the feed lock (both empty).
+/// Read the plan's PM inputs under the previous workday's sent-day lock
+/// and then the feed lock, as `pm_promises.view` does.
 pub(super) fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
-    lock_plan_inputs(root, &plan.prior)
+    careerbrew_day::promises::view::check_snapshot(root, &plan.prior).ok()
 }
 
 fn plan_lock_paths(root: &Path, prior: &str) -> [std::path::PathBuf; 2] {
@@ -1760,14 +1767,9 @@ pub(super) fn plan_locks_ready(root: &Path, plan: &Plan) -> Option<()> {
 }
 
 pub(super) fn lock_plan_inputs(root: &Path, prior: &str) -> Option<()> {
-    for path in plan_lock_paths(root, prior) {
-        std::fs::create_dir_all(path.parent()?).ok()?;
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-            .ok()?;
-    }
+    let [sent, feed] = plan_lock_paths(root, prior);
+    let _sent = careerbrew_vault::lock::acquire_exact(&sent).ok()?;
+    let _feed = careerbrew_vault::lock::acquire_exact(&feed).ok()?;
     Some(())
 }
 
@@ -2192,7 +2194,6 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         ));
     }
     let proof = if let (Some("done"), Some((step, command))) = (status, proof) {
-        super::rust28b::day::rest::probe_ok(command)?;
         let origin = step["from"].as_str()?;
         if !careerbrew_workexec::gate::may_run(root, origin).ok()? {
             if plan_locks(root, &plan).is_none() {
@@ -2203,6 +2204,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 "US-100",
             ));
         }
+        super::rust28b::day::rest::probe_ok(command)?;
         Some(command)
     } else {
         None
@@ -2329,9 +2331,12 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(day_write_recovery());
     }
     let plan = writable_plan(ctx, false)?;
+    plan_locks_ready(root, &plan)?;
     let step = careerbrew_workday::steps::normalize(raw_step).ok()?;
     let fail = |message: String| -> Option<Outcome> {
-        plan_locks(root, &plan)?;
+        if plan_locks(root, &plan).is_none() {
+            return Some(day_write_recovery());
+        }
         Some(workday_fail(&message, "US-104"))
     };
     let Some(declared) = plan.steps.iter().find(|row| row["step"] == step) else {
@@ -3148,9 +3153,13 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         end_first::ended_text(end, running, hidden, &plan.steps, terms)?
     };
-    lock_beside(root, "day", &format!("work-{day}.json"))?;
     if hidden {
-        plan_locks(root, &plan)?;
+        plan_locks_ready(root, &plan)?;
+    }
+    if lock_beside(root, "day", &format!("work-{day}.json")).is_none()
+        || (hidden && plan_locks(root, &plan).is_none())
+    {
+        return Some(day_write_recovery());
     }
     let _ = crate::steps::rust30::record_day(ctx);
     Some(answer)

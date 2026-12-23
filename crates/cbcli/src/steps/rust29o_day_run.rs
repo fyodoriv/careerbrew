@@ -1156,20 +1156,22 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         ("hold", from_value(wrap.get("hold")?)?),
         ("end_at", from_value(wrap.get("end_at")?)?),
     ]);
-    let live = careerbrew_sessions::sessions::load(root).ok()?;
-    let live = live["sessions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
-        .filter_map(|row| row["project"].as_str().map(str::to_owned))
-        .collect();
     let is_workday = |date| plan.is_workday(date);
-    // Read the sent update and project snapshot together under the same
-    // two locks Python takes, in the same order.
+    // Read the live sessions only after the sent update and projects have
+    // been read under the two snapshot locks.
     plan_locks_ready(root, &plan)?;
     *started = true;
-    let view = careerbrew_day::promises::view::view(root, day, &is_workday, &live).ok()?;
+    let view = careerbrew_day::promises::view::view_with_live(root, day, &is_workday, || {
+        let live = careerbrew_sessions::sessions::load(root)?;
+        Ok(live["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
+            .filter_map(|row| row["project"].as_str().map(str::to_owned))
+            .collect())
+    })
+    .ok()?;
     let view = if hidden {
         careerbrew_day::promises::view::public(view)
     } else {

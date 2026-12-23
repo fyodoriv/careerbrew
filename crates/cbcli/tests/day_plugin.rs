@@ -278,7 +278,7 @@ fn hand_over(case: &mut Value, why: &str) {
 fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
     const PLAN: &[&str] = &["start", "run", "check", "end", "update"];
     let table: &[(&str, &[&str])] = &[
-        ("team settings", &["end"]),
+        ("team settings", PLAN),
         ("plugin ladders", &["end"]),
         ("relative checkout", &["start", "run"]),
         ("other origin", PLAN),
@@ -302,9 +302,20 @@ fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
                 std::os::unix::fs::symlink(&data, &root).unwrap();
             }
             let before = tree(&data);
-            let out = native(&root, &base, &case).output().unwrap();
-            if out.status.code() != Some(64) || !out.stdout.is_empty() || tree(&data) != before {
-                failed.push(format!("{why}: day {name}: {:?}", out.status.code()));
+            let mut forms = vec![case.clone()];
+            if *why == "team settings" && matches!(*name, "start" | "run") {
+                case["args"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|arg| arg != "--json");
+                forms.push(case);
+            }
+            for form in forms {
+                let out = native(&root, &base, &form).output().unwrap();
+                if out.status.code() != Some(64) || !out.stdout.is_empty() || tree(&data) != before
+                {
+                    failed.push(format!("{why}: {}: {:?}", form["args"], out.status.code()));
+                }
             }
         }
     }
