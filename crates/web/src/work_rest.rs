@@ -3,7 +3,7 @@
 //! Each answer below is `src/careerbrew/server.py`'s answer for the same
 //! route, for the data shapes it reads the same way here:
 //!
-//! - `GET /api/feed/asks` with a work feed that holds no events;
+//! - `GET /api/feed/asks` using the shared work feed reader;
 //! - `GET /api/indie` with no live bet (none, or only killed ones), no goal
 //!   file, and income rows that each name a month and an amount;
 //! - `POST /api/promises/<name>/done|dropped` (`promises.close`), then the
@@ -145,42 +145,84 @@ fn emit(ctx: &Context, event: &str, fields: Vec<(&str, Canon)>) {
 
 // ---------- GET /api/feed/asks ----------
 
-/// `server.feed_asks(count)` for a feed with no events: no ask to list,
-/// nothing closed today, whatever the `limit` query asks for.
-pub(crate) fn feed_asks(ctx: &Context) -> Option<J> {
+/// `server.feed_asks(count)`: analyzed feed rows only, with a bounded answer.
+pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
+    use careerbrew_feed::feed;
     if !clock_ok(ctx) {
         return None;
     }
-    let values = effective_values(ctx)?;
-    // `feed.work_hours()` and `project_priority.entries()` read these.
+    let settings = Value::Object(effective_values(ctx)?.into_iter().collect());
     for key in ["work_start", "work_end"] {
-        let Value::String(hhmm) = value_of(&values, key)? else {
-            return None;
-        };
-        chrono::NaiveTime::parse_from_str(hhmm, "%H:%M").ok()?;
+        chrono::NaiveTime::parse_from_str(settings[key].as_str()?, "%H:%M").ok()?;
     }
-    let Value::Array(days) = value_of(&values, "work_days")? else {
+    let days = settings["work_days"].as_array()?;
+    if !days.iter().all(Value::is_i64)
+        || !matches!(&settings["project_priority"], Value::Null | Value::Array(_))
+    {
         return None;
+    }
+    let hours = settings["feed_ask_overdue_hours"].as_i64()?;
+    let limit = match crate::plan_views::query_value(target, "limit") {
+        Some(Some(value)) if value.chars().all(careerbrew_policy::text::is_digit) => {
+            if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            value
+                .parse::<usize>()
+                .unwrap_or(ASKS_LIMIT as usize)
+                .clamp(1, ASKS_LIMIT as usize)
+        }
+        _ => 50,
     };
-    if !days.iter().all(Value::is_i64) {
-        return None;
+    let at = crate::token::local_now(ctx);
+    let rows = feed::load(&ctx.root).ok()?;
+    let mut open = feed::open_asks_in(&ctx.root, &rows, false).ok()?;
+    for row in &open {
+        row.get("at")?.as_str()?;
+        row.get("id")?.as_str()?;
     }
-    match value_of(&values, "project_priority") {
-        None | Some(Value::Null) | Some(Value::Array(_)) => {}
-        Some(_) => return None,
-    }
-    let hours = value_of(&values, "feed_ask_overdue_hours")?.as_i64()?;
+    open.sort_by(|a, b| {
+        b["at"]
+            .as_str()
+            .cmp(&a["at"].as_str())
+            .then_with(|| b["id"].as_str().cmp(&a["id"].as_str()))
+    });
+    let asks = open
+        .iter()
+        .take(limit)
+        .map(|row| {
+            let stamp = DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+            let mut fields = Vec::new();
+            for key in ["id", "source", "kind", "at", "title"] {
+                fields.push((
+                    key,
+                    crate::views::canon_to_j(&careerbrew_setup::value::to_canon(row.get(key)?))?,
+                ));
+            }
+            let url = row
+                .get("url")
+                .and_then(Value::as_str)
+                .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+                .unwrap_or_default();
+            let worked = feed::work_minutes(row, at, &settings);
+            fields.extend([
+                ("url", json::s(url)),
+                ("waiting_minutes", J::Int((at - stamp).num_minutes().max(0))),
+                ("work_minutes", J::Int(worked)),
+                ("overdue", J::Bool(worked > hours.saturating_mul(60))),
+            ]);
+            Some(json::obj(fields))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let closed = feed::closed_today(&ctx.root, &rows, at).ok()?;
     make_dirs(ctx, &["work", "work/feed"])?;
-    if !jsonl(ctx, "work/feed/events.jsonl")?.is_empty() {
-        return None;
-    }
     Some(json::obj(vec![
-        ("asks", J::List(Vec::new())),
-        ("total", J::Int(0)),
+        ("asks", J::List(asks)),
+        ("total", J::Int(open.len().try_into().ok()?)),
         ("limit", J::Int(ASKS_LIMIT)),
-        ("events", J::Int(0)),
+        ("events", J::Int(rows.len().try_into().ok()?)),
         ("overdue_hours", J::Int(hours)),
-        ("closed_today", J::Int(0)),
+        ("closed_today", J::Int(closed.try_into().ok()?)),
     ]))
 }
 

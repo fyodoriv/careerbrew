@@ -35,6 +35,10 @@ const EXTRA: &[&str] = &[
     "/api/week?days=14",
     "/api/week?days=99&x=1",
     "/api/week?days=-3",
+    "/api/week?days=%35",
+    "/api/week?days=+5",
+    "/api/week?%64ays=1_0",
+    "/api/week?days=9223372036854775808",
 ];
 
 const HOURS: &str = "timezone: America/Toronto\nwork_start: '09:00'\nwork_end: '17:00'\n";
@@ -701,12 +705,12 @@ fn today_cases() -> Vec<Case> {
         quiet(case("sources", Same))
             .file("settings.yaml", sources)
             .file(DAY, format!("{shipped}{note}")),
-        quiet(case("open-ask", Python)).file("work/feed/events.jsonl", ask),
+        quiet(case("open-ask", Same)).file("work/feed/events.jsonl", ask),
         // An agent's review marks an ask that the triage did not.
-        quiet(case("reviewed-ask", Python)).file("work/feed/events.jsonl", reviewed),
+        quiet(case("reviewed-ask", Same)).file("work/feed/events.jsonl", reviewed),
         // 65 minutes leave 52 to plan: the hour is outside the plan and still
         // fits the free time.
-        quiet(case("outside-plan", Python).pin("2026-11-20T15:55"))
+        quiet(case("outside-plan", Same).pin("2026-11-20T15:55"))
             .file("work/tasks.yaml", hour)
             .file("metrics.jsonl", ""),
         quiet(case("odd-result", Python)).file(DAY, "[1]\n"),
@@ -715,7 +719,7 @@ fn today_cases() -> Vec<Case> {
 
 /// A hand-over of today leaves the saved plan and the event log as they were.
 fn today_hand_overs_write_nothing() {
-    let kept = ["open-ask", "reviewed-ask", "outside-plan"];
+    let kept = ["odd-result"];
     let cases: Vec<Case> = today_cases()
         .into_iter()
         .filter(|case| kept.contains(&case.name))
@@ -746,60 +750,12 @@ const ASK: &str = "{\"id\": \"e1\", \"source\": \"github\", \"kind\": \"review_r
                    \"actor\": \"teammate\", \"triage\": \"act\", \
                    \"url\": \"https://github.example.com/o/r/pull/1\"}\n";
 
-/// Every folder and file of a home, with each file's bytes; `logs/` is read
-/// apart, by `plan_rows`.
-fn tree(root: &Path, dir: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.strip_prefix(root).unwrap().to_owned();
-        if name == Path::new("logs") {
-            continue;
-        }
-        if path.is_dir() {
-            out.insert(name, Vec::new());
-            tree(root, &path, out);
-        } else {
-            out.insert(name, fs::read(&path).unwrap());
-        }
-    }
-}
-
-/// A fresh home where no task fits and a review is asked: Python recommends
-/// it. The whole Dashboard, asked first, and then `now`, go to Python before
-/// they keep a plan, log a row or make a folder. The ask lives in
-/// `work/feed/`, so `work/` is there and must not gain anything.
-fn an_open_ask_is_forwarded() {
-    let fresh = case("now-open-ask", Want::NowPython).bare();
-    let asked_case = case("now-open-ask", Want::NowPython)
+/// The full Dashboard and its Right now block use a current open ask.
+fn an_open_ask_stays_native() {
+    let asked_case = case("now-open-ask", Want::Same)
         .bare()
         .file("work/feed/events.jsonl", ASK);
-    let dir = tempfile::tempdir().unwrap();
-    let [ours, theirs, control] = ["native", "python", "control"].map(|n| dir.path().join(n));
-    make(&asked_case, &ours);
-    make(&asked_case, &theirs);
-    make(&fresh, &control);
-    let want = python(VIEWS, &vars(&asked_case, &theirs), &["/api/focus/now"]);
-    assert!(want[0].contains("Synthetic review"), "{want:?}");
-
-    // Without the ask the same home answers, so the ask is why it hands over.
-    let state = front(&vars(&fresh, &control));
-    assert!(get(&state, "/api/focus").is_some());
-
-    let mut env = vars(&asked_case, &ours);
-    env.retain(|(key, _)| *key != "CAREERBREW_EVENTS");
-    std::env::remove_var("CAREERBREW_EVENTS");
-    let state = front(&env);
-    let data = ours.join("data");
-    let mut before = std::collections::BTreeMap::new();
-    tree(&data, &data, &mut before);
-    for path in ["/api/focus", "/api/focus/now"] {
-        assert_eq!(get(&state, path), None, "{path}");
-        assert!(!data.join(PLAN_FILE).exists(), "{path}: a plan was kept");
-        assert_eq!(plan_rows(&data), 0, "{path}");
-        let mut after = std::collections::BTreeMap::new();
-        tree(&data, &data, &mut after);
-        assert_eq!(after, before, "{path}");
-    }
+    check(&asked_case, &["/api/focus", "/api/focus/now"]);
 }
 
 /// One test: the views read the data folder from the process environment.
@@ -813,11 +769,7 @@ fn the_planner_views_answer_as_python_or_hand_over() {
             let dir = tempfile::tempdir().unwrap();
             make(&case, dir.path());
             let state = front(&vars(&case, dir.path()));
-            for path in [
-                "/api/week?days=x",
-                "/api/week?days=%35",
-                "/api/week?days=+5",
-            ] {
+            for path in ["/api/week?days=x"] {
                 assert_eq!(get(&state, path), None, "{path}");
             }
         }
@@ -828,5 +780,5 @@ fn the_planner_views_answer_as_python_or_hand_over() {
     }
     day_plan_rows_match_python();
     today_hand_overs_write_nothing();
-    an_open_ask_is_forwarded();
+    an_open_ask_stays_native();
 }

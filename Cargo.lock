@@ -558,6 +558,7 @@ dependencies = [
  "careerbrew-career",
  "careerbrew-day",
  "careerbrew-exercises",
+ "careerbrew-feed",
  "careerbrew-learn",
  "careerbrew-memory",
  "careerbrew-policy",
@@ -582,6 +583,7 @@ dependencies = [
  "sha2",
  "shlex",
  "tempfile",
+ "url",
 ]
 
 [[package]]

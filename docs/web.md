@@ -491,3 +491,9 @@ installed plugins and reads the inbox with the shared plugin source inventory.
 Reopening a suggestion hidden as done elsewhere saves the owner's choice to
 keep it open and rebuilds the day log. The same control rejects a suggestion
 that is already open.
+
+
+Today and Right now can suggest an open feed ask that fits before the next
+meeting or workday end. They leave out future asks and links with credentials.
+Today can also suggest a task that fits in the free time outside its plan.
+Week accepts the URL-escaped day counts a browser can send.

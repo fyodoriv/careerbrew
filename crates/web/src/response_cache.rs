@@ -91,7 +91,7 @@ impl View {
         target: &str,
     ) -> Option<BuildResult> {
         let data = match self {
-            Self::Asks => work_rest::feed_asks(ctx),
+            Self::Asks => work_rest::feed_asks(ctx, target),
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),

@@ -46,6 +46,18 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         "day/inbox.json",
         r#"{"items":[{"id":"synthetic-question","status":"open","type":"question","kind":"impact","text":"What changed?","data":{"title":"Synthetic work"}}]}"#,
     );
+    write(
+        "work/feed/events.jsonl",
+        concat!(
+            r#"{"id":"open","source":"synthetic","kind":"review","at":"2026-11-20T09:00:00+00:00","title":"Synthetic ask","triage":"act","url":"javascript:example"}"#,
+            "\n",
+            r#"{"id":"closed","source":"synthetic","kind":"review","at":"2026-11-20T08:00:00+00:00","title":"Resolved ask","triage":"act","ask_mark":"done","ask_marked_at":"2026-11-20T09:30:00+00:00"}"#,
+            "\n",
+            r#"{"id":"personal","source":"synthetic","kind":"review","at":"2026-11-20T09:30:00+00:00","title":"Personal synthetic ask","triage":"act","personal":true}"#,
+            "\n"
+        ),
+    );
+    write("settings.yaml", "timezone: Etc/UTC\n");
     std::env::set_var("HOME", home.path());
     std::env::set_var("CAREERBREW_HOME", &root);
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
@@ -110,4 +122,16 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
     assert_eq!(inbox["inbox"][0]["text"], "What changed?");
     assert_eq!(inbox["groups"], json!([]));
     assert_eq!(inbox["expired"], json!([]));
+    let (status, asks) = get(&state, "/api/feed/asks?limit=1");
+    assert_eq!(status, 200);
+    assert_eq!(
+        asks,
+        json!({
+            "asks": [{
+                "id":"open","source":"synthetic","kind":"review","at":"2026-11-20T09:00:00+00:00",
+                "title":"Synthetic ask","url":"","waiting_minutes":60,"work_minutes":60,"overdue":false
+            }],
+            "total":1,"limit":1000,"events":3,"overdue_hours":8,"closed_today":1
+        })
+    );
 }
