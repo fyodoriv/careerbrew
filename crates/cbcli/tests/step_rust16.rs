@@ -106,6 +106,19 @@ const QUESTIONS_SEALED: Setup = Setup {
     ],
 };
 
+const QUESTION_HISTORY: Setup = Setup {
+    id: "question-history",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("day/work-2026-11-20.json", QUESTIONS_TODAY),
+        (
+            "day/work-2026-11-17.json",
+            r#"{"questions":[{"id":"q-bbbb2222","step":"review","text":"Old synthetic duplicate","createdAt":"2026-11-17T07:00:00+00:00"}]}"#,
+        ),
+    ],
+};
+
 const REDACTION: Setup = Setup {
     id: "redaction-input",
     cli: &[],
@@ -212,15 +225,23 @@ fn day_wrap_refuses_what_it_cannot_match() {
 fn day_question_list_matches_python() {
     strict(NOW);
     let label = "day.question.list";
-    for setup in [&PLAIN, &QUESTIONS, &QUESTIONS_SEALED] {
+    for setup in [&PLAIN, &QUESTIONS, &QUESTIONS_SEALED, &QUESTION_HISTORY] {
         let home = prepare_setup(setup);
         for args in [
             &["day", "question", "list"][..],
             &["day", "question", "list", "--json"],
+            &["day", "question", "list", "--all"],
+            &["day", "question", "list", "--all", "--json"],
         ] {
             assert_same(&home, args, true, &format!("{label} in {}", setup.id));
         }
     }
+    let home = prepare_setup(&QUESTION_HISTORY);
+    assert_same_tty(
+        &home,
+        &["day", "question", "list", "--all", "--json"],
+        label,
+    );
 }
 
 #[test]
@@ -254,6 +275,12 @@ fn day_question_close_matches_python() {
     let home = prepare_setup(&QUESTIONS);
     for id in ["q-aaaa1111", "q-cccc3333", "q-bbbb2222", "q-missing"] {
         assert_same(&home, &["day", "question", "close", id], true, label);
+        assert_same(
+            &home,
+            &["day", "question", "close", id, "--already-done"],
+            true,
+            label,
+        );
     }
     assert_same(
         &prepare_setup(&PLAIN),

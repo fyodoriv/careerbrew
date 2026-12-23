@@ -381,13 +381,17 @@ pub fn add(
 }
 
 pub fn open_records(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
+    listed(root, day, false)
+}
+
+pub fn listed(root: &Path, day: NaiveDate, include_closed: bool) -> Result<Vec<Value>> {
     let at = crate::now();
     let mut out: Vec<Value> = Vec::new();
     for current in days(day).into_iter().rev() {
         for question in records(root, current)? {
             let ident = text(field(&question, "id"));
             out.retain(|old| text(field(old, "id")) != ident);
-            if text(field(&question, "closed")).is_empty() {
+            if include_closed || text(field(&question, "closed")).is_empty() {
                 let mut question = question;
                 question["day"] = json!(current.format("%Y-%m-%d").to_string());
                 question["age"] = json!(age(&text(field(&question, "createdAt")), at));
