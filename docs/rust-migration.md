@@ -4474,9 +4474,14 @@ It differs from Python's error text and asks the user to check progress.
 The hosted checks must reject every missing or mistyped attempt field
 before the first write. Check file types independently of decoding and
 require zero visible fragments of a sensitive phrase across a line break.
-The Python and Rust writers have no common schedule lock. Two simultaneous
-grades can lose a card. Issue #1590
-tracks a single lock around both writers' read and save operations.
+
+#### Concurrent drill grades (#1590)
+
+- **Hypothesis** — Two grades can overwrite each other when each reads the same schedule. Both writers can preserve both cards by locking the tutor directory from the read through the readiness update.
+- **Measurement** — On hosted native-cli, run `cargo test --locked -p careerbrew-cli --test parity concurrent_first_grades`. Start two Python writers, two Rust writers and a mixed pair ten times each. Pause a writer at the attempt append to check the directory lock.
+- **Success** — All 30 pairs finish with two distinct cards, two matching attempts and two readiness rows. Neither writer releases the lock before the attempt append.
+- **Pivot** — If one pair loses a row or stalls, keep the writers on one serialized path until they agree.
+- **Anchor** — [Python tutor grade writer](https://github.com/fyodoriv/careerbrew/blob/011bda764743354b2ccb5c49f2935c78ee4f913b/src/careerbrew/tutor/engine.py#L165-L185) (2026).
 
 ### rust-22: Port exercise execution and complexity checks
 
