@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rust-tooling: builds the release-tree developer binary on demand.
 # Public-readiness checks for the open-source release. The release plan is in the project
 # journal, which is not part of the public tree.
 # Prints one line per exposure surface, S1 to S22: id, kind, status, count, label. Then one summary line.
@@ -33,7 +34,7 @@
 # PUBLIC_READINESS_STEP_SECONDS sets the time limit of one S17 step. S10 reads licences from installed Python packages and from CARGO_HOME.
 # S14 finds the gh text guard and the public push list next to the `gh` on PATH
 # (DOTFILES_PUBLIC_PUSH_ALLOWLIST names another list).
-# Known limits: see the top of scripts/public-readiness.py. The pattern file's minimum version
+# The pattern file's minimum version
 # is not checked here; a missing file or an empty pattern fails S1.
 set -euo pipefail
 set +x # never trace the private pattern
@@ -42,18 +43,20 @@ cd "$(dirname "$0")/.."
 release=0
 for arg in "$@"; do [ "$arg" = --release ] && release=1; done
 
-py=.venv/bin/python
-[ -x "$py" ] || py=python3
-
 # A pattern from the caller's shell never stands in for the file, and no child inherits one.
 unset OSS_READINESS_INTERNAL_PATTERN PUBLIC_READINESS_PATTERN PUBLIC_READINESS_PATTERN_FILE PUBLIC_READINESS_PATTERN_FD
-[ "$release" = 1 ] || exec "$py" scripts/public-readiness.py "$@"
+binary="${PUBLIC_READINESS_BIN:-}"
+if [ -z "$binary" ]; then
+  target="${CARGO_TARGET_DIR:-target}"
+  # The readiness binary runs on this host, even during a cross-build.
+  env -u CARGO_BUILD_TARGET cargo build --quiet --locked -p careerbrew-xtask --bin release-tree --target-dir "$target"
+  binary="$target/debug/release-tree"
+fi
+[ "$release" = 1 ] || exec "$binary" --readiness "$@"
 
 env_file="${OSS_READINESS_ENV:-$HOME/.config/oss-readiness/oss-readiness.env}"
 pattern=""
-found=""
 if [ -r "$env_file" ]; then
-  found=1
   # A subshell loads the file, so nothing else from it reaches this script.
   pattern="$(
     set +eu
@@ -62,6 +65,5 @@ if [ -r "$env_file" ]; then
     printf '%s' "${OSS_READINESS_INTERNAL_PATTERN:-}"
   )" || pattern=""
 fi
-# The pattern goes to this one process through a pipe on descriptor 3. It is never in an
-# environment or an argument list, and no child of that process inherits the pipe.
-PUBLIC_READINESS_PATTERN_FD=3 PUBLIC_READINESS_PATTERN_FILE="$found" exec "$py" scripts/public-readiness.py "$@" 3< <(printf '%s' "$pattern")
+# Only the native check reads the pipe. The build runs before the pattern is loaded.
+exec "$binary" --readiness "$@" < <(printf '%s' "$pattern")

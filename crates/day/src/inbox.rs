@@ -1995,7 +1995,7 @@ pub fn decide_group_checked<'s>(
             "none of the {count} suggestions you confirmed is still open in group {group}: look again (careerbrew day inbox)"
         ));
     }
-    let current = members
+    let current = shown
         .iter()
         .filter_map(|id| plan.item(id))
         .collect::<Vec<_>>();

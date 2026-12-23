@@ -487,10 +487,10 @@ fn fixture() -> Fixture {
     let root = tmp.join("repo");
     fs::create_dir_all(root.join("scripts")).unwrap();
     let mut r = Repo::at(root, tmp);
-    for name in ["public-readiness.sh", "public-readiness.py"] {
-        let source = fs::read(project().join("scripts").join(name)).unwrap();
-        put(&r.root.join("scripts").join(name), &source, Some(0o755));
-    }
+    let wrapper = "scripts/public-readiness.sh";
+    let source = fs::read(project().join(wrapper)).unwrap();
+    put(&r.root.join(wrapper), &source, Some(0o755));
+    r.set("PUBLIC_READINESS_BIN", env!("CARGO_BIN_EXE_release-tree"));
     r.script("scripts/leak-check.sh", CLEAN_SCAN);
     r.write("pyproject.toml", pyproject());
     r.write(
@@ -1682,7 +1682,8 @@ fn executable(path: &Path) -> bool {
 
 /// A written release tree as its own repository, with no commit yet.
 fn released_copy(repo: &Repo, out: &Path) -> Repo {
-    let released = Repo::at(out.to_path_buf(), repo.tmp.clone());
+    let mut released = Repo::at(out.to_path_buf(), repo.tmp.clone());
+    released.set("PUBLIC_READINESS_BIN", repo.var("PUBLIC_READINESS_BIN"));
     released.git(&["init", "-q"]);
     released
 }
@@ -1691,6 +1692,25 @@ fn write_tree(repo: &Repo) -> (PathBuf, Output) {
     let out = repo.tmp.join("out");
     let r = repo.raw(&["--write-release-tree", out.to_str().unwrap()]);
     (out, r)
+}
+
+#[test]
+fn export_accepts_an_alias_outside_the_checkout_and_refuses_one_inside_it() {
+    let repo = fixture();
+    let alias = repo.tmp.join("alias");
+    symlink(&repo.tmp, &alias).unwrap();
+    let out = alias.join("release");
+    assert!(repo
+        .raw(&["--write-release-tree", out.to_str().unwrap()])
+        .status
+        .success());
+    assert!(repo.tmp.join("release").join(EXCLUDE).is_file());
+
+    let link = repo.tmp.join("checkout-alias");
+    symlink(&repo.root, &link).unwrap();
+    let into_checkout = link.join("release");
+    repo.refused(&["--write-release-tree", into_checkout.to_str().unwrap()]);
+    assert!(!into_checkout.exists());
 }
 
 /// The list stays in the release tree, so a --released run on a commit of that tree signs the same hash.
@@ -1705,7 +1725,7 @@ fn the_written_release_tree_is_the_tree_the_checks_read_and_a_run_inside_it_give
     assert_eq!(r.status.code(), Some(0));
     assert_eq!(
         text(&r.stdout).trim(),
-        "public-readiness: wrote 14 file(s), left out 2"
+        "public-readiness: wrote 13 file(s), left out 2"
     );
     assert!(!out.join("docs/journal").exists() && out.join(EXCLUDE).exists());
     assert!(out.join("LINK.md").is_symlink());
@@ -1782,7 +1802,7 @@ fn a_list_that_does_not_work_is_an_error_that_blocks_both_modes_and_every_tree_a
         (Some("docs/journal/\n!docs/journal/seed.md\n".into()), 0),
         (Some("docs/journal/\n!docs/journal/\n".into()), 0),
         // The list leaves every file out.
-        (Some(everything.into()), 13),
+        (Some(everything.into()), 12),
         // The list leaves itself out.
         (Some(format!("docs/journal/\n{EXCLUDE}\n")), 1),
     ];
@@ -2065,6 +2085,26 @@ fn a_python_dependency_fails_s10_unless_its_licence_is_known_and_accepted() {
             "{licence}"
         );
     });
+}
+
+#[test]
+fn s10_uses_the_checkout_venv_when_another_env_is_active() {
+    let mut repo = fixture();
+    repo.unset("PYTHONPATH");
+    let metadata = "lib/python3.12/site-packages/samplelib-1.0.dist-info/METADATA";
+    let active = repo.tmp.join("active-venv");
+    for (prefix, license) in [
+        (repo.root.join(".venv"), "MIT"),
+        (active.clone(), "GPL-3.0-only"),
+    ] {
+        put(
+            &prefix.join(metadata),
+            format!("Name: samplelib\nVersion: 1.0\nLicense-Expression: {license}\n").as_bytes(),
+            None,
+        );
+    }
+    repo.set("VIRTUAL_ENV", active);
+    assert_eq!(repo.public().at("S10"), ("pass", 0));
 }
 
 #[test]
@@ -2992,6 +3032,16 @@ fn not_identifiers() -> Vec<String> {
     ]
 }
 
+#[test]
+fn s22_scans_the_end_of_a_large_text_file() {
+    let repo = fixture();
+    let mut text = "read the handbook for next steps and record a trace here\n".repeat(18_000);
+    text.push_str(&format!("{}\n", ip([10, 97, 23, 1])));
+    repo.write("docs/long.md", text);
+    repo.commit();
+    assert_eq!(repo.public().at("S22"), ("fail", 1));
+}
+
 /// A tree with one planted identifier fails S22 with one finding.
 fn one_identifier(repo: &Repo) {
     let r = repo.public();
@@ -3198,29 +3248,46 @@ fn an_unexpected_failure_of_the_script_ends_with_status_2_and_one_summary_line()
     }
 }
 
-/// Call one function of the script, for a case that no command line can ask for.
-fn call(repo: &Repo, code: &str, argument: &str) -> String {
-    let load = "import json,runpy,sys\nm=runpy.run_path('scripts/public-readiness.py')\n";
-    let out =
-        output(
-            repo.command("python3")
-                .args(["-B", "-c", &format!("{load}{code}"), argument]),
-        );
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    text(&out.stdout).trim_end_matches('\n').to_string()
+#[test]
+fn indented_comments_and_waivers_are_read_from_the_allowlist() {
+    let repo = fixture();
+    repo.installed("samplelib", "License-Expression: GPL-3.0-only", "1.0");
+    let allow = "  # a note\n\t#another\npyproject.toml  \nREADME.md  \n";
+    repo.write(ALLOW, allow);
+    repo.commit();
+    assert_eq!(repo.public().at("S10"), ("fail", 1));
+
+    repo.write(
+        ALLOW,
+        format!("{allow}  S10 python:samplelib GPL-3.0-only a reason\n"),
+    );
+    repo.commit();
+    repo.public().all(&["S3", "S10", "S22"], ("pass", 0));
+    assert!(repo.line("S10", &[]).contains("allowed=1"));
 }
 
 #[test]
-fn an_indented_comment_in_the_allowlist_is_a_comment() {
-    let repo = fixture();
-    let code = "class OneFile:\n    def text(self, _path):\n        return sys.argv[1]\nprint(json.dumps(m['allow_lines'](OneFile())))";
-    let lines = call(
-        &repo,
-        code,
-        "  # a note\n\t#another\nREADME.md  \n\n  S10 python:x MIT why\n",
+fn the_wrapper_builds_for_the_host_when_a_cargo_target_is_set() {
+    let mut repo = fixture();
+    let expected = repo.stdout(&["--tree-hash"]);
+    let native = repo.var("PUBLIC_READINESS_BIN");
+    repo.set("FIXTURE_RELEASE_TREE", native);
+    repo.unset("PUBLIC_READINESS_BIN");
+    repo.set("CARGO_BUILD_TARGET", "fixture-cross-target");
+    let target = repo.tmp.join("native-build");
+    repo.set("CARGO_TARGET_DIR", target);
+    repo.script(
+        "tools/cargo",
+        r#"#!/bin/sh
+set -eu
+test -z "${CARGO_BUILD_TARGET+x}"
+mkdir -p "$CARGO_TARGET_DIR/debug"
+ln -s "$FIXTURE_RELEASE_TREE" "$CARGO_TARGET_DIR/debug/release-tree"
+"#,
     );
-    let lines: Vec<String> = serde_json::from_str(&lines).unwrap();
-    assert_eq!(lines, ["README.md", "S10 python:x MIT why"]);
+    let path = prefixed(&repo.root.join("tools"), &repo.var("PATH"));
+    repo.set("PATH", path);
+    assert_eq!(repo.stdout(&["--tree-hash"]), expected);
 }
 
 #[test]
@@ -3291,18 +3358,25 @@ fn a_damaged_gate_log_never_breaks_the_failed_step_names() {
         ),
     ];
     for (id, line) in bad {
-        let copy = repo.tmp.join(id);
         let after = good.replace("unit", "types");
         let log = [good.as_bytes(), &line, after.as_bytes()].concat();
-        put(&copy.join(".metrics/events.jsonl"), &log, None);
-        let names = call(
-            &repo,
-            "print(m['failed_steps'](sys.argv[1]))",
-            copy.to_str().unwrap(),
+        let bytes = log.iter().map(|b| format!("\\{b:03o}")).collect::<String>();
+        for path in ["scripts/setup.sh", "scripts/doctor.sh"] {
+            repo.script(path, PASSING);
+        }
+        repo.script(
+            "scripts/check.sh",
+            &format!(
+                "#!/bin/sh\nmkdir -p .metrics\nprintf '{bytes}' > .metrics/events.jsonl\nexit 1\n"
+            ),
         );
-        assert!(
-            ["(unit+types)", "(unit)"].contains(&names.as_str()),
-            "{id}: {names}"
-        );
+        repo.commit();
+        let result = repo.line("S17", &["--first-run"]);
+        let expected = if id == "partial-last-line" {
+            "(unit)"
+        } else {
+            "(unit+types)"
+        };
+        assert!(result.contains(expected), "{id}: {result}");
     }
 }

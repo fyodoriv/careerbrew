@@ -100,11 +100,17 @@ pub(super) fn ok(stdout: String, code: i32) -> Option<Outcome> {
 /// binary was built from; the console script names its own checkout in
 /// `CAREERBREW_NATIVE_REPO`. Another checkout goes to Python.
 pub(super) fn same_repo() -> bool {
-    let Some(repo) = std::env::var_os("CAREERBREW_NATIVE_REPO") else {
-        return true;
-    };
+    std::env::var_os("CAREERBREW_NATIVE_REPO").is_none_or(|repo| matches_repo(Path::new(&repo)))
+}
+
+/// A caller from outside the CLI must name the checkout it serves.
+pub(super) fn named_same_repo() -> bool {
+    std::env::var_os("CAREERBREW_NATIVE_REPO").is_some_and(|repo| matches_repo(Path::new(&repo)))
+}
+
+fn matches_repo(repo: &Path) -> bool {
     let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    match (Path::new(&repo).canonicalize(), built.canonicalize()) {
+    match (repo.canonicalize(), built.canonicalize()) {
         (Ok(a), Ok(b)) => a == b,
         _ => false,
     }
