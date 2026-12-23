@@ -1054,13 +1054,29 @@ fn day_loop_refuses_what_it_cannot_match() {
         "day.loop",
     );
     refuses(&home, &["day", "loop", "stop", "--id", "it's"], "day.loop");
-    for setup in [&ODD_LOOP, &BAD_LOOPS, &REDACTION] {
+    for setup in [&ODD_LOOP, &REDACTION] {
         let home = prepare_setup(setup);
         refuses(&home, &["day", "loop", "status"], "day.loop");
         refuses(
             &home,
             &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
             "day.loop",
+        );
+    }
+    let damaged = prepare_setup(&BAD_LOOPS);
+    for args in [
+        &["day", "loop", "status"][..],
+        &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
+    ] {
+        let got = observe(&damaged, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(
+            got.stdout.contains("saved loop records are invalid; repair the loop store"),
+            "{got:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(damaged.data.join("day/loops.json")).unwrap(),
+            r#"{"loops": {}}"#
         );
     }
 }
