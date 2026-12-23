@@ -2959,7 +2959,7 @@ fn goal_replan_uses_the_queue_saved_by_a_second_writer() {
             let path = ctx.root.join("goals.yaml");
             let goal = serde_json::json!({"title":"Learn graphs","kind":"learn","topics":["graphs"],"minutes_per_day":30});
             let other = "queue: [{id: later, title: Later review, kind: learn, date: '2026-12-07', minutes_per_day: 30}]\n";
-            careerbrew_web::goals_act::set_owner_goal(
+            let answer = careerbrew_web::goals_act::set_owner_goal(
                 ctx,
                 &repo(),
                 &goal,
@@ -2973,6 +2973,7 @@ fn goal_replan_uses_the_queue_saved_by_a_second_writer() {
             )
             .unwrap()
             .unwrap();
+            assert!(answer.starts_with("upcoming goal set: Later review."), "{answer}");
             assert_eq!(std::fs::read_to_string(path).unwrap(), other);
             let text = std::fs::read_to_string(ctx.root.join("day/plan-2026-12-07.json")).unwrap();
             let plan: serde_json::Value = serde_json::from_str(&text).unwrap();
