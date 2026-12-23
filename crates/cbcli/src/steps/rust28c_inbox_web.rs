@@ -193,6 +193,10 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                         }
                     }
                     Some("source") if !group => {}
+                    Some("plugin")
+                        if !inbox::get(item, "data")
+                            .and_then(|data| inbox::get(data, "task"))
+                            .is_some_and(inbox::truthy) => {}
                     _ => return Err(unavailable),
                 }
             }

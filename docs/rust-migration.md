@@ -12885,3 +12885,5 @@ The task and approval comparisons preserve existing records when adding a task o
 The Week reader uses the offset before the clock change for a skipped or repeated local hour. Today and Right now still check the offsets of the plan they could save, and a fixed-offset clock pin that changes elapsed work time still hands over.
 
 When Today already decided a suggestion, Notifications compares the saved resolution and refusal with Python. Notifications for goal and feed changes stay open in the ledger.
+
+An Inbox plugin suggestion without a task can be acknowledged natively. The acknowledgement keeps the task list and rebuilds the same day log.

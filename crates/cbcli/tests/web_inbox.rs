@@ -274,7 +274,7 @@ fn compare_decision(record: &Value, case: &Value) {
 fn decisions_with_open_proposals_match_python() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_inbox_mixed_proposals.json")).unwrap();
-    assert_eq!(cases.len(), 5);
+    assert_eq!(cases.len(), 6);
     let record = fixture();
     for case in cases {
         compare_decision(&record, &case);
