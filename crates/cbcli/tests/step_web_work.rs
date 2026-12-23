@@ -338,6 +338,61 @@ fn work_answers_as_python_on_every_home() {
     }
     team_standup();
     source_health();
+    locked_decision_views();
+}
+
+fn locked_decision_views() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_locked_decision_views.json")).unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        for (name, content) in case["before"].as_object().unwrap() {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content.as_str().unwrap()).unwrap();
+        }
+        clock("2026-11-20T10:00", "UTC");
+        std::env::set_var("HOME", home.path());
+        std::env::set_var("CAREERBREW_HOME", &root);
+        std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+        std::env::set_var("CAREERBREW_EVENTS", "on");
+        std::env::set_var("CAREERBREW_NOTIFY", "off");
+        let state = State::new(
+            Context::from_env().unwrap(),
+            PORT,
+            Some(TOKEN.to_owned()),
+            home.path().join("dist"),
+        );
+        let route = case["route"].as_str().unwrap();
+        let (status, answer) = promise_request(&state, "POST", route);
+        assert_eq!(serde_json::json!(status), case["status"], "{route}");
+        assert_eq!(answer, case["answer"], "{route}");
+        for (name, content) in case["files"].as_object().unwrap() {
+            assert_eq!(
+                std::fs::read_to_string(root.join(name)).unwrap(),
+                content.as_str().unwrap(),
+                "{route} {name}"
+            );
+        }
+        let log = std::fs::read_to_string(root.join("logs/events.jsonl")).unwrap();
+        let events: Vec<Value> = log
+            .lines()
+            .filter_map(|line| {
+                let mut event: Value = serde_json::from_str(line).unwrap();
+                let event_map = event.as_object_mut().unwrap();
+                if event_map.get("event").and_then(Value::as_str) == Some("web.api") {
+                    return None;
+                }
+                for field in ["ts", "ms", "v"] {
+                    event_map.remove(field);
+                }
+                Some(event)
+            })
+            .collect();
+        assert_eq!(&events, case["events"].as_array().unwrap(), "{route}");
+    }
 }
 
 fn source_health() {
@@ -571,14 +626,61 @@ fn queued_promise_close(home: &Home) {
     let (status, promises) = promise_request(&state, "GET", "/api/promises");
     assert_eq!(status, 200);
     assert_eq!(promises["promises"][0]["name"], "synthetic");
-    let replacement = "projects:\n  synthetic: {kind: project, title: Synthetic title}\n";
     let target = "/api/promises/%73ynthetic/done";
-    std::thread::scope(|scope| {
-        let lock = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&path))
-            .unwrap();
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let replacements = [
+        (
+            "projects:\n  synthetic: {kind: project, title: Synthetic title}\n",
+            400,
+            "no promise synthetic",
+        ),
+        (
+            "projects:\n  synthetic: {kind: promise, title: Replacement promise, sources: []}\n",
+            409,
+            "the promise changed",
+        ),
+    ];
+    for (replacement, expected_status, message) in replacements {
+        std::fs::write(&path, promise).unwrap();
+        let (status, body) = queued_replacement(&state, &path, &lock, target, replacement);
+        assert_eq!(status, expected_status, "{body}");
+        assert!(body["error"].as_str().unwrap().contains(message));
+    }
+
+    let path = home.data.join("day/notifications.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        r#"{"items":[{"id":"sample","status":"new"}],"popups":[]}"#,
+    )
+    .unwrap();
+    let replacement =
+        r#"{"items":[{"id":"sample","status":"new","headline":"Replacement notice"}],"popups":[]}"#;
+    let (status, body) = queued_replacement(
+        &state,
+        &path,
+        &home.data.join("day/notifications.lock"),
+        "/api/notifications/sample/read",
+        replacement,
+    );
+    assert_eq!(status, 409, "{body}");
+    assert!(body["error"]
+        .as_str()
+        .unwrap()
+        .contains("the notification changed"));
+}
+
+fn queued_replacement(
+    state: &State,
+    path: &std::path::Path,
+    lock: &std::path::Path,
+    target: &str,
+    replacement: &str,
+) -> (u16, Value) {
+    let answer = std::thread::scope(|scope| {
+        let lock = careerbrew_vault::lock::acquire_exact(lock).unwrap();
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (done_tx, done_rx) = std::sync::mpsc::channel();
-        let state = &state;
         scope.spawn(move || {
             started_tx.send(()).unwrap();
             done_tx
@@ -587,20 +689,16 @@ fn queued_promise_close(home: &Home) {
         });
         started_rx.recv().unwrap();
         let waiting = done_rx.recv_timeout(std::time::Duration::from_millis(100));
-        std::fs::write(&path, replacement).unwrap();
+        std::fs::write(path, replacement).unwrap();
         drop(lock);
         assert!(
             matches!(waiting, Err(std::sync::mpsc::RecvTimeoutError::Timeout)),
             "{waiting:?}"
         );
-        let (status, body) = done_rx.recv().unwrap();
-        assert_eq!(status, 400);
-        assert!(body["error"]
-            .as_str()
-            .unwrap()
-            .contains("no promise synthetic"));
+        done_rx.recv().unwrap()
     });
     assert_eq!(std::fs::read_to_string(path).unwrap(), replacement);
+    answer
 }
 
 #[test]

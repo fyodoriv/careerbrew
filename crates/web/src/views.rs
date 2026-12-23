@@ -1141,8 +1141,17 @@ fn note_row(
 /// notifications and the status block with their current feed and inbox targets.
 pub fn notifications_get(ctx: &Context) -> Option<J> {
     let state = read_map(ctx, "day/notifications.json")?;
-    let items = map_list(&state, "items")?;
-    let popups = map_list(&state, "popups")?;
+    notifications_in(ctx, &state, None)
+}
+
+/// Build Notifications from the proposed state and any staged Inbox decision.
+pub(crate) fn notifications_in(
+    ctx: &Context,
+    state: &[(Canon, Canon)],
+    changed_inbox: Option<&[Canon]>,
+) -> Option<J> {
+    let items = map_list(state, "items")?;
+    let popups = map_list(state, "popups")?;
     let mut unconfirmed = Vec::new();
     for p in &popups {
         if let Some(Canon::Str(s)) = mget(p, "launch_state") {
@@ -1167,7 +1176,14 @@ pub fn notifications_get(ctx: &Context) -> Option<J> {
             .iter()
             .map(|row| careerbrew_live::notify::ask_key(row, &entries))
             .collect();
-        let (_, inbox) = careerbrew_day::inbox::load(&ctx.store(), &ctx.root).ok()?;
+        let saved;
+        let inbox = match changed_inbox {
+            Some(items) => items,
+            None => {
+                saved = careerbrew_day::inbox::load(&ctx.store(), &ctx.root).ok()?.1;
+                &saved
+            }
+        };
         fn index(rows: &[Canon]) -> Option<BTreeMap<&str, &Canon>> {
             rows.iter()
                 .map(|row| Some((careerbrew_day::inbox::cstr(row, "id")?, row)))
@@ -1175,7 +1191,7 @@ pub fn notifications_get(ctx: &Context) -> Option<J> {
         }
         let targets = NoticeTargets {
             feed: index(&feed)?,
-            inbox: index(&inbox)?,
+            inbox: index(inbox)?,
             live,
         };
         for r in &items {

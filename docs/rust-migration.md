@@ -12291,6 +12291,9 @@ notes before it saves the project and the decision.
 The day log reads questions among all open proposals, including a reopened
 suggestion to add a task from a ticket. Inbox also reads older task links
 and displays ordinary web addresses with explicit ports or IPv6 hosts.
+Closing a promise or deciding a notification builds the changed view under
+the lock before it saves. A notification can use the staged Inbox rows when
+that decision also edits the Inbox.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 

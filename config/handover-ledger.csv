@@ -263,3 +263,4 @@ POST /api/inbox/*,Accept a new source for a regular project with other kinds of 
 POST /api/inbox/*,Reopen an expired new-task proposal and rebuild the same day log.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1923
 GET /api/feed/health,Read live source health from direct and adapter receipts with fractional timestamps.,crates/live/src/health.rs::snapshot,normal,done,#1923
 POST /api/inbox/*,Reopen or dismiss an agent task with a legacy link and web addresses with explicit ports.,crates/day/src/inbox.rs::view_rows;crates/day/src/inbox.rs::decide_checked,normal,done,#1923
+POST /api/notifications/*;POST /api/promises/*,Build the saved response when accepting a task suggestion or closing a promise.,crates/web/src/work_rest.rs::post,state,done,#1923

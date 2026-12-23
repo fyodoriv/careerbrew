@@ -418,6 +418,12 @@ pub(crate) fn promises(ctx: &Context) -> Option<J> {
     let top = read_stored(ctx, "work/projects.yaml", true)?;
     let top = map_or_empty(&top)?;
     let projects = map_or_empty(mget(top, "projects").unwrap_or(&Canon::Null))?;
+    make_dirs(ctx, &["work"])?;
+    promises_in(ctx, projects)
+}
+
+/// Build Commitments from stored or staged project records.
+pub(crate) fn promises_in(ctx: &Context, projects: &[(Canon, Canon)]) -> Option<J> {
     let today = today(ctx);
     let mut rows = Vec::new();
     for (name, record) in projects {
@@ -442,7 +448,6 @@ pub(crate) fn promises(ctx: &Context) -> Option<J> {
             &b.name,
         ))
     });
-    make_dirs(ctx, &["work"])?;
     Some(json::obj(vec![
         (
             "promises",
