@@ -11161,3 +11161,11 @@ Gap until #1499: only the native CLI serves in-process. With
   the separate `web-component` front only.
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
+
+### Collect evidence only once (#699)
+
+- **Hypothesis**: Checking report history before collection and ending retries at the first write keeps one collection from replacing its own new-evidence count.
+- **Measurement**: Run hosted native-cli with synthetic sources. Supply an unsupported report name, a tied report order and a failed latest page. Compare the stored files, source calls, evidence count and events. Repeat with pages off.
+- **Success**: Each refusal leaves 0 changes and starts 0 sources. A late page error leaves 1 collection, its original count and 0 retries.
+- **Pivot**: Stop on 1 repeated call, 1 changed file on refusal or 1 lost new item.
+- **Anchor**: Python's `report.write` and `report._new_id` in `src/careerbrew/report.py` (2026) and issue #699.
