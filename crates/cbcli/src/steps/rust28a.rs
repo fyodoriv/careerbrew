@@ -89,6 +89,8 @@ fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let view = args.text("view").unwrap_or("today");
+    // `say` redacts what is printed; a list Rust cannot read is Python's.
+    let terms = ctx.say_terms()?;
     let (port, url) = running_url(ctx, view)?;
     if !server::open_browser(&url) {
         return outcome(
@@ -99,10 +101,8 @@ fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     let shown = if view.is_empty() { "today" } else { view };
-    outcome(
-        format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}\n"),
-        0,
-    )
+    let line = format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}\n");
+    super::said(outcome(line, 0)?, &terms, super::Said::One)
 }
 
 /// `careerbrew notify open` with no id; an id marks it read first, so it refuses.
@@ -241,8 +241,9 @@ fn wanted_native(vault: &Context, ctx: &Ctx) -> Option<bool> {
     )
 }
 
-/// The kind of server a start launches now, as `day/web.json` saves it.
-fn wanted_kind(vault: &Context, ctx: &Ctx) -> Option<&'static str> {
+/// The kind of server a start launches now, as `day/web.json` saves it:
+/// the rule of Python's `server.wanted_kind`.
+pub(super) fn wanted_kind(vault: &Context, ctx: &Ctx) -> Option<&'static str> {
     Some(if wanted_native(vault, ctx)? {
         "native"
     } else {

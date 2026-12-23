@@ -161,9 +161,20 @@ def test_every_changes_case_is_asked_again_when_the_two_reads_race() -> None:
     assert not any(oracle.is_racy(c) for c in FIXTURE["cases"] if not c["path"].startswith("/api/changes"))
 
 
+def _built_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A built web app, without which the wanted server is python."""
+    from careerbrew import server
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>")
+    monkeypatch.setattr(server, "DIST", dist)
+
+
 def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from careerbrew import config, server
 
+    _built_app(monkeypatch, tmp_path)
     default, check, _help = config.DEFAULTS["web_server"]
     assert default == "python"
     assert check("native") == "native"
@@ -241,6 +252,7 @@ def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, ho
     """Real processes, both directions, and a server whose kind was never saved (#1499)."""
     from careerbrew import config, server, store
 
+    _built_app(monkeypatch, tmp_path)
     front = tmp_path / name
     shutil.copy2(candidate, front)
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
@@ -267,6 +279,7 @@ def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, ho
 def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
     from careerbrew import config, server
 
+    _built_app(monkeypatch, tmp_path)
     oracle = _oracle_module()
     port = oracle._free_port()
     old = int(_start(port, started)["pid"])
@@ -300,6 +313,29 @@ def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Pat
         with pytest.raises(RuntimeError, match="is taken"):
             server.start_background(taken.getsockname()[1])
     old_still_serves()
+
+
+def test_a_team_plugin_keeps_one_python_server_over_two_starts(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
+    """The Rust CLI starts python under a team plugin; a start from Python must keep that server (#1499)."""
+    from careerbrew import config, plugins, server
+    from careerbrew.cli import main
+
+    plugin = tmp_path / "example-plugin"
+    plugin.mkdir()
+    (plugin / plugins.MANIFEST).write_text("name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n")
+    (plugin / "teams.yaml").write_text("team-a: {}\n")
+    assert main(["plugin", "add", str(plugin)]) == 0
+    _built_app(monkeypatch, tmp_path)
+    front = tmp_path / "web-component"
+    front.write_text("#!/bin/sh\nexit 1\n")
+    front.chmod(0o755)
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    config.set_value("web_server", "native")
+    assert server.wanted_kind() == "python"
+    port = _oracle_module()._free_port()
+    first = _start(port, started)
+    assert first["kind"] == "python"
+    assert _start(port, started)["pid"] == first["pid"]
 
 
 def test_a_start_stops_only_the_process_that_holds_the_answering_address(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
