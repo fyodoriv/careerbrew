@@ -24,6 +24,11 @@ fn main() {
         let written = std::io::stdout().write_all(body.as_bytes());
         std::process::exit(i32::from(written.is_err()));
     }
+    // The watcher loop `day watch on` starts: it runs until `day watch off`,
+    // so it has no `cli.run` row.
+    if args.first().map(String::as_str) == Some("__day-watch") {
+        std::process::exit(careerbrew_cli::steps::rust28a::run_watcher(&args[1..]));
+    }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),
