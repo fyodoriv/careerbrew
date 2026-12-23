@@ -349,6 +349,43 @@ fn connector_guide_and_plugin_error_with_terms() {
 }
 
 #[test]
+fn outlook_collection_leaves_a_denied_device_connector_to_python() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "collect-denied-device-outlook",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\ntimezone: Etc/UTC\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+        ],
+    });
+    let args = ["work", "collect"];
+    assert_refused_unwritten(&h, &args, "outlook denied by plugin");
+    let (out, _) = compare_live(&h, &args, false, "outlook denied by plugin");
+    assert!(out
+        .stdout
+        .contains("connector outlook is not allowed by plugin policy"));
+    assert!(!out.events.iter().any(|row| row.contains("secret.missing")));
+}
+
+#[test]
+fn verification_hands_proxy_settings_to_python_before_token_resolution() {
+    strict(NOW);
+    let mut h = home();
+    with_env(&mut h, "HTTPS_PROXY", "http://127.0.0.1:9");
+    with_env(&mut h, "NO_PROXY", "api.github.com");
+    assert_refused_unwritten(
+        &h,
+        &["connect", "github", "--ref", "env:MISSING_SYNTHETIC"],
+        "configured proxy",
+    );
+}
+
+#[test]
 fn connector_policy_refuses_before_resolving_or_writing() {
     strict(NOW);
     let mut h = prepare_setup(&Setup {

@@ -4,7 +4,7 @@ The [feature inventory](feature-inventory.md#connect) lists what connector setup
 
 ## Connectors
 
-Native connector verification accepts an explicit environment, Keychain, or 1Password reference. A failed identity check leaves the saved connector unchanged. Collection can refresh an existing Outlook device sign-in through the connector transport. The feed pull can use the configured Outlook reader.
+Native connector verification accepts an explicit environment, Keychain, or 1Password reference. A failed identity check leaves the saved connector unchanged. Collection can refresh an existing Outlook device sign-in through the connector transport. The feed pull can use the configured Outlook reader. Verification and collection with a configured proxy use the Python transport. Collection applies plugin connector policy before reading a token.
 
 careerbrew reads your own activity from work tools and turns it into evidence (metadata only: title, date, link, tags). Evidence never holds message bodies or document text. The work feed is different: it keeps each event's original, a message's text included, encrypted for `feed_keep_days` days (default 30, see [Work feed](#work-feed)).
 
