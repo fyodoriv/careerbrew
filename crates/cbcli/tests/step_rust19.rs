@@ -994,11 +994,16 @@ fn jobs_strategy_refuses_before_writing() {
             cli: &[],
             files,
         });
+        // Two checks of one URL: the newest one counts, as in Python.
+        if files[0].0 == "career-ops/data/liveness-checks.tsv" {
+            same(&home, &args, files[0].0);
+            continue;
+        }
         let mut before = Vec::new();
         walk(&home.data, &home.data, &mut before);
         before.sort();
         let direct = observe(&home, &args, &Side::Native);
-        assert_eq!(direct.code, Some(64));
+        assert_eq!(direct.code, Some(64), "{}", files[0].0);
         assert_eq!(direct.files, before);
         refused(&home, &args, files[0].0);
     }
