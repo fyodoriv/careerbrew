@@ -108,10 +108,19 @@ def main() -> None:
         ("not-json", linked, "<html>synthetic</html>", False, [yes]),
         ("sent-twice", linked, SENT, False, [yes, yes]),
         ("not-connected", plain, SENT, False, [yes]),
+        # An invented private word, split over two lines of one printed text.
+        ("preview-of-a-split-term", plain | {"sensitive-terms.txt": "zephyrword\n"}, SENT, True, [[*send, "--text", "Shipped zephyr\nword today."]]),
     ]
     record: dict[str, object] = {"now": NOW, "cases": []}
     with tempfile.TemporaryDirectory() as folder:
+        # The same home twice: the mark of an earlier send, without and with `--again`.
+        # Only the mark can keep the first one from a second post. The loop adds the file.
+        cases += [("marked", linked, SENT, False, [yes]), ("marked-again", linked, SENT, False, [[*yes, "--again"]])]
+        mark = "day/pm-sending-2026-11-30.json"
         for name, home, reply, tty, commands in cases:
+            if name.startswith("marked"):
+                sent = next(case for case in record["cases"] if case["name"] == "sent")  # type: ignore[attr-defined]
+                home = home | {mark: sent["runs"][0]["files"][mark]}
             root = Path(folder).resolve() / name
             replies = root / "replies"
             (replies / "slack.com").mkdir(parents=True)

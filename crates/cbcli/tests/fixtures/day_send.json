@@ -846,6 +846,216 @@
     }
    ],
    "tty": false
+  },
+  {
+   "home": {
+    ".plaintext": "",
+    "sensitive-terms.txt": "zephyrword\n",
+    "settings.yaml": "pm_slack: '#synthetic'\n"
+   },
+   "name": "preview-of-a-split-term",
+   "reply": "{\"ok\": true, \"channel\": \"C0SYNTH01\", \"ts\": \"1700000000.000100\"}",
+   "runs": [
+    {
+     "args": [
+      "day",
+      "send",
+      "--text",
+      "Shipped zephyr\nword today."
+     ],
+     "code": 2,
+     "events": [
+      {
+       "event": "day.plan",
+       "meetings": 0,
+       "status": "ok",
+       "tasks": 0
+      },
+      {
+       "event": "day.plan",
+       "meetings": 0,
+       "status": "ok",
+       "tasks": 0
+      },
+      {
+       "event": "day.log",
+       "items": 0,
+       "status": "ok"
+      },
+      {
+       "event": "work.ladder_grade",
+       "lines": 1,
+       "none": 7,
+       "status": "ok",
+       "strong": 0
+      },
+      {
+       "command": "day.send",
+       "event": "cli.run",
+       "saves": "pm_update",
+       "status": "fail",
+       "via": "cli"
+      }
+     ],
+     "files": {
+      ".plaintext": "",
+      "day/log-2026-11-30.md": "# Work log 2026-11-30\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-01\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+      "day/plan-2026-11-30.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-30\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+      "day/pm-shown-2026-11-30.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+      "sensitive-terms.txt": "zephyrword\n",
+      "settings.yaml": "pm_slack: '#synthetic'\n"
+     },
+     "stdout": "would post to #synthetic:\nDaily update 2026-11-30\n\nShipped [REDACTED] today.\nnot sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+    }
+   ],
+   "tty": true
+  },
+  {
+   "home": {
+    ".plaintext": "",
+    "day/pm-sending-2026-11-30.json": "{\n  \"4730c19940df173340e7f4a3\": {\n    \"1\": true\n  }\n}",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "marked",
+   "reply": "{\"ok\": true, \"channel\": \"C0SYNTH01\", \"ts\": \"1700000000.000100\"}",
+   "runs": [
+    {
+     "args": [
+      "day",
+      "send",
+      "--yes"
+     ],
+     "code": 2,
+     "events": [
+      {
+       "event": "day.plan",
+       "meetings": 0,
+       "status": "ok",
+       "tasks": 0
+      },
+      {
+       "event": "day.plan",
+       "meetings": 0,
+       "status": "ok",
+       "tasks": 0
+      },
+      {
+       "event": "day.log",
+       "items": 0,
+       "status": "ok"
+      },
+      {
+       "event": "work.ladder_grade",
+       "lines": 1,
+       "none": 7,
+       "status": "ok",
+       "strong": 0
+      },
+      {
+       "command": "day.send",
+       "error": "alreadysenterror",
+       "event": "cli.error",
+       "via": "cli"
+      }
+     ],
+     "files": {
+      ".plaintext": "",
+      "day/log-2026-11-30.md": "# Work log 2026-11-30\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-01\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+      "day/plan-2026-11-30.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-30\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+      "day/pm-sending-2026-11-30.json": "{\n  \"4730c19940df173340e7f4a3\": {\n    \"1\": true\n  }\n}",
+      "day/pm-shown-2026-11-30.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+      "settings.yaml": "pm_slack: '#synthetic'\n",
+      "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+     },
+     "stdout": "error: this update was already sent to #synthetic today; confirm to send it again (nothing was sent now)\n"
+    }
+   ],
+   "tty": false
+  },
+  {
+   "home": {
+    ".plaintext": "",
+    "day/pm-sending-2026-11-30.json": "{\n  \"4730c19940df173340e7f4a3\": {\n    \"1\": true\n  }\n}",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "marked-again",
+   "reply": "{\"ok\": true, \"channel\": \"C0SYNTH01\", \"ts\": \"1700000000.000100\"}",
+   "runs": [
+    {
+     "args": [
+      "day",
+      "send",
+      "--yes",
+      "--again"
+     ],
+     "code": 0,
+     "events": [
+      {
+       "event": "day.plan",
+       "meetings": 0,
+       "status": "ok",
+       "tasks": 0
+      },
+      {
+       "event": "day.plan",
+       "meetings": 0,
+       "status": "ok",
+       "tasks": 0
+      },
+      {
+       "event": "day.log",
+       "items": 0,
+       "status": "ok"
+      },
+      {
+       "event": "work.ladder_grade",
+       "lines": 1,
+       "none": 7,
+       "status": "ok",
+       "strong": 0
+      },
+      {
+       "event": "day.pm.send",
+       "source_kind": "slack",
+       "status": "ok"
+      },
+      {
+       "added": 0,
+       "count": 1,
+       "cut": 0,
+       "event": "day.pm.learned",
+       "parts": 0,
+       "rename": 0,
+       "source_kind": "sent",
+       "status": "ok"
+      },
+      {
+       "command": "day.send",
+       "event": "cli.run",
+       "saves": "pm_update",
+       "status": "ok",
+       "via": "cli"
+      }
+     ],
+     "files": {
+      ".plaintext": "",
+      "day/log-2026-11-30.md": "# Work log 2026-11-30\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-12-01\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+      "day/plan-2026-11-30.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-30\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+      "day/pm-edits.jsonl": "{\"body\": \"*Daily update 2026-11-30*\\nNothing recorded yet.\", \"day\": \"2026-11-30\", \"draft\": \"Nothing recorded yet.\", \"edit_rules\": [{\"after\": \"*Daily update 2026-11-30*\", \"before\": \"\", \"change\": \"add\", \"day\": \"2026-11-30\", \"rule\": \"include this missing work when fresh sources support it\"}], \"from\": \"sent\", \"saved\": \"2026-11-30T10:00:00+00:00\", \"shown\": \"Nothing recorded yet.\"}\n",
+      "day/pm-sending-2026-11-30.json": "{\n  \"4730c19940df173340e7f4a3\": {\n    \"1\": true,\n    \"2\": true\n  }\n}",
+      "day/pm-sent-2026-11-30.md": "*Daily update 2026-11-30*\nNothing recorded yet.\n",
+      "day/pm-sent-outcome-2026-11-30.json": "{\n  \"digest\": \"a4df0201b89ddf3496003787\",\n  \"revision\": \"<random>\"\n}",
+      "day/pm-sent-receipt-2026-11-30.json": "{\n  \"id\": \"slack:C0SYNTH01:1700000000.000100\"\n}",
+      "day/pm-shown-2026-11-30.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+      "settings.yaml": "pm_slack: '#synthetic'\n",
+      "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+     },
+     "stdout": "sent to Slack #synthetic\n"
+    }
+   ],
+   "tty": false
   }
  ],
  "now": "2026-11-30T10:00:00"

@@ -11087,13 +11087,14 @@ It hands over to Python (exit 64) before the first write, when:
 - the web route would hand over or refuse (no destination, no connector, a proxy, a ranked project, a plugin);
 - the update is already marked as sent and `--again` is not given;
 - the preview has a content check or an unlinked reference;
-- the home holds a file this command does not serve, such as an earlier sent update.
+- the home holds a file this command does not serve, such as an earlier sent update or a source in `work/sources.yaml`.
 
 After the post nothing hands over, so one command never posts twice.
+The output is redacted one Python `say` text at a time, so a private word split over two lines is found.
 `tests/oracles/record_day_send.py` records Python's output, files and events, with a recorded Slack reply.
 
 **Hypothesis.** The web route's send decision serves the command with no second copy of the guards.
-**Measurement.** `cargo test --locked -p careerbrew-cli --test step_day_send` replays 11 recorded cases; `config/python-need.csv` counts the command.
+**Measurement.** `cargo test --locked -p careerbrew-cli --test step_day_send` replays 14 recorded cases; `config/python-need.csv` counts the command.
 **Success.** `day send` needs no Python on a terminal in the census home, and every compared output, file and event equals Python's.
 **Pivot.** If more than 5 compared cases differ, hand over every send with `--yes` and keep only the preview.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).

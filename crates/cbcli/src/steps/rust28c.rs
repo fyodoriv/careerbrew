@@ -110,6 +110,9 @@ const COMPETENCIES: &[(&str, &str)] = &[
 /// The draft `pm_report` builds when nothing is recorded.
 const EMPTY_DRAFT: &str = "Nothing recorded yet.";
 
+const NOT_YET: &str =
+    "not sent: add --yes to post it to Slack (agents: only after the user says yes)";
+
 const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -252,7 +255,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 None
             };
             save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
-            let (stdout, code) = if unlinked > 0 {
+            // One entry per Python `say`: each text is redacted whole, so a term
+            // split over two of its lines is found.
+            let (texts, code): (Vec<String>, i32) = if unlinked > 0 {
                 emit(
                     ctx,
                     "day.pm.draft",
@@ -265,17 +270,20 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     ],
                 );
                 (
-                    format!("not sent: {unlinked} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number\n"),
+                    vec![format!("not sent: {unlinked} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number")],
                     1,
                 )
             } else if via == "email" {
                 (
-                    format!(
-                        "mailto:{}?subject={}&body={}\nopen that link to get a draft in your mail app; you press send\n",
-                        quote(&cfg.email),
-                        quote(&subject),
-                        quote(text)
-                    ),
+                    vec![
+                        format!(
+                            "mailto:{}?subject={}&body={}",
+                            quote(&cfg.email),
+                            quote(&subject),
+                            quote(text)
+                        ),
+                        "open that link to get a draft in your mail app; you press send".to_owned(),
+                    ],
                     0,
                 )
             } else if let Some(live) = live {
@@ -289,7 +297,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                                 careerbrew_web::pm_send::NOT_SAVED
                             )
                         };
-                        (format!("sent to Slack {}{warning}\n", sent.to), 0)
+                        (vec![format!("sent to Slack {}{warning}", sent.to)], 0)
                     }
                     Err(failure) => return send_failed(ctx, failure, &terms),
                 }
@@ -299,20 +307,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 } else {
                     &cfg.slack
                 };
-                let mut out = format!("would post to {to}:\n{subject}\n\n{text}\n");
+                let mut out = vec![format!("would post to {to}:\n{subject}\n\n{text}")];
                 // The draft's one line has no project and no impact record.
                 if log.draft != EMPTY_DRAFT {
-                    out.push_str("\nWhy it matters (for you only, never sent):\n  Other: Not sure: no impact recorded yet (careerbrew work impact).\n");
+                    out.push("\nWhy it matters (for you only, never sent):\n  Other: Not sure: no impact recorded yet (careerbrew work impact).".to_owned());
                 }
-                out.push_str(
-                    "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n",
-                );
+                out.push(NOT_YET.to_owned());
                 (out, 2)
             } else {
-                let mut out = String::new();
+                let mut out = Vec::new();
                 if log.draft != EMPTY_DRAFT {
                     // `_why_shown`: one owner-only note for the draft's one line.
-                    out.push_str("why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\n");
+                    out.push("why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)".to_owned());
                 }
                 if !checks.is_empty() {
                     // `dict.fromkeys`: each rule once, in order of appearance.
@@ -322,15 +328,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                             rules.push(rule);
                         }
                     }
-                    out.push_str(&format!(
-                        "content checks: {} ({})\n",
+                    out.push(format!(
+                        "content checks: {} ({})",
                         checks.len(),
                         rules.join(", ")
                     ));
                 }
-                out.push_str(
-                    "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n",
-                );
+                out.push(NOT_YET.to_owned());
                 (out, 2)
             };
             // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
@@ -346,7 +350,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     ("via", F::S(ctx.env.caps.via)),
                 ],
             );
-            super::said(done(stdout, code, false), &terms, super::Said::Lines)
+            let stdout = texts
+                .iter()
+                .map(|text| super::say_text(text, &terms))
+                .collect::<String>();
+            Some(done(stdout, code, false))
         }
         _ => None,
     }

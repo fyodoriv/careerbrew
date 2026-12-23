@@ -65,7 +65,7 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
     let record: Value = serde_json::from_str(FIXTURE).unwrap();
     let now = record["now"].as_str().unwrap();
     let cases = record["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 11);
+    assert_eq!(cases.len(), 14);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let dir = tempfile::tempdir().unwrap();
@@ -113,8 +113,10 @@ fn the_recorded_runs_print_write_and_log_as_python_does() {
             let label = format!("{name}, run {nth}");
             let stdout = String::from_utf8(out.stdout).unwrap();
             // A second send and a send with no connector are Python's to
-            // word: it hands over and writes nothing.
-            if name == "not-connected" || (name == "sent-twice" && nth == 1) {
+            // word: it hands over and writes nothing. In `marked` only the
+            // check for an earlier send can stop the post: `marked-again`
+            // runs the same home with `--again` and sends.
+            if name == "not-connected" || name == "marked" || (name == "sent-twice" && nth == 1) {
                 assert_eq!(out.status.code(), Some(64), "{label}: {stdout}");
                 assert!(stdout.is_empty(), "{label}: {stdout}");
                 let mut held = Map::new();
