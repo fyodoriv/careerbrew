@@ -262,7 +262,8 @@ fn compare_decision(record: &Value, case: &Value) {
     for (name, text) in case["before"].as_object().unwrap() {
         home.write(name, text.as_str().unwrap());
     }
-    let (status, answer) = served(&home.post(route, &json!({})));
+    let body = case.get("body").cloned().unwrap_or_else(|| json!({}));
+    let (status, answer) = served(&home.post(route, &body));
     assert_eq!(json!(status), case["status"], "{route}");
     assert_eq!(answer, case["answer"].as_str().unwrap(), "{route}");
     assert_eq!(home.files(), case["files"], "{route}");
@@ -273,7 +274,7 @@ fn compare_decision(record: &Value, case: &Value) {
 fn decisions_with_open_proposals_match_python() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_inbox_mixed_proposals.json")).unwrap();
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 5);
     let record = fixture();
     for case in cases {
         compare_decision(&record, &case);

@@ -12869,3 +12869,5 @@ Bulk encryption skips symlinks. Damaged installed files can still go through the
 **Standup across daylight saving (#1831).** A window can span an offset change. Standup compares a local evidence or proof time on the wall clock and an offset-bearing time by instant. Its proof freshness cutoff moves on the wall clock.
 
 **Inbox requests waiting on the decision lock (#1831).** The group dismissal comparison covers a confirmed member dismissed while waiting and checks the response, files, and events against Python. The single-decision checks also verify that replacing the target under the lock returns 409 before any write.
+
+A memory question for a regular project can use a file path in the native Inbox. The handler checks the updated project and Inbox before saving.
