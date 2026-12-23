@@ -139,18 +139,17 @@ The deck keeps improving: the `card-explainer` skill writes cards with `prompts/
 
 The `careerbrew-card-refresh` skill keeps the whole deck small and current: public and private cards alike. It checks each card against `prompts/card-rules.md` (five hard rules a script checks, and judgment rules with a source each: Wozniak's twenty rules, Matuschak, the Tech Interview Handbook, staff-engineer guides), then keeps, rewrites, merges, deletes, or adds cards.
 
-- Run `cargo run --quiet --locked -p careerbrew-tutor --bin card-refresh -- check` for native review counts. Add `--list` for IDs and reasons. Exit 1 means cards need review. Exit 2 means the command could not read the inputs or options.
+- Run `scripts/card-refresh.sh check` for native review counts. Add `--list` for IDs and reasons. Exit 1 means cards need review. Exit 2 means the command could not read the inputs or options.
 - Replace `check` with `export --deck public --needs` to print the cards that need work. The private deck contains personal text. Export it only to a trusted local destination. The reader never creates a missing key.
 - Use `reapply --dry-run` after an import to count cards to remove and rewrite. Run `reapply` to save only the changed decks. The native command refuses linked destinations or names that would select another file.
-- Keep using the Python script for `apply` to record a new plan.
-- `uv run python scripts/card-refresh.py check` is the dry run: per deck, how many cards need review and why (reason codes only), ending with `rules <hash>: N change(s) needed`.
+- `scripts/card-refresh.sh check` ends with `rules <hash>: N change(s) needed`. The version still uses the full text of the rules file, including the original script name.
 - `apply <plan> --dry-run --keep` validates a plan and prints counts per action; `apply <plan>` writes it.
 - A rewrite or a merge target keeps its id, so its review history stays. A merged or deleted card stops being scheduled.
 - A private card that a public card already answers is deleted, so you practise the refreshed public card. Your own stories stay private, shortened to a cue.
 - Decisions on private cards are saved encrypted in `tutor/card-refresh.json`. After a Notion import, `reapply` puts them back.
 - Changing `prompts/card-rules.md` sends every card back for review; the hosted checks fail until the public deck is reviewed again.
 
-The Rust checks in `crates/tutor/tests/card_refresh.rs` run the refresh script against a separate temporary vault for each test. US-125 checks a dry run, a merge, a personal card and re-import recovery. The public deck check reads the committed cards without changing them.
+The Rust checks in `crates/tutor/tests/card_refresh.rs` run the native binary against a separate temporary vault for each test. US-125 checks a dry run, a merge, a personal card and re-import recovery. The public deck check reads the committed cards without changing them.
 
 ### Company names in public cards
 

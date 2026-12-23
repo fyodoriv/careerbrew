@@ -4448,6 +4448,14 @@ and the static help pages. It runs no study or job command.
   The rust-20 records above predate these cases and are stale; they rerun
   in the batched hosted measurement job.
 
+#### Study card reviews (US-125, #1680)
+
+`scripts/card-refresh.sh` runs the tutor binary for check, export, apply and reapply.
+The writer validates the plan before it saves a deck. The reviewed plan stays on disk after a refusal or a dry run.
+Public cards use the same privacy checks as the publisher and also check names from the application log.
+An unreadable application log stops the plan. Each deck is replaced separately, so an I/O failure can leave earlier changes saved.
+The historical script name in `prompts/card-rules.md` remains part of the review hash. The commands in the skill use the native entry point.
+
 ### rust-21: Port teacher, goals, practice and mistake tracking
 
 - **Depends on:** `rust-19`, `rust-20`, `rust-22`.

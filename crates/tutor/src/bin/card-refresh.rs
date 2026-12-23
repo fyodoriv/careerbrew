@@ -11,6 +11,24 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
         "reapply" if flags.iter().all(|s| s == "--dry-run") => Some(Request::Reapply {
             dry_run: !flags.is_empty(),
         }),
+        "apply" => {
+            let (mut plan, mut dry_run, mut keep) = (None, false, false);
+            for arg in flags {
+                match arg.as_str() {
+                    "--dry-run" => dry_run = true,
+                    "--keep" => keep = true,
+                    path if plan.is_none() && !path.starts_with('-') => {
+                        plan = Some(std::path::Path::new(path))
+                    }
+                    _ => return None,
+                }
+            }
+            Some(Request::Apply {
+                plan: plan?,
+                dry_run,
+                keep,
+            })
+        }
         "export" => {
             let (mut private, mut topic) = (None, None);
             let (mut needs, mut explanations) = (false, false);
@@ -54,9 +72,32 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let Some(request) = parse(&args) else {
-        eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations] | reapply [--dry-run]");
+        eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations] | apply PLAN [--dry-run] [--keep] | reapply [--dry-run]");
         return ExitCode::from(2);
     };
+    // Set the process environment once, before any worker or vault access.
+    let root = match std::env::var_os("CAREERBREW_HOME") {
+        None => std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../private"),
+        Some(value) if value.to_string_lossy().trim().is_empty() => {
+            eprintln!("card-refresh: empty CAREERBREW_HOME");
+            return ExitCode::from(2);
+        }
+        Some(value) => {
+            let path = std::path::PathBuf::from(value);
+            if let Ok(relative) = path.strip_prefix("~") {
+                let Some(home) = std::env::var_os("HOME") else {
+                    return ExitCode::from(2);
+                };
+                std::path::PathBuf::from(home).join(relative)
+            } else if path.to_string_lossy().starts_with('~') {
+                eprintln!("card-refresh: use an absolute home path");
+                return ExitCode::from(2);
+            } else {
+                path
+            }
+        }
+    };
+    std::env::set_var("CAREERBREW_HOME", root);
     match refresh::run(request) {
         Ok((clean, report)) => {
             print!("{report}");

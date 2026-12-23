@@ -119,23 +119,14 @@ impl Case {
     }
 
     fn refresh(&self, args: &[&str], status: i32) -> String {
-        let python = run(
-            self.command().arg("scripts/card-refresh.py").args(args),
-            status,
-        );
-        if matches!(args[0], "check" | "export") {
-            let native = run(self.native().args(args), status);
-            assert_eq!(native, python, "{args:?}");
-            return native;
-        }
-        python
+        run(self.native().args(args), status)
     }
 
     fn plan(&self, items: Value, dry: bool, status: i32) -> String {
         let path = self.home.path().join("plan.yaml");
         fs::write(&path, items.to_string()).unwrap();
-        let mut cmd = self.command();
-        cmd.args(["scripts/card-refresh.py", "apply"]).arg(&path);
+        let mut cmd = self.native();
+        cmd.arg("apply").arg(&path);
         if dry {
             cmd.args(["--dry-run", "--keep"]);
         }
@@ -343,9 +334,7 @@ fn reimport_restores_deleted_and_rewritten_decisions() {
     assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), before);
     assert_eq!(c.refresh(&["check", "--list"], 1), needed);
     let ledger = fs::read(c.root.join(LEDGER)).unwrap();
-    let expected = c.refresh(&["reapply"], 0);
-    let restored = c.records(NOTION);
-    c.seed_private(NOTION, &rows);
+    let expected = "private cards removed again 1, rewritten again 1\n";
     let imported = fs::read(c.root.join(NOTION)).unwrap();
     assert_eq!(
         run(c.native().args(["reapply", "--dry-run"]), 0),
@@ -353,7 +342,12 @@ fn reimport_restores_deleted_and_rewritten_decisions() {
     );
     assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), imported);
     assert_eq!(run(c.native().arg("reapply"), 0), expected);
-    assert_eq!(c.records(NOTION), restored);
+    assert_eq!(
+        c.records(NOTION)["cards"],
+        json!([
+            {"id":"notion-2", "question":"New question?", "answer":"Synthetic.", "tags":[], "topic":"general"}
+        ])
+    );
     let sealed = fs::read(c.root.join(NOTION)).unwrap();
     assert!(sealed.starts_with(careerbrew_vault::MAGIC));
     assert_eq!(
@@ -409,19 +403,8 @@ fn committed_public_cards_meet_the_current_rules() {
     let deck = repo().join("knowledge/cards");
     assert!(deck.is_dir());
     let out = run(
-        c.command()
-            .env("CAREERBREW_PUBLIC_CARDS", deck)
-            .args(["scripts/card-refresh.py", "check"]),
+        c.native().env("CAREERBREW_PUBLIC_CARDS", deck).arg("check"),
         0,
-    );
-    assert_eq!(
-        run(
-            c.native()
-                .env("CAREERBREW_PUBLIC_CARDS", repo().join("knowledge/cards"))
-                .arg("check"),
-            0
-        ),
-        out
     );
     assert!(!out.contains("public: 0 card(s)"));
     assert!(out.contains("0 change(s) needed"));
@@ -585,4 +568,115 @@ fn a_restore_cannot_drop_an_unrelated_unfinished_card() {
     let before = fs::read(c.root.join(MINE)).unwrap();
     run(c.native().arg("reapply"), 2);
     assert_eq!(fs::read(c.root.join(MINE)).unwrap(), before);
+}
+
+#[test]
+fn an_application_name_or_private_term_stops_the_whole_plan() {
+    let c = Case::new();
+    let current = card(HEAP);
+    c.seed(std::slice::from_ref(&current));
+    let before = fs::read(c.public_file()).unwrap();
+    let term = ["fixture", "joined", "term"].join("");
+    let name = ["Synthetic", "Applicant"].join("");
+    c.store()
+        .write_yaml(
+            &c.root.join("profile.yaml"),
+            &to_canon(&json!({"name":term})),
+        )
+        .unwrap();
+    c.store()
+        .write_text(
+            &c.root.join("jobs/applications.jsonl"),
+            &json!({"company":format!("{name}, Ltd.")}).to_string(),
+        )
+        .unwrap();
+    for token in [&name, &term] {
+        let output = c.plan(json!([
+            {"deck":"private","action":"add","question":"One?","answer":"First."},
+            {"deck":"public","action":"rewrite","id":current["id"],"question":format!("How would you handle {token} today?")}
+        ]),false,1);
+        assert!(!output.contains(token));
+        assert!(output.contains("nothing written"));
+        assert_eq!(fs::read(c.public_file()).unwrap(), before);
+        assert!(!c.root.join(LEDGER).exists());
+        assert!(!c.root.join(MINE).exists());
+    }
+}
+
+#[test]
+fn sealed_plans_keep_the_reviewed_target_and_private_tags() {
+    let c = Case::new();
+    let plan = c.root.join("review.yaml");
+    let rows = json!([
+        {"deck":"private","action":"add","question":"Where?","answer":"Here.","tags":["A","B","C","D","E","F"]},
+        {"deck":"private","action":"add","question":"When?","answer":"Now."}
+    ]);
+    c.store().write_yaml(&plan, &to_canon(&rows)).unwrap();
+    let original = fs::read(&plan).unwrap();
+    run(c.native().arg("apply").arg(&plan).arg("--keep"), 0);
+    assert_eq!(fs::read(&plan).unwrap(), original);
+    let cards = c.records(MINE);
+    let first = &cards["cards"][0];
+    assert_eq!(first["tags"], json!(["a", "b", "c", "d", "e"]));
+    let id = first["id"].as_str().unwrap();
+    let into = &cards["cards"][1]["id"];
+    c.apply(json!([{"action":"merge","deck":"private","id":id,"into":into}]));
+    assert_eq!(c.records(LEDGER)["cards"][id]["into"], *into);
+    assert_eq!(c.records(MINE)["cards"], json!([cards["cards"][1]]));
+}
+
+#[test]
+fn a_private_plan_preserves_other_files_and_an_empty_home_is_refused() {
+    let c = Case::new();
+    c.seed(&[card(HEAP)]);
+    let public = fs::read(c.public_file()).unwrap();
+    c.seed_private(
+        NOTION,
+        &json!([{"id":"unrelated","question":"Why?", "answer":"Because."}]),
+    );
+    let other = fs::read(c.root.join(NOTION)).unwrap();
+    let plan = json!([{"deck":"private","action":"add","question":"When?", "answer":"Today."}]);
+    let path = c.home.path().join("plan.yaml");
+    fs::write(&path, plan.to_string()).unwrap();
+    run(
+        c.native()
+            .env("CAREERBREW_HOME", "")
+            .arg("apply")
+            .arg(&path),
+        2,
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), plan.to_string());
+    c.apply(plan);
+    assert_eq!(fs::read(c.public_file()).unwrap(), public);
+    assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), other);
+    let id = &c.records(MINE)["cards"][0]["id"];
+    let before = fs::read(c.root.join(MINE)).unwrap();
+    let reject = c.plan(
+        json!([{"deck":"private","action":"rewrite","id":id,"answer":""}]),
+        false,
+        1,
+    );
+    assert!(reject.contains("missing answer"));
+    assert_eq!(fs::read(c.root.join(MINE)).unwrap(), before);
+}
+
+#[test]
+fn a_bad_public_merge_and_an_invalid_deck_leave_every_card_in_place() {
+    let c = Case::new();
+    let a = card(HEAP);
+    c.seed(std::slice::from_ref(&a));
+    let before = fs::read(c.public_file()).unwrap();
+    let text = c.plan(
+        json!([
+            {"deck":"public","action":"merge","id":a["id"],"into":a["id"]},
+            {"deck":"bad","action":"delete","id":a["id"]},
+        ]),
+        false,
+        1,
+    );
+    assert!(text.contains("2 plan item(s) refused; nothing written"));
+    assert_eq!(fs::read(c.public_file()).unwrap(), before);
+    assert!(!c.root.join(LEDGER).exists());
+    c.apply(json!([{"deck":"public","action":"delete","id":a["id"]}]));
+    assert!(!c.public_file().exists());
 }
