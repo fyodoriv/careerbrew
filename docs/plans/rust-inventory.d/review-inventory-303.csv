@@ -1,0 +1,3 @@
+xtask/src/review_inventory.rs,keep-native,rust-00,Bounded GitHub review inventory adapter for the work-day watch cycle
+xtask/src/bin/review-github-inventory.rs,keep-native,rust-00,Program the owner names as the review inventory command
+xtask/tests/review_github_inventory.rs,keep-native,rust-00,Pagination stability deadline and process-ownership controls
