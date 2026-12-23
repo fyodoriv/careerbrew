@@ -481,7 +481,7 @@ fn usage() -> (f64, f64) {
 }
 
 /// `watch.notify(text)`: `osascript` shows one pop-up (10 s at most).
-fn pop_up(message: &str) -> Option<()> {
+pub(super) fn pop_up(message: &str) -> Option<()> {
     if !pops_up() {
         return Some(());
     }

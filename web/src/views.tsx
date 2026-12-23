@@ -1081,9 +1081,27 @@ const STATUS_ORDER: { status: Status; label: string }[] = [
   { status: "no-data", label: "no data" },
 ];
 
+function HandoversCard() {
+  const q = useData(api.handovers);
+  const d = q.data;
+  if (!d) return q.error && !q.loading ? <BlockError label="hand-overs" error={q.error} retry={q.reload} /> : null;
+  return (
+    <Section title="Hand-overs to Python" block="handovers">
+      {d.share !== null && <p className="big-number">{d.share}% <span className="muted small">of {d.calls} calls stayed native</span></p>}
+      {d.handed === 0 ? <Empty>No hand-over in the last 7 days.</Empty> : (
+        <DataTable>
+          <thead><tr><th>Command</th><th className="num">Hand-overs</th></tr></thead>
+          <tbody>{d.commands.map((c) => <tr key={c.command}><td><code>{c.command}</code></td><td className="num">{c.count}</td></tr>)}</tbody>
+        </DataTable>
+      )}
+    </Section>
+  );
+}
+
 export function ReviewView() {
   const q = useData(api.review);
   return (
+    <div className="stack">
     <State q={q} label="metrics">
       {(d) => {
         const total = d.metrics.length;
@@ -1107,6 +1125,8 @@ export function ReviewView() {
         );
       }}
     </State>
+    <HandoversCard />
+    </div>
   );
 }
 

@@ -20,7 +20,7 @@ from typing import Any
 
 from . import calendar, events, paths, store
 
-KINDS = ("interview", "learn", "job-search", "promotion", "custom")
+KINDS = ("interview", "learn", "job-search", "promotion", "custom", "grow")
 JOB_HUNT_KINDS = ("interview", "job-search")  # job-hunt data: never saved on a corporate machine
 DEFAULT_MINUTES = 90
 CODING_STEPS = {"technical-phone-screen", "coding-onsite", "online-assessment", "pair-programming", "take-home"}
@@ -39,6 +39,18 @@ def _current(queue: list[dict[str, Any]], today: date | None = None) -> dict[str
     t = (today or calendar.now().date()).isoformat()
     ahead = sorted((g for g in queue if g.get("date") and g["date"] >= t), key=lambda g: g["date"])
     return ahead[0] if ahead else next((g for g in queue if not g.get("date")), None)
+
+
+def study_goal(today: date | None = None) -> dict[str, Any] | None:
+    """The goal that drives lessons and study blocks: the current goal, except that on a corporate role
+    a `grow` goal anywhere in the queue wins over a promotion or custom goal (US-133)."""
+    from . import machine
+
+    queue = load()["queue"]
+    goal = _current(queue, today)
+    if (not goal or goal.get("kind") in ("promotion", "custom")) and machine.role() == "corporate":
+        return next((g for g in queue if g.get("kind") == "grow"), goal)
+    return goal
 
 
 def load() -> dict[str, Any]:
@@ -130,7 +142,8 @@ def set_queue(queue: list[dict[str, Any]]) -> dict[str, Any]:
     Titles must differ. An edited goal keeps its id, even after a rename; a goal sent
     without an id gets its title's slug, with `-2`, `-3`, ... when that id is taken.
     """
-    clean = [_clean(g) for g in queue]
+    since = {g["title"].casefold(): g.get("set_at") for g in load()["queue"]}  # an edit keeps its date
+    clean = [_clean({**g, "set_at": g.get("set_at") or since.get(" ".join(str(g.get("title", "")).split()).casefold())}) for g in queue]
     titles = [g["title"].casefold() for g in clean]
     if len(titles) != len(set(titles)):
         raise GoalError("two upcoming goals have the same title; make them different")
@@ -181,6 +194,7 @@ def set_or_queue(goal: dict[str, Any]) -> dict[str, Any]:
     new = _clean({**goal, "id": None})
     same = next((g for g in data["queue"] if g["title"].casefold() == new["title"].casefold()), None)
     new["id"] = same["id"] if same else _free_id(new["title"], {g["id"] for g in data["queue"]})
+    new["set_at"] = (same or new).get("set_at") or new["set_at"]  # an edit never restarts a ramp (US-133)
     others = [g for g in data["queue"] if g["id"] != new["id"]]
     if current and current["id"] != new["id"] and current.get("date") and (not new["date"] or current["date"] < new["date"]):
         return {**set_queue([*others, new]), "kept": current, "replaced": None}
@@ -230,12 +244,25 @@ def focus(goal: dict[str, Any] | None = None) -> dict[str, Any]:
     from .tutor import exercises
 
     goal = goal if goal is not None else load()["upcoming"]
+    if goal and goal.get("kind") == "grow":
+        return _grow_focus(goal)
     out = _focus_by_kind(goal)
     if teaches_ai(goal):  # the AI track first, then the classic patterns the kind picked
         out["patterns"] = [*exercises.AI_PATTERNS, *out["patterns"]]
         if "exercise" not in out["activities"]:
             out["activities"] = ["exercise", *out["activities"]]
     return out
+
+
+def _grow_focus(goal: dict[str, Any]) -> dict[str, Any]:
+    from .tutor import exercises
+
+    topics = goal.get("topics") or []
+    if exercises.AI_TOPIC in topics:
+        patterns = list(exercises.AI_PATTERNS)
+    else:
+        patterns = [p for p in exercises.PATTERNS if p in topics] or list(exercises.PATTERNS)
+    return {"patterns": patterns, "card_topics": topics, "activities": ["exercise", "lesson", "cards"], "why": "growing at your current job"}
 
 
 def _focus_by_kind(goal: dict[str, Any] | None) -> dict[str, Any]:
@@ -280,7 +307,7 @@ def study_blocks(today: date | None = None) -> list[dict[str, Any]]:
     from . import machine
     from .tutor import exercises
 
-    goal = _current(load()["queue"], today)
+    goal = study_goal(today)
     if not goal or (machine.role() == "corporate" and goal["kind"] in ("interview", "job-search")):
         return []  # job-hunt study never lands on a corporate machine
     f = focus(goal)

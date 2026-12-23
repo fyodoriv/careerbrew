@@ -377,6 +377,21 @@ pub(crate) fn which(name: &str) -> Option<PathBuf> {
 /// `self_update.FRESH_SECONDS`: a successful refresh is reused for 30 minutes.
 const FRESH_SECONDS: i64 = 30 * 60;
 
+/// A repair whose failure does not stop the work day.
+fn optional(name: &str) -> bool {
+    matches!(name, "native program" | "web pages")
+}
+
+/// A build script with `--check`: false means that the next call really builds.
+fn script_current(argv: &[String], repo: &Path) -> bool {
+    std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .arg("--check")
+        .current_dir(repo)
+        .output()
+        .is_ok_and(|done| done.status.success())
+}
+
 /// `self_update._clean_heads`: `(top, git status --porcelain=v2 --branch)`
 /// for every checkout, or None when any checkout is dirty, behind, ahead,
 /// detached, or git fails (then no stamp is written or reused).
@@ -597,7 +612,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     root_lock.lock().ok()?;
     let stamp = ctx.root.join("work").join("update-success.json");
     let now = || careerbrew_teacher::now_local(&ctx.root).timestamp();
-    if !force {
+    // A success is not reused while the web pages are gone or cut.
+    let pages = repo.join("scripts/build-web.sh");
+    let check = ["bash".to_owned(), "scripts/build-web.sh".to_owned()];
+    if !force && (!pages.is_file() || script_current(&check, &repo)) {
         if let Some(age) = recent_success(&store, &stamp, now(), &own, &clients, &found) {
             if step_file.is_some() {
                 std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
@@ -667,6 +685,17 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .to_vec(),
             ),
         ];
+        // The daily refresh keeps the native program and the web pages as new
+        // as the source it pulls. Each script puts its result in place by a
+        // rename, so a running process keeps the files it started from.
+        for (name, script) in [
+            ("web pages", "scripts/build-web.sh"),
+            ("native program", "scripts/build-native.sh"),
+        ] {
+            if repo.join(script).is_file() {
+                commands.insert(1, (name, vec!["bash".into(), script.into()]));
+            }
+        }
         let mut blocked = false;
         if agents && repo.join("Agentfile.yaml").is_file() {
             match &agentbrew {
@@ -687,20 +716,28 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         if !blocked {
             for (name, argv) in commands {
+                if optional(name) && !script_current(&argv, &repo) {
+                    eprintln!("{name}: building; this can take several minutes");
+                }
                 let (mut good, mut detail) =
                     careerbrew_setup::preflight::repair_detail(&argv, &repo);
                 if good && name == "launcher" && !careerbrew_setup::preflight::launcher_ready() {
                     (good, detail) = (false, "exit code 0\nlauncher not ready".to_owned());
                 }
                 repairs.push((name.to_owned(), good, detail));
-                if !good {
+                // The day runs without a new program or new pages.
+                if !good && !optional(name) {
                     ok = false;
                     break;
                 }
             }
         }
     }
-    if ok && !write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh) {
+    // A failed build is not a recent success: the next start tries again.
+    if ok
+        && repairs.iter().all(|(_, good, _)| *good)
+        && !write_stamp(&store, &stamp, now(), &own, &clients, &found, &refresh)
+    {
         return None;
     }
 
@@ -763,6 +800,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for (name, good, detail) in &repairs {
             let note = if *good {
                 "ok"
+            } else if name == "native program" {
+                "failed; the work day still starts, on Python"
+            } else if name == "web pages" {
+                "failed; the work day still starts, with the web app as it was"
             } else {
                 "failed; repair this before starting /work"
             };

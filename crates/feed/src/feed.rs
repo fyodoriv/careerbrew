@@ -9,6 +9,7 @@ use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeDelta, Utc};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 pub const TRIAGES: &[&str] = &["act", "fyi", "noise", "mine"];
@@ -106,8 +107,10 @@ fn short(value: &Value, limit: usize) -> String {
 
 pub fn project_label(value: Option<&Value>) -> String {
     let value = match value {
-        Some(Value::Object(_)) => field(value.unwrap_or(&Value::Null), "title")
-            .or_else(|| field(value.unwrap_or(&Value::Null), "name")),
+        Some(Value::Object(project)) => project
+            .get("title")
+            .filter(|title| truthy(Some(title)))
+            .or_else(|| project.get("name")),
         value => value,
     };
     match value {
@@ -311,6 +314,27 @@ pub fn rules(root: &Path) -> Result<Vec<Value>> {
 }
 
 fn glob_matches(value: &str, pattern: &str) -> bool {
+    // fnmatchcase treats a run of stars as one wildcard. The glob
+    // crate reserves two stars for a recursive path component.
+    let mut previous_star = false;
+    let pattern = pattern
+        .chars()
+        .filter(|&ch| {
+            let repeat = previous_star && ch == '*';
+            previous_star = ch == '*';
+            !repeat
+        })
+        .collect::<String>();
+    // fnmatchcase keeps an unmatched opening bracket as text. Escape
+    // only the tail so earlier character classes keep their meaning.
+    let (prefix, tail) = pattern.split_at(pattern.rfind(']').map_or(0, |i| i + 1));
+    let escaped;
+    let pattern = if tail.contains('[') {
+        escaped = format!("{prefix}{}", tail.replace('[', "[[]"));
+        &escaped
+    } else {
+        &pattern
+    };
     glob::Pattern::new(pattern)
         .map(|pattern| pattern.matches(value))
         .unwrap_or(false)
@@ -402,7 +426,7 @@ pub fn signal(item: &Value) -> String {
         || text(field(item, "channel")).is_empty()
         || matches!(
             text(field(item, "kind")).as_str(),
-            "dm" | "mail" | "meeting"
+            "dm" | "mail" | "meeting" | "meeting-notes"
         )
     {
         return String::new();
@@ -542,6 +566,9 @@ fn keep_old(row: &mut Value, old: Option<&Value>) {
             if !kept.is_empty() {
                 row["research"] = json!(kept);
             }
+        }
+        if let Some(review) = old.get("agent_analysis") {
+            row["agent_analysis"] = review.clone();
         }
         if old
             .get("ask_mark")
@@ -1150,7 +1177,7 @@ pub fn retriage(root: &Path) -> Result<Value> {
                 let mut row = analyze(
                     &Value::Object(item),
                     &rule_list,
-                    &text(field(&old, "origin")),
+                    old.get("origin").and_then(Value::as_str).unwrap_or("user"),
                     old.get("marked").and_then(Value::as_bool),
                     &team_rows,
                 );
@@ -1308,6 +1335,37 @@ pub fn mark_ask(root: &Path, event_id: &str, value: &str) -> Result<Value> {
             "an ask is marked not-ask, done, or ask to open it again",
         ));
     }
+    update_mark(root, event_id, |row| {
+        if value == "ask" {
+            if let Some(row) = row.as_object_mut() {
+                row.remove("ask_mark");
+                row.remove("ask_marked_at");
+            }
+        } else {
+            row["ask_mark"] = json!(value);
+            row["ask_marked_at"] = json!(utc(&json!(now_iso()))?);
+        }
+        Ok(())
+    })
+}
+
+/// The owner's decision overrides the classification until the next edit.
+pub fn mark_personal(root: &Path, event_id: &str, personal: bool) -> Result<Value> {
+    update_mark(root, event_id, |row| {
+        row["marked"] = json!(personal);
+        row["personal"] = json!(personal);
+        row["personal_by"] = json!("owner");
+        row["evidence"] =
+            json!(truthy(row.get("evidence_rule")) && row["triage"] == "mine" && !personal);
+        Ok(())
+    })
+}
+
+fn update_mark(
+    root: &Path,
+    event_id: &str,
+    update: impl FnOnce(&mut Value) -> Result<()>,
+) -> Result<Value> {
     careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || -> Result<Value> {
         let mut rows = load(root)?
             .into_iter()
@@ -1318,15 +1376,7 @@ pub fn mark_ask(root: &Path, event_id: &str, value: &str) -> Result<Value> {
                 "no feed event {event_id} (see: careerbrew work feed show --show)"
             )));
         };
-        if value == "ask" {
-            if let Some(row) = row.as_object_mut() {
-                row.remove("ask_mark");
-                row.remove("ask_marked_at");
-            }
-        } else {
-            row["ask_mark"] = json!(value);
-            row["ask_marked_at"] = json!(utc(&json!(now_iso()))?);
-        }
+        update(&mut row)?;
         rows.insert(event_id.into(), row.clone());
         let mut values = rows.values().cloned().collect::<Vec<_>>();
         values.sort_by_key(|row| (text(field(row, "at")), text(field(row, "id"))));
@@ -1423,12 +1473,30 @@ pub fn open_asks(
             let id = text(field(row, "id"));
             let key = keys.get(&id).cloned().unwrap_or_default();
             let at = text(field(row, "at"));
-            text(field(row, "triage")) == "act"
+            needs_user(row)
                 && text(field(row, "ask_mark")).is_empty()
                 && (include_personal || !truthy(field(row, "personal")))
                 && !(!key.is_empty() && answered.get(&key).is_some_and(|answered| answered >= &at))
         })
+        .map(as_reviewed)
         .collect())
+}
+
+/// An agent's stored review decides; the triage decides only without one.
+fn needs_user(row: &Value) -> bool {
+    match field(row, "agent_analysis") {
+        Some(review) => truthy(field(review, "needs_user")),
+        None => text(field(row, "triage")) == "act",
+    }
+}
+
+/// A reviewed ask shows the review's summary and project.
+fn as_reviewed(mut row: Value) -> Value {
+    if let Some(review) = field(&row, "agent_analysis").cloned() {
+        row["title"] = review["summary"].clone();
+        row["project"] = review["project"].clone();
+    }
+    row
 }
 
 pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
@@ -1527,6 +1595,33 @@ pub fn work_minutes(row: &Value, at: DateTime<chrono::FixedOffset>, settings: &V
     seconds / 60
 }
 
+pub struct CycleLock {
+    file: File,
+}
+
+impl CycleLock {
+    pub fn new(root: &Path) -> Result<Self> {
+        let path = root.join("work/live/.cycle.lock");
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let file = OpenOptions::new().append(true).create(true).open(path)?;
+        file.try_lock().map_err(|_| {
+            FeedError::new(
+                "LiveError",
+                "another live cycle is running (wait for it to finish, then run the next one)",
+            )
+        })?;
+        Ok(Self { file })
+    }
+}
+
+impl Drop for CycleLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
+
 pub fn mark_cycle(
     root: &Path,
     required: Option<&[String]>,
@@ -1542,84 +1637,78 @@ pub fn mark_cycle(
     let mut seen = BTreeSet::new();
     let required = wanted
         .into_iter()
-        .filter(|source| seen.insert(source.clone()))
         .map(|source| source_name(&source))
         .collect::<Result<Vec<_>>>()?;
+    let required = required
+        .into_iter()
+        .filter(|source| seen.insert(source.clone()))
+        .collect::<Vec<_>>();
     if required.is_empty() {
         return Err(FeedError::feed("no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)"));
     }
-    careerbrew_vault::lock::with_exact_lock(
-        &root.join("work/live/.cycle.lock"),
+    let _lock = CycleLock::new(root)?;
+    let batch = careerbrew_vault::lock::with_exact_lock(
+        &feed_dir(root).join(".lock"),
         || -> Result<Value> {
-            let batch = careerbrew_vault::lock::with_exact_lock(
-                &feed_dir(root).join(".lock"),
-                || -> Result<Value> {
-                    let batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
-                    if !batch.as_object().is_some_and(Map::is_empty) {
-                        write_json_if_changed(
-                            root,
-                            "work/feed/feed-cycle.json",
-                            &json!({"stored": []}),
-                        )?;
-                    }
-                    Ok(batch)
-                },
-            )??;
-            components.complete(root, &required, &batch)?;
-            let gaps = components
-                .required_gaps(root)?
-                .into_iter()
-                .collect::<BTreeSet<_>>();
-            let stored = field(&batch, "stored")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|value| text(Some(value)))
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect::<Vec<_>>();
-            let failed = field(&batch, "failed_sources")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|value| text(Some(value)))
-                .collect::<BTreeSet<_>>();
-            let errors = field(&batch, "errors").is_some_and(|value| {
-                truthy(Some(value))
-                    || value.as_object().is_some_and(|value| !value.is_empty())
-                    || value.as_array().is_some_and(|value| !value.is_empty())
-            });
-            let not_stored = required
-                .iter()
-                .filter(|source| {
-                    !stored.contains(source)
-                        || (!declaration.required.is_empty()
-                            && (failed.contains(*source) || errors))
-                        || gaps.contains(*source)
-                })
-                .cloned()
-                .collect::<Vec<_>>();
-            emit(
-                root,
-                "work.feed.cycle",
-                vec![
-                    (
-                        "status",
-                        Canon::Str(if not_stored.is_empty() {
-                            "ok".into()
-                        } else {
-                            "gap".into()
-                        }),
-                    ),
-                    ("required", Canon::Int(required.len().into())),
-                    ("stored", Canon::Int(stored.len().into())),
-                    ("not_stored", Canon::Int(not_stored.len().into())),
-                    ("story", Canon::Str("us-61".into())),
-                ],
-            )?;
-            Ok(json!({"required": required, "stored": stored, "not_stored": not_stored}))
+            let batch = read_json(root, "work/feed/feed-cycle.json", json!({}))?;
+            if !batch.as_object().is_some_and(Map::is_empty) {
+                write_json_if_changed(root, "work/feed/feed-cycle.json", &json!({"stored": []}))?;
+            }
+            Ok(batch)
         },
-    )?
+    )??;
+    components.complete(root, &required, &batch)?;
+    let gaps = components
+        .required_gaps(root)?
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    let stored = field(&batch, "stored")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|value| text(Some(value)))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let failed = field(&batch, "failed_sources")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|value| text(Some(value)))
+        .collect::<BTreeSet<_>>();
+    let errors = field(&batch, "errors").is_some_and(|value| {
+        truthy(Some(value))
+            || value.as_object().is_some_and(|value| !value.is_empty())
+            || value.as_array().is_some_and(|value| !value.is_empty())
+    });
+    let not_stored = required
+        .iter()
+        .filter(|source| {
+            !stored.contains(source)
+                || failed.contains(*source)
+                || (!declaration.required.is_empty() && (errors || gaps.contains(*source)))
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    emit(
+        root,
+        "work.feed.cycle",
+        vec![
+            (
+                "status",
+                Canon::Str(if not_stored.is_empty() {
+                    "ok".into()
+                } else {
+                    "gap".into()
+                }),
+            ),
+            ("required", Canon::Int(required.len().into())),
+            ("stored", Canon::Int(stored.len().into())),
+            ("not_stored", Canon::Int(not_stored.len().into())),
+            ("story", Canon::Str("us-61".into())),
+        ],
+    )?;
+    Ok(json!({"required": required, "stored": stored, "not_stored": not_stored}))
 }
 
 pub fn cycle_json(result: &Value) -> Result<String> {

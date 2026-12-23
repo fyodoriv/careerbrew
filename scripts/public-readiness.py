@@ -49,7 +49,7 @@ signature covers that. `generated` and `synthetic` clear a clean PNG or WAV file
 
 S10 reads uv.lock, Cargo.lock and web/package-lock.json from the ref. The licence of a package
 comes from this machine, offline: installed Python metadata, the Cargo registry sources, and the
-`license` field of the web lock. A licence that cannot be read is `unknown` and counts. A lock
+`license` field of the web lock. A licence that cannot be read counts: `not-fetched` (a crate) or `unknown`. A lock
 that names no package is an `error`. Rust and web packages are named `<name>@<version>`.
 S14, S16 and S20 run in owner mode only and read this machine. S14 needs the gh text guard, the
 project in the public push list, and a pre-push hook that holds the leak gate.
@@ -871,7 +871,7 @@ def rust_licences(tree: Tree) -> dict[str, str]:
         if "source" not in package:
             continue  # a crate of this workspace
         key = f"{package['name']}@{package['version']}"
-        out[key] = ""
+        out[key] = "" if not package["source"].startswith(("registry+", "sparse+")) or any(os.path.isdir(os.path.join(sources, i, key.replace("@", "-"))) for i in indexes) else None  # None: not fetched
         for index in indexes:
             try:
                 with open(os.path.join(sources, index, f"{package['name']}-{package['version']}", "Cargo.toml"), "rb") as f:
@@ -953,7 +953,7 @@ def s10(tree: Tree) -> Result:
         found.update({f"{ecosystem}:{name}": licence for name, licence in licences.items()})
     if not found:
         return "error", 0, "the lock files name no dependency"
-    verdicts = {key: licence_verdict(licence) for key, licence in found.items()}
+    verdicts = {key: "unfetched" if licence is None else licence_verdict(licence) for key, licence in found.items()}
     recorded = {key: rest.split(None, 1) for key, rest in allowed}
     if any(len(cells) < 2 for cells in recorded.values()):
         return "error", 0, "an allow line has no licence or no reason"
@@ -961,11 +961,15 @@ def s10(tree: Tree) -> Result:
     if stale:
         return "error", stale, "an allow line matches no dependency that needs it"
     # An allow line covers the package only while its licence is the recorded one.
-    keys = {key for key, cells in recorded.items() if licence_id(found[key]) == cells[0]}
-    tally = {v: sum(1 for key, got in verdicts.items() if got == v and key not in keys) for v in ("unknown", "denied")}
+    keys = {key for key, cells in recorded.items() if found[key] is not None and licence_id(found[key]) == cells[0]}
+    tally = {v: sum(1 for key, got in verdicts.items() if got == v and key not in keys) for v in ("unknown", "denied", "unfetched")}
     own = own_licence_gaps(tree)
-    hits = tally["unknown"] + tally["denied"] + own
-    return ("fail" if hits else "pass"), hits, f"{' '.join(totals)} unknown={tally['unknown']} denied={tally['denied']} own={own} allowed={len(keys)}"
+    hits = sum(tally.values()) + own
+    return (
+        ("fail" if hits else "pass"),
+        hits,
+        f"{' '.join(totals)} unknown={tally['unknown']} denied={tally['denied']} own={own} allowed={len(keys)}" + (f" not-fetched={tally['unfetched']} (run `cargo fetch --locked`)" if tally["unfetched"] else ""),
+    )
 
 
 GUARD_MARK = b"gh_public_leak_guard"

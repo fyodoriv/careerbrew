@@ -3,6 +3,8 @@
 mod guards;
 #[path = "identity.rs"]
 mod identity;
+#[path = "words.rs"]
+mod words;
 
 use super::{binary, dangling, media, opaque_media, Result, Tree};
 use sha2::{Digest, Sha256};
@@ -189,17 +191,27 @@ fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
     ))
 }
 
-pub fn run(tree: &Tree, owner_guards: bool) -> Result<ExitCode> {
+fn project_table(tree: &Tree) -> toml::Table {
     let manifest = tree
         .files
         .get("pyproject.toml")
         .and_then(|file| toml::from_str::<toml::Table>(&String::from_utf8_lossy(&file.bytes)).ok())
         .unwrap_or_default();
-    let empty = toml::Table::new();
-    let project = manifest
+    manifest
         .get("project")
         .and_then(|p| p.as_table())
-        .unwrap_or(&empty);
+        .cloned()
+        .unwrap_or_default()
+}
+
+pub fn owner_words(tree: &Tree, allow_override: bool) -> Result<ExitCode> {
+    let project = project_table(tree);
+    let name = project.get("name").and_then(|n| n.as_str());
+    words::run(tree, name.unwrap_or_default(), allow_override)
+}
+
+pub fn run(tree: &Tree, owner_guards: bool) -> Result<ExitCode> {
+    let project = &project_table(tree);
     if owner_guards {
         return guards::run(tree, project);
     }

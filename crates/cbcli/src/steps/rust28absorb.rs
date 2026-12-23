@@ -43,6 +43,7 @@
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 mod refs;
+pub(super) use refs::no_reader;
 #[path = "rust29n_absorb.rs"]
 mod rest29;
 
@@ -223,7 +224,7 @@ fn link(
 }
 
 /// A source's `kind` and `ref`, when both are strings.
-fn kind_ref(source: &Canon) -> Option<(&str, &str)> {
+pub(super) fn kind_ref(source: &Canon) -> Option<(&str, &str)> {
     let pairs = plain_map(source)?;
     match (get(pairs, "kind")?, get(pairs, "ref")?) {
         (Canon::Str(kind), Canon::Str(reference)) => Some((kind, reference)),

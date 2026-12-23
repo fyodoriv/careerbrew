@@ -597,6 +597,20 @@ mod tests {
         store.write_text(&path, "plain").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"plain");
 
+        // Near misses stay sealable: not a PR number, no checkout, not a
+        // replay folder, not under `learn/`.
+        for near in [
+            "learn/project/replay/not-a-pr/note.txt",
+            "learn/project/replay/7/note.txt",
+            "learn/project/other/1/note.txt",
+            "work/project/replay/1/note.txt",
+        ] {
+            let near = root.join(near);
+            store.write_text(&near, "synthetic record").unwrap();
+            assert!(store.sealable(&near), "{near:?}");
+            assert!(std::fs::read(&near).unwrap().starts_with(crate::MAGIC));
+        }
+
         let sealed = root.join("sealed.txt");
         store.write_text(&sealed, "secret").unwrap();
         let no_keys = |_: bool| Err(StoreError::NoKey);

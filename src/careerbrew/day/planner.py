@@ -144,6 +144,14 @@ def _same_plan(saved: Any, plan: dict[str, Any]) -> bool:
         return False  # Rebuild malformed or incomplete saved blocks.
 
 
+def day_order(gp: dict[str, float], day: date) -> tuple[list[dict[str, Any]], set[str]]:
+    """The order a day is planned in: yesterday's unfinished tasks first, then by score. (ranked tasks, carried ids)."""
+    ranked = priorities.rank(gp, today=day)
+    carry = _carry(day)
+    ranked.sort(key=lambda t: (t["id"] not in carry, -t["score"]))
+    return ranked, carry
+
+
 def build(day: date | None = None, now: datetime | None = None, persist: bool = True) -> dict[str, Any]:
     now = now or calendar.now()
     day = day or now.date()
@@ -153,9 +161,7 @@ def build(day: date | None = None, now: datetime | None = None, persist: bool = 
     ratio = calibration()
     cal_rows, of = _ratio_rows(), projects.task_projects()
     gp = _gap_priorities()
-    ranked = priorities.rank(gp, today=day)
-    carry = _carry(day)
-    ranked.sort(key=lambda t: (t["id"] not in carry, -t["score"]))
+    ranked, carry = day_order(gp, day)
     remaining = [Block(b.start, b.end) for b in blocks]
     budget = int(sum(b.minutes for b in blocks) * FOCUS_FACTOR)
     schedule, unplaced = [], []

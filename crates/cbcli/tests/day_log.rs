@@ -234,6 +234,108 @@ fn on_terminal(mut command: Command) -> Option<i32> {
 }
 
 #[test]
+fn housekeeping_keeps_the_first_five_unread_notes_in_file_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = json!({
+        ".plaintext": "",
+        "settings.yaml": "timezone: Etc/UTC\n",
+        "work/tasks.yaml": r#"tasks:
+- {id: t001, title: Ship the export, due: "2026-10-14", impact: 4, urgency: 4, estimate_h: 1, competencies: [impact]}
+- {id: t002, title: Write the queue doc, due: "2026-10-19", impact: 3, urgency: 3, estimate_h: 1, competencies: [design]}
+"#,
+        "work/projects.yaml": r#"projects:
+  billing:
+    sources:
+    - {kind: memory, ref: ignored.md, reference: true}
+    - {kind: memory, ref: notes/billing.md}
+  old:
+    archived_at: "2026-10-09"
+    sources: [{kind: memory, ref: archive.md}]
+  alpha:
+    sources:
+    - {kind: memory, ref: z.md}
+    - {kind: memory, ref: y.md}
+    - {kind: memory, ref: x.md}
+    - {kind: memory, ref: w.md}
+    - {kind: memory, ref: v.md}
+"#,
+    });
+    let (root, _) = home_of(&json!({"files": files}), &base);
+    let out = native(&root, &base, "2026-10-16T16:00:00", &["__web-daylog"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let view: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let log = &view["log"];
+    assert_eq!(
+        log["blockers"],
+        json!(["t001 Ship the export is overdue (due 2026-10-14)"])
+    );
+    assert_eq!(
+        log["risks"],
+        json!(["t002 Write the queue doc is due 2026-10-19"])
+    );
+    assert_eq!(
+        log["housekeeping"],
+        json!([
+            "billing: memory notes/billing.md not read for ever",
+            "alpha: memory z.md not read for ever",
+            "alpha: memory y.md not read for ever",
+            "alpha: memory x.md not read for ever",
+            "alpha: memory w.md not read for ever",
+        ])
+    );
+    let md = str_of(&view["markdown"]);
+    assert!(md.contains("## Blockers\n") && md.contains("## Risks\n"));
+    assert!(!md.contains("Blockers and risks"));
+    assert!(md.find("billing: memory").unwrap() > md.find("## Housekeeping\n").unwrap());
+    let pm = str_of(&view["pm"]["body"]);
+    assert!(pm.contains("overdue: ship the export (due 2026-10-14)"));
+    assert!(!pm.contains("not read"));
+}
+
+#[test]
+fn housekeeping_filters_before_rounding_and_preserves_ties() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = json!({
+        ".plaintext": "",
+        "settings.yaml": "timezone: Etc/UTC\n",
+        "work/projects.yaml": r#"projects:
+  beta:
+    stale_after_days: 2
+    sources:
+    - {kind: memory, ref: exact.md, checked_at: "2026-10-14T12:00:00-04:00"}
+    - {kind: memory, ref: almost.md, checked_at: "2026-10-14T11:59:59-04:00"}
+    - {kind: memory, ref: tie.md, checked_at: "2026-10-08T16:00:00Z"}
+  alpha:
+    sources:
+    - {kind: memory, ref: fresh.md, checked_at: "2026-10-10T16:00:00Z"}
+    - {kind: memory, ref: older.md, checked_at: "2026-10-08T15:59:00Z"}
+    - {kind: memory, ref: oldest.md, checked_at: "2026-10-07T04:00:00Z"}
+    - {kind: memory, ref: never.md}
+"#,
+    });
+    let (root, _) = home_of(&json!({"files": files}), &base);
+    let out = native(&root, &base, "2026-10-16T16:00:00", &["__web-daylog"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let view: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        view["log"]["housekeeping"],
+        json!([
+            "alpha: memory never.md not read for ever",
+            "alpha: memory oldest.md not read for 9.5 days",
+            "beta: memory tie.md not read for 8.0 days",
+            "alpha: memory older.md not read for 8.0 days",
+            "beta: memory almost.md not read for 2.0 days",
+        ])
+    );
+}
+
+#[test]
 fn a_refused_day_log_changes_nothing() {
     let settings = "timezone: America/New_York\n";
     let pinned = "2026-11-05T09:30:00";
@@ -250,6 +352,20 @@ fn a_refused_day_log_changes_nothing() {
             "a project with a source",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - slack:C1\n",
+            pinned,
+            false,
+        ),
+        (
+            "a checked note needs an offset",
+            "work/projects.yaml",
+            "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: a.md, checked_at: '2026-09-01T12:00:00'}\n",
+            pinned,
+            false,
+        ),
+        (
+            "a remote note needs a reader",
+            "work/projects.yaml",
+            "projects:\n  alpha:\n    sources:\n    - {kind: memory, ref: 'https://example.com/notes'}\n",
             pinned,
             false,
         ),

@@ -1153,7 +1153,21 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         Some(Value::Bool(b)) => Some(*b),
         Some(_) => None,
     };
-    let pages = flag("run_pages")?;
+    // A hand-over here must not repeat a source or see its own evidence.
+    let report = if flag("run_pages")? {
+        let folder = root.join("out/reports");
+        let kept = summaries(&folder)?;
+        let seq = kept
+            .iter()
+            .map(|s| s.seq)
+            .max()
+            .unwrap_or(0)
+            .max(0)
+            .checked_add(1)?;
+        Some((folder, kept, seq))
+    } else {
+        None
+    };
     let memory_sync = flag("project_memory_sync")?;
     // `may_show_business`: a terminal or a plugin policy that lets agents
     // read business text (no web request here).
@@ -1255,21 +1269,70 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         memory_inputs_ok(root, &settings, &rows, &feed)?;
     }
 
-    // Everything is read: now the writes and events, in Python's order.
+    let report = if let Some((folder, kept, seq)) = report {
+        let stamp = careerbrew_feed::now_iso();
+        if stamp.len() != 25 {
+            return None;
+        }
+        let id = new_id(&kept, &folder, &stamp, seq)?;
+        Some(ReportPlan {
+            folder,
+            kept,
+            stamp,
+            seq,
+            id,
+        })
+    } else {
+        None
+    };
+    let errors = i64::try_from(reasons.len()).ok()?;
+    let mut ids: Vec<&str> = have.iter().map(|(id, _)| id.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let existing = i64::try_from(ids.len()).ok()?;
+    existing.checked_add(i64::try_from(found.len()).ok()?)?;
+
+    // No refusal after this point. Keep the OS reason without a path.
+    let save_error = |step: &str, error: Option<std::io::Error>| {
+        emit(
+            ctx,
+            "cli.error",
+            &[
+                ("command", F::S("work.collect")),
+                ("error", F::S("oserror")),
+                ("via", F::S(ctx.env.caps.via)),
+            ],
+        );
+        let detail = error.map(|e| format!(": {e}")).unwrap_or_default();
+        Outcome {
+            stdout: String::new(),
+            stderr: say(&format!("error: could not save {step}{detail}"), &terms),
+            code: 1,
+            emit_event: false,
+        }
+    };
+    let store_failure = |step: &str, error| match error {
+        careerbrew_vault::atomic::StoreError::Io(e) => save_error(step, Some(e)),
+        _ => save_error(step, None),
+    };
     if cache_dir {
-        std::fs::create_dir_all(root.join("cache")).ok()?;
+        if let Err(error) = std::fs::create_dir_all(root.join("cache")) {
+            return Some(save_error("the source cache", Some(error)));
+        }
     }
     if !cache_writes.is_empty() {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .ok()?
+            .unwrap_or_default()
             .as_secs_f64();
         for (file, items) in &cache_writes {
             let entry = map(vec![
                 ("at", Canon::Float(now)),
                 ("value", Canon::List(items.clone())),
             ]);
-            store.write_json(file, &entry).ok()?;
+            if let Err(error) = store.write_json(file, &entry) {
+                return Some(store_failure("the source cache", error));
+            }
         }
     }
     // The source events, in the order Python writes them.
@@ -1292,14 +1355,12 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             ),
         }
     }
-    let (added, _replaced) = store.upsert_jsonl(&path, &found, VERSION_FIELDS).ok()?;
-    let new = i64::try_from(added).ok()?;
-    // `len(have)`: the stored ids, each once.
-    let mut ids: Vec<&str> = have.iter().map(|(id, _)| id.as_str()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let total = i64::try_from(ids.len()).ok()? + new;
-    let errors = i64::try_from(reasons.len()).ok()?;
+    let new = match store.upsert_jsonl(&path, &found, VERSION_FIELDS) {
+        // At most one addition for each row, bounded above before writing.
+        Ok((added, _)) => added as i64,
+        Err(error) => return Some(store_failure("work evidence", error)),
+    };
+    let total = existing + new;
     emit(
         ctx,
         "work.collect",
@@ -1309,7 +1370,9 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
             ("status", F::S("ok")),
         ],
     );
-    let memory = careerbrew_memory::memory_sync::sync_out(root, allowed).ok()?;
+    let Ok(memory) = careerbrew_memory::memory_sync::sync_out(root, allowed) else {
+        return Some(save_error("project memory", None));
+    };
     let count = |key: &str| memory.get(key).and_then(Value::as_i64).unwrap_or(0);
     let (notes, projects, removed, failed) = (
         count("notes"),
@@ -1339,9 +1402,12 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     let line = format!("evidence: {new} new, {total} total, {errors} source error(s)");
     let texts: Vec<String> = reasons.clone();
     let memory_parts = memory_parts(notes, projects, removed);
-    let stdout = if pages {
+    let stdout = if let Some(report) = report {
         let page = page(new, total, &texts, &memory_parts, notes, removed);
-        finish(ctx, &page, &terms)?
+        match finish(ctx, &page, &terms, report) {
+            Ok(text) => text,
+            Err(error) => return Some(save_error("the run page", Some(error))),
+        }
     } else {
         let mut out = say(&line, &terms);
         for reason in &texts {
@@ -1576,23 +1642,31 @@ fn page(
     }
 }
 
-/// `report.finish`: writes the page and its summary, prunes old pages, and
-/// returns the two lines it prints.
-fn finish(ctx: &Ctx, page: &Page, terms: &[String]) -> Option<String> {
-    let folder = ctx.root.join("out").join("reports");
-    std::fs::create_dir_all(&folder).ok()?;
-    let kept = summaries(&folder)?;
-    let stamp = careerbrew_feed::now_iso();
-    let stamp = stamp.get(..25).filter(|_| stamp.len() == 25)?.to_owned();
-    let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
-    let id = new_id(&kept, &folder, &stamp, seq)?;
+struct ReportPlan {
+    folder: PathBuf,
+    kept: Vec<Summary>,
+    stamp: String,
+    seq: i64,
+    id: String,
+}
+
+/// The report identity and pruning order were checked before writing.
+fn finish(ctx: &Ctx, page: &Page, terms: &[String], report: ReportPlan) -> std::io::Result<String> {
+    let ReportPlan {
+        folder,
+        kept,
+        stamp,
+        seq,
+        id,
+    } = report;
+    std::fs::create_dir_all(&folder)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(page, &id);
     let data = summary_json(page, &stamp, &id, &path.display().to_string(), seq, terms);
-    std::fs::write(&path, &html).ok()?;
-    std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
-    std::fs::write(folder.join("latest.html"), &html).ok()?;
-    std::fs::write(folder.join("latest.json"), &data).ok()?;
+    std::fs::write(&path, &html)?;
+    std::fs::write(folder.join(format!("{id}.json")), &data)?;
+    std::fs::write(folder.join("latest.html"), &html)?;
+    std::fs::write(folder.join("latest.json"), &data)?;
     let mine: Vec<&Summary> = kept
         .iter()
         .filter(|s| s.get("run").and_then(Json::as_str) == Some(RUN))
@@ -1634,7 +1708,7 @@ fn finish(ctx: &Ctx, page: &Page, terms: &[String]) -> Option<String> {
         ),
         terms,
     ));
-    Some(out)
+    Ok(out)
 }
 
 /// `html.escape(str(x))`.

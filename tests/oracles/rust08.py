@@ -72,7 +72,7 @@ def _patched(module: Any, **attrs: Any):
 
 
 class Workspace:
-    def __init__(self, base: Path, name: str):
+    def __init__(self, base: Path, name: str, *, owner: bool = False):
         self.base = base / name
         self.root = self.base / "data"
         self.home = self.base / "home"
@@ -92,7 +92,11 @@ class Workspace:
                 "TZ": "UTC",
             }
         )
-        os.environ.pop("CAREERBREW_TEST_OWNER", None)
+        if owner:
+            (self.base / ".data.careerbrew-test-owner").touch(exist_ok=False)
+            os.environ["CAREERBREW_TEST_OWNER"] = "1"
+        else:
+            os.environ.pop("CAREERBREW_TEST_OWNER", None)
         msauth._ACCESS.clear()
 
 
@@ -374,14 +378,12 @@ def _cli_connect(base: Path) -> dict[str, Any]:
             return keychain[ref.removeprefix("keychain:")]
         return os.environ[ref.removeprefix("env:")]
 
-    signed = Workspace(base, "cli-outlook")
-    os.environ["CAREERBREW_TEST_OWNER"] = "1"
+    signed = Workspace(base, "cli-outlook", owner=True)
     with _patched(msauth.secrets, store_keychain=store_token, resolve=resolve), _patched(msauth.time, sleep=lambda _seconds: None):
         out["outlook"] = _invoke(["connect", "outlook", "--client-id", "synthetic-client"])
     out["outlook"]["saved"] = _saved(signed.root)
     out["outlook"]["rotated"] = keychain["careerbrew.outlook.refresh"] == "synthetic-refresh-token-2"
-    declined = Workspace(base, "cli-declined")
-    os.environ["CAREERBREW_TEST_OWNER"] = "1"
+    declined = Workspace(base, "cli-declined", owner=True)
     with _patched(msauth.secrets, store_keychain=store_token, resolve=resolve), _patched(msauth.time, sleep=lambda _seconds: None):
         out["declined"] = _invoke(["connect", "outlook", "--client-id", "synthetic-client", "--tenant", "synthetic-declined-tenant"])
     out["declined"]["saved"] = _saved(declined.root)

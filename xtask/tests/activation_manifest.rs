@@ -740,7 +740,7 @@ fn workday_pins_sixty_cross_module_sites() {
 }
 
 #[test]
-fn workday_pins_twenty_two_local_sites() {
+fn workday_pins_twenty_three_local_sites() {
     let input = workday_input();
     let manifest = parse(&input).unwrap();
     let calls: Vec<_> = workday_calls(&manifest)
@@ -761,7 +761,7 @@ fn workday_pins_twenty_two_local_sites() {
             count("workday.watch."),
             count("day.watch.")
         ],
-        [22, 6, 5, 3, 4]
+        [23, 6, 5, 3, 5]
     );
     assert_eq!(count("day.log.") + count("day.pm_"), 4);
     for call in calls {
@@ -841,7 +841,7 @@ fn workday_keeps_seven_runtime_boundaries() {
             ("day.watch._rebuild", 14, "fn()"),
             ("workday.watch.run_pass", 42, "runner(s[\"cycle\"]"),
             ("workday.gate.run_verify", 4, "subprocess.run(argv"),
-            ("day.watch.start", 8, "subprocess.Popen(cmd"),
+            ("day.watch.start", 9, "subprocess.Popen(cmd"),
             ("day.watch._reexec", 4, "os.execv(sys.executable, args)"),
             (
                 "workday.start.preflight",

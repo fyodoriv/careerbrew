@@ -1245,3 +1245,25 @@ fn a_plugin_that_grants_business_reading_refuses() {
     ));
     assert_refused_unwritten(&home, &["work", "session", "list"], "plugin grant");
 }
+
+#[test]
+fn session_list_json_on_a_terminal_matches_python() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "sessions-json-tty",
+        cli: &[],
+        files: &[
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sessions.json",
+                r#"{"claims": [{"at": "2026-11-20T08:00:00+00:00", "resource": "slack-draft:C999/1", "session": "sess-7", "until": "2099-11-21T23:00:00+00:00"}], "sessions": [{"day": "2026-11-20", "ended": "", "handoff": "Synthetic café handoff", "id": "sess-7", "pr_state": "ready", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}, {"day": "2026-11-19", "ended": "2026-11-19T17:00:00+00:00", "id": "sess-6", "project": "synth", "started": "2026-11-19T08:00:00+00:00"}]}"#,
+            ),
+        ],
+    });
+    assert_same_tty(&home, &["work", "session", "list", "--json"], "open rows");
+    assert_same_tty(
+        &home,
+        &["work", "session", "list", "--json", "--all"],
+        "with the archive",
+    );
+}

@@ -12,7 +12,16 @@ native=""
 case "${1:-}" in
   grade | report | freeze) native=1 ;;
   show | label | agreement)
-    if [ "$frozen" != off ] && [ -f "$frozen" ]; then
+    # Use the native owner commands with an explicit data folder. Leave
+    # options, help and argument errors to the existing parser.
+    if [[ -n "${CAREERBREW_HOME:-}" ]]; then
+      case "$1:$#" in
+        show:1 | agreement:1) native=1 ;;
+        show:2) if [[ -n "$2" && "$2" != -* ]]; then native=1; fi ;;
+        label:3) if [[ -n "$2" && "$2" != -* && ( "$3" = pass || "$3" = fail ) ]]; then native=1; fi ;;
+      esac
+    fi
+    if [ -z "$native" ] && [ "$frozen" != off ] && [ -f "$frozen" ]; then
       if [ -z "${2:-}" ] || grep -qxF -- "$2" <(tr -c 'A-Za-z0-9_-' '\n' <"$frozen"); then native=1; fi
     fi
     ;;
