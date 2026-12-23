@@ -30,9 +30,17 @@ fn editor_command_escapes_match_python_shlex() {
         "editor line\\\nnext",
         r#"editor "a\"b\\c\q""#,
     ];
-    let output = std::process::Command::new(repo().join(".venv/bin/python"))
+    let home = prepare_setup(&Setup {
+        id: "shlex-parity",
+        cli: &[],
+        files: &[],
+    });
+    let mut python = std::process::Command::new(repo().join(".venv/bin/python"));
+    base(&mut python, &home);
+    let output = python
         .args([
-            "-I",
+            "-P",
+            "-s",
             "-c",
             "import json, shlex, sys; print(json.dumps([shlex.split(s) for s in sys.argv[1:]]))",
         ])
