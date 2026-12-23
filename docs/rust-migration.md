@@ -6800,6 +6800,12 @@ Take the remaining work in the order used by the map:
 | Wrong answer | 36 | 31 | Job plan, calendar boundaries and work view results |
 | Other | 6 | 1 | Exercise diagnostics and developer tool contracts |
 
+The lost-data follow-up (#1809) records the native cases that match and the
+specific Python fallback or missing case for each row. Keep mixed-runtime
+storage fixtures as long as Python and Rust can access the same data files.
+An initialized-home result in the route census covers that fixture. Check
+each refusal case before using the census to retire a Python assertion.
+
 #### Developer tool parity
 
 **Hypothesis.** The native event lists, work-day counters and model

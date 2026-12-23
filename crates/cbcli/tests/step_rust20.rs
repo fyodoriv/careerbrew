@@ -1016,6 +1016,35 @@ fn cards_review_refuses_a_readable_stdin() {
     assert!(!home.data.join("tutor/card-reviews.jsonl").exists());
 }
 
+#[test]
+fn notion_reimport_keeps_saved_review_history_and_store_rows() {
+    strict(NOW);
+    let mut files = with(&[]);
+    files.push(PLAIN);
+    let h = prepare_setup(&Setup {
+        id: "notion-review-reimport",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    let run = |args| {
+        let out = observe_current(&h, args, &Side::Native);
+        assert_eq!(out.code, Some(0), "{out:?}");
+    };
+    run(&["import", "notion"]);
+    run(&["cards", "grade", "notion-f1", "good"]);
+    let paths = [
+        "tutor/card-reviews.jsonl",
+        "tutor/card-state.json",
+        "jobs/applications.jsonl",
+        "library/notion/index.json",
+    ];
+    let snapshot = || paths.map(|path| std::fs::read(h.data.join(path)).unwrap());
+    let before = snapshot();
+    assert!(String::from_utf8_lossy(&before[0]).contains("notion-f1"));
+    run(&["import", "notion"]);
+    assert_eq!(snapshot(), before);
+}
+
 const NOTION_MANIFEST: (&str, &str) = (
     "imports/notion/manifest.json",
     r#"{"counts": {"pages": 1, "jobs": 1, "flashcards": 2, "plan": 1, "skills": 2, "stories": 1, "past_job": 0}}"#,
