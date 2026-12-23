@@ -3,6 +3,7 @@ tests/unit/test_rust25_component.py,keep-native,rust-00,rust-25 native web front
 tests/fixtures/web/rust25-cases.json,keep-native,rust-00,Synthetic rust-25 HTTP request cases and seed
 crates/web/Cargo.toml,keep-native,rust-00,Native web front crate manifest
 crates/web/src/lib.rs,port,rust-25,Native web front module root
+crates/web/src/backend.rs,port,rust-25,The Python handler behind the Rust server: one child started on demand with wait give-up and retry limits
 crates/web/src/server.rs,port,rust-25,Guard sign-in cookie security headers per-route owner table and forwarding
 crates/web/src/token.rs,port,rust-25,Web token source expiry settings and clock
 crates/web/src/version.rs,port,rust-25,Change version feed with skip rules

@@ -315,18 +315,6 @@ fn only_manual_measurement_uploads_four_records() {
     for action in Regex::new(r"uses: (\S+)").unwrap().captures_iter(WORKFLOW) {
         assert!(pinned.is_match(&action[1]), "unpinned workflow action");
     }
-    let workflows = root().join(".github/workflows");
-    let uploads = fs::read_dir(workflows)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| matches!(p.extension().and_then(|s| s.to_str()), Some("yml" | "yaml")))
-        .filter(|p| fs::read_to_string(p).unwrap().contains("upload-artifact"))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        uploads,
-        [root().join(".github/workflows/migration-measure.yml")]
-    );
-
     let docs = YamlLoader::load_from_str(WORKFLOW).unwrap();
     let upload = docs[0]["jobs"]
         .as_hash()
@@ -356,6 +344,62 @@ fn only_manual_measurement_uploads_four_records() {
         .map(|c| c.get(1).unwrap().as_str())
         .collect::<Vec<_>>();
     assert_eq!(paths, RECORDS.map(|key| format!("{key}.json")));
+}
+
+#[test]
+fn only_manual_measurement_and_step_recording_can_upload() {
+    let workflows = root().join(".github/workflows");
+    let uploads = fs::read_dir(&workflows)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| matches!(p.extension().and_then(|s| s.to_str()), Some("yml" | "yaml")))
+        .filter(|p| fs::read_to_string(p).unwrap().contains("upload-artifact"))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        uploads,
+        BTreeSet::from([
+            workflows.join("migration-measure.yml"),
+            workflows.join("ci.yml")
+        ])
+    );
+
+    let ci = fs::read_to_string(workflows.join("ci.yml")).unwrap();
+    assert_eq!(ci.matches("upload-artifact").count(), 1);
+    assert_eq!(ci.matches("inputs.suites").count(), 1);
+    let docs = YamlLoader::load_from_str(&ci).unwrap();
+    let job = &docs[0]["jobs"]["record-steps"];
+    assert_eq!(
+        job["if"].as_str().unwrap(),
+        "github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'"
+    );
+    assert_eq!(job["permissions"].as_hash().unwrap().len(), 1);
+    assert_eq!(job["permissions"]["contents"].as_str(), Some("read"));
+    let steps = job["steps"].as_vec().unwrap();
+    let record = steps
+        .iter()
+        .find(|s| s["id"].as_str() == Some("record"))
+        .unwrap();
+    assert_eq!(
+        record["env"]["STEP_SUITES"].as_str(),
+        Some("${{ inputs.suites }}")
+    );
+    assert_eq!(
+        record["run"].as_str(),
+        Some("scripts/step-oracle.sh hosted")
+    );
+    let upload = steps.last().unwrap();
+    assert!(upload["uses"]
+        .as_str()
+        .unwrap()
+        .starts_with("actions/upload-artifact@"));
+    assert_eq!(
+        upload["if"].as_str(),
+        Some("steps.record.outputs.changed == 'true'")
+    );
+    assert_eq!(
+        upload["with"]["path"].as_str(),
+        Some("${{ runner.temp }}/step-answers/step_*.json")
+    );
 }
 
 #[test]

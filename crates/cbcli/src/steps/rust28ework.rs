@@ -1,6 +1,6 @@
 //! Native CLI handlers owned by `rust-28e` (issue #390), work group: the
 //! certain error cases of `work project import` and `work project absorb`,
-//! and `work linkedin`, which always refuses.
+//! and the usual `work linkedin` draft or its date error.
 //!
 //! Python's `cmd_work_project` and `cmd_work_linkedin`
 //! (`src/careerbrew/cli.py`), `work/project_import.py` and
@@ -86,6 +86,9 @@ pub const STEP: super::Step = super::Step {
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The usual `work linkedin` redacts its own lines (rust-28, #452).
     if name == "work.linkedin" {
+        if ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+            return None;
+        }
         if let Some(out) = linkedin_native::usual(args, ctx) {
             return Some(out);
         }
