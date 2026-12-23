@@ -112,10 +112,8 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
             count("cli.native_unsupported", delegated, "delegate")
         return None
     rest = list(argv)
-    if rest and all(word in ("--no-watch", "--no-web", "--no-refresh") for word in rest):
-        rest.insert(0, "start")  # Select the route only. The binary gets the original flags.
-    if not rest:
-        return None
+    if all(word in ("--no-watch", "--no-web", "--no-refresh") for word in rest):
+        rest.insert(0, "start")  # Select the route only. The binary gets the original argv.
     help_flags = ("-h", "--help", "--he", "--hel")
     if rest[0].startswith("-") and not (len(rest) == 1 and rest[0] in help_flags):
         return None

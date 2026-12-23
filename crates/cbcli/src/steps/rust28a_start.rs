@@ -58,7 +58,7 @@ mod refresh;
 #[path = "watch_loop.rs"]
 mod watch_loop;
 pub use watch_loop::run_watcher;
-pub(in super::super) use watch_loop::watch_on;
+pub(in super::super) use watch_loop::{watch_on, watch_once};
 
 const RUN: &str = "start";
 const TITLE: &str = "careerbrew: what matters now";
@@ -335,7 +335,15 @@ fn unedited(
             own_profile = true;
             continue;
         }
-        if rel != "settings.yaml" || !start_settings(store, text)? {
+        let equivalent = match rel.as_str() {
+            "settings.yaml" => start_settings(store, text)?,
+            "work/sources.yaml" | "day/calendars.yaml" | "mail.yaml" => {
+                careerbrew_vault::json_yaml::yaml_read(held.as_deref()?).ok()?
+                    == careerbrew_vault::json_yaml::yaml_read(text).ok()?
+            }
+            _ => false,
+        };
+        if !equivalent {
             return None;
         }
     }
@@ -686,7 +694,16 @@ const STATE_FILES: &[&str] = &[
 ];
 
 /// The settings keys a served `settings.yaml` may set beyond its example.
-const START_KEYS: &[&str] = &["serve_port", "start_watch", "start_web", "web_server"];
+const START_KEYS: &[&str] = &[
+    "serve_port",
+    "start_watch",
+    "start_web",
+    "web_server",
+    "work_start",
+    "work_end",
+    "watch_interval_s",
+    "watch_weekends",
+];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
 const WATCH_WAIT_TRIES: u32 = 50;
@@ -714,7 +731,9 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
             return Some(false);
         };
         let ok = match (name.as_str(), value) {
-            ("serve_port", Canon::Int(_)) | ("start_watch" | "start_web", Canon::Bool(_)) => true,
+            ("serve_port" | "watch_interval_s", Canon::Int(_))
+            | ("start_watch" | "start_web" | "watch_weekends", Canon::Bool(_))
+            | ("work_start" | "work_end", Canon::Str(_)) => true,
             ("web_server", Canon::Str(value)) => matches!(value.as_str(), "python" | "native"),
             _ => false,
         };
@@ -822,8 +841,7 @@ fn watch_running(root: &Path) -> Option<bool> {
     }
 }
 
-/// `watch.start()`'s checks: Some(running). A watcher that must start
-/// needs the checkout's Python (the loop is still Python).
+/// `watch.start()`'s checks before the native loop starts.
 fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
     // Python words the refusal; nothing is written first (#1498).
     if root.join(careerbrew_workexec::watch::LOOP_LOCK).is_dir() {
@@ -835,8 +853,8 @@ fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
     }
     read_state(store, root)?;
     let running = watch_running(root)?;
-    if !running {
-        super::python()?;
+    if !running && root.join("logs/watcher.log").is_dir() {
+        return None;
     }
     Some(running)
 }

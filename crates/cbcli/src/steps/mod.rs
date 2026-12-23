@@ -285,12 +285,10 @@ pub fn commands() -> impl Iterator<Item = &'static str> {
 /// The step command `args` names, longest registry key first (three words,
 /// then two, then one), with the number of words it takes.
 pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
-    // The root parser defaults to start. Only explicit startup flags
-    // take that route. Leave every flag for the start argument reader.
-    if !args.is_empty()
-        && args
-            .iter()
-            .all(|arg| matches!(arg.as_str(), "--no-watch" | "--no-web" | "--no-refresh"))
+    // Bare argv and startup flags go to the start argument reader.
+    if args
+        .iter()
+        .all(|arg| matches!(arg.as_str(), "--no-watch" | "--no-web" | "--no-refresh"))
     {
         return Some(("start", 0));
     }

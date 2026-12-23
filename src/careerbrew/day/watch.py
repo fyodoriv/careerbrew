@@ -540,6 +540,19 @@ def start(interval: int | None = None) -> dict[str, Any]:
         st = write_state(state="on")
         _signal(signal.SIGUSR1)
         return {**st, "note": "already running"}
+    from ..console import NATIVE_BIN, NATIVE_UNSUPPORTED
+
+    binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or NATIVE_BIN)
+    native = os.environ.get("CAREERBREW_NATIVE", "").strip().lower() != "off" or os.environ.get("CAREERBREW_WATCH_NATIVE") == "1"
+    if native and os.environ.get("CAREERBREW_ROUTE_DAY_WATCH", "").strip().lower() != "python":
+        args = [str(binary), "__day-watch-start"] + ([f"--interval={interval}"] if interval else [])
+        with contextlib.suppress(OSError):
+            child_env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_PYTHON": sys.executable}
+            rc = subprocess.run(args, env=child_env, check=False, capture_output=True, timeout=10).returncode  # noqa: S603
+            if rc == 0:
+                return read_state()
+            if rc != NATIVE_UNSUPPORTED:
+                raise RuntimeError("the watcher could not start (breaks US-26)")
     write_state(state="on")
     log = paths.sub("logs", "watcher.log").open("a")
     cmd = [sys.executable, "-m", "careerbrew.day.watch"] + ([f"--interval={interval}"] if interval else [])
