@@ -106,8 +106,10 @@ fn short(value: &Value, limit: usize) -> String {
 
 pub fn project_label(value: Option<&Value>) -> String {
     let value = match value {
-        Some(Value::Object(_)) => field(value.unwrap_or(&Value::Null), "title")
-            .or_else(|| field(value.unwrap_or(&Value::Null), "name")),
+        Some(Value::Object(project)) => project
+            .get("title")
+            .filter(|title| truthy(Some(title)))
+            .or_else(|| project.get("name")),
         value => value,
     };
     match value {
