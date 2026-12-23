@@ -616,3 +616,71 @@ fn review_validation_and_the_restricted_queue_are_content_free() {
     let reviews: Vec<&Value> = rows.iter().map(|row| &row["agent_analysis"]).collect();
     assert_eq!(reviews, [&review]);
 }
+
+#[test]
+fn reversing_an_ask_mark_restores_only_the_target_ask() {
+    let h = home("2026-12-01T13:00:00", true);
+    let _env = enter(&h);
+    let feed =
+        |id: &str| json!({"id": id, "source": "chat", "at": "2026-12-01T11:00:00Z", "title": id});
+    ingest(&h, &[feed("target"), feed("other")]);
+    let review = json!({"summary": "Review this", "project": "sample", "needs_user": true});
+    for id in ["target", "other"] {
+        assert_eq!(analyze(&h, id, &review.to_string()).0, Some(0));
+    }
+
+    for (mark, expected) in [
+        ("not-ask", false),
+        ("ask", true),
+        ("done", false),
+        ("ask", true),
+    ] {
+        let row = careerbrew_feed::feed::mark_ask(&h.data, "target", mark).unwrap();
+        let asks = careerbrew_feed::feed::open_asks(&h.data, None, false).unwrap();
+        assert_eq!(
+            asks.iter().any(|ask| ask["id"] == "target"),
+            expected,
+            "{mark}"
+        );
+        assert!(asks.iter().any(|ask| ask["id"] == "other"), "{mark}");
+        assert_eq!(row.get("ask_marked_at").is_none(), expected, "{mark}");
+    }
+}
+
+#[test]
+fn saving_task_links_keeps_the_target_and_migrates_the_legacy_field() {
+    use careerbrew_projects::priorities;
+
+    let h = home("2026-12-01T13:00:00", true);
+    let _env = enter(&h);
+    put(
+        &h,
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Earlier example\n  link: https://example.test/old\n",
+    );
+    let inputs: Vec<_> = ["Ticket = https://example.test/new?q=a=b", "not-a-url"]
+        .into_iter()
+        .map(String::from)
+        .chain((1..=8).map(|index| format!("https://example.test/more/{index}")))
+        .collect();
+    let added = priorities::add(&h.data, "Sample task", 3, 3, json!(1.0), None, &inputs).unwrap();
+    assert_eq!(added["id"], "t002");
+    let saved = get(&h, "work/tasks.yaml");
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let earlier = &saved["tasks"][0];
+    assert!(earlier.get("link").is_none());
+    assert_eq!(
+        earlier["links"],
+        json!([{"label": "", "url": "https://example.test/old"}])
+    );
+
+    let links = saved["tasks"][1]["links"].as_array().unwrap();
+    assert_eq!(links.len(), 8);
+    assert_eq!(
+        links[0],
+        json!({"label": "Ticket", "url": "https://example.test/new?q=a=b"})
+    );
+    assert_eq!(links[1], json!({"label": "", "url": "not-a-url"}));
+    assert!(!priorities::is_web(links[1]["url"].as_str().unwrap()));
+    assert_eq!(links[7]["url"], "https://example.test/more/6");
+}
