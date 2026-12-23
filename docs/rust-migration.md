@@ -12570,3 +12570,11 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
+
+## Team settings and terminal secrets (#1834)
+
+- **Hypothesis**: Team time zones, structured settings and an interactive secret prompt can run through the native CLI with the same attention and privacy controls.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-settings -f part=native-cli` on synthetic team files and a fake Keychain process attached to a test terminal.
+- **Success**: 0 differences in supported settings and 0 occurrences of the synthetic secret in command arguments or command output.
+- **Pivot**: At 1 changed settings effect or 1 exposed secret, keep the affected input class open.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1834
