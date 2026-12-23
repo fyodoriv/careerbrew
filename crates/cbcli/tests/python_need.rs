@@ -253,6 +253,18 @@ fn measure(cases: &Cases) -> String {
         // loop is the operation in us-23-day-watch.sh.
         common::restore(&h);
         let reason = watcher(&h, kind);
+        let reason = if kind == "plugin" && reason == "ok" {
+            common::restore(&h);
+            fs::write(
+                h.data.join("goals.yaml"),
+                "queue:\n- {id: g, kind: interview, title: Synthetic loop}\n",
+            )
+            .unwrap();
+            assert_eq!(watcher(&h, kind), "python-exec", "watcher with saved goals");
+            "python-with-saved-goals"
+        } else {
+            reason
+        };
         if reason == "exit-2" {
             usage.push("watcher");
         }
