@@ -3,7 +3,7 @@
 use super::{clean, no_numbers, number, prefix, private_terms, rank, rank_of, ticket, LIMIT};
 use crate::{evidence, py, py_str, read_yaml, text_of, truthy, Error, Result};
 use careerbrew_policy::{allow, canary, scrub, Rules};
-use careerbrew_setup::redaction::{installed, plugin_resources};
+use careerbrew_setup::redaction::{installed, plugin_resources, profile};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -31,10 +31,12 @@ pub struct Pack {
 pub fn build(repo: &Path, role: &str, since: Option<&str>, public_metrics: bool) -> Result<Pack> {
     let root = crate::root()?;
     let terms = private_terms()?;
-    let profile = read_yaml(&root.join("profile.yaml"), Value::Null)?;
+    let (profile, _) =
+        profile(&root).ok_or_else(|| Error::value("could not read the public proof profile"))?;
     let words = |key: &str| {
-        profile[key]
-            .as_array()
+        profile
+            .get(key)
+            .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)

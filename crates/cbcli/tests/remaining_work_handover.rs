@@ -660,7 +660,7 @@ fn malformed_promise_receipts_report_stale_observations_like_python() {
         assert!(result
             .events
             .iter()
-            .any(|event| event.contains("InvalidReceipt")));
+            .any(|event| event.contains("invalidreceipt") && event.contains("pm-receipt")));
     }
     common::assert_same_tty(
         &malformed,
