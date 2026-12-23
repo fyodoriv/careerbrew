@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub const STORY: &str = "US-107";
+pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 pub const CONTRACT: &str = "Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \"<one line>\" --session <id>`, each project change `careerbrew work project update <project> <kind> \"<one line>\"`, each question `careerbrew work session ask <id> \"<the ask>\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \"<where it stands; the next step>\"`), then `careerbrew work session end --all` archives them and releases their claims.";
 
 const PATH: &str = "work/sessions.json";
@@ -311,6 +312,9 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
         with_lock(root, || {
             let (record, _migrated) = projects::session_record(root, project)?;
             let every = projects::load(root)?;
+            if projects::status_fields(&record)["status"] == "inactive" {
+                return Err(error("SessionError", "this project is inactive; resume it with careerbrew work project activate <name> (or careerbrew work project unarchive <name>)"));
+            }
             let incarnation = text(field(&record, "incarnation_id"));
             if every
                 .as_object()
@@ -405,7 +409,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                         "new session identity is invalid or duplicated; try again",
                     ));
                 }
-                let row = json!({"id": ident, "record_id": record_id, "project": project, "project_incarnation": incarnation, "day": day.format("%Y-%m-%d").to_string(), "started": stamp(), "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""});
+                let row = json!({"id": ident, "record_id": record_id, "project": project, "project_incarnation": incarnation, "day": day.format("%Y-%m-%d").to_string(), "started": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""});
                 state["sessions"]
                     .as_array_mut()
                     .expect("sessions")
@@ -678,6 +682,16 @@ pub fn claims(root: &Path) -> Result<Vec<Value>> {
 }
 
 pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) -> Result<Value> {
+    write_handoff_with_start(root, target, handoff_text, link, None)
+}
+
+pub fn write_handoff_with_start(
+    root: &Path,
+    target: &str,
+    handoff_text: &str,
+    link: &str,
+    actual: Option<(&str, &str)>,
+) -> Result<Value> {
     let handoff_text = crate::one_line(handoff_text);
     if handoff_text.is_empty() {
         return Err(error(
@@ -725,8 +739,12 @@ pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) 
             .as_array_mut()
             .expect("sessions")
             .iter_mut()
-            .find(|row| text(field(row, "id")) == text(field(&session, "id")))
+            .rev()
+            .find(|row| **row == session)
             .expect("session");
+        if let Some((model, effort)) = actual {
+            current["session_start_actual"] = json!({"model": model, "effort": effort});
+        }
         current["handoff"] = json!(handoff_text);
         current["handoff_link"] = json!(link);
         current["handoff_id"] = json!(item_id);
@@ -846,16 +864,24 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
     let path = root.join("day/loops.json");
     careerbrew_vault::lock::with_lock(&path, || -> Result<()> {
         let mut state = load_loops(root)?;
-        for row in state["loops"].as_array_mut().expect("loops") {
+        let rows = state["loops"].as_array_mut().ok_or_else(|| error(
+            "SessionError", "session loop records cannot be verified; repair the loop store before ending the session",
+        ))?;
+        let mut changed = false;
+        for row in rows {
             if text(field(row, "id")) == id
                 && text(field(row, "stopped")).is_empty()
                 && text(field(row, "kind")) == "session"
                 && text(field(row, "session_record")) == record
             {
                 row["stopped"] = json!(now().format("%Y-%m-%dT%H:%M%:z").to_string());
+                changed = true;
             }
         }
-        write_json(root, "day/loops.json", &state)
+        if changed {
+            write_json(root, "day/loops.json", &state)?;
+        }
+        Ok(())
     })??;
     Ok(())
 }
@@ -892,9 +918,10 @@ pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
                     .as_array_mut()
                     .expect("sessions")
                     .iter_mut()
-                    .find(|row| text(field(row, "id")) == text(field(&session, "id")))
+                    .rev()
+                    .find(|row| **row == session)
                     .expect("session");
-                current["ended"] = json!(stamp());
+                current["ended"] = json!(now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
                 current.clone()
             };
             state["claims"] = Value::Array(

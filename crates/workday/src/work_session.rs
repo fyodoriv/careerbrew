@@ -1,6 +1,6 @@
 //! `work.session` component handler over the public rust-10 session API.
 
-use crate::{emit, field, read_json, session_error, text, write_json, Result};
+use crate::{emit, field, session_error, text, Result};
 use careerbrew_sessions::{agents, sessions};
 use chrono::{DateTime, Duration};
 use serde_json::{json, Map, Value};
@@ -266,65 +266,12 @@ pub fn handoff_cli(root: &Path, target: &str, handoff: &str, link: &str) -> Valu
     }
 }
 
-fn restore_unverified_loops(root: &Path, ended: &[Value], before: &Value) -> Result<()> {
-    if !ended
-        .iter()
-        .any(|row| text(field(row, "record_id")).is_empty())
-    {
-        return Ok(());
-    }
-    let mut current = read_json(root, "day/loops.json", before.clone())?;
-    let original = current.clone();
-    for session in ended
-        .iter()
-        .filter(|row| text(field(row, "record_id")).is_empty())
-    {
-        let ident = text(field(session, "id"));
-        let Some(source) = before
-            .get("loops")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .find(|row| text(field(row, "id")) == ident)
-            .cloned()
-        else {
-            continue;
-        };
-        let mut found = false;
-        for row in current
-            .get_mut("loops")
-            .and_then(Value::as_array_mut)
-            .into_iter()
-            .flatten()
-        {
-            if text(field(row, "id")) == ident {
-                *row = source.clone();
-                found = true;
-            }
-        }
-        if !found {
-            if let Some(rows) = current.get_mut("loops").and_then(Value::as_array_mut) {
-                rows.push(source);
-            }
-        }
-    }
-    if current != original {
-        write_json(root, "day/loops.json", &current)?;
-    }
-    Ok(())
-}
-
 pub fn end_cli(root: &Path, target: &str, every: bool, as_json: bool) -> Value {
     if target.is_empty() == !every {
         return failure(&session_error(
             "end needs a session id (or its project) or --all",
         ));
     }
-    let loop_before = read_json(
-        root,
-        "day/loops.json",
-        json!({"passes": [], "inputs": {}, "loops": []}),
-    );
     let result = sessions::end(root, target, every)
         .map_err(|error| crate::error(error.class, error.message));
     let result = match result {
@@ -341,11 +288,6 @@ pub fn end_cli(root: &Path, target: &str, every: bool, as_json: bool) -> Value {
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    if let Ok(before) = loop_before {
-        if let Err(error) = restore_unverified_loops(root, &ended, &before) {
-            return failure(&error);
-        }
-    }
     if let Err(error) = emit(
         root,
         "work.session",
@@ -505,7 +447,10 @@ pub fn listing_rows(
             continue;
         }
         let ident = text(field(session, "id"));
-        let run = runs.iter().find(|run| text(field(run, "run")) == ident);
+        let run = runs
+            .iter()
+            .rev()
+            .find(|run| text(field(run, "run")) == ident);
         let activity = run.map(|run| json!({"status": run["status"], "at": run["at"], "events": run["events"], "title": run["title"]})).unwrap_or_else(|| json!({"status": "none", "at": "", "events": 0, "title": ""}));
         let mine = claims
             .iter()
@@ -535,6 +480,9 @@ pub fn listing_rows(
             "handoff_at",
         ] {
             row[key] = session.get(key).cloned().unwrap_or_else(|| json!(""));
+        }
+        if let Some(actual) = session.get("session_start_actual") {
+            row["session_start_actual"] = actual.clone();
         }
         if let Some(state @ ("ready" | "merged")) = session.get("pr_state").and_then(Value::as_str)
         {

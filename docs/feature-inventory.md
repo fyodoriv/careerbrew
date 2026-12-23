@@ -494,7 +494,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="sessions"></a>
 ### Project sessions and claims
 
-**Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md).
+**Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 

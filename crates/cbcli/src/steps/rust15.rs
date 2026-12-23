@@ -129,7 +129,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.active" => one(day_active(args, ctx)?),
         "work.session.pr-state" => one(session_pr_state(args, ctx)?),
         "work.session.handoff" => one(handoff(args, ctx, started)?),
-        "work.session.open" => one(session_open(args, ctx)?),
+        "work.session.open" => {
+            let outcome = session_open(args, ctx)?;
+            if args.flag("json") && outcome.code == 0 {
+                Some(outcome)
+            } else {
+                super::said(outcome, &terms, Said::Lines)
+            }
+        }
         "work.session.ask" => one(session_ask(args, ctx, started)?),
         // These three print more than one text after a write or an event
         // row, so each one redacts its texts inside.
@@ -266,9 +273,20 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
-    if args.text("actual_model").is_some() || args.text("actual_effort").is_some() {
-        return None;
-    }
+    let actual = match (args.text("actual_model"), args.text("actual_effort")) {
+        (None, None) => None,
+        (Some(model), Some(effort))
+            if !model.trim().is_empty()
+                && careerbrew_sessions::sessions::EFFORTS.contains(&effort) =>
+        {
+            Some((model.trim(), effort))
+        }
+        _ => {
+            return refused_session(
+                "provide both --actual-model and --actual-effort from the started session".into(),
+            )
+        }
+    };
     let root = &ctx.root;
     let target = args.text("id")?;
     let raw = args.text("text")?;
@@ -335,7 +353,9 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !day_file_ok(root, &day) {
         return None;
     }
-    let saved = careerbrew_sessions::sessions::write_handoff(root, target, &text, link).ok()?;
+    let saved =
+        careerbrew_sessions::sessions::write_handoff_with_start(root, target, &text, link, actual)
+            .ok()?;
     let saved = careerbrew_setup::value::to_canon(&saved);
     let id = string(&saved, "id")?.to_owned();
     let _ = careerbrew_feed::emit(
@@ -378,9 +398,12 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         std::fs::create_dir_all(root.join("work")).ok()?;
         return refused_session("unknown project: add it first with `careerbrew work project add <name>` (careerbrew work project list shows them)".to_owned());
     }
-    let raw = args.text("id")?;
-    if raw.is_empty() || !printable(raw) || careerbrew_sessions::sessions::check_id(raw).is_ok() {
+    let raw = args.text("id").unwrap_or("");
+    if !printable(raw) && !raw.is_empty() {
         return None;
+    }
+    if raw.is_empty() || careerbrew_sessions::sessions::check_id(raw).is_ok() {
+        return open_known_project(args, ctx, project, raw);
     }
     // Python prints repr() of at most 40 characters. Printable ASCII
     // needs only the chosen quote and backslash escaped.
@@ -408,6 +431,69 @@ const CARRY_DAYS: i64 = 14;
 /// `calendar.now()` as `isoformat(timespec="seconds")` and its date. A
 /// pinned clock serves only an aware stamp with whole seconds (Python
 /// prints it back as typed); `-00:00` prints as `+00:00`, so it refuses.
+fn open_known_project(args: &Parsed, ctx: &Ctx, project: &str, id: &str) -> Option<Outcome> {
+    let root = &ctx.root;
+    ask_sessions(root)?;
+    let loops = read_json(root, "day/loops.json")?;
+    if !matches!(&loops, Canon::Map(_))
+        || get(&loops, "loops").is_some_and(|rows| !matches!(rows, Canon::List(_)))
+    {
+        return refused_session(
+            "saved loop records are invalid; repair the loop store before opening a session".into(),
+        );
+    }
+    let days = read_yaml(root, "settings.yaml")?;
+    for key in ["work_session_cap", "agent_keep_days"] {
+        if get(&days, key).is_some() {
+            int(get(&days, key))?;
+        }
+    }
+    super::rust16::pin_local_clock(root)?;
+    let session = match careerbrew_workday::work_session::open(root, project, id) {
+        Ok(session) => session,
+        Err(error) => return refused_session(error.message),
+    };
+    let id = session["id"].as_str()?;
+    let reused = session["reused"].as_bool()?;
+    let status = session["brief_status"].as_str().unwrap_or("");
+    let brief = session["brief"].as_str().unwrap_or("");
+    let show = ctx.shows_business().unwrap_or(false);
+    let mut stdout = String::new();
+    if args.flag("json") {
+        stdout.push('{');
+        for (key, value) in ["id", "day", "started", "reused"].into_iter().enumerate() {
+            if key > 0 {
+                stdout.push_str(", ");
+            }
+            stdout.push_str(&format!("\"{value}\": "));
+            py_json(&session[value], &mut stdout)?;
+        }
+        if !status.is_empty() {
+            stdout.push_str(", \"brief_status\": ");
+            crate::render::py_string(status, &mut stdout);
+        }
+        if show && !brief.is_empty() {
+            stdout.push_str(", \"brief\": ");
+            crate::render::py_string(brief, &mut stdout);
+        }
+        stdout.push_str("}\n");
+    } else {
+        let how = if reused {
+            "reused: the project's live session today"
+        } else {
+            "opened and recorded as a session loop"
+        };
+        stdout.push_str(&format!("session {id} {how}; it writes through careerbrew (careerbrew day run --json, `sessions`)\n"));
+        if status == "legacy-unverified" {
+            stdout.push_str("prior session history is unverified; check the session archive, subject to agent_keep_days\n");
+        }
+        if show && !brief.is_empty() {
+            stdout.push_str(&format!("project handoff: {brief}\n"));
+        }
+    }
+    Some(out(stdout, 0))
+}
+
 fn ask_clock() -> Option<(String, String)> {
     match std::env::var("CAREERBREW_NOW") {
         Ok(value) => {
@@ -548,7 +634,7 @@ fn store_error(root: &Path, message: String) -> Option<Outcome> {
     refused_session(message)
 }
 
-fn refused_session(message: String) -> Option<Outcome> {
+pub(super) fn refused_session(message: String) -> Option<Outcome> {
     Some(Outcome {
         stdout: format!("error: {message} (breaks US-107)\n"),
         stderr: String::new(),
@@ -567,7 +653,7 @@ pub(super) fn no_session(target: &str) -> Option<String> {
 
 /// The saved sessions as `sessions._load` accepts them (none when the file
 /// is missing); None for anything Python could read differently.
-fn ask_sessions(root: &Path) -> Option<Vec<Canon>> {
+pub(super) fn ask_sessions(root: &Path) -> Option<Vec<Canon>> {
     if !root.join("work/sessions.json").exists() {
         return Some(Vec::new());
     }
@@ -2544,11 +2630,12 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_sessions::sessions;
     let target = args.text("id")?;
     let state = args.text("state")?;
-    if find(&ask_sessions(&ctx.root)?, target).is_none() {
-        let terms = ctx.say_terms()?;
-        let message = careerbrew_policy::outputs::redact(&no_session(target)?, &terms);
-        return store_error(&ctx.root, message);
+    read_json(&ctx.root, "work/sessions.json")?;
+    let store = sessions::load(&ctx.root).ok()?;
+    if sessions::find(&store, target, true).is_none() {
+        return store_error(&ctx.root, no_session(target)?);
     }
+    super::rust16::pin_local_clock(&ctx.root)?;
     // Resolve again under the session lock. A reused id can also name an
     // ended session, so match the exact row returned by find.
     let changed = sessions::changing(&ctx.root, |data| {

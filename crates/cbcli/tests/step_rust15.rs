@@ -93,6 +93,22 @@ fn work_session_handoff_matches_python() {
     ] {
         assert_same(&home, argv, true, &format!("{HANDOFF} open"));
     }
+    assert_same(
+        &home,
+        &[
+            "work",
+            "session",
+            "handoff",
+            "sess-1",
+            "continue the next pass",
+            "--actual-model",
+            "synthetic-model",
+            "--actual-effort",
+            "high",
+        ],
+        true,
+        HANDOFF,
+    );
     let again = prepare_setup(&Setup {
         id: "handoff-replace",
         cli: OPEN_TWICE,
@@ -277,14 +293,7 @@ fn invalid_session_ids_stop_before_admission() {
         OPEN_CMD,
     );
     assert!(missing.stdout.starts_with("error: unknown project"));
-    for id in [
-        "s-1.a:b_c",
-        " padded ",
-        &"s".repeat(64),
-        "non-ASCII é",
-        "a\tb",
-        "",
-    ] {
+    for id in ["non-ASCII é", "a\tb"] {
         assert_refused_unwritten(
             &home,
             &["work", "session", "open", "synth-proj", "--id", id],
@@ -294,21 +303,30 @@ fn invalid_session_ids_stop_before_admission() {
 }
 
 #[test]
-fn work_session_open_refuses_a_known_project() {
+fn work_session_open_checks_and_reuses_a_known_project() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "open-known",
         cli: PROJECT,
         files: &[],
     });
+    assert_same(
+        &home,
+        &["work", "session", "open", "synth-proj"],
+        true,
+        OPEN_CMD,
+    );
+    assert_refused_unwritten(&home, &["work", "session", "open", " synth-proj"], OPEN_CMD);
+    let reused = prepare_setup(&Setup {
+        id: "open-reused",
+        cli: OPEN,
+        files: &[],
+    });
     for argv in [
-        &["work", "session", "open", "synth-proj"][..],
-        &["work", "session", "open", " synth-proj"][..],
+        &["work", "session", "open", "synth-proj", "--json"][..],
+        &["work", "session", "open", "synth-proj", "--id", "sess-1"][..],
     ] {
-        assert!(
-            !assert_same(&home, argv, false, &format!("{OPEN_CMD} known")),
-            "{argv:?} must refuse"
-        );
+        assert_same(&reused, argv, true, OPEN_CMD);
     }
     let control = observe(
         &home,
