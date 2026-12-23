@@ -18,10 +18,10 @@
 //!   version that is not text or a whole number;
 //! - `plugins/<name>` or the agent fragment exists;
 //! - `settings.yaml` is not a map or would not dump to plain ASCII.
-use super::Ctx;
 use super::unowned::emit_fields;
-use crate::Outcome;
+use super::Ctx;
 use crate::args::Parsed;
+use crate::Outcome;
 use careerbrew_setup::serde_json::Value;
 use careerbrew_setup::value;
 use careerbrew_vault::canon::Canon;
