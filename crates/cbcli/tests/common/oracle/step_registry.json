@@ -1303,19 +1303,19 @@
         "stdout": {
           "items": [
             {
-              "digest": "bb1e75c5657964642df77e16a09bd5fe81a6d9e61c0218f52692514fe41639cc",
+              "digest": "d68fea5bdeb749de473ec5efbd336c23f3ae7ffe2d18f95fbe77abdea36a3d06",
               "fixture": "rows"
             },
             {
-              "digest": "bb1e75c5657964642df77e16a09bd5fe81a6d9e61c0218f52692514fe41639cc",
+              "digest": "d68fea5bdeb749de473ec5efbd336c23f3ae7ffe2d18f95fbe77abdea36a3d06",
               "fixture": "rows"
             },
             {
-              "digest": "bb1e75c5657964642df77e16a09bd5fe81a6d9e61c0218f52692514fe41639cc",
+              "digest": "d68fea5bdeb749de473ec5efbd336c23f3ae7ffe2d18f95fbe77abdea36a3d06",
               "fixture": "rows"
             },
             {
-              "digest": "ddc363ae10fda1c7e1d68e8e49ccbcfe261b14dabec47b85f64e17350d581435",
+              "digest": "fa1ab704bd1e963847348a66441ef47f914539c0a79cc7bb73467f7a2c3d939d",
               "fixture": "catalog"
             },
             {
@@ -1335,7 +1335,7 @@
           },
           "registry.json": {
             "append": ",\n  {\n   \"name\": \"jobs.synthetic-count\",\n   \"command\": \"POST /api/actions/jobs.synthetic-count\",\n   \"route\": \"/api/actions/jobs.synthetic-count\",\n   \"help\": \"Report a synthetic count\",\n   \"args\": [\n    {\n     \"name\": \"count\",\n     \"flag\": \"--count\",\n     \"kind\": \"int\",\n     \"choices\": null,\n     \"required\": true,\n     \"many\": false,\n     \"help\": \"\",\n     \"default\": null\n    }\n   ],\n   \"ui\": true,\n   \"terminal_only\": null,\n   \"confirm\": \"runs the synthetic handler\",\n   \"agent_note\": \"POST JSON with fields in \\\"values\\\". Include \\\"confirm\\\": true when confirmation is required.\"\n  }",
-            "digest": "3652e02dd777102f6be56a025cc64af25708a03b573ff4f62fdfc43a3664a03e"
+            "digest": "87ad638e73f8dcff90ea94f04e75a0efce6cba96210b7ce17b83f96fe1ce9ce5"
           }
         },
         "inputs": [

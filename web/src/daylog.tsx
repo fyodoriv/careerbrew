@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, hhmm, localStamp, pmCopyPayload, webUrl } from "./api";
+import { api, ApiError, hhmm, localStamp, pmCopyPayload, webUrl } from "./api";
 import type { DayLogView, InboxGroup, InboxGroupResult, InboxItem, InboxView, PmCutCandidate, RowDetail } from "./api";
 import { About } from "./about";
 import { useAct } from "./act";
@@ -125,6 +125,8 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   };
   const { copied, copy, clear } = useCopy();
   const [sent, setSent] = useState<string | null>(null);
+  // Set when the server says this text was posted today: the next click confirms a second post.
+  const [again, setAgain] = useState(false);
   useOpened("pm_update", true);
   // A new answer (the fresh one after the page's cached one, issue #142, or a live refresh) brings the server's text.
   // The box takes it, unless it holds typing the server does not have yet: what the owner types is never dropped.
@@ -132,6 +134,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   if (pm.body !== base) {
     setBase(pm.body);
     setSent(null);
+    setAgain(false);
     if (body === base) {
       setBody(pm.body);
       setSaved(pm.edited ? "Your edits are saved for this day." : null);
@@ -145,8 +148,11 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
   const sendSlack = async () => {
     if (!slackReady) return;
     timeDone("pm_update", "send");
-    const r = await sendAct.run(() => api.sendPm(`*${pm.subject}*\n${body}`));
-    if (r) setSent(`Sent to ${r.sent.to}`);
+    const r = await sendAct.run(() => api.sendPm(`*${pm.subject}*\n${body}`, pm.to ?? "", again).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 409) setAgain(true);
+      throw e;
+    }));
+    if (r) setSent(r.sent.warning ? `Sent to ${r.sent.to}, but the receipt was not saved` : `Sent to ${r.sent.to}`);
   };
   const { cuts, unknown } = pmCuts(pm, body);
   return (
@@ -154,11 +160,11 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
       {/* under the card's title, not above the card: there it stacked under Copy update's own line */}
       <About block="pm-update" />
       <label className="sr-only" htmlFor="pm-body">PM update</label>
-      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); clear(); }} onBlur={() => save(body)} />
+      <textarea id="pm-body" aria-label="PM update" className="pm-body" rows={6} value={body} onChange={(e) => { setBody(e.target.value); setAgain(false); clear(); }} onBlur={() => save(body)} />
       <div className="quick-add">
         <button type="button" onClick={() => { timeDone("pm_update", "copy"); const payload = pmCopyPayload(pm, body); copy(payload.text, payload.html); }}>{copied?.ok ? "Copied" : "Copy"}</button>
         {pm.via === "slack" ? (
-          <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || sent !== null}>{sent ?? (pm.to ? `Send to Slack ${pm.to}` : "Send to Slack")}</button>
+          <button type="button" onClick={sendSlack} disabled={sendAct.busy || !slackReady || sent !== null}>{sent ?? (pm.to ? `Send to Slack ${pm.to}${again ? " again" : ""}` : "Send to Slack")}</button>
         ) : (
           <a className="button" href={mailto(pm.to, pm.subject, body)} onClick={() => timeDone("pm_update", "send")}>{pm.to ? `Email ${pm.to}` : "Email…"}</a>
         )}

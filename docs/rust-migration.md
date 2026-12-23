@@ -7302,6 +7302,31 @@ Review checks for #1303
 - **Pivot**: Stop if even 1 case writes before refusing.
 - **Anchor**: PyYAML 6.0.3 (2025), [scanner source](https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/scanner.py).
 
+#### Reinstall a local plugin in an encrypted home (#1277)
+
+- **Hypothesis**: The older local plugin installer rejects an encrypted home before it can read the existing lock through the vault. The same reinstall can run in Rust once it checks that lock and prepares the write key before replacing the installed copy.
+- **Measurement**: `scripts/step-oracle.sh record step_sealed_plugin_reinstall` compares output, events, the installed tree and decoded lock bytes with Python in four synthetic homes. The suite also checks both missing and wrong keys. `cargo xtask python-need --write` checks the original 28 probes.
+- **Success**: All 4 reinstalls match Python, both sealed locks stay encrypted, both key failures leave the home intact, and 0 of the original 28 probes fall back to Python.
+- **Pivot**: Stop on 1 parity difference, 1 write on a key failure or 1 regression in the original probes.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
+The initialized-home census on main already serves all 28 original probes.
+The extra reinstall case reads the prior lock through the vault before staging.
+On Linux, all four reinstalls matched Python. Both sealed locks stayed encrypted,
+and both key failures left the prior lock and installed files in place.
+
+The focused suite also checks one reinstall without a pinned clock.
+It must exit 0, preserve the first install time and save a UTC timestamp
+within the run. Stop on one fallback or one timestamp outside that interval.
+
+Review checks for #1798
+
+- **Hypothesis**: Checking the staged manifest and reading settings without creating a key will protect native reinstalls when the source changes or settings cannot be read. Copying directory modes will preserve Python's permissions.
+- **Measurement**: From this checkout, run `gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=native-cli`. The staged manifest unit test and the reinstall suite check refusal, stored bytes and permissions.
+- **Success**: All 4 regression checks pass. The 2 settings refusals change 0 records and the staged manifest check returns 0 confirmation lines for changed input.
+- **Pivot**: Stop on 1 unexpected write, confirmation or permission difference.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Machine and review redaction checks (#1282)
 
 - **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
@@ -11701,6 +11726,28 @@ The key file has mode 600 before it holds the key.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
 
+## Sending the PM update on the web (#1280)
+
+The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
+
+A request goes to Python, before anything is sent, when:
+
+- a plugin is installed, a project is ranked, or `work/projects.yaml` exists;
+- the text names a PR or ticket with no link, so Python words the refusal;
+- a proxy or a host policy applies to `slack.com`, or the token does not resolve;
+- a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
+- a source or connector list does not read as Python reads it.
+
+After the send call nothing forwards, so one request is never posted by both servers.
+The guards of `send_pm` are ported.
+A request that names no destination is refused, and so is a destination that changed.
+A second post of the same update today or the day before needs `again`.
+Each attempt has its own mark, so a refused resend keeps the earlier one.
+The receipt is saved before the events, and a failed save answers "sent, but the receipt was not saved".
+The request body is what `json.dumps` writes, so non-ASCII text goes as `\uXXXX`.
+`tests/oracles/record_web_pm_send.py` records Python's answers, files, events and sent bytes, with a fake opener in place of the network.
+The Rust tests replay them with a fake sender and count its calls.
+
 
 **Job search measure as a library (#1356, part 1):** `search.compute` moved from
 `crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the
@@ -11746,6 +11793,28 @@ equals Python's, key order included.
 port one part of the view per pull request.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
+
+## Day send on a terminal and with --yes (#1589)
+
+`careerbrew day send` prints the owner's preview on a terminal and posts with `--yes` without Python.
+The send uses the web route's decision, marks and receipt (`crates/web/src/pm_send.rs`).
+
+It hands over to Python (exit 64) before the first write, when:
+
+- the web route would hand over or refuse (no destination, no connector, a proxy, a ranked project, a plugin);
+- the update is already marked as sent and `--again` is not given;
+- the preview has a content check or an unlinked reference;
+- the home holds a file this command does not serve, such as an earlier sent update or a source in `work/sources.yaml`.
+
+After the post nothing hands over, so one command never posts twice.
+The output is redacted one Python `say` text at a time, so a private word split over two lines is found.
+`tests/oracles/record_day_send.py` records Python's output, files and events, with a recorded Slack reply.
+
+**Hypothesis.** The web route's send decision serves the command with no second copy of the guards.
+**Measurement.** `cargo test --locked -p careerbrew-cli --test step_day_send` replays 14 recorded cases; `config/python-need.csv` counts the command.
+**Success.** `day send` needs no Python on a terminal in the census home, and every compared output, file and event equals Python's.
+**Pivot.** If more than 5 compared cases differ, hand over every send with `--yes` and keep only the preview.
+**Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
 ## Read-only commands with a company plugin (#302)
 

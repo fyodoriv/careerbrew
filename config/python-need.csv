@@ -330,7 +330,7 @@ GET /api/indie,init,native,ported
 POST /api/inbox/*,init,native,ported
 POST /api/inbox-group/*,init,native,ported
 POST /api/pm/draft,init,native,ported
-POST /api/pm/send,init,python,forwarded
+POST /api/pm/send,init,native,ported
 POST /api/watch/*,init,native,ported
 POST /api/notifications/*,init,native,ported
 POST /api/promises/*,init,native,ported
@@ -682,7 +682,7 @@ GET /api/indie,plugin,native,ported
 POST /api/inbox/*,plugin,native,ported
 POST /api/inbox-group/*,plugin,native,ported
 POST /api/pm/draft,plugin,native,ported
-POST /api/pm/send,plugin,python,forwarded
+POST /api/pm/send,plugin,native,ported
 POST /api/watch/*,plugin,native,ported
 POST /api/notifications/*,plugin,native,ported
 POST /api/promises/*,plugin,native,ported
@@ -765,7 +765,7 @@ day.render,tty,native,handled
 day.reopen,tty,native,handled
 day.results,tty,native,handled
 day.run,tty,native,handled
-day.send,tty,python,exit-64
+day.send,tty,native,handled
 day.sessions-page,tty,native,handled
 day.start,tty,native,handled
 day.suggest,tty,native,handled
@@ -1034,7 +1034,7 @@ GET /api/indie,tty,native,ported
 POST /api/inbox/*,tty,native,ported
 POST /api/inbox-group/*,tty,native,ported
 POST /api/pm/draft,tty,native,ported
-POST /api/pm/send,tty,python,forwarded
+POST /api/pm/send,tty,native,ported
 POST /api/watch/*,tty,native,ported
 POST /api/notifications/*,tty,native,ported
 POST /api/promises/*,tty,native,ported
