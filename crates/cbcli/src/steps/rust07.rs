@@ -1167,14 +1167,6 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let name = args.text("name")?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if careerbrew_setup::plugins::lock(&vault).is_err() {
-        return Some(super::rust14::cli_error(
-            ctx,
-            "plugin.remove",
-            "pluginerror",
-            "could not check the installed plugins; repair plugins.lock.json and the installed manifests before retrying",
-        ));
-    }
     // Python can remove an installed plugin whose manifest is damaged.
     let installed = checked_plugins(ctx, &vault)?;
     if !installed.iter().any(|p| p.name == name) {

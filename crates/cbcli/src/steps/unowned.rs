@@ -617,6 +617,13 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     for path in &targets {
         if !matches!(store.read_bytes(path, false), Ok(Some(_))) {
+            if matches!(context.key_file.try_exists(), Ok(false)) {
+                return ctx.python_error(
+                    "data.decrypt",
+                    "vaulterror",
+                    &format!("the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)", context.key_file.display()),
+                );
+            }
             return fail();
         }
     }
