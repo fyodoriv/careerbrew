@@ -21,7 +21,16 @@ if [[ "${1:-}" == --help ]]; then
 fi
 script_dir="$(dirname "$0")"
 if [[ "${1:-}" != inputs && -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run >/dev/null 2>&1; then
-  exec heavy-run "$script_dir/${0##*/}" "$@"
+  # The full gate starts Playwright stories (the e2e step), so it queues as a browser run: browser
+  # runs share one Mac-wide limit (heavy_run_browser_slots, dotfiles #887). A browser started inside
+  # the slot does not count by itself, so the outer run carries the flag. The fast gate, or a part
+  # without the e2e step (CHECK_STEPS), starts none. An older heavy-run does not know the flag.
+  browser_flag=()
+  if [[ "${1:-full}" != fast && ( -z "${CHECK_STEPS:-}" || " ${CHECK_STEPS//,/ } " == *" e2e "* ) ]]; then
+    heavy_usage="$(heavy-run 2>&1 || true)"
+    [[ "$heavy_usage" == *--browser* ]] && browser_flag=(--browser)
+  fi
+  exec heavy-run ${browser_flag[@]+"${browser_flag[@]}"} "$script_dir/${0##*/}" "$@"
 fi
 cd "$script_dir/.."
 # A run that heavy-run holds shares a loaded Mac and can pause, so the 30-second owned-command

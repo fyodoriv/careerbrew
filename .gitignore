@@ -459,6 +459,7 @@ __pycache__/
 !/xtask/tests/measure.rs
 !/xtask/tests/ci_planning.rs
 !/xtask/tests/affected.rs
+!/xtask/tests/browser_queue.rs
 !/xtask/tests/clock_reads.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/push_context.rs
