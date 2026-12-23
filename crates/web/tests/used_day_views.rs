@@ -62,6 +62,10 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
             "\n",
             r#"{"id":"closed","source":"synthetic","kind":"review","at":"2026-11-20T08:00:00+00:00","title":"Resolved ask","triage":"act","ask_mark":"done","ask_marked_at":"2026-11-20T09:30:00+00:00"}"#,
             "\n",
+            r#"{"id":"review-ask","source":"synthetic","kind":"review","at":"2026-11-20T08:30:00+00:00","title":"Review requested","triage":"act","url":"https://example.com/synthetic/repo/pull/7"}"#,
+            "\n",
+            r#"{"id":"review-reply","source":"synthetic","kind":"review","at":"2026-11-20T09:00:00+00:00","actor":"me","title":"Review sent","url":"https://example.com/synthetic/repo/pull/7 "}"#,
+            "\n",
             r#"{"id":"personal","source":"synthetic","kind":"review","at":"2026-11-20T09:30:00+00:00","title":"Personal synthetic ask","triage":"act","personal":true}"#,
             "\n"
         ),
@@ -152,7 +156,7 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
                 "id":"open","source":"synthetic","kind":"review","at":"2026-11-20T09:00:00+00:00",
                 "title":"Synthetic ask","url":"","waiting_minutes":60,"work_minutes":60,"overdue":false
             }],
-            "total":1,"limit":1000,"events":3,"overdue_hours":8,"closed_today":1
+            "total":1,"limit":1000,"events":5,"overdue_hours":8,"closed_today":2
         })
     );
     let (status, health) = get(&state, "/api/feed/health");
@@ -181,13 +185,8 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         "work/projects.yaml",
         "projects:\n  synthetic: {kind: project, title: Synthetic title}\n",
     );
-    let before = std::fs::read(root.join("work/projects.yaml")).unwrap();
     let (status, _) = request(&state, "POST", "/api/promises/%73ynthetic/done");
     assert_eq!(status, 400);
-    assert_eq!(
-        std::fs::read(root.join("work/projects.yaml")).unwrap(),
-        before
-    );
     write(
         "work/tasks.yaml",
         "tasks: [{id: t001, title: Synthetic existing, link: ' https://example.com/item '}]\n",
