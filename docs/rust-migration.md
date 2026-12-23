@@ -11198,3 +11198,11 @@ Gap until #1499: only the native CLI serves in-process. With
 A personal mark removes evidence and project notes for the event and its recognition alias.
 Rust checks the evidence and memory files before writing the mark. A later failure ends the attempt.
 Python still handles a plugin roster, a policy grant to read business data or an unsupported record.
+
+#### Review cases for personal marks (#1712)
+
+- **Hypothesis**: Remove a saved note reference even when the note file is gone.
+- **Measurement**: Compare with Python on hosted native-cli using a saved event marked personal after removal of its note file.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1712 and the Python CLI in this checkout (2026).
