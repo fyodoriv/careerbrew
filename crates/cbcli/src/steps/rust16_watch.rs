@@ -1,0 +1,424 @@
+//! CLI dispatch for a watch pass, a catch-up claim, and the self-rearming loop.
+
+use super::{
+    check_wrap_clock, fail, out, pin_clock, pin_local_clock, read_loop_store, restore_now,
+    team_work_hours, Value,
+};
+use crate::args::Parsed;
+use crate::steps::{rust15, say_text, Ctx};
+use crate::Outcome;
+use careerbrew_workexec::{end, error, now, watch, Result};
+use serde_json::json;
+use std::collections::BTreeSet;
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+struct Prepared {
+    steps: Vec<Value>,
+    prior: String,
+    live: Value,
+}
+
+/// Read all capabilities before the loop record or a catch-up claim can change.
+fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
+    if team_work_hours(ctx)? {
+        return None;
+    }
+    let root = ctx.root.as_path();
+    let state = read_loop_store(root)?;
+    let state = careerbrew_setup::value::from_canon(&state);
+    if state["passes"]
+        .as_array()
+        .is_some_and(|passes| passes.iter().any(|seconds| !seconds.is_number()))
+        || state
+            .get("catchup")
+            .is_some_and(|claim| careerbrew_projects::truthy(Some(claim)) && !claim.is_object())
+    {
+        return None;
+    }
+    check_wrap_clock(root, settings, false)?;
+    let at = now();
+    let day = at.date_naive();
+    let data = careerbrew_workexec::day_data(root, day).ok()?;
+    let phase = end::phase(root, at).ok()?;
+    let (wrap, close) = end::times(root, at).ok()?;
+    if !matches!(phase, "held" | "ended")
+        && (at >= close || (at >= wrap && !careerbrew_projects::truthy(data.get("wrapup"))))
+    {
+        return None;
+    }
+    let live = stopped_feed(root).ok()?;
+
+    let configured = settings.get("work_steps").cloned().unwrap_or(Value::Null);
+    let timeout = match settings.get("work_step_timeout") {
+        None => 30,
+        Some(value) => value.as_i64().filter(|n| (1..=1440).contains(n))?,
+    };
+    let plugins = rust15::plan_plugins(ctx)?;
+    for plugin in &plugins {
+        careerbrew_setup::redaction::exec_allowed(plugin)?;
+    }
+    let sets = rust15::plugin_steps(&plugins);
+    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
+    let mut late = BTreeSet::new();
+    if rust15::signin_failed(root, day)? {
+        for step in &found {
+            if step["uses"].as_array()?.iter().any(|value| {
+                value
+                    .as_str()
+                    .is_some_and(|usage| usage.starts_with("browser:"))
+            }) {
+                late.insert(step["step"].as_str()?.to_owned());
+            }
+        }
+    }
+    let (steps, _) = careerbrew_workday::stages::build(&found, &late).ok()?;
+    for step in &steps {
+        let watches = step["watch"].as_array()?;
+        if watches.iter().any(|item| {
+            let input = item.as_str().unwrap_or_default();
+            ["file:", "repo:"].iter().any(|kind| {
+                input.strip_prefix(kind).is_some_and(|path| {
+                    path.starts_with('~') && path != "~" && !path.starts_with("~/")
+                })
+            })
+        }) {
+            return None;
+        }
+        if step["review_ask_cycle"].is_string()
+            && careerbrew_workexec::gate::may_run(root, step["from"].as_str()?).ok()?
+        {
+            return None;
+        }
+    }
+    let work_days = match settings.get("work_days") {
+        None => vec![0, 1, 2, 3, 4],
+        Some(days) => days
+            .as_array()?
+            .iter()
+            .map(Value::as_u64)
+            .collect::<Option<Vec<_>>>()?,
+    };
+    use chrono::Datelike;
+    let prior = (1..=7)
+        .filter_map(|n| day.checked_sub_days(chrono::Days::new(n)))
+        .find(|d| work_days.contains(&u64::from(d.weekday().num_days_from_monday())))
+        .or_else(|| day.pred_opt())?
+        .to_string();
+    Some(Prepared { steps, prior, live })
+}
+
+fn unavailable() -> careerbrew_workexec::ProjectError {
+    error(
+        "WatchError",
+        "the watch pass needs an unsupported source or clock transition",
+    )
+}
+
+fn stopped_feed(root: &Path) -> Result<Value> {
+    let state = careerbrew_live::live::state(root).map_err(|_| unavailable())?;
+    if careerbrew_projects::truthy(state.get("running")) {
+        return Err(unavailable());
+    }
+    let health = careerbrew_live::health::snapshot(root).map_err(|_| unavailable())?;
+    Ok(json!({"status": if health["status"] == "healthy" { "ok" } else { "failed" }}))
+}
+
+impl Prepared {
+    fn pass(self, root: &Path, pin: Option<&str>, restart: bool) -> Result<Value> {
+        let start = Instant::now();
+        let started_at = now();
+        watch::run_pass_with(
+            root,
+            || {
+                rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
+                Ok(watch::PassInputs {
+                    steps: &self.steps,
+                    live: self.live,
+                })
+            },
+            &mut || start.elapsed().as_secs_f64(),
+            &mut |command, timeout| {
+                let pass_pin = std::env::var("CAREERBREW_NOW").ok();
+                restore_now(pin);
+                let got = watch::run_cycle(command, timeout);
+                restore_now(pass_pin.as_deref());
+                got
+            },
+            restart,
+            watch::PassFinish {
+                wall: &mut || {
+                    restore_now(pin);
+                    if pin_local_clock(root).is_some() {
+                        return now();
+                    }
+                    // A cycle can change the clock settings. Keep its receipt
+                    // using the last known clock plus the measured time.
+                    let elapsed = chrono::Duration::from_std(start.elapsed()).unwrap_or_default();
+                    let at = started_at + elapsed;
+                    restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
+                    at
+                },
+                tick: &mut || tick(root, pin),
+            },
+        )
+    }
+}
+
+fn legacy_watch(action: &str, value: &str) -> Result<Command> {
+    let python = crate::steps::rust28a::checkout_python().ok_or_else(unavailable)?;
+    let mut command = Command::new(python);
+    command
+        .args(["-m", "careerbrew.workday.watch", action, value])
+        .env_remove("CAREERBREW_NATIVE_HANDOFF");
+    Ok(command)
+}
+
+/// A transition can become due while a cycle runs. Finish just the clock
+/// step under the pass lock, leaving the completed cycles and claim alone.
+fn tick(root: &Path, pin: Option<&str>) -> Result<Value> {
+    let receipt_clock = std::env::var("CAREERBREW_NOW").ok();
+    restore_now(pin);
+    let stamp = if pin_clock(root).is_some() {
+        let at = now();
+        match end::tick(root, at, true) {
+            Err(error) if error.class == "NotPorted" => careerbrew_workexec::iso_auto(&at),
+            result => return result,
+        }
+    } else {
+        // Python reads its original zone so a clock-change day still gets
+        // the right offset at wrap-up and at the end of the day.
+        restore_now(receipt_clock.as_deref());
+        String::new()
+    };
+    let mut child = legacy_watch("tick", &stamp)?;
+    if stamp.is_empty() {
+        match pin {
+            Some(pin) => child.env("CAREERBREW_NOW", pin),
+            None => child.env_remove("CAREERBREW_NOW"),
+        };
+    }
+    let output = child.stdin(Stdio::null()).output()?;
+    if !output.status.success() {
+        return Err(unavailable());
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+fn resume(count: usize, pin: Option<&str>) -> Result<Value> {
+    restore_now(pin);
+    let mut command = legacy_watch("resume", &count.to_string())?;
+    crate::handovers::record("day.loop", true);
+    Err(command.exec().into())
+}
+
+pub(super) fn run(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    settings: &Value,
+    pin: Option<&str>,
+) -> Option<Outcome> {
+    let root = ctx.root.as_path();
+    let action = args.text("action")?;
+    let prepared = prepare(ctx, settings)?;
+    let result = match action {
+        "pass" => prepared.pass(root, pin, true),
+        "catch-up" => watch::catch_up_with(root, || prepared.pass(root, pin, false)),
+        "run" => watch::run_with(
+            root,
+            |count| {
+                // Keep wall time and settings fresh on every production pass.
+                restore_now(pin);
+                let settings = pin_clock(root);
+                if settings.is_some()
+                    && watch::load(root)?["ended"]
+                        .as_str()
+                        .is_some_and(|stamp| stamp.starts_with(&now().date_naive().to_string()))
+                {
+                    return Ok(json!({"status": "ended"}));
+                }
+                match settings.and_then(|settings| prepare(ctx, &settings)) {
+                    Some(next) => next.pass(root, pin, false),
+                    None => resume(count, pin),
+                }
+            },
+            |seconds| {
+                std::thread::sleep(Duration::from_secs(seconds));
+                Ok(())
+            },
+            None,
+        )
+        .map(|count| json!(count)),
+        _ => return None,
+    };
+
+    // An execution error is final. Only the run boundary may resume in Python.
+    Some(match result {
+        Ok(result) => render(action, args.flag("json"), &result, terms),
+        Err(_) => out(
+            say_text(
+                fail("could not complete the native watch loop", "US-103")
+                    .stdout
+                    .trim_end(),
+                terms,
+            ),
+            2,
+        ),
+    })
+}
+
+fn render(action: &str, json: bool, result: &Value, terms: &[String]) -> Outcome {
+    let pass = if action == "catch-up" {
+        &result["pass"]
+    } else {
+        result
+    };
+    let code = i32::from(pass["status"] == "failed");
+    let status = result["status"].as_str().unwrap_or_default();
+    let single = |text: &str| out(say_text(text, terms), code);
+    match action {
+        "run" => single(&format!("watch loop ended after {result} pass(es)")),
+        "catch-up" if !json => single(&format!(
+            "turn-start catch-up: {status} (late by more than 5 min)"
+        )),
+        "catch-up" => {
+            let mut output = ordered(result, &["status", "due"]);
+            if !pass.is_null() {
+                output.pop();
+                output.push_str(&format!(", \"pass\": {}}}", pass_json(pass)));
+            }
+            out(format!("{output}\n"), code)
+        }
+        _ if json => out(format!("{}\n", pass_json(pass)), code),
+        _ if status == "skipped" => {
+            single("skipped: previous cycle running (it re-arms itself; nothing to do)")
+        }
+        _ => out(pass_text(pass, terms), code),
+    }
+}
+
+fn pass_text(pass: &Value, terms: &[String]) -> String {
+    let live = pass["live"]["status"].as_str().unwrap_or_default();
+    let mut output = say_text(&format!("  live feed: {live}"), terms);
+    let mut push = |line: &str| output.push_str(&say_text(line, terms));
+    let steps = pass["steps"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut failed = usize::from(live == "failed");
+    for step in steps {
+        let state = step["result"].as_str().unwrap_or_default();
+        let why = step["why"].as_str().unwrap_or_default();
+        let why = if why.is_empty() {
+            String::new()
+        } else {
+            format!(": {why}")
+        };
+        let name = step["step"].as_str().unwrap_or_default();
+        push(&format!("  {name} {state}{why}"));
+        failed += usize::from(state == "failed");
+    }
+    if let Some(stale) = pass["stale"].as_array() {
+        for step in stale {
+            let id = step["id"].as_str().unwrap_or_default();
+            let kind = step["kind"].as_str().unwrap_or_default();
+            push(&format!("  survived an earlier day: {id} ({kind}); stop it, then careerbrew day loop stop --id {id}"));
+        }
+    }
+    let time = |value: &Value| {
+        value
+            .as_str()
+            .and_then(|s| s.get(11..16))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let wrap = &pass["wrap_up"];
+    if wrap["ended"] == true {
+        push(&format!(
+            "  end of day by clock ({}): PM draft ready on the Dashboard (careerbrew open --view dashboard); handoff written; careerbrew's loops stopped (careerbrew day loop end lists the rest)",
+            time(&wrap["end_at"])
+        ));
+    } else if wrap["phase"] == "wrap-up" {
+        let reminder = if wrap["started"] == true {
+            format!(
+                " (reminder: {})",
+                wrap["reminded"].as_str().unwrap_or_default()
+            )
+        } else {
+            String::new()
+        };
+        push(&format!(
+            "  wrap-up since {}{reminder}: the loops keep running; tomorrow's handoff: careerbrew day handoff show --today; end the day: careerbrew day end (it ends by itself at {})",
+            time(&wrap["wrap_at"]), time(&wrap["end_at"])
+        ));
+    }
+    let seconds = pass["seconds"].as_f64().unwrap_or_default();
+    push(&format!(
+        "watch pass: {} step cycle(s), {failed} failed, {seconds} s; next pass at {} (every {} s, {} x the median pass)",
+        steps.len(), time(&pass["next_at"]), pass["interval"], watch::FACTOR
+    ));
+    output
+}
+
+/// Python prints these objects in insertion order, with the public live
+/// status last. Only the health status may leave the live-feed record.
+fn pass_json(pass: &Value) -> String {
+    let mut fields = vec![format!("\"status\": {}", value_json(&pass["status"]))];
+    for key in [
+        "reason", "seconds", "interval", "next_at", "steps", "stale", "phase", "wrap_up",
+    ] {
+        let Some(value) = pass.get(key) else { continue };
+        let text = match key {
+            "steps" => format!(
+                "[{}]",
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|row| ordered(row, &["step", "result", "why"]))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            "wrap_up" => ordered(
+                value,
+                &[
+                    "phase", "wrap_at", "end_at", "started", "reminded", "ended", "sessions",
+                    "handoff",
+                ],
+            ),
+            _ => value_json(value),
+        };
+        fields.push(format!("\"{key}\": {text}"));
+    }
+    fields.push(format!(
+        "\"live\": {{\"status\": {}}}",
+        value_json(&json!(pass["live"]["status"].as_str().unwrap_or_default()))
+    ));
+    format!("{{{}}}", fields.join(", "))
+}
+
+fn ordered(value: &Value, keys: &[&str]) -> String {
+    let fields = keys
+        .iter()
+        .filter_map(|key| {
+            let field = value.get(key)?;
+            let rendered = if *key == "handoff" {
+                ordered(field, &["prs", "questions", "other"])
+            } else {
+                value_json(field)
+            };
+            Some(format!("\"{key}\": {rendered}"))
+        })
+        .collect::<Vec<_>>();
+    format!("{{{}}}", fields.join(", "))
+}
+
+fn value_json(value: &Value) -> String {
+    let mut output = String::new();
+    super::canon_json(&careerbrew_setup::value::to_canon(value), &mut output)
+        .expect("JSON values serialize");
+    output
+}

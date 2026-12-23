@@ -192,6 +192,7 @@ A dated count of plaintext results works even when linked settings need a key.
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
+- Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins.
 
 <a name="job-plan"></a>
 ### Job-search strategy and measurement
@@ -253,6 +254,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
+- **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`
 - **Skills** — `careerbrew-work-day`, `careerbrew-work-plan`
 - **Agent commands** — `/work`
@@ -384,7 +386,7 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 - **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`, `careerbrew-profession-switch`
 - The job-switch skill uses the local Rust helper `switch-report` to check each week and render the ranked stage board. Before saving, the same helper names practice gaps, lines that send you to your employer, and job-search words in text for work.
 
-- The native Job hunt view reads and labels saved profession reports in Rust. A new check starts one child for public sources.
+- The native Job hunt view reads and labels saved profession reports in Rust. A new check starts one child for public sources and stages both the settings and the report before saving them.
 
 <a name="notice"></a>
 ### Actionable notifications

@@ -726,7 +726,7 @@ fn own_ladder(ctx: &Ctx) -> Option<()> {
 }
 
 /// These files are inputs to redaction and policy, not the planner.
-fn output_terms_file(rel: &str) -> bool {
+pub(super) fn output_terms_file(rel: &str) -> bool {
     matches!(
         rel,
         "profile.yaml" | "sensitive-terms.txt" | "plugins.lock.json"

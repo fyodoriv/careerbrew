@@ -1,10 +1,10 @@
 //! Count-only machine findings. A complete inventory still needs a signed review.
 #[path = "guards.rs"]
-mod guards;
+pub(super) mod guards;
 #[path = "identity.rs"]
-mod identity;
+pub(super) mod identity;
 #[path = "words.rs"]
-mod words;
+pub(super) mod words;
 
 use super::{binary, dangling, media, opaque_media, Result, Tree};
 use sha2::{Digest, Sha256};
@@ -18,16 +18,16 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-type Finding = (&'static str, usize, String);
+pub(super) type Finding = (&'static str, usize, String);
 
 #[path = "reviews.rs"]
 pub(super) mod reviews;
 
-fn counted(hits: usize) -> Finding {
+pub(super) fn counted(hits: usize) -> Finding {
     (if hits == 0 { "pass" } else { "fail" }, hits, String::new())
 }
 
-fn inventory(tree: &Tree) -> Finding {
+pub(super) fn inventory(tree: &Tree) -> Finding {
     const DIR: &str = "docs/proof/public-readiness-binaries.d/";
     let mut malformed = usize::from(
         tree.files
@@ -141,7 +141,7 @@ fn scan(tree: &Tree) -> Result<usize> {
     Ok(hits.len())
 }
 
-fn secrets(tree: &Tree) -> Finding {
+pub(super) fn secrets(tree: &Tree) -> Finding {
     let hidden = tree
         .files
         .keys()
@@ -173,7 +173,7 @@ fn secrets(tree: &Tree) -> Finding {
     }
 }
 
-fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
+pub(super) fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
     let Some(name) = project
         .get("name")
         .and_then(|name| name.as_str())
@@ -191,7 +191,7 @@ fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
     ))
 }
 
-fn project_table(tree: &Tree) -> toml::Table {
+pub(super) fn project_table(tree: &Tree) -> toml::Table {
     let manifest = tree
         .files
         .get("pyproject.toml")
@@ -216,7 +216,7 @@ pub fn run(tree: &Tree, owner_guards: bool) -> Result<ExitCode> {
         return guards::run(tree, project);
     }
     let results = [
-        ("S3", identity::check(tree, project)),
+        ("S3", identity::check(tree, project, false)),
         ("S7", inventory(tree)),
         ("S11", secrets(tree)),
         ("S13", links(tree, project)?),

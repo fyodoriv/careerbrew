@@ -644,6 +644,21 @@ pub fn run<'a>(
     root: &Path,
     mut inputs: impl FnMut() -> Result<PassInputs<'a>>,
     clock: Clock,
+    sleep: impl FnMut(u64) -> Result<()>,
+    max_passes: Option<usize>,
+) -> Result<usize> {
+    run_with(
+        root,
+        |_| run_pass_inner(root, &mut inputs, clock, &mut run_cycle, false, false),
+        sleep,
+        max_passes,
+    )
+}
+
+/// Re-arm a production pass using fresh inputs at each dispatch.
+pub fn run_with(
+    root: &Path,
+    mut pass: impl FnMut(usize) -> Result<Value>,
     mut sleep: impl FnMut(u64) -> Result<()>,
     max_passes: Option<usize>,
 ) -> Result<usize> {
@@ -653,7 +668,7 @@ pub fn run<'a>(
     })?;
     let mut count = 0;
     while max_passes.is_none_or(|limit| count < limit) {
-        let pass = run_pass_inner(root, &mut inputs, clock, &mut run_cycle, false, false)?;
+        let pass = pass(count)?;
         match pass["status"].as_str() {
             Some("ended") => break,
             Some("ok" | "failed") => count += 1,
@@ -672,8 +687,8 @@ pub fn run<'a>(
     Ok(count)
 }
 
-fn rearm_at(seconds: i64) -> String {
-    let mut at = now() + Duration::seconds(seconds);
+fn rearm_at(seconds: i64, at: DateTime<FixedOffset>) -> String {
+    let mut at = at + Duration::seconds(seconds);
     if at.second() != 0 || at.nanosecond() != 0 {
         at = at
             .with_second(0)
@@ -692,8 +707,7 @@ fn round1(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
-fn stale(state: &Value) -> Vec<Value> {
-    let today = today_text();
+fn stale_at(state: &Value, today: String) -> Vec<Value> {
     running(state)
         .into_iter()
         .filter(|lp| field(lp, "day").map_or_else(|| today.clone(), |d| text(Some(d))) < today)
@@ -716,6 +730,25 @@ pub fn run_pass(
     run_pass_inner(root, || Ok(inputs.clone()), clock, runner, restart, false)
 }
 
+/// Read the pass inputs under the pass lock, after recording the active loop.
+pub fn run_pass_with<'a>(
+    root: &Path,
+    inputs: impl FnOnce() -> Result<PassInputs<'a>>,
+    clock: Clock,
+    runner: Runner,
+    restart: bool,
+    finish: PassFinish<'_>,
+) -> Result<Value> {
+    execute_pass(root, inputs, clock, runner, restart, false, finish)
+}
+
+/// The production clock can advance during a cycle. The tick runs under
+/// the same pass lock and can finish a clock transition without replaying work.
+pub struct PassFinish<'a> {
+    pub wall: &'a mut dyn FnMut() -> DateTime<FixedOffset>,
+    pub tick: &'a mut dyn FnMut() -> Result<Value>,
+}
+
 pub(crate) fn run_pass_inner<'a>(
     root: &Path,
     inputs: impl FnOnce() -> Result<PassInputs<'a>>,
@@ -723,6 +756,29 @@ pub(crate) fn run_pass_inner<'a>(
     runner: Runner,
     restart: bool,
     repeat_dispatch: bool,
+) -> Result<Value> {
+    execute_pass(
+        root,
+        inputs,
+        clock,
+        runner,
+        restart,
+        repeat_dispatch,
+        PassFinish {
+            wall: &mut now,
+            tick: &mut || end::tick(root, now(), true),
+        },
+    )
+}
+
+fn execute_pass<'a>(
+    root: &Path,
+    inputs: impl FnOnce() -> Result<PassInputs<'a>>,
+    clock: Clock,
+    runner: Runner,
+    restart: bool,
+    repeat_dispatch: bool,
+    finish: PassFinish<'_>,
 ) -> Result<Value> {
     let Some(held) = try_pass_lock(root)? else {
         return skipped_pass(root);
@@ -805,6 +861,7 @@ pub(crate) fn run_pass_inner<'a>(
     }
     let seconds = (clock() - start).max(0.0);
     let (every, next_at, stale_now) = changing(root, |state| {
+        let at = (finish.wall)();
         if let Some(stored) = state["inputs"].as_object_mut() {
             for (k, v) in &fresh {
                 stored.insert(k.clone(), v.clone());
@@ -816,18 +873,22 @@ pub(crate) fn run_pass_inner<'a>(
         state["passes"] = Value::Array(passes);
         let every = interval(&passes_of(state));
         state["interval"] = json!(every);
-        state["next_at"] = json!(rearm_at(every));
+        state["next_at"] = json!(rearm_at(every, at));
         let mut last_results = Map::new();
         for r in &results {
             last_results.insert(text(field(r, "step")), r["result"].clone());
         }
         state["last"] = json!({
-            "at": stamp(), "seconds": round3(seconds),
+            "at": iso_minutes(&at), "seconds": round3(seconds),
             "live": result_live["status"], "results": last_results,
         });
-        Ok((every, text(field(state, "next_at")), stale(state)))
+        Ok((
+            every,
+            text(field(state, "next_at")),
+            stale_at(state, iso_day(at.date_naive())),
+        ))
     })?;
-    let clock_check = end::tick(root, now(), true)?;
+    let clock_check = (finish.tick)()?;
     drop(held);
     let failed = results.iter().filter(|r| r["result"] == "failed").count()
         + usize::from(result_live["status"] == "failed");
@@ -854,7 +915,7 @@ pub fn status(root: &Path) -> Result<Value> {
         "next_at": state.get("next_at").cloned().unwrap_or(json!("")),
         "last": state.get("last").filter(|v| truthy(v)).cloned().unwrap_or(json!({})),
         "ended": state.get("ended").cloned().unwrap_or(json!("")),
-        "running": running(&state), "stale": stale(&state),
+        "running": running(&state), "stale": stale_at(&state, today_text()),
     }))
 }
 
@@ -896,6 +957,11 @@ fn process_alive(pid: &Value) -> bool {
 
 /// At turn start, claim a more-than-5-minute-late due event once, then run the normal locked pass.
 pub fn catch_up(root: &Path, inputs: &PassInputs, clock: Clock, runner: Runner) -> Result<Value> {
+    catch_up_with(root, || run_pass(root, inputs, clock, runner, false))
+}
+
+/// Own the catch-up claim while dispatching one production pass.
+pub fn catch_up_with(root: &Path, pass: impl FnOnce() -> Result<Value>) -> Result<Value> {
     let at = now();
     if catchup_due(root, &load(root)?, at)?.is_empty() {
         return Ok(json!({"status": "current"}));
@@ -928,7 +994,7 @@ pub fn catch_up(root: &Path, inputs: &PassInputs, clock: Clock, runner: Runner) 
             .iter()
             .all(|(k, v)| state.get("catchup").and_then(|c| c.get(k)) == Some(v))
     };
-    let result = match run_pass(root, inputs, clock, runner, false) {
+    let result = match pass() {
         Ok(result) => result,
         Err(failure) => {
             changing(root, |state| {

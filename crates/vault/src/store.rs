@@ -8,6 +8,7 @@ use crate::atomic::{self, StoreError};
 use crate::canon::Canon;
 use crate::json_yaml::{self, json_line};
 use crate::lock;
+use careerbrew_policy::text::{splitlines, strip};
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -200,6 +201,26 @@ impl<'a> Store<'a> {
         trace_write(path)
     }
 
+    /// Stage a text record and its YAML inputs before replacing either file.
+    pub fn write_text_and_yaml(
+        &self,
+        record: (&Path, &str),
+        inputs: (&Path, &Canon),
+    ) -> Result<(), StoreError> {
+        let yaml = json_yaml::yaml_write(inputs.1).map_err(|_| StoreError::Codec("yaml"))?;
+        let encode = |path: &Path, text: &str| {
+            let seal = self.encryption_enabled() && self.sealable(path);
+            let key = if seal { Some(self.key(true)?) } else { None };
+            atomic::encode(key.as_deref(), seal, text)
+        };
+        let report = encode(record.0, record.1)?;
+        let settings = encode(inputs.0, &yaml)?;
+        crate::write_mark::mark();
+        atomic::write_pair((record.0, &report), (inputs.0, &settings))?;
+        trace_write(record.0)?;
+        trace_write(inputs.0)
+    }
+
     pub fn write_text_if_changed(&self, path: &Path, text: &str) -> Result<bool, StoreError> {
         match self.read_text(path, None, true) {
             Ok(Some(old)) if old == text => return Ok(false),
@@ -267,8 +288,9 @@ impl<'a> Store<'a> {
         let text = self
             .read_text(path, Some(""), create_key)?
             .unwrap_or_default();
-        text.lines()
-            .filter(|line| !line.trim().is_empty())
+        splitlines(&text)
+            .into_iter()
+            .filter(|line| !strip(line).is_empty())
             .map(|line| json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl")))
             .collect()
     }

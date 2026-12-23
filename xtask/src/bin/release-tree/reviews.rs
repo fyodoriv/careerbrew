@@ -58,7 +58,7 @@ fn status(entries: Option<&BTreeMap<&str, (usize, &str)>>, surface: &str, hash: 
     }
 }
 
-pub fn run(tree: &Tree) -> io::Result<ExitCode> {
+pub fn findings(tree: &Tree, binary_check: Finding) -> BTreeMap<&'static str, Finding> {
     let entries = tree
         .files
         .get(SIGNATURES)
@@ -70,10 +70,14 @@ pub fn run(tree: &Tree) -> io::Result<ExitCode> {
         .map(|id| (id, status(entries.as_ref(), id, &hash)))
         .collect::<BTreeMap<_, _>>();
     // S7 requires both a review of this tree and a clean inventory.
-    let binary_check = inventory(tree);
     if binary_check.1 != 0 {
         results.insert("S7", binary_check);
     }
+    results
+}
+
+pub fn run(tree: &Tree) -> io::Result<ExitCode> {
+    let results = findings(tree, inventory(tree));
     let failed = results.values().any(|(state, _, _)| *state != "pass");
     println!("{}", serde_json::to_string(&results)?);
     Ok(ExitCode::from(u8::from(failed)))
