@@ -89,12 +89,18 @@ fn work_note_keeps_existing_evidence_permissions() {
     for side in [Side::Python, Side::Native] {
         restore(&home);
         let record = home.data.join("work/evidence.jsonl");
-        fs::set_permissions(&home.data, fs::Permissions::from_mode(0o750)).unwrap();
+        let folder = record.parent().unwrap();
+        fs::set_permissions(&home.data, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o750)).unwrap();
         fs::set_permissions(&record, fs::Permissions::from_mode(0o600)).unwrap();
         let seen = observe_current(&home, &args, &side);
         assert_eq!(seen.code, Some(0), "{seen:?}");
         assert_eq!(
             fs::metadata(&home.data).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(folder).unwrap().permissions().mode() & 0o777,
             0o750
         );
         assert_eq!(
