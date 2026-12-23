@@ -14,6 +14,10 @@ pub fn live_start(root: &Path, sources: &Path) -> Value {
 
 /// Render a restricted start receipt without exposing pull targets.
 pub fn start_text(result: &Value) -> String {
+    start_text_with_view(result, false).expect("restricted start omits the pull hints")
+}
+
+pub fn start_text_with_view(result: &Value, show: bool) -> Result<String> {
     let sources = result["sources"].as_array().cloned().unwrap_or_default();
     let mut out = format!(
         "live feed running: {} source(s), {} required; each cycle: careerbrew work live cycle\n",
@@ -29,8 +33,14 @@ pub fn start_text(result: &Value) -> String {
         } else {
             format!("connector {}", text(field(source, "connector")))
         };
+        let mut pull = String::new();
+        if show {
+            if let Some(value) = field(source, "pull").filter(|value| truthy(Some(value))) {
+                pull = format!("; pull {}", crate::compact(value)?);
+            }
+        }
         out.push_str(&format!(
-            "  {:<10} {:<8} {}  {}; since {}  ({})\n",
+            "  {:<10} {:<8} {}  {}; since {}{pull}  ({})\n",
             text(field(source, "name")),
             text(field(source, "kind")),
             if truthy(field(source, "required")) {
@@ -43,14 +53,16 @@ pub fn start_text(result: &Value) -> String {
             text(field(source, "origin"))
         ));
     }
-    if sources.iter().any(|source| {
-        !field(source, "pull")
-            .and_then(Value::as_object)
-            .is_none_or(serde_json::Map::is_empty)
-    }) {
+    if !show
+        && sources.iter().any(|source| {
+            !field(source, "pull")
+                .and_then(Value::as_object)
+                .is_none_or(serde_json::Map::is_empty)
+        })
+    {
         out.push_str("pull hosts and channels hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
-    out
+    Ok(out)
 }
 
 pub fn live_cycle(root: &Path) -> Value {
@@ -67,6 +79,15 @@ pub fn live_cycle(root: &Path) -> Value {
 }
 
 pub fn cycle_output(rec: &Value, sources: &[Value]) -> (i32, String) {
+    cycle_output_with_view(rec, sources, false, &[])
+}
+
+pub fn cycle_output_with_view(
+    rec: &Value,
+    sources: &[Value],
+    show: bool,
+    feed_rows: &[Value],
+) -> (i32, String) {
     let stored = rec["sources"]
         .as_object()
         .into_iter()
@@ -101,7 +122,7 @@ pub fn cycle_output(rec: &Value, sources: &[Value]) -> (i32, String) {
         let name = text(field(source, "name"));
         let row = &rec["sources"][&name];
         let error_kind = text(field(row, "error_kind"));
-        let error = if matches!(error_kind.as_str(), "LiveError" | "FeedError") {
+        let error = if show || matches!(error_kind.as_str(), "LiveError" | "FeedError") {
             text(field(row, "error"))
         } else {
             format!("{error_kind} (details hidden: stdout is not a terminal)")
@@ -137,8 +158,18 @@ pub fn cycle_output(rec: &Value, sources: &[Value]) -> (i32, String) {
         .flatten()
         .enumerate()
     {
+        let mut title = String::new();
+        if show {
+            if let Some(row) = feed_rows
+                .iter()
+                .rev()
+                .find(|row| row["id"] == followup["id"])
+            {
+                title = format!("  ({})", text(field(row, "title")));
+            }
+        }
         out.push_str(&format!(
-            "  event {:<3} {:<13} {:<8} {}: {}\n",
+            "  event {:<3} {:<13} {:<8} {}: {}{title}\n",
             index + 1,
             text(field(followup, "class")),
             text(field(followup, "verdict")),
@@ -153,7 +184,7 @@ pub fn cycle_output(rec: &Value, sources: &[Value]) -> (i32, String) {
         ));
     }
     for goal in rec["goals"].as_array().into_iter().flatten() {
-        out.push_str(&format!("  {}\n", listen::goal_line(goal, false)));
+        out.push_str(&format!("  {}\n", listen::goal_line(goal, show)));
     }
     if rec.get("standup").is_some() {
         out.push_str(&format!("  {}\n", live::standup_line(&rec["standup"])));

@@ -64,10 +64,39 @@ fn iso(value: DateTime<FixedOffset>) -> String {
     value.to_rfc3339_opts(SecondsFormat::Secs, false)
 }
 
+fn workflow_setting(root: &Path, key: &str) -> Result<Option<Value>> {
+    let current = crate::settings(root)?;
+    if let Some(value) = field(&current, key) {
+        return Ok(Some(value.clone()));
+    }
+    if !careerbrew_setup::plugins::lock_path(root).exists() {
+        return Ok(None);
+    }
+    let vault = crate::context()?;
+    if vault.root != root {
+        return Err(notify_error("the notification data folder changed"));
+    }
+    let selected = field(&current, "selected_team").map(careerbrew_setup::value::to_canon);
+    let mut layers = careerbrew_setup::team_settings::layers(&vault, selected.as_ref(), false)
+        .map_err(|_| notify_error("could not read the notification team settings"))?;
+    Ok(layers
+        .remove(key)
+        .map(|(value, _)| careerbrew_setup::value::from_canon(&value)))
+}
+
+fn project_priorities(root: &Path) -> Result<Vec<Value>> {
+    let Some(settings) = workflow_setting(root, "project_priority")? else {
+        return Ok(Vec::new());
+    };
+    Ok(careerbrew_projects::project_priority::entries_from(
+        &settings,
+    ))
+}
+
 pub fn settings(root: &Path) -> Result<Value> {
     Ok(json!({
         "enabled": setting_bool(root, "notify_events", false)?,
-        "min_priority": setting_i64(root, "notify_min_priority", 4)?,
+        "min_priority": workflow_setting(root, "notify_min_priority")?.and_then(|value| value.as_i64()).unwrap_or(4),
         "quiet_hours": setting_text(root, "notify_quiet_hours", "19:00-08:00")?,
         "daily_cap": setting_i64(root, "notify_daily_cap", 6)?,
         "batch_minutes": setting_i64(root, "notify_batch_minutes", 10)?,
@@ -366,7 +395,7 @@ fn is_quiet(
 pub fn candidates(root: &Path, now_: Option<DateTime<FixedOffset>>) -> Result<Vec<Value>> {
     std::fs::create_dir_all(root.join("work/feed"))?;
     let now_ = now_.unwrap_or_else(now);
-    let entries = careerbrew_projects::project_priority::entries(root)?;
+    let entries = project_priorities(root)?;
     let known = projects(root)?;
     let mut github_hosts = BTreeSet::new();
     if known.values().any(|project| {
@@ -1897,6 +1926,21 @@ pub fn act(
     via: &str,
     selected_refs: Option<&[String]>,
 ) -> Result<Value> {
+    act_inner(root, nid, action, via, selected_refs, false)
+}
+
+pub fn act_for_cli(root: &Path, nid: &str, action: &str) -> Result<Value> {
+    act_inner(root, nid, action, "cli", None, true)
+}
+
+fn act_inner(
+    root: &Path,
+    nid: &str,
+    action: &str,
+    via: &str,
+    selected_refs: Option<&[String]>,
+    cli: bool,
+) -> Result<Value> {
     if !ACTIONS.contains(&action) {
         return Err(notify_error(format!(
             "unknown action {action}; use one of {}",
@@ -1952,7 +1996,7 @@ pub fn act(
                 {
                     inbox_decide_ui(root, &item).map_err(|error| notify_error(error.message))?;
                 } else {
-                    inbox_decide(root, &item, action, false)
+                    inbox_decide_checked(root, &item, action, false, cli)
                         .map_err(|error| notify_error(error.message))?;
                 }
             }
@@ -2096,7 +2140,7 @@ pub fn view_with_suggestion_title(
         .iter()
         .map(|row| (text(field(row, "id")), row))
         .collect::<BTreeMap<_, _>>();
-    let entries = careerbrew_projects::project_priority::entries(root)?;
+    let entries = project_priorities(root)?;
     let live_feed = feed::open_asks(root, Some(&every), false)?
         .iter()
         .map(|row| ask_key(row, &entries))
@@ -2355,7 +2399,38 @@ fn set_task_status(root: &Path, task_id: &str, status: &str) -> Result<()> {
     Ok(careerbrew_projects::priorities::save(root, &tasks)?)
 }
 
+/// CLI suggestions whose writes use the native task and inbox locks.
+pub fn cli_inbox_action(item: &Value, action: &str) -> bool {
+    let kind = text(field(item, "kind"));
+    let data = field(item, "data").unwrap_or(&Value::Null);
+    match action {
+        "dismiss" => {
+            field(item, "type").and_then(Value::as_str).is_some()
+                && (!kind.is_empty())
+                && (kind != "agent-task" || field(data, "task").and_then(Value::as_str).is_some())
+        }
+        "accept" if text(field(item, "type")) == "proposal" => match kind.as_str() {
+            "goal" => true,
+            "agent-task" | "task-done" => field(data, "task").and_then(Value::as_str).is_some(),
+            "new-task" => field(data, "title").and_then(Value::as_str).is_some(),
+            "plugin" => data.is_object() && !truthy(field(data, "task")),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 fn inbox_decide(root: &Path, item_id: &str, action: &str, goal_ui: bool) -> Result<()> {
+    inbox_decide_checked(root, item_id, action, goal_ui, false)
+}
+
+fn inbox_decide_checked(
+    root: &Path,
+    item_id: &str,
+    action: &str,
+    goal_ui: bool,
+    cli: bool,
+) -> Result<()> {
     inbox_locked(root, || {
         let mut items = inbox_load(root)?;
         let Some(index) = items
@@ -2373,7 +2448,12 @@ fn inbox_decide(root: &Path, item_id: &str, action: &str, goal_ui: bool) -> Resu
                 ),
             ));
         }
-        if text(field(&items[index], "type")) != "proposal" {
+        if cli && !cli_inbox_action(&items[index], action) {
+            return Err(notify_error(
+                "the inbox item changed; check it before retrying",
+            ));
+        }
+        if action == "accept" && text(field(&items[index], "type")) != "proposal" {
             return Err(crate::error("InboxError", format!("{item_id} is a question: answer it with `careerbrew day answer {item_id} \"...\"`")));
         }
         let kind = text(field(&items[index], "kind"));

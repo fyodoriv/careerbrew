@@ -2016,20 +2016,40 @@ mod hunt {
         let mut outlook = Vec::new();
         let allowed = policy.get("allowed_connectors")?;
         if allowed.is_null() || allowed.as_array()?.iter().any(|kind| kind == "outlook") {
-            use careerbrew_setup::redaction::{installed, plugin_resources};
-            // Python resolves plugin evidence sources for mail. Keep that
-            // path until their inventory can distinguish missing and empty.
-            if !plugin_resources(&installed()?, "evidence_sources")?.is_empty() {
+            if !absent(
+                &super::super::unowned::repo_root()?,
+                "knowledge/evidence_sources",
+            )? {
                 return None;
             }
-            for cfg in careerbrew_feed::sources::inventory(root).ok()? {
+            let plugins = careerbrew_setup::redaction::installed()?;
+            let mut entries = Vec::new();
+            for (file, key) in [
+                ("work/sources.yaml", "sources"),
+                ("work/connectors.yaml", "connectors"),
+            ] {
+                let data = read_map_yaml(&store, &root.join(file))?;
+                match get(&data, key) {
+                    None => {}
+                    Some(Canon::List(rows)) => {
+                        entries.extend(rows.iter().cloned().map(|row| ("user".to_owned(), row)));
+                    }
+                    Some(_) => return None,
+                }
+            }
+            entries.extend(super::super::rust28b2_collect::plugin_sources(
+                &store, &plugins,
+            )?);
+            for (origin, row) in entries {
+                let cfg = careerbrew_setup::value::from_canon(&row);
+                cfg.as_object()?;
                 if cfg["kind"] != "outlook" || cfg["token"].as_str().is_none_or(str::is_empty) {
                     continue;
                 }
                 let mut account = json!({
                     "kind": "graph", "token": cfg["token"], "name": "outlook",
                     "api": cfg["api"].as_str().unwrap_or(careerbrew_sources::connectors::GRAPH_API),
-                    "machine": if cfg["origin"] == "user" { "any" } else { "corporate" },
+                    "machine": if origin == "user" { "any" } else { "corporate" },
                 });
                 for key in ["auth", "client_id", "tenant"] {
                     if let Some(value) = cfg.get(key) {

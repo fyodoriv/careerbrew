@@ -12837,3 +12837,38 @@ coverage receipt and fractional time. Team removal changes the local roster
 when an installed plugin also supplies members. The narrower rows for
 remaining live acquisition and populated plugin feed states stay open.
 The next draft has 12 open #1833 rows.
+
+A configured live cycle can run with a validated installed roster and an
+saved standup. The roster is used for intake. An authorized terminal shows
+pull hints on live start and the available follow-up details during a cycle.
+Native publication rebuilds the page under the cycle lock when rows match
+newly stored events, the report is stale, or standup is near. An unreadable
+standup file still hands over before the cycle writes.
+
+Team edits load the current roster under its lock, then retriage with the
+feed lock. Inbox refresh likewise merges against the decisions it reads
+under the inbox lock. If a later operation fails, Rust reports the error
+without retrying the writes in Python.
+
+The inbox accepts installed proof files and inherited priorities. It leaves
+a plugin Jira source with Python before requesting assigned tickets. Feed
+pull accepts one configured plugin source, including an existing Outlook
+sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
+and keeps job-hunt writes disabled on corporate homes.
+
+Notification status, checks, and lists use installed team defaults when no
+user setting takes precedence. An agent can show notification titles only
+when the installed policy grants business access. Complex inbox actions
+still use the pre-write handover.
+
+Connectors can use an HTTP tunnel proxy for HTTPS requests. The configured
+bypass list is checked on every request and redirect. Unsupported proxy
+settings still hand over before a connector reads a token or starts a
+request. Notification actions that affect multiple records keep the inbox
+and task locks and stop locally on a write error.
+
+After the new synthetic cases are included, the #1833 ledger has six open
+rows. The remaining work covers device sign-in, adapters the native commands
+cannot run, queue decisions that can lose work, standard input, installed
+plugin routes outside the proven cases, and recovery of incomplete plugin
+installs. The new Python comparisons run in hosted native-cli.

@@ -51,7 +51,11 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if !context_ok(ctx) || ctx.plugins_grant_business() {
+    let notification = matches!(
+        name,
+        "notify.check" | "notify.status" | "notify.act" | "notify.list"
+    );
+    if !context_ok(ctx) || (!notification && ctx.plugins_grant_business()) {
         return None;
     }
     if name == "work.live.status"
@@ -61,16 +65,21 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if matches!(
-        name,
-        "notify.check" | "notify.status" | "notify.act" | "notify.list"
-    ) && ctx.plugins_present()
-    {
+    if notification && ctx.plugins_present() {
+        let settings = read_yaml(&ctx.root, "settings.yaml")?;
         let layers = ctx.team_layers()?;
-        if layers.contains_key("notify_min_priority")
-            || (name == "notify.list" && layers.contains_key("project_priority"))
-        {
-            return None;
+        if get(&settings, "notify_min_priority").is_none() {
+            if let Some((value, _)) = layers.get("notify_min_priority") {
+                int(Some(value))?;
+            }
+        }
+        if get(&settings, "project_priority").is_none() {
+            if let Some((value, _)) = layers.get("project_priority") {
+                list(Some(value))?
+                    .iter()
+                    .all(|entry| matches!(entry, Canon::Str(_)))
+                    .then_some(())?;
+            }
         }
     }
     // Read before any write: a refusal here leaves the home as it was.
@@ -473,7 +482,7 @@ fn notify_inputs_ok(root: &Path) -> bool {
 fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let all = args.flag("all");
     let show = args.flag("show");
-    let show_titles = show && ctx.terminal();
+    let show_titles = show && (ctx.terminal() || ctx.plugins_grant_business());
     let root = &ctx.root;
     if !notify_inputs_ok(root) {
         return None;
@@ -818,37 +827,28 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     {
         return Some(invalid_state());
     }
-    let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) else {
-        // Python reads the clock, then looks the row up under the notify lock.
+    if let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) {
+        if string(row, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
+            if !notify_inputs_ok(root) {
+                return None;
+            }
+            let item_id = string(row, "item")?;
+            let inbox = read_json(root, "day/inbox.json")?;
+            let items = match get(&inbox, "items") {
+                None => &[][..],
+                value => list(value)?,
+            };
+            let item = items
+                .iter()
+                .find(|item| string(item, "id") == Some(item_id))?;
+            careerbrew_live::notify::cli_inbox_action(
+                &careerbrew_setup::value::from_canon(item),
+                action,
+            )
+            .then_some(())?;
+        }
+    } else {
         super::rust16::pin_naive_clock(root)?;
-        std::fs::create_dir_all(root.join("day")).ok()?;
-        careerbrew_vault::lock::with_exact_lock(&root.join("day/notifications.lock"), || ())
-            .ok()?;
-        let message = format!("no notification {id} (see: careerbrew notify list)");
-        return ctx.python_error("notify.act", "notifyerror", &message);
-    };
-    let kind = string(row, "kind")?;
-    if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
-        let item_id = string(row, "item")?;
-        if !notify_inputs_ok(root) {
-            return None;
-        }
-        let inbox = read_json(root, "day/inbox.json")?;
-        let items = match get(&inbox, "items") {
-            None => &[][..],
-            value => list(value)?,
-        };
-        // A goal dismissal only records the inbox and queue decisions.
-        // Other approvals can change tasks, rules or project records.
-        let item = items
-            .iter()
-            .find(|item| string(item, "id") == Some(item_id))?;
-        if action != "dismiss"
-            || string(item, "type") != Some("proposal")
-            || string(item, "kind") != Some("goal")
-        {
-            return None;
-        }
     }
     if action == "snooze" {
         let minutes = match get(&settings, "notify_snooze_minutes") {
@@ -859,7 +859,7 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return None;
         }
     }
-    let done = match careerbrew_live::notify::act(root, id, action, "cli", None) {
+    let done = match careerbrew_live::notify::act_for_cli(root, id, action) {
         Ok(done) => done,
         Err(error) => {
             // Under the queue lock, the action may have already saved a row.
@@ -1018,7 +1018,8 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
             "no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)",
         ));
     }
-    if ctx.terminal() {
+    let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let replacement = if let Some(name) = input {
@@ -1062,9 +1063,10 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
         .map_or(Ok(()), |yaml| {
             careerbrew_live::write_text(root, "work/live-sources.yaml", &yaml)
         })
-        .and_then(|()| live::start(root, ""));
+        .and_then(|()| live::start(root, ""))
+        .and_then(|result| cli::start_text_with_view(&result, show));
     Some(match result {
-        Ok(result) => written(ctx, "work.live", started, cli::start_text(&result)),
+        Ok(stdout) => written(ctx, "work.live", started, stdout),
         Err(_) => cli_error(
             ctx,
             "work.live",
@@ -1077,12 +1079,17 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
 pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !context_ok(ctx)
         || !event_version_ok()
-        || ctx.plugins_grant_business()
         || (ctx.plugins_present() && !ctx.root.join("plugins").is_dir())
     {
         return None;
     }
-    let show = ctx.shows_business()?;
+    let grant = ctx.plugins_grant_business();
+    // The Python draft itself is raw. Keep its existing dispatch when an
+    // agent may read business data but the installed plugin specifies terms.
+    if grant && !terms.is_empty() {
+        return None;
+    }
+    let show = grant || ctx.shows_business()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -1126,37 +1133,104 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 Some(Canon::Bool(true)) => {
                     use careerbrew_live::{cli, live};
                     let sources = live::sources(root).ok()?;
-                    if ctx.terminal()
+                    let show = ctx.shows_business()?;
+                    if (show && !super::unowned::utf8_stdout())
                         || terms.iter().any(|term| term.contains('\n'))
                         || !plain(&state)
                         || sources.is_empty()
-                        // Python may have to republish or report a bad standup.
-                        || !absent(root, "work/standup.json")
-                        || !live::plugin_files("team").ok()?.is_empty()
                     {
                         return None;
                     }
+                    if !absent(root, "work/standup.json") {
+                        let raw = read_json(root, "work/standup.json")?;
+                        match get(&raw, "rows") {
+                            None | Some(Canon::Null) => {}
+                            Some(Canon::List(rows)) if rows.is_empty() => {}
+                            Some(Canon::List(_)) => {
+                                careerbrew_day::standup::load_rows(root)?;
+                                careerbrew_day::standup::view(root)?;
+                            }
+                            _ => return None,
+                        }
+                    }
                     // The adapter is called only once. A failed cycle may
                     // have already stored events or advanced a receipt.
-                    super::rust09::populated::ready(ctx)?;
+                    if sources
+                        .iter()
+                        .any(|source| source["adapter"] == "connector")
+                        && careerbrew_sources::transport::Transport::from_env()
+                            .requires_proxy_handoff()
+                    {
+                        return None;
+                    }
+                    super::rust09::populated::ready_for_live(ctx)?;
                     let ingest = super::rust09::populated::Ingest(root);
-                    return Some(match live::cycle_with_ingest(root, false, &ingest) {
-                        Ok(rec) => {
-                            let (code, stdout) = cli::cycle_output(&rec, &sources);
-                            Outcome {
-                                code,
-                                stdout,
-                                stderr: String::new(),
-                                emit_event: true,
-                            }
+                    let publish = |state: &mut serde_json::Value, new: &[serde_json::Value]| {
+                        if absent(root, "work/standup.json") {
+                            return serde_json::json!({"status": "skipped", "reason": "no rows"});
                         }
-                        Err(error) => cli_error(
-                            ctx,
-                            "work.live",
-                            &error.class.to_ascii_lowercase(),
-                            &error.message,
-                        ),
-                    });
+                        match careerbrew_day::standup::live_due(root, state, new) {
+                            Some(Some(reason)) => {
+                                if let Some(rows) = super::rust18::publish_live_standup(ctx, terms)
+                                {
+                                    state["standup_at"] =
+                                        serde_json::Value::from(careerbrew_live::stamp());
+                                    return serde_json::json!({"status": "published", "rows": rows, "reason": reason});
+                                }
+                            }
+                            Some(None) => return live::standup(root, state, new),
+                            None => {}
+                        }
+                        let _ = careerbrew_live::emit(
+                            root,
+                            "work.live.error",
+                            vec![
+                                ("source_kind", Canon::Str("standup".into())),
+                                ("error", Canon::Str("StandupError".into())),
+                                ("story", Canon::Str("us-97".into())),
+                            ],
+                        );
+                        serde_json::json!({"status": "failed", "error": "StandupError"})
+                    };
+                    return Some(
+                        match live::cycle_with_publish(root, show, &ingest, publish) {
+                            Ok(rec) => {
+                                let feed = if show
+                                    && rec["followups"]
+                                        .as_array()
+                                        .is_some_and(|rows| !rows.is_empty())
+                                {
+                                    match careerbrew_feed::feed::load(root) {
+                                        Ok(rows) => rows,
+                                        Err(error) => {
+                                            return Some(cli_error(
+                                                ctx,
+                                                "work.live",
+                                                &error.class.to_ascii_lowercase(),
+                                                &error.message,
+                                            ))
+                                        }
+                                    }
+                                } else {
+                                    Vec::new()
+                                };
+                                let (code, stdout) =
+                                    cli::cycle_output_with_view(&rec, &sources, show, &feed);
+                                Outcome {
+                                    code,
+                                    stdout,
+                                    stderr: String::new(),
+                                    emit_event: true,
+                                }
+                            }
+                            Err(error) => cli_error(
+                                ctx,
+                                "work.live",
+                                &error.class.to_ascii_lowercase(),
+                                &error.message,
+                            ),
+                        },
+                    );
                 }
                 None | Some(Canon::Null) | Some(Canon::Bool(false)) => {}
                 _ => return None,

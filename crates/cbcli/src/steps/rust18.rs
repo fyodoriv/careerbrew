@@ -1096,7 +1096,7 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
 /// (with `saves`, which the shared row has no field for).
 fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let (stdout, code) = standup_report(args, ctx, terms)?;
+    let (stdout, code, _) = standup_report(args, ctx, terms, false)?;
     let ms = started.elapsed().as_millis().to_string();
     let quote = |text: &str| {
         let mut out = String::new();
@@ -1122,7 +1122,17 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
-fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
+pub(super) fn publish_live_standup(ctx: &Ctx, terms: &[String]) -> Option<usize> {
+    let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms, true)?;
+    (code == 0).then_some(rows)
+}
+
+fn standup_report(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    live: bool,
+) -> Option<(String, i32, usize)> {
     // `--show` adds row titles on the owner's terminal.
     let show = ctx.shows_business()?;
     if show && !super::unowned::utf8_stdout() {
@@ -1172,12 +1182,21 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     )?;
     let notes_path = ctx.root.join("work/standup-notes.json");
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
-    let notes = if save_notes {
+    let notes_present = std::fs::symlink_metadata(&notes_path).is_ok();
+    let notes_expired = live
+        && notes_present
+        && (current["window"] != when::iso(&w.range.start)
+            || (!careerbrew_career::truthy(current.get("talk"))
+                && !careerbrew_career::truthy(current.get("extra"))
+                && !current["proof"].is_object()));
+    let notes = if notes_expired {
+        Value::Null
+    } else if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
     } else {
         current
     };
-    if save_notes || std::fs::symlink_metadata(&notes_path).is_ok() {
+    if save_notes || (notes_present && !notes_expired) {
         // Python owns deletion of expired notes. Do not bypass that write.
         if notes["window"] != when::iso(&w.range.start)
             || (!careerbrew_career::truthy(notes.get("talk"))
@@ -1374,13 +1393,20 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     ] {
         if !fields.is_empty() {
             if careerbrew_career::write_json(path, value).is_err() {
-                return Some(("error: could not save standup data\n".into(), 1));
+                return Some(("error: could not save standup data\n".into(), 1, 0));
             }
             standup_emit(ctx, fields);
         }
     }
+    if notes_expired && std::fs::remove_file(&notes_path).is_err() {
+        return Some((
+            "error: could not clear expired standup notes\n".into(),
+            1,
+            0,
+        ));
+    }
     if std::fs::write(&page, html).is_err() {
-        return Some(("error: could not write standup page\n".into(), 1));
+        return Some(("error: could not write standup page\n".into(), 1, 0));
     }
     standup_emit(
         ctx,
@@ -1396,7 +1422,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
             ("status", "\"ok\"".to_owned()),
         ],
     );
-    Some((out, 0))
+    Some((out, 0, shown_rows.len()))
 }
 
 /// Appends one event row whose values are JSON text already, with `ts`

@@ -99,14 +99,9 @@ impl Transport {
         }
     }
 
-    /// Commands with several possible request hosts leave a configured
-    /// proxy to Python before any request, even when one host is exempt.
+    /// Reject proxy settings this transport cannot use before reading a token.
     pub fn requires_proxy_handoff(&self) -> bool {
-        matches!(self, Self::Network { .. })
-            && (PROXY_VARS
-                .iter()
-                .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
-                || system_proxy())
+        matches!(self, Self::Network { .. }) && https_proxy().is_err()
     }
 
     /// True when a proxy applies to this host, so this client would refuse
@@ -240,6 +235,70 @@ fn bypassed(env: &dyn Fn(&str) -> Option<String>, host: &str) -> bool {
                 !name.is_empty() && (host == name || host.ends_with(&format!(".{name}")))
             })
         })
+}
+
+fn proxy_env(lower: &str, upper: &str) -> Option<String> {
+    std::env::var(lower)
+        .ok()
+        .or_else(|| std::env::var(upper).ok())
+        .filter(|value| !value.is_empty())
+}
+
+/// The ordinary environment HTTPS proxy form. Unsupported configuration
+/// hands over before any request. Never print the proxy value.
+fn https_proxy() -> std::result::Result<Option<ureq::Proxy>, ()> {
+    if system_proxy()
+        || proxy_env("http_proxy", "HTTP_PROXY").is_some()
+        || proxy_env("all_proxy", "ALL_PROXY").is_some()
+        || PROXY_VARS
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
+    {
+        return Err(());
+    }
+    let Some(value) = proxy_env("https_proxy", "HTTPS_PROXY") else {
+        return Ok(None);
+    };
+    let authority = value.strip_prefix("http://").ok_or(())?;
+    let proxy_host = if let Some((credentials, host)) = authority.rsplit_once('@') {
+        let (user, password) = credentials.split_once(':').ok_or(())?;
+        let plain = |text: &str| {
+            !text.is_empty()
+                && text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b))
+        };
+        if !plain(user) || !plain(password) {
+            return Err(());
+        }
+        host
+    } else {
+        authority
+    };
+    let url = http::parse_url(&format!("http://{proxy_host}")).map_err(|_| ())?;
+    if url.scheme != "http"
+        || url.path != "/"
+        || !url
+            .host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+        || ["no_proxy", "NO_PROXY"]
+            .iter()
+            .any(|name| std::env::var_os(name).is_some_and(|value| value.to_str().is_none()))
+        || proxy_env("no_proxy", "NO_PROXY")
+            .as_deref()
+            .is_some_and(|list| {
+                list != "*"
+                    && list.split(',').map(str::trim).any(|host| {
+                        !host
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+                    })
+            })
+    {
+        return Err(());
+    }
+    ureq::Proxy::new(value).map(Some).map_err(|_| ())
 }
 
 /// What names a proxy for this host: a variable's name (never its value), or
@@ -381,19 +440,14 @@ fn request(
         .collect::<Vec<_>>();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
+        let proxy = https_proxy().map_err(|()| {
+            SourceError::connector("the configured proxy needs the Python transport")
+        })?;
         let host = parsed.host;
-        if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
-            if parsed.scheme != "https" {
-                return Err(SourceError::connector(format!(
-                    "plain HTTP is refused, so {host} was not read (fix: use an https address)"
-                )));
-            }
-            let env = |name: &str| std::env::var(name).ok();
-            if let Some(source) = proxy_source(&env, &system_proxy, &host) {
-                return Err(SourceError::connector(format!(
-                    "{source} names a proxy and the native reader does not use one, so {host} was not read (fix: add the host to NO_PROXY if it is reachable directly)"
-                )));
-            }
+        if parsed.scheme != "https" && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+            return Err(SourceError::connector(format!(
+                "plain HTTP is refused, so {host} was not read (fix: use an https address)"
+            )));
         }
         let mut limit = Duration::from_secs(http::TIMEOUT_SECONDS);
         if let Some(end) = deadline {
@@ -403,10 +457,23 @@ fn request(
             }
             limit = limit.min(left);
         }
-        let agent = ureq::AgentBuilder::new()
+        let mut builder = ureq::AgentBuilder::new()
+            .try_proxy_from_env(false)
             .redirects(0)
-            .timeout(limit)
-            .build();
+            .timeout(limit);
+        if let Some(proxy) = proxy.filter(|_| parsed.scheme == "https") {
+            let bypass = |name: &str| {
+                if name == "no_proxy" {
+                    proxy_env("no_proxy", "NO_PROXY")
+                } else {
+                    None
+                }
+            };
+            if !bypassed(&bypass, &host) {
+                builder = builder.proxy(proxy);
+            }
+        }
+        let agent = builder.build();
         let mut call = agent.request(if body.is_some() { "POST" } else { "GET" }, &url);
         call = call.set("User-Agent", "careerbrew");
         for (name, value) in headers {

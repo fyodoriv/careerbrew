@@ -1027,7 +1027,7 @@ fn memory_inputs_ok(
 /// The plugin part of `evidence.sources_list()`: each `evidence_sources`
 /// file's `sources` then `connectors`, with the plugin's origin. None for a
 /// file Python reads another way or raises on.
-fn plugin_sources(
+pub(super) fn plugin_sources(
     store: &careerbrew_vault::store::Store<'_>,
     plugins: &[careerbrew_setup::plugins::Installed],
 ) -> Option<Vec<(String, Canon)>> {
@@ -1035,11 +1035,11 @@ fn plugin_sources(
     for (origin, path) in
         careerbrew_setup::redaction::plugin_resources(plugins, "evidence_sources")?
     {
-        let text = store.read_text(&path, None, true).ok()??;
+        let text = store.read_text(&path, None, false).ok()??;
         if odd_text(&text) {
             return None;
         }
-        let data = match store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()? {
+        let data = match store.read_yaml(&path, Canon::Map(Vec::new()), false).ok()? {
             Canon::Null => continue,
             data @ Canon::Map(_) => data,
             _ => return None,

@@ -626,10 +626,7 @@ impl Conn {
                 careerbrew_sources::http::check_host(&url, allowed.as_deref())
                     .map_err(|error| Fail::Reason(error.message))?;
                 let transport = Transport::from_env().within(Duration::from_secs(TIMEOUT_SECONDS));
-                let host = careerbrew_sources::http::parse_url(&url)
-                    .map_err(|_| Fail::Refuse)?
-                    .host;
-                if transport.proxied("login.microsoftonline.com") || transport.proxied(&host) {
+                if transport.requires_proxy_handoff() {
                     return Err(Fail::Refuse);
                 }
                 // A refresh can update the reconnect record or the stored

@@ -1313,6 +1313,14 @@ pub(super) mod populated {
 
     /// Check persisted inputs without creating a key or taking a lock.
     pub(crate) fn ready(ctx: &Ctx) -> Option<bool> {
+        ready_with_plugins(ctx, false)
+    }
+
+    pub(crate) fn ready_for_live(ctx: &Ctx) -> Option<bool> {
+        ready_with_plugins(ctx, true)
+    }
+
+    fn ready_with_plugins(ctx: &Ctx, live_cycle: bool) -> Option<bool> {
         let root = &ctx.root;
         let context = careerbrew_feed::context().ok()?;
         if context.root != *root || !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -1327,10 +1335,31 @@ pub(super) mod populated {
         }
         if ctx.plugins_present() {
             if !root.join("plugins").is_dir()
-                || !careerbrew_live::live::plugin_files("team").ok()?.is_empty()
-                || ctx.team_layers()?.contains_key("project_priority")
+                || (!live_cycle && ctx.team_layers()?.contains_key("project_priority"))
             {
                 return None;
+            }
+            for (_, path) in careerbrew_live::live::plugin_files("team").ok()? {
+                let roster = context
+                    .store()
+                    .read_yaml(&path, Canon::Map(Vec::new()), false)
+                    .ok()?;
+                let rows = match rust14::get(&roster, "team") {
+                    None | Some(Canon::Null) => continue,
+                    Some(Canon::List(rows)) => rows,
+                    _ => return None,
+                };
+                if rows.iter().any(|row| {
+                    rust14::string(row, "name").is_none()
+                        || ["chat", "email", "login"].iter().any(|key| {
+                            !matches!(
+                                rust14::get(row, key),
+                                None | Some(Canon::Null | Canon::Str(_))
+                            )
+                        })
+                }) {
+                    return None;
+                }
             }
             let policy = careerbrew_setup::plugins::effective_policy().ok()?;
             if let Some(names) = policy
@@ -1420,14 +1449,9 @@ pub(super) mod populated {
     }
 
     pub(super) fn pull(ctx: &Ctx) -> Option<Outcome> {
-        use careerbrew_setup::redaction::{installed, plugin_resources};
         let root = &ctx.root;
-        // Read the user lists without creating a key. Plugin globs and
-        // concurrent reads still need the Python source scheduler.
-        if ctx.plugins_present() && !plugin_resources(&installed()?, "evidence_sources")?.is_empty()
-        {
-            return None;
-        }
+        // Resolve every source before the first request. Multiple sources
+        // still use Python's concurrent scheduler.
         let mut configs = Vec::new();
         for (file, key) in [
             ("work/sources.yaml", "sources"),
@@ -1444,6 +1468,25 @@ pub(super) mod populated {
                         }
                         _ => (),
                     }
+                }
+            }
+        }
+        if ctx.plugins_present() {
+            let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+            if vault.root != *root {
+                return None;
+            }
+            let plugins = careerbrew_setup::redaction::installed()?;
+            for (origin, row) in
+                super::super::rust28b2_collect::plugin_sources(&vault.store(), &plugins)?
+            {
+                if matches!(
+                    rust14::string(&row, "kind")?,
+                    "slack" | "pagerduty" | "outlook"
+                ) {
+                    let mut row = careerbrew_setup::value::from_canon(&row);
+                    row["origin"] = Value::from(origin);
+                    configs.push(row);
                 }
             }
         }
@@ -1464,24 +1507,10 @@ pub(super) mod populated {
         {
             return None;
         }
-        let default = match cfg["kind"].as_str()? {
-            "slack" => "slack.com",
-            "pagerduty" => "api.pagerduty.com",
-            "outlook" => "graph.microsoft.com",
-            _ => return None,
-        };
-        let host = match cfg.get("api") {
-            Some(value) => {
-                careerbrew_sources::http::parse_url(value.as_str()?)
-                    .ok()?
-                    .host
-            }
-            None => default.to_owned(),
-        };
-        let transport = careerbrew_sources::transport::Transport::from_env();
-        if transport.proxied(&host)
-            || (cfg["auth"] == "device" && transport.proxied("login.microsoftonline.com"))
-        {
+        if let Some(value) = cfg.get("api") {
+            careerbrew_sources::http::parse_url(value.as_str()?).ok()?;
+        }
+        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
             return None;
         }
         let allowed = ready(ctx)?;
