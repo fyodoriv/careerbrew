@@ -1769,7 +1769,8 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             || !tid
                 .strip_prefix('t')
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            || !reasons.insert(one_line(why).chars().take(500).collect::<String>())
+            // Python's `str.split()`: a tab and a space are one reason.
+            || !reasons.insert(careerbrew_day::words(why).join(" ").chars().take(500).collect::<String>())
             || !ids.insert(tid.to_owned())
         {
             return None;
