@@ -85,3 +85,32 @@ fn plugin_ids_are_scoped_and_bad_lines_do_not_change_the_store() {
         "invalid second line",
     );
 }
+
+#[test]
+fn reimport_keeps_the_project_name_and_large_original_values() {
+    let h = home(&[
+        (".plaintext", ""),
+        (
+            OLD.0,
+            r#"{"id":"a","source":"mail","title":"Initial","at":"2026-11-20T08:00:00Z","project":"Atlas"}
+"#,
+        ),
+        (
+            "in/events.jsonl",
+            r#"{"id":"a","source":"mail","title":"Revised","at":"2026-11-20T08:00:00Z","project":{"title":null,"name":"Atlas"},"original":{"counter":18446744073709551617}}
+"#,
+        ),
+    ]);
+    let file = h.data.join("in/events.jsonl");
+    let (out, _) = compare_live(
+        &h,
+        &["work", "feed", "add", file.to_str().unwrap()],
+        true,
+        "project fallback",
+    );
+    assert_eq!(out.code, Some(0));
+    let events = std::fs::read_to_string(h.data.join(OLD.0)).unwrap();
+    assert!(events.contains(r#""project": "Atlas""#));
+    let originals = std::fs::read_to_string(h.data.join("work/feed/originals.jsonl")).unwrap();
+    assert!(originals.contains("18446744073709551617"));
+}
