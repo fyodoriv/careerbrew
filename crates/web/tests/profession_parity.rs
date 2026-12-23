@@ -15,7 +15,7 @@ const TOKEN: &str = "synthetic-token";
 
 static ENV: Mutex<()> = Mutex::new(());
 
-fn ask(front: &State, method: &str, body: Option<&Value>) -> (u16, String) {
+fn send(front: &State, method: &str, body: Option<&Value>) -> Outcome {
     let body = body.map(Value::to_string).unwrap_or_default();
     let request = Request {
         method: method.into(),
@@ -27,7 +27,11 @@ fn ask(front: &State, method: &str, body: Option<&Value>) -> (u16, String) {
         ],
         http09: false,
     };
-    match front.handle(&request, body.as_bytes()) {
+    front.handle(&request, body.as_bytes())
+}
+
+fn ask(front: &State, method: &str, body: Option<&Value>) -> (u16, String) {
+    match send(front, method, body) {
         Outcome::Answer(reply) => (reply.status, String::from_utf8(reply.body).unwrap()),
         Outcome::Forward(step) => panic!("{method} forwarded to {step}"),
     }
@@ -40,7 +44,8 @@ fn write(root: &Path, name: &str, text: &str) {
 }
 
 fn fixture() -> (tempfile::TempDir, PathBuf, Context, State, Value) {
-    let packet: Value = serde_json::from_str(include_str!("fixtures/profession.json")).unwrap();
+    let packet: Value =
+        serde_json::from_str(include_str!("fixtures/profession-check.json")).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
     let home = tmp.path().join("home");
@@ -83,7 +88,7 @@ cat "$here/source"
 #[test]
 fn profession_replies_match_python_and_only_new_searches_spawn_a_reader() {
     for method in ["GET", "POST"] {
-        assert_eq!(server::owner(method, ROUTE), Some(Owner::Native));
+        assert_eq!(server::owner(method, ROUTE), Some(Owner::Ported("rust-19")));
     }
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (tmp, data, ctx, with_reader, packet) = fixture();
@@ -99,6 +104,13 @@ fn profession_replies_match_python_and_only_new_searches_spawn_a_reader() {
         }
         let request = (!case["request"].is_null()).then_some(&case["request"]);
         let method = if request.is_some() { "POST" } else { "GET" };
+        if matches!(name, "damaged GET" | "damaged POST") {
+            assert!(matches!(
+                send(&local, method, request),
+                Outcome::Forward("rust-19")
+            ));
+            continue;
+        }
         let state = if name == "new POST check" {
             &with_reader
         } else {
@@ -145,7 +157,7 @@ fn profession_replies_match_python_and_only_new_searches_spawn_a_reader() {
     let before = fs::read(data.join(report_path)).unwrap();
     assert_eq!(
         ask(
-            &local,
+            &with_reader,
             "POST",
             Some(&json!({"action": "check", "country": "INVALID"}))
         )
@@ -250,6 +262,7 @@ fn a_new_check_counts_a_tracker_and_ledger_with_unicode_spaces() {
     );
     let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
     assert_eq!(status, 200, "{body}");
+    assert_eq!(ask(&front, "GET", None), (200, body));
     let path = data.join(packet["path"].as_str().unwrap());
     let saved = ctx.store().read_text(&path, None, true).unwrap().unwrap();
     let report: Value = serde_json::from_str(&saved).unwrap();

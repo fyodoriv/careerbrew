@@ -303,6 +303,75 @@ pub fn agent_task_item(tid: &str, title: &str, why: &str) -> R<(String, Pairs)> 
     Ok((id, item))
 }
 
+/// `inbox.suggest`'s row, and the id and fields of its inbox item
+/// (`inbox._plugin_item`).
+pub struct Suggestion {
+    pub row: Canon,
+    pub id: String,
+    pub item: Pairs,
+}
+
+/// `inbox.suggest(plugin, what, why, accept, ref, task, link)` for an
+/// installed plugin. `given` is in that order. Err holds the missing flags.
+pub fn suggestion(
+    plugin: &str,
+    given: [&str; 6],
+    at: &str,
+) -> R<std::result::Result<Suggestion, String>> {
+    let [what, why, accept, reference, task, link] = given.map(join_words);
+    let missing: Vec<&str> = [("--what", &what), ("--why", &why), ("--accept", &accept)]
+        .into_iter()
+        .filter(|(_, value)| value.is_empty())
+        .map(|(name, _)| name)
+        .collect();
+    if !missing.is_empty() {
+        return Ok(Err(missing.join(", ")));
+    }
+    let reference = head(
+        if reference.is_empty() {
+            &what
+        } else {
+            &reference
+        },
+        120,
+    );
+    let (what, why, accept) = (head(&what, 200), head(&why, 300), head(&accept, 300));
+    let (task, link) = (head(&task, 200), head(&link, 300));
+    let origin = format!("plugin:{plugin}");
+    let data = vec![
+        ("plugin", ctext(plugin)),
+        ("ref", ctext(&reference)),
+        ("what", ctext(&what)),
+        ("accept", ctext(&accept)),
+        ("task", ctext(&task)),
+        ("link", ctext(&link)),
+    ];
+    let mut row = data.clone();
+    row.extend([
+        ("origin", ctext(&origin)),
+        ("why", ctext(&why)),
+        ("at", ctext(at)),
+    ]);
+    let id = item_id("plugin", &format!("{plugin}:{reference}"))?;
+    let item = vec![
+        (ctext("id"), ctext(&id)),
+        (ctext("type"), ctext("proposal")),
+        (ctext("kind"), ctext("plugin")),
+        (ctext("origin"), ctext(&origin)),
+        (
+            ctext("text"),
+            ctext(format!("{what} (suggested by plugin {plugin})")),
+        ),
+        (ctext("why"), ctext(&why)),
+        (ctext("data"), map(data)),
+    ];
+    Ok(Ok(Suggestion {
+        row: map(row),
+        id,
+        item,
+    }))
+}
+
 // ---------- the read side ----------
 
 /// Python passes these values through or prints them as they are, so only
@@ -1803,6 +1872,8 @@ pub fn decide<'s>(
 #[derive(Debug, Default)]
 pub struct Group {
     pub decided: usize,
+    /// The kind of the group's rows.
+    pub kind: String,
     /// (id, error).
     pub failed: Vec<(String, String)>,
     pub left: usize,
@@ -1823,13 +1894,14 @@ pub fn decide_group<'s>(
 ) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root, now)?;
     let mut members = Vec::new();
-    let mut kind = String::new();
+    let mut kinds = Vec::new();
     for item in open_of(store, root, &plan.items, utc)? {
         if cstr(&item, "group") != Some(group) {
             continue;
         }
-        kind = cstr(&item, "kind").unwrap_or("").to_owned();
-        members.push(cstr(&item, "id").unwrap_or("").to_owned());
+        let id = cstr(&item, "id").unwrap_or("").to_owned();
+        kinds.push((id.clone(), cstr(&item, "kind").unwrap_or("").to_owned()));
+        members.push(id);
     }
     if members.is_empty() {
         return inbox_error(format!(
@@ -1841,6 +1913,11 @@ pub fn decide_group<'s>(
         ..Group::default()
     };
     members.retain(|id| shown.contains(id));
+    let kind = kinds
+        .into_iter()
+        .find_map(|(id, kind)| members.contains(&id).then_some(kind))
+        .unwrap_or_default();
+    result.kind.clone_from(&kind);
     if members.is_empty() {
         let count = shown.iter().collect::<BTreeSet<_>>().len();
         return inbox_error(format!(

@@ -478,13 +478,22 @@ fn storage_json_float(value: f64) -> Result<String, String> {
     Ok(python_json_float(value))
 }
 
+#[derive(Clone, Copy)]
+enum JsonLayout {
+    Indented,
+    SingleLine,
+    Packed,
+}
+
 fn write_json_value(
     value: &Canon,
     out: &mut String,
     level: usize,
-    pretty: bool,
+    layout: JsonLayout,
     float: FloatWriter,
 ) -> Result<(), String> {
+    let pretty = matches!(layout, JsonLayout::Indented);
+    let packed = matches!(layout, JsonLayout::Packed);
     match value {
         Canon::Null => out.push_str("null"),
         Canon::Bool(v) => out.push_str(if *v { "true" } else { "false" }),
@@ -506,10 +515,10 @@ fn write_json_value(
                 if pretty {
                     out.push('\n');
                     out.push_str(&" ".repeat(level + 2));
-                } else if index > 0 {
+                } else if !packed && index > 0 {
                     out.push(' ');
                 }
-                write_json_value(item, out, level + 2, pretty, float)?;
+                write_json_value(item, out, level + 2, layout, float)?;
             }
             if pretty {
                 out.push('\n');
@@ -537,12 +546,12 @@ fn write_json_value(
                 if pretty {
                     out.push('\n');
                     out.push_str(&" ".repeat(level + 2));
-                } else if index > 0 {
+                } else if !packed && index > 0 {
                     out.push(' ');
                 }
                 out.push_str(&json_string(key)?);
-                out.push_str(": ");
-                write_json_value(value, out, level + 2, pretty, float)?;
+                out.push_str(if packed { ":" } else { ": " });
+                write_json_value(value, out, level + 2, layout, float)?;
             }
             if pretty {
                 out.push('\n');
@@ -558,7 +567,7 @@ fn write_json_value(
 /// size integers. Map order is sorted without Serde's `preserve_order`.
 pub fn json_write(value: &Canon) -> Result<String, String> {
     let mut out = String::new();
-    write_json_value(value, &mut out, 0, true, storage_json_float)?;
+    write_json_value(value, &mut out, 0, JsonLayout::Indented, storage_json_float)?;
     Ok(out)
 }
 
@@ -567,7 +576,26 @@ pub fn json_write(value: &Canon) -> Result<String, String> {
 /// JSON and digest keys share this Python float contract.
 pub fn json_compact_python(value: &Canon) -> Result<String, String> {
     let mut out = String::new();
-    write_json_value(value, &mut out, 0, false, python_json_float_result)?;
+    write_json_value(
+        value,
+        &mut out,
+        0,
+        JsonLayout::SingleLine,
+        python_json_float_result,
+    )?;
+    Ok(out)
+}
+
+/// Python's sorted JSON with separators=(",", ":") for live source identities.
+pub fn json_packed_python(value: &Canon) -> Result<String, String> {
+    let mut out = String::new();
+    write_json_value(
+        value,
+        &mut out,
+        0,
+        JsonLayout::Packed,
+        python_json_float_result,
+    )?;
     Ok(out)
 }
 
@@ -586,7 +614,7 @@ pub fn json_line(value: &Canon) -> Result<String, String> {
 /// Event IO supplies Python's float spelling without changing storage JSON.
 pub(crate) fn json_line_with_float(value: &Canon, float: FloatWriter) -> Result<String, String> {
     let mut out = String::new();
-    write_json_value(value, &mut out, 0, false, float)?;
+    write_json_value(value, &mut out, 0, JsonLayout::SingleLine, float)?;
     out.push('\n');
     Ok(out)
 }
@@ -1217,7 +1245,8 @@ fn to_yaml(value: &Canon) -> Result<Yaml, String> {
         // Real keeps the spelling unquoted and reads back as the same null.
         Canon::Null => Yaml::Real("null".into()),
         Canon::Bool(v) => Yaml::Boolean(*v),
-        Canon::Int(v) => Yaml::Integer(i64::try_from(v).map_err(|_| "int out of range")?),
+        // A larger integer keeps its digits, as in Python. `Real` is unquoted.
+        Canon::Int(v) => i64::try_from(v).map_or_else(|_| Yaml::Real(v.to_string()), Yaml::Integer),
         // `Real` is written as is, unquoted.
         Canon::Float(v) => Yaml::Real(yaml_float(*v)),
         Canon::Date(v) => Yaml::Real(v.clone()),
@@ -1287,4 +1316,27 @@ pub fn yaml_write(value: &Canon) -> Result<String, String> {
     let mut out = pyyaml_scalar_quotes(&out);
     out.push('\n');
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn yaml_keeps_the_digits_of_a_large_integer() {
+        for digits in [
+            "9223372036854775807",
+            "9223372036854775808",
+            "-9223372036854775809",
+            "12345678901234567890123456789012",
+        ] {
+            let value = Canon::Map(vec![(
+                Canon::Str("id".into()),
+                Canon::Int(digits.parse().unwrap()),
+            )]);
+            let written = yaml_write(&value).unwrap();
+            assert_eq!(written, format!("id: {digits}\n"));
+            assert_eq!(yaml_read(&written).unwrap(), value);
+        }
+    }
 }

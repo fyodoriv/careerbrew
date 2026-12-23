@@ -49,7 +49,14 @@ fn route302_cached_bands() {
         &["ops", "mode", "oferta"],
         &["ops", "run", "scan"],
     ] {
-        assert_refused(&corp, args, "personal only");
+        let result = observe(&corp, args, &Side::Native);
+        assert_eq!(result.code, Some(2), "{args:?}");
+        assert!(
+            result.stdout.contains("`jobs` is personal-only"),
+            "{args:?}"
+        );
+        assert_eq!(result.events.len(), 1);
+        assert!(result.events[0].contains("roleerror"));
     }
 }
 

@@ -19,8 +19,6 @@ use std::process::{Command, Stdio};
 pub const PATH: &str = "/api/jobs/profession";
 const INPUTS: &str = "jobs/profession.yaml";
 const FOLDER: &str = "jobs/profession";
-const NO_REPORT: &str =
-    "no report yet: careerbrew jobs profession check --from <job> --to <job> --country CA";
 
 type ApiResult<T> = Result<T, (u16, String)>;
 
@@ -154,20 +152,6 @@ fn field_error(value: &Value, key: &str, post: bool) -> (u16, String) {
     bad_input(&format!("'{kind}' object is not subscriptable"), post)
 }
 
-fn load(ctx: &Context, all: &[PathBuf], reference: &str, post: bool) -> ApiResult<Option<Value>> {
-    if let Some(path) = all
-        .iter()
-        .find(|p| p.file_stem().is_some_and(|stem| stem == reference))
-    {
-        if reference != "latest" {
-            return read(ctx, path, post).map(Some);
-        }
-    } else if reference != "latest" {
-        return Ok(None);
-    }
-    latest(ctx, all, post, None)
-}
-
 fn latest(
     ctx: &Context,
     paths: &[PathBuf],
@@ -221,23 +205,12 @@ fn report(value: &Value, post: bool) -> ApiResult<Report> {
     })
 }
 
-pub fn get(ctx: &Context) -> Answer {
-    state(ctx, false)
-}
-
 pub fn request_fields(raw: &[u8]) -> ApiResult<Vec<(String, J)>> {
     serde_json::from_slice::<Value>(raw).map_err(|error| json_input_error(raw, &error, true))?;
     let Some(J::Obj(fields)) = std::str::from_utf8(raw).ok().and_then(crate::reads::parse) else {
         return Err(refuse("the request body must be a JSON object"));
     };
     Ok(fields)
-}
-
-fn state(ctx: &Context, post: bool) -> Answer {
-    let me = answer_me(&yaml(ctx, INPUTS)?)?;
-    let all = paths(ctx)?;
-    let value = latest(ctx, &all, post, None)?;
-    response(me, value.as_ref(), post)
 }
 
 fn response(me: J, value: Option<&Value>, post: bool) -> Answer {
@@ -477,6 +450,7 @@ fn truthy(value: &J) -> bool {
         J::Obj(items) => !items.is_empty(),
         J::Int(n) => *n != 0,
         J::Num(n) => n.parse::<f64>() != Ok(0.0),
+        J::Raw(raw) => crate::reads::parse(raw).as_ref().is_some_and(truthy),
     }
 }
 
@@ -494,49 +468,7 @@ fn mapping<'a>(body: &'a [(String, J)], name: &str) -> ApiResult<&'a [(String, J
     }
 }
 
-pub fn post(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> Answer {
-    match field(body, "action") {
-        Some(J::Str(action)) if action == "label" => label(ctx, body)?,
-        Some(J::Str(action)) if action == "check" => return check(ctx, python, body),
-        _ => return Err(refuse("send action check or label")),
-    }
-    state(ctx, true)
-}
-
-fn label(ctx: &Context, body: &[(String, J)]) -> ApiResult<()> {
-    let reference = text(body, "id", "latest");
-    let rule = text(body, "rule", "");
-    let marks = mapping(body, "marks")?;
-    let folder = ctx.root.join(FOLDER);
-    lock::with_exact_lock(&folder.join(".reports.lock"), || {
-        let all = paths(ctx)?;
-        let mut value = load(ctx, &all, &reference, true)?
-            .ok_or_else(|| refuse(if all.is_empty() { NO_REPORT } else { "no such report" }))?;
-        let old = report(&value, true)?;
-        compute::compute(&old).map_err(|error| bad_input(&error, true))?;
-        if marks.is_empty() {
-            return Err(refuse("mark at least one row first"));
-        }
-        let rows = old.samples.get(&rule).map_or(&[][..], Vec::as_slice);
-        if marks.iter().any(|(key, _)| !rows.iter().any(|r| r.row.id == *key)) {
-            return Err(refuse("the sample changed since this page was read; load the page again, then mark the rows"));
-        }
-        if marks.iter().any(|(_, mark)| !matches!(mark, J::Str(m) if matches!(m.as_str(), "r" | "w" | "-"))) {
-            return Err(refuse("a mark is r (right), w (wrong) or - (not read)"));
-        }
-        for row in value["samples"][&rule].as_array_mut().unwrap() {
-            if let Some(mark) = row["id"].as_str().and_then(|id| field(marks, id)) {
-                row["label"] = json!(match py_text(mark).as_str() { "r" => "right", "w" => "wrong", _ => "" });
-            }
-        }
-        let mut kept = value["labels"].as_array().cloned().unwrap_or_default();
-        kept.retain(|entry| entry[0] != rule || !rows.iter().any(|r| entry[1] == r.row.id));
-        value["labels"] = Value::Array(kept);
-        save(ctx, &folder, value, None)
-    }).map_err(|error| server_error(&error.to_string()))?
-}
-
-fn check(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> Answer {
+pub fn check(ctx: &Context, python: &Path, body: &[(String, J)]) -> Answer {
     let edits = input_edits(mapping(body, "me")?)?;
     let from = text(body, "from", "");
     let to = text(body, "to", "");
@@ -580,6 +512,9 @@ fn check(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> Answer {
         let write_inputs = !edits.is_empty();
         apply_inputs(&mut inputs, edits);
         value["private"] = private_inputs(ctx, &inputs)?;
+        let _marks = crate::profession_views::MARKS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         lock::with_exact_lock(&folder.join(".reports.lock"), || {
             finish_check(ctx, &folder, &inputs_path, inputs, write_inputs, value)
         })
@@ -723,8 +658,7 @@ except (profession.ProfessionError, privacy.PrivacyError, career_ops.CareerOpsEr
 json.dump(result, sys.stdout, allow_nan=False)
 "#;
 
-fn public_facts(ctx: &Context, python: Option<&Path>, request: &Value) -> ApiResult<Value> {
-    let python = python.ok_or_else(|| (502, super::server::NO_PYTHON.into()))?;
+fn public_facts(ctx: &Context, python: &Path, request: &Value) -> ApiResult<Value> {
     let error = || {
         (
             502,

@@ -101,6 +101,6 @@ def record(scratch):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as scratch:
         packet = record(Path(scratch))
-    target = ROOT / "crates/web/tests/fixtures/profession.json"
+    target = ROOT / "crates/web/tests/fixtures/profession-check.json"
     target.write_text(json.dumps(packet, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
     print(f"Recorded {len(packet['cases'])} synthetic replies", file=sys.stderr)

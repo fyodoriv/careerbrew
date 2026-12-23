@@ -36,6 +36,7 @@ const NEVER_HELD = /\/api\/(overview|tab-key|ping)$/;
 // refetch races the checks.
 async function holdReads(page: Page, only?: string) {
   let held = false;
+  let waiting = 0;
   let outcome: "fail" | "pass" = "pass";
   let open = () => {};
   let gate = Promise.resolve();
@@ -45,6 +46,7 @@ async function holdReads(page: Page, only?: string) {
     const path = new URL(req.url()).pathname;
     if (path === "/api/changes") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ version }) });
     if (req.method() !== "GET" || NEVER_HELD.test(path) || !held || (only && path !== only)) return route.fallback();
+    waiting += 1;
     await gate;
     if (outcome === "fail") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: FAILURE }) });
     return route.fallback();
@@ -52,6 +54,7 @@ async function holdReads(page: Page, only?: string) {
   return {
     hold() {
       held = true;
+      waiting = 0;
       gate = new Promise<void>((r) => (open = r));
     },
     release(how: "fail" | "pass") {
@@ -59,6 +62,8 @@ async function holdReads(page: Page, only?: string) {
       held = false;
       open();
     },
+    // How many reads this hold has stopped so far.
+    waiting: () => waiting,
     // The server's data moved: the next /api/changes answers a new version.
     bump() {
       version += "+";
@@ -202,6 +207,8 @@ for (const v of VIEWS) {
     }
 
     // 2. Errors: each block that failed says why, with the fix and Retry; the page keeps its title.
+    // The loading label can show just before the view's read starts, and a read made after the release would pass.
+    await expect.poll(reads.waiting).toBeGreaterThan(0);
     reads.release("fail");
     const alert = page.getByRole("alert").filter({ hasText: FAILURE }).first();
     await expect(alert).toBeVisible();

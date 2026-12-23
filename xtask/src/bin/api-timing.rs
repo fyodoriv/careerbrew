@@ -167,6 +167,8 @@ impl Seed {
             .prefix("careerbrew-timing.")
             .tempdir()
             .map_err(|_| "cannot create scratch directory")?;
+        File::create_new(temp.path().join(".records.careerbrew-test-owner"))
+            .map_err(|_| "cannot mark scratch directory")?;
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()

@@ -23,8 +23,9 @@
 //! when every path and name prints unchanged through `pathlib`, every draft is a regular file
 //! whose text is printable ASCII plus tab, newline and carriage return (NFKC
 //! and Python's Unicode `\w` then read it as Rust does), and every read
-//! succeeds. The repo scan (it runs `git`), `--staged`, `--repo` and a
-//! missing draft go to Python, and so does `--show` with a term match (it
+//! succeeds. An explicit absolute `--repo` uses the shared Git scanner.
+//! Implicit and relative repo scans, repo scans with `--show` and missing
+//! drafts go to Python, and so does `--show` with a draft term match (it
 //! writes the matched text to `/dev/tty`). The handler writes nothing: only
 //! the `cli.run` row follows.
 use super::{say_text, Ctx, Said};
@@ -437,7 +438,21 @@ fn draft_of(bytes: Vec<u8>) -> Option<Draft> {
 
 fn privacy_scan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let files = args.list("files");
-    if files.is_empty() || args.flag("staged") || !matches!(args.get("repo"), Value::Missing) {
+    if files.is_empty() {
+        let name = args.text("repo")?;
+        let repo = std::path::Path::new(name);
+        if !repo.is_absolute() || !pathlib_plain(name) || args.flag("show") {
+            return None;
+        }
+        let report = careerbrew_setup::leak_check::scan_repo(repo, args.flag("staged"), terms);
+        let stdout = report
+            .lines()
+            .iter()
+            .map(|line| say_text(line, terms))
+            .collect();
+        return served(stdout, i32::from(!report.findings.is_empty()));
+    }
+    if args.flag("staged") || !matches!(args.get("repo"), Value::Missing) {
         return None;
     }
     // `Path.home()` and `paths.data_root()` as Python prints them.

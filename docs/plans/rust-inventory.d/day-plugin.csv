@@ -1,0 +1,4 @@
+crates/cbcli/src/steps/rust16_suggest.rs,port,rust-16,Add a plugin's day suggestion without Python
+crates/cbcli/tests/day_plugin.rs,keep-native,rust-00,Compare the plugin home day commands with Python's recorded outputs
+crates/cbcli/tests/fixtures/day_plugin.json,keep-native,rust-00,Hold Python's recorded plugin home day runs
+tests/oracles/day_plugin.py,keep-native,rust-00,Record the plugin home day commands from the pinned Python

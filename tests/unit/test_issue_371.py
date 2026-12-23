@@ -18,6 +18,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from .conftest import mark_test_owner
+
 NOW = "2026-11-02T10:00:00-04:00"
 DUE = "2026-11-03"
 TITLE = "SYN-INBOX-TITLE"
@@ -66,6 +68,7 @@ def world(home, tmp_path, monkeypatch, capsys, request):
         root = tmp_path / name
         assert root.is_relative_to(tmp_path) and not root.exists()
         root.mkdir()
+        mark_test_owner(root)
         monkeypatch.setenv("CAREERBREW_HOME", str(root))
         store.write_yaml(root / "profile.yaml", {})
         store.write_text(root / "sensitive-terms.txt", "")

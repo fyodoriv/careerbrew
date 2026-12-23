@@ -334,6 +334,7 @@ fn a_home_with_tasks_is_served_for_work_focus() {
     }
 
     a_home_with_tasks_is_served_for_the_pm_grade_and_send();
+    the_owner_terminal_is_served_for_the_pm_grade();
     strict("2026-11-30T12:00:00");
     let home = prepare_setup(&Setup {
         id: "rust28c-812-urgent",
@@ -417,6 +418,57 @@ const DAY_FORMS: &[&[&str]] = &[
     &["day", "send", "--via", "slack"],
     &["day", "send", "--via", "email"],
 ];
+
+/// Called from the one test above. On a terminal `day pm-grade` also shows
+/// the graded lines and hints, in both forms and when it records them.
+fn the_owner_terminal_is_served_for_the_pm_grade() {
+    strict("2026-11-30T10:00:00");
+    let tasks: &[(&str, &str)] = &[("work/tasks.yaml", DAY_TASKS)];
+    for (id, files) in [("rust28c-tty-empty", &[][..]), ("rust28c-tty-tasks", tasks)] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        for args in FORMS.iter().filter(|a| a[1] == "pm-grade") {
+            assert_same_tty(&home, args, id);
+        }
+    }
+    // Extra knowledge can add ladders: Python reads it.
+    let mut home = prepare_setup(&Setup {
+        id: "rust28c-tty-knowledge",
+        cli: &[],
+        files: &[],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_EXTRA_KNOWLEDGE",
+        "/nonexistent-synthetic",
+    );
+    assert_refused_tty(&home, &["day", "pm-grade"], "extra knowledge");
+
+    // A team plugin can set another target level, so another ladder.
+    let home = prepare_setup(&Setup {
+        id: "rust28c-tty-team",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nrun_pages: false\nselected_team: sample\n",
+            ),
+            ("work/tasks.yaml", DAY_TASKS),
+        ],
+    });
+    restore(&home);
+    let mut before = Vec::new();
+    walk_with(&home.data, &home.data, &mut before, &home.aliases);
+    before.sort();
+    let args = &["day", "pm-grade", "--json", "--record"];
+    assert_refused_tty(&home, args, "team defaults");
+    let after = observe_tty(&home, args, &Side::Native);
+    assert_eq!(after.files, before, "team defaults: nothing is written");
+}
 
 /// Called from the one test above: `strict` sets the clock for the whole
 /// test binary.
