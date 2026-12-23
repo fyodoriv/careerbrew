@@ -90,7 +90,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in python-growth | format | lint | types | registry | unit | exercises | web-types | e2e | merges | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in python-growth | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -211,6 +211,8 @@ fi
 if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
   step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
+  # `checks` runs these two by name: a web-only pull request skips the Rust parts.
+  step gate-tests cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
   # Integration tests call binaries from sibling packages. Build those in each split checkout.

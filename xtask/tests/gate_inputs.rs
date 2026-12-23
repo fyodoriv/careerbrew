@@ -344,7 +344,8 @@ fn no_step_walks_the_whole_repo_unless_reviewed() {
             let bare = at_root && !other_var(line);
             if root_list.is_match(line) || (walk.is_match(line) && (bare || at_repo.is_match(line)))
             {
-                found.push(format!("{rel}:{}: {}", n + 1, line.trim()));
+                let shown: String = line.trim().chars().take(100).collect();
+                found.push(format!("{rel}:{}: {shown}", n + 1));
             }
         }
     }

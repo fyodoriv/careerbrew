@@ -253,7 +253,9 @@ fn macos_jobs(flow: &Yaml) -> Vec<String> {
         .filter(|name| {
             let job = &flow["jobs"][name.as_str()];
             let dynamic = job["strategy"]["matrix"].as_str().is_some()
-                && job["runs-on"].as_str().unwrap_or("").contains("matrix.");
+                && strings(&job["runs-on"])
+                    .iter()
+                    .any(|s| s.contains("matrix."));
             dynamic
                 || ["runs-on", "strategy", "with"]
                     .iter()
@@ -508,6 +510,10 @@ fn cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch() {
         ] {
             assert!(condition.contains(&wanted), "{file} {cache_id}: {wanted}");
         }
+        assert!(
+            !restore["with"]["path"].is_badvalue(),
+            "{file} {cache_id}: path"
+        );
         assert_eq!(
             to_json(&save["with"]["path"]),
             to_json(&restore["with"]["path"])
