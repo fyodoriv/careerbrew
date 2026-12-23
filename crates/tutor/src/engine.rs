@@ -291,7 +291,11 @@ pub fn add_gap_items(root: &Path, skills: &[String]) -> Result<Vec<String>> {
 }
 
 pub fn cards(root: &Path) -> Result<BTreeMap<String, CardState>> {
-    let raw = read_json(root, cards_path(), json!({}))?;
+    cards_from_json(&read_json(root, cards_path(), json!({}))?)
+}
+
+/// Decode the snapshot that the caller will check for a lossless round trip.
+pub fn cards_from_json(raw: &Value) -> Result<BTreeMap<String, CardState>> {
     let mut out = BTreeMap::new();
     for (id, value) in raw.as_object().into_iter().flatten() {
         out.insert(id.clone(), CardState::from_json(value)?);
@@ -472,6 +476,8 @@ pub fn record(
     }
     let score = careerbrew_projects::python_round(met_set.len() as f64 / ids.len() as f64, 3);
     let rating = fsrs::score_to_rating(score);
+    // Match Python's directory lock across the atomic schedule replacement.
+    let schedule = careerbrew_vault::lock::acquire_parent(&root.join(cards_path()))?;
     let mut cards = cards(root)?;
     let initial;
     let old = match cards.get(item_id) {
@@ -520,6 +526,7 @@ pub fn record(
         "tutor/readiness.jsonl",
         &[json!({"at": stamp_at(at), "readiness": readiness})],
     )?;
+    drop(schedule);
     emit(
         root,
         "tutor.attempt",

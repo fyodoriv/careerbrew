@@ -1632,10 +1632,10 @@ fn first_grade(
     if !plain_map(&raw) {
         return None;
     }
-    let cards = engine::cards(root).ok()?;
-    if cards.contains_key(item)
-        || fsrs::states_json(&cards) != careerbrew_setup::value::from_canon(&raw)
-    {
+    // Compare one snapshot. A different grade can commit between two reads.
+    let snapshot = careerbrew_setup::value::from_canon(&raw);
+    let cards = engine::cards_from_json(&snapshot).ok()?;
+    if cards.contains_key(item) || fsrs::states_json(&cards) != snapshot {
         return None;
     }
     let attempts = store.read_jsonl(&dir.join("attempts.jsonl"), false).ok()?;

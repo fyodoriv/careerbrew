@@ -723,6 +723,109 @@ fn compare_first_grade(met: &str, easy: bool) {
 }
 
 #[test]
+fn concurrent_first_grades_keep_both_cards_and_rows() {
+    use serde_json::Value;
+    use std::fs;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let mut home = prepare_setup(&Setup {
+        id: "grade-pair",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-20T09:00:00+00:00".into()));
+    let dir = home.data.join("tutor");
+    let items = ["arrays-two-pointers-1", "hashmap-counting-1"];
+    let spawn = |native: bool, item: &str| {
+        let args = ["drill", "answer", item, "--met", "clarify"];
+        let mut cmd = if native {
+            let mut cmd = Command::new(BIN);
+            base(&mut cmd, &home);
+            cmd.args(args);
+            cmd
+        } else {
+            let mut cmd = python(&home, &args);
+            cmd.env("CAREERBREW_NATIVE", "off");
+            cmd
+        };
+        cmd.stdout(Stdio::null()).spawn().unwrap()
+    };
+    let read = |name| fs::read_to_string(dir.join(name)).unwrap();
+    let rows = |name| {
+        read(name)
+            .lines()
+            .map(|row| serde_json::from_str::<Value>(row).unwrap())
+            .collect::<Vec<_>>()
+    };
+    for writers in [[false, false], [true, true], [false, true]] {
+        for trial in 0..10 {
+            restore(&home);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            // On the first trial, stop the first writer at the attempt append.
+            // Without the schedule lock the probe succeeds even on a lucky run.
+            let pause = (trial == 0).then(|| {
+                careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(
+                    &dir.join("attempts.jsonl"),
+                ))
+                .unwrap()
+            });
+            let mut first = spawn(writers[0], items[0]);
+            let mut held = true;
+            if let Some(pause) = pause {
+                while !dir.join("cards.json").exists() {
+                    assert!(
+                        first.try_wait().unwrap().is_none(),
+                        "grade exited before saving"
+                    );
+                    if Instant::now() >= deadline {
+                        let _ = first.kill();
+                        let _ = first.wait();
+                        panic!("grade did not reach the attempt append");
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                held = matches!(
+                    fs::File::open(&dir).unwrap().try_lock(),
+                    Err(fs::TryLockError::WouldBlock)
+                );
+                drop(pause);
+            }
+            let mut children = [first, spawn(writers[1], items[1])];
+            while children
+                .iter_mut()
+                .any(|child| child.try_wait().unwrap().is_none())
+            {
+                if Instant::now() >= deadline {
+                    for child in &mut children {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                    panic!("grade writers stalled {writers:?} trial {trial}");
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            for mut child in children {
+                assert!(child.wait().unwrap().success(), "{writers:?} trial {trial}");
+            }
+            assert!(held, "grade released the schedule early {writers:?}");
+            let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
+            assert_eq!(cards.as_object().unwrap().len(), 2);
+            let attempts = rows("attempts.jsonl");
+            assert_eq!(attempts.len(), 2);
+            for item in items {
+                assert!(cards[item].is_object());
+                assert!(attempts.iter().any(|row| row["item"] == item));
+            }
+            let readiness = rows("readiness.jsonl");
+            assert_eq!(readiness.len(), 2);
+            assert!(readiness.iter().all(|row| row["readiness"].is_number()));
+        }
+    }
+}
+
+#[test]
 fn unsupported_first_grades_forward_without_changing_files() {
     use std::fs;
     use std::os::unix::fs::symlink;
