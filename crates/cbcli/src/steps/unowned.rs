@@ -1100,6 +1100,65 @@ fn profile_scalar_end(value: &str) -> Option<usize> {
     Some(value[..comment].trim_end_matches(' ').len())
 }
 
+/// Split a single-line flow map at its own commas, not commas inside values.
+fn flow_profile_spans<'a>(
+    text: &str,
+    fields: &[(&'a str, &'a str)],
+) -> Option<Vec<(&'a str, usize, usize)>> {
+    let map = text.trim_start().trim_end_matches('\n');
+    if map.contains('\n') {
+        return None;
+    }
+    let base = text.len() - text.trim_start().len();
+    let mut chars = map.char_indices().peekable();
+    (chars.next()? == (0, '{')).then_some(())?;
+    let mut quote = None;
+    let mut depth = 0;
+    let mut start = 1;
+    let mut spans = Vec::new();
+    while let Some((end, ch)) = chars.next() {
+        if let Some(current) = quote {
+            if ch == '\\' && current == '"' {
+                chars.next()?;
+            } else if ch == current {
+                if ch == '\'' && chars.peek().is_some_and(|(_, next)| *next == ch) {
+                    chars.next();
+                } else {
+                    quote = None;
+                }
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            '[' | '{' => depth += 1,
+            ']' | '}' if depth > 0 => depth -= 1,
+            ',' | '}' if depth == 0 => {
+                let entry = &map[start..end];
+                if let Some((key, value)) = entry.split_once(':') {
+                    let key = key.trim().trim_matches(['"', '\'']);
+                    if let Some((_, replacement)) = fields.iter().find(|(name, _)| *name == key) {
+                        let scalar = value.trim_start_matches(' ');
+                        let offset = base + start + entry.len() - scalar.len();
+                        let len = if scalar.trim().is_empty() {
+                            0
+                        } else {
+                            profile_scalar_end(scalar)?
+                        };
+                        spans.push((*replacement, offset, offset + len));
+                    }
+                }
+                if ch == '}' {
+                    return Some(spans);
+                }
+                start = end + 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Locate only the requested scalar spans. The full YAML map is validated
 /// separately, so nested values and comments on other fields stay intact.
 fn profile_spans<'a>(
@@ -1177,7 +1236,12 @@ fn profile_update(raw: &[u8], fields: &[(&str, &str)]) -> Option<String> {
     let Canon::Map(mut expected) = parse(&text)? else {
         return None;
     };
-    let mut found = profile_spans(&text, fields)?;
+    let flow = text.trim_start().starts_with('{');
+    let mut found = if flow {
+        flow_profile_spans(&text, fields)?
+    } else {
+        profile_spans(&text, fields)?
+    };
     let mut missing = Vec::new();
     let mut present = 0;
     for (name, value) in fields {
@@ -1196,7 +1260,7 @@ fn profile_update(raw: &[u8], fields: &[(&str, &str)]) -> Option<String> {
             Some(_) => return None,
         }
     }
-    if found.len() != present {
+    if found.len() != present || (flow && !missing.is_empty()) {
         return None;
     }
     found.sort_by_key(|row| std::cmp::Reverse(row.1));

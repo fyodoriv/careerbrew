@@ -3762,9 +3762,8 @@ fn terminal_proofs_follow_plugin_redaction_and_refuse_without_utf8() {
     }
 }
 
-/// Most terminal reads still refuse with a plugin. The claim and agent reads
-/// match Python, and data show uses the visibility policy and redacts the
-/// private terms of the plugin.
+/// The terminal uses Python's visibility decision even in a plugin home.
+/// Data show still redacts the plugin's sensitive terms.
 #[test]
 fn terminal_reads_follow_plugin_support() {
     strict(NOW);
@@ -3777,11 +3776,29 @@ fn terminal_reads_follow_plugin_support() {
         &["draft", "show", "chat:a1"][..],
         &["work", "team", "list"],
         &["day", "question", "list"],
-        &["day", "history"],
         &["day", "results", "--date", "2026-11-20"],
     ] {
-        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
     }
+    assert_refused_tty(
+        &plugin,
+        &["day", "history"],
+        "history with unrelated records",
+    );
+    let history = prepare_setup(&Setup {
+        id: "tty-plugin-history",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/work-history.json", "{\"days\": {\"2026-11-19\": {\"/zeta\": {\"seconds\": 60, \"status\": \"failed\"}}}}"),
+        ],
+    });
+    assert_same_tty(
+        &history,
+        &["day", "history"],
+        "history in a plugin terminal",
+    );
     assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
     for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
         assert_same_tty(&plugin, args, "plugin terminal work record");

@@ -153,6 +153,18 @@ pub(super) fn read_installed(root: &Path, store: &Store) -> Option<InstalledStat
     })
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum SourceMode {
+    Local,
+    LocalAdd,
+    Git { include_history: bool },
+}
+
+struct Deployment {
+    tool: PathBuf,
+    clients: Vec<&'static str>,
+}
+
 /// A plugin folder checked and ready to install; nothing written yet.
 pub(super) struct Prepared {
     pub(super) source: PathBuf,
@@ -166,6 +178,9 @@ pub(super) struct Prepared {
     refresh_first_install: Option<String>,
     prior_entries: Vec<(Canon, Canon)>,
     other_plugins: Vec<Installed>,
+    commands: Vec<PathBuf>,
+    deployment: Option<Deployment>,
+    checkout: Option<(String, tempfile::TempDir)>,
 }
 
 /// `plugins.add(source, allow_exec)`'s checks and texts.
@@ -178,7 +193,7 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
     if !empty_lock(ctx, &store)? {
         return None;
     }
-    prepare_source(ctx, &store, source, allow_exec, None, false, false)
+    prepare_source(ctx, &store, source, allow_exec, None, SourceMode::Local)
 }
 
 pub(super) fn prepare_source(
@@ -187,8 +202,7 @@ pub(super) fn prepare_source(
     source: &str,
     allow_exec: bool,
     refresh: Option<(&str, &str)>,
-    include_git: bool,
-    private_checkout: bool,
+    mode: SourceMode,
 ) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
     if !expanded.starts_with('/') || !expanded.is_ascii() {
@@ -201,10 +215,18 @@ pub(super) fn prepare_source(
     let local = std::fs::canonicalize(&source_path).ok()?;
     let local_text = local.to_str()?.to_owned();
     let real_root = std::fs::canonicalize(&ctx.root).ok()?;
-    if real_root.starts_with(&local) || (!private_checkout && local.starts_with(&real_root)) {
+    if real_root.starts_with(&local)
+        || (!matches!(mode, SourceMode::Git { .. }) && local.starts_with(&real_root))
+    {
         return None;
     }
     let mut entries = Vec::new();
+    let include_git = matches!(
+        mode,
+        SourceMode::Git {
+            include_history: true
+        }
+    );
     tree(&source_path, &source_path, include_git, &mut entries)?;
     let manifest_path = source_path.join(careerbrew_setup::plugins::MANIFEST);
     if !std::fs::symlink_metadata(&manifest_path).ok()?.is_file() {
@@ -221,13 +243,11 @@ pub(super) fn prepare_source(
         Value::Number(n) if n.is_i64() || n.is_u64() => n.to_string(),
         _ => return None,
     };
-    if !matches!(manifest.get("extends"), None | Some(Value::Null)) {
+    let commands = plugins::command_files(&manifest, &source_path).ok()?;
+    if !matches!(mode, SourceMode::LocalAdd)
+        && (!matches!(manifest.get("extends"), None | Some(Value::Null)) || !commands.is_empty())
+    {
         return None;
-    }
-    if let Some(Value::Object(provides)) = manifest.get("provides") {
-        if value::bool_value(provides.get("commands")) {
-            return None;
-        }
     }
     let plugins = ctx.root.join("plugins");
     if !absent(&plugins) && !std::fs::symlink_metadata(&plugins).ok()?.is_dir() {
@@ -244,7 +264,7 @@ pub(super) fn prepare_source(
     let settings_text = if manifest.get("team_settings").is_some() {
         None
     } else {
-        settings_after(ctx, store, &manifest)?
+        settings_after(ctx, store, &manifest, None)?
     };
     Some(Prepared {
         source: source_path,
@@ -258,6 +278,9 @@ pub(super) fn prepare_source(
         refresh_first_install: refresh.map(|(_, first)| first.to_owned()),
         prior_entries: Vec::new(),
         other_plugins: Vec::new(),
+        commands,
+        deployment: None,
+        checkout: None,
     })
 }
 
@@ -267,6 +290,7 @@ fn settings_after(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
     manifest: &Value,
+    base_defaults: Option<&Value>,
 ) -> Option<Option<String>> {
     let defaults = match manifest.get("settings_defaults") {
         None | Some(Value::Null) => return Some(None),
@@ -300,7 +324,13 @@ fn settings_after(
             .position(|(k, _)| matches!(k, Canon::Str(k) if k == key));
         let replace = match at.map(|i| &settings[i].1) {
             None | Some(Canon::Null) => true,
-            Some(Canon::Str(current)) => replaceable.contains(&current.as_str()),
+            Some(Canon::Str(current)) => {
+                replaceable.contains(&current.as_str())
+                    || base_defaults
+                        .and_then(|defaults| defaults.get(key))
+                        .and_then(Value::as_str)
+                        == Some(current.as_str())
+            }
             Some(_) => false,
         };
         if !replace {
@@ -316,11 +346,35 @@ fn settings_after(
 }
 
 impl Prepared {
-    pub(super) fn with_installed(mut self, installed: InstalledState) -> Option<Self> {
+    pub(super) fn with_installed(
+        mut self,
+        ctx: &Ctx,
+        store: &Store,
+        installed: InstalledState,
+    ) -> Option<Self> {
         if !installed.plugins.is_empty()
             && value::bool_value(self.manifest.get("provides").and_then(|v| v.get("ladders")))
         {
             return None;
+        }
+        if let Some(base) = self
+            .manifest
+            .get("extends")
+            .and_then(Value::as_str)
+            .filter(|base| !base.is_empty())
+        {
+            let installed_base = installed
+                .plugins
+                .iter()
+                .find(|plugin| plugin.name == base)?;
+            if self.manifest.get("team_settings").is_none() {
+                self.settings_text = settings_after(
+                    ctx,
+                    store,
+                    &self.manifest,
+                    installed_base.manifest.get("settings_defaults"),
+                )?;
+            }
         }
         self.prior_entries = installed.entries;
         self.other_plugins = installed.plugins;
@@ -354,7 +408,15 @@ impl Prepared {
 
     /// The writes of `plugins.add`, in Python's order.
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
+        if let Some((source, _)) = &self.checkout {
+            return self.apply_git(ctx, source, std::iter::empty());
+        }
         self.apply_source(ctx, "local-folder", s(&self.local_text), std::iter::empty())
+    }
+
+    pub(super) fn with_checkout(mut self, source: &str, scratch: tempfile::TempDir) -> Self {
+        self.checkout = Some((source.to_owned(), scratch));
+        self
     }
 
     pub(super) fn apply_git(
@@ -453,8 +515,23 @@ impl Prepared {
                 s(self.refresh_first_install.as_deref().unwrap_or(&now)),
             ),
             (s("exec_allowed"), Canon::Bool(self.allow_exec)),
-            (s("extends"), Canon::Null),
-            (s("commands"), Canon::List(Vec::new())),
+            (
+                s("extends"),
+                self.manifest
+                    .get("extends")
+                    .and_then(Value::as_str)
+                    .filter(|name| !name.is_empty())
+                    .map_or(Canon::Null, s),
+            ),
+            (
+                s("commands"),
+                Canon::List(
+                    self.commands
+                        .iter()
+                        .map(|path| Some(s(path.file_name()?.to_str()?)))
+                        .collect::<Option<_>>()?,
+                ),
+            ),
             (s("origin"), s(&format!("plugin:{}", self.name))),
         ];
         entry.extend(release_fields);
@@ -464,8 +541,77 @@ impl Prepared {
         store
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
             .ok()?;
+        if let Some(deployment) = &self.deployment {
+            plugins::sync_command_sources(&value::from_canon(&lock)).ok()?;
+            deployment.sync(
+                &ctx.root.join("agentbrew"),
+                &dest,
+                &self.source,
+                &self.commands,
+            )?;
+        }
         emit_fields(&ctx.root, "plugin.add", &[("status", s("ok"))]);
         Some(())
+    }
+}
+
+impl Deployment {
+    fn sync(
+        &self,
+        folder: &Path,
+        target: &Path,
+        source: &Path,
+        commands: &[PathBuf],
+    ) -> Option<()> {
+        self.run(
+            folder,
+            &["sync", "--only", "commands"],
+            std::process::Stdio::null(),
+        )?;
+        if self.clients.is_empty() {
+            return Some(());
+        }
+        use std::io::{Read, Seek};
+        let mut output = tempfile::tempfile().ok()?;
+        self.run(
+            folder,
+            &["commands", "list", "--json"],
+            output.try_clone().ok()?.into(),
+        )?;
+        output.rewind().ok()?;
+        let report: Value =
+            careerbrew_setup::serde_json::from_reader(output.take(1_048_577)).ok()?;
+        for command in commands {
+            let installed = target
+                .join(command.strip_prefix(source).ok()?)
+                .canonicalize()
+                .ok()?;
+            if !super::rust28b::day::report_ready(&report, installed.to_str()?, &self.clients) {
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    fn run(&self, folder: &Path, args: &[&str], output: std::process::Stdio) -> Option<()> {
+        use std::process::{Command, Stdio};
+        use wait_timeout::ChildExt;
+        let mut child = Command::new(&self.tool)
+            .current_dir(folder)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(output)
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        match child.wait_timeout(std::time::Duration::from_secs(120)) {
+            Ok(Some(status)) => status.success().then_some(()),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                None
+            }
+        }
     }
 }
 
@@ -483,17 +629,57 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let installed = read_installed(&ctx.root, &store)?;
     let allow_exec = args.flag("allow_exec");
     let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
+    if source.is_empty() {
+        return None;
+    }
     let source = std::env::current_dir().ok()?.join(source);
-    let prepared = prepare_source(
+    let mut prepared = prepare_source(
         ctx,
         &store,
         source.to_str()?,
         allow_exec,
         None,
-        false,
-        false,
+        SourceMode::LocalAdd,
     )?
-    .with_installed(installed)?;
+    .with_installed(ctx, &store, installed)?;
+    if !prepared.commands.is_empty() {
+        let outputs = match std::env::var("CAREERBREW_COMMANDS_DIR") {
+            Ok(path) if !path.is_empty() => PathBuf::from(crate::events::expand_user(
+                &path,
+                std::env::var("HOME").ok(),
+            )?),
+            _ => super::unowned::repo_root()?.join(".claude/commands"),
+        };
+        for command in &prepared.commands {
+            let name = command.file_name()?.to_str()?;
+            if outputs.join(name).exists() {
+                let stem = command.file_stem()?.to_str()?;
+                return ctx.python_error("plugin.add", "pluginerror", &format!(
+                    "command /{stem} already exists and plugin {} does not own it (fix: rename {name} in the plugin)",
+                    prepared.name,
+                ));
+            }
+        }
+        let Some(tool) = std::env::var_os("PATH")
+            .and_then(|path| {
+                use std::os::unix::fs::PermissionsExt;
+                std::env::split_paths(&path)
+                    .map(|part| part.join("agentbrew"))
+                    .find(|candidate| {
+                        candidate.metadata().is_ok_and(|meta| {
+                            meta.is_file() && meta.permissions().mode() & 0o111 != 0
+                        })
+                    })
+            })
+            .and_then(|tool| tool.canonicalize().ok())
+        else {
+            return Some(super::recovery(
+                "agentbrew is missing; install it before adding this plugin's commands",
+            ));
+        };
+        let clients = super::rust28b::start::primary_agents(&vault.home)?;
+        prepared.deployment = Some(Deployment { tool, clients });
+    }
     // Python notices the new plugin's terms after installation. Open them
     // now so a missing key stops before the installed tree changes.
     let Some(terms) = prepared.terms_after(ctx) else {
@@ -532,8 +718,7 @@ pub(super) fn serve_refresh(
         source,
         allow_exec,
         Some((name, first)),
-        false,
-        false,
+        SourceMode::Local,
     )?;
     prepared.terms_after(ctx)?;
     // Once writes begin, neither an IO error nor a redaction error can
@@ -592,8 +777,7 @@ pub(super) fn serve_refresh_multiple(ctx: &Ctx) -> Option<Outcome> {
             source,
             allowed,
             Some((&plugin.name, first)),
-            false,
-            false,
+            SourceMode::Local,
         )?;
         if plan.settings_text.is_some()
             || value::bool_value(plan.manifest.get("provides").and_then(|v| v.get("ladders")))
@@ -656,6 +840,9 @@ mod tests {
             refresh_first_install: None,
             prior_entries: Vec::new(),
             other_plugins: Vec::new(),
+            commands: Vec::new(),
+            deployment: None,
+            checkout: None,
         };
         assert!(prepared.stage_copy(&plugins).is_none());
         assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);

@@ -101,7 +101,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if ctx.plugins_grant_business() {
+    if !matches!(name, "day.question.list" | "day.history") && ctx.plugins_grant_business() {
         return None;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
@@ -699,7 +699,7 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
 }
 
 fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -1602,7 +1602,7 @@ type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Where business data shows, each step keeps its own name.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;

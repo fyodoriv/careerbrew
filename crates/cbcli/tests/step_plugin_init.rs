@@ -718,6 +718,74 @@ fn plugin_add_copies_a_colon_in_a_local_folder_without_running_git() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
+#[test]
+fn adding_an_extension_keeps_its_base_and_inherits_a_replaceable_default() {
+    let h = home();
+    install_acme(&h, "settings_defaults: {ladder: base-ladder}\n", &[]);
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let folder = saved.join("home/acme-extension");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: acme-extension\nversion: '1'\nextends: acme\nsettings_defaults: {ladder: extension-ladder}\n",
+    )
+    .unwrap();
+    let path = h.home.join("acme-extension");
+    let args = ["plugin", "add", path.to_str().unwrap()];
+    assert_same(&h, &args, true, "local extension");
+    let got = observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(h.data.join("plugins/acme/careerbrew-plugin.yaml").is_file());
+    let text = std::fs::read_to_string(h.data.join("settings.yaml")).unwrap();
+    assert!(text.contains("ladder: extension-ladder"), "{text}");
+}
+
+#[test]
+fn first_command_plugin_writes_its_fragment_and_runs_agentbrew() {
+    let mut h = home();
+    let saved = h._dir.path().join("snap");
+    std::fs::write(saved.join("data/.plaintext"), "").unwrap();
+    let folder = saved.join("home/command-plugin");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("careerbrew-plugin.yaml"),
+        "name: command-plugin\nversion: '1'\nprovides: {commands: helper.md}\n",
+    )
+    .unwrap();
+    std::fs::write(folder.join("helper.md"), "# Synthetic helper\n").unwrap();
+    common::fake_tools(
+        &mut h,
+        &[(
+            "agentbrew",
+            r#"
+set -eu
+test "$*" = 'sync --only commands'
+test -f Agentfile.yaml
+printf 'deployed
+' > "$HOME/agentbrew-ran"
+"#,
+        )],
+    );
+    let source = h.home.join("command-plugin");
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    let run = |side| {
+        let got = observe(&h, &args, side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(
+            std::fs::read(h.home.join("agentbrew-ran")).unwrap(),
+            b"deployed\n"
+        );
+        let fragment = std::fs::read_to_string(h.data.join("agentbrew/Agentfile.yaml")).unwrap();
+        assert!(
+            fragment.contains("plugins/command-plugin/helper.md"),
+            "{fragment}"
+        );
+        (got, fragment)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
+}
+
 /// Without the right key or a readable lock, `plugin remove` changes nothing.
 #[test]
 fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {

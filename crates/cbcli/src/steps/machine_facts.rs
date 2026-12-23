@@ -248,22 +248,6 @@ pub(super) fn ladders(
     ctx: &Ctx,
     plugins: &[Installed],
 ) -> Option<std::collections::BTreeMap<String, Value>> {
-    read_ladders(ctx, plugins, false)
-}
-
-/// Sync only reads the ladder ID and levels; it does not render its weights.
-pub(super) fn ladders_for_sync(
-    ctx: &Ctx,
-    plugins: &[Installed],
-) -> Option<std::collections::BTreeMap<String, Value>> {
-    read_ladders(ctx, plugins, true)
-}
-
-fn read_ladders(
-    ctx: &Ctx,
-    plugins: &[Installed],
-    allow_weights: bool,
-) -> Option<std::collections::BTreeMap<String, Value>> {
     let context = Context::from_env().ok()?;
     let mut found: Vec<(String, PathBuf)> = Vec::new();
     let base = repo_root()?.join("knowledge").join("ladders");
@@ -288,11 +272,12 @@ fn read_ladders(
             if !name.ends_with(".yaml") {
                 continue;
             }
-            let meta = std::fs::symlink_metadata(entry.path()).ok()?;
-            if name.starts_with('.') || !meta.is_file() {
+            let path = entry.path();
+            let target = path.canonicalize().ok()?;
+            if !target.is_file() || !target.starts_with(ctx.root.canonicalize().ok()?) {
                 return None;
             }
-            files.push(entry.path());
+            files.push(path);
         }
         files.sort();
         found.extend(files.into_iter().map(|p| ("user".to_owned(), p)));
@@ -300,9 +285,6 @@ fn read_ladders(
     let mut out = std::collections::BTreeMap::new();
     for (origin, path) in found {
         let mut data = read_ladder(&context, &path)?;
-        if !allow_weights && has_float(&data) {
-            return None;
-        }
         let id = data.get("id")?.as_str()?.to_owned();
         data["origin"] = Value::String(origin);
         out.insert(id, data);

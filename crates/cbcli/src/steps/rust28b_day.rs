@@ -951,7 +951,7 @@ fn command_report(repo: &Path) -> Option<Value> {
 }
 
 /// `agent_workflows.command_report_ready(report, [source], required)`.
-fn report_ready(report: &Value, source: &str, required: &[&str]) -> bool {
+pub(crate) fn report_ready(report: &Value, source: &str, required: &[&str]) -> bool {
     let Some(map) = report.as_object() else {
         return false;
     };

@@ -179,6 +179,57 @@ fn remote_protocol(source: &str) -> Option<&str> {
     None
 }
 
+fn git_available(source: &str) -> Option<()> {
+    let path = std::env::var_os("PATH")?;
+    if !std::env::split_paths(&path).all(|part| part.is_absolute())
+        || std::env::var_os("GIT_EXEC_PATH").is_some()
+    {
+        return None;
+    }
+    let protocol = remote_protocol(source)?;
+    if !matches!(protocol, "file" | "https" | "ssh")
+        || std::env::var("GIT_ALLOW_PROTOCOL")
+            .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
+    {
+        return None;
+    }
+    Some(())
+}
+
+pub(super) fn prepare_new_user(ctx: &Ctx, source: &str) -> Option<plugin_install::Prepared> {
+    let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+    if Path::new(&local).is_dir() {
+        return None;
+    }
+    git_available(source)?;
+    let scratch = tempfile::Builder::new()
+        .prefix("careerbrew-plugin-")
+        .tempdir()
+        .ok()?;
+    let checkout = scratch.path().join("plugin");
+    successful(
+        scratch.path(),
+        &["clone", "--depth", "1", "--", source, checkout.to_str()?],
+    )?;
+    let checkout = checkout.canonicalize().ok()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let prepared = plugin_install::prepare_source(
+        ctx,
+        &vault.store(),
+        checkout.to_str()?,
+        false,
+        None,
+        plugin_install::SourceMode::Git {
+            include_history: true,
+        },
+    )?;
+    prepared.terms_after(ctx)?;
+    Some(prepared.with_checkout(source, scratch))
+}
+
 pub(super) fn install(
     ctx: &Ctx,
     command: &str,
@@ -190,25 +241,13 @@ pub(super) fn install(
     if !super::unowned::review_clock_ok() {
         return None;
     }
-    let path = std::env::var_os("PATH")?;
-    if !std::env::split_paths(&path).all(|part| part.is_absolute())
-        || std::env::var_os("GIT_EXEC_PATH").is_some()
-    {
-        return None;
-    }
     if release.is_none() {
         let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
         if Path::new(&local).is_dir() {
             return None;
         }
     }
-    let protocol = remote_protocol(source)?;
-    if !matches!(protocol, "file" | "https" | "ssh")
-        || std::env::var("GIT_ALLOW_PROTOCOL")
-            .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
-    {
-        return None;
-    }
+    git_available(source)?;
     if let Some(release) = &release {
         let signer = release.signer;
         let public_key = signer.split_once(' ').is_some_and(|(kind, _)| {
@@ -287,8 +326,9 @@ pub(super) fn install(
             checkout.to_str()?,
             allow_exec,
             Some((old.name, old.first)),
-            release.is_none(),
-            true,
+            plugin_install::SourceMode::Git {
+                include_history: release.is_none(),
+            },
         )?
     } else {
         let installed = plugin_install::read_installed(&ctx.root, &store)?;
@@ -298,10 +338,11 @@ pub(super) fn install(
             checkout.to_str()?,
             allow_exec,
             None,
-            release.is_none(),
-            true,
+            plugin_install::SourceMode::Git {
+                include_history: release.is_none(),
+            },
         )?
-        .with_installed(installed)?
+        .with_installed(ctx, &store, installed)?
     };
     let Some(after) = prepared.terms_after(ctx) else {
         return failed("could not read the plugin terms; check the terms file and local data key before retrying");

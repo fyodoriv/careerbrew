@@ -573,7 +573,7 @@ fn sync_import_checks_levels_in_a_weighted_ladder() {
         &[
             (".plaintext", ""),
             ("settings.yaml", "ladder: synthetic-ladder\n"),
-            ("ladders/weighted.yaml", "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n"),
+            ("ladders/.weighted.yaml", "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n"),
             ("in.cbsync", LEVEL_ONLY),
         ],
         true,

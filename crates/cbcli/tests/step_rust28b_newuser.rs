@@ -212,7 +212,7 @@ fn new_user_with_no_email_prints_the_error() {
     );
 }
 
-/// What stays Python: a plugin git URL.
+/// Unsupported Git transport stays with Python.
 #[test]
 fn new_user_hands_over_what_it_cannot_match() {
     strict(NOW);
@@ -221,6 +221,49 @@ fn new_user_hands_over_what_it_cannot_match() {
         &[],
         &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     );
-    let url = args(&["--plugin", "https://example.com/plugin.git"]);
+    let url = args(&["--plugin", "ftp://example.com/plugin.git"]);
     assert_refused(&h, &url, "machine.new-user url");
+}
+
+#[test]
+fn new_user_installs_a_remote_plugin_from_a_synthetic_checkout() {
+    strict(NOW);
+    let mut h = home(
+        "rust28b-newuser-remote",
+        &[],
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nladder: demo\n"),
+            ("ladders/demo.yaml", "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  weight: 0.5\n  signals: []\n  expect: {senior: synthetic}\n"),
+        ],
+    );
+    plant_repos(&h);
+    fake_tools(
+        &mut h,
+        &[(
+            "git",
+            r#"
+case " $* " in
+  *" clone "*)
+    for folder do :; done
+    mkdir -p "$folder"
+    printf 'name: remote-company
+version: 1.0.0
+' > "$folder/careerbrew-plugin.yaml"
+    ;;
+  *) exit 1 ;;
+esac
+"#,
+        )],
+    );
+    let args = args(&["--plugin", "https://example.com/plugin.git"]);
+    let got = observe(&h, &args, &Side::Native);
+    assert!(matches!(got.code, Some(0 | 1)), "{got:?}");
+    assert!(h
+        .data
+        .join("plugins/remote-company/careerbrew-plugin.yaml")
+        .is_file());
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&h, &args, &Side::Python));
+    }
 }

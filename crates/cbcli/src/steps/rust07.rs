@@ -692,6 +692,230 @@ fn split_row(dry_run: bool) -> String {
     out
 }
 
+/// Move the records in one local plugin evidence file. Build the new
+/// private and shared documents before changing either copy.
+fn split_local_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_setup::{plugins, redaction, value};
+
+    if !super::unowned::review_clock_ok()
+        || !absent(&repo_root()?.join("knowledge/evidence_sources"))?
+    {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
+    let state = super::plugin_install::read_installed(&ctx.root, &store)?;
+    let resources = redaction::plugin_resources(&state.plugins, "evidence_sources")?;
+    let [(origin, installed)] = resources.as_slice() else {
+        return None;
+    };
+    let plugin = state
+        .plugins
+        .iter()
+        .find(|p| redaction::origin(p).as_ref() == Some(origin))?;
+    if plugin.entry.get("tag").is_some()
+        || plugin.entry.get("source")?.as_str()? != "local-folder"
+        || plugins::tree_hash(&plugin.root).ok()?.as_str()
+            != plugin.entry.get("tree_sha256")?.as_str()?
+    {
+        return None;
+    }
+    let source = Path::new(plugin.entry.get("local_path")?.as_str()?);
+    let relative = installed.strip_prefix(&plugin.root).ok()?;
+    let file = relative.to_str()?;
+    if plugin
+        .manifest
+        .get("sensitive_terms")
+        .and_then(|value| value.as_str())
+        == Some(file)
+    {
+        return None;
+    }
+    let path = source.join(relative);
+    let source_root = source.canonicalize().ok()?;
+    if path.canonicalize().ok()? != source_root.join(relative)
+        || !std::fs::symlink_metadata(&path).ok()?.is_file()
+        || std::fs::read(&path).ok()? != std::fs::read(installed).ok()?
+    {
+        return None;
+    }
+    let mode = std::fs::metadata(&path).ok()?.permissions();
+    let mut shared = super::rust24::read_map(&store, &path)?;
+    let terms = super::machine_facts::terms_for(ctx, &state.plugins)?;
+    let work = ctx.root.join("work");
+    if !matches!(kind(&work)?, Kind::Dir | Kind::Absent) {
+        return None;
+    }
+    let mut before = [0; 2];
+    let mut added = [0; 2];
+    let mut moved = [0; 2];
+    let mut shared_count = 0;
+    let mut flagged_before = false;
+    let mut flagged_after = false;
+    let mut writes = Vec::new();
+    let per_user = |item: &Canon| careerbrew_setup::machine::per_user(&value::from_canon(item));
+    for (index, key) in ["sources", "connectors"].into_iter().enumerate() {
+        let private_path = work.join(format!("{key}.yaml"));
+        if !super::regular_or_missing(&private_path) {
+            return None;
+        }
+        let mut private = super::rust24::read_map(&store, &private_path)?;
+        let mut mine = evidence_rows(&private, key)?;
+        let rows = evidence_rows(&shared, key)?;
+        before[index] = mine.len();
+        shared_count += rows.len();
+        let mut kept = Vec::new();
+        let mut extra = Vec::new();
+        for row in rows {
+            let Canon::Map(fields) = &row else {
+                return None;
+            };
+            let personal = per_user(&row);
+            flagged_before |= personal;
+            if personal
+                && !matches!(entry_get(fields, "kind"), Some(Canon::Str(kind)) if kind == "command")
+            {
+                moved[index] += 1;
+                let normalized = value::from_canon(&row);
+                if !mine.iter().any(|old| value::from_canon(old) == normalized) {
+                    extra.push(row);
+                }
+            } else {
+                flagged_after |= personal;
+                kept.push(row);
+            }
+        }
+        added[index] = extra.len();
+        if !extra.is_empty() {
+            mine.extend(extra);
+            super::rust24::put(&mut private, key, Canon::List(mine));
+            writes.push((
+                private_path,
+                crate::pyyaml::safe_dump(&Canon::Map(private))?,
+            ));
+        }
+        if super::rust24::get(&shared, key).is_some() {
+            super::rust24::put(&mut shared, key, Canon::List(kept));
+        }
+    }
+
+    let count = moved.iter().sum::<usize>();
+    let total = shared_count + before.iter().sum::<usize>();
+    let after = total - count + added.iter().sum::<usize>();
+    let unsupported = || {
+        Some(super::recovery(
+        "could not finish moving evidence; check the private evidence files and the plugin copy before retrying",
+    ))
+    };
+    let moved_line = if count == 0 {
+        "nothing to move: no plugin folder here holds per-person sources or connectors\n".to_owned()
+    } else {
+        let verb = if dry_run { "would move" } else { "moved" };
+        format!("plugin {} {file}: {shared_count} evidence entries -> {} shared ({verb} {} source(s), {} connector(s))\n",
+            plugin.name, shared_count - count, moved[0], moved[1])
+    };
+    let mut stdout = moved_line + &format!(
+        "your work/sources.yaml: {} -> {} source(s); work/connectors.yaml: {} -> {} connector(s)\nevidence sources work collect reads: {total} -> {after}\n",
+        before[0], before[0] + added[0], before[1], before[1] + added[1],
+    );
+    if dry_run {
+        stdout.push_str("dry run: nothing written; rerun without --dry-run to move them\n");
+    } else {
+        let result = if flagged_after { "FAIL" } else { "ok  " };
+        stdout.push_str(&format!(
+            "{result}  {}",
+            careerbrew_setup::machine::PER_USER_CHECK
+        ));
+        if flagged_after {
+            stdout.push_str(&format!(
+                "  -> still in {origin}:{}",
+                relative.file_name()?.to_str()?
+            ));
+        }
+        stdout.push('\n');
+        if count > 0 {
+            stdout.push_str("next: commit the change in the plugin's own repo, so a coworker's copy holds shared entries only\n");
+        }
+    }
+    let stdout = crate::say_lines(&stdout, &terms);
+    let update = if !dry_run && count > 0 {
+        let header = "# Shared evidence sources only. Per-person sources and connectors live in each person's private\n# work/sources.yaml and work/connectors.yaml (`careerbrew machine split-plugin-evidence`).\n";
+        let content = header.to_owned() + &crate::pyyaml::safe_dump(&Canon::Map(shared))?;
+        let first = plugin.entry.get("first_installed_at")?.as_str()?;
+        let allow_exec = plugin.entry.get("exec_allowed")?.as_bool()?;
+        let plan = super::plugin_install::prepare_source(
+            ctx,
+            &store,
+            source.to_str()?,
+            allow_exec,
+            Some((&plugin.name, first)),
+            super::plugin_install::SourceMode::Local,
+        )?
+        .with_installed(ctx, &store, state)?;
+        Some((content, plan))
+    } else {
+        None
+    };
+    if std::fs::create_dir_all(&work).is_err() {
+        return unsupported();
+    }
+    if let Some((content, plan)) = update {
+        // Save the private records before removing them from the plugin.
+        let apply = || -> Option<()> {
+            use std::io::Write;
+            store.prepare_write_key().ok()?;
+            for (file, text) in writes {
+                store.write_text(&file, &text).ok()?;
+            }
+            let mut temp = tempfile::NamedTempFile::new_in(path.parent()?).ok()?;
+            temp.as_file().set_permissions(mode).ok()?;
+            temp.write_all(content.as_bytes()).ok()?;
+            temp.persist(&path).ok()?;
+            plan.apply(ctx)
+        };
+        if apply().is_none() {
+            return unsupported();
+        }
+    }
+    let status = if dry_run {
+        "dry_run"
+    } else if count > 0 {
+        "ok"
+    } else {
+        "none"
+    };
+    let left = if dry_run {
+        flagged_before
+    } else {
+        flagged_after
+    };
+    super::unowned::emit_fields(
+        &ctx.root,
+        "machine.split_evidence",
+        &[
+            ("left", super::unowned::canon_int(usize::from(left))),
+            ("moved", super::unowned::canon_int(count)),
+            ("skipped", super::unowned::canon_int(0)),
+            ("status", Canon::Str(status.into())),
+        ],
+    );
+    super::unowned::ok(stdout, i32::from(!dry_run && flagged_after))
+}
+
+fn evidence_rows(doc: &[(Canon, Canon)], key: &str) -> Option<Vec<Canon>> {
+    match entry_get(doc, key) {
+        None => Some(Vec::new()),
+        Some(Canon::List(rows)) if rows.iter().all(|row| matches!(row, Canon::Map(_))) => {
+            Some(rows.clone())
+        }
+        _ => None,
+    }
+}
+
 /// `machine.split_plugin_evidence` with no plugin evidence: nothing moves
 /// and nothing is written except the `work` folder `paths.sub` makes.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
@@ -710,7 +934,7 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             origin(plugin)?;
         }
         if !plugin_resources(&plugins, "evidence_sources")?.is_empty() {
-            return None;
+            return split_local_evidence(dry_run, ctx);
         }
     } else {
         no_plugins(ctx)?;

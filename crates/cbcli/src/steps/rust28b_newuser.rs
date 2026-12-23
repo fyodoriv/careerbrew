@@ -491,7 +491,14 @@ fn company(args: &Parsed, ctx: &Ctx) -> Option<Company> {
             install: None,
         });
     }
-    let prepared = plugin_install::prepare(ctx, opt(args, "plugin")?, false)?;
+    let source = opt(args, "plugin")?;
+    let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+    let local = std::env::current_dir().ok()?.join(local);
+    let prepared = if local.is_dir() {
+        plugin_install::prepare(ctx, local.to_str()?, false)?
+    } else {
+        super::super::plugin_git::prepare_new_user(ctx, source)?
+    };
     // Defaults can affect report mode or clock settings before setup.
     if let Some(Value::Object(defaults)) = prepared.manifest.get("settings_defaults") {
         if defaults

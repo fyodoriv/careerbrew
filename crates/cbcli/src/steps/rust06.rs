@@ -466,7 +466,7 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         _ => None,
     };
     let plugins = super::machine_facts::plugins()?;
-    let ladders = super::machine_facts::ladders_for_sync(ctx, &plugins)?;
+    let ladders = super::machine_facts::ladders(ctx, &plugins)?;
     let levels_of = |id: &str| ladders.get(id)?.get("levels")?.as_array();
     let mut pairs = super::rust05::editable_settings(&ctx.root, &store)?;
     let mut applied: Vec<(&str, String)> = Vec::new();

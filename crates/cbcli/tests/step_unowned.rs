@@ -926,6 +926,32 @@ fn data_set_preserves_structured_profile_fields_and_unicode() {
     }
 }
 
+#[test]
+fn data_set_replaces_a_field_in_a_single_line_flow_profile() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "set-flow-profile",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "profile.yaml",
+                "{name: \"Past, Name\", skills: [Rust, Python]}\n",
+            ),
+        ],
+    });
+    let args = ["data", "set", "profile.yaml", "--name", "Future Name"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("profile.yaml")).unwrap(),
+        "{name: \"Future Name\", skills: [Rust, Python]}\n"
+    );
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, observe(&home, &args, &Side::Python));
+    }
+}
+
 // ---------- review ----------
 
 const PAGES_OFF: (&str, &str) = ("settings.yaml", "run_pages: false\n");

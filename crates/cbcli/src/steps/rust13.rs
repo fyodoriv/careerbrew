@@ -91,7 +91,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let show_name = name == "work.team.add" && ctx.terminal_write()?;
-    if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
+    if !ctx.root.is_absolute() || (name != "work.team.list" && ctx.plugins_grant_business()) {
         return None;
     }
     if ctx.plugins_present() && name == "day.inbox" {
@@ -688,7 +688,7 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 /// `work team list`: the roster where business data shows, else names hidden
 /// and each field as true or false (`--json` is `json.dumps(..., indent=2)`).
 fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     let root = &ctx.root;
     let rows = if ctx.plugins_present() {
         careerbrew_feed::feed::roster(root)

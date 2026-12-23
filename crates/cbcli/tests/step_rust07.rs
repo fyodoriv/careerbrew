@@ -556,7 +556,7 @@ fn replay_and_evidence_counts_redact_existing_plugin_terms() {
 }
 
 #[test]
-fn split_leaves_plugin_evidence_and_private_files_to_python() {
+fn split_moves_local_plugin_evidence_into_the_private_store() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "split-plugin-file",
@@ -576,13 +576,21 @@ fn split_leaves_plugin_evidence_and_private_files_to_python() {
     let source = h.home.join("src/sources.yaml");
     restore(&h);
     let before = std::fs::read(&source).unwrap();
-    for args in [
-        &["machine", "split-plugin-evidence"][..],
-        &["machine", "split-plugin-evidence", "--dry-run"],
-    ] {
-        assert_refused_unwritten(&h, args, "plugin evidence");
-        assert_eq!(std::fs::read(&source).unwrap(), before);
-    }
+    assert!(split(&h, true, true));
+    assert_eq!(std::fs::read(&source).unwrap(), before);
+    assert!(!h.data.join("work/sources.yaml").exists());
+    let args = ["machine", "split-plugin-evidence"];
+    let run = |side| {
+        let got = observe(&h, &args, side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(!got.stdout.contains("~/example"), "{got:?}");
+        let shared = std::fs::read_to_string(&source).unwrap();
+        assert!(shared.contains("sources: []"), "{shared}");
+        let private = std::fs::read_to_string(h.data.join("work/sources.yaml")).unwrap();
+        assert!(private.contains("~/example"), "{private}");
+        (got, shared)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
 /// Every case where Python could install, deploy, fail or count otherwise
@@ -1516,7 +1524,7 @@ fn missing_installed_manifest_hands_removal_over_before_writing() {
 fn new_user_hands_over_an_unsupported_ladder_before_writing() {
     strict(NOW);
     let home = prepare_setup(&Setup {
-        id: "new-user-float-preflight",
+        id: "new-user-malformed-ladder",
         cli: &[],
         files: &[
             (".plaintext", ""),
@@ -1526,7 +1534,7 @@ fn new_user_hands_over_an_unsupported_ladder_before_writing() {
             ("plugins/second/careerbrew-plugin.yaml", "name: second\nversion: '1'\n"),
             (
                 "ladders/demo.yaml",
-                "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  weight: 0.5\n  signals: []\n  expect: {senior: synthetic}\n",
+                "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  signals: []\n  expect: {senior: synthetic}\n",
             ),
         ],
     });
