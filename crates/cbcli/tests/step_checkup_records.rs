@@ -71,3 +71,29 @@ fn stored_projects_and_goals_match_the_python_report() {
     let h = home(&[PLAIN, SETTINGS, ("goals.yaml", "long_term: [broken]")]);
     assert_refused_unwritten(&h, &["checkup"], "bad goal");
 }
+
+#[test]
+fn an_unchecked_repository_with_an_agent_reader_stays_in_python() {
+    strict("2026-11-30T09:00:00");
+    let mut h = prepare_setup(&Setup {
+        id: "checkup-agent-reader",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/projects.yaml",
+                "projects: {garden: {sources: [{kind: repo, ref: sample/site}]}}\n",
+            ),
+        ],
+    });
+    synthetic_index(&mut h);
+    fake_tools(&mut h, &[("sysctl", "echo 0")]);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let args = ["checkup", "--offline"];
+    assert_refused_unwritten(&h, &args, "plugin handles the stale repository");
+    let python = observe(&h, &args, &Side::Python);
+    assert!(python.stdout.contains(
+        "pass  project sources fresh (0 stale; 1 more the agent reads itself (agent_reads))"
+    ));
+}
