@@ -634,7 +634,7 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
         "sensitive_terms: terms.txt\n",
         &[("terms.txt", "second-plugin\n")],
     );
-    let folder = h._dir.path().join("snap/home/second-plugin");
+    let folder = h._dir.path().join("snap/home").join("second-plugin");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("careerbrew-plugin.yaml"),
@@ -661,8 +661,8 @@ fn local_add_preserves_another_plugin_and_uses_its_redaction_terms() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 
     prepare(&h, &args);
-    let first = h._dir.path().join("snap/home/acme");
-    let second = h._dir.path().join("snap/home/second-plugin");
+    let first = h._dir.path().join("snap/home").join("acme");
+    let second = h._dir.path().join("snap/home").join("second-plugin");
     std::fs::write(first.join("terms.txt"), "synthetic-updated-term\n").unwrap();
     std::fs::write(second.join("new.txt"), "synthetic added file\n").unwrap();
     let args = ["plugin", "refresh"];
