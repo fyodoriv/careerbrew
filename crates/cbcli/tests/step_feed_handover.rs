@@ -9,12 +9,12 @@ const USED_FEED: &str = concat!(
 );
 const RAW_TICKETS: &str = r#"{
   "tickets": [
-    {"key":"DEMO-1","fields":{"summary":"Review the example","updated":"2026-11-20T08:00:00Z","status":{"name":"Open"}}},
+    {"key":"DEMO-1","fields":{"summary":"Review the example","updated":"2026-11-20T08:00:00.000+0000","status":{"name":"Open"}}},
     {}
   ]
 }"#;
-const SESSION: &str = r#"{"message":{"content":[{"type":"tool_use","id":"tool-1","name":"mcp__chat__search"}]}}
-{"message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":"{\"id\":\"event-1\",\"at\":\"2026-11-20T08:30:00Z\",\"title\":\"Synthetic chat update\"}"}]}}
+const SESSION: &str = r#"{"timestamp":"2026-11-20T08:25:00Z","message":{"content":[{"type":"tool_use","id":"tool-1","name":"mcp__chat__search"}]}}
+{"timestamp":"2026-11-20T08:30:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"tool-1","content":"{\"id\":\"event-1\",\"at\":\"2026-11-20T08:30:00Z\",\"title\":\"Synthetic chat update\"}"}]}}
 "#;
 
 #[test]
@@ -82,5 +82,20 @@ fn used_feed_imports_and_analyzer_match_python() {
     ] {
         let (want, _) = compare_live(&home, args, true, label);
         assert_eq!(want.code, Some(expected), "{label}: {want:?}");
+        if args[2] == "add" {
+            assert!(want.stdout.contains("added 1 event(s)"));
+            assert!(want.stdout.contains("1 skipped"));
+        }
+        if args[2] == "transcript" {
+            assert!(want.stdout.contains("stored 1 new event(s)"));
+            assert!(want.stdout.contains("gap  tickets:"));
+            assert_eq!(
+                want.stdout
+                    .lines()
+                    .filter(|line| line.starts_with("gap "))
+                    .count(),
+                1
+            );
+        }
     }
 }

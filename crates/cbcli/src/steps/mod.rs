@@ -158,13 +158,8 @@ impl Ctx<'_> {
 
     /// An interrupted plugin install must be repaired before feed commands
     /// can safely apply plugin policy or write records.
-    pub(super) fn incomplete_feed_plugins(&self) -> Option<Outcome> {
-        (self.plugins_present() && !self.root.join("plugins").is_dir()).then(|| Outcome {
-            stdout: String::new(),
-            stderr: "error: plugin lock exists but the plugin folder is missing or inaccessible. Restore the installed plugins before retrying.\n".into(),
-            code: 2,
-            emit_event: false,
-        })
+    pub(super) fn incomplete_feed_plugins(&self) -> bool {
+        self.plugins_present() && !self.root.join("plugins").is_dir()
     }
 
     /// True when a plugin may make `may_show_business()` true: its policy
