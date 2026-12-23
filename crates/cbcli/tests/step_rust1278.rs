@@ -268,41 +268,59 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
     std::os::unix::fs::symlink(&target, pair_key(&h)).unwrap();
     assert_eq!(join(&Side::Native), (0o600, KEY.to_owned()), "a linked key");
     assert_eq!(fs::read_link(pair_key(&h)).unwrap(), target);
+
+    let link = h._dir.path().join("snap/home/.config/careerbrew/pair.key");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, link).unwrap();
+    let fill_link = |side| {
+        common::restore(&h);
+        let got = common::observe_current(&h, &["pair", "join", KEY], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(fs::read_link(pair_key(&h)).unwrap(), target);
+        assert_eq!(
+            (mode(), fs::read_to_string(&target).unwrap()),
+            (0o600, KEY.to_owned())
+        );
+        got
+    };
+    let got = fill_link(&Side::Native);
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, fill_link(&Side::Python));
+    }
 }
 
 #[test]
 fn pair_init_replaces_the_link_target_without_replacing_the_link() {
     strict(NOW);
-    let h = init_home(
-        "pair-init-linked-key",
-        &[("pair-target", b"old pairing key")],
-    );
-    let key = pair_key(&h);
-    let target = h.home.join("pair-target");
-    let snapshot_key = h
-        ._dir
-        .path()
-        .join("snap")
-        .join("home")
-        .join(".config/careerbrew/pair.key");
-    fs::create_dir_all(snapshot_key.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(&target, snapshot_key).unwrap();
-    let run = |side| {
-        let result = piped(&h, &["pair", "init"], side, b"");
-        assert_eq!(result["code"], 0, "{result:?}");
-        assert_eq!(fs::read_link(&key).unwrap(), target);
-        assert_eq!(
-            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        let value = fs::read_to_string(&target).unwrap();
-        assert!(!value.contains("old pairing key"));
-        assert!(careerbrew_vault::seal(value.trim(), b"synthetic").is_ok());
-        result
-    };
-    let got = run(&Side::Native);
-    if common::repo().join(".venv/bin/python").is_file() {
-        assert_eq!(got, run(&Side::Python));
+    for files in [&[("pair-target", b"old pairing key".as_slice())][..], &[]] {
+        let h = init_home("pair-init-linked-key", files);
+        let key = pair_key(&h);
+        let target = h.home.join("pair-target");
+        let snapshot_key = h
+            ._dir
+            .path()
+            .join("snap")
+            .join("home")
+            .join(".config/careerbrew/pair.key");
+        fs::create_dir_all(snapshot_key.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&target, snapshot_key).unwrap();
+        let run = |side| {
+            let result = piped(&h, &["pair", "init"], side, b"");
+            assert_eq!(result["code"], 0, "{result:?}");
+            assert_eq!(fs::read_link(&key).unwrap(), target);
+            assert_eq!(
+                fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            let value = fs::read_to_string(&target).unwrap();
+            assert!(!value.contains("old pairing key"));
+            assert!(careerbrew_vault::seal(value.trim(), b"synthetic").is_ok());
+            result
+        };
+        let got = run(&Side::Native);
+        if common::repo().join(".venv/bin/python").is_file() {
+            assert_eq!(got, run(&Side::Python));
+        }
     }
 }
 

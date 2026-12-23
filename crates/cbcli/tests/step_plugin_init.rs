@@ -516,3 +516,85 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
         assert!(h.data.join("plugins/acme").is_dir(), "{case}");
     }
 }
+
+#[cfg(target_os = "linux")]
+fn with_file_size_limit(h: &Home, args: &[&str], limit: libc::rlim_t) -> common::Observed {
+    use std::os::unix::process::CommandExt;
+
+    common::observe_configured(h, args, &Side::Native, |command| {
+        // SAFETY: Only async-signal-safe operations run in the child.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR
+                    || libc::setrlimit(
+                        libc::RLIMIT_FSIZE,
+                        &libc::rlimit {
+                            rlim_cur: limit,
+                            rlim_max: limit,
+                        },
+                    ) != 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn removal_restores_the_plugin_when_the_lock_write_fails() {
+    let h = home();
+    install_acme(&h, "", &[("marker.txt", "original plugin\n")]);
+    restore(&h);
+    let lock = h.data.join(PLUGIN_LOCK);
+    let before = std::fs::read(&lock).unwrap();
+    let got = with_file_size_limit(&h, &["plugin", "remove", "acme"], 0);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout.contains("could not finish removing the plugin"),
+        "{got:?}"
+    );
+    assert_eq!(std::fs::read(&lock).unwrap(), before);
+    let plugins = h.data.join("plugins");
+    assert!(plugins.join("acme/careerbrew-plugin.yaml").is_file());
+    assert_eq!(
+        std::fs::read(plugins.join("acme/marker.txt")).unwrap(),
+        b"original plugin\n"
+    );
+    assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn local_add_stops_after_installing_the_folder_if_the_lock_write_fails() {
+    let h = home();
+    restore(&h);
+    let source = h.home.join("acme");
+    std::fs::create_dir(&source).unwrap();
+    // The general installer accepts the extra manifest field. Both files
+    // fit under the limit, but the sealed lock cannot be written.
+    let manifest = "name: acme\nversion: '1'\nsensitive_terms: terms.txt\n";
+    std::fs::write(source.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    std::fs::write(source.join("terms.txt"), "synthetic-term\n").unwrap();
+    let lock = h.data.join(PLUGIN_LOCK);
+    assert!(!lock.exists());
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    let got = with_file_size_limit(&h, &args, 128);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout
+            .contains("could not finish installing the plugin"),
+        "{got:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("plugins/acme/careerbrew-plugin.yaml")).unwrap(),
+        manifest
+    );
+    assert_eq!(
+        std::fs::read(h.data.join("plugins/acme/terms.txt")).unwrap(),
+        b"synthetic-term\n"
+    );
+    assert!(!lock.exists());
+}

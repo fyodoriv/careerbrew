@@ -654,7 +654,7 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
         )],
     );
     let args = ["secret", "set", "synth-service"];
-    let read_terminal = |mut command: Command| {
+    let read_terminal = |mut command: Command, code, answer| {
         common::restore(&home);
         let (mut master, slave) = terminal_pair();
         command
@@ -696,13 +696,13 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
             let _ = child.kill();
             let _ = child.wait();
         }
-        assert_eq!(status.and_then(|status| status.code()), Some(0));
+        assert_eq!(status.and_then(|status| status.code()), Some(code));
         let mut output = String::new();
         if let Err(error) = master.read_to_string(&mut output) {
             assert_eq!(error.raw_os_error(), Some(libc::EIO));
         }
         assert!(output.contains("value for synth-service (input hidden): "));
-        assert!(output.contains("stored as keychain:synth-service"));
+        assert!(output.contains(answer), "{output:?}");
         assert!(!output.contains("fixture-only-value"));
         let events: Vec<_> = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
             .unwrap()
@@ -715,15 +715,35 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
         (output, events, files)
     };
 
-    let mut native = Command::new(BIN);
-    base(&mut native, &home);
-    native.args(args);
-    let got = read_terminal(native);
-    // The recorded replay step has no Python. The regular hosted suite
-    // exercises the same hidden input and fake Keychain on both sides.
-    if common::repo().join(".venv/bin/python").is_file() {
-        let mut python = common::python(&home, &args);
-        python.env("CAREERBREW_NATIVE", "off");
-        assert_eq!(got, read_terminal(python));
-    }
+    let compare = |code, answer| {
+        let mut native = Command::new(BIN);
+        base(&mut native, &home);
+        native.args(args);
+        let got = read_terminal(native, code, answer);
+        // Recorded replay has no Python. The regular hosted suite runs both.
+        if common::repo().join(".venv/bin/python").is_file() {
+            let mut python = common::python(&home, &args);
+            python.env("CAREERBREW_NATIVE", "off");
+            assert_eq!(got, read_terminal(python, code, answer));
+        }
+    };
+    compare(0, "stored as keychain:synth-service");
+
+    let saved = home._dir.path().join("snap/data");
+    let plugin = saved.join("plugins/acme");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: acme\nversion: '1'\npolicy:\n  secret_backends: [op]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        saved.join("plugins.lock.json"),
+        r#"{"plugins":{"acme":{}}}"#,
+    )
+    .unwrap();
+    compare(
+        2,
+        "secret backend keychain is not allowed by plugin policy (allowed: ['op'])",
+    );
 }

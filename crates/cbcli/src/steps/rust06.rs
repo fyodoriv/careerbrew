@@ -181,8 +181,8 @@ fn read_pairing_key(path: &Path) -> Option<String> {
         && key.ends_with('=')
         && key.as_bytes()[..43]
             .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
-    .then(|| key.to_owned())
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'+' | b'/')))
+    .then(|| key.replace('+', "-").replace('/', "_"))
 }
 
 fn save_bundle(path: &Path, token: &[u8]) -> bool {
@@ -233,6 +233,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let dest = std::env::current_dir().ok()?.join(file);
+    let dest = careerbrew_vault::keyfile::file_destination(&dest).ok()?;
     if careerbrew_vault::keyfile::require_outside_data_root(&dest, &ctx.root).is_err() {
         return ctx.python_error(
             "sync.export",
