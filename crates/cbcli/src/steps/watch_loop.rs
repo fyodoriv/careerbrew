@@ -188,7 +188,10 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let examples = super::examples()?;
-    unedited(&store, root, &examples)?;
+    // The watcher does not check its texts against an owner's profile.
+    if unedited(&store, root, &examples)?.1 {
+        return None;
+    }
     // No task or goal to suggest, and no result of today to ask a note for.
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let results = root.join(format!("day/{today}.jsonl"));

@@ -8270,6 +8270,10 @@ goals, projects, a feed or evidence) still runs in Python, so `start` is
 not delivered yet: the next step is to port `watch.run_cycle` and the
 terminal lines (`say`, the inbox, stale sources, the telemetry question).
 
+A start also serves a home whose owner changed `profile.yaml`. The profile
+only adds redaction terms. When a term would change a text of the start,
+Python runs it (cases in `crates/cbcli/tests/start_profile.rs`).
+
 **rust-29f, the start's refresh (2026-12-03, #452).** A plain
 `careerbrew start` (with or without `--no-watch` and `--no-web`) now runs
 its refresh in Rust (`steps/rust29f_refresh.rs`, cases in

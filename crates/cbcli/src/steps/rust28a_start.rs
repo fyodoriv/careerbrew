@@ -6,7 +6,9 @@
 //! still the same text as its example, or missing; `settings.yaml` may also
 //! set `serve_port`, `start_watch` and `start_web`), today's log and plan,
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
-//! watcher and web app state files, the event log and earlier run pages. In
+//! watcher and web app state files, the event log and earlier run pages. The
+//! owner may change `profile.yaml`, when no term it adds matches a text of
+//! this start. In
 //! that home the handoff, the promises and the stale sources are empty, the
 //! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
 //! the step lines go to the page. So the run is: `cmd_init` when
@@ -310,13 +312,14 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
 
 /// Each example file the home holds is still its example's text, so
 /// settings, profile and terms read as the defaults. Returns the examples
-/// the home lacks. None refuses.
+/// the home lacks, and whether the owner changed `profile.yaml`. None refuses.
 fn unedited(
     store: &Store<'_>,
     root: &Path,
     examples: &[(String, String)],
-) -> Option<Vec<(String, String)>> {
+) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
+    let mut own_profile = false;
     for (rel, text) in examples {
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
@@ -327,11 +330,16 @@ fn unedited(
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }
+        // The owner's profile only adds redaction terms to a start.
+        if rel == "profile.yaml" {
+            own_profile = true;
+            continue;
+        }
         if rel != "settings.yaml" || !start_settings(store, text)? {
             return None;
         }
     }
-    Some(missing)
+    Some((missing, own_profile))
 }
 
 /// The files a served home may hold besides the ones `prepare_save` knows.
@@ -353,7 +361,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let examples = examples()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
-    let missing = unedited(&store, &root, &examples)?;
+    let (missing, own_profile) = unedited(&store, &root, &examples)?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
@@ -525,6 +533,21 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.next.len(),
         run.next[0].command
     ))?;
+    // Python redacts each of these texts with the profile's terms. A start
+    // whose texts it would change stays with Python.
+    if own_profile {
+        let terms = ctx.say_terms()?;
+        let items = run.done.iter().chain(&run.blockers).chain(&run.next);
+        let fields =
+            items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);
+        let changes = fields.chain([&run.headline, &stdout]).any(|text| {
+            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            careerbrew_policy::outputs::redact(&joined, &terms) != joined
+        });
+        if changes {
+            return None;
+        }
+    }
     let when = format!(
         "{} {}, {}",
         now.format("%a %b"),
