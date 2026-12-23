@@ -53,7 +53,7 @@ fn combine(at: DateTime<FixedOffset>, clock: NaiveTime) -> DateTime<FixedOffset>
 
 /// A saved work clock overrides the selected team's validated defaults.
 fn inherited_clock(root: &Path, key: &str) -> Result<Option<Value>> {
-    if !root.join("plugins.lock.json").is_file() {
+    if !careerbrew_setup::plugins::lock_path(root).is_file() {
         return Ok(None);
     }
     let context = careerbrew_vault::transfer::Context::from_env()?;
