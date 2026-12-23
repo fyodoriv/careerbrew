@@ -308,8 +308,8 @@ fn cases() -> Vec<Case> {
             .file("work/tasks.yaml", "tasks: []\n")
             .file("work/projects.yaml", "projects: {}\n")
             .file("goals.yaml", NO_GOAL),
-        // The day's results can ask for a note: Python's.
-        case("now-results", NowPython)
+        // The day's results can ask for a review note.
+        case("now-results", Same)
             .file("work/tasks.yaml", "tasks: []\n")
             .file("work/projects.yaml", "projects: {}\n")
             .file("goals.yaml", NO_GOAL)

@@ -221,14 +221,13 @@ fn the_command_center_answers_like_python_or_forwards() {
     let home = home(&recorded, case);
     let state = front(&recorded, case["now"].as_str().unwrap(), &home);
     let path = home.data.join("jobs/strategy.json");
-    let saved = fs::read_to_string(&path).unwrap();
+    let saved = fs::read(&path).unwrap();
+    let saved_strategy: Value =
+        serde_json::from_str(case["files"]["jobs/strategy.json"].as_str().unwrap()).unwrap();
     let (status, answer, _) = ask_path(&state, "/api/jobs").expect("new reports stay native");
     assert_eq!(status, 200);
     let answer: Value = serde_json::from_str(&answer).unwrap();
-    assert_ne!(
-        answer["strategy"],
-        serde_json::from_str::<Value>(&saved).unwrap()
-    );
+    assert_ne!(answer["strategy"], saved_strategy);
     assert!(answer["strategy"]["suggested"].is_object());
-    assert_eq!(fs::read_to_string(path).unwrap(), saved);
+    assert_eq!(fs::read(path).unwrap(), saved);
 }
