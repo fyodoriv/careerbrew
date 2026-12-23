@@ -747,6 +747,8 @@ fn open_hands_over_when_the_tracked_server_is_the_other_kind() {
     let child = server::launcher(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    // The hand-over needs `lsof` to name the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let browser = fake_browser(&h.home);
     let _server = Server(h.data.clone());
     let first = run(&h, &browser, &["open"], true);
