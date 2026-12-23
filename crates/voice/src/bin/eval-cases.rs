@@ -395,6 +395,23 @@ fn skills(cases: &[Value], errors: &mut Vec<String>) -> Result<usize> {
     Ok(names.len())
 }
 
+fn privacy_fixture(repo: &Path, command: &impl Fn(&Path) -> Command) -> std::io::Result<()> {
+    fs::create_dir(repo)?;
+    let git = |args: &[&str]| {
+        let result = command(Path::new("git"))
+            .current_dir(repo)
+            .args(args)
+            .output()?;
+        if !result.status.success() {
+            return Err(std::io::Error::other("fixture Git command failed"));
+        }
+        Ok(())
+    };
+    git(&["init", "-q", "--template="])?;
+    fs::write(repo.join("clean.txt"), "Example document.\n")?;
+    git(&["add", "--", "clean.txt"])
+}
+
 fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> {
     let temp = tempfile::tempdir()?;
     let id = py_str(&c["id"]);
@@ -407,29 +424,58 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
         ("CAREERBREW_BACKUP_DIRS", root.join("b")),
         ("CAREERBREW_PAIR_KEY_FILE", root.join("p")),
     ];
+    let overrides = c["env"].as_object();
+    if overrides
+        .into_iter()
+        .flatten()
+        .any(|(name, _)| settings.iter().any(|(k, _)| name == k))
+    {
+        errors.push(format!(
+            "{id}: case cannot override synthetic safety settings"
+        ));
+        return Ok(false);
+    }
+    let scan = c["cli"] == serde_json::json!(["privacy", "scan"]);
+    let command = |program: &Path| {
+        let mut cmd = Command::new(program);
+        cmd.stdin(Stdio::null())
+            .envs(settings.iter().map(|(k, v)| (*k, v)));
+        for (name, value) in overrides.into_iter().flatten() {
+            if !scan || !name.starts_with("GIT_") {
+                cmd.env(name, py_str(value));
+            }
+        }
+        if scan {
+            // Git hooks can redirect even a command with an explicit checkout.
+            for (name, _) in env::vars_os() {
+                if name.as_encoded_bytes().starts_with(b"GIT_") {
+                    cmd.env_remove(name);
+                }
+            }
+            cmd.env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1");
+        }
+        cmd
+    };
+    let repo = root.join("repo");
+    if scan && privacy_fixture(&repo, &command).is_err() {
+        errors.push(format!("{id}: could not create the synthetic Git checkout"));
+        return Ok(false);
+    }
     let mut output = String::new();
     for key in ["setup", "cli"] {
         if key == "setup" && !truthy(c.get(key)) {
             continue;
         }
-        let mut cmd = Command::new(binary);
-        cmd.stdin(Stdio::null())
-            .envs(settings.iter().map(|(k, v)| (*k, v)));
-        if let Some(env) = c["env"].as_object() {
-            for (name, value) in env {
-                if settings.iter().any(|(k, _)| name == k) {
-                    errors.push(format!(
-                        "{id}: case cannot override synthetic safety settings"
-                    ));
-                    return Ok(false);
-                }
-                cmd.env(name, py_str(value));
-            }
-        }
+        let mut cmd = command(binary);
         let args = c[key]
             .as_array()
             .ok_or_else(|| Error::llm("expected argument list"))?;
-        let result = cmd.args(args.iter().map(py_str)).output()?;
+        cmd.args(args.iter().map(py_str));
+        if scan && key == "cli" {
+            cmd.arg("--repo").arg(&repo);
+        }
+        let result = cmd.output()?;
         if result.status.code() == Some(64) || result.status.code().is_none() {
             errors.push(format!("{id}: native CLI unavailable for {key}"));
             return Ok(false);
