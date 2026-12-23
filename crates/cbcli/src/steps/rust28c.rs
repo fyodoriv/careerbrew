@@ -633,6 +633,8 @@ fn grade_saved_day(
     if pm.remember(&ctx.root).is_err() {
         return failure("could not keep the draft for grading");
     }
+    // Python grades the PM report, then grades its body for the command.
+    grade_event(ctx, &tagged);
     finish_grade(
         args,
         ctx,
@@ -1337,10 +1339,13 @@ fn focus_writes(
     if let Some((canon, _)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
         let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
-        if path.exists() {
+        let current = store.read_json(&path, Canon::Null, false).ok()?;
+        if current == Canon::Null {
+            store.write_json_if_changed(&path, canon).ok()?;
+        } else if !careerbrew_day::planner::same_plan(&current, canon)? {
+            // Another session saved different work while this run built its report.
             return None;
         }
-        store.write_json_if_changed(&path, canon).ok()?;
     }
     calendar_errors(ctx, errors, 1);
     if let Some((_, n)) = &parts.kept {
