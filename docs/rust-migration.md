@@ -12578,3 +12578,10 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences on supported fixtures, 0 writes into prohibited destinations and 0 settings outside the sync allowlist transferred.
 - **Pivot**: At 1 difference or prohibited write, keep the corresponding input class open.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1834
+
+Corporate backup creation checks cloud locations before applying the plugin's target list.
+Corporate restore verifies the archive, checks each member against the job-hunt policy and marks a fresh local destination before writing records.
+A bad archive or a blocked destination stops with recovery instructions.
+Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
+Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
+The import rejects corporate exports and payloads that carry personal data.
