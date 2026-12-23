@@ -2,8 +2,8 @@
 //! `careerbrew-native __day-watch`, which keeps the lock, the signals, the
 //! interval and the reload of Python's loop.
 //!
-//! One turn runs in Rust in the homes the native start serves, with no
-//! planned task or goal and no result today: the cycle is `rust29f_refresh`
+//! One turn runs in Rust in a quiet home, including terms-only plugins,
+//! with no planned task or goal and no result today: the cycle is `rust29f_refresh`
 //! and no next step can be new there. Any other turn is one Python process
 //! (`careerbrew.day.watch --turn`), and `logs/watcher.log` names its steps.
 //! The native turn refuses before its first write.
@@ -99,16 +99,23 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
     let terms = ctx.say_terms()?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    // A turn needs the clock: with none here the loop would skip every turn,
-    // so Python, which falls back to UTC, takes the command before any write.
-    crate::steps::rust18::py_now(ctx)?;
-    let running = watch_ready(&store, &ctx.root)?;
-    let interval = args.int("interval");
-    start_loop(&store, &ctx.root, running, loop_command(interval)?)?;
-    let pid = match get_pair(&read_state(&store, &ctx.root)?, "pid") {
-        Some(Canon::Int(n)) => n.to_string(),
-        _ => "None".to_owned(),
+    let running = match start(ctx, &store, args.int("interval"))? {
+        Ok(running) => running,
+        Err(()) => {
+            return Some(Outcome {
+                stdout: "error: the watcher could not start (breaks US-26)\n".into(),
+                stderr: String::new(),
+                code: 1,
+                emit_event: true,
+            });
+        }
     };
+    let pid = read_state(&store, &ctx.root)
+        .and_then(|state| match get_pair(&state, "pid") {
+            Some(Canon::Int(n)) => Some(n.to_string()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "None".to_owned());
     let note = if running {
         " \u{2014} already running"
     } else {
@@ -122,6 +129,16 @@ pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outc
         code: 0,
         emit_event: true,
     })
+}
+
+/// The CLI and web use the same readiness checks and detached loop.
+fn start(ctx: &Ctx, store: &Store<'_>, interval: Option<i64>) -> Option<Result<bool, ()>> {
+    // Python can fall back to UTC when the native clock gives no answer.
+    crate::steps::rust18::py_now(ctx)?;
+    let running = watch_ready(store, &ctx.root)?;
+    let cmd = loop_command(interval)?;
+    let launched = start_loop(store, &ctx.root, running, cmd);
+    Some(launched.map(|_| running).ok_or(()))
 }
 
 fn now_stamp() -> String {
@@ -181,18 +198,10 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
 /// it ran; a failed write ends it with a line in the log, since a second
 /// run could repeat a write.
 fn native_turn(ctx: &Ctx) -> Option<u64> {
-    if !crate::steps::rust18::same_repo() || !review_clock_ok() {
-        return None;
-    }
     let root = ctx.root.as_path();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = vault.store();
     let examples = super::examples()?;
-    // The watcher does not check its texts against an owner's profile.
-    if unedited(&store, root, &examples)?.1 {
-        return None;
-    }
-    // No task or goal to suggest, and no result of today to ask a note for.
     let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
     let results = root.join(format!("day/{today}.jsonl"));
     if root.join("work/tasks.yaml").exists()
@@ -201,15 +210,14 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
     {
         return None;
     }
-    let extra = |rel: &str| rel == "logs/watcher.log" || served_extra(&examples, rel);
-    crate::steps::rust28c::prepare_save(ctx, &extra)?;
     // `_maybe_plan` reads the plan the day log saves. With a log but no
     // plan, Python builds one.
     let plan = root.join(format!("day/plan-{today}.json"));
     if root.join(format!("day/log-{today}.md")).exists() && !plan.is_file() {
         return None;
     }
-    let cycle = refresh::plan(ctx, &store, &vault, false)?;
+    let extra = |rel: &str| watch_extra(&examples, rel);
+    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
     if let Err(step) = cycle.run(ctx, &store, &extra) {
         log(&format!(
             "watcher: the {step} step failed; the next turn tries again"
@@ -220,6 +228,54 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
         log("watcher: the plan step failed; the next turn tries again");
     }
     Some(0)
+}
+
+fn watch_extra(examples: &[(String, String)], rel: &str) -> bool {
+    crate::steps::rust28c::output_terms_file(rel) || served_extra(examples, rel)
+}
+
+/// Check the source inputs and the rebuild before writing any checkpoint.
+fn prepare_cycle(
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    examples: &[(String, String)],
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<refresh::Refresh> {
+    if !crate::steps::rust18::same_repo() || !review_clock_ok() {
+        return None;
+    }
+    let store = vault.store();
+    if unedited(&store, &ctx.root, examples)?.1 {
+        return None;
+    }
+    crate::steps::rust28c::prepare_save(ctx, extra)?;
+    refresh::plan(ctx, &store, vault, false)
+}
+
+/// `day watch once` runs the cycle outside work hours and does not send
+/// the loop's plan and next-step notices.
+pub(in super::super::super) fn watch_once(ctx: &Ctx) -> Option<Outcome> {
+    let terms = ctx.say_terms()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let examples = super::examples()?;
+    let extra = |rel: &str| watch_extra(&examples, rel);
+    let cycle = prepare_cycle(ctx, &vault, &examples, &extra)?;
+    let (line, code) = match cycle.run(ctx, &vault.store(), &extra) {
+        Ok(stats) => (
+            format!(
+                "cycle: 0 new result(s), {} ms CPU, {:?} MB peak memory",
+                stats.cpu_ms, stats.rss_mb
+            ),
+            0,
+        ),
+        Err(step) => (format!("error: the {step} step failed (breaks US-26)"), 1),
+    };
+    Some(Outcome {
+        stdout: crate::steps::say_text(&line, &terms),
+        stderr: String::new(),
+        code,
+        emit_event: true,
+    })
 }
 
 /// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
@@ -518,6 +574,7 @@ pub fn run_watcher(args: &[String]) -> i32 {
             .filter(|n| *n > 0)
     };
     let (interval, turns) = (number("--interval="), number("--turns="));
+    let start_only = args.first().is_some_and(|arg| arg == "--start");
     let get = |name: &str| std::env::var(name).ok();
     let env = Env {
         columns: get("COLUMNS"),
@@ -535,6 +592,20 @@ pub fn run_watcher(args: &[String]) -> i32 {
         reg: &reg,
         reason: Default::default(),
     };
+    if start_only {
+        if !crate::steps::rust18::named_same_repo() {
+            return crate::UNSUPPORTED;
+        }
+        let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
+            return crate::UNSUPPORTED;
+        };
+        let interval = interval.and_then(|n| i64::try_from(n).ok());
+        return match start(&ctx, &vault.store(), interval) {
+            Some(Ok(_)) => 0,
+            Some(Err(())) => 1,
+            None => crate::UNSUPPORTED,
+        };
+    }
     watch(&ctx, interval, turns).unwrap_or_else(|message| {
         log(&format!("error: {message}"));
         1
