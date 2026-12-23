@@ -347,12 +347,13 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     } else {
         None
     };
-    let cfg = if saved.get("target_level").is_some()
+    let cfg = if saved.get("ladder").is_some()
+        || saved.get("target_level").is_some()
         || saved.get("selected_team").is_some()
         || layers.as_ref().is_some_and(|layers| !layers.is_empty())
     {
-        Some(careerbrew_day::loader::settings_with_schedule(
-            &store, root, true, layers, true,
+        Some(careerbrew_day::loader::settings_for_end(
+            &store, root, layers,
         )?)
     } else {
         None
@@ -360,6 +361,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let level = cfg
         .as_ref()
         .map_or("senior", |cfg| cfg.level.as_str())
+        .to_owned();
+    let ladder = cfg
+        .as_ref()
+        .map_or("generic-swe", |cfg| cfg.ladder.as_str())
         .to_owned();
     let plan = plan_with(
         ctx,
@@ -420,7 +425,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
             via: saved.via,
             to: &saved.to,
             slack_source,
-            ladder: ("generic-swe", &level),
+            ladder: (&ladder, &level),
         };
         let pm = pm_report::draft(root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
         // `unlinked_refs` reads plain text as Python does.

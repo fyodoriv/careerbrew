@@ -113,6 +113,7 @@ pub struct Cfg {
     pub email: String,
     pub slack: String,
     pub level: String,
+    pub ladder: String,
 }
 
 /// Settings these commands never read (`config.DEFAULTS` keys outside the
@@ -206,6 +207,26 @@ pub fn settings_with_schedule(
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
 ) -> Option<Cfg> {
+    read_settings(store, root, wide, layers, grading, false)
+}
+
+/// The day-end draft grades against the effective ladder and target level.
+pub fn settings_for_end(
+    store: &Store,
+    root: &Path,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+) -> Option<Cfg> {
+    read_settings(store, root, true, layers, true, true)
+}
+
+fn read_settings(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
+    custom_ladder: bool,
+) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -213,6 +234,7 @@ pub fn settings_with_schedule(
         email: String::new(),
         slack: String::new(),
         level: "senior".into(),
+        ladder: "generic-swe".into(),
     };
     let mut pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
@@ -232,7 +254,8 @@ pub fn settings_with_schedule(
             continue;
         }
         if !(matches!(key.as_str(), "work_start" | "work_end" | "work_days")
-            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title")))
+            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title"))
+            || (custom_ladder && key == "ladder"))
         {
             return None;
         }
@@ -267,6 +290,7 @@ pub fn settings_with_schedule(
                 }
                 cfg.inputs.days = days;
             }
+            "ladder" if custom_ladder => cfg.ladder = text()?.to_owned(),
             "ladder" if text()? == "generic-swe" => {}
             "target_level" if grading => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}

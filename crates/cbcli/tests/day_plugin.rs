@@ -254,13 +254,12 @@ fn hand_over(case: &mut Value, why: &str) {
             });
             case["files"]["plugins/demo/teams.yaml"] = json!("example: {}\n");
         }
-        "plugin ladders" => {
+        "malformed plugin ladder" => {
             patch(case, MANIFEST, |m| {
                 m["provides"]["ladders"] = json!("ladders/*.yaml")
             });
-            case["files"]["plugins/demo/ladders/demo-eng.yaml"] = json!(
-                "id: demo-eng\nlevels: [one]\ncompetencies:\n- {id: c1, name: Review, weight: 1, signals: {}, expect: {one: Review}}\n"
-            );
+            case["files"]["plugins/demo/ladders/demo-eng.yaml"] =
+                json!("id: demo-eng\nlevels: [one]\ncompetencies: []\n");
         }
         "relative checkout" => patch(case, LOCK, |l| {
             l["plugins"]["demo"]["local_path"] = json!("src")
@@ -279,7 +278,7 @@ fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
     const PLAN: &[&str] = &["start", "run", "check", "end", "update"];
     let table: &[(&str, &[&str])] = &[
         ("team settings", &["end"]),
-        ("plugin ladders", &["end"]),
+        ("malformed plugin ladder", &["end"]),
         ("relative checkout", &["start", "run"]),
         ("other origin", PLAN),
         ("empty lock", PLAN),

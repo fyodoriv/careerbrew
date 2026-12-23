@@ -125,7 +125,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let ladders = plugins
                 .iter()
                 .any(|p| p.manifest["provides"].get("ladders").is_some());
-            if (name == "day.end" && (ladders || !end_first::team_settings_ok(ctx)?))
+            if (name == "day.end"
+                && (!end_first::team_settings_ok(ctx)?
+                    || (ladders && careerbrew_career::promo::ladders().is_err())))
                 || (name.starts_with("day.question.") && !ctx.team_layers()?.is_empty())
             {
                 return None;
@@ -1338,7 +1340,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
     map.iter().all(|(key, value)| match key.as_str() {
         "timezone" => true,
         "selected_team" if opts.team => value.is_null() || value.is_string(),
-        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" | "target_level"
+        "pm_report_title" | "pm_send_via" | "pm_email" | "pm_slack" | "target_level" | "ladder"
             if opts.ending =>
         {
             value.is_string()

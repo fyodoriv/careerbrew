@@ -2602,3 +2602,43 @@ fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
     let (overdue, _) = compare_live(&home, &args, true, "team ask aging does not change day end");
     assert_eq!(overdue.code, Some(0));
 }
+
+#[test]
+fn first_day_end_grades_against_the_plugin_ladder() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-plugin-ladder",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\nselected_team: sample-team\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: '1'\nteam_settings: teams.yaml\nprovides:\n  ladders: ladders/*.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample-team:\n  ladder: sample-eng\n  target_level: one\n",
+            ),
+            (
+                "plugins/sample/ladders/engineering.yaml",
+                "id: sample-eng\nlevels: [one]\ncompetencies:\n- {id: review, name: Review, weight: 1, signals: {}, expect: {one: Reviews changes}}\n",
+            ),
+        ],
+    });
+    let (end, _) = compare_live(
+        &home,
+        &["day", "end", "--json"],
+        true,
+        "first end grades against the selected plugin ladder",
+    );
+    assert_eq!(end.code, Some(0));
+    assert!(end
+        .events
+        .iter()
+        .any(|row| row.contains("work.ladder_grade") && row.contains("none\": 1")));
+}
