@@ -62,7 +62,7 @@ With a study goal and no tasks yet, `day plan` and `day next` can schedule study
 
 Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
-The native planner and work focus use the selected team's work hours and days when there is no personal override.
+The native planner and work focus use the selected team's work hours, work days, and project priorities when there is no personal override.
 
 The native PM grade uses the selected team's target level on the generic ladder and keeps the command's usual output visibility.
 
@@ -277,9 +277,12 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
-The native handoff can read existing promise links in project files written in YAML flow style. Work plans and the daily schedule use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
+The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window.
 
 A native late catch-up that another pass already completed stays current.
+
+`careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links.
+A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).

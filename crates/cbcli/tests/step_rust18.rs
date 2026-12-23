@@ -590,7 +590,7 @@ fn work_standup_saved_work_and_input_fallback() {
             ("work/standup-notes.json", "{}"),
         ],
     });
-    refused(
+    same(
         &notes,
         &["work", "standup"],
         "work.standup agent notes file",
@@ -680,6 +680,18 @@ fn standup_json_inputs_save_one_report() {
     assert!(html.contains("Shipped &lt;today&gt;"));
     assert!(html.contains("Checked status"));
     assert!(html.contains("merged"));
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    let snap_home = snap.join(home.home.file_name().unwrap());
+    std::fs::copy(
+        snap.join("data/rows.json"),
+        snap_home.join("standup-rows.json"),
+    )
+    .unwrap();
+    same(
+        &home,
+        &["work", "standup", "--rows", "~/standup-rows.json"],
+        "standup loads a home-relative row file",
+    );
     assert_refused(
         &home,
         &[
@@ -694,6 +706,68 @@ fn standup_json_inputs_save_one_report() {
     );
     assert!(!home.data.join("work/standup.json").exists());
     assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn standup_clears_notes_from_the_previous_window() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-expired-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/standup.json", r#"{"rows":[{"title":"Export"}]}"#),
+            (
+                "work/standup-notes.json",
+                r#"{"window":"2026-11-18T10:00:00+00:00","talk":{"Export":["Earlier note"]},"extra":[],"proof":null}"#,
+            ),
+        ],
+    });
+    same(&home, &["work", "standup"], "standup clears expired notes");
+    assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn standup_cleanup_keeps_notes_saved_while_building_the_report() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-concurrent-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/standup.json", ROWS),
+            ("work/standup-notes.json", "{}"),
+        ],
+    });
+    let path = home.data.join("work/standup-notes.json");
+    let lock = careerbrew_vault::lock::acquire_parent(&path).unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args(["work", "standup"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !home.data.join("out").is_dir() {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the standup did not reach report publication");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let notes = r#"{"window":"2026-11-19T10:00:00+00:00","talk":{"Export":["A new note"]},"extra":[],"proof":null}"#;
+    std::fs::write(&path, notes).unwrap();
+    drop(lock);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), notes);
 }
 
 #[test]

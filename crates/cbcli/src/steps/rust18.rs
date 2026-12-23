@@ -51,7 +51,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = matches!(name, "work.plan" | "work.standup")
+    let reads_team = name == "work.standup"
         || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
     if !same_repo() || (reads_team && ctx.team_defaults_present()) {
         return None;
@@ -761,13 +761,25 @@ fn py_max(values: impl Iterator<Item = f64>) -> f64 {
 fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     use careerbrew_projects::{project_priority, projects};
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if let Some(value) = settings
-        .get("project_priority")
-        .filter(|v| careerbrew_career::truthy(Some(v)))
-    {
-        strings(Some(value))?;
+    let layers = ctx.team_layers()?;
+    if layers.keys().any(|key| key != "project_priority") {
+        return None;
     }
-    let ranked_projects = project_priority::entries(&ctx.root).ok()?;
+    let priority = settings.get("project_priority").cloned().or_else(|| {
+        layers
+            .get("project_priority")
+            .map(|(value, _)| careerbrew_setup::value::from_canon(value))
+    });
+    let ranked_projects = match priority.as_ref() {
+        Some(value) if careerbrew_career::truthy(Some(value)) => {
+            strings(Some(value))?;
+            project_priority::entries_from(value)
+        }
+        _ => Vec::new(),
+    };
+    if !project_priority::patterns_supported(&ranked_projects) {
+        return None;
+    }
     let linked = if ranked_projects.is_empty() {
         Map::new()
     } else {
@@ -1131,10 +1143,11 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            if name.starts_with('~') || !Path::new(name).is_file() {
+            let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
+            if name == "-" || !Path::new(&path).is_file() {
                 return None;
             }
-            let text = std::fs::read_to_string(name).ok()?;
+            let text = std::fs::read_to_string(path).ok()?;
             // JSON is also YAML. Use the same loader for both input forms.
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
             if !super::rust16::plain_canon(&data) {
@@ -1172,22 +1185,19 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     )?;
     let notes_path = ctx.root.join("work/standup-notes.json");
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
+    let window = when::iso(&w.range.start);
     let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
+    } else if current["window"] == window {
+        current.clone()
     } else {
-        current
+        Value::Null
     };
-    if save_notes || std::fs::symlink_metadata(&notes_path).is_ok() {
-        // Python owns deletion of expired notes. Do not bypass that write.
-        if notes["window"] != when::iso(&w.range.start)
-            || (!careerbrew_career::truthy(notes.get("talk"))
-                && !careerbrew_career::truthy(notes.get("extra"))
-                && !notes["proof"].is_object())
-            || (!notes["talk"].is_null() && !notes["talk"].is_object())
-            || (!notes["proof"].is_null() && !notes["proof"].is_object())
-        {
-            return None;
-        }
+    if (!notes["talk"].is_null() && !notes["talk"].is_object())
+        || (!notes["extra"].is_null() && !notes["extra"].is_array())
+        || (!notes["proof"].is_null() && !notes["proof"].is_object())
+    {
+        return None;
     }
     let report = assembly::report(&ctx.root, &cfg, &w, &saved, &notes)?;
     for dir in ["work", "work/feed", "out"] {
@@ -1364,10 +1374,24 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
             return None;
         }
     }
+    // Once writes start, never restart the transaction in Python.
     for dir in ["work", "work/feed", "out"] {
-        std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
+        if std::fs::create_dir_all(ctx.root.join(dir)).is_err() {
+            return Some(("error: could not prepare the standup folders\n".into(), 1));
+        }
     }
-    // After a successful save, never restart the transaction in Python.
+    let Ok(_notes_lock) = careerbrew_vault::lock::acquire_parent(&notes_path) else {
+        return Some(("error: could not check standup notes\n".into(), 1));
+    };
+    if save_notes {
+        let latest = careerbrew_career::read_json(&notes_path, Value::Null);
+        if !latest.is_ok_and(|latest| latest == current) {
+            return Some((
+                "error: standup notes changed while preparing the report; retry\n".into(),
+                1,
+            ));
+        }
+    }
     for (path, value, fields) in [
         (&rows_path, &saved, row_fields),
         (&notes_path, &notes, note_fields),
@@ -1377,6 +1401,21 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
                 return Some(("error: could not save standup data\n".into(), 1));
             }
             standup_emit(ctx, fields);
+        }
+    }
+    if notes_path.is_file() {
+        let Ok(latest) = careerbrew_career::read_json(&notes_path, Value::Null) else {
+            return Some(("error: could not check standup notes\n".into(), 1));
+        };
+        let empty = latest["window"] != window
+            || (!careerbrew_career::truthy(latest.get("talk"))
+                && !careerbrew_career::truthy(latest.get("extra"))
+                && !latest["proof"].is_object());
+        if empty
+            && std::fs::remove_file(&notes_path)
+                .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+        {
+            return Some(("error: could not clear expired standup notes\n".into(), 1));
         }
     }
     if std::fs::write(&page, html).is_err() {

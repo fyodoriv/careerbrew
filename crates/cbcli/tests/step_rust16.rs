@@ -195,7 +195,7 @@ fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
                 "day/suggestions.jsonl",
                 concat!(
                     r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
-                    "\n",
+                    "\r\n",
                     r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
                     "\n",
                     r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
@@ -210,6 +210,25 @@ fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
         &["day", "inbox"],
         true,
         "latest saved plugin suggestion",
+    );
+    assert_same(
+        &home,
+        &[
+            "day",
+            "suggest",
+            "--plugin",
+            "demo-team",
+            "--what",
+            "Updated request",
+            "--why",
+            "Synthetic evidence",
+            "--accept",
+            "Review the task",
+            "--ref",
+            "synthetic",
+        ],
+        true,
+        "replace a saved suggestion from an installed plugin",
     );
 }
 
@@ -1510,6 +1529,24 @@ const PROMISES: Setup = Setup {
     files: &[(".plaintext", ""), ("work/projects.yaml", PROJECTS_YAML)],
 };
 
+#[test]
+fn saved_promise_text_with_punctuation_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = PROJECTS_YAML.replace("Send the synthetic report", "Send the report & notes!");
+    std::fs::write(
+        home._dir.path().join("snap/data/work/projects.yaml"),
+        projects,
+    )
+    .unwrap();
+    for args in [
+        &["work", "promise", "done", "promise-aaaa1111"][..],
+        &["day", "handoff", "done", "promise-aaaa1111"],
+    ] {
+        assert_same(&home, args, true, "punctuation in a saved promise title");
+    }
+}
+
 const PROMISES_REDACTION: Setup = Setup {
     id: "promises-redaction",
     cli: &[],
@@ -1781,7 +1818,13 @@ fn work_promise_scan_matches_python() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&PLAIN, &FEED_TRACKED, &SEALED_EMPTY, &FEED_SEALED] {
+    for setup in [
+        &PLAIN,
+        &FEED_TRACKED,
+        &SEALED_EMPTY,
+        &FEED_SEALED,
+        &FEED_CRLF,
+    ] {
         assert_same(&prepare_setup(setup), args, true, label);
     }
 }
@@ -1791,9 +1834,7 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&FEED_CRLF, &FEED_REDACTION] {
-        refuses(&prepare_setup(setup), args, label);
-    }
+    refuses(&prepare_setup(&FEED_REDACTION), args, label);
     let home = prepare_setup(&FEED_NEW);
     let (want, want_text, _) = add_run(&home, args, &Side::Python);
     let (got, got_text, ids) = add_run(&home, args, &Side::Native);
@@ -2583,7 +2624,7 @@ fn day_handoff_on_a_terminal_matches_python() {
 }
 
 #[test]
-fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
+fn day_handoff_on_a_terminal_with_a_plugin_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "handoff-tty-plugin",
@@ -2595,7 +2636,7 @@ fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
         &["day", "handoff", "done", "h-absent"],
         &["day", "handoff", "show"],
     ] {
-        assert_refused_tty(&home, args, &format!("plugin {args:?}"));
+        assert_same_tty(&home, args, &format!("plugin {args:?}"));
     }
 }
 
@@ -2671,7 +2712,9 @@ fn day_handoff_done_closes_a_promise_like_python() {
     for setup in [&PROMISES, &HANDOFF_EARLIER] {
         let home = prepare_setup(setup);
         for id in ["promise-aaaa1111", "promise-bbbb2222", "promise-missing"] {
-            assert_same(&home, &["day", "handoff", "done", id], true, label);
+            let args = ["day", "handoff", "done", id];
+            assert_same(&home, &args, true, label);
+            assert_same_tty(&home, &args, label);
         }
     }
 }
@@ -2748,11 +2791,12 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
-    // The read-only handoff accepts a project file written in flow style.
+    // Handoff reads and promise closure accept a project file in flow style.
     let flow = prepare_setup(&PROMISES_FLOW);
     for args in [
         &["day", "handoff", "show"][..],
         &["day", "handoff", "show", "--json"],
+        &["day", "handoff", "done", "promise-aaaa1111"],
     ] {
         assert_same(&flow, args, true, label);
     }
@@ -2799,6 +2843,44 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
+}
+
+#[test]
+fn closing_a_handoff_promise_keeps_a_writer_update() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = home.data.join("work/projects.yaml");
+    let held = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&projects))
+        .unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args(["day", "handoff", "done", "promise-aaaa1111"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let handoff_lock =
+        careerbrew_vault::lock::lock_path(&home.data.join("day/handoff-2026-11-20.json"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !handoff_lock.exists() {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the handoff did not take its lock");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let updated = PROJECTS_YAML.replace("Review the synthetic plan", "Updated by another writer");
+    std::fs::write(&projects, updated).unwrap();
+    drop(held);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let saved = std::fs::read_to_string(projects).unwrap();
+    assert!(saved.contains("title: Updated by another writer"));
+    assert!(saved.contains("closed: done"));
 }
 
 /// Negative control: an added item and a missing id print, exit and write
@@ -3379,6 +3461,25 @@ fn a_plugin_that_grants_business_reading_refuses() {
         "plugin grant"
     ));
     assert_refused_unwritten(&home, &["day", "question", "list"], "plugin grant");
+}
+
+#[test]
+fn a_plugin_that_grants_business_reading_shows_handoff_promises() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "handoff-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: PROMISES.files,
+    });
+    let args = &["day", "handoff", "show", "--today", "--json"];
+    let (want, _) = common::compare_live(&home, args, true, "handoff with policy grant");
+    assert!(want.stdout.contains("Send the synthetic report"));
+    assert_same(
+        &home,
+        &["day", "handoff", "done", "promise-aaaa1111"],
+        true,
+        "close a handoff promise with a plugin",
+    );
 }
 
 /// Private terms that occur in the stored text of the terminal reads (#1420).

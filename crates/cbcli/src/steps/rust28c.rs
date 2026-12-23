@@ -125,8 +125,8 @@ const NOT_YET: &str =
 
 const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
-/// The native planner models inherited work hours and work days. Until its
-/// other inputs use team layers too, hand over for effective non-clock defaults.
+/// Read work hours, days and project priorities from the selected team.
+/// The loader checks any other defaults against the command it serves.
 fn planner_settings(
     ctx: &Ctx,
     store: &Store,
@@ -156,27 +156,24 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
         return None;
     }
-    // The owner's terminal gets `work focus` with its titles (#1634), and
-    // `day pm-grade` with the graded lines and hints.
-    let owner = ctx.terminal() && matches!(name, "work.focus" | "day.pm-grade");
+    // A terminal or an explicit plugin grant can see titles and grade hints.
+    let focus_or_grade = matches!(name, "work.focus" | "day.pm-grade");
+    let owner = focus_or_grade && ctx.business_visibility()?;
     let local_defaults =
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
     let grading = name == "day.pm-grade";
     let hidden = !owner
-        && if name == "work.focus" || grading {
+        && if focus_or_grade {
             planner_hidden(ctx)?
         } else {
             hidden_view(ctx)?
         };
-    // `day send` also serves the owner's view; the other two show too much.
+    // Only a local-default PM send can use the full preview.
     let send_owner = name == "day.send" && !hidden && local_defaults();
-    let served = match (owner, name) {
-        (true, "work.focus") => owner_view(ctx)?,
-        (true, _) => {
-            std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-                && super::unowned::utf8_stdout()
-        }
-        _ => hidden || send_owner,
+    let served = if owner {
+        std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && super::unowned::utf8_stdout()
+    } else {
+        hidden || send_owner
     };
     if !served {
         return None;
@@ -270,7 +267,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
     let home = home(&ctx.root, day, true, true, &|rel| {
-        (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel))
+        (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
             || (!focus && (rel == draft_rel || matches!(rel,
                 careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
             // `init` writes these; the focus horizons read neither.
@@ -636,6 +633,7 @@ fn grade_saved_day(
     if pm.remember(&ctx.root).is_err() {
         return failure("could not keep the draft for grading");
     }
+    // Python grades the PM report, then grades its body for the command.
     grade_event(ctx, &tagged);
     finish_grade(
         args,
@@ -947,16 +945,6 @@ fn home(
     })
 }
 
-/// A terminal with no plugin shows business text, when Python could print
-/// it there.
-fn owner_view(ctx: &Ctx) -> Option<bool> {
-    Some(
-        ctx.shows_business()?
-            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-            && super::unowned::utf8_stdout(),
-    )
-}
-
 /// The served views hide business text and use local workflow defaults.
 fn hidden_view(ctx: &Ctx) -> Option<bool> {
     if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
@@ -1016,9 +1004,9 @@ pub(super) struct TaskPlan {
     pub(super) pages: bool,
 }
 
-/// A standalone plan uses the remaining time in today's work hours.
-pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
-    let titles = ctx.shows_business()?;
+/// A standalone plan uses all work hours on a date other than today.
+pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
+    let titles = ctx.business_visibility()?;
     let readable = if titles {
         super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
     } else {
@@ -1040,8 +1028,21 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
         Some(_) => return None,
     };
     let cfg = planner_settings(ctx, &store, false)?;
-    let today = DayPlan::new(local_now(root)?);
-    let home = home(root, today.day, true, true, &|rel| {
+    let now = local_now(root)?;
+    let mut clock = DayPlan::new(now);
+    if let Some(date) = date.filter(|date| !date.is_empty()) {
+        let day = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+        if day.to_string() != date {
+            return None;
+        }
+        let requested = DayPlan::new(day.and_hms_opt(0, 0, 0)?.and_utc().timestamp_micros());
+        if requested.day != clock.day {
+            clock = requested;
+        }
+    }
+    // Standalone plans do not print project source freshness warnings.
+    clock.next_step = false;
+    let home = home(root, clock.day, true, true, &|rel| {
         rel == ".plaintext"
             || rel == PROJECTS
             || rel == GOALS
@@ -1049,16 +1050,16 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
             || planner_records(rel)
             || output_terms_file(rel)
     })?;
-    let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
-    let day = today.day.0;
-    let built = planner.build(day, today.now);
+    let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
+    let day = clock.day.0;
+    let built = planner.build(day, clock.now);
     // The caller redacts line by line. Legacy task IDs can span lines.
     if planner.tasks.iter().any(|task| task.id.contains('\n')) && !ctx.say_terms()?.is_empty() {
         return None;
     }
     let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
     Some(TaskPlan {
-        day: today.day.to_string(),
+        day: clock.day.to_string(),
         record,
         tasks: built.len(),
         titles,
@@ -1088,33 +1089,35 @@ fn planner_records(relative: &str) -> bool {
             .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
-fn today_focus(
-    ctx: &Ctx,
-    store: &Store,
-    plain: bool,
-) -> Option<(DayPlan, Home, plan::Planner, focus::Build)> {
-    if !planner_hidden(ctx)? {
-        return None;
-    }
+fn today_focus(ctx: &Ctx, store: &Store) -> Option<(DayPlan, Home, plan::Planner, focus::Build)> {
     let cfg = planner_settings(ctx, store, false)?;
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall);
     let home = home(&ctx.root, today.day, true, true, &|rel| {
         rel == ".plaintext"
-            || (!plain && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
+            || rel == PROJECTS
+            || rel == GOALS
+            || rel == meetings::FILE
             || planner_records(rel)
             || output_terms_file(rel)
     })?;
-    let planner = planner(ctx, store, &today, &home, cfg.inputs, plain)?;
+    let planner = planner(ctx, store, &today, &home, cfg.inputs, false)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
     Some((today, home, planner, parts))
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.business_visibility()?;
+    if (show && !super::unowned::utf8_stdout())
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
+    {
+        return None;
+    }
     own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    let (today, home, planner, parts) = today_focus(ctx, &store, false)?;
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("day/plan.json")).ok()?;
+    let (today, home, planner, parts) = today_focus(ctx, &store)?;
     let errors = planner.inputs.calendar.errors.len();
     let window = match planner.moment(today.day.0, today.now) {
         plan::Moment::Meeting => {
@@ -1163,10 +1166,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             0,
         ));
     };
-    if matches!(next, plan::NextTask::Fallback(_)) {
-        return None;
-    }
-    let (id, text, reason, kind) = if let plan::NextTask::Gate { index, free } = next {
+    let (id, text, reason, title, kind) = if let plan::NextTask::Gate { index, free } = next {
         let gate = &planner.gates(today.day.0)[index];
         let (text, kind) = if gate.project.is_some() {
             (
@@ -1186,11 +1186,24 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             }
             _ => gate.reason.clone(),
         };
-        (gate.id.as_str(), text, reason, Some(kind))
+        let title = if show && matches!(home.plan, Plan::Kept(..)) {
+            home.block_titles
+                .iter()
+                .find(|(id, _)| *id == gate.id)?
+                .1
+                .as_str()
+        } else {
+            &gate.title
+        };
+        (gate.id.as_str(), text, reason, title, Some(kind))
     } else {
         let ranked = &planner.ranked[next.task()?];
-        let id = planner.tasks[ranked.task].id.as_str();
-        let reason = if matches!(next, plan::NextTask::Urgent(_)) {
+        let task = &planner.tasks[ranked.task];
+        let id = task.id.as_str();
+        let fallback = matches!(next, plan::NextTask::Fallback(_));
+        let reason = if fallback {
+            planner.fallback_reason(ranked)
+        } else if matches!(next, plan::NextTask::Urgent(_)) {
             planner.reason(ranked)
         } else {
             match &home.plan {
@@ -1210,14 +1223,27 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
                 }
             }
         };
-        let text = format!("Work on {id} now ({window} min free).");
-        (id, text, reason, None)
+        let text = if fallback {
+            format!("{window} min free: {id} fits.")
+        } else {
+            format!("Work on {id} now ({window} min free).")
+        };
+        (id, text, reason, task.title.as_str(), None)
     };
     // The caller redacts line by line. Python passes each message as a whole.
-    if (id.contains('\n') || reason.contains('\n')) && !ctx.say_terms()?.is_empty() {
+    let title = if show { title } else { "" };
+    if [id, &reason, title]
+        .iter()
+        .any(|text| text.contains(['\n', '\r']))
+        && !ctx.say_terms()?.is_empty()
+    {
         return None;
     }
-    let mut line = format!("next: {text}\n");
+    let mut line = if title.is_empty() {
+        format!("next: {text}\n")
+    } else {
+        format!("next: {text} — {title}\n")
+    };
     if !reason.is_empty() {
         line.push_str(&format!("why: {reason}\n"));
     }
@@ -1312,7 +1338,14 @@ fn focus_writes(
     // The write comes first: a failed one must leave no row.
     if let Some((canon, _)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
-        store.write_json_if_changed(&path, canon).ok()?;
+        let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+        let current = store.read_json(&path, Canon::Null, false).ok()?;
+        if current == Canon::Null {
+            store.write_json_if_changed(&path, canon).ok()?;
+        } else if !careerbrew_day::planner::same_plan(&current, canon)? {
+            // Another session saved different work while this run built its report.
+            return None;
+        }
     }
     calendar_errors(ctx, errors, 1);
     if let Some((_, n)) = &parts.kept {
@@ -1419,7 +1452,12 @@ fn focus_tasks(
 
     // No workday at all refuses, before a write.
     let reads = week_reads(planner, day_plan)?;
-    focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts)?;
+    if focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts).is_none() {
+        return Some(super::rust16::fail(
+            "could not save the focus plan",
+            "US-24",
+        ));
+    }
     calendar_errors(ctx, planner.inputs.calendar.errors.len(), reads);
     emit(
         ctx,

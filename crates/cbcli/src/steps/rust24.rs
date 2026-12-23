@@ -5139,15 +5139,20 @@ fn pm_signals(store: &Store, root: &Path) -> Option<Vec<PmSignal>> {
     Some(out)
 }
 
-/// The pinned `calendar.now_utc()` in microseconds, when Python reads it
-/// for sure; None otherwise.
+/// The clock used by signal weights and their saved reset stamps.
 fn signal_now(store: &Store) -> Option<i128> {
     let settings = careerbrew_vault::settings::read_settings(store).ok()?;
     let settings = plain_map(&settings)?;
     if !clock_safe(settings) {
         return None;
     }
-    pinned_utc(settings).map(|secs| i128::from(secs) * 1_000_000)
+    match std::env::var("CAREERBREW_NOW") {
+        Ok(pin) if !pin.is_empty() => pinned_utc(settings).map(|secs| i128::from(secs) * 1_000_000),
+        Ok(_) | Err(std::env::VarError::NotPresent) => {
+            Some(i128::from(chrono::Utc::now().timestamp_micros()))
+        }
+        Err(_) => None,
+    }
 }
 
 /// `isoformat(timespec="seconds")` of a UTC time.
@@ -5374,20 +5379,21 @@ fn pm_label_days(rows: &[Pairs], key: &str) -> usize {
 
 /// `signals.reset(kind, source)` and its line in either home.
 fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<Outcome> {
-    if !printable(kind) || !printable(source) {
+    let pm = SIGNAL_PM_KINDS.contains(&kind);
+    let pm_label =
+        pm && super::unowned::utf8_stdout() && !source.chars().any(|ch| odd_char(ch) || ch == '\n');
+    if !printable(kind) || !(printable(source) || pm_label) {
         return None;
     }
     let now = signal_now(store)?;
     let stamp = utc_iso_seconds(now)?;
-    if SIGNAL_PM_KINDS.contains(&kind) {
+    if pm {
         let rows = pm_rows(store, &ctx.root)?;
-        let mut data = pm_resets(store, &ctx.root)?;
         let key = careerbrew_day::pm_learn::norm(source);
-        if !printable(&key) {
-            return None;
-        }
-        let had = pm_label_days(&rows, &key);
-        make_dirs(&ctx.root, &["day"])?;
+        let had = i64::try_from(pm_label_days(&rows, &key)).ok()?;
+        let path = ctx.root.join("day/pm-resets.json");
+        let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+        let mut data = pm_resets(store, &ctx.root)?;
         if had == 0 {
             return cli_error(
                 ctx,
@@ -5398,15 +5404,19 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
         }
         data.retain(|(k, _)| !matches!(k, Canon::Str(k) if *k == key));
         data.push((Canon::Str(key), Canon::Str(stamp)));
-        store.prepare_write_key().ok()?;
-        store
-            .write_json(&ctx.root.join("day/pm-resets.json"), &Canon::Map(data))
-            .ok()?;
-        return signals_reset_done(ctx, kind, source, i64::try_from(had).ok()?, true);
+        if store
+            .prepare_write_key()
+            .and_then(|()| store.write_json(&path, &Canon::Map(data)))
+            .is_err()
+        {
+            return said("error: could not save the PM signal reset\n".to_owned(), 2);
+        }
+        return signals_reset_done(ctx, kind, source, had, true);
     }
+    let path = ctx.root.join("day/signal-resets.json");
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let counts = inbox_counts(store, &ctx.root, Some(now))?;
     let mut resets = signal_resets(store, &ctx.root)?;
-    make_dirs(&ctx.root, &["day"])?;
     let Some((_, had)) = counts.iter().find(|((k, s), _)| k == kind && s == source) else {
         return cli_error(
             ctx,
@@ -5426,10 +5436,16 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
             .collect(),
     );
     let top = Canon::Map(vec![(Canon::Str("resets".to_owned()), map)]);
-    store.prepare_write_key().ok()?;
-    store
-        .write_json(&ctx.root.join("day/signal-resets.json"), &top)
-        .ok()?;
+    if store
+        .prepare_write_key()
+        .and_then(|()| store.write_json(&path, &top))
+        .is_err()
+    {
+        return said(
+            "error: could not save the inbox signal reset\n".to_owned(),
+            2,
+        );
+    }
     signals_reset_done(ctx, kind, source, n, false)
 }
 

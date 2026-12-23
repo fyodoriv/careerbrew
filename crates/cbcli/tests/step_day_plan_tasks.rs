@@ -67,6 +67,57 @@ fn a_task_day_plan_writes_the_same_run_page() {
 
 /// The first run writes a run page. The second run reads the same home.
 #[test]
+fn a_day_plan_with_saved_project_sources_matches_python() {
+    let _clock = pinned();
+    let home = prepare_setup(&Setup {
+        id: "rust28c-plan-project-sources",
+        cli: &[],
+        files: &[
+            ("settings.yaml", "run_pages: false\n"),
+            ("work/tasks.yaml", PLAN_TASK_LIST),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    tasks: []\n    sources: [{kind: url, ref: 'https://example.com/notes', checked_at: null}]\n",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "plan"],
+        true,
+        "plan with saved project sources",
+    );
+}
+
+#[test]
+fn a_dated_plan_keeps_the_saved_blocks_when_only_the_clock_changes() {
+    let _clock = pinned();
+    let mut home = prepare_setup(&Setup {
+        id: "dated-plan-keeps-blocks",
+        cli: &[&["day", "plan"]],
+        files: &[
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic review, estimate_h: 1}]\n",
+            ),
+        ],
+    });
+    let day = "2026-11-30";
+    let path = home.data.join(format!("day/plan-{day}.json"));
+    let original = std::fs::read(&path).unwrap();
+    common::with_env(&mut home, "CAREERBREW_NOW", "2026-12-01T10:00:00");
+    assert_same(
+        &home,
+        &["day", "plan", "--date", day],
+        true,
+        "a dated plan keeps its saved Monday block",
+    );
+    assert_eq!(std::fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn a_second_task_day_plan_in_the_same_home_is_served() {
     let _clock = pinned();
     let home = prepare_setup(&Setup {
