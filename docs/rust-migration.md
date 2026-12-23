@@ -6835,7 +6835,7 @@ Take the remaining work in the order used by the map:
 | Port package | Gaps | Partial | Start with |
 | --- | ---: | ---: | --- |
 | Lost data | 17 | 20 | Concurrent task IDs, late decisions and feed receipts |
-| Leak | 22 | 26 | Corporate exits, protected export paths and token handling |
+| Leak | 1 | 47 | Named Python fallbacks and remaining native assertions (#1810) |
 | Wrong target | 22 | 25 | Session caps, exact source selection and review recipients |
 | Wrong answer | 36 | 31 | Job plan, calendar boundaries and work view results |
 | Other | 6 | 1 | Exercise diagnostics and developer tool contracts |

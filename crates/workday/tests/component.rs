@@ -356,3 +356,39 @@ fn a_project_reuses_its_id_without_disclosing_another_project() {
     assert!(refused.contains(&error.message));
     only_session();
 }
+
+#[test]
+fn folded_command_descriptions_handle_valid_and_malformed_front_matter() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let commands = scratch.path().join("commands");
+    std::fs::create_dir(&commands).unwrap();
+    let roots = [scratch.path().to_path_buf()];
+    let nested = format!("{}item{}", "[".repeat(700), "]".repeat(700));
+
+    for (name, content, expected) in [
+        (
+            "folded",
+            "description: >-\n  Read the\n  synthetic report. Then file it.\n".to_owned(),
+            "Read the synthetic report.",
+        ),
+        (
+            "malformed",
+            format!("description: >-\n  Read the report.\nnested: {nested}\n"),
+            ">-",
+        ),
+    ] {
+        std::fs::write(
+            commands.join(format!("{name}.md")),
+            format!("---\n{content}---\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            steps::resolve(name, &roots).unwrap()["description"],
+            expected,
+            "{name}"
+        );
+    }
+}
