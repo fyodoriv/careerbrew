@@ -85,6 +85,16 @@ impl Transport {
         }
     }
 
+    /// Commands with several possible request hosts leave a configured
+    /// proxy to Python before any request, even when one host is exempt.
+    pub fn requires_proxy_handoff(&self) -> bool {
+        matches!(self, Self::Network { .. })
+            && (PROXY_VARS
+                .iter()
+                .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+                || system_proxy())
+    }
+
     /// True when a proxy applies to this host, so this client would refuse
     /// it. A command checks this first and leaves such a run to Python.
     pub fn proxied(&self, host: &str) -> bool {
