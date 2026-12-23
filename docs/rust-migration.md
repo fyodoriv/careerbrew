@@ -11945,3 +11945,17 @@ are replaced.
 With run pages enabled, `work collect` checks the report names, order and next sequence before it calls a source.
 It checks the page ID before writing the cache, evidence or events.
 A save error after that point ends the command with exit 1. It never starts a second collection in Python.
+
+### Native work feed cycle with stored records (#1673)
+
+- **Hypothesis**: Rust can close a stored batch and report missing required sources without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a stored acquisition and a gap with plain and JSON output. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1673.
+
+A stored direct batch now uses the live declaration and a nonblocking cycle lock.
+Rust reads the batch under the feed lock and clears it once.
+It promotes only completed, non-personal evidence into each local day, even when another source is missing.
+A gap returns 1 in text and JSON. A busy cycle returns 2 and leaves the batch unchanged.
+Saved standup rows still need Python to decide whether to publish. An unreadable batch hands over before locking.
