@@ -537,38 +537,10 @@ fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16
                 return Err(unavailable());
             }
             let mut task = task.clone();
-            if let Some(index) = task.iter().position(|(key, _)| *key == text("link")) {
-                if !edit {
-                    return Err(unavailable());
-                }
-                let old = task.remove(index).1;
-                let old =
-                    careerbrew_day::inbox::py_str(Some(&old).filter(|value| truthy(value)), "")
-                        .map_err(|_| unavailable())?;
-                let old = old
-                    .split(careerbrew_policy::text::is_space)
-                    .filter(|word| !word.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let links = match get(&task, "links") {
-                    Some(Canon::List(links)) => links.as_slice(),
-                    Some(value) if truthy(value) => return Err(unavailable()),
-                    _ => &[],
-                };
-                let linked = links.iter().any(|link| match link {
-                    Canon::Map(pairs) => get(pairs, "url") == Some(&text(&old)),
-                    other => other == &text(&old),
-                });
-                if !old.is_empty() && !linked {
-                    let url = old.chars().take(300).collect::<String>();
-                    let legacy =
-                        Canon::Map(vec![(text("label"), text("")), (text("url"), text(&url))]);
-                    let links = std::iter::once(legacy)
-                        .chain(links.iter().cloned())
-                        .collect();
-                    set(&mut task, "links", Canon::List(links));
-                }
+            if !edit && get(&task, "link").is_some() {
+                return Err(unavailable());
             }
+            careerbrew_day::inbox::migrate_task_link(&mut task).map_err(|_| unavailable())?;
             Ok(task)
         })
         .collect()

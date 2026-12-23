@@ -273,7 +273,7 @@ fn compare_decision(record: &Value, case: &Value) {
 fn decisions_with_open_proposals_match_python() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_inbox_mixed_proposals.json")).unwrap();
-    assert_eq!(cases.len(), 2);
+    assert_eq!(cases.len(), 4);
     let record = fixture();
     for case in cases {
         compare_decision(&record, &case);
@@ -592,14 +592,14 @@ fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
     home.write(
         "work/tasks.yaml",
         &format!(
-            "{before}  links:\n  - {{label: Review, url: 'https://git.example.com:8443/org/repo/pull/7'}}\n- id: t003\n{after}"
+            "{before}  links:\n  - {{label: Review, url: 'https://synthetic@git.example.com/org/repo/pull/7'}}\n- id: t003\n{after}"
         ),
     );
     forwards(
         &home,
         &format!("/api/inbox/{id}/reopen"),
         &json!({}),
-        "a link with a port that the day view cannot read",
+        "a link whose host includes sign-in information",
     );
 }
 

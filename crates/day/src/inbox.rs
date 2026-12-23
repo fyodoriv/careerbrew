@@ -151,6 +151,49 @@ fn head(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
+/// Read a task's legacy single link the way Python loads it.
+pub fn migrate_task_link(task: &mut Pairs) -> R<()> {
+    let Some(index) = task
+        .iter()
+        .position(|(key, _)| matches!(key, Canon::Str(key) if key == "link"))
+    else {
+        return Ok(());
+    };
+    let previous = task.remove(index).1;
+    let previous = join_words(&or_empty(Some(&previous))?);
+    let links = match task
+        .iter()
+        .find(|(key, _)| matches!(key, Canon::Str(key) if key == "links"))
+    {
+        Some((_, Canon::List(links))) => links.as_slice(),
+        Some((_, value)) if truthy(value) => {
+            return Err(Stop::Refuse("a task's links are not a list"));
+        }
+        _ => &[],
+    };
+    let linked = links.iter().any(|link| {
+        let url = if matches!(link, Canon::Map(_)) {
+            cstr(link, "url")
+        } else if let Canon::Str(link) = link {
+            Some(link.as_str())
+        } else {
+            None
+        };
+        url == Some(previous.as_str())
+    });
+    if !previous.is_empty() && !linked {
+        let legacy = map(vec![
+            ("label", ctext("")),
+            ("url", ctext(head(&previous, 300))),
+        ]);
+        let links = std::iter::once(legacy)
+            .chain(links.iter().cloned())
+            .collect();
+        set_key(task, "links", Canon::List(links));
+    }
+    Ok(())
+}
+
 // ---------- the stored inbox ----------
 
 /// True when every value `json.loads` gives reads the same here: text keys
@@ -574,11 +617,26 @@ fn web(url: &str) -> R<bool> {
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return Ok(false);
     }
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if scheme.chars().any(|c| c.is_ascii_uppercase())
-        || host.contains(['@', '[', ']', ':', ' ', '\t', '\n'])
-    {
-        return Err(Stop::Refuse("a web address with an unusual host"));
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let unusual = Stop::Refuse("a web address with an unusual host");
+    if authority.contains(['@', ' ', '\t', '\n']) {
+        return Err(unusual);
+    }
+    if let Some(address) = authority.strip_prefix('[') {
+        let (host, port) = address.split_once(']').ok_or_else(|| unusual.clone())?;
+        if host.parse::<std::net::Ipv6Addr>().is_err()
+            || (!port.is_empty()
+                && !port
+                    .strip_prefix(':')
+                    .is_some_and(|p| p.parse::<u16>().is_ok()))
+        {
+            return Err(unusual);
+        }
+        return Ok(true);
+    }
+    let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+    if host.contains(['[', ']']) || (!port.is_empty() && port.parse::<u16>().is_err()) {
+        return Err(unusual);
     }
     Ok(!host.is_empty())
 }
@@ -668,11 +726,12 @@ impl Context {
         }
         let mut tasks = BTreeMap::new();
         for task in list(&yaml(store, root, "work/tasks.yaml")?, "tasks")? {
-            if get(task, "link").is_some() {
-                return Err(Stop::Refuse("a task with an old `link` field"));
-            }
             let id = cstr(task, "id").ok_or(Stop::Refuse("a task with no text id"))?;
-            tasks.insert(id.to_owned(), task.clone());
+            let Canon::Map(mut task) = task.clone() else {
+                return Err(Stop::Refuse("a stored task that is not a map"));
+            };
+            migrate_task_link(&mut task)?;
+            tasks.insert(id.to_owned(), Canon::Map(task));
         }
         let mut task_projects = BTreeMap::new();
         for (name, project) in projects_of(&yaml(store, root, "work/projects.yaml")?)? {
@@ -1319,12 +1378,15 @@ impl<'s> Plan<'s> {
                     if pyyaml::safe_dump(&value).as_deref() != Some(raw.as_str()) {
                         return Err(shape);
                     }
-                    let tasks = list(&value, "tasks")?.to_vec();
-                    if tasks
-                        .iter()
-                        .any(|t| cstr(t, "id").is_none() || get(t, "link").is_some())
-                    {
-                        return Err(shape);
+                    let mut tasks = list(&value, "tasks")?.to_vec();
+                    for task in &mut tasks {
+                        if cstr(task, "id").is_none() {
+                            return Err(shape);
+                        }
+                        let Canon::Map(task) = task else {
+                            return Err(shape);
+                        };
+                        migrate_task_link(task)?;
                     }
                     tasks
                 }

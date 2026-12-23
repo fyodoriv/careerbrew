@@ -12289,7 +12289,8 @@ that source. The lock check leaves the project record as it is.
 Accepting a new source for a regular project checks the updated housekeeping
 notes before it saves the project and the decision.
 The day log reads questions among all open proposals, including a reopened
-suggestion to add a task from a ticket.
+suggestion to add a task from a ticket. Inbox also reads older task links
+and displays ordinary web addresses with explicit ports or IPv6 hosts.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 
