@@ -993,7 +993,6 @@ fn notify_open_with_an_id_marks_it_read_and_opens_its_view() {
     let child = server::launcher(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
-    let browser = fake_browser(&h.home);
     let _server = Server::of(&h);
     let state = h.data.join("day/notifications.json");
     let before = std::fs::read(&state).unwrap();
@@ -1001,6 +1000,8 @@ fn notify_open_with_an_id_marks_it_read_and_opens_its_view() {
     assert_refused_unwritten(&h, &["notify", "open", "n2"], "unknown id");
     assert_eq!(std::fs::read(&state).unwrap(), before);
 
+    // Made here: the refusal check above restores the home folder.
+    let browser = fake_browser(&h.home);
     let got = run(&h, &browser, &["notify", "open", "n1"], true);
     assert_eq!(got.code, Some(0), "{}", got.stdout);
     assert_eq!(
