@@ -727,11 +727,13 @@ fn start_without_a_clock_leaves_the_watcher_to_python() {
         cmd.env_remove("CAREERBREW_NOW").env("TZ", "Not/AZone");
         cmd.output().unwrap()
     };
+    // `start` runs Python itself, so the exit code is the fake Python's.
     let out = run(&["start", "--no-web", "--no-refresh"]);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
-    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
-    assert_eq!(after, state);
+    let handed = ["-m careerbrew start --no-web --no-refresh"];
+    assert_eq!(home.python_starts(), handed, "{out:?}");
+    assert!(!home.data().join("out/reports").exists(), "{out:?}");
     // Only the watcher needs the clock.
     let served = run(&["start", "--no-watch", "--no-web", "--no-refresh"]);
     assert_eq!(served.status.code(), Some(0), "{served:?}");
+    assert_eq!(home.python_starts(), handed, "{served:?}");
 }
