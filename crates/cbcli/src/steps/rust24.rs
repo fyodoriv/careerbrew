@@ -254,7 +254,7 @@ fn printable_name(args: &Parsed) -> Option<&str> {
 
 /// Appends one row as `events.emit` writes it: `ts`, `v` and the id
 /// fields, sorted by key, in `json.dumps` form.
-fn emit(ctx: &Ctx, event: &str, fields: &[(&str, &str)]) {
+pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, &str)]) {
     let rendered: Vec<(&str, String)> = fields
         .iter()
         .map(|(key, value)| (*key, quoted(value)))
@@ -4221,7 +4221,7 @@ fn env_plain(key: &str) -> Option<Option<String>> {
 }
 
 /// `telemetry.env_off()`: the switch that is set, or "".
-fn telemetry_env_off() -> Option<&'static str> {
+pub(super) fn telemetry_env_off() -> Option<&'static str> {
     let dnt = env_plain("DO_NOT_TRACK")?;
     if dnt
         .as_deref()
@@ -4245,7 +4245,7 @@ fn telemetry_env_off() -> Option<&'static str> {
 /// `telemetry.resolve_key()` from `CAREERBREW_POSTHOG_KEY`: whether it
 /// holds a key, and its source. None when the variable is unset (Python
 /// then asks the Keychain, a subprocess) or is not UTF-8.
-fn telemetry_key() -> Option<(bool, &'static str)> {
+pub(super) fn telemetry_key() -> Option<(bool, &'static str)> {
     let value = std::env::var_os("CAREERBREW_POSTHOG_KEY")?;
     let value = value.to_str()?;
     // `re.match(r"^phc_[A-Za-z0-9]+$")`: `$` also matches before one final
@@ -4332,7 +4332,7 @@ fn state_text(state: &Pairs, key: &str, fallback: &str) -> Option<String> {
 /// The Keychain half of `telemetry.resolve_key()`, for a run with no
 /// variable: whether it holds a key, and whether the entry was missing
 /// (Python then logs `secret.missing`). None hands over.
-fn telemetry_keychain_key() -> Option<(bool, bool)> {
+pub(super) fn telemetry_keychain_key() -> Option<(bool, bool)> {
     match careerbrew_sources::transport::secret("keychain:posthog_key") {
         Ok(value) => {
             // `$` also takes one final line break, as in `telemetry_key`.
