@@ -256,6 +256,21 @@ fn scaffold_with_an_existing_empty_connector_map_matches_python() {
 }
 
 #[test]
+fn scaffold_with_a_distinct_installed_ladder_matches_python() {
+    let h = home();
+    install_acme(
+        &h,
+        "provides:\n  ladders: earlier.yaml\n",
+        &[("earlier.yaml", "id: earlier-eng\n")],
+    );
+    let file = "plugins/acme/earlier.yaml";
+    let original = std::fs::read(h._dir.path().join("snap/data").join(file)).unwrap();
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    assert_same(&h, &args, true, "installed ladder with a different ID");
+    assert_eq!(std::fs::read(h.data.join(file)).unwrap(), original);
+}
+
+#[test]
 fn scaffold_defers_possible_ladder_collisions_before_writes() {
     let h = home();
     install_acme(

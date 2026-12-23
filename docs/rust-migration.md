@@ -12803,3 +12803,7 @@ a handover while an interrupted install could leave records incomplete.
 | Feed views and roster | Research files and standard input, plugin policy grants, configured plugin rosters, and malformed saved rows. |
 | Coverage and live cycles | Explicit source requirements, plugin sources, setup files, and cycles with a saved standup. |
 | Promotion and inbox | Installed ladders, saved team priorities, plugin proof and evidence files, and inputs whose model route is unavailable natively. |
+
+The routine cases in this package include home-relative feed inputs and live
+source files, explicit first-cycle requirements, dismissal of a goal proposal
+from the notification queue, and invalid Unicode promotion levels.

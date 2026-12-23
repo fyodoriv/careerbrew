@@ -416,8 +416,6 @@ fn check_prior_plugins(
             || plugin.manifest.get("name")?.as_str()? != plugin.name
             || !plugin.entry.get("commands")?.as_array()?.is_empty()
             || !plugin.entry.get("extends")?.is_null()
-            // Python checks for ladder ID collisions across installed plugins.
-            || plugin.manifest.get("provides").and_then(|p| p.get("ladders")).is_some()
             || plugin.manifest.as_object()?.keys().any(|key| {
                 !matches!(
                     key.as_str(),
@@ -547,11 +545,23 @@ fn scaffold(
         )
         .ok()?;
     let entries = scaffold_entries(&mut lock)?;
-    check_prior_plugins(
-        &name,
-        entries.len(),
-        &careerbrew_setup::redaction::installed()?,
-    )?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    check_prior_plugins(&name, entries.len(), &plugins)?;
+    let ladder_id = format!("{name}-eng");
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "ladders")? {
+        let ladder = store.read_yaml(&path, Canon::Map(Vec::new()), false).ok()?;
+        let Canon::Map(_) = ladder else {
+            return None;
+        };
+        let id = match super::rust14::get(&ladder, "id") {
+            Some(Canon::Str(id)) => id,
+            None => path.file_stem()?.to_str()?,
+            _ => return None,
+        };
+        if id == ladder_id {
+            return None; // Python reports the collision with its owning plugin.
+        }
+    }
     let installed = ctx.root.join("plugins").join(&name);
     for path in [
         installed.clone(),
@@ -575,7 +585,6 @@ fn scaffold(
         _ => return None,
     };
     let pages = pages_on(&settings)?;
-    let ladder_id = format!("{name}-eng");
     let at = settings
         .iter()
         .position(|(k, _)| matches!(k, Canon::Str(k) if k == "ladder"));

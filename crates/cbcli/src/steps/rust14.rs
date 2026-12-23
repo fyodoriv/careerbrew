@@ -828,10 +828,27 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return ctx.python_error("notify.act", "notifyerror", &message);
     };
     let kind = string(row, "kind")?;
-    // Decisions can update the inbox and other records, so only handle
-    // ordinary queue transitions here.
     if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
-        return None;
+        let item_id = string(row, "item")?;
+        if !notify_inputs_ok(root) {
+            return None;
+        }
+        let inbox = read_json(root, "day/inbox.json")?;
+        let items = match get(&inbox, "items") {
+            None => &[][..],
+            value => list(value)?,
+        };
+        // A goal dismissal only records the inbox and queue decisions.
+        // Other approvals can change tasks, rules or project records.
+        let item = items
+            .iter()
+            .find(|item| string(item, "id") == Some(item_id))?;
+        if action != "dismiss"
+            || string(item, "type") != Some("proposal")
+            || string(item, "kind") != Some("goal")
+        {
+            return None;
+        }
     }
     if action == "snooze" {
         let minutes = match get(&settings, "notify_snooze_minutes") {
@@ -901,10 +918,16 @@ fn no_live_sources(root: &Path) -> bool {
     absent(root, "work/live-sources.yaml")
 }
 
-/// Read a regular CLI input once. Leave stdin, pipes and home expansion to Python.
-fn input_file(name: &str) -> Option<&Path> {
-    let path = Path::new(name);
-    (name != "-" && !name.starts_with('~') && path.is_file()).then_some(path)
+/// Read a regular CLI input once. Leave stdin and other users' homes to Python.
+fn input_file(name: &str) -> Option<std::path::PathBuf> {
+    if name == "-" {
+        return None;
+    }
+    let path = std::path::PathBuf::from(crate::events::expand_user(
+        name,
+        std::env::var("HOME").ok(),
+    )?);
+    path.is_file().then_some(path)
 }
 
 /// Keep the source field order of Python's check_source and the caller's
@@ -1043,14 +1066,16 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
     })
 }
 
-pub(super) fn configured_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The caller reads the terms and redacts the result.
+pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !context_ok(ctx)
         || !event_version_ok()
-        || ctx.terminal()
         || ctx.plugins_grant_business()
         || (ctx.plugins_present() && !ctx.root.join("plugins").is_dir())
     {
+        return None;
+    }
+    let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let configs = careerbrew_feed::sources::inventory(&ctx.root).ok()?;
@@ -1062,11 +1087,13 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(name) => Some(input_file(name)?),
         None => None,
     };
-    let result = careerbrew_live::cli::review_ask(
+    let result = careerbrew_live::cli::review_ask_with_view(
         &ctx.root,
         args.text("url")?,
         args.list("reviewer"),
-        check,
+        check.as_deref(),
+        show,
+        terms,
     );
     Some(Outcome {
         stdout: result["stdout"].as_str()?.to_owned(),

@@ -422,6 +422,27 @@ fn notify_act_matches_python() {
 }
 
 #[test]
+fn dismissing_a_goal_notification_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "goal-notification-dismissal",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-1","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#,
+            ),
+        ],
+    });
+    let args = ["notify", "act", "n-0001", "dismiss"];
+    let (want, _) = compare_live(&home, &args, true, "dismiss goal notification");
+    assert_eq!(want.code, Some(0));
+    assert_eq!(want.stdout, "n-0001: dismissed\n");
+}
+
+#[test]
 fn notify_act_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
@@ -729,6 +750,27 @@ const STARTED_NO_SOURCES: &str = "{\"cursors\": {}, \"cycles\": 4, \"running\": 
 
 /// One file source with no fresh intake.
 const SOURCES_YAML: &str = "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n";
+
+#[test]
+fn live_start_accepts_a_home_relative_source_file() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "home-relative-live-sources",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    std::fs::write(
+        home._dir.path().join("snap/home/sources.yaml"),
+        SOURCES_YAML,
+    )
+    .unwrap();
+    assert_same(
+        &home,
+        &["work", "live", "start", "--sources", "~/sources.yaml"],
+        true,
+        "home-relative live sources",
+    );
+}
 
 #[test]
 fn work_live_start_without_sources_matches_python() {
@@ -1102,6 +1144,9 @@ fn recorded_review_counts_people_and_never_prints_the_draft() {
     assert_eq!(review.code, Some(0));
     assert!(review.stdout.contains("draft [REDACTED]"));
     assert!(!review.stdout.contains("ana-dev"));
+    assert_same_tty(&home, &args, "review draft on an owner terminal");
+    let terminal = observe_tty(&home, &args, &Side::Native);
+    assert!(terminal.stdout.contains("@ana-dev"), "{terminal:?}");
     for (name, code) in [("short.txt", 1), ("ready.txt", 0)] {
         let file = home.data.join(name);
         let args = ["work", "review-ask", url, "--check", file.to_str().unwrap()];

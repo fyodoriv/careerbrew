@@ -4,7 +4,7 @@ The [feature inventory](feature-inventory.md#connect) lists what connector setup
 
 ## Connectors
 
-Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts and keeps the review draft hidden unless business reading is allowed.
+Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts. An owner terminal can show the native review draft.
 
 Mail scans support configured Graph and JMAP accounts, including bounded mailbox pages and the existing interview inbox. Graph paging stops when the next page points to a different origin. Mail and review reads use Python when a proxy is configured. When policy allows Outlook and an installed plugin supplies evidence sources, the scan uses the Python mailbox path.
 

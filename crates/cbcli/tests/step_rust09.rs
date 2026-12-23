@@ -1142,6 +1142,20 @@ fn plugin_ladder_is_used_for_promotion_validation() {
 }
 
 #[test]
+fn promotion_rejects_an_unknown_unicode_level_like_python() {
+    strict(NOW);
+    let home = empty_home("promo-unicode-level", &[(".plaintext", "")]);
+    let (want, _) = compare_live(
+        &home,
+        &["work", "promo", "--level", "未定"],
+        true,
+        "unknown Unicode promotion level",
+    );
+    assert_eq!(want.code, Some(2));
+    assert!(want.stdout.contains("level 未定 not in"));
+}
+
+#[test]
 fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
     strict(NOW);
     let mut h = empty_home(

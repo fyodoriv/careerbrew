@@ -3297,7 +3297,11 @@ fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let ladder = pick("ladder", "ladder", "generic-swe")?;
     let level = pick("level", "target_level", "senior")?;
-    if !printable(&ladder) || !printable(&level) {
+    if [&ladder, &level]
+        .iter()
+        .any(|value| value.chars().any(char::is_control))
+        || ((!ladder.is_ascii() || !level.is_ascii()) && !super::unowned::utf8_stdout())
+    {
         return None;
     }
     let lads = promo::ladders().ok()?;

@@ -528,3 +528,80 @@ fn connector_policy_refuses_before_resolving_or_writing() {
         assert!(!h.data.join("work/connectors.yaml").exists());
     }
 }
+
+#[test]
+fn configured_graph_mail_read_matches_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-graph-read",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{kind: graph, name: demo, token: 'env:SYNTHETIC_MAIL'}]\n",
+            ),
+        ],
+    });
+    let fixtures = h._dir.path().join("http-fixtures");
+    std::fs::create_dir_all(fixtures.join("graph.microsoft.com")).unwrap();
+    std::fs::write(
+        fixtures.join("graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[{"id":"mail-demo","subject":"Synthetic greeting","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
+    let (want, _) = compare_live(&h, &["mail", "scan"], true, "configured Graph mailbox");
+    assert_eq!(want.code, Some(0));
+    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(!want.stdout.contains("Synthetic greeting"));
+}
+
+#[test]
+fn configured_outlook_refresh_and_collection_match_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-outlook-refresh",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'env:SYNTHETIC_OUTLOOK'}]\n",
+            ),
+        ],
+    });
+    let fixtures = h._dir.path().join("http-fixtures");
+    for (path, text) in [
+        (
+            "login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
+            r#"{"access_token":"synthetic-access","expires_in":3600}"#,
+        ),
+        (
+            "graph.microsoft.com/v1.0_me_calendarView.json",
+            r#"{"value":[{"id":"meeting-demo","subject":"Synthetic meeting","start":{"dateTime":"2026-11-29T10:00:00Z"},"isOrganizer":true}]}"#,
+        ),
+    ] {
+        let path = fixtures.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "SYNTHETIC_OUTLOOK", "synthetic-refresh-value");
+    let (want, _) = compare_live(&h, &["work", "collect"], true, "existing Outlook sign-in");
+    assert_eq!(want.code, Some(0));
+    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("meeting-demo"));
+    assert!(!saved.contains("synthetic-access"));
+}
