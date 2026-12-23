@@ -196,6 +196,12 @@ pub(super) fn install(
     {
         return None;
     }
+    if release.is_none() {
+        let local = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+        if Path::new(&local).is_dir() {
+            return None;
+        }
+    }
     let protocol = remote_protocol(source)?;
     if !matches!(protocol, "file" | "https" | "ssh")
         || std::env::var("GIT_ALLOW_PROTOCOL")
@@ -297,7 +303,9 @@ pub(super) fn install(
         )?
         .with_installed(installed)?
     };
-    let after = prepared.terms_after(ctx)?;
+    let Some(after) = prepared.terms_after(ctx) else {
+        return failed("could not read the plugin terms; check the terms file and local data key before retrying");
+    };
     let line = match command {
         "plugin.refresh" => format!("refreshed 1 plugin(s): {}", prepared.name),
         "plugin.update" => format!("updated plugin {} to {}", prepared.name, release?.tag),

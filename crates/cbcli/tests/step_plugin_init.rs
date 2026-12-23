@@ -620,11 +620,102 @@ fn plugin_purge_matches_python_on_existing_inbox_and_evidence() {
     let got = observe(&h, &args, &Side::Native);
     assert_eq!(got.code, Some(2), "{got:?}");
     assert!(h.data.join("plugins/acme").is_dir());
-    assert!(!h.data.join("day/inbox.lock").exists());
     assert_eq!(
         std::fs::read(h.data.join("work/evidence.jsonl")).unwrap(),
         b"damaged\n"
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn plugin_purge_picks_up_evidence_added_while_it_waits_for_the_inbox_lock() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    restore(&h);
+    std::fs::write(h.data.join(".plaintext"), "").unwrap();
+    let evidence = h.data.join("work/purge-race.jsonl");
+    std::fs::create_dir_all(evidence.parent().unwrap()).unwrap();
+    let lock_path = h.data.join("day/inbox.lock");
+    let inbox = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let kept = r#"{"id":"kept","origin":"plugin:other"}"#;
+    let added = r#"{"id":"added","origin":"plugin:acme"}"#;
+    std::fs::write(&evidence, format!("{kept}\n")).unwrap();
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, &h);
+    let child = cmd
+        .args(["plugin", "remove", "acme", "--purge-data"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock_path);
+    let evidence_lock = careerbrew_vault::lock::lock_path(&evidence);
+    let writer = careerbrew_vault::lock::acquire_exact(&evidence_lock).unwrap();
+    std::fs::write(&evidence, format!("{kept}\n{added}\n")).unwrap();
+    drop(writer);
+    drop(inbox);
+    let got = child.wait_with_output().unwrap();
+    assert!(waiting, "purge must wait for the inbox lock");
+    assert!(got.status.success(), "{got:?}");
+    assert!(String::from_utf8_lossy(&got.stdout).contains("purged 1 record(s)"));
+    let saved = std::fs::read_to_string(evidence).unwrap();
+    assert!(
+        saved.contains("kept") && !saved.contains("added"),
+        "{saved}"
+    );
+}
+
+#[test]
+fn local_add_redacts_terms_from_a_sealed_source() {
+    let h = home();
+    let saved = h._dir.path().join("snap");
+    let source = saved.join("home/sealed-source");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: sealed-source\nversion: '1'\nsensitive_terms: terms.txt\n",
+    )
+    .unwrap();
+    let live = h.home.parent().unwrap();
+    let key_file = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
+    let key = std::fs::read_to_string(key_file).unwrap();
+    std::fs::write(
+        source.join("terms.txt"),
+        careerbrew_vault::seal(key.trim(), b"sealed-source\n").unwrap(),
+    )
+    .unwrap();
+    let path = h.home.join("sealed-source");
+    let args = ["plugin", "add", path.to_str().unwrap()];
+    assert!(assert_same(&h, &args, true, "sealed source terms"));
+    let got = observe(&h, &args, &Side::Native);
+    assert!(got.stdout.contains("[REDACTED]"), "{got:?}");
+    assert!(!got.stdout.contains("sealed-source"), "{got:?}");
+}
+
+#[test]
+fn plugin_add_copies_a_colon_in_a_local_folder_without_running_git() {
+    let mut h = home();
+    let source = h._dir.path().join("snap/home/work:plugin");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(
+        source.join("careerbrew-plugin.yaml"),
+        "name: colon-plugin\nversion: '1'\n",
+    )
+    .unwrap();
+    common::fake_tools(&mut h, &[("git", "touch \"$HOME/git-ran\"; exit 1")]);
+    let run = |side| {
+        restore(&h);
+        let got = common::observe_configured(&h, &["plugin", "add", "work:plugin"], side, |cmd| {
+            cmd.current_dir(&h.home);
+        });
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert!(!h.home.join("git-ran").exists());
+        assert!(h
+            .data
+            .join("plugins/colon-plugin/careerbrew-plugin.yaml")
+            .is_file());
+        got
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
 /// Without the right key or a readable lock, `plugin remove` changes nothing.

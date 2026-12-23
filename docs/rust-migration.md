@@ -12263,7 +12263,9 @@ The backup routes reject an occupied restore folder before staging a restore.
 The plugin installer preserves other installations during local add and refresh.
 It supports HTTPS and SSH checkouts through Git.
 Removal holds the inbox lock while deciding which items to purge.
-It also takes the record lock before rewriting any JSONL file that includes the plugin's origin.
+After acquiring the inbox lock, it scans each JSONL file under its record lock.
+The installer opens sealed terms with the vault before changing the installed copy. A local folder takes precedence over Git, even if its name contains a colon.
+Settings edits read and update the current settings under the shared lock.
 
 A work-only home can set the corporate role while keeping its profile and work files.
 The proof readers apply the same terminal and plugin policy as Python.

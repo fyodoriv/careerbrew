@@ -115,6 +115,33 @@ fn settings_edits_preserve_a_finite_decimal_as_python_does() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn settings_writers_merge_edits_made_while_the_lock_is_held() {
+    strict(NOW);
+    let h = home(false, false, "ladder: generic-swe\n");
+    common::restore(&h);
+    let settings = h.data.join("settings.yaml");
+    let lock_path = careerbrew_vault::lock::lock_path(&settings);
+    let lock = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let mut cmd = std::process::Command::new(common::BIN);
+    common::base(&mut cmd, &h);
+    let child = cmd
+        .args(["config", "set", "serve_port", "8800"])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let waiting = common::waiting_on_lock(&child, &lock_path);
+    fs::write(&settings, "ladder: generic-swe\nwork_end: '16:30'\n").unwrap();
+    drop(lock);
+    let result = child.wait_with_output().unwrap();
+    assert!(waiting, "the native writer must wait for the settings lock");
+    assert!(result.status.success(), "{result:?}");
+    let saved = fs::read_to_string(settings).unwrap();
+    assert!(saved.contains("work_end: '16:30'"), "{saved}");
+    assert!(saved.contains("serve_port: 8800"), "{saved}");
+}
+
 #[test]
 fn ambiguous_inputs_refuse_before_the_lock() {
     strict(NOW);

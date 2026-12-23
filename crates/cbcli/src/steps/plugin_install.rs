@@ -341,7 +341,8 @@ impl Prepared {
             Some(Value::String(rel)) => {
                 let path = root.join(rel);
                 if path.exists() {
-                    let text = std::fs::read_to_string(path).ok()?;
+                    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+                    let text = vault.store().read_text(&path, None, false).ok()??;
                     terms.extend(careerbrew_setup::redaction::term_lines(&text, 3));
                 }
             }
@@ -481,19 +482,25 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let _guard = careerbrew_vault::lock::acquire_parent(&plugins::lock_path(&ctx.root)).ok()?;
     let installed = read_installed(&ctx.root, &store)?;
     let allow_exec = args.flag("allow_exec");
+    let source = crate::events::expand_user(args.text("source")?, std::env::var("HOME").ok())?;
+    let source = std::env::current_dir().ok()?.join(source);
     let prepared = prepare_source(
         ctx,
         &store,
-        args.text("source")?,
+        source.to_str()?,
         allow_exec,
         None,
         false,
         false,
     )?
     .with_installed(installed)?;
-    // The printed line is redacted with the terms Python reads after the
-    // install, the new plugin's among them (the copy holds the same file).
-    let terms = prepared.terms_after(ctx)?;
+    // Python notices the new plugin's terms after installation. Open them
+    // now so a missing key stops before the installed tree changes.
+    let Some(terms) = prepared.terms_after(ctx) else {
+        return Some(super::recovery(
+            "could not read the plugin terms; check the terms file and local data key before retrying",
+        ));
+    };
     let line = format!(
         "added plugin {} {} (plugin:{}), exec_allowed={}",
         prepared.name,

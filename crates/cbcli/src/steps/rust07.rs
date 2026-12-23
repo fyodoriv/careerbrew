@@ -1311,37 +1311,12 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let origin = format!("plugin:{name}");
     let inbox = ctx.root.join("day/inbox.json");
     let inbox_lock = ctx.root.join("day/inbox.lock");
-    let mut paths = Vec::new();
-    if purge_data {
-        if !matches!(kind(&ctx.root.join("day"))?, Kind::Dir | Kind::Absent) {
-            return None;
-        }
-        purge_paths(&ctx.root, &folder, &mut paths)?;
-        if !super::regular_or_missing(&inbox) || !super::regular_or_missing(&inbox_lock) {
-            return failed();
-        }
-        paths.sort();
-    }
-    // Dry preflight detects damaged records before creating lock files or
-    // moving a plugin. Only paths with records to purge need write locks.
-    let mut changed = Vec::new();
-    if purge_data {
-        if purge_inbox(&store, &inbox, &origin).is_none() {
-            return unreadable();
-        }
-        for path in paths {
-            let Some((_, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
-            else {
-                return unreadable();
-            };
-            if removed > 0 {
-                let lock = careerbrew_vault::lock::lock_path(&path);
-                if !super::regular_or_missing(&lock) {
-                    return failed();
-                }
-                changed.push((path, lock));
-            }
-        }
+    if purge_data
+        && (!matches!(kind(&ctx.root.join("day"))?, Kind::Dir | Kind::Absent)
+            || !super::regular_or_missing(&inbox)
+            || !super::regular_or_missing(&inbox_lock))
+    {
+        return failed();
     }
     let mut guards = Vec::new();
     let mut removed_rows = 0;
@@ -1355,20 +1330,29 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         guards.push(guard);
         let Some((new_inbox, dropped)) = purge_inbox(&store, &inbox, &origin) else {
-            return failed();
+            return unreadable();
         };
         if dropped > 0 {
             inbox_edit = Some(new_inbox);
             removed_rows += dropped;
         }
-        for (path, lock) in changed {
+        let mut paths = Vec::new();
+        if purge_paths(&ctx.root, &folder, &mut paths).is_none() {
+            return unreadable();
+        }
+        paths.sort();
+        for path in paths {
+            let lock = careerbrew_vault::lock::lock_path(&path);
+            if !super::regular_or_missing(&lock) {
+                return failed();
+            }
             let Ok(guard) = careerbrew_vault::lock::acquire_exact(&lock) else {
                 return failed();
             };
             guards.push(guard);
             let Some((kept, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
             else {
-                return failed();
+                return unreadable();
             };
             if removed > 0 {
                 record_edits.push((path, kept));
