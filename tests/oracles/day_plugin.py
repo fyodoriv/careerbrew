@@ -104,6 +104,17 @@ def inputs():
         "plugins/demo/commands/team/review.md": "---\ndescription: Review the team queue.\n---\nReview the queue.\n",
     }
     first.append(case("run-subfolder", ["run", "--json"], nested))
+    # The normal daily order: the earlier commands run first, on the same home.
+    morning = [["start"]]
+    failed = {**home, "settings.yaml": "timezone: Etc/UTC\nwork_checkouts: []\nwork_signin_probe: /usr/bin/false\n"}
+    for name, args, files, before in (
+        ("check-after-start", ["check"], home, morning),
+        ("check-json-after-start", ["check", "--json"], home, morning),
+        ("end-after-start", ["end"], home, morning),
+        ("check-after-failed-signin", ["check", "--json"], failed, morning),
+        ("end-after-failed-signin", ["end"], failed, morning),
+    ):
+        first.append(case(name, args, files, before=before))
     seeded = {**home, "day/suggestions.jsonl": rows}
     first.append(case("suggest-again", suggest, seeded))
     return first
@@ -176,7 +187,10 @@ def answer(tree, scratch, case):
         "SHELL": "/bin/sh",
         "PYTHONPATH": str(tree / "src"),
     }
-    command = [sys.executable, "-m", "careerbrew", "day", *case["args"]]
+    day = [sys.executable, "-m", "careerbrew", "day"]
+    for step in case.get("before", []):
+        subprocess.run([*day, *step], cwd=tree, env=env, capture_output=True, check=True)
+    command = [*day, *case["args"]]
     if case.get("terminal"):
         code, stdout = on_terminal(command, cwd=tree, env=env)
     else:

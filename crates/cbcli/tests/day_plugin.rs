@@ -308,6 +308,16 @@ fn day_commands_in_a_plugin_home_are_native_and_match_python() {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let root = home_of(case, &base);
+        for step in case["before"].as_array().into_iter().flatten() {
+            let mut earlier = case.clone();
+            earlier["args"] = step.clone();
+            let out = native(&root, &base, &earlier).output().unwrap();
+            assert!(
+                out.status.success(),
+                "{} before {step}: {out:?}",
+                str_of(&case["name"])
+            );
+        }
         let mut command = native(&root, &base, case);
         let (code, stdout, stderr) = if case["terminal"] == json!(true) {
             let (code, text) = on_terminal(command);

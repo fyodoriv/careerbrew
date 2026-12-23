@@ -172,6 +172,7 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             ended: true,
             pages_off: !pages,
             ending: true,
+            daily: true,
             ..Opts::default()
         },
     )?;
