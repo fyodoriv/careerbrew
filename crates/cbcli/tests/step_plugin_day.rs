@@ -252,9 +252,7 @@ fn a_broken_plugin_ladder_stays_pythons_plan() {
     all_refuse(&h, PLANNER, "broken ladder");
 }
 
-/// Team work-hour defaults, each with the user's own settings. In the last
-/// one the user's start sits beside the team's end. Rust sends every such
-/// home to Python.
+/// Team work-hour defaults, including a user's start beside a team's end.
 const HOURS: &[(&str, &str)] = &[
     ("work_start: '08:00'", ""),
     ("work_end: '15:00'", ""),
@@ -281,13 +279,12 @@ fn team_home(default: &str, personal: &str, tasks: bool) -> Home {
     h
 }
 
-/// The empty-home half of #1483: here only the team check refuses.
 #[test]
-fn a_teams_work_hours_stay_pythons_plan_in_an_empty_home() {
+fn a_teams_work_hours_match_python_in_an_empty_home() {
     for (default, personal) in HOURS {
         let h = team_home(default, personal, false);
         for args in PLANNER {
-            refuses(&h, args, default);
+            assert_same(&h, args, true, default);
         }
     }
 }
@@ -388,29 +385,37 @@ fn team_refuses(default: &str, personal: &str) {
     planner_refuses(&team_home(default, personal, true), default);
 }
 
-#[test]
-fn a_teams_work_start_stays_pythons_plan() {
-    team_refuses(HOURS[0].0, HOURS[0].1);
+fn team_matches(default: &str, personal: &str) {
+    let home = team_home(default, personal, true);
+    for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
+        assert_same(&home, args, true, default);
+    }
+    refuses(&home, &["day", "send"], default);
 }
 
 #[test]
-fn a_teams_work_end_stays_pythons_plan() {
-    team_refuses(HOURS[1].0, HOURS[1].1);
+fn a_teams_work_start_matches_python() {
+    team_matches(HOURS[0].0, HOURS[0].1);
 }
 
 #[test]
-fn a_weekend_team_stays_pythons_plan() {
-    team_refuses(HOURS[2].0, HOURS[2].1);
+fn a_teams_work_end_matches_python() {
+    team_matches(HOURS[1].0, HOURS[1].1);
 }
 
 #[test]
-fn a_teams_wrap_time_stays_pythons_plan() {
-    team_refuses(HOURS[3].0, HOURS[3].1);
+fn a_weekend_team_matches_python() {
+    team_matches(HOURS[2].0, HOURS[2].1);
 }
 
 #[test]
-fn a_personal_start_beside_a_teams_end_stays_pythons_plan() {
-    team_refuses(HOURS[4].0, HOURS[4].1);
+fn a_teams_wrap_time_matches_python() {
+    team_matches(HOURS[3].0, HOURS[3].1);
+}
+
+#[test]
+fn a_personal_start_beside_a_teams_end_matches_python() {
+    team_matches(HOURS[4].0, HOURS[4].1);
 }
 
 #[test]

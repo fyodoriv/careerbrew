@@ -1119,7 +1119,38 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         }
         plan::Moment::Free(window) => window,
     };
-    let next = parts.now_task?;
+    if window <= 0 {
+        calendar_errors(ctx, errors, 1);
+        return Some(super::rust16::out(
+            "next: Work hours are over. Run `careerbrew day results` to review the day.\n".into(),
+            0,
+        ));
+    }
+    let failure = || {
+        Some(super::rust16::out(
+            "error: could not save the suggestion (breaks US-24)\n".into(),
+            1,
+        ))
+    };
+    let save_plan = || {
+        calendar_errors(ctx, errors, 1);
+        if let Some((record, count)) = &parts.kept {
+            let path = ctx.root.join(format!("day/plan-{}.json", today.day));
+            store.write_json_if_changed(&path, record).ok()?;
+            calendar_errors(ctx, errors, 1);
+            plan_event(ctx, planner.inputs.calendar.day(today.day.0).len(), *count);
+        }
+        Some(())
+    };
+    let Some(next) = parts.now_task else {
+        if save_plan().is_none() {
+            return failure();
+        }
+        return Some(super::rust16::out(
+            format!("next: {window} min free and nothing fits: review a PR or clear your inbox.\n"),
+            0,
+        ));
+    };
     if matches!(next, plan::NextTask::Fallback(_)) {
         return None;
     }
@@ -1189,20 +1220,8 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         row.push((Canon::Str("kind".into()), Canon::Str(kind.into())));
     }
     let row = Canon::Map(row);
-    let failure = || {
-        Some(super::rust16::out(
-            "error: could not save the suggestion (breaks US-24)\n".into(),
-            1,
-        ))
-    };
-    calendar_errors(ctx, errors, 1);
-    if let Some((record, count)) = &parts.kept {
-        let path = ctx.root.join(format!("day/plan-{}.json", today.day));
-        if store.write_json_if_changed(&path, record).is_err() {
-            return failure();
-        }
-        calendar_errors(ctx, errors, 1);
-        plan_event(ctx, planner.inputs.calendar.day(today.day.0).len(), *count);
+    if save_plan().is_none() {
+        return failure();
     }
     // `log_suggestion` keeps task and gate suggestions only.
     if kind != Some("study")

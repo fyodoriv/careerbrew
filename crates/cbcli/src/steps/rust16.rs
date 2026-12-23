@@ -104,10 +104,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.plugins_grant_business() {
         return None;
     }
-    if (name == "day.loop" || (name == "day.plan" && args.text("date").is_some()))
-        && team_work_hours(ctx)?
-    {
-        return None;
+    if matches!(name, "day.loop" | "day.next" | "day.plan") {
+        let team = team_work_hours(ctx)?;
+        if team && (name == "day.loop" || args.text("date").is_some()) {
+            return None;
+        }
     }
     // Python dates the PM lock by the team's work days.
     if name == "day.history"
