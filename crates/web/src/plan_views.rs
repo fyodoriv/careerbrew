@@ -146,7 +146,11 @@ fn planned_horizon(
 /// time. The build is its own, so each plan it computes logs `day.plan`.
 pub fn all(ctx: &Context, dist: &Path) -> Option<J> {
     let at = focus_views::clock(ctx)?;
-    // What can refuse and writes nothing comes before the planner.
+    one_offset_each(ctx, &at, 1)?;
+    // The planner refuses before it writes. Tomorrow reads an eighth day when
+    // the next workday is a week away.
+    let loaded = load(ctx, dist, &at, 8)?;
+    // These two can make `work/`, so they come after the planner's refusals.
     let stale = focus_views::stale(ctx, &at)?;
     let mut ladder_horizons = Vec::new();
     let mut ladder = Vec::new();
@@ -156,9 +160,6 @@ pub fn all(ctx: &Context, dist: &Path) -> Option<J> {
         ladder_horizons.push(parts.next()?.1);
         ladder = parts.collect();
     }
-    one_offset_each(ctx, &at, 1)?;
-    // Tomorrow reads an eighth day when the next workday is a week away.
-    let loaded = load(ctx, dist, &at, 8)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let (planner, now) = (&loaded.planner, loaded.day_plan.now);
     let next = tomorrow(planner, now, &labels)?;
