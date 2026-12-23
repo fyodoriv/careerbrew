@@ -12240,7 +12240,8 @@ The first census uses the audit heads for retained data (#1821,
 
 **Focus promotion context (#1831).** Quarter, Year and Company use the
 planner's task-link reader when a competency ID matches a stored task.
-They also show its project, if one links to the task.
+They also show its project, if one links to the task. Focus explains a
+missing ladder or level and reads stale HTTP links with either scheme case.
 
 Today, Week and the planner parts of Focus read team work hours and work
 days when personal settings omit them. The planner uses its existing

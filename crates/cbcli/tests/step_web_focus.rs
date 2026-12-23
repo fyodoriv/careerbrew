@@ -359,6 +359,24 @@ fn the_focus_blocks_answer_as_python() {
                 assert_eq!(std::fs::read_to_string(task_path).unwrap(), tasks);
                 assert_eq!(std::fs::read_to_string(project_path).unwrap(), projects);
                 check_installed_plugin_dashboard(&home);
+                std::fs::write(
+                    home.data.join("settings.yaml"),
+                    "timezone: Etc/UTC\nladder: synthetic-missing\n",
+                )
+                .unwrap();
+                assert_eq!(
+                    native("year").as_deref(),
+                    expected["missing_ladder"].as_str()
+                );
+                std::fs::write(
+                    home.data.join("work/projects.yaml"),
+                    "projects:\n  a:\n    sources:\n    - {kind: url, ref: 'HTTPS://example.com'}\n",
+                )
+                .unwrap();
+                assert_eq!(
+                    native("stale").as_deref(),
+                    expected["uppercase_link"].as_str()
+                );
             }
             "focus-filled" => {
                 // 7 of zeta's and alpha's sources are stale tracked ones.
@@ -370,7 +388,6 @@ fn the_focus_blocks_answer_as_python() {
                     "settings.yaml",
                     "selected_team: [synthetic]\n",
                 );
-                forwards(&home, "year", "settings.yaml", "ladder: missing\n");
                 forwards(
                     &home,
                     "company",
@@ -387,7 +404,7 @@ fn the_focus_blocks_answer_as_python() {
                     &home,
                     "stale",
                     "work/projects.yaml",
-                    "projects:\n  a:\n    sources:\n    - {kind: url, ref: 'HTTPS://example.com'}\n",
+                    "projects:\n  a:\n    sources:\n    - {kind: url, ref: 7}\n",
                 );
                 check_front(&home);
                 std::env::set_var("CAREERBREW_NOW", "2027-03-14T02:30");

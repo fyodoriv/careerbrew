@@ -93,9 +93,10 @@ fn link_host(reference: &str) -> Option<String> {
     if !reference.contains("://") {
         return Some(String::new());
     }
-    let rest = reference
-        .strip_prefix("https://")
-        .or_else(|| reference.strip_prefix("http://"))?;
+    let (scheme, rest) = reference.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
     let authority = rest.split('/').next()?;
     let plain = authority
         .bytes()
@@ -438,7 +439,41 @@ pub(crate) fn ladder_block(
     let ladder_id = chosen("ladder", "generic-swe")?;
     let level = chosen("target_level", "senior")?;
     let ladders = promo::ladders().ok()?;
-    let ladder = ladders.get(&ladder_id).filter(|l| plain_ladder(l))?;
+    let failure = |message: String| {
+        let label = match block {
+            "quarter" => "This quarter",
+            "year" => "This year",
+            _ => "This company",
+        };
+        vec![(
+            "horizon",
+            json::obj(vec![
+                ("id", json::s(block)),
+                ("label", json::s(label)),
+                ("items", J::List(Vec::new())),
+                ("empty", json::s(format!("Fix the ladder first: {message}"))),
+            ]),
+        )]
+    };
+    let Some(ladder) = ladders.get(&ladder_id) else {
+        let names = ladders.keys().cloned().collect::<Vec<_>>();
+        return Some(failure(format!(
+            "unknown ladder {ladder_id}; have {}",
+            py::list_repr(&names)
+        )));
+    };
+    let levels = ladder["levels"]
+        .as_array()?
+        .iter()
+        .map(|value| value.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    if !levels.contains(&level) {
+        return Some(failure(format!(
+            "level {level} not in {}",
+            py::list_repr(&levels)
+        )));
+    }
+    plain_ladder(ladder).then_some(())?;
     plain_evidence(ctx)?;
     let projects = joined_projects(ctx)?;
     let context = crate::plan_views::read_task_context(&ctx.root)?;
