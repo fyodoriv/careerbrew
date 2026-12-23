@@ -970,7 +970,8 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     );
     assert_eq!(
         std::fs::read_to_string(h.home.join("seen")).unwrap(),
-        "uv\nbash\nbash\nuv\nagentbrew\n"
+        // bash: the native program check, its build, then the launcher.
+        "uv\nbash\nbash\nbash\nuv\nagentbrew\n"
     );
 
     std::fs::remove_file(h._dir.path().join("launcher-bin/careerbrew")).unwrap();
