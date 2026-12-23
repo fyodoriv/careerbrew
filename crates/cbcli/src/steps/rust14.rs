@@ -928,7 +928,7 @@ fn no_live_sources(root: &Path) -> bool {
     absent(root, "work/live-sources.yaml")
 }
 
-/// Read a regular CLI input once. Leave stdin and other users' homes to Python.
+/// Resolve a regular file input for a CLI command.
 fn input_file(name: &str) -> Option<std::path::PathBuf> {
     if name == "-" {
         return None;
@@ -1025,7 +1025,11 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
         return None;
     }
     let replacement = if let Some(name) = input {
-        let text = std::fs::read_to_string(input_file(name)?).ok()?;
+        let text = if name == "-" {
+            super::stdin_text()?
+        } else {
+            std::fs::read_to_string(input_file(name)?).ok()?
+        };
         let config = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
         if !terms.is_empty() && !one_line_texts(&config) {
             return None;
@@ -1101,14 +1105,15 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
         return None;
     }
     let check = match args.text("check").filter(|name| !name.is_empty()) {
-        Some(name) => Some(input_file(name)?),
+        Some("-") => Some(Ok(super::stdin_text()?)),
+        Some(name) => Some(careerbrew_live::read_plain(&input_file(name)?)),
         None => None,
     };
     let result = careerbrew_live::cli::review_ask_with_view(
         &ctx.root,
         args.text("url")?,
         args.list("reviewer"),
-        check.as_deref(),
+        check,
         show,
         terms,
     );

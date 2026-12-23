@@ -1617,16 +1617,11 @@ const NOT_A_LIST: &str =
 /// `work feed research ID FILE`: `cmd_work_feed` and `feed.research`.
 fn feed_research(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    let file = feed_file(args.text("file")?)?;
     let root = &ctx.root;
     if !printable(id) {
         return None;
     }
-    let meta = std::fs::metadata(&file).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = read_feed_input(args.text("file")?)?;
     match python_json(&text) {
         PyJson::Rejects => return done_code(NOT_JSON.to_owned(), 2),
         PyJson::Unknown => return None,
@@ -2016,6 +2011,15 @@ fn feed_file(name: &str) -> Option<std::path::PathBuf> {
     crate::events::expand_user(name, std::env::var("HOME").ok()).map(Into::into)
 }
 
+fn read_feed_input(name: &str) -> Option<String> {
+    if name == "-" {
+        return super::stdin_text();
+    }
+    let path = feed_file(name)?;
+    path.is_file().then_some(())?;
+    std::fs::read_to_string(path).ok()
+}
+
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust09::populated::{memory, ready, Ingest};
     use careerbrew_feed::transcript;
@@ -2100,16 +2104,11 @@ fn json_start(c: char) -> bool {
     matches!(c, '"' | '{' | '[' | 'n' | 't' | 'f' | 'N' | 'I' | '-') || c.is_ascii_digit()
 }
 
-/// Validate all lines before ingest. Stdin cannot be read twice on hand-over.
+/// Validate all lines before ingest.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let file = feed_file(args.text("file")?)?;
+    let text = read_feed_input(args.text("file")?)?;
     let plugin = args.text("plugin").unwrap_or("");
     let source = args.text("source").unwrap_or("");
-    let meta = std::fs::metadata(&file).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    let text = std::fs::read_to_string(file).ok()?;
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     // `str.splitlines` also splits
     // on these; `str.strip` and `str.trim` differ on \x1c to \x1f.
@@ -3382,11 +3381,14 @@ fn feed_pending(ctx: &Ctx) -> Option<Outcome> {
 
 fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    let raw = args.text("json")?;
-    // `-` reads stdin: Python runs it.
-    if raw == "-" {
-        return None;
-    }
+    let input;
+    let raw = match args.text("json")? {
+        "-" => {
+            input = super::stdin_text()?;
+            input.as_str()
+        }
+        text => text,
+    };
     let refused = |message| cli_error(ctx, "work.feed", "feederror", message);
     match python_json(raw) {
         PyJson::Rejects => return refused("analysis must be a valid JSON object"),

@@ -56,7 +56,41 @@ NATIVE_HANDOFF = frozenset({"start", "checkup", "serve"})
 # Hand-over routes the console script `exec`s in place (rust-28a3): `server.start_background` records the pid of the
 # `careerbrew serve` it starts, so that pid must stay the one that listens (console script, binary, then Python).
 NATIVE_EXEC = frozenset({"serve"})
-NATIVE_STDIN = {"day.sessions-page"}  # native actions that read stdin: the console script reads it first (_native_route)
+NATIVE_STDIN = {
+    "work.feed.add": (3, {"--plugin", "--source"}, None, 0),
+    "work.feed.research": (3, set(), None, 1),
+    "work.feed.analyze": (3, {"--json"}, "--json", None),
+    "work.live.start": (3, {"--sources"}, "--sources", None),
+    "work.review-ask": (2, {"--check", "--reviewer"}, "--check", None),
+}
+
+
+def _uses_native_stdin(name: str, rest: list[str]) -> bool:
+    if name == "day.sessions-page":
+        return not any(arg.startswith("--s") for arg in rest)
+    if name not in NATIVE_STDIN:
+        return False
+    depth, flags, stdin_flag, position = NATIVE_STDIN[name]
+    args = iter(rest[depth:])
+    positional = []
+    value = None
+    for arg in args:
+        if arg == "--":
+            positional.extend(args)
+            break
+        if arg.startswith("--"):
+            option, equals, inline = arg.partition("=")
+            match = [flag for flag in flags if flag.startswith(option)]
+            if len(match) != 1:
+                return False
+            supplied = inline if equals else next(args, None)
+            if supplied is None or (not equals and supplied.startswith("--")):
+                return False
+            if match[0] == stdin_flag:
+                value = supplied
+        else:
+            positional.append(arg)
+    return value == "-" if position is None else positional[position:] == ["-"]
 
 
 def _native_routes() -> dict[str, str]:
@@ -176,10 +210,13 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     # An action that reads a piped stdin gets it read here first: a refusal (exit 64) then hands the same text to Python.
     # A flag form (--save-url, --show-url) and a terminal never read stdin, so a pipe that stays open cannot hang them.
     piped = None
-    if name in NATIVE_STDIN and not any(arg.startswith("--s") for arg in rest) and sys.stdin is not None and not sys.stdin.isatty():
+    if _uses_native_stdin(name, rest) and sys.stdin is not None and not sys.stdin.isatty():
         if getattr(sys.stdin, "buffer", None) is None:
-            return None  # a text-only stdin (a test's StringIO) has no bytes to hand over: Python reads it
+            return None  # a text-only stdin has no bytes to hand over
+        if name in NATIVE_STDIN and (sys.stdin.encoding or "").lower().replace("_", "-") not in {"utf-8", "utf8"}:
+            return None
         piped = sys.stdin.buffer.read()
+        child_env["CAREERBREW_NATIVE_STDIN_BUFFERED"] = "1"
     try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
         if piped is None:
             done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
@@ -188,11 +225,13 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     except KeyboardInterrupt:
         return 130  # Ctrl-C reached the child too; exit as a shell would, with no traceback
     except OSError:  # present and executable, but it cannot start (wrong architecture, bad interpreter)
-        count("cli.native_fallback", name, "binary")
-        return None
-    if done.returncode == NATIVE_UNSUPPORTED:  # nothing it printed is shown, so Python never runs after native output
-        reason = next((word for word in events.HANDOVER_REASONS if done.stderr == word.encode()), "legacy")
-        count("cli.native_unsupported", name, reason)
+        done = None
+    if done is None or done.returncode == NATIVE_UNSUPPORTED:
+        if done is None:
+            count("cli.native_fallback", name, "binary")
+        else:
+            reason = next((word for word in events.HANDOVER_REASONS if done.stderr == word.encode()), "legacy")
+            count("cli.native_unsupported", name, reason)
         if piped is not None:
             import io
 

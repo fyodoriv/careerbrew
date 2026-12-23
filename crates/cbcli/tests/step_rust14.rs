@@ -930,7 +930,7 @@ fn configured_start_and_status_match_python() {
     assert_refused(
         &config,
         &["work", "live", "start", "--sources", "-"],
-        "stdin remains unread",
+        "empty stdin uses the saved source config through Python",
     );
     for (id, files) in [
         (
@@ -1374,6 +1374,125 @@ fn scheduled_notification_reaches_alerter_from_the_installed_binary() {
         shown.exists(),
         "detached notification did not reach alerter"
     );
+}
+
+fn observe_piped(home: &Home, args: &[&str], body: &str, side: &Side) -> Observed {
+    let path = home._dir.path().join("piped-input");
+    std::fs::write(&path, body).unwrap();
+    restore(home);
+    observe_configured(home, args, side, |cmd| {
+        cmd.stdin(std::fs::File::open(&path).unwrap());
+    })
+}
+
+fn assert_piped_parity(home: &Home, args: &[&str], body: &str) {
+    let want = observe_piped(home, args, body, &Side::Python);
+    assert_eq!(want.code, Some(0), "{args:?}: {want:?}");
+    assert_eq!(
+        observe_piped(home, args, body, &Side::Native),
+        want,
+        "{args:?}"
+    );
+    assert_eq!(
+        observe_piped(home, args, body, &Side::Console),
+        want,
+        "{args:?}"
+    );
+}
+
+#[test]
+fn work_commands_consume_stdin_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "work-piped-input",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:CB_T', user: me}]\n",
+            ),
+            (
+                "work/feed/events.jsonl",
+                concat!(
+                    r#"{"id":"ev-1","at":"2026-11-20T08:00:00Z","source":"chat","kind":"dm","title":"Synthetic ask","triage":"act","links":["https://example.invalid/item"]}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_T", "synthetic-token");
+    for (args, body) in [
+        (
+            &["work", "feed", "add", "-", "--source", "chat"][..],
+            concat!(
+                r#"{"id":"ev-2","at":"2026-11-20T08:30:00Z","title":"Synthetic event","source":"chat","kind":"dm"}"#,
+                "\r\n",
+            ),
+        ),
+        (
+            &["work", "feed", "analyze", "ev-1", "--json=-"][..],
+            r#"{"summary":"Synthetic summary","project":"","needs_user":true}"#,
+        ),
+        (
+            &["work", "feed", "research", "ev-1", "-"][..],
+            r#"[{"url":"https://example.invalid/item","summary":"Synthetic notes"}]"#,
+        ),
+        (
+            &["work", "live", "start", "--sources", "-"][..],
+            SOURCES_YAML,
+        ),
+        (
+            &[
+                "work",
+                "review-ask",
+                "https://github.com/example/shop/pull/7",
+                "--check",
+                "-",
+            ][..],
+            "@ana-dev @ben-dev\n",
+        ),
+    ] {
+        assert_piped_parity(&home, args, body);
+    }
+}
+
+#[test]
+fn stdin_reaches_python_after_native_validation_refuses() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "work-piped-handover",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    let args = ["work", "feed", "add", "-"];
+    // Python accepts and stringifies the numeric ID. Rust leaves that input
+    // to Python after parsing the stream and before writing the feed.
+    let body = concat!(
+        r#"{"id":42,"at":"2026-11-20T08:30:00Z","title":"Synthetic event","source":"chat","kind":"dm"}"#,
+        "\n",
+    );
+    let native = observe_piped(&home, &args, body, &Side::Native);
+    assert_eq!(native.code, Some(64), "{native:?}");
+    assert!(native.events.is_empty());
+    assert!(!home.data.join("work/feed").exists());
+    let want = observe_piped(&home, &args, body, &Side::Python);
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert!(want.stdout.starts_with("added 1 event(s)"), "{want:?}");
+    let mut console = observe_piped(&home, &args, body, &Side::Console);
+    let handover = console
+        .events
+        .iter()
+        .position(|row| row.contains("cli.native_unsupported"))
+        .unwrap();
+    console.events.remove(handover);
+    assert_eq!(console, want);
 }
 
 #[test]

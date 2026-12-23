@@ -22,6 +22,24 @@ use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
 use std::path::PathBuf;
 
+/// Read in-memory launcher input. It retains the bytes for a pre-write
+/// handover. A direct invocation can read its own nonterminal stdin.
+fn stdin_text() -> Option<String> {
+    use std::io::{IsTerminal, Read};
+
+    let stdin = std::io::stdin();
+    if stdin.is_terminal()
+        || (std::env::var_os("CAREERBREW_NATIVE_REASON").is_some()
+            && std::env::var_os("CAREERBREW_NATIVE_STDIN_BUFFERED").as_deref()
+                != Some(std::ffi::OsStr::new("1")))
+    {
+        return None;
+    }
+    let mut text = String::new();
+    stdin.lock().read_to_string(&mut text).ok()?;
+    Some(text.replace("\r\n", "\n").replace('\r', "\n"))
+}
+
 // The domain crates step modules may call, linked up front (Cargo.toml) so
 // that parallel step pull requests never edit the manifest. A module that
 // calls one makes its line redundant; leave the line until every step lands.

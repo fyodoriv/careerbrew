@@ -12876,3 +12876,8 @@ sign-in, adapters the native commands cannot run, queue decisions that can
 lose work, standard input, installed plugin routes outside the proven cases,
 recovery of incomplete plugin installs, and live cycles that open links.
 The new Python comparisons run in hosted native-cli.
+
+The console launcher buffers piped input in memory for the work commands that
+accept `-`. Native handlers for feed add, analyze and research, live start,
+and review checking use the same validation as their file or inline forms.
+When Rust hands over before a write, Python receives the same input bytes.

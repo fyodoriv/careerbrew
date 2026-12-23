@@ -325,14 +325,14 @@ impl PipeEmpty for String {
 }
 
 pub fn review_ask(root: &Path, url: &str, extra: &[String], check: Option<&Path>) -> Value {
-    review_ask_with_view(root, url, extra, check, false, &[])
+    review_ask_with_view(root, url, extra, check.map(read_plain), false, &[])
 }
 
 pub fn review_ask_with_view(
     root: &Path,
     url: &str,
     extra: &[String],
-    check: Option<&Path>,
+    check: Option<crate::Result<String>>,
     show: bool,
     terms: &[String],
 ) -> Value {
@@ -341,7 +341,7 @@ pub fn review_ask_with_view(
         format!("{}\n", careerbrew_policy::outputs::redact(line, terms))
     };
     let result = if let Some(check) = check {
-        read_plain(check).and_then(|text| review::check_pr(root, url, &text)).map(|result| {
+        check.and_then(|text| review::check_pr(root, url, &text)).map(|result| {
             if !truthy(field(&result, "ok")) {
                 return invocation(1, say(format!("refused: the draft names {} person(s) and {} group handle(s); this PR needs {} named people (group handles do not count) (breaks US-90)", result["people"].as_i64().unwrap_or_default(), result["groups"].as_i64().unwrap_or_default(), result["needed"].as_i64().unwrap_or_default())));
             }
