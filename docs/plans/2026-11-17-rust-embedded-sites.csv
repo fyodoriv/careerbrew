@@ -154,7 +154,6 @@ embedded,tests/e2e/us-65-standup-report.sh,"python3 -c 'import json; print(json.
 embedded,tests/e2e/us-66-llm-evals.sh,"""$ROOT/.venv/bin/python"" - ""$EVALS_LABELS"" <<'PY'",rust-27
 embedded,tests/e2e/us-66-llm-evals.sh,"crit=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print(sum(len(c[""expect""]) for f in glob.glob(""evals/cases/*.yaml"") for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c))')""",rust-27
 embedded,tests/e2e/us-66-llm-evals.sh,"n=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print(sum(1 for f in glob.glob(""evals/cases/*.yaml"") for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c))')""",rust-27
-embedded,tests/e2e/us-66-llm-evals.sh,"out=""$(""$ROOT/.venv/bin/python"" - ""$ROOT/evals/run.py"" ""$SCRATCH/eval-repo"" <<'PYCASE'",rust-27
 embedded,tests/e2e/us-66-llm-evals.sh,"prompts=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print(len({(c.get(""skill""), c[""input""]) for f in glob.glob(""evals/cases/*.yaml"") for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c}))')""",rust-27
 embedded,tests/e2e/us-66-llm-evals.sh,"third=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print([c[""id""] for f in sorted(glob.glob(""evals/cases/*.yaml"")) for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c][2])')""",rust-27
 embedded,tests/e2e/us-71-web-sign-in.sh,"tok=""$(data_cat day/web-token.json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""token""])')""",rust-27

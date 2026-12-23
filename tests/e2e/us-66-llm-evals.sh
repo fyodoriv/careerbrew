@@ -17,19 +17,32 @@ for _ in $(seq 100); do [ -s "$SCRATCH/port" ] && break; sleep 0.1; done
 [ -s "$SCRATCH/port" ] || fail "the fake judge listens"
 export EVALS_LLM_URL="http://127.0.0.1:$(cat "$SCRATCH/port")/v1"
 ev() { (cd "$ROOT" && evals/run.sh "$@"); }
-n="$(cd "$ROOT" && .venv/bin/python -c 'import glob, yaml; print(sum(1 for f in glob.glob("evals/cases/*.yaml") for c in yaml.safe_load_all(open(f)) if c and "cli" not in c))')"
+cases="$(ev --list)" || fail "the native runner lists the cases"
+n="$(jq '[.[] | select(has("cli") | not)] | length' <<< "$cases")"
 [ "$n" -ge 20 ] || fail "at least 20 LLM-judged cases exist to label (found $n)"
+
+# Replay the retired Python runner against the same cases and the same fake judge.
+# Its cache and labels belong to this replay, so neither can change the native run.
+git -C "$ROOT" show ad7f8335ca7c061cea7a408f8be35ebe130c2520:evals/run.py > "$SCRATCH/reference-run.py" ||
+  fail "the pinned Python runner is available in the full test checkout"
+EVALS_CACHE="$SCRATCH/reference-cache" EVALS_LABELS="$SCRATCH/reference-labels.jsonl" \
+  EVALS_LLM=1 "$ROOT/.venv/bin/python" "$SCRATCH/reference-run.py" > "$SCRATCH/reference-report" ||
+  fail "the Python report succeeds on the fake judge"
+: > "$SCRATCH/requests.log"
 
 # Happy: EVALS_LLM=1 answers and judges every input/expect case on the local route, one criterion per call.
 out="$(EVALS_LLM=1 ev 2>/dev/null)" || { printf '%s\n' "$out" >&2; fail "EVALS_LLM=1 evals/run.sh exits 0 while the judge is not trusted yet"; }
+printf '%s\n' "$out" > "$SCRATCH/native-report"
+diff -u "$SCRATCH/reference-report" "$SCRATCH/native-report" ||
+  fail "the Python and Rust reports agree"
 expect "$out" "llm: $n case(s) answered on route local" "every input/expect case is answered on the local route"
 expect "$out" "$n LLM-judged cases judged, 0 failure(s)" "every case is judged; an untrusted judge fails nothing"
 expect "$out" "start-session-proposes-one-step: judged fail (criterion 2: FAIL, fake judge) [judge not trusted yet]" "a judged failure names its criterion"
 expect "$out" "decision: COLLECT: 0/20 labels" "with no labels the judge is not trusted"
-crit="$(cd "$ROOT" && .venv/bin/python -c 'import glob, yaml; print(sum(len(c["expect"]) for f in glob.glob("evals/cases/*.yaml") for c in yaml.safe_load_all(open(f)) if c and "cli" not in c))')"
+crit="$(jq '[.[] | select(has("cli") | not) | .expect | length] | add' <<< "$cases")"
 [ "$(grep -c ' judge ' "$SCRATCH/requests.log")" = "$crit" ] || fail "one judge call per criterion ($crit)"
 # Answers are cached by their inputs (the skill and the prompt), so two cases that share both share one answer call.
-prompts="$(cd "$ROOT" && .venv/bin/python -c 'import glob, yaml; print(len({(c.get("skill"), c["input"]) for f in glob.glob("evals/cases/*.yaml") for c in yaml.safe_load_all(open(f)) if c and "cli" not in c}))')"
+prompts="$(jq '[.[] | select(has("cli") | not) | [.skill, .input]] | unique | length' <<< "$cases")"
 [ "$(grep -c ' answer ' "$SCRATCH/requests.log")" = "$prompts" ] || fail "one answer call per distinct prompt ($prompts)"
 # A frozen case is outside this run: no answer, no verdict and no label of it counts.
 printf 'tune: [start-session-proposes-one-step]\n' > "$SCRATCH/frozen.yaml"
@@ -45,7 +58,7 @@ expect "$out" "label it: evals/run.sh label start-session-proposes-one-step pass
 expect "$(ev label start-session-proposes-one-step pass)" "(1/20 labels)" "label records the owner's verdict"
 ev show start-session-refrains-on-trivia >/dev/null
 ev label start-session-refrains-on-trivia pass >/dev/null
-third="$(cd "$ROOT" && .venv/bin/python -c 'import glob, yaml; print([c["id"] for f in sorted(glob.glob("evals/cases/*.yaml")) for c in yaml.safe_load_all(open(f)) if c and "cli" not in c][2])')"
+third="$(jq -r '[.[] | select(has("cli") | not)][2].id' <<< "$cases")"
 expect "$(ev show)" "case: $third" "show moves on to the next unlabeled case"
 ev label "$(ev show | sed -n 's/^case: \([^ ]*\).*/\1/p')" pass >/dev/null
 [ "$(wc -l < "$EVALS_LABELS" | tr -d ' ')" = 3 ] || fail "three labels, one line each"
@@ -95,19 +108,7 @@ expect "$out" "data root" "the protected cache refusal names the boundary"
 mkdir -p "$SCRATCH/eval-repo/evals/cases" "$SCRATCH/eval-repo/skills"
 printf 'id: synthetic\ninput: synthetic-private-canary\n' > "$CAREERBREW_HOME/work/case.yaml"
 ln -s "$CAREERBREW_HOME/work/case.yaml" "$SCRATCH/eval-repo/evals/cases/case.yaml"
-out="$("$ROOT/.venv/bin/python" - "$ROOT/evals/run.py" "$SCRATCH/eval-repo" <<'PYCASE'
-import importlib.util
-import sys
-from pathlib import Path
-from careerbrew import paths
-spec = importlib.util.spec_from_file_location("synthetic_eval_runner", sys.argv[1])
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-module.ROOT = Path(sys.argv[2])
-paths.REPO_ROOT = module.ROOT
-raise SystemExit(module.main(["show"]))
-PYCASE
-)" && fail "protected case source is refused"
+out="$(CAREERBREW_RUST23_REPO="$SCRATCH/eval-repo" ev show)" && fail "protected case source is refused"
 expect "$out" "data root" "the protected source refusal names the boundary"
 refute "$out" "synthetic-private-canary" "the refusal hides source content"
 echo "ok US-66 llm evals"

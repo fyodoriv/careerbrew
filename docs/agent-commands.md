@@ -76,7 +76,7 @@ Native commands that use the generated argument parser accept both
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `evals/run.py` and `src/careerbrew/judge.py`. This component leaves dispatch unchanged.
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `evals/run.py` and `src/careerbrew/judge.py`. The native dispatch now runs through `evals/run.sh`.
 Resource measurements wait for the hosted migration batch.
 
 The same test also compares deterministic orchestration on isolated skills,

@@ -230,8 +230,7 @@ Baseline 326da8b3b uses script commands in the opt-in runner. The hosted migrati
 
 The first comparison found that CLI coverage still depends on the actual
 arguments. The reference passed 67 CLI cases. The native runner completed
-45 and reported 23 failures, including unsupported invocations. Keep
-`CHECK_EVALS=1` on the current script unless the caller selects the probe.
+45 and reported 23 failures, including unsupported invocations. The native CLI probe stays available to track this coverage. The regression wrapper uses Rust for orchestration and calls the normal app CLI for fixtures.
 
 - **Hypothesis**: A separate `native-evals` step can expose missing CLI coverage without changing the default eval runner. Neither eval path can reuse a previous success when external inputs change.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps` compares command selection, current-build artifacts, failure propagation and old cache entries on isolated fixtures. Run the probe with synthetic labels to confirm it reports the outstanding CLI failures.
@@ -244,7 +243,7 @@ the same Rust checks as the [opt-in Git hooks](privacy.md#native-hook-checks-303
 For `leaks`, select an existing absolute `CAREERBREW_HOME` and supply the
 existing key when encrypted. This step always checks current terms.
 
-With `CHECK_EVALS=1`, select `evals` for the reference script. To test the
+With `CHECK_EVALS=1`, select `evals` for the regression wrapper. To test the
 native CLI alone, run this probe from the repository root.
 
 ```bash

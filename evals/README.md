@@ -82,15 +82,15 @@ The `EVALS_LLM=1` run below keeps its older rule (20 labels, 85%) and is not the
 `EVALS_LLM=1 evals/run.sh` also runs every `input:` + `expect:` case on the
 routes in `config/models.yaml` (`judge.answer_route` answers with the case's
 skill as its prompt; `judge.route`, the local one, grades each criterion in its
-own call). Code: `src/careerbrew/judge.py`.
+own call). Code: `crates/voice/src/judge.rs`.
 
 - **Trust**: judged failures fail the run only once the judge agrees with your
   labels on at least 85% of at least 20 labeled cases. Until then they are
   listed with `[judge not trusted yet]`. Below 70%, switch to code graders.
-- When `CAREERBREW_HOME` names a folder, `evals/run.sh` runs ordinary `show`,
-  `label` and `agreement` commands in Rust even with `EVALS_FROZEN=off`.
-  Use `EVALS_BIN` to select a built `eval-cases` binary. The wrapper otherwise
-  uses Cargo. The regression run without arguments still uses Python.
+- `evals/run.sh` uses the Rust runner for regression and owner commands.
+  With no arguments it runs CLI cases through the checkout's usual CLI.
+  Set `EVALS_CLI_BIN` to select another CLI executable for those cases.
+  Use `EVALS_BIN` to select a built `eval-cases` binary.
 - **Label** (you, the owner): `evals/run.sh show` prints the next unlabeled
   case, its criteria, and its answer. Read it, then run
   `evals/run.sh label <case> pass` (it meets every criterion) or `... fail`.
@@ -150,7 +150,7 @@ its temporary files.
 ### Native runner cutover prediction (#1803)
 
 - **Hypothesis**: The Rust orchestration preserves the regression and owner reports when both runners use the same CLI fixtures and fake judge.
-- **Measurement**: Run the hosted `checks` and `xtask` parts. The US-66 fake-judge story checks the verdicts, counts and agreement against the recorded Python behavior.
+- **Measurement**: Run the hosted `checks` and `xtask` parts. The US-66 fake-judge story compares the full report from Rust with the pinned Python runner on the same fixtures.
 - **Success**: 100% of the compared synthetic report rows agree and 1 Python eval entry point is removed.
 - **Pivot**: Keep the original path if 1 report mismatch persists after 2 fixes or a synthetic data boundary fails.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
