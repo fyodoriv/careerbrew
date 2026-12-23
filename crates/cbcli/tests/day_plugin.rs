@@ -318,6 +318,12 @@ fn day_commands_in_a_plugin_home_are_native_and_match_python() {
                 str_of(&case["name"])
             );
         }
+        if let Some([name, old, new]) = case["edit"].as_array().map(Vec::as_slice) {
+            let path = root.join(str_of(name));
+            let text = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(text.matches(str_of(old)).count(), 1, "{}", case["name"]);
+            std::fs::write(path, text.replace(str_of(old), str_of(new))).unwrap();
+        }
         let mut command = native(&root, &base, case);
         let (code, stdout, stderr) = if case["terminal"] == json!(true) {
             let (code, text) = on_terminal(command);
@@ -458,6 +464,21 @@ fn day_start_reads_a_step_that_the_refresh_brought() {
     let rows = got["preflight"].as_array().unwrap();
     let files = rows.iter().find(|r| r["check"] == "step-files").unwrap();
     assert_eq!(files["ok"], json!(true), "{files}");
+}
+
+/// A plugin added without `--allow-exec` runs no recheck command: the
+/// question stays open and the marker file is not made.
+#[test]
+fn day_start_runs_no_recheck_of_a_plugin_without_allow_exec() {
+    let (_temp, base, case) = served("start-plugin-recheck", |_| {});
+    let out = native(&base.join("data"), &base, &case).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(!base.join("marker").exists());
+    let text = std::fs::read_to_string(base.join("data/day/work-2026-11-04.json")).unwrap();
+    let day: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(day["questions"][0]["closed"], json!(""));
+    let got: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(got.to_string().contains("--allow-exec"), "{got}");
 }
 
 /// A terminal shows the missing paths, so the JSON text passes the terms.
