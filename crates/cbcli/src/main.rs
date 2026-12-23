@@ -15,6 +15,18 @@ fn main() {
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
+    if let [command, program] = args.as_slice() {
+        if command == "__mcp-github-headers" {
+            let Some(headers) =
+                careerbrew_cli::steps::github_headers(std::path::Path::new(program))
+            else {
+                std::process::exit(1);
+            };
+            std::process::exit(i32::from(
+                std::io::stdout().write_all(headers.as_bytes()).is_err(),
+            ));
+        }
+    }
     // The native web front's own request: no command, so no parser and no
     // `cli.command` row.
     if args == ["__web-daylog"] {

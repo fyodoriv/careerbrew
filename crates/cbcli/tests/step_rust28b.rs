@@ -1445,3 +1445,78 @@ fn start_and_run_with_a_growth_goal_match_python() {
     let view: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
     assert!(view["growth"]["goal"].is_object());
 }
+
+#[test]
+fn day_start_repairs_github_launchd_headers_like_python() {
+    strict(NOW);
+    let mut home = home("repair-github-launchd", &[ZONE, PLAIN]);
+    let used = home._dir.path().join("gh-called");
+    let used_path = used.to_str().unwrap();
+    with_env(&mut home, "SYNTH_GH_MARKER", used_path);
+    let gh = r#"printf 'called\n' > "$SYNTH_GH_MARKER"; printf 'synthetic-cli-token\n'"#;
+    fake_tools(&mut home, &[("launchctl", LAUNCHCTL), ("gh", gh)]);
+    with_env(&mut home, "SYNTH_LAUNCHD_TOKEN", "");
+    let config = home._dir.path().join("repair.json");
+    with_env(
+        &mut home,
+        "CAREERBREW_CLAUDE_CONFIG",
+        config.to_str().unwrap(),
+    );
+    let original = r#"{"mcpServers":{"sample":{"url":"https://api.githubcopilot.com/mcp/","headers":{"Authorization":"Bearer ${GITHUB_TOKEN}","X-Example":"keep"}}}}"#;
+    let args = ["day", "start", "--fix", "--yes", "--json"];
+    let run = |side: &Side| {
+        std::fs::write(&config, original).unwrap();
+        let observed = observe(&home, &args, side);
+        assert!(!used.exists(), "repair must not read the token");
+        assert_eq!(observed.code, Some(0), "{observed:?}");
+        let mut state: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+        let helper = state["mcpServers"]["sample"]["headersHelper"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        state["mcpServers"]["sample"]
+            .as_object_mut()
+            .unwrap()
+            .remove("headersHelper");
+        let mut command = std::process::Command::new("/bin/sh");
+        base(&mut command, &home);
+        let output = command.arg("-c").arg(helper).output().unwrap();
+        assert!(output.status.success());
+        assert!(used.is_file());
+        std::fs::remove_file(&used).unwrap();
+        (
+            observed,
+            state,
+            serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        )
+    };
+    let python = run(&Side::Python);
+    let native = run(&Side::Native);
+    assert_eq!(native, python);
+    assert_eq!(
+        native.1["mcpServers"]["sample"]["headers"],
+        serde_json::json!({"X-Example":"keep"})
+    );
+    assert_eq!(
+        native.2,
+        serde_json::json!({"Authorization":"Bearer synthetic-cli-token"})
+    );
+    assert_eq!(run(&Side::Console), python);
+
+    home_file(
+        &home,
+        ".config/agentbrew/state.yaml",
+        "mcpServers: [{name: sample}]\n",
+    );
+    std::fs::write(&config, original).unwrap();
+    let (protected, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "registered connector remains managed by agentbrew",
+    );
+    assert_eq!(protected.code, Some(2));
+    assert!(protected.stdout.contains("agentbrew owns this connector"));
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+}

@@ -11,6 +11,7 @@ use crate::args::Parsed;
 pub(crate) mod day;
 #[path = "rust28b_fix.rs"]
 mod fix;
+pub use fix::github_headers;
 #[path = "rust28b_newuser.rs"]
 mod newuser;
 #[path = "rust28b_start.rs"]
