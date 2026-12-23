@@ -1,4 +1,5 @@
 //! Indie board rows from saved records and local checkout facts.
+mod github;
 mod local;
 use super::{indie_amount, mget, truthy, unique, Pairs};
 use crate::json::{self, J};
@@ -221,6 +222,8 @@ struct Project {
     hours: Option<f64>,
     unknown: usize,
     rust: bool,
+    public: bool,
+    ci_green: bool,
     open_tasks: i64,
     outcomes: i64,
     attention: u8,
@@ -292,7 +295,24 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     } else {
         "origin is not a GitHub repo"
     };
-    let (local, cache) = if exists {
+    let cache = if exists {
+        Some(local::cache(
+            snapshot.ctx,
+            path,
+            bet,
+            id,
+            repo,
+            snapshot.at,
+        )?)
+    } else {
+        None
+    };
+    let remote_data = cache.as_ref().and_then(|cache| cache.github.as_ref());
+    let remote = match remote_data {
+        Some(data) => Some(github::Facts::read(data)?),
+        None => None,
+    };
+    let local = if exists {
         let fixed = std::env::var("CAREERBREW_NOW")
             .ok()
             .is_some_and(|pin| DateTime::parse_from_rfc3339(&pin).is_ok());
@@ -304,27 +324,21 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         let red_first = crate::views::effective_values(snapshot.ctx)?
             .into_iter()
             .any(|(key, value)| key == "indie_red_first" && value == serde_json::Value::Bool(true));
-        (
-            Some(local::Facts::read(
-                path,
-                snapshot.at,
-                zone,
-                if active { id } else { "" },
-                no_github,
-                repo,
-                red_first,
-            )?),
-            Some(local::cache(
-                snapshot.ctx,
-                path,
-                bet,
-                id,
-                repo.is_some(),
-                snapshot.at,
-            )?),
-        )
+        let repo = github::Repo {
+            slug: repo,
+            why: no_github,
+            task_count: remote_data.and_then(|data| data["taskIssues"]["totalCount"].as_i64()),
+        };
+        Some(local::Facts::read(
+            path,
+            snapshot.at,
+            zone,
+            if active { id } else { "" },
+            repo,
+            red_first,
+        )?)
     } else {
-        (None, None)
+        None
     };
     let goal = if has(bet, "goal") {
         goal(bet, id)?
@@ -346,6 +360,12 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
             "its bet deadline passed {} day(s) ago",
             -days
         )));
+    }
+    if remote
+        .as_ref()
+        .is_some_and(|facts| facts.ci_status == "red")
+    {
+        reasons.push(json::s("CI is red on the default branch"));
     }
     let now = !reasons.is_empty();
     if proposed {
@@ -375,16 +395,30 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         ("soon", "look soon"),
         ("ok", "fine"),
     ][usize::from(attention)];
-    let license = local
-        .as_ref()
-        .and_then(|facts| facts.license)
-        .map_or(J::Null, json::s);
+    let known_license = local.as_ref().and_then(|facts| facts.license);
+    let license = if let Some(spdx) = remote.as_ref().and_then(|facts| facts.license.as_deref()) {
+        fact(json::s(spdx), "gh", "", vec![])
+    } else {
+        fact(
+            known_license.map_or(J::Null, json::s),
+            "LICENSE file",
+            if remote.is_some() {
+                "no license file: the code is all rights reserved"
+            } else {
+                "no license file, and gh could not read the repo"
+            },
+            vec![],
+        )
+    };
     let workflow = local.as_ref().is_some_and(|facts| facts.workflow);
-    let rust = local.as_ref().is_some_and(|facts| facts.rust);
-    let unknown_count = 1
-        + usize::from(license == J::Null)
-        + usize::from(!workflow)
-        + usize::from(!rust)
+    let local_rust = local.as_ref().is_some_and(|facts| facts.rust);
+    let rust = remote.as_ref().map_or(local_rust, |facts| facts.rust);
+    let unknown_count = usize::from(remote.is_none())
+        + usize::from(
+            known_license.is_none() && remote.as_ref().is_none_or(|facts| facts.license.is_none()),
+        )
+        + usize::from(remote.is_none() && !workflow)
+        + usize::from(remote.is_none() && !local_rust)
         + usize::from(!exists)
         + [users_amount, mrr_amount, income_amount]
             .iter()
@@ -406,42 +440,69 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         ("users", users),
         ("mrr", mrr),
         ("revenue", income),
-        ("open_source", unknown(no_github)),
         (
-            "license",
-            fact(
-                license,
-                "LICENSE file",
-                "no license file, and gh could not read the repo",
-                vec![],
-            ),
+            "open_source",
+            remote
+                .as_ref()
+                .map_or_else(|| unknown(no_github), |facts| facts.open_source.clone()),
         ),
+        ("license", license),
         (
             "ci",
-            fact(
-                if workflow {
-                    json::s("GitHub Actions")
-                } else {
-                    J::Null
+            remote.as_ref().map_or_else(
+                || {
+                    fact(
+                        if workflow {
+                            json::s("GitHub Actions")
+                        } else {
+                            J::Null
+                        },
+                        ".github/workflows",
+                        "no workflow folder, and gh could not read the repo",
+                        vec![("status", json::s("unknown"))],
+                    )
                 },
-                ".github/workflows",
-                "no workflow folder, and gh could not read the repo",
-                vec![("status", json::s("unknown"))],
+                |facts| facts.ci.clone(),
             ),
         ),
         (
             "rust",
-            fact(
-                if rust { J::Bool(true) } else { J::Null },
-                "Cargo.toml",
-                "no Cargo.toml, and gh could not read the language stats",
-                vec![("share_pct", J::Null)],
+            remote.as_ref().map_or_else(
+                || {
+                    fact(
+                        if rust { J::Bool(true) } else { J::Null },
+                        "Cargo.toml",
+                        "no Cargo.toml, and gh could not read the language stats",
+                        vec![("share_pct", J::Null)],
+                    )
+                },
+                |facts| facts.language.clone(),
             ),
         ),
-        ("stars", unknown(no_github)),
-        ("open_prs", unknown(no_github)),
-        ("outside_authors", unknown(no_github)),
-        ("release", unknown(no_github)),
+        (
+            "stars",
+            remote
+                .as_ref()
+                .map_or_else(|| unknown(no_github), |facts| facts.stars.clone()),
+        ),
+        (
+            "open_prs",
+            remote
+                .as_ref()
+                .map_or_else(|| unknown(no_github), |facts| facts.open_prs.clone()),
+        ),
+        (
+            "outside_authors",
+            remote
+                .as_ref()
+                .map_or_else(|| unknown(no_github), |facts| facts.outside_authors.clone()),
+        ),
+        (
+            "release",
+            remote
+                .as_ref()
+                .map_or_else(|| unknown(no_github), |facts| facts.release.clone()),
+        ),
         (
             "tasks",
             local
@@ -547,6 +608,10 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         hours,
         unknown: unknown_count,
         rust,
+        public: remote.as_ref().is_some_and(|facts| facts.public),
+        ci_green: remote
+            .as_ref()
+            .is_some_and(|facts| facts.ci_status == "green"),
         open_tasks: local.as_ref().map_or(0, |facts| facts.open_tasks),
         outcomes: local.as_ref().map_or(0, |facts| facts.outcomes),
         attention,
@@ -632,8 +697,28 @@ pub(super) fn board(
         ("users", sum(|p| p.users)?),
         ("mrr", sum(|p| p.mrr)?),
         ("revenue", sum(|p| p.revenue)?),
-        ("open_source", J::Int(0)),
-        ("ci_green", J::Int(0)),
+        (
+            "open_source",
+            J::Int(
+                projects
+                    .iter()
+                    .filter(|p| p.public)
+                    .count()
+                    .try_into()
+                    .ok()?,
+            ),
+        ),
+        (
+            "ci_green",
+            J::Int(
+                projects
+                    .iter()
+                    .filter(|p| p.ci_green)
+                    .count()
+                    .try_into()
+                    .ok()?,
+            ),
+        ),
         (
             "rust",
             J::Int(projects.iter().filter(|p| p.rust).count().try_into().ok()?),

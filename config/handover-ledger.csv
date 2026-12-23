@@ -271,3 +271,4 @@ POST /api/pm/draft;POST /api/pm/send,Save or send a linked update with Unicode s
 GET /api/indie,"Read an active local checkout with TASKS.md, Git outcomes and no live metric source on the first and repeated read.",crates/web/src/work_rest/indie.rs::board,normal,done,#1923
 POST /api/jobs/choose;POST /api/jobs/unchoose,Update an existing job selection using a personal or selected team staff level and saved tutor items.,crates/web/src/jobs_views.rs::post;crates/career/src/strategy.rs::prepare,state,done,#1923
 GET /api/daylog,Build and save the day log and PM draft with a configured static Outlook calendar.,crates/cbcli/src/steps/rust28c_daylog_web.rs::web_daylog;crates/day/src/meetings.rs::load,normal,done,#1923
+GET /api/indie,Read and cache GitHub facts for an active checkout with a GitHub Issues task backend.,crates/web/src/work_rest/indie.rs::board;crates/web/src/work_rest/indie/github.rs::Facts::read,normal,done,#1923

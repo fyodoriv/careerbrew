@@ -91,8 +91,8 @@ fn active_checkout_matches_python(state: &State, request: &Request, root: &std::
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
             .env("HOME", root)
-            .env("GIT_AUTHOR_DATE", "2026-11-18T12:00:00Z")
-            .env("GIT_COMMITTER_DATE", "2026-11-18T12:00:00Z")
+            .env("GIT_AUTHOR_DATE", "2026-11-18T14:00:00+02:00")
+            .env("GIT_COMMITTER_DATE", "2026-11-18T14:00:00+02:00")
             .args([
                 "-c",
                 "user.name=Synthetic",
@@ -139,8 +139,55 @@ fn active_checkout_matches_python(state: &State, request: &Request, root: &std::
         "{\"bet\":\"sample-live\",\"day\":\"2026-11-18\",\"hours\":2.5}\n",
     )
     .unwrap();
+    compare_active(
+        state,
+        request,
+        root,
+        &serde_json::from_str(include_str!("fixtures/web_indie_active.json")).unwrap(),
+    );
+
+    // A GitHub backend reads the public facts once and reuses the cached record.
+    use std::os::unix::fs::PermissionsExt;
     let fixture: Value =
-        serde_json::from_str(include_str!("fixtures/web_indie_active.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/web_indie_github.json")).unwrap();
+    let tools = root.parent().unwrap().join("bin");
+    fs::create_dir_all(&tools).unwrap();
+    let gh = tools.join("gh");
+    let script = r#"#!/bin/sh
+set -eu
+shell_dir=${0%/*}
+test "$1" = api && test "$2" = graphql
+printf '1\n' >> "$shell_dir/calls"
+cat "$shell_dir/reply.json"
+"#;
+    fs::write(&gh, script).unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(tools.join("reply.json"), fixture["reply"].to_string()).unwrap();
+    let old_path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths(
+        std::iter::once(tools.clone()).chain(std::env::split_paths(&old_path)),
+    )
+    .unwrap();
+    std::env::set_var("PATH", path);
+    let bets = root.join("indie/bets.yaml");
+    let mut data: Value = serde_json::from_str(&fs::read_to_string(&bets).unwrap()).unwrap();
+    data["bets"]["sample-live"]["origin"] = json!("https://github.com/sample/work.git");
+    fs::write(&bets, data.to_string()).unwrap();
+    fs::write(repo.join("Agentfile.yaml"), "task_backend: github-issues\n").unwrap();
+    compare_active(state, request, root, &fixture);
+    std::env::set_var("PATH", old_path);
+    assert_eq!(fs::read_to_string(tools.join("calls")).unwrap(), "1\n");
+}
+
+fn compare_active(
+    state: &State,
+    request: &Request,
+    root: &std::path::Path,
+    fixture: &serde_json::Value,
+) {
+    use serde_json::Value;
+    use std::fs;
+
     for (index, expected) in fixture["answers"].as_array().unwrap().iter().enumerate() {
         let Outcome::Answer(answer) = state.handle(request, b"") else {
             panic!("the active Indie board handed over");
@@ -152,11 +199,14 @@ fn active_checkout_matches_python(state: &State, request: &Request, root: &std::
             "answer {index}"
         );
     }
-    let files: Vec<_> = fs::read_dir(root.join("cache")).unwrap().collect();
-    assert_eq!(files.len(), 1);
-    let cache: Value =
-        serde_json::from_str(&fs::read_to_string(files[0].as_ref().unwrap().path()).unwrap())
-            .unwrap();
-    assert!(cache["at"].is_number());
-    assert_eq!(cache["value"], fixture["cache"]);
+    let caches: Vec<Value> = fs::read_dir(root.join("cache"))
+        .unwrap()
+        .map(|file| {
+            serde_json::from_str(&fs::read_to_string(file.unwrap().path()).unwrap()).unwrap()
+        })
+        .collect();
+    assert_eq!(caches.len(), fixture["count"].as_u64().unwrap() as usize);
+    assert!(caches
+        .iter()
+        .any(|cache| cache["at"].is_number() && cache["value"] == fixture["cache"]));
 }

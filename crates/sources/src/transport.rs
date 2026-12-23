@@ -350,6 +350,14 @@ fn run(
     ))
 }
 
+/// Read a local tool's output under the caller's deadline.
+pub fn read_tool(command: Command, limit: Duration) -> Option<String> {
+    match run(command, None, limit).ok()? {
+        (true, output) => Some(output),
+        _ => None,
+    }
+}
+
 /// Read a local repository without inheriting a Git hook's repository state.
 pub fn git_read(path: &std::path::Path, args: &[&str]) -> Option<String> {
     let mut command = Command::new("git");

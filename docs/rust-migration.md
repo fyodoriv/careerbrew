@@ -12860,7 +12860,7 @@ When more than one plugin is installed, new-user setup uses the first plugin in 
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
 
-**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. GitHub reads and configured metric commands or Stripe still hand over before the cache write.
+**Active local Indie checkouts (#1831).** The native Indie board reads Git history, task backend settings, TASKS.md, the goal, the license, workflow folders, and Cargo from a checked-out repository. It stages the same six-hour cache record as Python and writes it after building the board and goal. The same cache also holds GitHub facts from `gh`, including CI status, language share, and open task issues. Configured metric commands or Stripe still hand over before the cache write.
 
 **Job selection with saved staff or team settings (#1831).** The native strategy reads the effective target level and the saved tutor gap items before rebuilding a selection. The native CLI and web server lock the selection directory before they read and update it, so two native decisions can preserve each other’s selections.
 

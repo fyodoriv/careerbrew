@@ -306,6 +306,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_daylog_links.json
 !/crates/cbcli/tests/fixtures/web_indie_board.json
 !/crates/cbcli/tests/fixtures/web_indie_active.json
+!/crates/cbcli/tests/fixtures/web_indie_github.json
 !/crates/cbcli/tests/fixtures/web_choose_levels.json
 !/crates/cbcli/tests/fixtures/web_outlook_daylog.json
 !/crates/cbcli/tests/fixtures/watch_loop.json

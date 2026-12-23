@@ -3,30 +3,58 @@ use super::{fact, unknown, WINDOW_DAYS};
 use crate::json::{self, J};
 use careerbrew_career::{py::Re, when};
 use careerbrew_day::{splitlines, strip};
-use careerbrew_sources::transport::git_read;
+use careerbrew_sources::transport::{git_read, read_tool};
 use careerbrew_vault::{canon::Canon, helpers::cache_path, json_yaml, transfer::Context};
 use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
+use serde_json::Value;
 use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    process::Command,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use super::{has, mget, Pairs};
 
 pub(super) struct Cache {
     pub read_at: String,
+    pub github: Option<Value>,
     pub pending: Option<(PathBuf, Canon)>,
 }
 
-fn gh_installed() -> bool {
-    std::env::var_os("PATH").is_some_and(|paths| {
-        std::env::split_paths(&paths).any(|path| {
-            path.join("gh")
-                .metadata()
-                .is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0)
-        })
+fn gh_path() -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).find_map(|path| {
+        let gh = path.join("gh");
+        gh.metadata()
+            .is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0)
+            .then_some(gh)
     })
+}
+
+const QUERY: &str = r#"query($owner:String!,$name:String!){repository(owner:$owner,name:$name){visibility isArchived stargazerCount
+owner{login} licenseInfo{spdxId} defaultBranchRef{name target{... on Commit{statusCheckRollup{state}}}}
+languages(first:20,orderBy:{field:SIZE,direction:DESC}){totalSize edges{size node{name}}}
+latestRelease{tagName publishedAt} pullRequests(states:OPEN){totalCount}
+issues(states:OPEN,first:50,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{author{login}}}
+taskIssues:issues(states:OPEN,labels:["tasks.md"]){totalCount}
+workflows:object(expression:"HEAD:.github/workflows"){... on Tree{entries{name}}}}}"#;
+
+fn github(gh: &Path, repo: &str) -> Option<Value> {
+    let (owner, name) = repo.split_once('/')?;
+    let mut tool = Command::new(gh);
+    tool.args([
+        "api",
+        "graphql",
+        "-F",
+        &format!("owner={owner}"),
+        "-F",
+        &format!("name={name}"),
+        "-f",
+        &format!("query={QUERY}"),
+    ]);
+    let data: Value = serde_json::from_str(&read_tool(tool, Duration::from_secs(60))?).ok()?;
+    let repo = &data["data"]["repository"];
+    (!repo.as_object()?.is_empty()).then(|| repo.clone())
 }
 
 pub(super) fn cache(
@@ -34,14 +62,13 @@ pub(super) fn cache(
     path: &Path,
     bet: &Pairs,
     id: &str,
-    is_github: bool,
+    repo: Option<&str>,
     at: DateTime<FixedOffset>,
 ) -> Option<Cache> {
-    let gh = gh_installed();
-    if (gh && is_github)
-        || ["users_command", "mrr_command", "mrr_stripe"]
-            .iter()
-            .any(|key| has(bet, key))
+    let gh = gh_path();
+    if ["users_command", "mrr_command", "mrr_stripe"]
+        .iter()
+        .any(|key| has(bet, key))
     {
         return None;
     }
@@ -57,7 +84,7 @@ pub(super) fn cache(
         saved("users_command"),
         saved("mrr_command"),
         saved("mrr_stripe"),
-        Canon::Bool(gh),
+        Canon::Bool(gh.is_some()),
     ];
     let file = cache_path(&ctx.root, &key).ok()?;
     let now = SystemTime::now()
@@ -74,13 +101,21 @@ pub(super) fn cache(
         };
         if now - written < 6.0 * 3600.0 {
             let value = super::fields(mget(fields, "value")?)?;
-            if ["github", "users", "mrr"].iter().any(|key| has(value, key)) {
+            if ["users", "mrr"].iter().any(|key| has(value, key)) {
                 return None;
             }
+            let github = match mget(value, "github") {
+                Some(Canon::Map(pairs)) if !pairs.is_empty() => {
+                    Some(careerbrew_setup::value::from_canon(mget(value, "github")?))
+                }
+                Some(Canon::Null | Canon::Map(_)) | None => None,
+                _ => return None,
+            };
             return Some(Cache {
                 read_at: super::string(value, "read_at")
                     .unwrap_or_default()
                     .to_owned(),
+                github,
                 pending: None,
             });
         }
@@ -89,8 +124,17 @@ pub(super) fn cache(
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%S+00:00")
         .to_string();
+    let github = gh
+        .as_deref()
+        .zip(repo)
+        .and_then(|(gh, repo)| github(gh, repo));
     let value = Canon::Map(vec![
-        (string("github"), Canon::Null),
+        (
+            string("github"),
+            github
+                .as_ref()
+                .map_or(Canon::Null, careerbrew_setup::value::to_canon),
+        ),
         (string("users"), Canon::Null),
         (string("mrr"), Canon::Null),
         (string("read_at"), string(&read_at)),
@@ -101,6 +145,7 @@ pub(super) fn cache(
     ]);
     Some(Cache {
         read_at,
+        github,
         pending: Some((file, entry)),
     })
 }
@@ -123,8 +168,7 @@ impl Facts {
         at: DateTime<FixedOffset>,
         zone: Option<chrono_tz::Tz>,
         active_id: &str,
-        no_github: &str,
-        origin: Option<&str>,
+        github: super::github::Repo<'_>,
         red_first: bool,
     ) -> Option<Self> {
         let backend = task_backend(path)?;
@@ -134,12 +178,24 @@ impl Facts {
             "jira" => (unknown("Jira tasks are not counted here"), 0),
             "github-issues" => {
                 let repo = backend.repo.as_str();
-                let why = if repo.is_empty() || origin == Some(repo) {
-                    no_github.to_owned()
+                let why = if repo.is_empty() || github.slug == Some(repo) {
+                    github.why.to_owned()
                 } else {
                     format!("tasks live in {repo}: open it with gh issue list -R {repo} --label tasks.md")
                 };
-                (unknown(&why), 0)
+                if repo.is_empty() || github.slug == Some(repo) {
+                    (
+                        fact(
+                            github.task_count.map_or(J::Null, J::Int),
+                            "gh (tasks.md label)",
+                            &why,
+                            vec![],
+                        ),
+                        github.task_count.unwrap_or_default(),
+                    )
+                } else {
+                    (unknown(&why), 0)
+                }
             }
             _ => match task_file {
                 Some(value) => {
