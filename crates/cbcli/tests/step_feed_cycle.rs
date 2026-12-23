@@ -83,3 +83,26 @@ fn busy_cycle_does_not_take_or_clear_the_batch() {
     assert_eq!(expected.code, Some(2));
     assert_eq!(observe_locked(Side::Native), expected);
 }
+
+#[test]
+fn declared_source_without_acquisition_is_a_gap() {
+    let h = home(&[
+        PLAIN,
+        ROWS,
+        BATCH,
+        (
+            "settings.yaml",
+            "feed_tool_sources: ['mcp__mail__*=mail']\n",
+        ),
+        ("sensitive-terms.txt", "mail\n"),
+    ]);
+    let (out, _) = compare_live(
+        &h,
+        &["work", "feed", "cycle", "--json"],
+        true,
+        "declared and unverified",
+    );
+    assert_eq!(out.code, Some(1));
+    assert!(out.stdout.contains("[REDACTED]"));
+    assert!(!out.stdout.contains("mail"));
+}

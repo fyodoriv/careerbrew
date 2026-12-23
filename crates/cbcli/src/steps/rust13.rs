@@ -26,7 +26,7 @@
 //!   non-blank line can never be JSON (no `--plugin`, no `--source`),
 //! - `work feed transcript` with no `feed_tool_sources`, or with a tool map
 //!   and no transcript file,
-//! - `work feed cycle` with no required source anywhere.
+//! - `work feed cycle` with no required source or a stored direct batch.
 //!
 //! Wave 8 adds `day inbox` (and `--group G`) when names are hidden.
 //! Plaintext and encrypted homes use the same goal and task proposals,
@@ -171,7 +171,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.feed.research" => one(feed_research(args, ctx)?),
         "work.feed.add" => one(feed_add(args, ctx)?),
         "work.feed.transcript" => one(feed_transcript(args, ctx)?),
-        "work.feed.cycle" => one(feed_cycle(args, ctx)?),
+        "work.feed.cycle" => lines(feed_cycle(args, ctx)?),
         // An item id comes from the stored inbox, and the inbox is written
         // after the lines are built: this one redacts each text inside.
         "day.inbox" => day_inbox(args, ctx, &terms),
@@ -1417,6 +1417,9 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// tool map, no owner or plugin sources, and a `--require` with no
 /// name in it.
 fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if !absent(&careerbrew_feed::feed::cycle_path(&ctx.root)) {
+        return cycle::run(args, ctx);
+    }
     // `[x.strip() for x in a.require.split(",") if x.strip()]` is empty.
     if let Some(require) = args.text("require") {
         if !require.chars().all(|c| matches!(c, ',' | ' ' | '\t')) {
@@ -2415,4 +2418,152 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         cli_error(ctx, "work.feed", "feederror", "unknown feed event")
     })
     .ok()?
+}
+
+mod cycle {
+    use super::super::rust14;
+    use super::{cli_error, Canon, Context, Ctx, Outcome, Parsed, Path};
+    use careerbrew_day::results;
+    use careerbrew_feed::{feed, ComponentProvider, Declaration, Result};
+    use careerbrew_live::{health, live::Provider};
+    use serde_json::{json, Value};
+    use std::collections::BTreeSet;
+
+    struct Publish;
+
+    impl ComponentProvider for Publish {
+        fn declaration(&self, root: &Path) -> Result<Declaration> {
+            Provider.declaration(root)
+        }
+
+        fn complete(&self, root: &Path, required: &[String], batch: &Value) -> Result<()> {
+            health::complete_with(root, required, batch, || {
+                // Use the IDs actually taken under the feed lock. Another
+                // ingest can extend the batch after the read-only checks.
+                let ids = batch["ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .collect::<BTreeSet<_>>();
+                let mut days = BTreeSet::new();
+                let mut items = Vec::new();
+                for row in feed::load(root)? {
+                    if row["evidence"] != true
+                        || row["personal"] == true
+                        || !row["id"].as_str().is_some_and(|id| ids.contains(id))
+                    {
+                        continue;
+                    }
+                    let Some(day) = row["at"].as_str().and_then(careerbrew_day::local_day) else {
+                        continue;
+                    };
+                    days.insert(day);
+                    items.push(json!({
+                        "id":row["id"], "at":row["at"], "title":row["title"],
+                        "kind": if row["source"]=="pagerduty" {"pagerduty"} else {"feed"},
+                        "feed_source":row["source"], "origin":row["origin"].as_str().unwrap_or("user"),
+                    }));
+                }
+                for day in days {
+                    results::append(root, &results::evidence_rows(&items, day), day)?;
+                }
+                Ok(())
+            })
+        }
+
+        fn required_gaps(&self, root: &Path) -> Result<Vec<String>> {
+            Provider.required_gaps(root)
+        }
+
+        fn track_fresh(&self, fresh: &[(Value, String)]) -> Result<()> {
+            Provider.track_fresh(fresh)
+        }
+    }
+
+    pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+        use rust14::{get, list, read_json, string};
+        let root = &ctx.root;
+        if !rust14::context_ok(ctx) || !rust14::event_version_ok() {
+            return None;
+        }
+        let context = Context::from_env().ok()?;
+        let store = context.store();
+        let standup = read_json(root, "work/standup.json")?;
+        if let Some(rows) = get(&standup, "rows") {
+            if !list(Some(rows))?.is_empty() {
+                return None;
+            }
+        }
+        let batch = store
+            .read_json(&feed::cycle_path(root), Canon::Null, false)
+            .ok()?;
+        list(get(&batch, "stored"))?;
+        for key in ["stored", "ids", "failed_sources"] {
+            if let Some(items) = get(&batch, key) {
+                if list(Some(items))?
+                    .iter()
+                    .any(|v| !matches!(v, Canon::Str(_)))
+                {
+                    return None;
+                }
+            }
+        }
+        let direct = read_json(root, "work/feed/direct-cycle.json")?;
+        if let Some(n) = get(&direct, "cycles") {
+            rust14::int(Some(n))?.checked_add(1)?;
+        }
+        if !matches!(direct, Canon::Map(_))
+            || !matches!(read_json(root, "work/live/state.json")?, Canon::Map(_))
+        {
+            return None;
+        }
+        store
+            .read_jsonl(&root.join("work/live/cycles.jsonl"), false)
+            .ok()?;
+        rust14::read_yaml(root, "work/live-sources.yaml")?;
+        let declaration = Provider.declaration(root).ok()?;
+        let require = args
+            .text("require")
+            .unwrap_or("")
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(feed::source_name)
+            .collect::<Result<Vec<_>>>()
+            .ok()?;
+        if declaration.required.is_empty() && require.is_empty() {
+            return cli_error(ctx, "work.feed", "feederror", super::NO_REQUIRED);
+        }
+        let mut days = BTreeSet::new();
+        for row in store.read_jsonl(&feed::events_path(root), false).ok()? {
+            string(&row, "id")?;
+            if matches!(get(&row, "evidence"), Some(Canon::Bool(true)))
+                && !matches!(get(&row, "personal"), Some(Canon::Bool(true)))
+            {
+                string(&row, "title")?;
+                string(&row, "source")?;
+                days.insert(careerbrew_day::local_day(string(&row, "at")?)?);
+            }
+        }
+        for day in days {
+            store
+                .read_jsonl(&root.join(results::relative(day)), false)
+                .ok()?;
+        }
+
+        // The cycle lock and every write are below the last hand-over.
+        match feed::mark_cycle(root, Some(&require), &Publish) {
+            Err(e) => cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
+            Ok(result) => {
+                let out = careerbrew_feed::cli::cycle_output(&result, args.flag("json"));
+                Some(Outcome {
+                    stdout: out["stdout"].as_str().unwrap_or_default().to_owned(),
+                    stderr: String::new(),
+                    code: out["exit"].as_i64().unwrap_or(2) as i32,
+                    emit_event: true,
+                })
+            }
+        }
+    }
 }

@@ -11193,3 +11193,9 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
 - **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
 - **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1673.
+
+A stored direct batch now uses the live declaration and a nonblocking cycle lock.
+Rust reads the batch under the feed lock and clears it once.
+It promotes only completed, non-personal evidence into each local day, even when another source is missing.
+A gap returns 1 in text and JSON. A busy cycle returns 2 and leaves the batch unchanged.
+Saved standup rows still need Python to decide whether to publish. An unreadable batch hands over before locking.
