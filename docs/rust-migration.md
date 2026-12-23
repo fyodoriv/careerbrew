@@ -11169,3 +11169,7 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Success**: Each refusal leaves 0 changes and starts 0 sources. A late page error leaves 1 collection, its original count and 0 retries.
 - **Pivot**: Stop on 1 repeated call, 1 changed file on refusal or 1 lost new item.
 - **Anchor**: Python's `report.write` and `report._new_id` in `src/careerbrew/report.py` (2026) and issue #699.
+
+With run pages enabled, `work collect` checks the report names, order and next sequence before it calls a source.
+It checks the page ID before writing the cache, evidence or events.
+A save error after that point ends the command with exit 1. It never starts a second collection in Python.
