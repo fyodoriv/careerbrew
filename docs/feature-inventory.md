@@ -255,7 +255,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 
-If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. If the day watcher holds the shutdown lock, stop it before you retry `careerbrew day loop end`.
+If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
 The native handoff can read existing promise links in project files written in YAML flow style. Work plans use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
 
