@@ -25,11 +25,7 @@ def test_gate_queue(tmp_path: Path, name: str, args: list[str], queue: str):
     if queue != "absent":
         wrapper = tmp_path / "heavy-run"
         # With no arguments heavy-run prints its usage, like the real one: the scripts read it to see --browser.
-        wrapper.write_text(
-            '#!/bin/sh\n[ $# -gt 0 ] || { echo "Usage: heavy-run [--browser] <command...>" >&2; exit 2; }\n'
-            'printf "%s\\n" "$@" >> "$QUEUE_LOG"\nexport HEAVY_RUN_HELD=1\n'
-            '[ "$1" != --browser ] || shift\nexec "$@"\n'
-        )
+        wrapper.write_text('#!/bin/sh\n[ $# -gt 0 ] || { echo "Usage: heavy-run [--browser] <command...>" >&2; exit 2; }\nprintf "%s\\n" "$@" >> "$QUEUE_LOG"\nexport HEAVY_RUN_HELD=1\n[ "$1" != --browser ] || shift\nexec "$@"\n')
         wrapper.chmod(0o755)
     if queue == "held":
         env["HEAVY_RUN_HELD"] = "1"
