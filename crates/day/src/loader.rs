@@ -349,7 +349,7 @@ fn planner_settings(
             _ => return None,
         }
     }
-    if web {
+    if web || day_end {
         cfg.inputs.promotion = Some((cfg.ladder.clone(), cfg.level.clone()));
     }
     Some(cfg)

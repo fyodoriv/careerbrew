@@ -304,6 +304,7 @@ pub(super) fn team_settings_ok(ctx: &Ctx) -> Option<bool> {
                 | "pm_report_title"
                 | "target_level"
                 | "feed_ask_overdue_hours"
+                | "ladder"
         )
     }))
 }

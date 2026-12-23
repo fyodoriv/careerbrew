@@ -183,9 +183,8 @@ fn ownership(name: &str) -> Result<(), &'static str> {
         }
         Err(_) => return Err(INVALID),
     };
-    let state = careerbrew_vault::json_yaml::yaml_read(&text)
-        .map_err(|_| INVALID)?
-        .to_json();
+    let state = careerbrew_vault::json_yaml::yaml_read(&text).map_err(|_| INVALID)?;
+    let state = careerbrew_setup::value::from_canon(&state);
     let state = state.as_object().ok_or(INVALID)?;
     let Some(servers) = state.get("mcpServers") else {
         return Ok(());

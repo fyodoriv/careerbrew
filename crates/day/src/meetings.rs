@@ -111,8 +111,12 @@ fn graph_token(
             return None;
         }
         refresh_started?.store(true, Ordering::Relaxed);
-        return transport::outlook_bearer(network, &Canon::Map(row.clone()).to_json(), allowed)
-            .ok();
+        return transport::outlook_bearer(
+            network,
+            &careerbrew_setup::value::from_canon(&Canon::Map(row.clone())),
+            allowed,
+        )
+        .ok();
     }
     transport::secret(reference).ok()
 }

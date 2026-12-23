@@ -2543,7 +2543,16 @@ fn first_day_end_uses_personal_pm_settings_when_the_team_declares_only_delivery(
         "team delivery does not override personal PM settings",
     );
     assert_eq!(end.code, Some(0));
-    assert_same_tty(&home, &["day", "end"], "personal PM title on a terminal");
+    let args = ["day", "end"];
+    let python = observe_tty(&home, &args, &Side::Python);
+    let native = observe_tty(&home, &args, &Side::Native);
+    let console = observe_tty(&home, &args, &Side::Console);
+    assert_eq!(native.code, Some(0));
+    assert!(python.stdout.contains("Personal update 2026-11-20"));
+    assert_eq!(native.stdout, python.stdout);
+    assert_eq!(console.stdout, python.stdout);
+    assert_eq!(native.events, python.events);
+    assert_eq!(console.events, python.events);
 }
 
 #[test]

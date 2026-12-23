@@ -498,7 +498,7 @@ fn write_stamp(
 /// after checkout updates and the previous success stamp have changed.
 fn refresh_local_plugins(ctx: &Ctx) -> (bool, String) {
     let started = std::time::Instant::now();
-    match careerbrew_setup::plugins::refresh() {
+    match careerbrew_setup::plugins::refresh_at(Some(&careerbrew_teacher::stamp(&ctx.root))) {
         Ok(names) => {
             for _ in names {
                 let _ = careerbrew_workday::emit(
