@@ -1,7 +1,7 @@
 //! Native eval runner. The caller selects a CLI binary until the final cutover.
 use careerbrew_vault::json_yaml::{strict_documents, yaml_read};
 use careerbrew_voice::{
-    canon_value,
+    canon_value, frozen, host,
     judge::{self, Judge},
     py_repr_str, py_str, truthy, Error, Result,
 };
@@ -66,14 +66,46 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
             return Ok(2);
         }
     }
-    let mut j = Judge::from_config(None, None)?;
-    if args[0] == "agreement" {
+    let list = frozen::load()?;
+    // With a frozen list, a bare `show` is `grade`: one case on screen at a time.
+    if args[0] == "show" && selected.is_none() && !list.is_empty() {
+        return grade(None, cases);
+    }
+    if args[0] == "show" && selected.is_none() {
+        selected = judge::next_unlabeled(&labels, cases);
+    }
+    let in_list = selected
+        .as_ref()
+        .is_some_and(|case| list.iter().any(|e| case["id"] == e.id));
+    let mut j = if in_list {
+        Judge::frozen_from_config()?
+    } else {
+        Judge::from_config(None, None)?
+    };
+    if args[0] == "agreement" && !list.is_empty() {
+        // No verdict reaches the person before the last grade.
+        let rows = frozen::counted(&list, &labels, cases);
+        // `cargo xtask metrics collect` reads the "n/60 labels" part.
+        println!("frozen set: {}/{} labels", rows.len(), list.len());
+        if rows.len() < list.len() {
+            println!("judge agreement: not measured yet");
+            return Ok(0);
+        }
+        let mut j = Judge::frozen_from_config()?;
+        let agreement = judge::agreement(&mut j, &rows, cases)?;
+        println!("{}", frozen::stats_lines(&agreement, &list).join("\n"));
+        println!("{}", frozen::trust_line(&agreement, &list));
+    } else if args[0] == "agreement" {
         let agreement = judge::agreement(&mut j, &labels, cases)?;
         println!("{}", judge::agreement_lines(&agreement, &j).join("\n"));
     } else if args[0] == "show" {
-        if let Some(case) = selected.or_else(|| judge::next_unlabeled(&labels, cases)) {
+        if let Some(case) = selected {
             let answer = j.answer(&case)?;
             println!("{}", judge::show_text(&case, &answer, &j, &labels, cases)?);
+            if in_list {
+                // `grade pass|fail` records the case shown last.
+                judge::write(&j.cache.join("shown"), &py_str(&case["id"]))?;
+            }
         } else {
             println!(
                 "every LLM-judged case is labeled ({}); run \x60evals/run.sh agreement\x60",
@@ -88,13 +120,186 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
             println!("FAIL  no answer shown yet for {name}; run \x60evals/run.sh show {name}\x60 first, read it, then label it");
             return Ok(1);
         };
-        let n = judge::add_label(&case, &answer, label, None)?;
+        let extra = if in_list {
+            frozen::extras(&case, &j.cached_model(&case)?)?
+        } else {
+            Vec::new()
+        };
+        let n = judge::add_label_by(&case, &answer, label, None, &extra)?;
         println!(
             "labeled {name} {label} in {} ({n}/{} labels); commit the file",
             judge::labels_path().display(),
             judge::MIN_LABELS
         );
+        if in_list {
+            let shown = j.cache.join("shown");
+            if ids(&shown)?.first() == Some(name) {
+                std::fs::remove_file(&shown)?;
+            }
+            let (labels, _) = judge::read_labels(None, None)?;
+            let done = frozen::counted(&list, &labels, cases).len();
+            println!("frozen set: {done} of {} labeled", list.len());
+        }
     }
+    Ok(0)
+}
+
+/// The frozen case on screen, counting the labeled ones before it.
+fn progress(list: &[frozen::Entry], labels: &[judge::Label], cases: &[Value]) -> String {
+    let done = frozen::counted(list, labels, cases).len();
+    format!(
+        "frozen case {} of {}",
+        (done + 1).min(list.len()),
+        list.len()
+    )
+}
+
+/// The list, the labels and the judge that `grade` and `report` share; `None`
+/// after printing why they cannot run.
+type Frozen = (Vec<frozen::Entry>, Vec<judge::Label>, Judge);
+
+fn frozen_state(cases: &[Value]) -> Result<Option<Frozen>> {
+    let list = frozen::load()?;
+    if list.is_empty() {
+        println!("FAIL  no evals/frozen.yaml; `eval-cases freeze` writes it");
+        return Ok(None);
+    }
+    let (labels, mut errors) = judge::read_labels(None, None)?;
+    errors.extend(judge::check_labels(&labels, cases));
+    if !errors.is_empty() {
+        problems(&errors);
+        return Ok(None);
+    }
+    Ok(Some((list, labels, Judge::frozen_from_config()?)))
+}
+
+/// The ids a queue file in the cache holds, one a line.
+fn ids(path: &Path) -> Result<Vec<String>> {
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let body = judge::read_resolved(&judge::checked_path(path)?)?;
+    Ok(body.lines().map(str::to_owned).collect())
+}
+
+fn to_the_end(path: &Path, skipped: &mut Vec<String>, id: &str) -> Result<()> {
+    skipped.retain(|s| s != id);
+    skipped.push(id.to_owned());
+    judge::write(path, &skipped.join("\n"))
+}
+
+/// `grade` shows the next frozen case; `grade pass|fail` records the verdict
+/// on the case shown last and shows the one after it. The judge never runs.
+fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
+    let Some((list, mut labels, mut j)) = frozen_state(cases)? else {
+        return Ok(1);
+    };
+    let shown = j.cache.join("shown");
+    let skipped_file = j.cache.join("skipped");
+    let refused_file = j.cache.join("refused");
+    let mut skipped = ids(&skipped_file)?;
+    if let Some(verdict) = verdict {
+        let id = ids(&shown)?.into_iter().next().unwrap_or_default();
+        let case = judge::llm_cases(cases).into_iter().find(|c| c["id"] == id);
+        let answer = match &case {
+            Some(case) => j.cached_answer(case)?,
+            None => None,
+        };
+        let (Some(case), Some(answer)) = (case, answer) else {
+            println!("FAIL  no case is on screen; run `evals/run.sh grade` first");
+            return Ok(1);
+        };
+        if verdict == "skip" {
+            to_the_end(&skipped_file, &mut skipped, &id)?;
+            println!("skipped {id}; it comes back at the end\n");
+        } else {
+            let extra = frozen::extras(&case, &j.cached_model(&case)?)?;
+            judge::add_label_by(&case, &answer, verdict, None, &extra)?;
+            println!("recorded {verdict} for {id}\n");
+            labels = judge::read_labels(None, None)?.0;
+        }
+        std::fs::remove_file(&shown)?;
+    }
+    let mut moved = Vec::new();
+    let (case, answer) = loop {
+        let Some(case) = frozen::next(&list, &labels, cases, &skipped) else {
+            println!(
+                "all {} frozen cases are labeled; commit evals/labels.jsonl, then run `evals/run.sh report`",
+                list.len()
+            );
+            return Ok(0);
+        };
+        match j.answer(&case) {
+            Ok(answer) => break (case, answer),
+            Err(error) if error.message.contains(host::ADDRESS_REFUSED) => {
+                let id = py_str(&case["id"]);
+                let mut refused = ids(&refused_file)?;
+                refused.push(id.clone());
+                judge::write(&refused_file, &refused.join("\n"))?;
+                if moved.contains(&id) || refused.iter().filter(|r| **r == id).count() < 2 {
+                    return Err(error);
+                }
+                println!(
+                    "case {id}: its answer was refused twice; it moves to the end of the queue"
+                );
+                to_the_end(&skipped_file, &mut skipped, &id)?;
+                moved.push(id);
+            }
+            Err(error) => return Err(error),
+        }
+    };
+    judge::write(&shown, &py_str(&case["id"]))?;
+    let text = judge::show_text(&case, &answer, &j, &labels, cases)?;
+    let body = text.split("\nlabel it: ").next().unwrap_or(&text);
+    println!("{}\n{body}", progress(&list, &labels, cases));
+    println!("grade it: evals/run.sh grade pass   (or: grade fail, grade skip)");
+    Ok(0)
+}
+
+/// The one-page report on the frozen cases, written to a local file.
+fn report(cases: &[Value]) -> Result<u8> {
+    let Some((list, labels, mut j)) = frozen_state(cases)? else {
+        return Ok(1);
+    };
+    let rows = frozen::counted(&list, &labels, cases);
+    if rows.len() < list.len() {
+        let (n, all) = (rows.len(), list.len());
+        println!("FAIL  report: {n} of {all} graded; it runs after the last grade (`evals/run.sh grade`)");
+        return Ok(1);
+    }
+    let llm = judge::llm_cases(cases);
+    let mut verdicts = Vec::new();
+    let mut models = std::collections::BTreeSet::new();
+    for (i, entry) in list.iter().enumerate() {
+        let case = llm.iter().find(|c| c["id"] == entry.id);
+        let row = rows
+            .iter()
+            .find(|r| r.get("case").is_some_and(|c| *c == entry.id));
+        let (Some(case), Some(row)) = (case, row) else {
+            println!("FAIL  frozen case {} is not in evals/cases/", entry.id);
+            return Ok(1);
+        };
+        models.extend(row.get("model").and_then(Value::as_str).map(str::to_owned));
+        let answer = py_str(row.get("answer").unwrap_or(&Value::Null));
+        let verdict = judge::case_verdict(&j.grade(case, &answer)?);
+        verdicts.push((case.clone(), verdict));
+        eprintln!("report: {}/{} {}", i + 1, list.len(), entry.id);
+    }
+    let agreement = judge::agreement(&mut j, &rows, cases)?;
+    let answered = models.into_iter().collect::<Vec<_>>().join(", ");
+    let graded = format!("{} ({})", j.judge_route.model, j.judge_route.provider);
+    let page = frozen::report_page(
+        (&answered, &graded),
+        &list,
+        &verdicts,
+        &agreement,
+        &rows,
+        frozen::pick(cases).left_out.len(),
+        &judge::today()?,
+    );
+    let path = j.cache.join("report.md");
+    judge::write(&path, &page)?;
+    println!("{page}\nwritten to {}", path.display());
     Ok(0)
 }
 
@@ -283,10 +488,19 @@ fn main() -> ExitCode {
     let result=cases().and_then(|cases|match args.as_slice(){
         [cmd,binary] if cmd=="--cli"=>run(Path::new(binary),&cases),
         [cmd] if cmd=="--list"=>{println!("{}",Value::Array(cases));Ok(0)},
+        [cmd] if cmd=="freeze"=>{
+            let picked=frozen::pick(&cases);
+            println!("{:#}",frozen::to_json(&picked));
+            eprintln!("{} cases frozen from {}; {} left out",picked.cases.len(),picked.pool,picked.left_out.len());
+            Ok(0)
+        },
+        [cmd] if cmd=="grade"=>grade(None,&cases),
+        [cmd,verdict] if cmd=="grade"&&(verdict=="skip"||judge::LABELS.contains(&verdict.as_str()))=>grade(Some(verdict),&cases),
+        [cmd] if cmd=="report"=>report(&cases),
         [cmd] if cmd=="show"||cmd=="agreement"=>owner(&args,&cases),
         [cmd,_] if cmd=="show"=>owner(&args,&cases),
         [cmd,_,label] if cmd=="label"&&judge::LABELS.contains(&label.as_str())=>owner(&args,&cases),
-        _=>{eprintln!("usage: eval-cases --cli <binary> | --list | show [case] | label <case> pass|fail | agreement");Ok(2)}
+        _=>{eprintln!("usage: eval-cases --cli <binary> | --list | show [case] | label <case> pass|fail | agreement | grade [pass|fail|skip] | report | freeze");Ok(2)}
     });
     match result {
         Ok(status) => ExitCode::from(status),

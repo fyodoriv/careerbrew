@@ -78,7 +78,7 @@
       "value": 98.4
     },
     "judge_labels": {
-      "command": "evals/run.sh agreement",
+      "command": "evals/run.sh agreement (prints 'frozen set: n/60 labels' for the frozen set)",
       "date": "2026-10-26",
       "history": [
         {

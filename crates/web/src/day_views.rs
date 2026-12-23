@@ -18,8 +18,7 @@
 //! - `GET /api/inbox` (#1255): `inbox.view()` from `careerbrew_day::inbox`,
 //!   with no installed plugin.
 //!
-//! Still Python: `/api/ping` (the warmer state lives in the Python cache),
-//! `/api/today`, `/api/week` and every inbox decision (it
+//! Still Python: `/api/today`, `/api/week` and every inbox decision (it
 //! answers with the rebuilt day log).
 use crate::json::{self, J};
 use crate::reads::Answer;

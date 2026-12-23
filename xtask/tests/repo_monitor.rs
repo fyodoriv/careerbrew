@@ -48,9 +48,19 @@ fn checkup_sections_and_result() {
         r#"
 case "$3" in
  enabled) test "$PAGES" = on ;;
- last) echo "last check" ;;
- record) echo "$5" >result ;;
  *) echo "telemetry summary" ;;
+esac"#,
+    );
+    stub(
+        dir,
+        "cargo",
+        r#"
+[ "$7" = checkup-runs ] && [ "$8" = -- ] || exit 93
+shift 8
+case "$1" in
+ last) echo "last check" ;;
+ record) echo "$3" >result ;;
+ *) exit 94 ;;
 esac"#,
     );
     stub(
@@ -178,6 +188,17 @@ if [ "$1" = --project ]; then shift 2; fi
 [ "$1" = python ] || exit 92
 shift
 exec "$HOME/project-python" "$@""#,
+    );
+    stub(
+        dir,
+        "cargo",
+        r#"
+[ "$7" = checkup-runs ] && [ "$8" = -- ] || exit 93
+shift 8
+if [ "$1" = last ]; then
+  echo "last careerbrew checkup: Mon Oct 19 09:00 (blocked)"
+  echo "  repo at abc1234: 2 commit(s) since, now at def5678"
+fi"#,
     );
     stub(dir, "git", "exit 0");
     stub(dir, "gh", "echo '- #7 Synthetic issue'");
@@ -335,6 +356,16 @@ fn checkup_page_reports_the_gate_command_and_recovery_action() {
                 .unwrap();
             assert!(latest.status.success(), "{latest:?}");
             let report: serde_json::Value = serde_json::from_slice(&latest.stdout).unwrap();
+            let previous = report["done"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "last-run")
+                .unwrap();
+            assert!(previous["label"]
+                .as_str()
+                .unwrap()
+                .starts_with("Last careerbrew checkup: Mon Oct 19"));
             let items = report[section].as_array().unwrap();
             let item = items
                 .iter()

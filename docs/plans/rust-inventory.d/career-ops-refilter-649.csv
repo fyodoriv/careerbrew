@@ -1,1 +1,0 @@
-tests/unit/test_issue_649.py,port,rust-27,Port the career-ops pin and re-filter assertions with the career-ops slice

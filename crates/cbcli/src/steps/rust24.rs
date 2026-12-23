@@ -19,6 +19,8 @@
 //!   (an unknown project, a project that is not a prep project, a bad kind
 //!   or label), after taking the same `work/.projects.yaml.lock` Python's
 //!   `@_writes` takes;
+//! - `work project update` with a printable label and a list or no history.
+//!   The project lock protects the read and the write of the newest 20 rows.
 //! - `work project source <name> <kind> <ref>` with a known kind: the add
 //!   (`rust28absorb::source`, #452) with its canonical ref and errors;
 //! - `work project check --since --status`, and `work project prd --slot`
@@ -48,8 +50,9 @@
 //!   link (`://`) and whose ages are whole tenths of a day; `work project
 //!   sync` when no project has sources or a memory file; `drill progress`
 //!   before any card, attempt or readiness row exists.
-//! - wave 8: `signals` (text and `--json`) when stdout is no terminal and
-//!   plugin policy keeps sources and effects hidden. The vault handles
+//! - wave 8: `signals` (text and `--json`), with sources and effects on a
+//!   terminal with no plugin and hidden where stdout is no terminal and
+//!   plugin policy keeps them so (#1420). The vault handles
 //!   `signals reset` for an inbox key or a PM label.
 //!
 //! - wave 9: `telemetry status`, with the key from `CAREERBREW_POSTHOG_KEY` or
@@ -186,18 +189,16 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "work.project.deactivate" => project_status(args, ctx, true),
-        "work.project.activate" => project_status(args, ctx, false),
+        "work.project.deactivate"
+        | "work.project.activate"
+        | "work.project.archive"
+        | "work.project.unarchive" => project_status(name, args, ctx),
         "time.baseline" => time_baseline(args, ctx),
         "checklist" => checklist(ctx),
         "work.project.list" => project_list(args, ctx),
         "work.project.rules" => project_rules(args, ctx),
         "work.project.rules-set" => project_rules_set(args, ctx),
         "work.project.remove" => project_remove(args, ctx),
-        "work.project.archive" | "work.project.unarchive" => {
-            let name = printable_name(args)?;
-            writer_error(ctx, |every| unknown(every, name))
-        }
         "work.project.quiz" | "work.project.gate" => {
             let name = printable_name(args)?;
             writer_error(ctx, |every| not_prep(every, name))
@@ -728,13 +729,42 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         );
     }
-    match label(text, "an update", 200)? {
-        Err(message) => writer_early_error(ctx, &message),
+    let value = match label(text, "an update", 200)? {
+        Err(message) => return writer_early_error(ctx, &message),
         Ok(value) if value.is_empty() => {
-            writer_early_error(ctx, "an update needs one line of text")
+            return writer_early_error(ctx, "an update needs one line of text");
         }
-        Ok(_) => writer_error(ctx, |every| unknown(every, name)),
-    }
+        Ok(value) => value,
+    };
+    super::rust16::pin_clock(&ctx.root)?;
+    let stamp = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        // projects.UPDATES_KEPT includes the new row.
+        const KEPT: usize = 20;
+        let mut updates = match get(record, "updates") {
+            None | Some(Canon::Null) => Vec::new(),
+            Some(Canon::List(rows)) => rows[rows.len().saturating_sub(KEPT - 1)..].to_vec(),
+            _ => return None,
+        };
+        updates.push(Canon::Map(vec![
+            (Canon::Str("at".into()), Canon::Str(stamp.clone())),
+            (Canon::Str("kind".into()), Canon::Str(kind.into())),
+            (Canon::Str("text".into()), Canon::Str(value.clone())),
+        ]));
+        put(record, "updates", Canon::List(updates));
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"),
+            event: Some(vec![("action", quoted("update")), ("status", quoted("ok"))]),
+        })
+    })
 }
 
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
@@ -924,13 +954,14 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
     }
 }
 
-/// The project-only forms of projects.archive. Prep readiness stays in Python.
-fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
+/// Ordinary project status changes share one writer. Python checks prep readiness.
+fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let reason = if inactive {
-        args.text("reason")?.trim()
-    } else {
-        ""
+    let (inactive, reason) = match command {
+        "work.project.archive" => (true, "archived"),
+        "work.project.deactivate" => (true, args.text("reason")?.trim()),
+        "work.project.unarchive" | "work.project.activate" => (false, ""),
+        _ => return None,
     };
     if reason.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
@@ -946,6 +977,10 @@ fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
         }
         let record = record_mut(&mut every, name)?;
         match shown_text(record, "kind")?.as_str() {
+            // Archiving a promise also sets its closure state.
+            "promise" if matches!(command, "work.project.archive" | "work.project.unarchive") => {
+                return None
+            }
             "promise" => {
                 return Some(Change::Error(
                     "use the promise commands to change a commitment".into(),
@@ -999,7 +1034,11 @@ fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
         put(record, "status_since", Canon::Str(since));
         Some(Change::Save {
             yaml: save_yaml(&every)?,
-            out: format!("{name} is now {status}\n"),
+            out: match command {
+                "work.project.archive" => format!("{name} archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive {name})\n"),
+                "work.project.unarchive" => format!("{name} is watched again: its sources go stale after their limit\n"),
+                _ => format!("{name} is now {status}\n"),
+            },
             event: Some(vec![("action", quoted(action)), ("status", quoted("ok"))]),
         })
     })
@@ -1564,13 +1603,10 @@ fn view_field<'a>(fields: &'a [(String, J)], key: &str) -> Option<&'a J> {
 /// `cmd_checklist`: `checklist.build()` printed as lines. The facts come
 /// from the native web view of `/api/checklist` (rust-29d), which reads
 /// the work tools, watcher, task, goal and inbox files as Python does and
-/// returns None (Python runs the command) for any shape it reads another
-/// way, an installed plugin, or a folder it cannot make.
+/// counts each installed plugin's evidence sources too. It returns None
+/// (Python runs the command) for any shape it reads another way or a
+/// folder it cannot make.
 fn checklist(ctx: &Ctx) -> Option<Outcome> {
-    let plugins = careerbrew_setup::redaction::installed()?;
-    if !careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?.is_empty() {
-        return None;
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
@@ -3949,22 +3985,42 @@ fn utc_iso_seconds(micros: i128) -> Option<String> {
 /// whether it changes what careerbrew does now.
 struct InboxRow {
     kind: String,
+    source: String,
+    run: i64,
     accepted: i64,
     dismissed: i64,
     weight: String,
+    lower: bool,
     muted: bool,
     changes: bool,
 }
 
 const HIDDEN_EFFECT: &str = "(hidden: run it in your terminal)";
 
-fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // A terminal shows business text (`may_show_business`): Python runs it.
-    if ctx.terminal() {
-        return None;
+/// `signals.summary`'s effect line for one inbox signal.
+fn signal_effect(row: &InboxRow) -> String {
+    let (kind, source) = (&row.kind, &row.source);
+    let undo = format!(" (undo: careerbrew signals reset {kind} {source})");
+    if row.muted {
+        format!(
+            "no new {kind} questions about {source} for {SIGNAL_MUTE_DAYS} days after you skipped the last {}{undo}",
+            row.run
+        )
+    } else if row.lower {
+        format!(
+            "{kind} items from {source} rank lower (weight {}){undo}",
+            row.weight
+        )
+    } else {
+        "no change yet".to_owned()
     }
+}
+
+fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.shows_business()?;
     let action = args.text("action");
-    if !matches!(action, None | Some("reset")) {
+    // A reset writes; on a terminal it stays Python.
+    if !matches!(action, None | Some("reset")) || (show && action == Some("reset")) {
         return None;
     }
     let vault = vault_context()?;
@@ -3987,14 +4043,17 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let counts = inbox_counts(&store, &ctx.root, now)?;
     let pm = pm_counts(&store, &ctx.root)?;
     let mut inbox = Vec::new();
-    for ((kind, _), c) in &counts {
-        if !printable(kind) {
+    for ((kind, source), c) in &counts {
+        if !printable(kind) || (show && !printable(source)) {
             return None;
         }
         let (value, weight) = signal_weight(c)?;
         let muted = signal_muted(c, now)?;
         inbox.push(InboxRow {
             kind: kind.clone(),
+            source: source.clone(),
+            run: c.run,
+            lower: value < 1.0,
             accepted: c.accepted,
             dismissed: c.dismissed,
             weight,
@@ -4007,6 +4066,10 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .zip(pm)
         .flat_map(|(kind, n)| std::iter::repeat_n(*kind, n))
         .collect();
+    // A PM lesson's line names a label: Python writes the full form.
+    if show && !pm_kinds.is_empty() {
+        return None;
+    }
     make_dirs(&ctx.root, &["day"])?;
     let total = inbox.len() + pm_kinds.len();
     let mut out = String::new();
@@ -4016,6 +4079,26 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let mut blocks: Vec<String> = Vec::new();
         for row in &inbox {
+            // Where business data shows, `source` keeps its place; hidden,
+            // Python moves `source` and `effect` to the end.
+            let source = |out: &str| {
+                let mut text = String::new();
+                crate::render::py_string(out, &mut text);
+                text
+            };
+            if show {
+                blocks.push(format!(
+                    "  {{\n    \"signal\": \"inbox\",\n    \"kind\": {},\n    \"source\": {},\n    \"accepted\": {},\n    \"dismissed\": {},\n    \"weight\": {},\n    \"muted\": {},\n    \"effect\": {}\n  }}",
+                    quoted(&row.kind),
+                    source(&row.source),
+                    row.accepted,
+                    row.dismissed,
+                    row.weight,
+                    row.muted,
+                    source(&signal_effect(row))
+                ));
+                continue;
+            }
             blocks.push(format!(
                 "  {{\n    \"signal\": \"inbox\",\n    \"kind\": {},\n    \"accepted\": {},\n    \"dismissed\": {},\n    \"weight\": {},\n    \"muted\": {},\n    \"source\": \"(hidden)\",\n    \"effect\": \"{HIDDEN_EFFECT}\"\n  }}",
                 quoted(&row.kind),
@@ -4043,8 +4126,13 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "{total} signal(s) from your decisions; {changing} change what careerbrew does now\n"
     ));
     for row in &inbox {
+        let (source, effect) = if show {
+            (row.source.as_str(), signal_effect(row))
+        } else {
+            ("(hidden)", HIDDEN_EFFECT.to_owned())
+        };
         out.push_str(&format!(
-            "- {:<12} from (hidden): {} accepted, {} dismissed -> {HIDDEN_EFFECT}\n",
+            "- {:<12} from {source}: {} accepted, {} dismissed -> {effect}\n",
             row.kind, row.accepted, row.dismissed
         ));
     }

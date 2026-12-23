@@ -40,11 +40,106 @@ check_pair_controls() {
     if check_pairs "$dir" "$dir/names" >/dev/null; then return 1; fi
 }
 
+batch_size() {
+    (( $1 >= 1 && $1 <= 5 )) || { echo 'Name one to five step suites' >&2; return 2; }
+}
+
+portable_suite() {
+    local name=$1 file platform
+    shift
+    for file in "$@"; do
+        if [[ $file == *.rs ]]; then
+            # A cfg expression can span lines. Ignore comments about host parity.
+            platform=$(jq -Rs '
+                gsub("(^|\n)[ \t]*//[^\n]*|/\\*[\\s\\S]*?\\*/"; " ")
+                | test("\\bcfg(_attr)?\\s*!?\\s*\\([^;\\]{}]*\\btarget_os\\b")
+            ' "$file") || return 1
+        else
+            platform=$(jq 'tojson | test("darwin|macos|target_os"; "i")' "$file") || return 1
+        fi
+        if [[ $platform == true ]]; then
+            echo "$name: platform-specific suite. Linux recording could discard Mac answers." >&2
+            return 2
+        fi
+        [[ $platform == false ]] || return 1
+    done
+}
+
+# Decode JSON escapes. Count affected strings, including object keys,
+# without copying their contents into a public log.
+check_answer() {
+    local file=$1 count
+    count=$(jq -e --arg tmp "${RUNNER_TEMP:?}" '
+        [.. | (strings, (objects | keys[]))
+         | select(contains("/home/") or contains($tmp) or
+                  contains("/Users/") or contains("/var/folders"))] | length
+    ' "$file") || return 1
+    if [[ $count != 0 ]]; then
+        echo "${file##*/}: $count machine path(s)" >&2
+        return 1
+    fi
+}
+
+hosted_controls() {
+    local dir="$scratch/controls" path status
+    local fixtures="$scratch/controls" RUNNER_TEMP GITHUB_OUTPUT
+    local suites=(step_demo)
+    mkdir "$dir"
+    status=0
+    batch_size 6 2>/dev/null || status=$?
+    [[ $status == 2 ]] || return 1
+    echo step_demo > "$dir/names"
+    echo 'mod oracle; // Same rows on macOS and Linux.' > "$dir/step_demo.rs"
+    echo '{"label":"Darwin"}' > "$dir/step_demo.json"
+    status=0
+    validate_suites "$dir" "$dir" "$dir/names" 2>"$dir/error" || status=$?
+    [[ $status == 2 && $(<"$dir/error") == 'step_demo: platform-specific suite.'* ]] || return 1
+    echo '{}' > "$dir/step_demo.json"
+    validate_suites "$dir" "$dir" "$dir/names" || return 1
+    echo '#[cfg(target_os = "macos")]' >> "$dir/step_demo.rs"
+    status=0
+    validate_suites "$dir" "$dir" "$dir/names" 2>"$dir/error" || status=$?
+    [[ $status == 2 && $(<"$dir/error") == 'step_demo: platform-specific suite.'* ]] || return 1
+
+    GITHUB_OUTPUT="$dir/result"
+    for path in /home/ temp /Users/ /var/folders; do
+        RUNNER_TEMP=$(mktemp -d "$dir/stage.XXXXXX")
+        if [[ $path == temp ]]; then path=$RUNNER_TEMP; fi
+        printf '{"cases":{"entry":"hidden%s"}}\n' "$path" > "$dir/step_demo.json"
+        if stage_answers > /dev/null 2>"$dir/error"; then return 1; fi
+        [[ ! -e $GITHUB_OUTPUT && $(<"$dir/error") == 'step_demo.json: 1 machine path(s)' ]] || return 1
+    done
+    RUNNER_TEMP=$(mktemp -d "$dir/stage.XXXXXX")
+    echo '{"cases":{"entry":"<home>"}}' > "$dir/step_demo.json"
+    stage_answers > /dev/null || return 1
+    [[ $(<"$GITHUB_OUTPUT") == changed=true ]] || return 1
+    echo 'Recorder controls passed: batch limit, platform source and recording, four machine paths'
+}
+
 mode=${1:-}
+trace_replay=false
 case "$mode" in
+    hosted)
+        trace_replay=true
+        # A blank dispatch must never select the default (every suite).
+        [[ ${STEP_SUITES:-} != *$'\n'* ]] || { echo 'Use one line of suite names' >&2; exit 2; }
+        read -r -a requested <<< "${STEP_SUITES:-}"
+        batch_size "${#requested[@]}"
+        set -- "${requested[@]}"
+        ;;
     record) shift ;;
-    replay) shift; [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; } ;;
-    *) echo "usage: $0 record [suite ...] | replay" >&2; exit 2 ;;
+    replay)
+        shift
+        if [[ ${1:-} == --trace ]]; then
+            trace_replay=true
+            shift
+        elif [[ -n ${CI:-} ]]; then
+            echo 'CI replay requires --trace' >&2
+            exit 2
+        fi
+        [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; }
+        ;;
+    *) echo "usage: $0 hosted | record [suite ...] | replay [--trace]" >&2; exit 2 ;;
 esac
 
 step_suites "$tests" > "$scratch/names" || { echo "cannot list recorded step tests" >&2; exit 1; }
@@ -53,12 +148,80 @@ suites=("$@")
 if (( $# == 0 )); then
     while read -r suite; do suites+=("$suite"); done < "$scratch/names"
 fi
-for suite in "${suites[@]}"; do
-    if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]] || ! grep -Fxq "$suite" "$scratch/names"; then
-        echo "missing oracle test for $suite" >&2
-        exit 1
+validate_suites() {
+    local tests=$1 fixtures=$2 names=$3 suite inputs
+    for suite in "${suites[@]}"; do
+        if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]]; then
+            echo 'Invalid suite name. Expected ^step_[a-zA-Z0-9_]+$' >&2
+            return 2
+        fi
+        if ! grep -Fxq "$suite" "$names"; then
+            echo "missing oracle test for $suite" >&2
+            return 1
+        fi
+        if [[ $mode == hosted ]]; then
+            inputs=("$tests/$suite.rs")
+            if [[ -f "$fixtures/$suite.json" ]]; then
+                inputs+=("$fixtures/$suite.json")
+            fi
+            portable_suite "$suite" "${inputs[@]}" || return $?
+        fi
+    done
+}
+validate_suites "$tests" "$fixtures" "$scratch/names"
+
+record_twice() {
+    local suite
+    mkdir "$scratch/first"
+    "$0" record "${suites[@]}"
+    for suite in "${suites[@]}"; do
+        cp "$fixtures/$suite.json" "$scratch/first/"
+    done
+    "$0" record "${suites[@]}"
+    for suite in "${suites[@]}"; do
+        cmp -s "$scratch/first/$suite.json" "$fixtures/$suite.json" || {
+            echo "$suite: the two recordings differ" >&2
+            exit 1
+        }
+        echo "$suite: two identical recordings"
+    done
+}
+
+stage_answers() {
+    local out="${RUNNER_TEMP:?}/step-answers" suite file changed=false
+    mkdir "$out" || return 1
+    for suite in "${suites[@]}"; do
+        file="$fixtures/$suite.json"
+        if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 && git diff --quiet HEAD -- "$file"; then
+            echo "$suite: unchanged"
+        else
+            echo "$suite: changed"
+            cp "$file" "$out/" || return 1
+            check_answer "$out/$suite.json" || return 1
+            changed=true
+        fi
+    done
+    echo "changed=$changed" >> "${GITHUB_OUTPUT:?}"
+}
+
+# A test may construct a Python command inside an oracle callback. Reject
+# execution during replay, including absolute paths and ignored failures.
+without_python() {
+    local label=$1 trace="$scratch/exec" status=0
+    shift
+    if [[ $trace_replay == true ]]; then
+        strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
+        [[ -s $trace ]] || return 1
+        if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?python([0-9]+(\.[0-9]+)*)?"' "$trace"; then
+            echo "$label: live Python during replay. Move that test to a separate file." >&2
+            return 64
+        else
+            [[ $? == 1 ]] || return 1
+        fi
+        return "$status"
     fi
-done
+    "$@"
+}
 
 case "$mode" in
 record)
@@ -76,9 +239,25 @@ record)
         cp "$scratch/$fixtures/$suite.json" "$fixtures/"
     done
     ;;
-replay)
+replay|hosted)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
-    check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }
+    if [[ $trace_replay == true ]]; then
+        # Prove the tracer sees an absolute path even if the parent ignores the result.
+        ln -s /bin/true "$scratch/python3.12"
+        control=0
+        without_python control bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
+        if [[ $control != 64 || $(<"$scratch/control.err") != 'control: live Python during replay.'* ]]; then
+            echo 'Live Python replay control failed' >&2
+            exit 1
+        fi
+        echo 'Replay control detected a Python child whose parent returned success'
+    fi
+    if [[ $mode == hosted ]]; then
+        hosted_controls
+        record_twice
+    else
+        check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }
+    fi
     if ! check_pair_controls || ! check_controls step "$scratch"; then
         echo "step replay controls failed" >&2
         exit 1
@@ -93,7 +272,7 @@ replay)
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
         : > "$used"
-        if ! env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
+        if ! without_python "$suite" env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
             failed+=("$suite")
         elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
             echo "$suite has no tests, no cases or unused records, record again" >&2
@@ -101,5 +280,8 @@ replay)
         fi
     done
     (( ${#failed[@]} == 0 )) || { echo "failed suites: ${failed[*]}" >&2; exit 1; }
+    if [[ $mode == hosted ]]; then
+        stage_answers
+    fi
     ;;
 esac

@@ -874,3 +874,77 @@ fn connector_repair_error_is_served_with_a_plugin() {
         assert_same(&h, args, true, "connector repair error with a plugin");
     }
 }
+
+#[test]
+fn update_only_keeps_the_detail_on_just_the_failed_repair() {
+    strict(NOW);
+    let mut h = start_home("repair-order", &[ZONE, PLAIN], "current", "0", true);
+    with_claude_folder(&h);
+    fake_tools(
+        &mut h,
+        &[
+            ("uv", "echo uv >> \"$HOME/seen\""),
+            ("bash", "echo bash >> \"$HOME/seen\""),
+            (
+                "agentbrew",
+                "echo agentbrew >> \"$HOME/seen\"\necho 'Memory sync skipped'\nexit 1",
+            ),
+        ],
+    );
+    h.path = h._dir.path().join("fake-bin").display().to_string();
+    let argv = ["day", "start", "--update-only", "--json"];
+    let json = || {
+        let out = observe(&h, &argv, &Side::Native);
+        assert_eq!(out.code, Some(1));
+        let body: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        assert_eq!(body["ok"], false);
+        body["repairs"].clone()
+    };
+    assert_eq!(
+        json(),
+        serde_json::json!([
+            {"check":"dependencies","ok":true},
+            {"check":"launcher","ok":true},
+            {"check":"plugins","ok":true},
+            {"check":"agent commands","ok":false,"detail":"exit code 1\nMemory sync skipped"}
+        ])
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.home.join("seen")).unwrap(),
+        "uv\nbash\nuv\nagentbrew\n"
+    );
+
+    std::fs::remove_file(h._dir.path().join("launcher-bin/careerbrew")).unwrap();
+    assert_eq!(
+        json(),
+        serde_json::json!([
+            {"check":"dependencies","ok":true},
+            {"check":"launcher","ok":false,"detail":"exit code 0\nlauncher not ready"}
+        ])
+    );
+}
+
+#[test]
+fn update_only_displays_the_failed_dependency_in_both_formats() {
+    strict(NOW);
+    let mut h = start_home("repair-detail", &[ZONE, PLAIN], "current", "0", false);
+    fake_tools(
+        &mut h,
+        &[(
+            "uv",
+            "echo \"no index in $HOME/private\"\necho 'retry later'\nexit 2",
+        )],
+    );
+    h.path = h._dir.path().join("fake-bin").display().to_string();
+    let args = ["day", "start", "--update-only", "--json"];
+    let json = observe(&h, &args, &Side::Native);
+    assert_eq!(json.code, Some(1));
+    let body: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+    assert_eq!(
+        body["repairs"][0]["detail"],
+        "exit code 2\nno index in ~/private\nretry later"
+    );
+    let text = observe(&h, &args[..3], &Side::Native);
+    assert_eq!(text.code, Some(1));
+    assert!(text.stdout.contains("  dependencies: failed; repair this before starting /work\n    exit code 2\n    no index in ~/private\n    retry later\n"));
+}
