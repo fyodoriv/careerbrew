@@ -9545,6 +9545,10 @@ All 14 missing or incorrect key cases stopped before writing.
 
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
+The [CLI comparison](../crates/cbcli/tests/parity.rs) sets a synthetic corporate role for #26.
+Public card checks must run natively. Python and the launcher must reject personal card statistics.
+Full exercise checks still run the Python reference solutions. Keep the Python gate test for that path (#1622).
+
 - `./` (1): `Agentfile.yaml`
 - `commands/` (6): `careerbrew-checkup.md`, `careerbrew-corporate.md`, `careerbrew-grind.md`, `careerbrew-learn.md`, `careerbrew.md`, `work.md`
 - `src/careerbrew/` (2): `__main__.py`, `cli.py`
