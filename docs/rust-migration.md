@@ -12607,3 +12607,6 @@ Notifications resolve titles and actions against current feed and inbox
 records. Agent activity reads the published event fields and leaves out
 extra record metadata. The native promise and notice controls decode the
 target id and verify the current record under its write lock.
+
+Native PM delivery dates Tomorrow promises using the selected team's work
+days when personal settings do not supply them.
