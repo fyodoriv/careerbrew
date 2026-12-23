@@ -26,14 +26,19 @@ if [ "${1:-}" = proof ]; then
     # A log line is "job<TAB>step<TAB>time PROOF-JSON text".
     report="$(gh run view "$2" --log | sed -n 's/^.*Z PROOF-JSON //p')"
     [[ "$report" == *"hosted CI run $2,"* ]] || { echo "metrics: run $2 printed no proof report (fix: gh workflow run ci.yml -f part=proof)" >&2; exit 1; }
-    # A cut log must not replace the report: parse a new file first, then move it.
-    new="$(mktemp docs/proof/.metrics.XXXXXX)"
-    trap 'rm -f "$new"' EXIT
-    printf '%s\n' "$report" > "$new"
-    jq -e '.metrics | length > 0' "$new" >/dev/null || { echo "metrics: the report of run $2 is not whole" >&2; exit 1; }
-    mv "$new" docs/proof/metrics.json
-    cargo xtask proof render
-    exec cargo xtask proof check
+    # Render and check copies first: replace both files, or neither. The staging
+    # folder is inside the repository, so `cargo xtask` still finds the workspace.
+    mkdir -p .metrics
+    stage="$(mktemp -d .metrics/proof.XXXXXX)"
+    trap 'rm -rf "$stage"' EXIT
+    mkdir -p "$stage/docs/proof"
+    cp README.md "$stage/README.md"
+    printf '%s\n' "$report" > "$stage/docs/proof/metrics.json"
+    (cd "$stage" && cargo xtask proof render && cargo xtask proof check) ||
+      { echo "metrics: the report of run $2 failed the check; nothing was replaced" >&2; exit 1; }
+    mv "$stage/docs/proof/metrics.json" docs/proof/metrics.json
+    mv "$stage/README.md" README.md
+    exit 0
   fi
   cargo xtask proof collect
   cargo xtask proof render

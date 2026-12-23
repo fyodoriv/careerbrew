@@ -507,21 +507,34 @@ fn a_missing_story_results_file_is_refused() {
 }
 
 #[test]
-fn an_import_takes_only_a_whole_report_of_a_successful_run() {
+fn an_import_replaces_both_files_or_none() {
     let line = |text: &str| format!("part\tstep\t2026-01-02T00:00:00Z PROOF-JSON {text}\n");
-    let whole = [
-        "{",
-        r#"  "metrics": {"e2e_stories": {"kind": "hosted CI run 4242, x"}}"#,
-        "}",
-    ];
-    let complete: String = whole.iter().map(|t| line(t)).collect();
-    let cut: String = whole.iter().take(2).map(|t| line(t)).collect();
-    for (conclusion, log, taken) in [
-        ("failure", &complete, false),
-        ("cancelled", &complete, false),
-        ("", &complete, false),
-        ("success", &cut, false),
-        ("success", &complete, true),
+    let entry = |value: &str| {
+        format!(
+            r#"    "e2e_stories": {{"value": {value}, "unit": "e2e story files pass", "date": "2026-01-02", "kind": "hosted CI run 4242, x", "command": "scripts/e2e.sh"}}"#
+        )
+    };
+    let report = |value: &str| {
+        vec![
+            "{".to_owned(),
+            r#"  "metrics": {"#.to_owned(),
+            entry(value),
+            "  }".to_owned(),
+            "}".to_owned(),
+        ]
+    };
+    let log = |lines: &[String]| lines.iter().map(|t| line(t)).collect::<String>();
+    let whole = report("\"1/1\"");
+    let complete = log(&whole);
+    let cut = log(&whole[..3]);
+    let null_count = log(&report("null"));
+    for (case, conclusion, log, taken) in [
+        ("failed run", "failure", &complete, false),
+        ("cancelled run", "cancelled", &complete, false),
+        ("unfinished run", "", &complete, false),
+        ("cut log", "success", &cut, false),
+        ("null count", "success", &null_count, false),
+        ("green run", "success", &complete, true),
     ] {
         let dir = fixture();
         let root = dir.path();
@@ -530,10 +543,27 @@ fn an_import_takes_only_a_whole_report_of_a_successful_run() {
             "bin/gh",
             r#"case "$*" in *conclusion*) echo "$CONCLUSION" ;; *--log*) cat log ;; *) exit 2 ;; esac"#,
         );
-        stub(root, "bin/cargo", r#"echo "$*" >> calls"#);
+        // `cargo xtask <args>` runs the real binary in the folder the script chose.
+        stub(
+            root,
+            "bin/cargo",
+            &format!(
+                "shift\nexec '{}' \"$@\"",
+                env!("CARGO_BIN_EXE_careerbrew-xtask")
+            ),
+        );
         fs::write(root.join("log"), log).unwrap();
-        let report = root.join("docs/proof/metrics.json");
-        let before = fs::read_to_string(&report).unwrap();
+        let readme = root.join("README.md");
+        fs::write(
+            &readme,
+            "above\n<!-- proof:start -->old<!-- proof:end -->\nbelow\n",
+        )
+        .unwrap();
+        let metrics = root.join("docs/proof/metrics.json");
+        let before = (
+            fs::read_to_string(&metrics).unwrap(),
+            fs::read_to_string(&readme).unwrap(),
+        );
         let out = Command::new("/bin/bash")
             .args(["scripts/metrics.sh", "proof", "4242"])
             .current_dir(root)
@@ -543,17 +573,19 @@ fn an_import_takes_only_a_whole_report_of_a_successful_run() {
             .env("CONCLUSION", conclusion)
             .output()
             .unwrap();
-        let after = fs::read_to_string(&report).unwrap();
-        assert_eq!(out.status.success(), taken, "{conclusion}: {out:?}");
+        let after = (
+            fs::read_to_string(&metrics).unwrap(),
+            fs::read_to_string(&readme).unwrap(),
+        );
+        assert_eq!(out.status.success(), taken, "{case}: {out:?}");
         if taken {
-            assert_eq!(after, whole.join("\n") + "\n");
-            assert_eq!(
-                fs::read_to_string(root.join("calls")).unwrap(),
-                "xtask proof render\nxtask proof check\n"
-            );
+            assert_eq!(after.0, whole.join("\n") + "\n");
+            assert!(after.1.contains("All stories: 1/1"), "{}", after.1);
+            assert!(after.1.starts_with("above\n") && after.1.ends_with("\nbelow\n"));
         } else {
-            assert_eq!(after, before, "{conclusion}");
-            assert!(!root.join("calls").exists(), "{conclusion}");
+            assert_eq!(after, before, "{case}");
         }
+        let left = fs::read_dir(root.join(".metrics")).unwrap().count();
+        assert_eq!(left, 0, "{case}: a staging folder stayed");
     }
 }
