@@ -536,9 +536,19 @@ fn shell_quote(value: &str) -> String {
 
 /// Save a token in the Keychain. `security -i` reads the command from stdin,
 /// so the token never appears in an argument list.
-fn store_keychain(service: &str, value: &str) -> Result<()> {
+pub fn store_keychain(service: &str, value: &str) -> Result<()> {
     check_backend("keychain")?;
     let user = user()?;
+    // The interactive security process accepts one command per line.
+    if [service, &user, value]
+        .iter()
+        .any(|text| text.contains(['\n', '\r', '\0']))
+    {
+        return Err(SourceError::new(
+            "SecretError",
+            "Keychain input must fit on one line",
+        ));
+    }
     let line = [
         "add-generic-password",
         "-U",

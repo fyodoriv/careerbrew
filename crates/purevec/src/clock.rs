@@ -129,7 +129,7 @@ fn fixed(naive: NaiveDateTime, offset: FixedOffset) -> Result<DateTime<FixedOffs
 }
 
 /// `config._tz`: strip; a non-empty value must name an IANA zone.
-fn tz_valid(value: &str) -> Result<String, String> {
+pub fn tz_valid(value: &str) -> Result<String, String> {
     let value = value.trim();
     if !value.is_empty() {
         value.parse::<Tz>().map_err(|_| "unknown time zone")?;

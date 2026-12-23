@@ -460,8 +460,12 @@ fn config_show_refuses_what_it_cannot_match() {
             cli: &[],
             files: files(list),
         });
-        assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
-        assert_same(&home, &["config", "show"], false, "config.show");
+        let supported = matches!(id, "a-float" | "a-map" | "non-ascii");
+        assert_eq!(
+            assert_same(&home, &["config", "show"], supported, "config.show"),
+            supported,
+            "{id}"
+        );
     }
     // `--help` is the compiled-in help page, served for a native command;
     // an extra word is argparse's.
@@ -536,8 +540,7 @@ fn config_show_layers_team_settings_as_python() {
     assert!(assert_same(&lone, &["config", "show"], true, "config.show"));
 }
 
-/// Where Python raises, and for `standup_tz`, which needs tzdata, the native
-/// binary refuses.
+/// Team time zones use the same setting validator as a direct write.
 #[test]
 fn config_show_refuses_team_settings_it_cannot_layer() {
     strict(NOW);
@@ -549,8 +552,12 @@ fn config_show_refuses_team_settings_it_cannot_layer() {
     ];
     for (id, settings) in cases {
         let home = team_home(id, settings);
-        assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
-        assert_same(&home, &["config", "show"], false, "config.show");
+        let supported = id == "zone-default";
+        assert_eq!(
+            assert_same(&home, &["config", "show"], supported, "config.show"),
+            supported,
+            "{id}"
+        );
     }
 }
 
@@ -754,7 +761,6 @@ fn config_set_refuses_before_any_write() {
         );
     }
     let cases: [(&Home, &[&str]); 3] = [
-        // Validators that call workday modules or tzdata stay in Python.
         (&plain, &["config", "set", "work_steps", "synthetic"]),
         (&plain, &["config", "set", "standup_tz", "UTC"]),
         // A missing value: argparse's usage error.
@@ -763,10 +769,17 @@ fn config_set_refuses_before_any_write() {
     for (home, args) in cases {
         let before = oracle::control(home, &["approvals", "list"]).files;
         let direct = observe_env(home, args, &Side::Native, &[]);
-        assert_eq!(direct.code, Some(64), "{args:?} must refuse");
-        assert_eq!(direct.files, before, "{args:?} wrote before refusing");
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        assert_same(home, args, false, "config.set");
+        let supported = args.len() == 4;
+        assert_eq!(
+            direct.code,
+            Some(if supported { 0 } else { 64 }),
+            "{args:?}"
+        );
+        if !supported {
+            assert_eq!(direct.files, before, "{args:?} wrote before refusing");
+            assert!(direct.stdout.is_empty() && direct.events.is_empty());
+        }
+        assert_same(home, args, supported, "config.set");
     }
 }
 
