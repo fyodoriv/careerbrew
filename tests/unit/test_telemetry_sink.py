@@ -65,6 +65,16 @@ def test_with_a_sink_set_python_never_sends_to_posthog(home, monkeypatch, kind):
     _switches_off(monkeypatch)
     block = {"kind": kind, "url": HEC_URL, "token": "env:CB_HEC"} if kind == "splunk-hec" else {"kind": kind, "path": "/var/log/cb.jsonl"}
     _patch_installed(monkeypatch, {"telemetry_sink": block})
+
+
+def test_an_empty_sink_block_refuses_too(home, monkeypatch):
+    _switches_off(monkeypatch)
+    _patch_installed(monkeypatch, {"telemetry_sink": {}})
+    posts: list[dict] = []
+    monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
+    assert "a plugin telemetry sink is set" in telemetry.blocked()
+    assert telemetry.send()["status"] == "off"
+    assert posts == []
     posts: list[dict] = []
     monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
     assert "a plugin telemetry sink is set" in telemetry.blocked()
@@ -134,6 +144,29 @@ def test_events_stay_queued_while_the_sink_guard_refuses(home, monkeypatch):
     assert telemetry.send()["sent"] == 0
     items, _ = telemetry.pending()
     assert len(items) == 1  # and still waits after the refused send
+
+
+def test_the_guard_runs_again_before_each_batch(home, monkeypatch):
+    """A sink can appear after `blocked()` passed: `_send_locked` re-checks before
+    every batch, posts nothing, and keeps the events queued."""
+    _switches_off(monkeypatch)
+    monkeypatch.setenv("CAREERBREW_POSTHOG_KEY", "phc_synthetic0key")
+    monkeypatch.setattr(telemetry.config, "_file", lambda: {"telemetry_consent": "yes", "telemetry_consent_time": "2026-12-20T00:00:00Z"})
+    calls = {"n": 0}
+
+    def installed_once_clean(*args, **kwargs):
+        calls["n"] += 1
+        # The first read (blocked/enabled) sees no sink; the batch check sees one.
+        return [] if calls["n"] == 1 else _installed({"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
+
+    monkeypatch.setattr(telemetry.plugins, "installed", installed_once_clean)
+    monkeypatch.setattr(telemetry, "pending", lambda: ([({"event": "cli.run"}, 10)], 10))
+    posts: list[dict] = []
+    monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
+    result = telemetry.send()
+    assert result["status"] == "off" and "a plugin telemetry sink is set" in result["why"]
+    assert posts == []
+    assert calls["n"] >= 2  # the guard ran again inside the send
 
 
 def test_the_plugin_policy_validation_and_merge_live_in_rust(home):

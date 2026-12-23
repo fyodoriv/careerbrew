@@ -321,6 +321,21 @@ def consent() -> str:
     return "unset"
 
 
+def _plugin_sink_guard() -> str:
+    """Why Python's transport stands down (issue #282): an installed plugin names a
+    telemetry_sink and the native program delivers it. Fail closed — an empty or
+    unreadable block and an unreadable plugin list refuse too, so PostHog never
+    receives an event meant for a company log system. `kind: posthog` names the
+    default service and stays allowed."""
+    try:
+        policies = [p["manifest"].get("policy") or {} for p in plugins.installed()]
+    except Exception:  # noqa: BLE001 (an unreadable policy must not open the default sink)
+        return "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
+    if any("telemetry_sink" in policy and not (isinstance(policy["telemetry_sink"], dict) and policy["telemetry_sink"].get("kind") == "posthog") for policy in policies):
+        return "a plugin telemetry sink is set; the native program delivers it and Python keeps the events queued (fix: scripts/build-native.sh)"
+    return ""
+
+
 def _log_end() -> int:
     """The byte offset just after the last whole line of the event log."""
     log = events.log_path()
@@ -404,16 +419,8 @@ def blocked() -> str:
     """Why nothing may be sent (a switch, the answer, or the host policy), or ""."""
     if why := env_off():
         return why
-    # A company plugin sink (issue #282) delivers in the native program; Python's
-    # transport stands down then and the events stay queued. Fail closed: an
-    # unreadable plugin list or a block that is not a readable `kind: posthog`
-    # refuses too, so PostHog never receives an event meant for a company log system.
-    try:
-        blocks = [(p["manifest"].get("policy") or {}).get("telemetry_sink") for p in plugins.installed()]
-    except Exception:  # noqa: BLE001 (an unreadable policy must not open the default sink)
-        return "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
-    if any(block and not (isinstance(block, dict) and block.get("kind") == "posthog") for block in blocks):
-        return "a plugin telemetry sink is set; the native program delivers it and Python keeps the events queued (fix: scripts/build-native.sh)"
+    if why := _plugin_sink_guard():
+        return why
     if why := _destination_block(endpoint()):
         return why
     if any((p["manifest"].get("policy") or {}).get("telemetry") is False for p in plugins.installed()):
@@ -637,6 +644,8 @@ def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any
         wait = timeout if deadline is None else min(timeout, deadline - _clock())
         if wait <= 0:
             break  # out of time: the cursor stays after the last batch sent, so the rest goes next time
+        if why := _plugin_sink_guard():  # a sink can appear between batches: check again before each one
+            return {"sent": sent, "status": "off", "why": why}
         _post(body([ev for ev, _ in chunk], api_key), wait)
         sent += len(chunk)
         last = i + BATCH_SIZE >= len(items)
