@@ -26,6 +26,8 @@ pub(crate) enum View {
     Search,
     Week,
     Today,
+    /// The whole Dashboard.
+    Dashboard,
     /// One of `plan_views::BLOCKS`.
     Plan(&'static str),
     /// One of `focus_views::BLOCKS`.
@@ -40,6 +42,7 @@ impl View {
     const SEARCH: &str = "/api/jobs/search";
     const WEEK: &str = "/api/week";
     const TODAY: &str = "/api/today";
+    const DASHBOARD: &str = "/api/focus";
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
@@ -50,6 +53,7 @@ impl View {
             Self::SEARCH => Some(Self::Search),
             Self::WEEK => Some(Self::Week),
             Self::TODAY => Some(Self::Today),
+            Self::DASHBOARD => Some(Self::Dashboard),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
                 if let Some(planned) = plan_views::BLOCKS.iter().find(|b| **b == block) {
@@ -64,7 +68,12 @@ impl View {
     fn clock(self, ctx: &Context) -> String {
         let now = token::local_now(ctx);
         match self {
-            Self::Asks | Self::DayLog | Self::Week | Self::Today | Self::Plan(_) => {
+            Self::Asks
+            | Self::DayLog
+            | Self::Week
+            | Self::Today
+            | Self::Dashboard
+            | Self::Plan(_) => {
                 now.format("%Y-%m-%dT%H:%M%:z").to_string()
             }
             Self::Projects | Self::Work | Self::Search | Self::Focus(_) => {
@@ -88,6 +97,7 @@ impl View {
             Self::Search => jobs_views::search(ctx),
             Self::Week => plan_views::week(ctx, dist, target),
             Self::Today => today_view::today(ctx, dist),
+            Self::Dashboard => plan_views::all(ctx, dist),
             Self::Plan(block) => {
                 let (key, at) = cache.focus_build(ctx)?;
                 let block = plan_views::block(ctx, dist, block, at)?;
@@ -162,7 +172,7 @@ impl ResponseCache {
             View::Search => &self.search_rebuild,
             View::Week => &self.week_rebuild,
             View::Today => &self.today_rebuild,
-            View::Plan(_) => &self.focus_rebuild,
+            View::Dashboard | View::Plan(_) => &self.focus_rebuild,
             View::Focus(_) => &self.focus_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");

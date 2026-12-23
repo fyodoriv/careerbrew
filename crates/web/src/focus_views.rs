@@ -177,7 +177,7 @@ fn local_file(ctx: &Context, kind: &str, reference: &str) -> Option<bool> {
 }
 
 /// `projects.stale_sources()`: never checked first, then oldest.
-fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
+pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
     let file = read_stored(ctx, "work/projects.yaml", true)?;
     let readers = Readers::load(&careerbrew_setup::plugins::installed().ok()?)?;
     let mut rows: Vec<(Option<f64>, J)> = Vec::new();
@@ -399,7 +399,7 @@ fn item(title: String, why: String, id: &str) -> J {
 }
 
 /// `horizon`, `ladder` and `company_ladder` of one ladder block.
-fn ladder_block(
+pub(crate) fn ladder_block(
     ctx: &Context,
     block: &str,
     now: &DateTime<FixedOffset>,

@@ -22,6 +22,7 @@ const ROUTES: &[&str] = &[
     "/api/focus/tomorrow",
     // Last: these two keep a plan.
     "/api/focus/now",
+    "/api/focus",
     TODAY,
 ];
 
@@ -49,10 +50,10 @@ enum Want {
     Same,
     /// Every route goes to Python.
     Python,
-    /// The week, today and `now`, which print offsets, go to Python; the
-    /// other blocks answer.
+    /// The week, today, `now` and the whole Dashboard, which print offsets,
+    /// go to Python; the other blocks answer.
     WeekPython,
-    /// Only `now` goes to Python.
+    /// Only `now`, and the whole Dashboard that holds it, go to Python.
     NowPython,
 }
 
@@ -456,13 +457,12 @@ fn check(case: &Case, paths: &[&str]) {
     let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
     make(case, &ours);
     make(case, &theirs);
+    let keeps = |path: &str| matches!(path, "/api/focus/now" | "/api/focus");
     let native = |path: &str| match case.want {
         Want::Same => true,
         Want::Python => false,
-        Want::WeekPython => {
-            !path.starts_with("/api/week") && ![TODAY, "/api/focus/now"].contains(&path)
-        }
-        Want::NowPython => path != "/api/focus/now",
+        Want::WeekPython => !path.starts_with("/api/week") && path != TODAY && !keeps(path),
+        Want::NowPython => !keeps(path),
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();
     let want = if served.is_empty() {
@@ -502,10 +502,10 @@ fn check(case: &Case, paths: &[&str]) {
             assert_eq!(plan(&ours), plan(&theirs), "{name}: the saved plan");
             continue;
         }
-        // `now` may keep a plan, which changes the data version.
+        // These may keep a plan, which changes the data version.
         let (mark, again) = get(&state, path).unwrap_or_else(|| panic!("{name} {path} again"));
         assert_eq!(again, body, "{name} {path}");
-        if *path != "/api/focus/now" {
+        if !keeps(path) {
             assert_eq!(mark, "hit", "{name} {path}");
         }
     }
@@ -591,7 +591,7 @@ fn post(state: &State) {
 fn day_plan_rows_match_python() {
     const LATER: &str = "2026-11-20T09:21";
     const SECOND: &str = "2026-11-20T09:20:01";
-    let runs: [&[(&str, &str)]; 11] = [
+    let runs: [&[(&str, &str)]; 13] = [
         &[(PIN, TODAY)],
         &[(PIN, TODAY), (LATER, TODAY)],
         &[
@@ -606,6 +606,9 @@ fn day_plan_rows_match_python() {
         &[(PIN, "/api/focus/today"), (LATER, "/api/focus/today")],
         &[(PIN, "/api/focus/week"), (LATER, "/api/focus/month")],
         &[(PIN, "/api/focus/tomorrow")],
+        // The whole Dashboard has its own build.
+        &[(PIN, "/api/focus"), (LATER, "/api/focus")],
+        &[(PIN, "/api/focus/today"), (PIN, "/api/focus")],
         &[(PIN, "/api/focus/week"), (SECOND, "/api/focus/today")],
         &[
             (PIN, "/api/focus/today"),
@@ -743,30 +746,60 @@ const ASK: &str = "{\"id\": \"e1\", \"source\": \"github\", \"kind\": \"review_r
                    \"actor\": \"teammate\", \"triage\": \"act\", \
                    \"url\": \"https://github.example.com/o/r/pull/1\"}\n";
 
-/// No task fits and a review is asked: Python recommends it, so `now` goes to
-/// Python before it keeps a plan or logs a row.
+/// Every folder and file of a home, with each file's bytes; `logs/` is read
+/// apart, by `plan_rows`.
+fn tree(root: &Path, dir: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.strip_prefix(root).unwrap().to_owned();
+        if name == Path::new("logs") {
+            continue;
+        }
+        if path.is_dir() {
+            out.insert(name, Vec::new());
+            tree(root, &path, out);
+        } else {
+            out.insert(name, fs::read(&path).unwrap());
+        }
+    }
+}
+
+/// A fresh home where no task fits and a review is asked: Python recommends
+/// it. The whole Dashboard, asked first, and then `now`, go to Python before
+/// they keep a plan, log a row or make a folder. The ask lives in
+/// `work/feed/`, so `work/` is there and must not gain anything.
 fn an_open_ask_is_forwarded() {
-    let case = case("now-open-ask", Want::NowPython)
-        .file("work/tasks.yaml", "tasks: []\n")
-        .file("work/projects.yaml", "projects: {}\n")
-        .file("goals.yaml", NO_GOAL)
+    let fresh = case("now-open-ask", Want::NowPython).bare();
+    let asked_case = case("now-open-ask", Want::NowPython)
+        .bare()
         .file("work/feed/events.jsonl", ASK);
     let dir = tempfile::tempdir().unwrap();
-    let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
-    make(&case, &ours);
-    make(&case, &theirs);
-    let want = python(VIEWS, &vars(&case, &theirs), &["/api/focus/now"]);
+    let [ours, theirs, control] = ["native", "python", "control"].map(|n| dir.path().join(n));
+    make(&asked_case, &ours);
+    make(&asked_case, &theirs);
+    make(&fresh, &control);
+    let want = python(VIEWS, &vars(&asked_case, &theirs), &["/api/focus/now"]);
     assert!(want[0].contains("Synthetic review"), "{want:?}");
-    let mut env = vars(&case, &ours);
+
+    // Without the ask the same home answers, so the ask is why it hands over.
+    let state = front(&vars(&fresh, &control));
+    assert!(get(&state, "/api/focus").is_some());
+
+    let mut env = vars(&asked_case, &ours);
     env.retain(|(key, _)| *key != "CAREERBREW_EVENTS");
     std::env::remove_var("CAREERBREW_EVENTS");
     let state = front(&env);
     let data = ours.join("data");
-    assert_eq!(get(&state, "/api/focus/now"), None);
-    assert!(!data.join(PLAN_FILE).exists(), "a plan was kept");
-    assert_eq!(plan_rows(&data), 0);
-    let asked = fs::read_to_string(data.join("work/feed/events.jsonl")).unwrap();
-    assert_eq!(asked, ASK);
+    let mut before = std::collections::BTreeMap::new();
+    tree(&data, &data, &mut before);
+    for path in ["/api/focus", "/api/focus/now"] {
+        assert_eq!(get(&state, path), None, "{path}");
+        assert!(!data.join(PLAN_FILE).exists(), "{path}: a plan was kept");
+        assert_eq!(plan_rows(&data), 0, "{path}");
+        let mut after = std::collections::BTreeMap::new();
+        tree(&data, &data, &mut after);
+        assert_eq!(after, before, "{path}");
+    }
 }
 
 /// One test: the views read the data folder from the process environment.

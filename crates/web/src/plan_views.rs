@@ -1,5 +1,5 @@
-//! `GET /api/week` and the planner's Dashboard blocks (#1256): `server.week`
-//! and `focus.Build.block`, from the planner in `careerbrew_day`.
+//! `GET /api/week`, `GET /api/focus` and the planner's Dashboard blocks
+//! (#1256): `server.week` and `focus.Build`, from `careerbrew_day`.
 //!
 //! The view returns None for any input it does not read as Python does, and
 //! the front then forwards the request. That includes a calendar that gives
@@ -67,62 +67,10 @@ pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) ->
         });
     }
     if id == "tomorrow" {
-        let next = focus::tomorrow(planner, now)?;
-        let mut items = Vec::new();
-        for (task, title, start, end) in &next.items {
-            let project = planner.inputs.projects.get(task);
-            let mut row = vec![
-                ("title", json::s(title)),
-                ("project", project.map_or(J::Null, json::s)),
-                ("start", json::s(start)),
-                ("end", json::s(end)),
-                ("ref", json::s(task)),
-            ];
-            labels.add(&mut row, planner, task)?;
-            items.push(json::obj(row));
-        }
-        out.push((
-            "tomorrow",
-            json::obj(vec![
-                ("day", json::s(planner::iso_day(next.day))),
-                ("items", J::List(items)),
-                ("empty", json::s(next.empty)),
-            ]),
-        ));
+        out.push(("tomorrow", tomorrow(planner, now, &labels)?));
     } else {
         let horizons = focus::planned(planner, now)?;
-        let (label, items, empty) = match id {
-            "today" => (
-                "Today",
-                &horizons.today,
-                "Add a task with hours (Week view) and today gets a time-blocked plan.",
-            ),
-            "week" => (
-                "This week",
-                &horizons.week,
-                "Nothing beyond today fits this week: add tasks with due dates.",
-            ),
-            "month" => (
-                "This month",
-                &horizons.month,
-                "No task is due within 31 days or bigger than a day.",
-            ),
-            _ => return None,
-        };
-        let empty = if items.is_empty() { empty } else { "" };
-        let items = items
-            .iter()
-            .map(|item| horizon_item(item, planner, &labels))
-            .collect::<Option<Vec<_>>>()?;
-        out.push((
-            "horizon",
-            json::obj(vec![
-                ("id", json::s(id)),
-                ("label", json::s(label)),
-                ("items", J::List(items)),
-                ("empty", json::s(empty)),
-            ]),
-        ));
+        out.push(("horizon", planned_horizon(id, &horizons, planner, &labels)?));
         let day = loaded.day_plan.day.0;
         plan = Some((horizons.today_n, planner.inputs.calendar.day(day).len()));
     }
@@ -131,6 +79,108 @@ pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) ->
         body: json::obj(out),
         plan,
     })
+}
+
+/// The `tomorrow` object of the Dashboard.
+fn tomorrow(planner: &Planner, now: i64, labels: &Labels) -> Option<J> {
+    let next = focus::tomorrow(planner, now)?;
+    let mut items = Vec::new();
+    for (task, title, start, end) in &next.items {
+        let project = planner.inputs.projects.get(task);
+        let mut row = vec![
+            ("title", json::s(title)),
+            ("project", project.map_or(J::Null, json::s)),
+            ("start", json::s(start)),
+            ("end", json::s(end)),
+            ("ref", json::s(task)),
+        ];
+        labels.add(&mut row, planner, task)?;
+        items.push(json::obj(row));
+    }
+    Some(json::obj(vec![
+        ("day", json::s(planner::iso_day(next.day))),
+        ("items", J::List(items)),
+        ("empty", json::s(next.empty)),
+    ]))
+}
+
+/// The `today`, `week` or `month` horizon of one build.
+fn planned_horizon(
+    id: &str,
+    horizons: &focus::Horizons,
+    planner: &Planner,
+    labels: &Labels,
+) -> Option<J> {
+    let (label, items, empty) = match id {
+        "today" => (
+            "Today",
+            &horizons.today,
+            "Add a task with hours (Week view) and today gets a time-blocked plan.",
+        ),
+        "week" => (
+            "This week",
+            &horizons.week,
+            "Nothing beyond today fits this week: add tasks with due dates.",
+        ),
+        "month" => (
+            "This month",
+            &horizons.month,
+            "No task is due within 31 days or bigger than a day.",
+        ),
+        _ => return None,
+    };
+    let empty = if items.is_empty() { empty } else { "" };
+    let items = items
+        .iter()
+        .map(|item| horizon_item(item, planner, labels))
+        .collect::<Option<Vec<_>>>()?;
+    Some(json::obj(vec![
+        ("id", json::s(id)),
+        ("label", json::s(label)),
+        ("items", J::List(items)),
+        ("empty", json::s(empty)),
+    ]))
+}
+
+/// `server.focus()`, which is `focus.build()`: every Dashboard block at one
+/// time. The build is its own, so each plan it computes logs `day.plan`.
+pub fn all(ctx: &Context, dist: &Path) -> Option<J> {
+    let at = focus_views::clock(ctx)?;
+    one_offset_each(ctx, &at, 1)?;
+    // The planner refuses before it writes. Tomorrow reads an eighth day when
+    // the next workday is a week away.
+    let loaded = load(ctx, dist, &at, 8)?;
+    // These two can make `work/`, so they come after the planner's refusals.
+    let stale = focus_views::stale(ctx, &at)?;
+    let mut ladder_horizons = Vec::new();
+    let mut ladder = Vec::new();
+    for id in ["quarter", "year", "company"] {
+        // The horizon, then `ladder` and `company_ladder`.
+        let mut parts = focus_views::ladder_block(ctx, id, &at)?.into_iter();
+        ladder_horizons.push(parts.next()?.1);
+        ladder = parts.collect();
+    }
+    let labels = Labels::load(&ctx.root, &loaded.planner)?;
+    let (planner, now) = (&loaded.planner, loaded.day_plan.now);
+    let next = tomorrow(planner, now, &labels)?;
+    let planned = focus::planned(planner, now)?;
+    let mut rows = Vec::new();
+    for id in ["today", "week", "month"] {
+        rows.push(planned_horizon(id, &planned, planner, &labels)?);
+    }
+    // Python's order: the plan `now` keeps and logs, then the Today build.
+    let mut horizons = vec![right_now(ctx, &loaded, &labels, &at)?];
+    let day = loaded.day_plan.day.0;
+    plan_event(ctx, planned.today_n, planner.inputs.calendar.day(day).len());
+    work_views::make_dirs(ctx, &["work", "day"])?;
+    horizons.extend(rows);
+    horizons.extend(ladder_horizons);
+    let mut out = vec![("at", json::s(at.format("%Y-%m-%dT%H:%M%:z").to_string()))];
+    out.extend(ladder);
+    out.push(("stale", stale));
+    out.push(("horizons", J::List(horizons)));
+    out.push(("tomorrow", next));
+    Some(json::obj(out))
 }
 
 /// The `day.plan` row of one build.

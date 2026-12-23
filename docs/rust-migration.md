@@ -11259,7 +11259,7 @@ The four blocks share one build per minute and data version, as Python's do: it 
 A POST that clears the caches also drops that build.
 They forward on the same inputs as `GET /api/week`, except a skipped or doubled schedule time: the blocks print no offset.
 The blocks load 7 days, as Python's week plan does; `tomorrow` loads 8, because the next workday can be a week away.
-`GET /api/focus` still uses Python.
+`GET /api/focus` has its own section below.
 No census row changes.
 
 - **Hypothesis**: the four blocks can be answered without Python, with Python's bytes.
@@ -11320,6 +11320,20 @@ No census row changes.
 - **Hypothesis**: the Right now block can be answered without Python, with Python's bytes and files.
 - **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in the case table, and the same `day.plan` row count.
+- **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## The whole Dashboard in the web server (#1256)
+
+The native web server now answers `GET /api/focus`, Python's `focus.build`.
+It joins the views of the blocks: the seven horizons, the ladder, the stale sources and tomorrow.
+Its build is its own, as in Python: it logs `day.plan` for the plan that `now` keeps and for the Today build.
+It forwards when any of its blocks forwards.
+Three census rows move to native: `GET /api/focus` in each home.
+
+- **Hypothesis**: the whole Dashboard can be answered without Python, with Python's bytes.
+- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Success**: 0 byte differences from Python in the case table, the same `day.plan` row count, and 3 census rows move to native.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
