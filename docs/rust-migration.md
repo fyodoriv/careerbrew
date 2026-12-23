@@ -12883,3 +12883,5 @@ The Work and Standup comparisons cover installed ladders, project rank and sourc
 The task and approval comparisons preserve existing records when adding a task or deciding a pending receipt. A repeated approval is refused before a write and keeps the first answer.
 
 The Week reader uses the offset before the clock change for a skipped or repeated local hour. Today and Right now still check the offsets of the plan they could save, and a fixed-offset clock pin that changes elapsed work time still hands over.
+
+When Today already decided a suggestion, Notifications compares the saved resolution and refusal with Python. Notifications for goal and feed changes stay open in the ledger.

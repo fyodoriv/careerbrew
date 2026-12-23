@@ -312,5 +312,29 @@
         "status": "refused"
       }
     ]
+  },
+  {
+    "route": "/api/notifications/notice-synthetic/accept",
+    "before": {
+      ".plaintext": "",
+      "settings.yaml": "timezone: Etc/UTC\n",
+      "day/inbox.json": "{\"items\": [{\"id\": \"new-synthetic-task\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"accepted\", \"text\": \"Add synthetic task\", \"why\": \"Synthetic ticket\", \"data\": {\"title\": \"Read the synthetic ticket\"}, \"decided_at\": \"2026-11-20T09:50:00+00:00\"}]}",
+      "day/notifications.json": "{\"items\": [{\"id\": \"notice-synthetic\", \"kind\": \"suggestion\", \"source\": \"inbox\", \"item\": \"new-synthetic-task\", \"headline\": \"Synthetic suggestion\", \"why\": \"Synthetic reason\", \"next\": \"Decide\", \"priority\": 2, \"priority_why\": \"Synthetic\", \"count\": 1, \"at\": \"2026-11-20T09:45:00+00:00\", \"status\": \"new\", \"snooze_until\": \"\", \"resolved\": \"\"}], \"popups\": []}"
+    },
+    "status": 400,
+    "answer": {
+      "error": "notice-synthetic: the suggestion is already decided in the inbox; nothing changed"
+    },
+    "files": {
+      "day/inbox.json": "{\"items\": [{\"id\": \"new-synthetic-task\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"accepted\", \"text\": \"Add synthetic task\", \"why\": \"Synthetic ticket\", \"data\": {\"title\": \"Read the synthetic ticket\"}, \"decided_at\": \"2026-11-20T09:50:00+00:00\"}]}",
+      "day/notifications.json": "{\n  \"items\": [\n    {\n      \"acted_at\": \"2026-11-20T10:00:00+00:00\",\n      \"at\": \"2026-11-20T09:45:00+00:00\",\n      \"count\": 1,\n      \"headline\": \"Synthetic suggestion\",\n      \"id\": \"notice-synthetic\",\n      \"item\": \"new-synthetic-task\",\n      \"kind\": \"suggestion\",\n      \"next\": \"Decide\",\n      \"priority\": 2,\n      \"priority_why\": \"Synthetic\",\n      \"resolved\": \"decided\",\n      \"snooze_until\": \"\",\n      \"source\": \"inbox\",\n      \"status\": \"done\",\n      \"updated_at\": \"2026-11-20T10:00:00+00:00\",\n      \"why\": \"Synthetic reason\"\n    }\n  ],\n  \"popups\": []\n}"
+    },
+    "events": [
+      {
+        "event": "web.act",
+        "route": "notifications.accept",
+        "status": "refused"
+      }
+    ]
   }
 ]
