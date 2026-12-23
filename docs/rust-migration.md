@@ -11218,3 +11218,11 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Success**: Each failed launch gives exit 2, 1 error, 0 running children and 0 retries. Only the browser sees the term. The failed checkup prints 1 OS reason.
 - **Pivot**: Stop on 1 repeat, 1 leaked term or 1 missing error.
 - **Anchor**: The launch and checkup reviews in PRs 1630 and 1632 (2026).
+
+### Native checkup with stored records (#1697)
+
+- **Hypothesis**: Rust can report coverage when the home contains projects or goals without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a project, a goal and both together. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1697.
