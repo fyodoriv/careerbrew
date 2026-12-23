@@ -1111,7 +1111,7 @@ fn plugin_grant_defers_views_that_can_show_business_text() {
 }
 
 #[test]
-fn work_gaps_defers_to_the_selected_team_ladder() {
+fn work_gaps_uses_the_selected_team_ladder() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "rust18-team-ladder",
@@ -1124,7 +1124,8 @@ fn work_gaps_defers_to_the_selected_team_ladder() {
             ),
         ],
     });
-    refused(&h, &["work", "gaps"], "team ladder settings");
+    same(&h, &["work", "gaps"], "team ladder settings");
+    same(&h, &["ladder", "levels"], "team ladder levels");
 }
 
 #[test]

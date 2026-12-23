@@ -107,13 +107,15 @@ fn served(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// A character both Python and Rust read the same way in these commands.
-fn plain_char(ch: char) -> bool {
-    ch == '\n' || ch == '\t' || (' '..='~').contains(&ch)
+fn draft_text(text: &str) -> bool {
+    comparable(text)
+        && text
+            .chars()
+            .all(|ch| matches!(ch, '\n' | '\r' | '\t') || !ch.is_control())
 }
 
-fn plain_text(text: &str) -> bool {
-    text.chars().all(plain_char)
+fn universal_lines(text: String) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// A text `draft check` may compare: Python's `str.rstrip` and Rust's
@@ -232,7 +234,7 @@ fn plain_message(message: &Json) -> bool {
     }
     let text_ok = match message.get("text") {
         None => true,
-        Some(Json::Str(text)) => plain_text(text),
+        Some(Json::Str(text)) => draft_text(text),
         Some(_) => false,
     };
     let ts_ok = match message.get("ts") {
@@ -337,8 +339,7 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // Python reads `--draft ""` as no draft.
     let draft = args.text("draft").filter(|path| !path.is_empty());
     if let Some(path) = draft {
-        // `plain_text` also leaves out `\r`, which Python's read would rewrite.
-        if !plain_path(path) || !plain_text(&read_text(path)?) {
+        if !plain_path(path) || !draft_text(&read_text(path)?) {
             return None;
         }
     }
@@ -347,11 +348,7 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let major = args.text("major");
-    if major.is_some_and(|value| {
-        !value
-            .chars()
-            .all(|ch| ch == '\t' || (' '..='~').contains(&ch))
-    }) {
+    if major.is_some_and(|value| !draft_text(value)) {
         return None;
     }
     let (code, json) = careerbrew_sessions::cli::draft_fit(
@@ -362,7 +359,7 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         major,
         true,
     );
-    if code != 0 || !json.is_ascii() {
+    if code != 0 {
         return None;
     }
     let row = registry::parse(&json).ok()?;
@@ -380,7 +377,19 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let stdout = if args.flag("json") {
-        json
+        // Serde emits raw Unicode inside strings. Python writes ASCII JSON.
+        let mut escaped = String::with_capacity(json.len());
+        for ch in json.chars() {
+            if ch.is_ascii() {
+                escaped.push(ch);
+            } else {
+                for unit in ch.encode_utf16(&mut [0; 2]) {
+                    use std::fmt::Write as _;
+                    write!(escaped, "\\u{unit:04x}").ok()?;
+                }
+            }
+        }
+        escaped
     } else {
         // One `say` per text, redacted here: no refusal may follow the
         // event row below.
@@ -1752,7 +1761,7 @@ pub(crate) mod work {
         }
         // `_draft_text(a.file)` runs before `drafts.replace` checks the target.
         let body = match super::read(file)? {
-            super::Read::Text(body) if super::plain_text(&body) => body,
+            super::Read::Text(body) if super::draft_text(&body) => super::universal_lines(body),
             super::Read::Text(_) => return None,
             super::Read::Missing => {
                 let name = super::file_name(file)?;

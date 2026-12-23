@@ -227,6 +227,8 @@ The [native archive commands](rust-migration.md#project-archive-and-unarchive-15
 
 **Work · Rank 15.** Work, `careerbrew work promo`, `careerbrew work gaps`. [Workflow guide](plugins.md).
 
+Native gap and level views use the effective ladder and level from the selected team and local overrides.
+
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
 - **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
