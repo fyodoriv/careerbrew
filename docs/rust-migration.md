@@ -12194,6 +12194,48 @@ After the write nothing forwards.
 If the day log cannot be read then, the answer is 500 and says the decision is saved.
 `crates/cbcli/tests/web_inbox.rs` replays the answers that `tests/oracles/record_web_inbox.py` records from Python.
 
+## Input handover ledger (#1828)
+
+[The handover ledger](../config/handover-ledger.csv) records which inputs
+still need Python after the first native port. The dependency census probes
+one argument list per command. Use the ledger to track the branches those
+probes miss, and the handover counts below to see which ones run on a real
+machine.
+
+- `command` names a CLI command or an HTTP method and route. Semicolons
+  group commands that share a cause. A trailing `*` covers a family or
+  a route with a variable suffix.
+- `where` points to the Rust functions that reject the input or propagate
+  that decision. On the CLI, a step returning `None` means exit 64.
+  On the web, the equivalent is `Outcome::Forward`. A helper can return
+  `None` to let another native handler try, so follow the caller to the
+  actual handover before adding a row.
+- `class` is `normal` for supported inputs, `rare` for damaged or unusual
+  inputs, or `state` for a condition such as a busy lock or missing key.
+  Use `port` for normal inputs and for machine states where work could be
+  lost. Use `refuse` for rare inputs and states that can stop safely.
+- For each refusal, `input` holds one sentence that states the problem and
+  tells the person what to do. `cargo xtask handover-ledger --refusals`
+  lists those sentences. They are migration notes. The current CLI and web
+  continue to follow their existing handover paths.
+- For each port, `issue` names its work package under #1236. Keep the
+  row when the native route handles the input and hosted parity checks
+  pass. Change its decision to `done` and replace its work package number
+  with the closing PR number. Keep the original `command` and `input`,
+  which identify the row in the baseline. Use the same closure rule
+  when a native refusal replaces a Python handover.
+- Run `git fetch origin main` then `cargo xtask handover-ledger` to count
+  the remaining rows. It reports rows added since `origin/main`, including
+  new ports. The check rejects an empty ledger, a missing baseline row
+  or a `done` row that becomes `port` again.
+
+The ledger starts with 225 rows. Of those, 162 are open ports, 62 are
+refusals and 1 is done.
+
+The first census uses the audit heads for retained data (#1821,
+`9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,
+`9972ba84`). Preserve those controls when replacing the handover.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at
@@ -12589,7 +12631,9 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 
 Saved day-log links decode before date validation. Calendar dates and ISO week
 dates select the same canonical filename as Python while preserving the input
-label in the response. Overview validates installed manifests and returns the
+label in the response. The CLI's `web_daylog_links` fixture compares these
+responses with Python, including missing logs and invalid week days.
+Overview validates installed manifests and returns the
 lock's name, version and base plugin fields. Inbox uses the same plugin source
 inventory as the work feed and resolves inherited project ranks.
 

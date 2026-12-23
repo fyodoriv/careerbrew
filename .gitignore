@@ -301,6 +301,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/day_plugin.json
 !/crates/cbcli/tests/fixtures/day_log.json
 !/crates/cbcli/tests/fixtures/web_inbox.json
+!/crates/cbcli/tests/fixtures/web_daylog_links.json
 !/crates/cbcli/tests/fixtures/web_indie_board.json
 !/crates/cbcli/tests/fixtures/watch_loop.json
 !/crates/cbcli/tests/parity.rs
@@ -308,6 +309,7 @@ __pycache__/
 !/crates/cbcli/tests/refresh_checkouts.rs
 !/crates/cbcli/tests/standup_contracts.rs
 !/crates/cbcli/tests/web_inbox.rs
+!/crates/cbcli/tests/web_daylog_links.rs
 !/crates/cbcli/tests/web_indie_board.rs
 !/crates/cbcli/tests/python_need/
 /crates/cbcli/tests/python_need/*
@@ -368,6 +370,7 @@ __pycache__/
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/resources.rs
 !/xtask/src/python_growth.rs
+!/xtask/src/handover_ledger.rs
 !/xtask/src/gen_policy_tables.rs
 !/xtask/src/gen_registry.rs
 !/xtask/src/gen_registry/
