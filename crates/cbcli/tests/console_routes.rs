@@ -499,3 +499,69 @@ fn only_a_supported_server_argv_replaces_the_original_process() {
     let (pid, child) = text.split_once('\n').unwrap();
     assert_eq!(child, format!("{pid} 1 serve --port 8999\n"));
 }
+
+#[test]
+fn server_launch_and_state_errors_never_ask_python_to_retry() {
+    for state_error in [false, true] {
+        let case = Case::new("");
+        let h = &case.0;
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let day = h.data.join("day");
+        fs::create_dir_all(&day).unwrap();
+        fs::write(h.data.join(".plaintext"), "").unwrap();
+        fs::write(
+            h.data.join("settings.yaml"),
+            format!("serve_port: {port}\nweb_server: python\n"),
+        )
+        .unwrap();
+        let launcher = h.home.join("launcher");
+        let mut cmd = Command::new(common::BIN);
+        base(&mut cmd, h);
+        cmd.env("CAREERBREW_NATIVE_PYTHON", &launcher)
+            .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
+            .env("BROWSER", "/bin/false");
+        if state_error {
+            fs::write(day.join("web-token.json"),
+                r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#).unwrap();
+            fs::write(&launcher, "#!/bin/sh\nexec /bin/sleep 30\n").unwrap();
+            // The write receipt fails after the rename. We can still check
+            // that the exact child recorded in the state file was reaped.
+            cmd.env("CAREERBREW_RUST13_WRITE_TRACE", &day);
+            cmd.args(["notify", "open"]);
+        } else {
+            // This executable passes preflight but its interpreter is missing.
+            fs::write(&launcher, "#!/missing-synthetic-interpreter\n").unwrap();
+            cmd.arg("open");
+        }
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        let out = run(&mut cmd, 2);
+        assert!(String::from_utf8_lossy(&out.stdout).contains("the web app did not start"));
+        assert!(day.join("web-token.json").is_file());
+        let events = case.events();
+        assert_eq!(
+            events
+                .iter()
+                .filter(|row| row["event"] == "cli.error")
+                .count(),
+            1
+        );
+        if state_error {
+            let state: Value =
+                serde_json::from_slice(&fs::read(day.join("web.json")).unwrap()).unwrap();
+            let pid = i32::try_from(state["pid"].as_i64().unwrap()).unwrap();
+            assert!(pid > 0);
+            // SAFETY: signal zero only checks whether the process exists.
+            assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+            assert_eq!(
+                std::io::Error::last_os_error().raw_os_error(),
+                Some(libc::ESRCH)
+            );
+        } else {
+            assert!(!day.join("web.json").exists());
+        }
+    }
+}

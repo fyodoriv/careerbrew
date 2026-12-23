@@ -259,7 +259,11 @@ fn a_late_page_error_keeps_the_first_checkup_and_coverage_delta() {
         }
         let result = cmd.output().unwrap();
         assert_eq!(result.status.code(), Some(1));
-        assert_eq!(result.stderr, b"error: the run page could not be written\n");
+        let reason = std::io::Error::from_raw_os_error(libc::EISDIR);
+        assert_eq!(
+            result.stderr,
+            format!("error: the run page could not be written: {reason}\n").as_bytes()
+        );
         assert!(result.stdout.is_empty());
         let rows: Vec<Value> = fs::read_to_string(h.data.join("logs/events.jsonl"))
             .unwrap()
