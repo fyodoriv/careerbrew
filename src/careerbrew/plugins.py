@@ -272,6 +272,11 @@ def manifest_facts(data: Any, root: Path) -> dict[str, Any]:
     terms = data.get("sensitive_terms")
     if isinstance(terms, str) and terms and not Path(terms).is_absolute() and ".." not in Path(terms).parts:
         facts["terms_inside"] = (root / terms).resolve().is_relative_to(real)
+    sink_path = ((data.get("policy") or {}).get("telemetry_sink") or {}).get("path")
+    if isinstance(sink_path, str) and sink_path:
+        from . import machine
+
+        facts["telemetry_sink"] = {"cloud_synced": machine.cloud_synced(Path(sink_path).expanduser())}
     return facts
 
 
@@ -310,6 +315,7 @@ def validate_manifest_data(data: Any, facts: dict[str, Any], version: str, step_
     policy = data.get("policy", {}) or {}
     if not isinstance(policy, dict):
         raise PluginError("policy must be a mapping")
+    _check_telemetry_sink(policy, facts)
     defaults = data.get("connector_defaults") or {}
     if not isinstance(defaults, dict) or any(not isinstance(v, dict) for v in defaults.values()):
         raise PluginError("connector_defaults maps a connector kind to its fields, e.g. {jira: {base_url: ...}}")
@@ -644,6 +650,88 @@ def detect() -> list[tuple[str, list[str]]]:
 _LIST_POLICY = ("allowed_routes", "allowed_connectors", "allowed_hosts", "secret_backends", "backup_targets")
 _BOOL_POLICY = ("agent_may_read_business", "require_encrypted_backup", "public_metrics")
 _EXPORT_LEVELS = ("none", "aggregates", "redacted", "full")
+# `policy.telemetry_sink` (issue #282): only a plugin may name a sink; the base
+# repository never holds a company host, an index name or a token.
+_SINK_KINDS = ("posthog", "splunk-hec", "file", "off")
+_SINK_CONSENT = ("ask", "managed")
+_SINK_FIELDS = ("kind", "url", "token", "index", "sourcetype", "path", "consent", "error_logs")
+_SINK_TARGET_FIELDS = ("url", "token", "path")
+_SECRET_REFS = ("keychain:", "op://", "env:")
+_LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
+
+
+def _secret_reference(value: Any) -> bool:
+    return isinstance(value, str) and value.startswith(_SECRET_REFS)
+
+
+def _url_host(url: str) -> tuple[str, str] | None:
+    """The (scheme, host) of an http(s) URL, or None."""
+    if not isinstance(url, str) or "://" not in url:
+        return None
+    scheme, _, rest = url.partition("://")
+    if scheme not in ("http", "https"):
+        return None
+    authority = re.split(r"[/?#]", rest, maxsplit=1)[0].rsplit("@", maxsplit=1)[-1]
+    host = authority[1:].split("]", maxsplit=1)[0] if authority.startswith("[") else authority.rsplit(":", maxsplit=1)[0]
+    return (scheme, host) if host else None
+
+
+def _check_telemetry_sink(policy: dict[str, Any], facts: dict[str, Any]) -> None:
+    """`policy.telemetry_sink` decision (issue #282): an invalid block refuses the install;
+    every message names the field, never a token value."""
+    sink = policy.get("telemetry_sink")
+    if sink is None:
+        return
+    if not isinstance(sink, dict):
+        raise PluginError("policy.telemetry_sink must be a mapping")
+    for key, value in sink.items():
+        if key not in _SINK_FIELDS:
+            raise PluginError(f"policy.telemetry_sink.{key} is not a known field")
+        if key == "error_logs" and not isinstance(value, bool):
+            raise PluginError("policy.telemetry_sink.error_logs must be true or false")
+        if key != "error_logs" and not isinstance(value, str):
+            raise PluginError(f"policy.telemetry_sink.{key} must be a string")
+    kind = sink.get("kind")
+    if kind not in _SINK_KINDS:
+        raise PluginError("policy.telemetry_sink.kind must be one of posthog, splunk-hec, file or off")
+    consent = sink.get("consent", "ask")
+    targeted = kind in ("splunk-hec", "file")
+    if consent not in _SINK_CONSENT:
+        raise PluginError("policy.telemetry_sink.consent must be ask or managed")
+    if not targeted:
+        for field in _SINK_TARGET_FIELDS:
+            if field in sink:
+                raise PluginError(f"policy.telemetry_sink.{field} is allowed only for splunk-hec or file")
+        if consent == "managed":
+            raise PluginError("policy.telemetry_sink.consent managed is allowed only for splunk-hec or file")
+        if sink.get("error_logs") is True:
+            raise PluginError("policy.telemetry_sink.error_logs true is allowed only for splunk-hec or file")
+    if kind == "splunk-hec":
+        url = sink.get("url", "")
+        if not url:
+            raise PluginError("policy.telemetry_sink.url is required for splunk-hec")
+        parsed = _url_host(url)
+        if parsed is None:
+            raise PluginError("policy.telemetry_sink.url must be an http(s) URL")
+        scheme, host = parsed
+        if scheme != "https" and not (scheme == "http" and host in _LOOPBACK_HOSTS):
+            raise PluginError("policy.telemetry_sink.url must use https (plain http only for 127.0.0.1, localhost or ::1)")
+        token = sink.get("token", "")
+        if not token:
+            raise PluginError("policy.telemetry_sink.token is required for splunk-hec")
+        if not _secret_reference(token):
+            raise PluginError("policy.telemetry_sink.token must be a secret reference (keychain:, op:// or env:), never a literal")
+    if kind == "file":
+        path = sink.get("path", "")
+        if not path:
+            raise PluginError("policy.telemetry_sink.path is required for file")
+        if not (Path(path).is_absolute() or path.startswith("~/")):
+            raise PluginError("policy.telemetry_sink.path must be absolute or start with ~")
+        from . import machine
+
+        cloud = (facts.get("telemetry_sink") or {}).get("cloud_synced", "") or machine.cloud_synced(Path(path).expanduser())
+        if cloud:
+            raise PluginError(f"policy.telemetry_sink.path must not be inside a cloud-synced folder ({cloud})")
 
 
 def _str_list(value: Any) -> bool:
@@ -714,11 +802,33 @@ def merge_policy(manifests: list[dict[str, Any]], expansions: dict[str, str]) ->
         "export_to_personal": None,
         "agent_may_read_business": False,
         "public_metrics": True,
+        "telemetry_sink": {"kind": "posthog"},
     }
+    # The telemetry_sink merge (issue #282): strictest wins; two different
+    # non-off sinks merge to a conflict that refuses every send and says so.
+    chosen_sink: tuple[str, dict[str, Any]] | None = None
+    sink_conflict: set[str] | None = None
+    off_plugin = ""
+    sink_plugins: set[str] = set()
     export_order = ["none", "aggregates", "redacted", "full"]
     agent_votes: list[bool] = []
     for manifest in manifests:
         pol = manifest.get("policy") or {}
+        name = str(manifest.get("name") or "")
+        sink = pol.get("telemetry_sink")
+        if isinstance(sink, dict):
+            kind = sink.get("kind")
+            if kind == "off":
+                off_plugin = name
+                continue
+            canonical = {field: sink[field] for field in ("kind", "url", "token", "index", "sourcetype", "path", "consent", "error_logs") if field in sink}
+            canonical.setdefault("consent", "ask")
+            canonical.setdefault("error_logs", False)
+            sink_plugins.add(name)
+            if chosen_sink is None:
+                chosen_sink = (name, canonical)
+            elif chosen_sink[1] != canonical:
+                sink_conflict = {chosen_sink[0], name}
         for key in ("allowed_routes", "allowed_connectors", "allowed_hosts", "secret_backends"):
             if key in pol:
                 mine = set(pol[key])
@@ -740,4 +850,19 @@ def merge_policy(manifests: list[dict[str, Any]], expansions: dict[str, str]) ->
             policy["backup_targets"] = sorted(mine if cur is None else set(cur) & mine)
     # Agents may read business data only if some plugin allows it and none forbids it.
     policy["agent_may_read_business"] = bool(agent_votes) and all(agent_votes)
+    if off_plugin:
+        policy["telemetry_sink"] = {"kind": "off", "plugin": off_plugin}
+    elif sink_conflict:
+        plugins = sorted(sink_conflict)
+        policy["telemetry_sink"] = {
+            "kind": "conflict",
+            "plugins": plugins,
+            "why": f"plugins {' and '.join(plugins)} set different telemetry sinks; refuse both",
+        }
+    elif chosen_sink:
+        plugin, sink = chosen_sink
+        sink["plugin"] = plugin
+        if len(sink_plugins) > 1:
+            sink["plugins"] = sorted(sink_plugins)
+        policy["telemetry_sink"] = sink
     return policy

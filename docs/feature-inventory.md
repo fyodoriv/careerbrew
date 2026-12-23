@@ -503,9 +503,9 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="metrics"></a>
 ### Opt-in team and field signals
 
-**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`. [Workflow guide](observability.md).
+**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`. [Workflow guide](observability.md). A company plugin may send the same anonymous counts to its own log system (Splunk HEC or a file) instead of PostHog with `policy.telemetry_sink` (US-282, [plugin contract](plugins.md)).
 
 **Setup (3/5)** — Consent and role/policy eligibility.
 
 - **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
-- **Stories** — `US-54`, `US-89`
+- **Stories** — `US-54`, `US-89`, `US-282`

@@ -19,6 +19,7 @@ pub mod plant;
 pub mod repo_health;
 pub mod review;
 pub mod run;
+pub mod sink;
 pub mod stories;
 pub mod synthetic;
 pub mod telemetry;
