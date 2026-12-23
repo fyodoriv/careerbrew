@@ -1243,6 +1243,71 @@ fn a_term_across_two_lines_refuses_before_any_write() {
     ));
 }
 
+const DEMO_PLUGIN_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+);
+const EMPTY_PLUGIN_ROSTER: (&str, &str) = ("plugins/demo/members.yaml", "team: []\n");
+
+#[test]
+fn empty_plugin_roster_feed_mark_and_retriage_match_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "empty-plugin-roster",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nlive:\n  team: members.yaml\n",
+            ),
+            EMPTY_PLUGIN_ROSTER,
+        ],
+    });
+    let snap = home._dir.path().join("snap");
+    careerbrew_vault::synthetic::key_for_data(
+        &snap.join("data"),
+        &snap.join("home/backup.key"),
+        true,
+    )
+    .unwrap();
+
+    for args in [
+        &["work", "feed", "mark", "ev-1", "done"][..],
+        &["work", "feed", "retriage"],
+    ] {
+        assert_same(&home, args, true, "empty plugin roster");
+    }
+}
+
+#[test]
+fn empty_plugin_sources_feed_cycle_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "empty-plugin-sources",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nlive:\n  sources: inputs.yaml\n  team: members.yaml\n",
+            ),
+            EMPTY_PLUGIN_ROSTER,
+            ("plugins/demo/inputs.yaml", "sources: []\n"),
+            ("work/note.txt", "synthetic business note\n"),
+        ],
+    });
+    assert_same(
+        &home,
+        &["work", "feed", "cycle"],
+        true,
+        "empty plugin sources",
+    );
+}
+
 #[test]
 fn a_plugin_without_a_business_grant_is_served() {
     strict("2026-11-20T09:00:00");
