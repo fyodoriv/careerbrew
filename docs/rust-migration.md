@@ -11234,3 +11234,11 @@ Python still handles stdin, raw tool replies, unsupported field types and plugin
 - **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
 
 Import keeps large integer fields in the original JSON. A missing, empty or null project title falls back to the project name.
+
+#### Review cases for imported meeting notes (#1714)
+
+- **Hypothesis**: Keep the signal empty for meeting notes that say a pilot is live.
+- **Measurement**: Compare with Python on hosted native-cli using a plugin import with the owner as author.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
