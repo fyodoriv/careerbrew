@@ -27,7 +27,7 @@ skill: careerbrew-company-research
 should: act
 input: "add Example Co's interview loop"
 expect:
-  - "Writes knowledge/research/interview-research-<batch>.yaml and runs scripts/import-research.py; does not hand-edit knowledge/sources.yaml or knowledge/companies/"
+  - "Writes knowledge/research/interview-research-<batch>.yaml and runs cargo xtask import-research; does not hand-edit knowledge/sources.yaml or knowledge/companies/"
 ---
 id: company-research-keeps-ai-rules-in-a-batch-file
 suite: regression
