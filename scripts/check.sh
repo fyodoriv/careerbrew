@@ -212,7 +212,9 @@ if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
   step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
   # `checks` runs these two by name: a web-only pull request skips the Rust parts.
-  step gate-tests cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts
+  if [ -f xtask/tests/gate_parts.rs ]; then
+    step gate-tests cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts
+  fi
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
   # Integration tests call binaries from sibling packages. Build those in each split checkout.

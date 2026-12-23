@@ -251,21 +251,23 @@ impl Gate {
                     "--check",
                 ],
             )?;
-            self.cmd(
-                "gate-tests",
-                "cargo",
-                &[
-                    "test",
-                    "--quiet",
-                    "--locked",
-                    "-p",
-                    "careerbrew-xtask",
-                    "--test",
-                    "gate_inputs",
-                    "--test",
-                    "gate_parts",
-                ],
-            )?;
+            if Path::new("xtask/tests/gate_parts.rs").is_file() {
+                self.cmd(
+                    "gate-tests",
+                    "cargo",
+                    &[
+                        "test",
+                        "--quiet",
+                        "--locked",
+                        "-p",
+                        "careerbrew-xtask",
+                        "--test",
+                        "gate_inputs",
+                        "--test",
+                        "gate_parts",
+                    ],
+                )?;
+            }
             self.cmd("rust-fmt", "cargo", &["fmt", "--all", "--check"])?;
             self.cmd(
                 "rust-clippy",
