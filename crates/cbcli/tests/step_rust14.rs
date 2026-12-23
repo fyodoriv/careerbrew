@@ -1003,9 +1003,12 @@ fn scheduled_notification_reaches_alerter_from_the_installed_binary() {
             (".plaintext", ""),
             (
                 "settings.yaml",
-                "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: none\n",
+                "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: ''\nnotify_min_priority: 1\n",
             ),
-            ("day/inbox.json", INBOX),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-demo","type":"proposal","kind":"goal","status":"open","data":{"title":"Synthetic goal"}}]}"#,
+            ),
         ],
     });
     fake_tools(
