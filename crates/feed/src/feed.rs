@@ -1324,6 +1324,37 @@ pub fn mark_ask(root: &Path, event_id: &str, value: &str) -> Result<Value> {
             "an ask is marked not-ask, done, or ask to open it again",
         ));
     }
+    update_mark(root, event_id, |row| {
+        if value == "ask" {
+            if let Some(row) = row.as_object_mut() {
+                row.remove("ask_mark");
+                row.remove("ask_marked_at");
+            }
+        } else {
+            row["ask_mark"] = json!(value);
+            row["ask_marked_at"] = json!(utc(&json!(now_iso()))?);
+        }
+        Ok(())
+    })
+}
+
+/// The owner's decision overrides the classification until the next edit.
+pub fn mark_personal(root: &Path, event_id: &str, personal: bool) -> Result<Value> {
+    update_mark(root, event_id, |row| {
+        row["marked"] = json!(personal);
+        row["personal"] = json!(personal);
+        row["personal_by"] = json!("owner");
+        row["evidence"] =
+            json!(truthy(row.get("evidence_rule")) && row["triage"] == "mine" && !personal);
+        Ok(())
+    })
+}
+
+fn update_mark(
+    root: &Path,
+    event_id: &str,
+    update: impl FnOnce(&mut Value) -> Result<()>,
+) -> Result<Value> {
     careerbrew_vault::lock::with_exact_lock(&feed_dir(root).join(".lock"), || -> Result<Value> {
         let mut rows = load(root)?
             .into_iter()
@@ -1334,15 +1365,7 @@ pub fn mark_ask(root: &Path, event_id: &str, value: &str) -> Result<Value> {
                 "no feed event {event_id} (see: careerbrew work feed show --show)"
             )));
         };
-        if value == "ask" {
-            if let Some(row) = row.as_object_mut() {
-                row.remove("ask_mark");
-                row.remove("ask_marked_at");
-            }
-        } else {
-            row["ask_mark"] = json!(value);
-            row["ask_marked_at"] = json!(utc(&json!(now_iso()))?);
-        }
+        update(&mut row)?;
         rows.insert(event_id.into(), row.clone());
         let mut values = rows.values().cloned().collect::<Vec<_>>();
         values.sort_by_key(|row| (text(field(row, "at")), text(field(row, "id"))));

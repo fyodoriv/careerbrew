@@ -716,7 +716,7 @@ fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
     Ok(chrono::Utc::now().with_timezone(&zone).fixed_offset())
 }
 
-fn aliases(id: &str) -> BTreeSet<String> {
+pub fn aliases(id: &str) -> BTreeSet<String> {
     Regex::new(r"^slack:[^:]+:(\d+\.\d+)$")
         .unwrap()
         .captures(id)
@@ -1159,6 +1159,11 @@ fn drop_empty_sections(text: &str) -> String {
     out
 }
 
+/// Remove the notes for exactly the events marked personal by this command.
+pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
+    forget_with(root, ids, &mut |_| Ok(()))
+}
+
 fn forget_with(
     root: &Path,
     ids: &BTreeSet<String>,
@@ -1200,7 +1205,8 @@ fn forget_with(
             let path = PathBuf::from(&key);
             let result = (|| -> Result<bool> {
                 let Some(before) = read(root, &path)? else {
-                    return Ok(false);
+                    // No file means no line to remove. Forget the reference.
+                    return Ok(true);
                 };
                 catch_up(root, &key, Some(&before), &mut state)?;
                 if let Some(current) = state["files"].get(&key).cloned() {

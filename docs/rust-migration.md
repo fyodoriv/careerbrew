@@ -11186,6 +11186,30 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
 
+### Native work feed mark with stored records (#1676)
+
+- **Hypothesis**: Rust can change a stored event’s ask or personal status without repeating a write without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a stored event, an undo and a missing id. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1676.
+
+`work feed mark` now re-reads the stored events under the feed lock for all five owner choices.
+A personal mark removes evidence and project notes for the event and its recognition alias.
+Rust checks the evidence and memory files before writing the mark. A later failure ends the attempt.
+Python still handles a plugin roster, a policy grant to read business data or an unsupported record.
+
+#### Review cases for personal marks (#1712)
+
+- **Hypothesis**: Remove a saved note reference even when the note file is gone.
+- **Measurement**: Compare with Python on hosted native-cli using a saved event marked personal after removal of its note file.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1712 and the Python CLI in this checkout (2026).
+
+A missing note clears its saved reference without counting a removed line.
+A read error or concurrent edit keeps the reference for a later attempt.
+
 ### Native work feed retriage with stored records (#1677)
 
 - **Hypothesis**: Rust can apply rules to stored events and preserve manual decisions without a second run in Python.
