@@ -35,7 +35,7 @@ case ${1:-} in
         for suite in "${suites[@]}"; do
             tools="$scratch/bin"
             if [[ $suite == native_dispatch ]]; then tools="$tools:$scratch/wrappers"; fi
-            binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json |
+            binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json-render-diagnostics |
                 jq -er --arg suite "$suite" 'select(.reason == "compiler-artifact" and .target.name == $suite and .profile.test) | .executable')
             used="$scratch/used"
             : > "$used"
