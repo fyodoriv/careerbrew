@@ -883,10 +883,10 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         line.push_str(" until ");
         line.push_str(until);
     }
-    line.push('\n');
     if string(&done, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
         line.push_str(" (the suggestion is decided in the inbox too)");
     }
+    line.push('\n');
     Some(written(ctx, "notify.act", started, line))
 }
 
