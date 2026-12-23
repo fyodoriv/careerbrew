@@ -12212,8 +12212,12 @@ machine.
   which identify the row in the baseline. Use the same closure rule
   when a native refusal replaces a Python handover.
 - Run `git fetch origin main` then `cargo xtask handover-ledger` to count
-  the remaining rows. The check rejects an empty ledger, any missing
-  baseline row and any increase in the count of open ports.
+  the remaining rows. It reports rows added since `origin/main`, including
+  new ports. The check rejects an empty ledger, a missing baseline row
+  or a `done` row that becomes `port` again.
+
+The ledger starts with 225 rows. Of those, 162 are open ports, 62 are
+refusals and 1 is done.
 
 The first census uses the audit heads for retained data (#1821,
 `9cdcdcd7c`), leak checks (#1824, `dfdb0a61`) and wrong targets (#1826,

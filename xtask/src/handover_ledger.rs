@@ -1,7 +1,7 @@
 //! Count open migration rows without invoking the CLI or web handlers.
 use serde::Deserialize;
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::File,
     io::Read,
     process::{Command, ExitCode},
@@ -92,22 +92,23 @@ fn open(rows: &[Row]) -> usize {
         .count()
 }
 
-fn compare(rows: &[Row], base: &[Row]) -> Result<(), String> {
-    let keys: BTreeSet<_> = rows.iter().map(Row::key).collect();
+fn compare(rows: &[Row], base: &[Row]) -> Result<usize, String> {
+    let decisions: BTreeMap<_, _> = rows.iter().map(|row| (row.key(), row.decision)).collect();
     for row in base {
-        if !keys.contains(&row.key()) {
+        let Some(decision) = decisions.get(&row.key()) else {
             return Err(format!(
                 "missing baseline row '{}' / '{}'; keep it and record the closing PR as done",
                 row.command, row.input
             ));
+        };
+        if row.decision == Decision::Done && *decision == Decision::Port {
+            return Err(format!(
+                "reopened port row '{}' / '{}'",
+                row.command, row.input
+            ));
         }
     }
-    let current = open(rows);
-    let previous = open(base);
-    if current > previous {
-        return Err(format!("open port rows grew from {previous} to {current}"));
-    }
-    Ok(())
+    Ok(rows.len() - base.len())
 }
 
 fn baseline() -> Result<Option<Vec<Row>>, String> {
@@ -162,14 +163,13 @@ fn check(refusals: bool) -> Result<(), String> {
         .iter()
         .filter(|row| row.decision == Decision::Refuse)
         .count();
+    let base = baseline()?.unwrap_or_default();
+    let new = compare(&rows, &base)?;
     println!(
-        "handover-ledger: {} rows, {normal} normal, {rare} rare, {state} state, {port} port, {refuse} refuse, {} done",
+        "handover-ledger: {} rows, {normal} normal, {rare} rare, {state} state, {port} port, {refuse} refuse, {} done, {new} new",
         rows.len(),
         rows.len() - port - refuse
     );
-    if let Some(base) = baseline()? {
-        compare(&rows, &base)?;
-    }
     Ok(())
 }
 
@@ -213,8 +213,9 @@ mod tests {
         };
         let base = rows("example.read,Supported query,read.rs:1,normal,port,#123");
         let closed = rows("example.read,Supported query,read.rs:2,normal,done,#124");
-        assert_eq!(compare(&base, &base), Ok(()));
-        assert_eq!(compare(&closed, &base), Ok(()));
+        assert_eq!(compare(&base, &base), Ok(0));
+        assert_eq!(compare(&closed, &base), Ok(0));
+        assert_eq!(compare(&base, &base[1..]), Ok(1));
         assert_eq!(open(&closed), 1);
         assert_eq!(
             compare(&closed[1..], &base).unwrap_err(),
@@ -222,7 +223,7 @@ mod tests {
         );
         assert_eq!(
             compare(&base, &closed).unwrap_err(),
-            "open port rows grew from 1 to 2"
+            "reopened port row 'example.read' / 'Supported query'"
         );
     }
 

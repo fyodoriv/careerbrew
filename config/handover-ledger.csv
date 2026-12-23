@@ -105,10 +105,12 @@ import.notion,Existing reimport state or interrupted write needs to preserve ear
 import.notion,Notion bundle format produced by supported export,crates/cbcli/src/steps/rust20_import.rs::run,normal,port,#1836
 import.notion,"The Notion import has damaged or ambiguous fields, so export it again.",crates/cbcli/src/steps/rust20_import.rs::run,rare,refuse,
 indie.bet;indie.decide;indie.measure;indie.end,Reading a real bet or recording progress and measurements,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
+indie.bets,A saved measurement history contains an undo marker without a date or status,crates/cbcli/src/steps/rust25.rs::early_readings;crates/cbcli/src/steps/rust25.rs::indie_bets,normal,port,#1837
 indie.bets,Saved bets or plugin visibility outside native list formatting,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
 indie.dashboard;career.gain.add;career.gain.judge;career.gains,"Live dashboard, saved career gains, or a model-judged gain",crates/cbcli/src/steps/rust28g.rs::run,normal,port,#1838
 indie.goal;indie.income,Saving a goal or income entry,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
 indie.review,Review with live repo or income inputs,crates/cbcli/src/steps/rust24.rs::run,normal,port,#1837
+indie.run,A saved measurement history contains an undo marker in the readings after the last decision,crates/cbcli/src/steps/rust28b2_indie.rs::held,normal,port,#1837
 indie.run,Declared issue backend or live inputs for a real indie workflow,crates/cbcli/src/steps/rust28b2_indie.rs::usual,normal,port,#1837
 indie.run;day.run;work.collect,"A saved run, source, or timestamp has invalid fields, so repair the record before retrying.",crates/cbcli/src/steps/rust28b2.rs::work_metrics;crates/cbcli/src/steps/rust28b2.rs::indie_metrics;crates/cbcli/src/steps/rust28b2_collect.rs::plugin_sources;crates/cbcli/src/steps/rust29b_connectors.rs::utc,rare,refuse,
 indie.scan,A scan finds a checkout and may write the bet list,crates/cbcli/src/steps/rust25.rs::run,normal,port,#1837
