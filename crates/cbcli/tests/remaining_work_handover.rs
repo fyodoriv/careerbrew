@@ -650,13 +650,12 @@ fn malformed_promise_receipts_report_stale_observations_like_python() {
             ),
         ],
     });
-    for action in ["outcomes", "stats"] {
-        let (result, _) = common::compare_live(
-            &malformed,
-            &["work", "promise", action, "--json"],
-            true,
-            "report the invalid saved receipt",
-        );
+    for args in [
+        &["work", "promise", "outcomes", "--json"][..],
+        &["work", "promise", "stats", "--days", "30", "--json"][..],
+    ] {
+        let (result, _) =
+            common::compare_live(&malformed, args, true, "report the invalid saved receipt");
         assert!(result
             .events
             .iter()
