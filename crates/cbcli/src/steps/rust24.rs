@@ -49,7 +49,7 @@
 //!   show` of a project that is not a prep project, whose sources have no
 //!   link (`://`) and whose ages are whole tenths of a day; `work project
 //!   sync` when no project has sources or a memory file; `drill progress`
-//!   before any card, attempt or readiness row exists.
+//!   with a base bank and a complete practice history, or before practice.
 //! - wave 8: `signals` (text and `--json`), with sources and effects on a
 //!   terminal with no plugin and hidden where stdout is no terminal and
 //!   plugin policy keeps them so (#1420). The vault handles
@@ -3432,7 +3432,7 @@ fn printed_root(ctx: &Ctx) -> Option<String> {
 
 /// The topics of `tutor.items()` in first-seen order, from the base bank
 /// alone (no plugin knowledge, no generated gap items).
-fn base_topics() -> Option<Vec<String>> {
+fn base_topics() -> Option<Vec<(String, String)>> {
     let repo = cards_repo()?;
     if !absent(&repo.join("knowledge").join("knowledge")) {
         return None;
@@ -3464,17 +3464,87 @@ fn base_topics() -> Option<Vec<String>> {
             None => by_id.push((id.clone(), topic.clone())),
         }
     }
-    let mut topics: Vec<String> = Vec::new();
-    for (_, topic) in by_id {
-        if !topics.contains(&topic) {
-            topics.push(topic);
-        }
-    }
-    Some(topics)
+    Some(by_id)
 }
 
-/// `drill progress` before any card, attempt, readiness row or gap item:
-/// every mastery is 0, so the page and the line hold no float or clock.
+#[derive(Default)]
+struct DrillHistory {
+    scores: Vec<(String, f64)>,
+    readiness: Vec<(String, f64)>,
+    missed: Vec<(String, f64)>,
+    mastery: std::collections::BTreeMap<String, serde_json::Value>,
+    due: usize,
+}
+
+fn chart_point(row: &serde_json::Value, field: &str) -> Option<(String, f64)> {
+    let value = row[field].as_f64()?;
+    if !(0.0..=1.0).contains(&value) {
+        return None;
+    }
+    let tick = row["at"].as_str()?.get(..16)?.replace('T', " ");
+    Some((tick, value))
+}
+
+fn drill_history(store: &Store, tutor: &Path, items: &[(String, String)]) -> Option<DrillHistory> {
+    use careerbrew_setup::value::from_canon;
+    use careerbrew_tutor::{engine, fsrs::CardState};
+    let paths = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(|file| tutor.join(file));
+    let mut present = 0;
+    for path in &paths {
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_file() => present += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+    }
+    if present == 0 {
+        return Some(DrillHistory::default());
+    }
+    if present != paths.len() {
+        return None;
+    }
+    let [states, answers, history] = paths;
+    let at = std::panic::catch_unwind(careerbrew_tutor::now).ok()?;
+    let mut report = DrillHistory::default();
+    let mut cards = std::collections::BTreeMap::new();
+    let raw = store.read_json(&states, Canon::Null, false).ok()?;
+    for (id, row) in plain_map(&raw)? {
+        let Canon::Str(id) = id else { return None };
+        let state = CardState::from_json(&from_canon(row)).ok()?;
+        report.due += usize::from(state.due <= at);
+        cards.insert(id.clone(), state);
+    }
+    let mut attempts = Vec::new();
+    for row in store.read_jsonl(&answers, false).ok()? {
+        let row = from_canon(&row);
+        row["item"].as_str()?;
+        report.scores.push(chart_point(&row, "score")?);
+        for key in row["missed"].as_array()? {
+            let label = key.as_str()?;
+            if let Some((_, n)) = report.missed.iter_mut().find(|(k, _)| k == label) {
+                *n += 1.0;
+            } else {
+                report.missed.push((label.to_owned(), 1.0));
+            }
+        }
+        attempts.push(row);
+    }
+    for row in store.read_jsonl(&history, false).ok()? {
+        report
+            .readiness
+            .push(chart_point(&from_canon(&row), "readiness")?);
+    }
+    // Stable sorts preserve Python's first-seen order for tied bars.
+    report.missed.sort_by(|a, b| b.1.total_cmp(&a.1));
+    report.missed.truncate(8);
+    let bank = items
+        .iter()
+        .map(|(id, topic)| (id.clone(), serde_json::json!({"topic":topic})))
+        .collect();
+    report.mastery = engine::mastery_for(&bank, &cards, attempts, at);
+    Some(report)
+}
+
 fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_reports::charts::{Fmt, Report};
     let root = printed_root(ctx)?;
@@ -3496,44 +3566,85 @@ fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
     let tutor = ctx.root.join("tutor");
     let out_dir = ctx.root.join("out");
     for dir in [&tutor, &out_dir] {
-        if !(dir.is_dir() || absent(dir)) {
+        if !(dir.symlink_metadata().is_ok_and(|m| m.is_dir()) || absent(dir)) {
             return None;
         }
     }
-    for file in [
-        "cards.json",
-        "attempts.jsonl",
-        "readiness.jsonl",
-        "gap-items.yaml",
-    ] {
-        if !absent(&tutor.join(file)) {
-            return None;
-        }
+    if !absent(&tutor.join("gap-items.yaml")) {
+        return None;
     }
     let page = out_dir.join("progress.html");
     if !(absent(&page) || std::fs::symlink_metadata(&page).is_ok_and(|m| m.is_file())) {
         return None;
     }
-    let topics = base_topics()?;
+    let items = base_topics()?;
+    let history = drill_history(&store, &tutor, &items)?;
+    let target = if history.mastery.is_empty() {
+        0.0
+    } else {
+        if get(&settings, "selected_team").is_some() {
+            return None;
+        }
+        let level = match get(&settings, "target_level") {
+            None => "",
+            Some(Canon::Str(level)) => level.as_str(),
+            _ => return None,
+        };
+        let topics = careerbrew_tutor::engine::target_topics(level);
+        careerbrew_tutor::engine::readiness_for(&history.mastery, &topics)
+    };
+    let percent = Fmt::Percent0.format(target);
+    let attempts = history.scores.len();
+    let mut rows = Vec::new();
+    for (_, topic) in items {
+        if !rows.iter().any(|(t, _)| *t == topic) {
+            let score = history
+                .mastery
+                .get(&topic)
+                .and_then(serde_json::Value::as_f64)
+                .unwrap_or(0.0);
+            rows.push((topic, score));
+        }
+    }
+    rows.sort_by(|a, b| b.1.total_cmp(&a.1));
     let mut rep = Report::new(
         "Interview readiness",
         "Spaced repetition (FSRS) with binary rubrics. Private; stays on this machine.",
     );
     rep.kpis(&[
-        ("readiness (target)".into(), "0%".into()),
-        ("attempts".into(), "0".into()),
-        ("due now".into(), "0".into()),
+        ("readiness (target)".into(), percent.clone()),
+        ("attempts".into(), attempts.to_string()),
+        ("due now".into(), history.due.to_string()),
     ]);
-    let rows: Vec<(String, f64)> = topics.into_iter().map(|t| (t, 0.0)).collect();
     rep.bars("Mastery by topic", &rows, 1.0, Fmt::Percent0);
-    rep.line("Rubric score per attempt", &[], 1.0, Fmt::Percent0);
-    rep.line("Readiness over time", &[], 1.0, Fmt::Percent0);
-    rep.bars("Most-missed rubric criteria (count)", &[], 1.0, Fmt::Fixed0);
+    rep.line(
+        "Rubric score per attempt",
+        &history.scores,
+        1.0,
+        Fmt::Percent0,
+    );
+    rep.line(
+        "Readiness over time",
+        &history.readiness,
+        1.0,
+        Fmt::Percent0,
+    );
+    let max = history.missed.first().map_or(1.0, |row| row.1);
+    rep.bars(
+        "Most-missed rubric criteria (count)",
+        &history.missed,
+        max,
+        Fmt::Fixed0,
+    );
     make_dirs(&ctx.root, &["tutor"])?;
     make_dirs(&ctx.root, &["out"])?;
-    std::fs::write(&page, rep.html()).ok()?;
+    if careerbrew_vault::atomic::write_bytes(&page, rep.html().as_bytes()).is_err() {
+        return said("error: could not save drill progress\n".into(), 1);
+    }
     said(
-        format!("readiness 0% over 0 attempt(s); chart: {root}/out/progress.html\n"),
+        format!(
+            "readiness {percent} over {attempts} attempt(s); chart: {root}/out/progress.html\n"
+        ),
         0,
     )
 }

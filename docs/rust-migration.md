@@ -8109,6 +8109,12 @@ the lesson directly, even when a different card is due. It skips the
 strategy, goals and practice history. A missing ID prints the drill list
 hint and exits 1. An empty ID uses the scheduler as in Python.
 
+**Drill progress (#1719).** The native report reads cards, attempts and
+readiness together without creating a vault key. It keeps the bank order
+for tied topics and the first occurrence for tied missed criteria.
+Python handles incomplete histories, generated items, plugin knowledge
+and saved teams. A failed report write exits 1 without repeating the write.
+
 **Drill tracks (#1689).** After due reviews, `drill next` uses the current
 AI engineering goal to present new drills in file order within a mastery
 level. A promotion or expired goal does not select this track. Staff and
