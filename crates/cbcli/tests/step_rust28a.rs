@@ -834,6 +834,28 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
     assert_eq!(tracked_pid(&h.data), pid);
 }
 
+/// `open --view` prints the view through `say`, which redacts the terms.
+#[test]
+fn open_redacts_the_view_it_names() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-redact",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            ("sensitive-terms.txt", "cinderholt\n"),
+        ],
+    );
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open", "--view", "cinderholt"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(out.stdout.contains("#/[REDACTED]"), "{}", out.stdout);
+    assert!(!out.stdout.contains("cinderholt"), "{}", out.stdout);
+}
+
 /// A port another program holds is Python's to explain; nothing is written.
 #[test]
 fn open_refuses_a_busy_port_for_the_rust_server() {
