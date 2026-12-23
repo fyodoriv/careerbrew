@@ -282,6 +282,51 @@ fn configured_plugin_and_ranked_project_choose_the_expected_slack_source() {
 }
 
 #[test]
+fn a_friday_slack_send_uses_team_work_days_for_tomorrow() {
+    for (personal, due) in [
+        ("", "2026-11-21"),
+        ("work_days: [0, 1, 2, 3, 4]\n", "2026-11-23"),
+    ] {
+        let settings = format!("pm_slack: '#synthetic'\nselected_team: sample\n{personal}");
+        let dir = home([
+            (".plaintext", ""),
+            ("settings.yaml", settings.as_str()),
+            ("work/connectors.yaml", SLACK),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: 1.0.0\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample: {work_days: [0, 1, 2, 3, 4, 5]}\n",
+            ),
+        ]);
+        let body = json!({"text": "Tomorrow:\n- Review the plan", "to": "#synthetic"});
+        at(dir.path(), "2026-11-20T10:00", |ctx| {
+            let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+                .expect("native PM send")
+                .expect("valid destination");
+            deliver(ctx, &message, &mut |_, _, _| Ok(br#"{"ok":true}"#.to_vec()))
+                .expect("sent through the fake Slack transport");
+        });
+        let projects = std::fs::read_to_string(dir.path().join("work/projects.yaml")).unwrap();
+        let projects = careerbrew_vault::json_yaml::yaml_read(&projects).unwrap();
+        let projects = careerbrew_setup::value::from_canon(&projects);
+        let promise = projects["projects"]
+            .as_object()
+            .unwrap()
+            .values()
+            .find(|project| project["title"] == "Review the plan")
+            .expect("saved promise");
+        assert_eq!(promise["promise"]["due"], due);
+    }
+}
+
+#[test]
 fn an_unavailable_delivery_record_refuses_without_a_send_or_write() {
     for file in [
         "day/pm-sending-2026-11-20.json",
