@@ -297,9 +297,13 @@ impl Prepared {
         }
         // The sink rule again, on the staged copy: a source that changed during
         // the copy cannot pass (issue #282, same rule as `prepare`).
-        let staged_manifest =
-            std::fs::read_to_string(staging.join("careerbrew-plugin.yaml")).ok()?;
-        let staged: Value = serde_json::from_str(&staged_manifest).ok()?;
+        let staged = match store
+            .read_yaml(&staging.join("careerbrew-plugin.yaml"), Canon::Null, false)
+            .ok()?
+        {
+            value @ Canon::Map(_) => value::from_canon(&value),
+            _ => return None,
+        };
         if policy_names_sink(staged.get("policy")) {
             return None;
         }
