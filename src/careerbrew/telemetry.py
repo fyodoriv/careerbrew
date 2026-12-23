@@ -12,7 +12,9 @@ question shows only when `careerbrew` starts on a real terminal (never with no t
 an agent, a script, CI, the watcher). A yes covers only what happens after it: the log
 cursor moves to the end, and no event stamped before the yes is ever sent. PostHog is unavailable on a corporate
 machine or when the machine role cannot be read. This applies to saved answers,
-restored backups, each batch and redirects. A corporate sink must be named in the plugin policy. An owner install from before the question (a Keychain key and
+restored backups, each batch and redirects. A company plugin sink (`policy.telemetry_sink`,
+issue #282) delivers in the native program; Python's transport stands down then and the
+events stay queued. An owner install from before the question (a Keychain key and
 `telemetry` not false) counts as `yes`.
 
 What leaves the machine: per event, its name (from a fixed list), a timestamp, a random
@@ -319,6 +321,21 @@ def consent() -> str:
     return "unset"
 
 
+def _plugin_sink_guard() -> str:
+    """Why the PostHog transport stands down (issue #282): an installed plugin names
+    a telemetry_sink. Fail closed — an empty or unreadable block and an unreadable
+    plugin list refuse too (see `plugins.policy_names_sink`), so PostHog never
+    receives an event meant for a company log system. `kind: posthog` names the
+    default service and stays allowed."""
+    try:
+        policies = [p["manifest"].get("policy") or {} for p in plugins.installed()]
+    except Exception:  # noqa: BLE001 (an unreadable policy must not open the default sink)
+        return "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
+    if any(plugins.policy_names_sink(policy) for policy in policies):
+        return "a plugin telemetry sink is set; careerbrew sends nothing to PostHog while it is set (delivery to a company system comes with its own pull request)"
+    return ""
+
+
 def _log_end() -> int:
     """The byte offset just after the last whole line of the event log."""
     log = events.log_path()
@@ -401,6 +418,8 @@ def _valid_host(host: str) -> bool:
 def blocked() -> str:
     """Why nothing may be sent (a switch, the answer, or the host policy), or ""."""
     if why := env_off():
+        return why
+    if why := _plugin_sink_guard():
         return why
     if why := _destination_block(endpoint()):
         return why
@@ -603,6 +622,10 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
     """Send every pending event now; with `total`, stop once that many seconds have passed in all (the rest waits).
     Returns {sent, status}; never raises."""
     try:
+        if why := env_off():
+            return {"sent": 0, "status": "off", "why": why}
+        if why := _plugin_sink_guard():
+            return {"sent": 0, "status": "off", "why": why, "sink_refusal": True}
         ok, why = enabled()
         if not ok:
             return {"sent": 0, "status": "off", "why": why}
@@ -617,14 +640,18 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
 
 
 def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any]:
-    api_key = key()
     items, end = pending()  # read under the lock: a send that just ended has moved the cursor
+    if why := blocked():  # the one gate: switch, sink, role, telemetry: false, the answer, the host policy
+        return {"sent": 0, "status": "off", "why": why}
+    api_key = key()  # after the gate: a refused send never looks the key up
     sent = 0
     for i in range(0, len(items), BATCH_SIZE):
         chunk = items[i : i + BATCH_SIZE]
         wait = timeout if deadline is None else min(timeout, deadline - _clock())
         if wait <= 0:
             break  # out of time: the cursor stays after the last batch sent, so the rest goes next time
+        if why := blocked():  # the gate again before each batch: a plugin or an answer can change mid-send
+            return {"sent": sent, "status": "off", "why": why}
         _post(body([ev for ev, _ in chunk], api_key), wait)
         sent += len(chunk)
         last = i + BATCH_SIZE >= len(items)

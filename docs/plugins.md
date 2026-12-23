@@ -53,6 +53,10 @@ policy:
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
 ```
 
+A company plugin may name its own log system with `policy.telemetry_sink`.
+careerbrew sends nothing to PostHog while a plugin names a sink, and delivery to
+a company system comes with its own pull request.
+
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
 The check drops repeated separators, trailing slashes and single dots.
