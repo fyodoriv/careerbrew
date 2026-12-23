@@ -8131,8 +8131,7 @@ higher targets add staff topics to the focus list for new drills.
 `ops status`, `review`, `work feed pull`, `work review-ask` and
 `work team feed` now serve a home where `init` wrote the settings and source
 files. Each reads the keys that Python reads and ignores the rest. They still
-exit 64 before any write for a staff target level (`drill session`),
-a saved team (both drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
+exit 64 before any write for a saved team (both drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
 feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
 team feed`). `ops status` and `work team feed` also exit 64 for a `timezone`
 that is not a known zone name, and the two drills for a plugin with team

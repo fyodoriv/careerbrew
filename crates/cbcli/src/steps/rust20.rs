@@ -1811,30 +1811,6 @@ fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
     Some(out)
 }
 
-/// True when `tutor.engine.target_topics()` surely gives `CORE_TOPICS` for
-/// the saved settings: a map or no file, no saved team, and no staff word in
-/// `target_level`. A plugin's defaults are refused before this
-/// (`team_defaults_present`).
-pub(super) fn core_target(settings: &Canon) -> bool {
-    if !matches!(settings, Canon::Null | Canon::Map(_)) || get(settings, "selected_team").is_some()
-    {
-        return false;
-    }
-    match get(settings, "target_level") {
-        None => true,
-        Some(Canon::Str(level)) if level.is_ascii() => !level
-            .to_ascii_lowercase()
-            .split(|c: char| c == '-' || c == '_' || c.is_whitespace() || c < ' ')
-            .any(|word| {
-                matches!(
-                    word,
-                    "staff" | "staff+" | "principal" | "distinguished" | "fellow"
-                )
-            }),
-        Some(_) => false,
-    }
-}
-
 /// Return the selected id and mode. Keep the original ordered fields
 /// for Python's JSON output. Never create a key while reading history.
 fn next_drill(
@@ -1896,7 +1872,23 @@ fn next_drill(
     }
 }
 
-fn scheduled_drill(files: &Files, items: &[(String, Canon)]) -> Option<Option<(String, String)>> {
+/// Sessions use the learner's target topics without the job strategy.
+pub(super) fn session_drill(
+    vault: &careerbrew_vault::transfer::Context,
+    items: &[(String, Canon)],
+) -> Option<Option<(String, String)>> {
+    let files = Files {
+        root: vault.root.clone(),
+        vault,
+    };
+    scheduled_drill(&files, items, &Canon::Null)
+}
+
+fn scheduled_drill(
+    files: &Files,
+    items: &[(String, Canon)],
+    plan: &Canon,
+) -> Option<Option<(String, String)>> {
     clock_ok(files)?;
     let present = |name: &str| match files.root.join(name).symlink_metadata() {
         Ok(meta) if meta.is_file() => Some(true),
@@ -1908,7 +1900,6 @@ fn scheduled_drill(files: &Files, items: &[(String, Canon)]) -> Option<Option<(S
         return None;
     }
     let ai = super::rust21::drill_ai_goal(files.vault)?;
-    let plan = files.json("jobs/strategy.json")?;
     let settings = files.yaml("settings.yaml")?;
     if (!matches!(settings, Canon::Null) && !plain_map(&settings))
         || get(&settings, "selected_team").is_some()
@@ -1921,11 +1912,11 @@ fn scheduled_drill(files: &Files, items: &[(String, Canon)]) -> Option<Option<(S
         _ => return None,
     };
     let mut focus = careerbrew_tutor::engine::target_topics(level);
-    if !falsy(&plan) {
-        if !plain_map(&plan) {
+    if !falsy(plan) {
+        if !plain_map(plan) {
             return None;
         }
-        match get(&plan, "skill_gaps") {
+        match get(plan, "skill_gaps") {
             None => {}
             Some(Canon::List(gaps)) => {
                 for gap in gaps {
@@ -1979,7 +1970,7 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
         std::fs::create_dir_all(tutor).ok()?;
         return ok(out, code);
     }
-    let selected = scheduled_drill(files, &items)?;
+    let selected = scheduled_drill(files, &items, &files.json("jobs/strategy.json")?)?;
     let out = match selected {
         None => "nothing due and no new items. Come back when reviews are due.\n".to_owned(),
         Some((id, mode)) => {

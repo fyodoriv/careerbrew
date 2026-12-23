@@ -688,6 +688,11 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     let (review, _) = compare_live(&home, next, true, "review at the due instant");
     assert!(review.stdout.starts_with("[review] beh-conflict-1 "));
     assert!(!review.stdout.contains("Lesson:"));
+    let session = &["drill", "session"];
+    let (preview, _) = compare_live(&home, session, true, "session due now");
+    assert!(preview.stdout.starts_with("[review] beh-conflict-1 "));
+    assert!(!preview.stdout.contains("Lesson:"));
+    assert!(preview.stdout.contains("session done: 0 item(s)"));
     let (seen, _) = compare_live(&home, json, true, "review fields");
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["mode"], "review");
@@ -697,6 +702,9 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     let (lesson, _) = compare_live(&home, next, true, "lesson before due");
     assert!(lesson.stdout.starts_with("[learn] arrays-two-pointers-1 "));
     assert!(lesson.stdout.contains("Lesson:"));
+    let (preview, _) = compare_live(&home, session, true, "session before due");
+    assert!(preview.stdout.starts_with("[learn] arrays-two-pointers-1 "));
+    assert!(preview.stdout.contains("Lesson:"));
     let (seen, _) = compare_live(&home, json, true, "lesson fields");
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["mode"], "learn");
@@ -720,6 +728,26 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(item["id"], "beh-conflict-1");
     assert_eq!(item["mode"], "review");
+
+    with_env(&mut ai, "CAREERBREW_NOW", "2026-11-20T08:59:59+00:00");
+    let (preview, _) = compare_live(&ai, session, true, "AI session in bank order");
+    assert!(preview
+        .stdout
+        .starts_with("[learn] ai-sd-support-1-worked "));
+
+    // Sessions use target topics only. The job strategy is for drill next.
+    let staff = prepare_setup(&Setup {
+        id: "staff-session",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "target_level: Staff-Engineer\n"),
+            ("jobs/strategy.json", "broken"),
+            ("tutor/gap-items.yaml", "items:\n- {id: aaa-staff, topic: staff behavioral, round: behavioral, rubric: behavioral, prompt: Explain}\n"),
+        ],
+    });
+    let (preview, _) = compare_live(&staff, session, true, "staff session");
+    assert!(preview.stdout.starts_with("[learn] aaa-staff "));
 
     let mut sealed = prepare_setup(&Setup {
         id: "sealed-drill-history",
@@ -760,6 +788,7 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
         ],
     });
     assert_refused_unwritten(&broken, next, "invalid attempt");
+    assert_refused_unwritten(&broken, session, "invalid attempt in session");
     compare_live(
         &broken,
         &explicit,

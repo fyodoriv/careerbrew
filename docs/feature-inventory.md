@@ -339,6 +339,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 The native drill picker can use saved attempts and cards to show a due review before a new lesson.
 It uses the active AI engineering goal and the saved staff level when choosing the next lesson.
+With closed input, `drill session` shows the next prompt and records no grade.
 Use `drill next --item ID` to repeat a lesson without changing its review date.
 After practice, `drill progress` can build the readiness chart from saved attempts and reviews in Rust.
 
