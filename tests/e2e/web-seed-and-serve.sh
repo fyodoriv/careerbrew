@@ -6,7 +6,19 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 FIX="$ROOT/tests/fixtures"
 # Never the Keychain key, never the real endpoint: no test sends telemetry (US-89).
 export CAREERBREW_POSTHOG_KEY="" CAREERBREW_POSTHOG_PERSONAL_KEY="" CAREERBREW_TELEMETRY_URL="http://127.0.0.1:9"
-export CAREERBREW_HOME="${CAREERBREW_HOME:-$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-web.XXXXXX")/data}"
+# Only the launcher-created scratch folder can get a new marker here.
+if [[ -z "${CAREERBREW_HOME:-}" ]]; then
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/careerbrew-web.XXXXXX")"
+  export CAREERBREW_HOME="$scratch/data"
+  : > "$scratch/.data.careerbrew-test-owner"
+fi
+parent="$(dirname "$CAREERBREW_HOME")"
+name="$(basename "$CAREERBREW_HOME")"
+marker="$parent/.$name.careerbrew-test-owner"
+if [[ "$name" == . || "$name" == .. || "$name" == / || -L "$parent/$name" || ! -f "$marker" || -L "$marker" || -s "$marker" ]]; then
+  echo "web seed requires a test home" >&2
+  exit 2
+fi
 # Seeder/server process scope only: the parent browser keeps its HOME and cached browser binaries.
 export HOME="${CAREERBREW_CLIENT_HOME:-$(dirname "$CAREERBREW_HOME")/client-home}"
 mkdir -p "$HOME"

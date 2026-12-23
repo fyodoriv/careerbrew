@@ -257,7 +257,7 @@ Resource measurements wait for the hosted migration batch.
 
 - The first four already had a full Rust twin in the component above.
 - The other six are ported in the same change: the agent guide and `/careerbrew` size budgets, the telemetry consent lines, the speed report maximum, the hook fixture run, the daily-log selections with a 100,000-line inbox, and the open pull request list with a fake `gh`.
-- `test_install_prompt.py` stays pinned by the #327 safety test. The hosted workflow and conflict marker checks moved to Rust in the next slice below.
+- `test_install_prompt.py` stayed pinned by the #327 safety test until #303 removed that pin. `install_prompt_and_steps` in `xtask/tests/repo_controls.rs` owns its checks. The hosted workflow and conflict marker checks moved to Rust in the next slice below.
 
 - **Hypothesis**: Deleting these ten modules loses no assertion, because each one has a Rust owner in `xtask/tests/repo_controls.rs`. Tracked Python files fall from 614 to 604 (-10, -1.6%).
 - **Measurement**: the hosted `cargo test` run of `repo_controls` (12 tests), and `git ls-files '*.py' | wc -l` before and after. Negative control, run by hand on the script: an early-exit reader in a daily-log selection exits 141 where the test expects 0.

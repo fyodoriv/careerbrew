@@ -30,7 +30,7 @@ five-part macOS matrix, including Darwin resource accounting, at 07:23 UTC and
 on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
-`tests/unit/test_gate_parts.py` fails when a workflow with a `pull_request`,
+`xtask/tests/gate_parts.rs` fails when a workflow with a `pull_request`,
 `push` or `merge_group` trigger names a macOS runner anywhere: `runs-on`, a
 matrix, the `with` inputs of a called workflow, or a remote reusable workflow.
 
@@ -52,7 +52,7 @@ three rules:
   agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
 
 `test_every_macos_workflow_stays_inside_its_share_of_the_slots` in
-`tests/unit/test_gate_parts.py` checks all three. It also counts a job whose
+`xtask/tests/gate_parts.rs` checks all three. It also counts a job whose
 runner comes from a matrix built at run time. The nightly with 2 slots takes
 about 90 minutes instead of 75; it is never a required check. Every macOS
 job left tests macOS behavior: the nightly is the hosted copy of the owner's
@@ -151,7 +151,7 @@ A full local gate on a loaded Mac once stopped on six tests that no change had t
 Each had a wall-clock limit that a paused run exceeds. The rules now are:
 
 - **Hang guards, not speed checks.** A test limit only fires on a hang. Every wait ends as soon as its condition holds, so a wide limit costs nothing on a fast run.
-  The guards are 600 s in `batch_gate.rs` and `test_gate_parts.py`, and 60 s, 30 s and 120 s (settle, grace, command) in `portable_hooks.rs`.
+  The guards are 600 s in `batch_gate.rs`, and 60 s, 30 s and 120 s (settle, grace, command) in `portable_hooks.rs`.
 - **Owned-command cap.** One capture child may run at most 30 s times `CAREERBREW_TIME_SCALE` (a whole number from 1 to 8; any other value means 1).
   `scripts/check.sh` sets 4 when `heavy-run` holds the run and the variable is not set. Hosted CI keeps 1.
   Tests use `owner_cap()`, never the literal 30.
@@ -368,7 +368,7 @@ build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-growth`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
@@ -430,7 +430,7 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
   restore before the first navigation. Its 15 s assertion reports the last
   observed sign-in state. To include earlier failures in a green rerun, use
   `gh run view <run-id> --attempt <number> --log-failed`.
-- `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
+- `xtask/tests/gate_parts.rs` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a pull-request
   or push job could ask for a macOS runner. Add a new gate step to one part in
   `ci.yml` and one part in `macos-nightly.yml`.
@@ -794,6 +794,14 @@ without executing them. The JSON contains each status, count and note.
 Exit 0 means both passed, 1 means a check did not pass and 2 means a request
 or tree error. This mode cannot approve a release. The hosted gate stays unchanged.
 
+### Native plugin-name and owner-place checks (#303)
+
+`release-tree --owner-words` answers S16 and S20 on the owner's Mac.
+It runs the checkout's CLI and prints counts only, never a word it searched for.
+With `CAREERBREW_HOME` set both are `unmeasured`; `--allow-home-override` reads that folder on purpose.
+The hosted workflow stays on the script.
+The port status is in [rust-migration.md](rust-migration.md#public-readiness-port-planted-faults-303-2026-12-22).
+
 ### Native release tree (#303)
 
 From the repository root, try `cargo run -p careerbrew-xtask --bin release-tree -- --released --list-dangling` to list files that refer to excluded paths. Use `--tree <commit>` to select a committed snapshot. Omit `--released` only for an input that still contains excluded files.
@@ -807,6 +815,7 @@ Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--w
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/public-readiness.sh` and `tests/unit/test_public_readiness.py`. This component leaves dispatch unchanged.
+The tests now live in `xtask/tests/public_readiness.rs` and drive the same script.
 Resource measurements wait for the hosted migration batch.
 
 ### Native release tree checks (#303)
@@ -1241,7 +1250,7 @@ gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ## Runner allocation: Linux only (issue #880, 2026-12-15)
 
 - Hypothesis: when no job on a `pull_request`, `push` or `merge_group` trigger asks for a macOS runner, pull-request runs never queue on the account's 5 macOS slots, and the time from push to all checks finished drops below 15 minutes at the median.
-- Measurement: `tests/unit/test_gate_parts.py::test_no_pr_or_push_job_names_a_macos_runner` (0 offending jobs); the runner labels of a pull-request or push run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
+- Measurement: `no_pr_or_push_job_names_a_macos_runner` in `xtask/tests/gate_parts.rs` (0 offending jobs); the runner labels of a pull-request or push run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
 - Success: 0 macOS jobs on the pull-request and push path; queued runs stay under 20 with 10 pull requests open; no required check names a macOS runner.
 - Pivot: if the nightly job catches a macOS-only regression on `main` more than once a week, add a narrow Darwin test to the local gate. Do not put macOS back on the pull-request or push path.
 - Anchor: GitHub Docs, "Usage limits, billing, and administration" for GitHub Actions, 2025, https://docs.github.com/en/actions/administering-github-actions/usage-limits-billing-and-administration (macOS: 5 concurrent jobs, 10x minute multiplier).
@@ -1463,7 +1472,7 @@ cost 132 seconds and raised the median combined time by 62.03 seconds.
 ### Web-only pull request routing experiment (#1040)
 
 - **Hypothesis** — A change wholly under `web/` needs the checks and browser jobs. Skipping the three dedicated Rust parts saves runner time while changes outside `web/` retain full coverage.
-- **Measurement** — Run `uv run pytest tests/unit/test_gate_parts.py`. Exercise the real diff classifier and required check on synthetic Git trees and job results. Compare scheduled parts with the full Linux path.
+- **Measurement** — Run `cargo test --locked -p careerbrew-xtask --test gate_parts`. Exercise the real diff classifier and required check on synthetic Git trees and job results. Compare scheduled parts with the full Linux path.
 - **Success** — Schedule 3 fewer Linux parts for web-only pull requests, with 0 dropped parts for mixed changes, pushes to `main`, scheduled CI, and macOS nightly.
 - **Pivot** — Keep the full PR gate if a failed diff or an outside path can skip a Rust part, or if skipped required jobs can produce a green summary on a full run.
 - **Anchor** — Issue #1040, step 6.

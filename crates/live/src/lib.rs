@@ -44,7 +44,7 @@ pub fn digest(value: &str) -> String {
 
 pub fn json_digest(value: &Value) -> Result<String> {
     let value = careerbrew_setup::value::to_canon(value);
-    let text = careerbrew_vault::json_yaml::json_compact_python(&value)
+    let text = careerbrew_vault::json_yaml::json_packed_python(&value)
         .map_err(|_| FeedError::value("cannot bind synthetic identity"))?;
     Ok(digest(&text))
 }

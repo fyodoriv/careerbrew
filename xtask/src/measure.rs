@@ -622,7 +622,8 @@ mod controls {
             "Cargo.lock",
             "rust-toolchain.toml",
             "crates/cbcli",
-            "scripts/gen-registry.py",
+            "xtask/src/gen_registry.rs",
+            "xtask/src/gen_registry",
             "config/native-routes.txt",
         ] {
             let to = root.join(name);

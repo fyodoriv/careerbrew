@@ -131,6 +131,8 @@ fn help_probe(home: &Path, script: &str) -> Command {
         .env("CAREERBREW_HOME", home)
         .env("CAREERBREW_NATIVE_BIN", BIN)
         .env("CAREERBREW_EVENTS", "on")
+        // The hand-over count would land under HOME (#1682).
+        .env("XDG_STATE_HOME", "/dev/null")
         .env("DO_NOT_TRACK", "1")
         .env("COLUMNS", "80")
         .env("LINES", "24")
@@ -500,6 +502,8 @@ fn bare_commands_report_every_required_argument_like_argparse() {
             .env("HOME", home.path())
             .env("CAREERBREW_HOME", home.path())
             .env("CAREERBREW_EVENTS", "on")
+            // The hand-over count would land under HOME (#1682).
+            .env("XDG_STATE_HOME", "/dev/null")
             .env("DO_NOT_TRACK", "1")
             .env("COLUMNS", "80")
             .env("LINES", "24");
@@ -635,6 +639,8 @@ fn a_tilde_home_expands_as_python_does() {
         .env("COLUMNS", "80")
         .env("HOME", format!("{}/", user.path().display()))
         .env("CAREERBREW_HOME", "~/data")
+        // The hand-over count would land under HOME (#1682).
+        .env("XDG_STATE_HOME", "/dev/null")
         .output()
         .unwrap();
     assert_eq!(result.status.code(), Some(0));
@@ -861,6 +867,8 @@ fn option_groups_reject_every_ordered_conflict_before_dispatch() {
             .env("HOME", home.path())
             .env("CAREERBREW_HOME", home.path())
             .env("CAREERBREW_EVENTS", "on")
+            // The hand-over count would land under HOME (#1682).
+            .env("XDG_STATE_HOME", "/dev/null")
             .env("DO_NOT_TRACK", "1")
             .env("COLUMNS", "80")
             .env("LINES", "24");

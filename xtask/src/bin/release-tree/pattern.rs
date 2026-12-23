@@ -8,30 +8,17 @@ use std::{
 
 const INVALID: &str = "the private pattern is not a valid expression";
 
-pub(super) fn command(tool: &str) -> Command {
-    let mut cmd = Command::new(tool);
-    for key in [
-        concat!("OSS_READINESS_", "INTERNAL_PATTERN"),
-        "PUBLIC_READINESS_PATTERN",
-        "PUBLIC_READINESS_PATTERN_FD",
-        "PUBLIC_READINESS_PATTERN_FILE",
-    ] {
-        cmd.env_remove(key);
-    }
-    cmd
-}
-
 // Both grep implementations read the expression from a dedicated pipe.
 // stdin remains available for the selected names or the commit message.
 fn grep(pattern: &str, input: &[u8], tree: Option<&Tree>) -> Result<Vec<u8>> {
     let (reader, mut writer) = io::pipe()?;
     let fd = reader.as_raw_fd();
     let mut cmd = if tree.is_some() {
-        let mut git = command("git");
+        let mut git = Command::new("git");
         git.args(["grep", "-I", "-z"]);
         git
     } else {
-        command("grep")
+        Command::new("grep")
     };
     cmd.args(["-i", "-E", "-c", "-f", &format!("/dev/fd/{fd}")]);
     if let Some(tree) = tree {
@@ -80,7 +67,7 @@ fn count(pattern: &str, tree: &Tree) -> Result<usize> {
         rest = more;
     }
     let names = tree.order.join("\n");
-    let message = command("git")
+    let message = Command::new("git")
         .args(["log", "-1", "--format=%B", &tree.commit])
         .output()?;
     if !message.status.success() {

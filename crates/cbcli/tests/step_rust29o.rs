@@ -7,6 +7,8 @@
 //! saved day start (with a failed sign-in probe too), and a second
 //! checkout an agent sees only as its label.
 mod common;
+#[path = "common/day_home.rs"]
+mod day_home;
 #[path = "common/oracle.rs"]
 mod oracle;
 #[path = "common/seed.rs"]
@@ -23,69 +25,15 @@ const NOW: &str = "2026-11-20T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
 const FORMS: [&[&str]; 2] = [&["day", "run", "--json"], &["day", "run"]];
 
-/// A fake git: careerbrew's own checkout (`FAKE_TOP`, origin `FAKE_URL`),
-/// and a second one at `FAKE_OTHER` (origin `FAKE_OTHER_URL`), told apart
-/// by the `-C` folder. Both are current; any other git call fails.
-const GIT: &str = r#"dir=""
-while [ "$1" = -C ]; do dir="$2"; shift 2; done
-top="$FAKE_TOP"; url="$FAKE_URL"
-if [ -n "$FAKE_OTHER" ]; then
-  case "$dir" in "$FAKE_OTHER"|"$FAKE_OTHER"/*) top="$FAKE_OTHER"; url="$FAKE_OTHER_URL" ;; esac
-fi
-case "$*" in
-"rev-parse --show-toplevel") echo "$top" ;;
-"config --get remote.origin.url") if [ -n "$url" ]; then echo "$url"; else exit 1; fi ;;
-"rev-parse --short=12 HEAD") echo 111111111111 ;;
-"symbolic-ref --quiet --short HEAD") echo main ;;
-"rev-parse --abbrev-ref --symbolic-full-name @{u}") echo origin/main ;;
-"status --porcelain --untracked-files=no") : ;;
-"fetch --quiet --no-tags") exit 0 ;;
-"rev-list --left-right --count HEAD...@{u}") printf '0\t0\n' ;;
-*) exit 1 ;;
-esac"#;
-
 /// A home with the fake git, uv and bash, a ready launcher and no Python
 /// behind the native binary.
 fn run_home(id: &'static str, files: Files) -> Home {
-    use std::os::unix::fs::PermissionsExt;
     let mut h = prepare_setup(&Setup {
         id,
         cli: &[],
         files,
     });
-    // Check preflight with the same synthetic PATH on both hosts.
-    h.path = "/nonexistent".into();
-    fake_tools(
-        &mut h,
-        &[
-            ("git", GIT),
-            ("uv", "exit 0"),
-            ("bash", "exit 0"),
-            ("true", "exit 0"),
-            ("sed", "echo GNU"),
-            ("sh", r#"exec /bin/sh "$@""#),
-        ],
-    );
-    let bin = h._dir.path().join("launcher-bin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let launcher = bin.join("careerbrew");
-    std::fs::write(
-        &launcher,
-        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let top = repo().display().to_string();
-    h.aliases.push((top.clone(), "<repo>"));
-    native_checkout(&mut h);
-    with_env(&mut h, "FAKE_TOP", &top);
-    with_env(
-        &mut h,
-        "FAKE_URL",
-        "git@github.com:synth-owner/careerbrew.git",
-    );
-    with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
-    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    day_home::day_tools(&mut h);
     h
 }
 
@@ -317,8 +265,8 @@ fn day_run_labels_every_checkout_natively() {
     }
 }
 
-/// What still goes to Python: a terminal or redaction run is not served
-/// here, nor a PM-update promise or a relative checkout.
+/// What still goes to Python: a PM-update promise or a relative checkout.
+/// A terminal is served (`step_day_run_tty.rs`).
 #[test]
 fn day_run_still_refuses_the_rest() {
     strict(NOW);

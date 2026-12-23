@@ -1,0 +1,6 @@
+crates/career/src/profession.rs,keep-native,rust-00,Serve the saved profession report and its marks
+crates/career/src/profession_rules.rs,keep-native,rust-00,Hold the place pay sample and likelihood rules of the report
+crates/web/src/profession_views.rs,keep-native,rust-00,Answer the profession routes on the native web front
+crates/web/tests/profession.rs,keep-native,rust-00,Compare the profession routes with recorded Python answers
+crates/web/tests/fixtures/profession.json,keep-native,rust-00,Hold recorded Python answers for made-up homes
+tests/oracles/profession_web.py,keep-native,rust-00,Record the profession routes from the current Python

@@ -42,7 +42,7 @@ mode="${1:-full}"
 
 # Step inputs, like nx target inputs: the git pathspecs a step reads; no line
 # means every file. Leave a path out of a step only when no code, test, or story
-# the step runs reads it: tests/unit/test_gate_inputs.py greps them and fails
+# the step runs reads it: xtask/tests/gate_inputs.rs greps them and fails
 # otherwise, so a cache hit is never a false green.
 NOT_READ=(':(exclude)TASKS.md' ':(exclude)RECURRING.md' ':(exclude)docs/learnings/')  # notes no step below reads
 inputs_of() { # inputs_of <step>: print its pathspecs, one per line (none: every file)
@@ -99,7 +99,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in python-growth | format | lint | types | registry | unit | exercises | web-types | e2e | merges | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in python-growth | format | lint | types | registry | unit | exercises | web-types | e2e | merges | gate-tests | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -210,7 +210,7 @@ if [ -f pyproject.toml ]; then
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
   # The generated action registry matches the CLI parser (rust-03); it renders help on the pinned Python, a runtime input, so it never caches.
   registry_checks() {
-    uv run --quiet python -I scripts/gen-registry.py --check || return 1
+    cargo xtask gen-registry --check || return 1
     # Catch stale day-run session instructions in the checks job (#882).
     cargo test --quiet --locked -p careerbrew-xtask --lib session_contract
   }
@@ -220,6 +220,10 @@ fi
 if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
   step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
+  # `checks` runs these two by name: a web-only pull request skips the Rust parts.
+  if [ -f xtask/tests/gate_parts.rs ]; then
+    step gate-tests cargo test --quiet --locked -p careerbrew-xtask --test gate_inputs --test gate_parts
+  fi
   step rust-fmt cargo fmt --all --check
   step rust-clippy cargo clippy --all-targets -- -D warnings
   # Integration tests call binaries from sibling packages. Build those in each split checkout.

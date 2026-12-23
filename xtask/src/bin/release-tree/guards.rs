@@ -10,7 +10,7 @@ use std::{
     process::{Command, ExitCode},
 };
 
-fn executable(path: &Path) -> bool {
+pub(super) fn executable(path: &Path) -> bool {
     path.is_file() && access(path, Access::EXEC_OK).is_ok()
 }
 
