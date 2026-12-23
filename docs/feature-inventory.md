@@ -77,6 +77,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 **Setup (5/5)** — Employer-approved provider, tool permissions, sign-ins and plugin policy.
 
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
+- **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
 - **Skills** — `careerbrew-corporate-plugin`, `careerbrew-corporate-setup`
 

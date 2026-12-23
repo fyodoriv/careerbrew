@@ -1291,6 +1291,10 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         "work/connectors.yaml",
         "connectors:\n- kind: slack\n  token: env:CB_PULL_TEST\n",
     );
+    const OUTLOOK: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: outlook\n  token: env:CB_PULL_TEST\n",
+    );
     const PLAIN: (&str, &str) = (".plaintext", "");
     const ARGS: &[&str] = &["work", "feed", "pull"];
     const ORIGINAL: (&str, &str) = (
@@ -1307,6 +1311,7 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         ("page", empty_home("page", &[PLAIN, OLD, ORIGINAL, PAGES])),
         ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
         ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
+        ("outlook", empty_home("outlook", &[PLAIN, OLD, OUTLOOK])),
         ("denied", empty_home("denied", &[
             PLAIN, OLD, PAGES, PLUGIN_LOCK,
             ("plugins/example-plugin/careerbrew-plugin.yaml",
