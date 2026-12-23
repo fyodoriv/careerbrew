@@ -3205,14 +3205,14 @@ fn a_made_up_link_label_leaves_out_the_query() {
 #[test]
 fn day_inbox_with_a_port_in_a_task_link_stays_with_python() {
     strict(NOW);
-    let stored = "{\"items\": []}";
+    const STORED: &str = "{\"items\": []}";
     let home = prepare_setup(&Setup {
         id: "inbox-link-port",
         cli: &[],
         files: &[
             ZONE,
             PLAIN,
-            ("day/inbox.json", stored),
+            ("day/inbox.json", STORED),
             (
                 "work/tasks.yaml",
                 "tasks:\n- id: t1\n  title: Synthetic linked task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n  links:\n  - url: https://example.com:8080/page\n",
@@ -3221,7 +3221,7 @@ fn day_inbox_with_a_port_in_a_task_link_stays_with_python() {
     });
     assert_refused(&home, &["day", "inbox"], "a link with a port");
     let now = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
-    assert_eq!(now, stored, "the inbox was written");
+    assert_eq!(now, STORED, "the inbox was written");
 }
 
 /// Saved the way careerbrew writes it: an open, a done, a dropped and a
