@@ -67,7 +67,7 @@ checkup,"Interpreter architecture, missing storage key or unavailable plugin com
 checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,port,#1835
 config.show;config.set;config.unset;telemetry.off,Settings that use team layers or values outside the native setting subset,crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,normal,port,#1834
 config.show;config.set;config.unset;telemetry.off,"The settings file contains unreadable values, so correct it with careerbrew data edit settings.yaml.",crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,rare,refuse,
-connect,"Live connector identity check, 1Password or Keychain reference",crates/cbcli/src/steps/rust28c_policy.rs::run,normal,done,#1870
+connect,"Live connector identity check, 1Password or Keychain reference",crates/cbcli/src/steps/rust28c_policy.rs::run,normal,port,#1833
 data.edit,Terminal editor for an existing data file,crates/cbcli/src/steps/rust04.rs::data_edit,normal,port,#1835
 data.encrypt;data.decrypt;data.show;data.set,"Storage state, key availability or input paths prevent a safe data operation",crates/cbcli/src/steps/unowned.rs::run,state,port,#1834
 data.show;data.set,"The data file contains invalid values, so recover a valid copy before reading or setting fields.",crates/cbcli/src/steps/unowned.rs::run,rare,refuse,
