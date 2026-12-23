@@ -126,7 +126,7 @@ fn url_host(url: &str) -> Option<(String, String)> {
 
 /// `policy.telemetry_sink` decision (issue #282): shape, then per-kind rules. An invalid
 /// block refuses the install; every message names the field, never a token value.
-fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
+pub fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
     let Some(sink) = policy.get("telemetry_sink") else {
         return Ok(());
     };

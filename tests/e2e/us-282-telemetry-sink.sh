@@ -10,7 +10,8 @@ native="$ROOT/target/release/careerbrew-native"
 if [ ! -x "$native" ]; then
   (cd "$ROOT" && cargo build --release --quiet --locked -p careerbrew-cli)
 fi
-run() { HOME="$CAREERBREW_CLIENT_HOME" "$native" telemetry "$@"; }
+native_run() { HOME="$CAREERBREW_CLIENT_HOME" "$native" "$@"; }
+run() { native_run telemetry "$@"; }
 
 export CB_TEST_HEC_TOKEN="synthetic-token-7q9f"
 "$ROOT/.venv/bin/python" -I - "$SCRATCH" <<'PY' &
@@ -86,9 +87,21 @@ sink() {
   manifest "allowed_hosts: [${3:-127.0.0.1}]
   telemetry_sink: {kind: splunk-hec, url: '$1', token: 'env:CB_TEST_HEC_TOKEN', consent: ${2:-ask}}"
 }
+manifest 'telemetry_sink: {kind: file}' > "$plugin/careerbrew-plugin.yaml"
+if native_run plugin add "$plugin" > "$SCRATCH/out"; then fail "unsupported sink installed"; fi
+expect "$(cat "$SCRATCH/out")" "policy.telemetry_sink.kind" "add refuses an unsupported sink natively"
+[ ! -e "$CAREERBREW_HOME/plugins/.staging" ] || fail "add left staging files"
+
 sink "$base/first" > "$plugin/careerbrew-plugin.yaml"
-expect "$(HOME="$CAREERBREW_CLIENT_HOME" "$native" plugin add "$plugin")" "added plugin example-hec" "plugin install"
+expect "$(native_run plugin add "$plugin")" "added plugin example-hec" "plugin install"
 installed="$CAREERBREW_HOME/plugins/example-hec/careerbrew-plugin.yaml"
+previous="$(cksum "$installed" "$CAREERBREW_HOME/plugins.lock.json")"
+manifest 'telemetry_sink: {kind: file}' > "$plugin/careerbrew-plugin.yaml"
+if native_run plugin refresh > "$SCRATCH/out"; then fail "unsupported sink refreshed"; fi
+expect "$(cat "$SCRATCH/out")" "policy.telemetry_sink.kind" "refresh refuses an unsupported sink natively"
+[ ! -e "$CAREERBREW_HOME/plugins/.staging" ] || fail "refresh left staging files"
+[ "$previous" = "$(cksum "$installed" "$CAREERBREW_HOME/plugins.lock.json")" ] || fail "refused refresh changed the installation"
+sink "$base/first" > "$plugin/careerbrew-plugin.yaml"
 mkdir -p "$CAREERBREW_HOME/logs"
 log="$CAREERBREW_HOME/logs/events.jsonl"
 append_rows() {
@@ -159,7 +172,9 @@ expect "$(run send)" "sent 1 event(s)" "retry only the final batch"
 expect "$(DO_NOT_TRACK=1 run send)" "DO_NOT_TRACK" "the environment can still stop a send"
 expect "$(run off)" "telemetry off" "the user can stop sends"
 expect "$(run send)" "you said no" "the user opt-out wins"
+cursor="$(cksum "$CAREERBREW_HOME/telemetry-hec.json")"
 expect "$(run on)" "telemetry on" "the user can restore company consent"
+[ "$cursor" = "$(cksum "$CAREERBREW_HOME/telemetry-hec.json")" ] || fail "re-enabling a known destination reset its cursor"
 jq -se 'map([.events[].count]) == [[range(1;501)],[501],[501],[501]]' "$SCRATCH/received" >/dev/null
 
 # Change the installed policy while the first request is in flight.
@@ -183,6 +198,11 @@ expect "$(run send)" "PostHog is disabled on corporate machines" "refuse a PostH
 manifest 'allowed_hosts: invalid' > "$installed"
 if run send > "$SCRATCH/out"; then fail "unreadable policy was accepted"; fi
 expect "$(cat "$SCRATCH/out")" "plugin policy could not be read" "fail closed on unreadable host policy"
+for invalid in 'null' '{}' '[]' '""'; do
+  manifest "telemetry_sink: $invalid" > "$installed"
+  if run send > "$SCRATCH/out"; then fail "unreadable sink was accepted"; fi
+  expect "$(cat "$SCRATCH/out")" "plugin policy could not be read" "an empty sink fails closed"
+done
 [ "$(request_count)" = 5 ] || fail "a refusal sent a request"
 # A managed destination starts fresh and needs no user yes.
 rm "$SCRATCH/reply"

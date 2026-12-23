@@ -398,6 +398,12 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
         ),
         (Value::Null, "policy.telemetry_sink must be a mapping"),
         (
+            json!({}),
+            "policy.telemetry_sink.kind must be one of posthog, splunk-hec or off",
+        ),
+        (json!([]), "policy.telemetry_sink must be a mapping"),
+        (json!(""), "policy.telemetry_sink must be a mapping"),
+        (
             json!({"kind": "splunk-hec", "url": "not a url", "token": "env:CB_HEC"}),
             "policy.telemetry_sink.url must be an http(s) URL",
         ),

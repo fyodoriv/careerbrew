@@ -83,7 +83,8 @@ careerbrew stops sends and names the conflict.
 set it. With `consent: ask`, run `careerbrew telemetry on` to accept that
 destination. With `consent: managed`, the first send sets the starting point
 and names the plugin. Either mode starts at the current end of the event log
-for a new destination. `careerbrew telemetry off` and `DO_NOT_TRACK=1` stop
+for a new destination. Turning telemetry on again for the same destination
+keeps its cursor. `careerbrew telemetry off` and `DO_NOT_TRACK=1` stop
 sends. The native program must be built (`scripts/build-native.sh`).
 
 `careerbrew telemetry send --dry-run --json` previews the first batch

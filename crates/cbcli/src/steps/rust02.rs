@@ -254,7 +254,7 @@ fn company(
                     blocked.unwrap_or("the host policy forbids this collector"),
                 );
             }
-            if !bound || user_no || legacy_no {
+            if !bound {
                 // Include any partial tail in the checkpoint so a record started
                 // before consent cannot be sent after its newline arrives.
                 let offset = match std::fs::metadata(&log) {

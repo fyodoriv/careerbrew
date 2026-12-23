@@ -354,13 +354,44 @@ impl Prepared {
     }
 }
 
+/// Report an invalid sink before the native path copies any plugin files.
+fn sink_refusal(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    source: &str,
+) -> Option<Outcome> {
+    let source = crate::events::expand_user(source, std::env::var("HOME").ok())?;
+    let path = Path::new(&source).join(careerbrew_setup::plugins::MANIFEST);
+    if !std::fs::symlink_metadata(&path).ok()?.is_file() {
+        return None;
+    }
+    let manifest = value::from_canon(&store.read_yaml(&path, Canon::Null, false).ok()?);
+    let policy = manifest.get("policy")?.as_object()?;
+    let error = careerbrew_setup::plugins::check_telemetry_sink(policy).err()?;
+    let plain = match ctx.say_terms() {
+        Some(terms) => careerbrew_policy::outputs::redact(&error.message, &terms),
+        None => "invalid policy.telemetry_sink".to_owned(),
+    };
+    Some(Outcome {
+        stdout: format!("error: {plain}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    })
+}
+
 /// `plugin add <folder> [--allow-exec]` (`cli.cmd_plugin_add`).
 pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !super::unowned::review_clock_ok() {
         return None;
     }
     let allow_exec = args.flag("allow_exec");
-    let prepared = prepare(ctx, args.text("source")?, allow_exec)?;
+    let source = args.text("source")?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if let Some(refused) = sink_refusal(ctx, &vault.store(), source) {
+        return Some(refused);
+    }
+    let prepared = prepare(ctx, source, allow_exec)?;
     // The printed line is redacted with the terms Python reads after the
     // install, the new plugin's among them (the copy holds the same file).
     let terms = prepared.terms_after(ctx)?;
@@ -385,6 +416,9 @@ pub(super) fn serve_refresh(
     allow_exec: bool,
     first: &str,
 ) -> Option<Outcome> {
+    if let Some(refused) = sink_refusal(ctx, store, source) {
+        return Some(refused);
+    }
     let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)))?;
     prepared.terms_after(ctx)?;
     // Once writes begin, neither an IO error nor a redaction error can
