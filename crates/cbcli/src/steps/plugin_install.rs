@@ -89,7 +89,7 @@ fn empty_lock(ctx: &Ctx, store: &careerbrew_vault::store::Store) -> Option<bool>
 
 /// A plugin folder checked and ready to install; nothing written yet.
 pub(super) struct Prepared {
-    source: PathBuf,
+    pub(super) source: PathBuf,
     entries: Vec<(PathBuf, bool)>,
     local_text: String,
     pub(super) name: String,

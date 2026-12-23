@@ -1243,3 +1243,55 @@ fn damaged_setup_records_stop_before_changing_plugins_or_evidence() {
     );
     assert!(!broken_sources.data.join("work/connectors.yaml").exists());
 }
+
+#[test]
+fn missing_installed_manifest_hands_removal_over_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "remove-missing-manifest",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1"}}}"#,
+            ),
+            ("plugins/demo/notes.txt", "synthetic\n"),
+        ],
+    });
+    assert_refused_unwritten(&home, &["plugin", "remove", "demo"], "missing manifest");
+}
+
+#[test]
+fn new_user_hands_over_an_unsupported_ladder_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "new-user-float-preflight",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("profile.yaml", "name: Your Name\n"),
+            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"},"second":{"name":"second","version":"1","origin":"plugin:second"}}}"#),
+            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\n"),
+            ("plugins/second/careerbrew-plugin.yaml", "name: second\nversion: '1'\n"),
+            (
+                "ladders/demo.yaml",
+                "id: demo\nname: Demo\nlevels: [senior]\ncompetencies:\n- id: delivery\n  name: Delivery\n  weight: 0.5\n  signals: []\n  expect: {senior: synthetic}\n",
+            ),
+        ],
+    });
+    assert_refused_unwritten(
+        &home,
+        &[
+            "machine",
+            "new-user",
+            "--email",
+            "fixture@example.invalid",
+            "--name",
+            "Fixture",
+            "--repos",
+            "~",
+        ],
+        "non-native ladder",
+    );
+}

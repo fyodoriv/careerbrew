@@ -337,6 +337,31 @@ fn data_encrypt_matches_python() {
 }
 
 #[test]
+fn bulk_encryption_skips_links() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "encrypt-with-note-link",
+        cli: &[],
+        files: &[(".plaintext", ""), ("notes.txt", "synthetic\n")],
+    });
+    common::restore(&h);
+    let link = h.data.join("alias.txt");
+    std::os::unix::fs::symlink("notes.txt", &link).unwrap();
+    let done = common::observe_current(&h, &["data", "encrypt"], &common::Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(std::fs::read(h.data.join("notes.txt"))
+        .unwrap()
+        .starts_with(careerbrew_vault::MAGIC));
+    let done = common::observe_current(&h, &["data", "decrypt", "--yes"], &common::Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert_eq!(
+        std::fs::read_link(&link).unwrap(),
+        std::path::Path::new("notes.txt")
+    );
+    assert_eq!(std::fs::read_to_string(link).unwrap(), "synthetic\n");
+}
+
+#[test]
 fn data_show_matches_python() {
     strict(NOW);
     // Route key: "data.show".
