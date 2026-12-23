@@ -132,7 +132,7 @@ pub fn emit(root: &Path, event: &str, fields: Value) -> Result<()> {
         fn stamp(&self) -> String {
             crate::now()
                 .with_timezone(&chrono::Utc)
-                .to_rfc3339_opts(SecondsFormat::Secs, false)
+                .to_rfc3339_opts(SecondsFormat::Secs, true)
         }
         fn version(&self) -> String {
             std::env::var("CAREERBREW_VERSION").unwrap_or_else(|_| "0.1.0".into())
