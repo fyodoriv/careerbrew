@@ -409,6 +409,8 @@ On the native web server, a new profession search starts one Python source reade
 
 ## What the web views read
 
+The native profession-switch view reads career-ops evaluation reports for the application funnel only when the tracker has application stages.
+
 - Job hunt (its suggestions and Choose buttons) and the Command center
   (Target companies) read the season strategy as the reports stand now.
   When a report or the liveness record is newer than the saved

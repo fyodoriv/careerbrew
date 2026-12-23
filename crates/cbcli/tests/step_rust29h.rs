@@ -204,6 +204,21 @@ fn day_start_rechecks_every_handoff_kind_natively() {
     }
 }
 
+#[test]
+fn day_start_refuses_a_bad_quote_before_touching_the_handoff() {
+    strict(NOW);
+    let files = &[
+        PLAIN,
+        NO_PROBE,
+        (
+            "day/handoff-2026-11-19.json",
+            r#"{"day":"2026-11-19","items":[{"id":"h-closed","section":"prs","value":"Synthetic closed review","recheck":"sh -c 'exit 1'"},{"id":"h-broken","section":"prs","value":"Synthetic broken recheck","recheck":"sh -c 'exit 1"}]}"#,
+        ),
+    ];
+    let h = start_home("rust29h-handoff-bad-quote", files);
+    assert_refused_unwritten(&h, PLAIN_FORMS[0], "an unclosed handoff recheck quote");
+}
+
 const CHECKOUT_STEP: (&str, &str) = (
     "settings.yaml",
     "timezone: Etc/UTC\nwork_steps:\n- step: /synth-notes\n  uses: [checkout:~/synth-other, checkout:/nonexistent-synthetic]\n",

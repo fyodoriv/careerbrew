@@ -128,7 +128,7 @@ fn mediate_host(
 }
 
 /// Python's `shlex.split` for an editor command: whitespace splits unquoted
-/// text, quotes group it, and backslash follows POSIX double-quote rules.
+/// text, quotes group it, and backslashes follow shlex's escape rules.
 pub fn editor_argv(text: &str) -> Result<Vec<String>, CliError> {
     #[derive(Clone, Copy, PartialEq)]
     enum Quote {
@@ -143,15 +143,12 @@ pub fn editor_argv(text: &str) -> Result<Vec<String>, CliError> {
     let mut out = Vec::new();
     for ch in text.chars() {
         if escaped {
-            // POSIX shlex inside double quotes removes a backslash only
-            // before $, backtick, double quote, backslash or newline. Before
-            // any other character (the a\q control), the backslash remains.
-            if quote == Quote::Double && !matches!(ch, '$' | '`' | '"' | '\\' | '\n') {
+            // In double quotes, shlex only removes backslashes before
+            // a double quote or another backslash. An escaped newline stays.
+            if quote == Quote::Double && !matches!(ch, '"' | '\\') {
                 word.push('\\');
             }
-            if ch != '\n' {
-                word.push(ch);
-            }
+            word.push(ch);
             escaped = false;
             started = true;
             continue;
