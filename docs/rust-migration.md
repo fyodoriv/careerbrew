@@ -4645,6 +4645,23 @@ The Python and Rust writers have no common schedule lock. Two simultaneous
 grades can lose a card. Issue #1590
 tracks a single lock around both writers' read and save operations.
 
+#### Weekly drill guide (#1551, #303)
+
+- **Hypothesis** — Each practice day names a command the native parser accepts. On the three topic days a proposal leaves the log alone, then its confirmation records one attempt for the topic.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test weekly_drills` on hosted `native-cli`. Read the table from the guide and count attempts before and after each native command.
+- **Success** — All five days parse. All three topic commands return 0, leave zero new attempts and print a command that records exactly one attempt for the selected item. Retire one Python file.
+- **Pivot** — Keep the Python test for any missing day, fallback, wrong topic or count mismatch.
+- **Anchor** — [Weekly drill block](../docs/practice.md#a-weekly-drill-block) at `011bda764` (2026).
+
+The [weekly drill test](../crates/cbcli/tests/weekly_drills.rs) reads
+the practice table and parses each command with the native registry.
+It uses typed answers for the first three days and runs each printed
+confirmation in the same synthetic home. No microphone is required.
+The live parity check must also run the printed confirmation through
+Python for all three topics. Each proposal must leave attempts unchanged.
+Each confirmation must append exactly one attempt for the requested item.
+Keep the Python cases if any confirmation fails that check.
+
 ### rust-22: Port exercise execution and complexity checks
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-08`, `rust-20`.
