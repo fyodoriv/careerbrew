@@ -12570,3 +12570,11 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
+
+## Backup and sync on configured homes (#1834)
+
+- **Hypothesis**: Local corporate backups and settings transfers can run natively with the same effects as Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-transfers -f part=native-cli` and compare synthetic archives, settings, output and exit codes.
+- **Success**: 0 differences on supported fixtures, 0 writes into prohibited destinations and 0 settings outside the sync allowlist transferred.
+- **Pivot**: At 1 difference or prohibited write, keep the corresponding input class open.
+- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1834
