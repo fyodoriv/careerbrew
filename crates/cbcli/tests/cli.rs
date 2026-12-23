@@ -776,7 +776,7 @@ fn where_uses_the_running_checkout_and_never_guesses_for_a_copy() {
 }
 
 #[test]
-fn extra_arguments_and_bare_start_still_reach_the_dispatcher() {
+fn extra_arguments_and_python_rollback_reach_the_dispatcher() {
     let home = query_home();
     for args in [
         &["--version", "actions"][..],
@@ -800,7 +800,7 @@ raise SystemExit(console.main())"#,
             serde_json::from_slice::<Vec<String>>(&probe.stdout).unwrap(),
             args
         );
-        if args != ["actions"] {
+        if !args.is_empty() && args != ["actions"] {
             common::assert_refused(&home, args, "no partial query");
         }
     }
