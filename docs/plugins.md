@@ -71,7 +71,8 @@ policy:
 ```
 
 Use the full collector URL and a `keychain:`, `op://`, or `env:` token
-reference. Plain HTTP is allowed for `127.0.0.1` and `localhost`.
+reference. The URL must have no user information, query, or fragment.
+Plain HTTP is allowed for `127.0.0.1` and `localhost`.
 Set `index` and `sourcetype` if your collector needs them. The default
 sourcetype is `careerbrew:event`. Only `splunk-hec` accepts collector
 settings, `consent: managed` or `error_logs: true`. Use `kind: posthog`
@@ -83,8 +84,9 @@ careerbrew stops sends and names the conflict.
 set it. With `consent: ask`, run `careerbrew telemetry on` to accept that
 destination. With `consent: managed`, the first send sets the starting point
 and names the plugin. Either mode starts at the current end of the event log
-for a new destination. Turning telemetry on again for the same destination
-keeps its cursor. `careerbrew telemetry off` and `DO_NOT_TRACK=1` stop
+for a new destination or when you turn telemetry back on after opting out.
+Repeating `telemetry on` while already on for the same destination keeps
+the cursor. `careerbrew telemetry off` and `DO_NOT_TRACK=1` stop
 sends. The native program must be built (`scripts/build-native.sh`).
 
 `careerbrew telemetry send --dry-run --json` previews the first batch

@@ -70,6 +70,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 const BATCH: usize = 500;
 const BACKLOG: usize = 2000;
+const POLICY_ERROR: &str = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`.";
 
 /// Company commands share the send lock. Only the default destination can
 /// return to the legacy handler, before reading or writing any send state.
@@ -154,8 +155,24 @@ fn company(
     let mut initial = None;
     let mut limit = None;
     loop {
-        let policy = careerbrew_setup::plugins::effective_policy()
-            .map_err(|_| "the plugin policy could not be read")?;
+        let policy = match careerbrew_setup::plugins::effective_policy() {
+            Ok(policy) => policy,
+            Err(_) => {
+                let code = if status {
+                    0
+                } else if enable {
+                    2
+                } else {
+                    1
+                };
+                let message = if sent == 0 {
+                    POLICY_ERROR.to_owned()
+                } else {
+                    format!("sent {sent} event(s)\n{POLICY_ERROR}")
+                };
+                return Ok(Some((message, code)));
+            }
+        };
         if terms.is_none() {
             *terms = Some(
                 ctx.say_terms()
@@ -246,7 +263,7 @@ fn company(
                     blocked.unwrap_or("the host policy forbids this collector"),
                 );
             }
-            if !bound {
+            if !bound || user_no || legacy_no {
                 // Include any partial tail in the checkpoint so a record started
                 // before consent cannot be sent after its newline arrives.
                 let offset = match std::fs::metadata(&log) {
@@ -254,11 +271,13 @@ fn company(
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
                     Err(_) => return Err("the event log could not be read"),
                 };
-                let install =
-                    rust24::random_install_id().ok_or("could not create a telemetry install id")?;
-                state.clear();
-                rust24::put(&mut state, "destination", Canon::Str(id));
-                rust24::put(&mut state, "install_id", Canon::Str(install));
+                if !bound {
+                    let install = rust24::random_install_id()
+                        .ok_or("could not create a telemetry install id")?;
+                    state.clear();
+                    rust24::put(&mut state, "destination", Canon::Str(id));
+                    rust24::put(&mut state, "install_id", Canon::Str(install));
+                }
                 rust24::put(&mut state, "since", Canon::Str(crate::events::stamp(now)));
                 rust24::put(&mut state, "offset", Canon::Int(offset.into()));
                 save(state)?;

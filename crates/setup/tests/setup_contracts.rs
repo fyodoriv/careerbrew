@@ -444,6 +444,16 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
             "policy.telemetry_sink must be a mapping",
         ),
     ];
+    for url in [
+        format!("https://synthetic:{canary}@splunk.example.com/event"),
+        format!("https://splunk.example.com/event?key={canary}"),
+        format!("https://splunk.example.com/event#{canary}"),
+    ] {
+        cases.push((
+            json!({"kind": "splunk-hec", "url": url, "token": "env:CB_HEC"}),
+            "policy.telemetry_sink.url may not contain user information, a query, or a fragment",
+        ));
+    }
     // A literal token refuses the install; the message never holds the canary.
     let mut literal = json!({"kind": "splunk-hec", "url": "https://splunk.example.com/services/collector/event", "token": "CB_HEC_TOKEN"});
     if let Value::Object(block) = &mut literal {

@@ -112,7 +112,6 @@ fn url_host(url: &str) -> Option<(String, String)> {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let authority = authority.rsplit('@').next().unwrap_or("");
     let host = if let Some(inner) = authority.strip_prefix('[') {
         inner.split(']').next().unwrap_or("").to_owned()
     } else {
@@ -195,6 +194,15 @@ pub fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
         if url.is_empty() {
             return Err(error(
                 "policy.telemetry_sink.url is required for splunk-hec",
+            ));
+        }
+        let authority = url
+            .split_once("://")
+            .and_then(|(_, rest)| rest.split('/').next())
+            .unwrap_or("");
+        if authority.contains('@') || url.contains(['?', '#']) {
+            return Err(error(
+                "policy.telemetry_sink.url may not contain user information, a query, or a fragment",
             ));
         }
         let Some((scheme, host)) = url_host(url) else {

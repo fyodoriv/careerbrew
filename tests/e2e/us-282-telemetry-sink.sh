@@ -18,11 +18,25 @@ export CB_TEST_HEC_TOKEN="synthetic-token-7q9f"
 import json
 import os
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 root = Path(sys.argv[1])
+
+class RedirectTarget(BaseHTTPRequestHandler):
+    def do_GET(self):
+        (root / "redirect-hit").touch()
+        self.send_response(200)
+        self.end_headers()
+
+    do_POST = do_GET
+
+
+target = ThreadingHTTPServer(("127.0.0.1", 0), RedirectTarget)
+threading.Thread(target=target.serve_forever, daemon=True).start()
+
 
 class Collector(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -42,6 +56,11 @@ class Collector(BaseHTTPRequestHandler):
                 if (root / "release").exists():
                     break
                 time.sleep(0.025)
+        if reply == "redirect":
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/target")
+            self.end_headers()
+            return
         if reply == "http":
             self.send_response(403, os.environ["CB_TEST_HEC_TOKEN"])
         else:
@@ -172,9 +191,11 @@ expect "$(run send)" "sent 1 event(s)" "retry only the final batch"
 expect "$(DO_NOT_TRACK=1 run send)" "DO_NOT_TRACK" "the environment can still stop a send"
 expect "$(run off)" "telemetry off" "the user can stop sends"
 expect "$(run send)" "you said no" "the user opt-out wins"
-cursor="$(cksum "$CAREERBREW_HOME/telemetry-hec.json")"
+append_rows 904 904
 expect "$(run on)" "telemetry on" "the user can restore company consent"
-[ "$cursor" = "$(cksum "$CAREERBREW_HOME/telemetry-hec.json")" ] || fail "re-enabling a known destination reset its cursor"
+cursor="$(cksum "$CAREERBREW_HOME/telemetry-hec.json")"
+expect "$(run on)" "telemetry on" "the user can repeat the same consent"
+[ "$cursor" = "$(cksum "$CAREERBREW_HOME/telemetry-hec.json")" ] || fail "repeating consent reset the cursor"
 jq -se 'map([.events[].count]) == [[range(1;501)],[501],[501],[501]]' "$SCRATCH/received" >/dev/null
 
 # Change the installed policy while the first request is in flight.
@@ -190,18 +211,30 @@ wait "$sender"
 expect "$(cat "$SCRATCH/out")" "sent 500 event(s)" "checkpoint the accepted in-flight batch"
 expect "$(cat "$SCRATCH/out")" "telemetry is off" "policy reload stops the next batch"
 [ "$(request_count)" = 5 ] || fail "policy change let the next batch through"
+jq -es '.[-1] | [.events[].count] == [range(1;501)]' "$SCRATCH/received" >/dev/null
 
 sink "$base/blocked" managed splunk.example.com > "$installed"
 expect "$(run send)" "host policy forbids this collector" "loopback needs an exact allowlist entry"
 sink "https://eu.i.posthog.com/services/collector/event" managed eu.i.posthog.com > "$installed"
 expect "$(run send)" "PostHog is disabled on corporate machines" "refuse a PostHog collector before sending"
 manifest 'allowed_hosts: invalid' > "$installed"
+expect "$(run status)" 'careerbrew plugin refresh' "unreadable policy status names the fix"
+status=0
+run on > "$SCRATCH/out" || status=$?
+[ "$status" = 2 ] || fail "unreadable policy telemetry on must exit 2"
+expect "$(cat "$SCRATCH/out")" 'careerbrew plugin refresh' "unreadable policy consent names the fix"
 if run send > "$SCRATCH/out"; then fail "unreadable policy was accepted"; fi
-expect "$(cat "$SCRATCH/out")" "plugin policy could not be read" "fail closed on unreadable host policy"
+expect "$(cat "$SCRATCH/out")" 'careerbrew plugin refresh' "fail closed on unreadable host policy"
 for invalid in 'null' '{}' '[]' '""'; do
   manifest "telemetry_sink: $invalid" > "$installed"
   if run send > "$SCRATCH/out"; then fail "unreadable sink was accepted"; fi
-  expect "$(cat "$SCRATCH/out")" "plugin policy could not be read" "an empty sink fails closed"
+  expect "$(cat "$SCRATCH/out")" 'careerbrew plugin refresh' "an empty sink fails closed"
+done
+for url in "$base/event?key=$CB_TEST_HEC_TOKEN" "https://synthetic:$CB_TEST_HEC_TOKEN@splunk.example.com/event"; do
+  sink "$url" managed > "$installed"
+  preview="$(run send --dry-run --json)"
+  expect "$preview" 'careerbrew plugin refresh' "a credential-bearing URL is refused"
+  refute "$preview" "$CB_TEST_HEC_TOKEN" "a refused preview does not expose the address"
 done
 [ "$(request_count)" = 5 ] || fail "a refusal sent a request"
 # A managed destination starts fresh and needs no user yes.
@@ -212,5 +245,10 @@ expect "$(run send)" "sent 0 event(s); managed telemetry" "managed consent start
 append_rows 7 7
 expect "$(run send)" "sent 1 event(s)" "managed consent sends new events without an answer"
 jq -es '.[-1] | .path == "/managed" and [.events[].count] == [7]' "$SCRATCH/received" >/dev/null
+append_rows 8 8
+printf 'redirect\n' > "$SCRATCH/reply"
+if run send > "$SCRATCH/out"; then fail "redirect was accepted"; fi
+expect "$(cat "$SCRATCH/out")" "HTTP status 302" "a collector redirect is refused"
+[ ! -e "$SCRATCH/redirect-hit" ] || fail "a redirect reached the second server"
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
 echo "ok US-282 telemetry sink"

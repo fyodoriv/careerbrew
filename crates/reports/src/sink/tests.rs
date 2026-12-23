@@ -92,8 +92,12 @@ fn error_logs_flag_gates_the_web_control_error_class() {
     assert!(kept.contains("valueerror"), "{kept}");
 }
 
-/// A local fake HEC collector: records the request head and body, answers 200.
-fn fake_collector(status: &'static str, answer: &'static str) -> (String, mpsc::Receiver<String>) {
+/// A local fake HEC collector records the request and sends the supplied answer.
+fn fake_collector(
+    status: &'static str,
+    answer: &'static str,
+    location: Option<String>,
+) -> (String, mpsc::Receiver<String>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!(
         "http://{}/services/collector/event",
@@ -132,9 +136,10 @@ fn fake_collector(status: &'static str, answer: &'static str) -> (String, mpsc::
             }
         }
         let text = String::from_utf8_lossy(&bytes).into_owned();
+        let redirect = location.map_or_else(String::new, |url| format!("Location: {url}\r\n"));
         write!(
             stream,
-            "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n{answer}",
+            "HTTP/1.1 {status}\r\n{redirect}Content-Length: {}\r\n\r\n{answer}",
             answer.len()
         )
         .unwrap();
@@ -158,6 +163,9 @@ fn hec_delivery_checks_the_answer_and_keeps_remote_text_private() {
     home();
     std::env::set_var("CB_SINK_TEST_TOKEN", "canary-token-9f8e7d");
     let events = [event("cli.run", "1970-01-02T00:00:00Z", "start")];
+    let redirect_target = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    redirect_target.set_nonblocking(true).unwrap();
+    let location = format!("http://{}/target", redirect_target.local_addr().unwrap());
     for (status, answer, expected) in [
         ("200 OK", r#"{"code":0}"#, Ok(())),
         (
@@ -173,10 +181,16 @@ fn hec_delivery_checks_the_answer_and_keeps_remote_text_private() {
         ),
         ("302 Redirect", "", Err("HTTP status 302".into())),
     ] {
-        let (url, rx) = fake_collector(status, answer);
+        let redirect = (status == "302 Redirect").then(|| location.clone());
+        let (url, rx) = fake_collector(status, answer, redirect);
         let hec = Hec { url, ..hec() };
         let body = hec_body(&events, "install-9", &hec, false);
-        assert_eq!(deliver(&hec, &body, Some(&[])), expected);
+        let result = deliver(&hec, &body, Some(&[]));
+        assert_eq!(
+            redirect_target.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        assert_eq!(result, expected);
         let request = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         assert!(request.starts_with("POST /services/collector/event HTTP/1.1\r\n"));
         assert!(request.contains("Authorization: Splunk canary-token-9f8e7d\r\n"));
