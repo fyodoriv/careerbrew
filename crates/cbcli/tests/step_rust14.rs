@@ -1195,7 +1195,7 @@ fn live_cycle_uses_standup_zone_when_a_standup_is_near() {
 }
 
 #[test]
-fn live_cycle_that_opens_real_links_hands_over_before_writing() {
+fn live_cycle_that_opens_links_through_a_proxy_hands_over_before_writing() {
     strict("2026-11-20T09:00:00+00:00");
     let mut home = prepare_setup(&Setup {
         id: "live-open-links-handover",
@@ -1211,11 +1211,98 @@ fn live_cycle_that_opens_real_links_hands_over_before_writing() {
         ],
     });
     with_env(&mut home, "CAREERBREW_NATIVE_STDOUT_TTY", "1");
+    with_env(&mut home, "https_proxy", "http://127.0.0.1:9");
     assert_refused_unwritten(
         &home,
         &["work", "live", "cycle"],
-        "live link opening on an authorized terminal",
+        "live link opening through a proxy",
     );
+}
+
+#[test]
+fn direct_feed_cycle_republishes_a_saved_standup() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "direct-cycle-saved-standup",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nfeed_tool_sources: [mcp_demo=chat]\n",
+            ),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Synthetic standup row","status":"In progress"}],"groups":[]}"#,
+            ),
+        ],
+    });
+    let args = ["work", "feed", "cycle"];
+    let (want, _) = compare_live(&home, &args, true, "direct feed cycle with a saved standup");
+    assert_eq!(want.code, Some(1), "{want:?}");
+    assert!(home.data.join("out/standup.html").exists());
+}
+
+#[test]
+fn live_cycle_opens_public_links_and_reports_private_links_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "live-open-links",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nlive_open_links: true\n",
+            ),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            (
+                "work/feed-rules.yaml",
+                "rules: [{name: synthetic, when: {source: chat}, triage: fyi}]\n",
+            ),
+        ],
+    });
+    let reply = home._dir.path().join("reply.json");
+    std::fs::write(
+        &reply,
+        r#"[{"id":"link-demo","at":"2026-11-20T08:50:00Z","title":"Synthetic links","source":"chat","kind":"message","text":"Read https://1.1.1.1/budget and http://127.0.0.1/status"}]"#,
+    )
+    .unwrap();
+    std::fs::File::open(&reply)
+        .unwrap()
+        .set_times(
+            std::fs::FileTimes::new().set_modified(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_165_140),
+            ),
+        )
+        .unwrap();
+    std::fs::write(
+        home._dir.path().join("snap/data/work/live-sources.yaml"),
+        format!(
+            "sources: [{{name: chat, kind: chat, adapter: file, inbox: {}}}]\n",
+            reply.display()
+        ),
+    )
+    .unwrap();
+    let fixtures = home._dir.path().join("http-fixtures");
+    std::fs::create_dir_all(fixtures.join("1.1.1.1")).unwrap();
+    std::fs::write(
+        fixtures.join("1.1.1.1/budget.html"),
+        "<html><head><title>Synthetic budget</title></head><body><p>Launch is due next month.</p></body></html>",
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    let args = ["work", "live", "cycle"];
+    assert_same_tty(&home, &args, "recorded public and private links");
+    let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+    assert!(saved.contains("Synthetic budget"));
+    assert!(saved.contains("private or local address"));
 }
 
 #[test]

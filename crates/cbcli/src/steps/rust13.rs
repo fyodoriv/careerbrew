@@ -140,7 +140,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 lines(outcome)
             }
         }
-        "work.feed.cycle" => lines(feed_cycle(args, ctx)?),
+        "work.feed.cycle" => lines(feed_cycle(args, ctx, &terms)?),
         // An item id comes from the stored inbox, and the inbox is written
         // after the lines are built: this one redacts each text inside.
         "day.inbox" => day_inbox(args, ctx, &terms),
@@ -2077,7 +2077,7 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `work feed cycle` when `feed.mark_cycle` finds no required source: no
 /// tool map, no owner or plugin sources, and a `--require` with no
 /// name in it.
-fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn feed_cycle(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
     let declared = careerbrew_live::health::declared(root).ok()?;
     let explicit_requirement = args
@@ -2087,7 +2087,7 @@ fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         || !absent(&careerbrew_feed::feed::cycle_path(root))
         || !declared.1.is_empty()
     {
-        return cycle::run(args, ctx);
+        return cycle::run(args, ctx, terms);
     }
     let root = &ctx.root;
     if !absent(&root.join("work/live-sources.yaml")) {
@@ -3536,15 +3536,18 @@ mod cycle {
     use serde_json::{json, Value};
     use std::collections::BTreeSet;
 
-    struct Publish;
+    struct Publish<'a> {
+        ctx: &'a Ctx<'a>,
+        terms: &'a [String],
+    }
 
-    impl ComponentProvider for Publish {
+    impl ComponentProvider for Publish<'_> {
         fn declaration(&self, root: &Path) -> Result<Declaration> {
             Provider.declaration(root)
         }
 
         fn complete(&self, root: &Path, required: &[String], batch: &Value) -> Result<()> {
-            health::complete_with(root, required, batch, || {
+            health::complete_with(root, required, batch, |state| {
                 // Use the IDs actually taken under the feed lock. Another
                 // ingest can extend the batch after the read-only checks.
                 let ids = batch["ids"]
@@ -3555,11 +3558,13 @@ mod cycle {
                     .collect::<BTreeSet<_>>();
                 let mut days = BTreeSet::new();
                 let mut items = Vec::new();
+                let mut fresh = Vec::new();
                 for row in feed::load(root)? {
-                    if row["evidence"] != true
-                        || row["personal"] == true
-                        || !row["id"].as_str().is_some_and(|id| ids.contains(id))
-                    {
+                    if !row["id"].as_str().is_some_and(|id| ids.contains(id)) {
+                        continue;
+                    }
+                    fresh.push(row.clone());
+                    if row["evidence"] != true || row["personal"] == true {
                         continue;
                     }
                     let Some(day) = row["at"].as_str().and_then(careerbrew_day::local_day) else {
@@ -3575,6 +3580,7 @@ mod cycle {
                 for day in days {
                     results::append(root, &results::evidence_rows(&items, day), day)?;
                 }
+                rust14::publish_cycle_standup(self.ctx, self.terms, state, &fresh);
                 Ok(())
             })
         }
@@ -3588,7 +3594,7 @@ mod cycle {
         }
     }
 
-    pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    pub(super) fn run(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         use rust14::{get, list, read_json, string};
         let root = &ctx.root;
         if !rust14::context_ok(ctx) || !rust14::event_version_ok() {
@@ -3596,12 +3602,7 @@ mod cycle {
         }
         let context = Context::from_env().ok()?;
         let store = context.store();
-        let standup = read_json(root, "work/standup.json")?;
-        if let Some(rows) = get(&standup, "rows") {
-            if !list(Some(rows))?.is_empty() {
-                return None;
-            }
-        }
+        rust14::standup_ready(root)?;
         let batch = store
             .read_json(&feed::cycle_path(root), Canon::Map(Vec::new()), false)
             .ok()?;
@@ -3662,7 +3663,7 @@ mod cycle {
         }
 
         // The cycle lock and every write are below the last hand-over.
-        match feed::mark_cycle(root, Some(&require), &Publish) {
+        match feed::mark_cycle(root, Some(&require), &Publish { ctx, terms }) {
             Err(e) => cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
             Ok(result) => {
                 let out = careerbrew_feed::cli::cycle_output(&result, args.flag("json"));

@@ -7,6 +7,7 @@ use crate::{http, Result, SourceError};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
@@ -76,7 +77,7 @@ impl Transport {
                         None => all.push((name, value.clone())),
                     }
                 }
-                let (code, reason, body) = request(url, &all, None, *deadline, allowed)?;
+                let (code, reason, body) = request(url, &all, None, *deadline, allowed, None)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -90,11 +91,53 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) = request(url, &[], None, *deadline, allowed)?;
+                let (code, reason, body) = request(url, &[], None, *deadline, allowed, None)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
                 Ok(body)
+            }
+        }
+    }
+
+    /// Public link reads pin validated addresses and cannot use a proxy to
+    /// resolve the remote host. Check this before starting a live cycle.
+    pub fn public_page_requires_handoff(&self) -> bool {
+        matches!(self, Self::Network { .. })
+            && (system_proxy()
+                || PROXY_VARS
+                    .iter()
+                    .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty())))
+    }
+
+    /// Read a public page without credentials. Each hop has its own checked
+    /// addresses, and the socket connects only to those addresses.
+    pub fn public_page(
+        &self,
+        url: &str,
+        allowed: Option<&[String]>,
+        max_bytes: usize,
+        resolve: fn(&http::Url) -> Result<Vec<SocketAddr>>,
+    ) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                if self.public_page_requires_handoff() {
+                    return Err(SourceError::connector(
+                        "the configured proxy needs the Python transport",
+                    ));
+                }
+                let page = PublicPage { max_bytes, resolve };
+                let headers = [(
+                    "User-Agent",
+                    "careerbrew/0.2 (live feed link summary)".into(),
+                )];
+                let (code, reason, bytes) =
+                    request(url, &headers, None, *deadline, allowed, Some(page))?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(bytes)
             }
         }
     }
@@ -141,7 +184,8 @@ impl Transport {
                     ("Content-Type", "application/json".to_owned()),
                 ];
                 all.extend(headers.iter().cloned());
-                let (code, reason, data) = request(url, &all, Some(text), *deadline, allowed)?;
+                let (code, reason, data) =
+                    request(url, &all, Some(text), *deadline, allowed, None)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -177,7 +221,8 @@ impl Transport {
                         "application/x-www-form-urlencoded".to_owned(),
                     ),
                 ];
-                let (code, reason, body) = request(url, &headers, Some(&form), *deadline, allowed)?;
+                let (code, reason, body) =
+                    request(url, &headers, Some(&form), *deadline, allowed, None)?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
                     return Err(status_error(code, &reason));
                 }
@@ -423,6 +468,12 @@ fn target(source: &str, location: &str) -> Option<String> {
     Some(format!("{scheme}://{authority}{location}"))
 }
 
+#[derive(Clone, Copy)]
+struct PublicPage {
+    max_bytes: usize,
+    resolve: fn(&http::Url) -> Result<Vec<SocketAddr>>,
+}
+
 /// One request and its redirects: (status, reason, body). A POST is not
 /// redirected.
 fn request(
@@ -431,6 +482,7 @@ fn request(
     body: Option<&str>,
     deadline: Option<Instant>,
     allowed: Option<&[String]>,
+    public: Option<PublicPage>,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -440,11 +492,18 @@ fn request(
         .collect::<Vec<_>>();
     for _ in 0..=http::MAX_REDIRECTS {
         let parsed = http::parse_url(&url)?;
-        let proxy = https_proxy().map_err(|()| {
-            SourceError::connector("the configured proxy needs the Python transport")
-        })?;
-        let host = parsed.host;
-        if parsed.scheme != "https" && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+        let proxy = if public.is_some() {
+            None
+        } else {
+            https_proxy().map_err(|()| {
+                SourceError::connector("the configured proxy needs the Python transport")
+            })?
+        };
+        let host = &parsed.host;
+        if public.is_none()
+            && parsed.scheme != "https"
+            && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1")
+        {
             return Err(SourceError::connector(format!(
                 "plain HTTP is refused, so {host} was not read (fix: use an https address)"
             )));
@@ -461,6 +520,10 @@ fn request(
             .try_proxy_from_env(false)
             .redirects(0)
             .timeout(limit);
+        if let Some(page) = public {
+            let addresses = (page.resolve)(&parsed)?;
+            builder = builder.resolver(move |_: &str| Ok(addresses.clone()));
+        }
         if let Some(proxy) = proxy.filter(|_| parsed.scheme == "https") {
             let bypass = |name: &str| {
                 if name == "no_proxy" {
@@ -469,7 +532,7 @@ fn request(
                     None
                 }
             };
-            if !bypassed(&bypass, &host) {
+            if !bypassed(&bypass, host) {
                 builder = builder.proxy(proxy);
             }
         }
@@ -497,10 +560,16 @@ fn request(
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
         if (300..400).contains(&code) && body.is_none() {
-            if let Some(next) = response
-                .header("location")
-                .and_then(|location| target(&url, location))
-            {
+            if let Some(next) = response.header("location").and_then(|location| {
+                if public.is_some() {
+                    return ::url::Url::parse(&url)
+                        .ok()?
+                        .join(location)
+                        .ok()
+                        .map(Into::into);
+                }
+                target(&url, location)
+            }) {
                 url = http::redirect(&url, &next, &names, allowed)?;
                 continue;
             }
@@ -508,7 +577,7 @@ fn request(
         let mut data = Vec::new();
         response
             .into_reader()
-            .take(http::MAX_RESPONSE_BYTES + 1)
+            .take(public.map_or(http::MAX_RESPONSE_BYTES + 1, |page| page.max_bytes as u64))
             .read_to_end(&mut data)
             .map_err(|_| {
                 if deadline.is_some_and(|end| Instant::now() >= end) {

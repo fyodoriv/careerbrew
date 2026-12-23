@@ -12841,10 +12841,12 @@ The next draft has 12 open #1833 rows.
 A configured live cycle can run with a validated installed roster and a
 saved standup. Intake uses the merged roster. The team list shows the local
 roster and can read a plaintext home without an encryption key. An authorized terminal shows pull hints on live start and available
-follow-up details during a cycle. Live link opening still hands over before
-the cycle writes. Native publication rebuilds the page under the cycle lock
-when rows match newly stored events, the report is stale, or standup is near
-in its configured time zone. An unreadable standup file also hands over
+follow-up details during a cycle. The native link reader checks each
+redirect and connects only to the public addresses it validated. Live link
+opening through a proxy hands over before the cycle writes. Native
+publication rebuilds the standup page under the cycle lock for adapter and
+direct feed cycles when rows match newly stored events, the report is stale,
+or standup is near in its configured time zone. An unreadable standup file also hands over
 before the cycle writes.
 
 Team edits load the current roster under its lock, then retriage with the

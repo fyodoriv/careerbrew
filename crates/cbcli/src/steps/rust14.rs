@@ -1125,6 +1125,55 @@ pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> O
     })
 }
 
+pub(super) fn standup_ready(root: &std::path::Path) -> Option<()> {
+    if !absent(root, "work/standup.json") {
+        let raw = read_json(root, "work/standup.json")?;
+        match get(&raw, "rows") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::List(rows)) if rows.is_empty() => {}
+            Some(Canon::List(_)) => {
+                careerbrew_day::standup::load_rows(root)?;
+                careerbrew_day::standup::view(root)?;
+            }
+            _ => return None,
+        }
+    }
+    Some(())
+}
+
+pub(super) fn publish_cycle_standup(
+    ctx: &Ctx,
+    terms: &[String],
+    state: &mut serde_json::Value,
+    new: &[serde_json::Value],
+) -> serde_json::Value {
+    use serde_json::json;
+    let root = &ctx.root;
+    if absent(root, "work/standup.json") {
+        return json!({"status": "skipped", "reason": "no rows"});
+    }
+    match careerbrew_day::standup::live_due(root, state, new) {
+        Some(Some(reason)) => {
+            if let Some(rows) = super::rust18::publish_live_standup(ctx, terms) {
+                state["standup_at"] = json!(careerbrew_live::stamp());
+                return json!({"status": "published", "rows": rows, "reason": reason});
+            }
+        }
+        Some(None) => return careerbrew_live::live::standup(root, state, new),
+        None => {}
+    }
+    let _ = careerbrew_live::emit(
+        root,
+        "work.live.error",
+        vec![
+            ("source_kind", Canon::Str("standup".into())),
+            ("error", Canon::Str("StandupError".into())),
+            ("story", Canon::Str("us-97".into())),
+        ],
+    );
+    json!({"status": "failed", "error": "StandupError"})
+}
+
 /// A running feed uses the same locked cycle and health path as the domain
 /// adapter. When stopped, keep the existing lock and diagnostic.
 fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -1149,26 +1198,13 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                         return None;
                     }
                     if show
-                        && matches!(
-                            careerbrew_sources::transport::Transport::from_env(),
-                            careerbrew_sources::transport::Transport::Network { .. }
-                        )
                         && careerbrew_live::setting_bool(root, "live_open_links", false).ok()?
+                        && careerbrew_sources::transport::Transport::from_env()
+                            .public_page_requires_handoff()
                     {
                         return None;
                     }
-                    if !absent(root, "work/standup.json") {
-                        let raw = read_json(root, "work/standup.json")?;
-                        match get(&raw, "rows") {
-                            None | Some(Canon::Null) => {}
-                            Some(Canon::List(rows)) if rows.is_empty() => {}
-                            Some(Canon::List(_)) => {
-                                careerbrew_day::standup::load_rows(root)?;
-                                careerbrew_day::standup::view(root)?;
-                            }
-                            _ => return None,
-                        }
-                    }
+                    standup_ready(root)?;
                     // The adapter is called only once. A failed cycle may
                     // have already stored events or advanced a receipt.
                     if sources
@@ -1182,31 +1218,7 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     super::rust09::populated::ready_for_live(ctx)?;
                     let ingest = super::rust09::populated::Ingest(root);
                     let publish = |state: &mut serde_json::Value, new: &[serde_json::Value]| {
-                        if absent(root, "work/standup.json") {
-                            return serde_json::json!({"status": "skipped", "reason": "no rows"});
-                        }
-                        match careerbrew_day::standup::live_due(root, state, new) {
-                            Some(Some(reason)) => {
-                                if let Some(rows) = super::rust18::publish_live_standup(ctx, terms)
-                                {
-                                    state["standup_at"] =
-                                        serde_json::Value::from(careerbrew_live::stamp());
-                                    return serde_json::json!({"status": "published", "rows": rows, "reason": reason});
-                                }
-                            }
-                            Some(None) => return live::standup(root, state, new),
-                            None => {}
-                        }
-                        let _ = careerbrew_live::emit(
-                            root,
-                            "work.live.error",
-                            vec![
-                                ("source_kind", Canon::Str("standup".into())),
-                                ("error", Canon::Str("StandupError".into())),
-                                ("story", Canon::Str("us-97".into())),
-                            ],
-                        );
-                        serde_json::json!({"status": "failed", "error": "StandupError"})
+                        publish_cycle_standup(ctx, terms, state, new)
                     };
                     return Some(
                         match live::cycle_with_publish(root, show, &ingest, publish) {

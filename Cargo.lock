@@ -486,6 +486,7 @@ dependencies = [
  "rrule",
  "serde_json",
  "ureq",
+ "url",
 ]
 
 [[package]]

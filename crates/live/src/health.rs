@@ -58,7 +58,10 @@ fn age(value: &str, at: DateTime<Utc>, highwater: Option<&str>) -> Option<f64> {
 }
 
 pub fn complete(root: &Path, required: &[String], batch: &Value) -> Result<()> {
-    complete_with(root, required, batch, || Ok(()))
+    complete_with(root, required, batch, |state| {
+        let _ = live::standup(root, state, &[]);
+        Ok(())
+    })
 }
 
 /// Publish daily results after the direct receipt, before saving live state.
@@ -66,7 +69,7 @@ pub fn complete_with(
     root: &Path,
     required: &[String],
     batch: &Value,
-    publish: impl FnOnce() -> Result<()>,
+    publish: impl FnOnce(&mut Value) -> Result<()>,
 ) -> Result<()> {
     let at = now_utc();
     let (_sources, declared_required, identity) = declared(root)?;
@@ -106,7 +109,7 @@ pub fn complete_with(
         && required
             .iter()
             .all(|source| !failed_sources.contains(source));
-    let state = live::state(root)?;
+    let mut state = live::state(root)?;
     let valid_clock = declared_required.iter().all(|source| {
         received
             .get(source)
@@ -149,9 +152,7 @@ pub fn complete_with(
         "failed_sources": field(batch, "failed_sources").cloned().unwrap_or_else(|| json!([])),
     });
     write_json(root, path, &record)?;
-    publish()?;
-    let mut state = live::state(root)?;
-    let _ = live::standup(root, &mut state, &[]);
+    publish(&mut state)?;
     let fresh = live::state(root)?;
     for key in ["running", "started_at", "stopped_at"] {
         if let Some(value) = fresh.get(key) {
