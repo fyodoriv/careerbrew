@@ -29,13 +29,12 @@ fn home(recorded: &Value, files: &Value, sealed: bool) -> Home {
     }
     for (name, text) in &files {
         write(&data, name, text.as_str().unwrap());
-        if let Some(seconds) = recorded["mtimes"][name].as_u64() {
-            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
-            let file = fs::File::options()
-                .write(true)
-                .open(data.join(name))
-                .unwrap();
-            file.set_modified(time).unwrap();
+    }
+    for (name, seconds) in recorded["mtimes"].as_object().unwrap() {
+        let path = data.join(name);
+        if path.exists() {
+            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds.as_u64().unwrap());
+            fs::File::open(path).unwrap().set_modified(time).unwrap();
         }
     }
     let key = dir.path().join("key");
@@ -132,18 +131,21 @@ fn the_command_center_answers_like_python_or_forwards() {
             );
         }
         only_read_rows(&home, name);
+        if case["files"]["jobs/strategy.json"].is_null() {
+            assert!(!home.data.join("jobs/strategy.json").exists(), "{name}");
+            assert!(!home.data.join("out/strategy.md").exists(), "{name}");
+        }
     }
 
     let filled = &cases.iter().find(|case| case["name"] == "filled").unwrap()["files"];
     for (name, file, text) in [
-        ("a report", "career-ops/reports/001-acme.md", "# Acme\n"),
         (
             "a switch file",
             "out/reports/job-switch-2026-11-01.json",
             "{}",
         ),
-        ("a news page", "out/reports/job-trends-2026-11-01.html", ""),
-        ("a tracker", "career-ops/data/applications.md", ""),
+        ("a news script", "out/reports/job-trends-2026-11-01.html", "<script>raw text</script>"),
+        ("an unreadable tracker shape", "career-ops/data/applications.md", "\u{1c}"),
         ("tutor clocks", "tutor/cards.json", "{}"),
         ("a teach log", "teach/steps.jsonl", ""),
         (

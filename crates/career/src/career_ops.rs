@@ -108,6 +108,7 @@ pub fn report_text(text: &str) -> bool {
     })
 }
 
+#[derive(Clone)]
 pub struct ReportFile {
     pub name: String,
     pub id: String,
@@ -161,6 +162,9 @@ impl ReportFile {
         match self
             .text
             .lines()
+            .take(40)
+            .collect::<Vec<_>>()
+            .into_iter()
             .rev()
             .find_map(|line| line.strip_prefix("**Score:**").filter(|s| !s.is_empty()))
         {
@@ -278,7 +282,7 @@ pub fn report_files(root: &Path) -> Option<Vec<ReportFile>> {
                 id,
                 company,
                 title,
-                text: text.lines().take(40).collect::<Vec<_>>().join("\n"),
+                text,
             });
         }
     }

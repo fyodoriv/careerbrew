@@ -19,8 +19,7 @@
 //! makes, and nothing else.
 //!
 //! `GET /api/jobs/search` is native too (`search`, cached by
-//! `response_cache`) for a home with no career-ops report, no job-switch file
-//! and no job news page. Other homes stay in Python.
+//! `response_cache`) for supported career-ops and job news inputs. Job-switch plans still use Python.
 //!
 //! `POST /api/jobs/choose` and `/api/jobs/unchoose` are native too (`post`).
 //! They build the new strategy before the first write, and forward when
@@ -73,9 +72,10 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 }
 
 /// `GET /api/jobs/search`; None forwards.
-pub fn search(ctx: &Context) -> Option<J> {
+pub fn search(ctx: &Context, dist: &Path) -> Option<J> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
-        center_j(&careerbrew_career::center::build(ctx)?)
+        let knowledge = repo(dist).map(|repo| repo.join("knowledge"));
+        center_j(&careerbrew_career::center::build(ctx, knowledge.as_deref())?)
     }))
     .ok()
     .flatten()

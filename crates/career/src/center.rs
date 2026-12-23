@@ -1,17 +1,20 @@
-//! The job search command center of US-117 (`jobs/center.py`), for a home
-//! with no career-ops report, no job-switch file and no job news page.
-//! None: Python must answer. Every refusal that needs no stored value comes
-//! before the first read.
+//! The job search command center of US-117 (`jobs/center.py`).
+//! None leaves inputs that Rust cannot yet match to the Python handler.
 
-use crate::career_ops::{company_key, report_text};
+use crate::career_ops::{company_key, report_files, report_text, tracker_stages, ReportFile};
 use crate::clock::{py_now, zone_name};
 use crate::py::repr;
 use crate::search::{self, civil, day_number, falsy, fmt_g, get, py_day, Io, Parsed2, J};
 use crate::stored::py_round;
+use crate::strategy;
 use crate::when;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::path::Path;
+use std::time::SystemTime;
+
+#[path = "center_news.rs"]
+mod news;
 
 type Pairs = [(Canon, Canon)];
 
@@ -28,31 +31,38 @@ const TIERS: [&str; 3] = ["dream", "target", "practice"];
 const PREFERENCES: &str = "jobs/preferences-2027.yaml";
 
 /// `center.build()`.
-pub fn build(ctx: &Context) -> Option<J> {
+pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
     let source = Io {
         ctx,
         root: ctx.root.clone(),
     };
     let root = source.root.as_path();
-    nothing_left_to_python(root)?;
+    search::switch_blank(root)?;
+    search::tutor_blank(root)?;
     // `center._today` keeps the pinned offset; `compute` reads it as `at`.
     let now = py_now(root)?;
     let today = day_number(&when::iso_seconds(&now)[..10])?;
     if search::today(root)? != today {
         return None;
     }
-    let data = search::compute(&source)?;
-    let apps = applications(&source)?;
+    let (report_dir, report_stamp) = report_times(root)?;
+    let files = report_files(root)?;
+    let chosen = source.read_json(&source.jobs("chosen.json")?)?;
+    let picks = or_map(Some(&chosen))?;
+    let apps = applications(&source, &files, &picks)?;
+    let metrics = search::application_metrics(root, &apps)?;
+    let data = search::compute_with_applications(&source, metrics)?;
     let latest = latest_stages(&apps)?;
-    let plan = strategy(&source)?;
+    let plan = current_strategy(&source, knowledge, &files, report_dir, report_stamp, &picks)?;
     let (companies, chosen) = companies(&plan, &latest)?;
-    let picked = picked(&source)?;
+    let picked = picks.len() as i64;
     let target = target(&source, today)?;
-    let openings = openings(root, today)?;
+    let openings = openings(root, today, report_stamp, files, &picks, &apps)?;
     let pipeline = pipeline(&source, &data, &latest, today)?;
     let hours = hours(&source, &data)?;
+    let news = news::read(&source, today)?;
     let next = next_actions(
-        &source, today, &target, &pipeline, &hours, &openings, chosen, picked,
+        &source, today, &target, &pipeline, &hours, &openings, chosen, picked, news.as_ref(),
     )?;
     let phase = match get(&plan, "phase") {
         Some(value) => json(value)?,
@@ -66,7 +76,7 @@ pub fn build(ctx: &Context) -> Option<J> {
         ("picked", J::Int(picked)),
         ("phase", phase),
         ("openings", openings.json),
-        ("news", J::Null),
+        ("news", news.map_or(J::Null, |news| news.json)),
         ("switch", J::Null),
         ("pipeline", pipeline.json),
         ("hours", hours.json),
@@ -74,28 +84,20 @@ pub fn build(ctx: &Context) -> Option<J> {
     ]))
 }
 
-/// The three inputs that stay Python: a career-ops report, a job-switch file
-/// and a job news page. `compute` refuses a tracker and tutor clocks itself.
-fn nothing_left_to_python(root: &Path) -> Option<()> {
-    let holds = |dir: &Path, wanted: &dyn Fn(&str) -> bool| -> Option<bool> {
-        if !dir.exists() {
-            return Some(false);
+/// The report directory mtime detects removals. The newest entry dates openings.
+fn report_times(root: &Path) -> Option<(Option<SystemTime>, Option<SystemTime>)> {
+    let dir = root.join("career-ops/reports");
+    if !dir.is_dir() {
+        return Some((None, None));
+    }
+    let mut newest = None;
+    for entry in std::fs::read_dir(&dir).ok()? {
+        let entry = entry.ok()?;
+        if entry.file_name().to_str()?.ends_with(".md") {
+            newest = newest.max(Some(entry.metadata().ok()?.modified().ok()?));
         }
-        for entry in std::fs::read_dir(dir).ok()? {
-            if wanted(&entry.ok()?.file_name().to_str()?.to_ascii_lowercase()) {
-                return Some(true);
-            }
-        }
-        Some(false)
-    };
-    let report = holds(&root.join("career-ops/reports"), &|name| {
-        name.ends_with(".md")
-    })?;
-    let page = holds(&root.join("out/reports"), &|name| {
-        (name.starts_with("job-switch-") && name.ends_with(".json"))
-            || (name.starts_with("job-trends-") && name.ends_with(".html"))
-    })?;
-    (!report && !page).then_some(())
+    }
+    Some((Some(dir.metadata().ok()?.modified().ok()?), newest))
 }
 
 // ---------- stored values ----------
@@ -403,9 +405,9 @@ fn target(source: &Io, today: i64) -> Option<Target> {
 
 // ---------- companies ----------
 
-/// One `jobs log` row; `compute` has already refused a career-ops tracker.
-fn applications(source: &Io) -> Option<Vec<Vec<(Canon, Canon)>>> {
-    source
+/// Merge application history with the current career-ops tracker.
+fn applications(source: &Io, reports: &[ReportFile], picks: &Pairs) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    let mut apps = source
         .read_jsonl(&source.jobs("applications.jsonl")?)?
         .into_iter()
         .map(|row| match row {
@@ -419,7 +421,18 @@ fn applications(source: &Io) -> Option<Vec<Vec<(Canon, Canon)>>> {
             }
             _ => None,
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    for row in tracker_stages(&source.root, reports)? {
+        let tier = get(picks, &row.report).cloned().unwrap_or(Canon::Null);
+        apps.push(vec![
+            (Canon::Str("company".into()), Canon::Str(row.company)),
+            (Canon::Str("stage".into()), Canon::Str(row.stage)),
+            (Canon::Str("at".into()), Canon::Str(row.at)),
+            (Canon::Str("tier".into()), tier),
+            (Canon::Str("origin".into()), Canon::Str("career-ops".into())),
+        ]);
+    }
+    Some(apps)
 }
 
 /// The newest stage of one company (`_latest_stage`).
@@ -470,25 +483,31 @@ fn latest_stages(rows: &[Vec<(Canon, Canon)>]) -> Option<Vec<Latest>> {
     Some(latest)
 }
 
-/// `strategy.current()` for a home with no report: the saved strategy, unless
-/// the reports folder or the liveness record is newer (Python plans again).
-fn strategy(source: &Io) -> Option<Vec<(Canon, Canon)>> {
+/// Use the saved strategy while it is current, otherwise calculate it in memory.
+fn current_strategy(
+    source: &Io,
+    knowledge: Option<&Path>,
+    reports: &[ReportFile],
+    report_dir: Option<SystemTime>,
+    report_stamp: Option<SystemTime>,
+    picks: &Pairs,
+) -> Option<Vec<(Canon, Canon)>> {
     let path = source.jobs("strategy.json")?;
-    if !path.is_file() {
+    if path.is_file() {
+        let saved = path.metadata().ok()?.modified().ok()?;
+        let checks = source.root.join("career-ops/data/liveness-checks.tsv");
+        let mut newest = report_dir.max(report_stamp);
+        if checks.try_exists().ok()? {
+            newest = newest.max(Some(checks.metadata().ok()?.modified().ok()?));
+        }
+        if newest.is_none_or(|newest| newest <= saved) {
+            return or_map(Some(&source.read_json(&path)?));
+        }
+    } else if report_stamp.is_none() {
         return Some(Vec::new());
     }
-    let saved = path.metadata().ok()?.modified().ok()?;
-    let reports = source.root.join("career-ops/reports");
-    let checks = source.root.join("career-ops/data/liveness-checks.tsv");
-    for input in [reports.is_dir().then_some(reports), Some(checks)]
-        .into_iter()
-        .flatten()
-    {
-        if input.exists() && input.metadata().ok()?.modified().ok()? > saved {
-            return None;
-        }
-    }
-    or_map(Some(&source.read_json(&path)?))
+    let plan = strategy::prepare(&source.root, source.ctx, knowledge?, reports.to_vec(), Some(picks.to_vec()))?;
+    or_map(Some(&plan.into_saved_value()))
 }
 
 struct Company {
@@ -583,12 +602,6 @@ fn companies(plan: &Pairs, latest: &[Latest]) -> Option<(Vec<J>, bool)> {
     Some((rows.into_iter().take(12).map(|c| c.json).collect(), chosen))
 }
 
-/// `len(strategy.chosen())`.
-fn picked(source: &Io) -> Option<i64> {
-    let chosen = source.read_json(&source.jobs("chosen.json")?)?;
-    Some(or_map(Some(&chosen))?.len() as i64)
-}
-
 // ---------- openings ----------
 
 struct Openings {
@@ -607,8 +620,15 @@ fn pending(line: &str) -> bool {
     spaces > 1 || (spaces == 1 && !bare.starts_with("~~"))
 }
 
-/// `_openings(today)` with no report: only the last scan and its inbox.
-fn openings(root: &Path, today: i64) -> Option<Openings> {
+/// Latest evaluated openings, their scan date and the remaining inbox.
+fn openings(
+    root: &Path,
+    today: i64,
+    report_stamp: Option<SystemTime>,
+    files: Vec<ReportFile>,
+    picks: &Pairs,
+    apps: &[Vec<(Canon, Canon)>],
+) -> Option<Openings> {
     let folder = root.join("career-ops/data");
     let inbox = folder.join("pipeline.md");
     let mut newest = None;
@@ -626,19 +646,58 @@ fn openings(root: &Path, today: i64) -> Option<Openings> {
     } else {
         0
     };
-    let last_scan = match newest {
-        Some(time) => {
-            let zone = when::zone(&zone_name(root)?).ok()?;
-            let utc = chrono::DateTime::<chrono::Utc>::from(time).fixed_offset();
-            Some(day_number(
-                &when::iso_seconds(&when::into(&utc, zone))[..10],
-            )?)
-        }
+    let local_day = |time| {
+        let zone = when::zone(&zone_name(root)?).ok()?;
+        let utc = chrono::DateTime::<chrono::Utc>::from(time).fixed_offset();
+        day_number(&when::iso_seconds(&when::into(&utc, zone))[..10])
+    };
+    let scanned = match report_stamp {
+        Some(time) => Some(local_day(time)?),
         None => None,
     };
+    let last_scan = match newest {
+        Some(time) => Some(local_day(time)?),
+        None => scanned,
+    };
+    let reports = if files.is_empty() { Vec::new() } else { strategy::reports(root, files)? };
+    let mut rows = Vec::new();
+    if !reports.is_empty() {
+        let spent = strategy::spent(apps, crate::clock::py_now_utc(root)?)?;
+        for report in reports {
+            if let Some(want) = report.want {
+                let spent = spent.contains(&report.key);
+                rows.push((spent, want, report));
+            }
+        }
+    }
+    rows.sort_by(|(a_spent, a_want, a), (b_spent, b_want, b)| {
+        (*a_spent || a.expired).cmp(&(*b_spent || b.expired))
+            .then_with(|| b_want.total_cmp(a_want))
+            .then_with(|| a.company.cmp(&b.company))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let total = rows.len() as i64;
+    let rows = rows.into_iter().take(8).map(|(spent, want, report)| {
+        let chosen = get(picks, &report.id).map_or(Some(J::Null), json)?;
+        Some(J::map(vec![
+            ("id", J::Str(report.id)),
+            ("company", J::Str(report.company)),
+            ("title", J::Str(report.title)),
+            ("where", J::Str(report.location)),
+            ("advertised_comp", report.advertised_comp.map_or(J::Null, J::Str)),
+            ("remote", J::Bool(false)),
+            ("pay", J::Null),
+            ("want", J::Float(want)),
+            ("url", J::Str(report.url)),
+            ("source", J::str("career-ops")),
+            ("chosen", chosen),
+            ("spent", J::Bool(spent)),
+            ("expired", J::Bool(report.expired)),
+        ]))
+    }).collect::<Option<Vec<_>>>()?;
     let json = J::map(vec![
-        ("scanned", J::Null),
-        ("days_old", J::Null),
+        ("scanned", scanned.map_or(J::Null, |d| J::Str(civil(d)))),
+        ("days_old", scanned.map_or(J::Null, |d| J::Int(today - d))),
         (
             "scan",
             J::map(vec![
@@ -647,9 +706,9 @@ fn openings(root: &Path, today: i64) -> Option<Openings> {
                 ("pending", J::Int(waiting)),
             ]),
         ),
-        ("total", J::Int(0)),
-        ("by_source", J::Map(Vec::new())),
-        ("rows", J::List(Vec::new())),
+        ("total", J::Int(total)),
+        ("by_source", J::map(if total == 0 { vec![] } else { vec![("career-ops", J::Int(total))] })),
+        ("rows", J::List(rows)),
     ]);
     Some(Openings {
         last_scan,
@@ -989,7 +1048,7 @@ fn plan_step(source: &Io, today: i64, done: f64, planned: f64) -> Option<Option<
     Some(None)
 }
 
-/// `next_actions` with no job-switch file and no news page.
+/// `next_actions` with no job-switch file.
 #[allow(clippy::too_many_arguments)]
 fn next_actions(
     source: &Io,
@@ -1000,6 +1059,7 @@ fn next_actions(
     openings: &Openings,
     chosen: bool,
     picked: i64,
+    news: Option<&news::News>,
 ) -> Option<Vec<J>> {
     let mut out = Vec::new();
     let prep = pipeline.live.iter().find(|live_job| {
@@ -1136,15 +1196,15 @@ fn next_actions(
         out.push(J::Map(row));
     }
     out.extend(plan_step(source, today, hours.week, hours.plan)?);
-    let mut news = action(
-        "news",
-        "Refresh this week's job news",
-        "no news page yet",
-        J::Null,
-        J::Null,
-    );
-    news.push(("skill".into(), J::str("careerbrew-job-hunt")));
-    out.push(J::Map(news));
+    if news.is_none_or(|news| news.age >= 7) {
+        let why = news.map_or_else(
+            || "no news page yet".to_owned(),
+            |news| format!("the last one is {} days old", news.age),
+        );
+        let mut row = action("news", "Refresh this week's job news", &why, J::Null, J::Null);
+        row.push(("skill".into(), J::str("careerbrew-job-hunt")));
+        out.push(J::Map(row));
+    }
     out.truncate(3);
     Some(out)
 }

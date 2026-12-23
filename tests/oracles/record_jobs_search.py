@@ -134,6 +134,21 @@ PLUGIN = {
     "plugins/demo/careerbrew-plugin.yaml": "name: demo\nversion: '1'\n",
 }
 
+REPORTS = {
+    "career-ops/reports/001-quibble.md": "# Evaluation: Quibblefrost Inc. — Staff Engineer\n**Score:** 4.2/5\n**URL:** https://example.com/1\n\n## Machine Summary\n\n```yaml\nposting_location: Halifax\nadvertised_comp: '80–90k CAD/year'\n```\n",
+    "career-ops/reports/002-zorblatt.md": "# Evaluation: Zorblatt Labs — Engineer\n**Score:** 4.9/5\n**URL:** https://example.com/2\n",
+    "career-ops/reports/007-fizz.md": "# Evaluation: Fizz Corp — Lead\n**Score:** 4.6/5\n**URL:** https://example.com/7\n",
+    "career-ops/reports/008-no-score.md": "# Evaluation: Example Org — Engineer\n**Score:** pending\n",
+}
+MTIMES.update(dict.fromkeys([*REPORTS, "career-ops/reports"], 1794500000))
+TRACKER = {
+    "career-ops/data/applications.md": "| # | Date | Company | Status | Report |\n|---|---|---|---|---|\n| 1 | 2026-11-11 | Alias Co | Applied | [001](reports/001-quibble.md) |\n| 7 | 2026-11-10 | Fizz Corp | Interview | [007](reports/007-fizz.md) |\n",
+    "career-ops/data/status-log.tsv": "7\t2026-11-15\tApplied\tInterview\tset-status\n",
+}
+LIVENESS = {
+    "career-ops/data/liveness-checks.tsv": "url\tchecked_at\tresult\nhttps://example.com/1\t2026-11-10T08:00:00-05:00\tactive\nhttp://example.com/1/\t2026-11-10T14:00:00+00:00\texpired\n",
+}
+
 # A UTC stamp on 20 November that is still the 19th in Toronto.
 NIGHT = lines(app("Zorblatt Labs", "screen", "2026-11-20T04:30:00+00:00"))
 
@@ -142,6 +157,13 @@ CASES = {
     "filled": (FILLED, False),
     "encrypted": (FILLED, True),
     "plugin": ({**FILLED, **PLUGIN}, False),
+    "career-ops reports": (variant({**REPORTS, **LIVENESS}), False),
+    "career-ops encrypted tracker": (variant({**REPORTS, **TRACKER}), True),
+    "career-ops with a plugin": (variant({**REPORTS, **PLUGIN}), False),
+    "career-ops rebuilds the strategy": (variant({**REPORTS, "jobs/strategy.json": None, "jobs/applications.jsonl": None}), False),
+    "career-ops report dates the scan": (variant({**REPORTS, "career-ops/data/pipeline.md": None, "career-ops/data/scan-history.tsv": None}), False),
+    "fresh job news": (variant({"out/reports/job-trends-2026-11-19.html": "<!doctype html><html><title>News &amp; jobs</title><h2>Changes</h2><p>Remote <em>roles</em> rose</p><p> B </p><p>C</p><p>D</p></html>", "out/reports/job-trends-2026-11-31.html": "<title>Bad day</title>"}), True),
+    "stale job news": (busy(9) | {"out/reports/job-trends-2026-11-10.html": "<h1>Old week</h1><h2>Scope</h2><ul><li> A&nbsp;B </li></ul>"}, False),
     "suggestions": (
         variant(
             {
@@ -195,10 +217,13 @@ def record(files, sealed, now, scratch):
         path = data / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-        if name in MTIMES:
-            os.utime(path, (MTIMES[name], MTIMES[name]))
+    for name, mtime in MTIMES.items():
+        path = data / name
+        if path.exists():
+            os.utime(path, (mtime, mtime))
     env = {
         "PATH": "/usr/bin:/bin",
+        "PYTHONPATH": str(ROOT / "src"),
         "HOME": str(home),
         "CAREERBREW_HOME": str(data),
         "CAREERBREW_KEY_FILE": str(scratch / "key"),

@@ -20,14 +20,16 @@ const COOLDOWN_DAYS: i64 = 365;
 pub const TIERS: &[&str] = &["dream", "target", "practice"];
 type Pairs = Vec<(Canon, Canon)>;
 
-struct Report {
-    id: String,
-    company: String,
-    key: String,
-    title: String,
-    want: Option<f64>,
-    url: String,
-    expired: bool,
+pub(crate) struct Report {
+    pub id: String,
+    pub company: String,
+    pub key: String,
+    pub title: String,
+    pub want: Option<f64>,
+    pub url: String,
+    pub expired: bool,
+    pub location: String,
+    pub advertised_comp: Option<String>,
 }
 
 fn key(name: &str) -> Option<String> {
@@ -40,7 +42,7 @@ fn report_score(file: &ReportFile) -> Option<Option<f64>> {
     Some(file.score()?.map(|value| py_round(value * 20.0, 1)))
 }
 
-fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>> {
+pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>> {
     let mut rows = Vec::new();
     for file in files {
         let want = report_score(&file)?;
@@ -60,6 +62,7 @@ fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>> {
                 }
             }
         }
+        let (location, advertised_comp) = report_summary(&file.text);
         rows.push(Report {
             id: file.id,
             key: key(&file.company)?,
@@ -68,40 +71,80 @@ fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>> {
             want,
             url,
             expired: false,
+            location,
+            advertised_comp,
         });
     }
     let checks = root.join("career-ops/data/liveness-checks.tsv");
     if checks.try_exists().ok()? {
-        // Limit native comparisons to plain URLs and one verdict per key.
-        let mut expired = BTreeSet::new();
-        let mut seen = BTreeSet::new();
+        let mut verdicts = BTreeMap::new();
         for line in std::fs::read_to_string(checks).ok()?.lines() {
             if !report_text(line) {
                 return None;
             }
-            if line.is_empty() || line.starts_with("url\t") {
+            if line.trim().is_empty() || line.starts_with("url\t") {
                 continue;
             }
             let mut fields = line.split('\t');
             let url = url_key(fields.next()?.trim())?;
-            let stamp = fields.next()?;
-            when::date(stamp).ok()?;
-            if stamp.starts_with("0000") || !seen.insert(url.clone()) {
+            let stamp = fields.next()?.trim();
+            let (date, offset) = when::parse(stamp).ok()?;
+            // Python only accepts a date or full seconds with an optional offset.
+            if stamp.starts_with("0000")
+                || !matches!(stamp.len(), 10 | 19 | 25)
+                || (stamp.len() > 10 && stamp.as_bytes()[10] != b'T')
+                || (stamp.len() == 25 && stamp.as_bytes()[22] != b':')
+            {
                 return None;
             }
-            match fields.next()? {
-                "expired" => {
-                    expired.insert(url);
-                }
-                "active" => {}
+            let at = match offset {
+                Some(offset) => when::fixed(date, offset),
+                None => when::attach(date, when::zone(&crate::clock::zone_name(root)?).ok()?),
+            };
+            let expired = match fields.next()? {
+                "expired" => true,
+                "active" => false,
                 _ => return None,
+            };
+            if verdicts.get(&url).is_none_or(|(old, _)| *old <= at) {
+                verdicts.insert(url, (at, expired));
             }
         }
         for row in &mut rows {
-            row.expired = !row.url.is_empty() && expired.contains(&url_key(&row.url)?);
+            row.expired = !row.url.is_empty()
+                && verdicts.get(&url_key(&row.url)?).is_some_and(|(_, expired)| *expired);
         }
     }
     Some(rows)
+}
+
+/// The Command center shows text fields from the last Machine Summary.
+fn report_summary(text: &str) -> (String, Option<String>) {
+    let mut location = String::new();
+    let mut compensation = None;
+    if let Some((_, summary)) = text.rsplit_once("\n## Machine Summary\n") {
+        if let Some((block, _)) = summary.trim_start().strip_prefix("```yaml\n")
+            .and_then(|block| block.split_once("\n```"))
+        {
+            for line in block.lines() {
+                let Some((field, value)) = line.split_once(':') else { continue };
+                if !matches!(field, "posting_location" | "advertised_comp") {
+                    continue;
+                }
+                if let Ok(Canon::Str(value)) = careerbrew_vault::json_yaml::yaml_read(value.trim_start()) {
+                    let value = value.trim();
+                    if !value.is_empty() {
+                        if field == "posting_location" {
+                            location = value.to_owned();
+                        } else {
+                            compensation = Some(value.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (location, compensation)
 }
 
 /// `jobs.strategy.report_rows()` as (company, want): the scored reports, by
@@ -210,6 +253,10 @@ fn applications(
         });
     }
     tracker(root, reports, picks, &mut apps)?;
+    Some(history(apps, &since))
+}
+
+fn history(mut apps: Vec<Application>, since: &str) -> BTreeMap<String, History> {
     apps.sort_by(|a, b| a.at.cmp(&b.at));
     let mut history = BTreeMap::<String, History>::new();
     for application in apps {
@@ -226,8 +273,29 @@ fn applications(
         }
         h.in_loop = interview;
     }
-    Some(history)
+    history
 }
+
+/// Cooldowns for Command center rows, including rows with no assigned tier.
+pub(crate) fn spent(rows: &[Pairs], now: when::At) -> Option<BTreeSet<String>> {
+    let since = when::iso(&now.checked_sub_signed(chrono::Duration::days(COOLDOWN_DAYS))?);
+    let field = |row: &Pairs, name| match get(row, name) {
+        None | Some(Canon::Null) => Some(String::new()),
+        Some(Canon::Str(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let apps = rows.iter().map(|row| {
+        Some(Application {
+            company: key(&field(row, "company")?)?,
+            tier: String::new(),
+            stage: field(row, "stage")?,
+            at: field(row, "at")?,
+            notion: field(row, "origin")? == "notion",
+        })
+    }).collect::<Option<_>>()?;
+    Some(history(apps, &since).into_iter().filter_map(|(key, h)| h.used.then_some(key)).collect())
+}
+
 
 fn used_this_season(
     root: &Path,
@@ -463,6 +531,10 @@ pub struct Plan {
 }
 
 impl Plan {
+    pub(crate) fn into_saved_value(self) -> Canon {
+        self.stored
+    }
+
     /// Writes both outputs. The caller logs `jobs.strategy`.
     pub fn save(&self, root: &Path, vault: &Context) -> Result<(), StoreError> {
         self.save_plan(root, vault)?;
