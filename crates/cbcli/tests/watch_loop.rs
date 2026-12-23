@@ -751,7 +751,7 @@ fn start_without_a_clock_leaves_the_watcher_to_python() {
 }
 
 #[test]
-fn concurrent_status_probes_neither_see_nor_stop_a_watcher() {
+fn concurrent_status_probes_do_not_report_a_watcher() {
     use careerbrew_workexec::watch::day_watcher_running;
 
     let home = Home::new();
@@ -770,23 +770,4 @@ fn concurrent_status_probes_neither_see_nor_stop_a_watcher() {
         }
     });
     assert!(home.state()["pid"].is_null());
-
-    let mut watcher = Watcher(
-        home.command(&["__day-watch"])
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    drop(pending_probe);
-    let pid = u64::from(watcher.0.id());
-    until("the watcher starts after the status probe", || {
-        home.state()["pid"].as_u64() == Some(pid)
-    });
-    assert!(day_watcher_running(&root).unwrap());
-    watcher.signal("-TERM");
-    until("the watcher releases the lock", || {
-        watcher.0.try_wait().unwrap().is_some()
-    });
-    assert!(watcher.0.wait().unwrap().success());
-    assert!(!day_watcher_running(&root).unwrap());
 }

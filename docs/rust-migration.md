@@ -6778,12 +6778,13 @@ They also check the existing plugin path and the two shell warnings.
 
 The [unit test map](plans/unit-test-map.csv) covers all 210 tracked Python
 files in `tests/unit`, including three pytest support files. Run
-`cargo xtask check-unit-test-map` to check that each file has exactly one
-row and each row points to an existing file. The hosted `checks` part runs
-this command.
+`cargo xtask check-unit-test-map` to check that each Python file in the Git
+index has exactly one row and each row names an indexed file. Untracked
+scratch files do not affect the check. The hosted `checks` part runs it.
 
 The `rust_test` column names Rust source paths and test functions. For
-`covered` rows, `missing` records a shared assertion. For `partly`
+`covered` rows, every Python assertion has a Rust test that fails for the
+same bug, and `missing` records a shared assertion. For `partly`
 and `gap` rows, it describes the next case to add. A `gone` row tracks
 Python test infrastructure that can disappear when its Python callers go.
 Keep a Python test if the normal home still uses its route, an initialized
@@ -6796,7 +6797,7 @@ Take the remaining work in the order used by the map:
 | --- | ---: | ---: | --- |
 | Lost data | 17 | 20 | Concurrent task IDs, late decisions and feed receipts |
 | Leak | 22 | 26 | Corporate exits, protected export paths and token handling |
-| Wrong target | 22 | 25 | Session caps, exact source selection and review recipients |
+| Wrong target | 5 | 41 | Session caps, exact source selection and review recipients |
 | Wrong answer | 36 | 31 | Job plan, calendar boundaries and work view results |
 | Other | 6 | 1 | Exercise diagnostics and developer tool contracts |
 
