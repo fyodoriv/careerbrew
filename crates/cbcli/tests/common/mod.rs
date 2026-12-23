@@ -472,6 +472,14 @@ pub fn walk_with(
 
 /// An event row without its clock fields (`ts`, `ms`).
 pub fn normalize(row: &str) -> String {
+    if row.contains("\"event\": \"workday.question\"") {
+        let event: serde_json::Value = serde_json::from_str(row).unwrap();
+        let stamp = event["ts"].as_str().unwrap();
+        assert!(
+            stamp.ends_with('Z') && chrono::DateTime::parse_from_rfc3339(stamp).is_ok(),
+            "workday question event UTC stamp: {stamp}"
+        );
+    }
     let mut out = String::new();
     for part in row
         .trim_end()

@@ -671,6 +671,7 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
         crate::render::py_string(name, out);
         out.push_str(": ");
     }
+    let public = careerbrew_workday::questions::public(q);
     out.push('{');
     let mut first = true;
     for name in [
@@ -683,26 +684,14 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
         "closed",
         "closedAt",
         "age",
+        "recheck",
+        "options",
     ] {
-        if let Some(value) = q.get(name) {
+        if let Some(value) = public.get(name) {
             key(name, &mut first, out);
-            match value.as_str() {
-                Some(text) if name == "source" && text.starts_with("plugin:") => {
-                    crate::render::py_string("plugin", out)
-                }
-                _ => py_json(value, out)?,
-            }
+            py_json(value, out)?;
         }
     }
-    key("recheck", &mut first, out);
-    let recheck = q.get("recheck").and_then(Value::as_str).unwrap_or("");
-    crate::render::py_string(&careerbrew_workday::questions::kind(recheck), out);
-    key("options", &mut first, out);
-    let options = q
-        .get("options")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    out.push_str(&options.to_string());
     out.push('}');
     Some(())
 }
@@ -873,6 +862,12 @@ fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             &format!("no open question {ident} (see: careerbrew day question list)"),
             "US-104",
         )),
+        Err(error) if error.class == careerbrew_workday::questions::CLOSE_EVENT_ERROR => {
+            Some(fail(
+                "question closed, but the event log could not be written",
+                "US-104",
+            ))
+        }
         Err(_) => None,
     }
 }

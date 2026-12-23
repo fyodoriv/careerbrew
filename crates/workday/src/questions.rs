@@ -19,6 +19,7 @@ pub const MAX_OPTION: usize = 80;
 pub const MAX_OPTIONS: usize = 6;
 pub const MAX_RECHECK: usize = 500;
 pub const VERIFY_SECONDS: u64 = 120;
+pub const CLOSE_EVENT_ERROR: &str = "QuestionCloseEventError";
 const PUBLIC: &[&str] = &[
     "id",
     "step",
@@ -437,7 +438,8 @@ pub fn close(
             Ok(false)
         })?;
         if closed {
-            emit(root, "workday.question", json!({"action": "close"}))?;
+            emit(root, "workday.question", json!({"action": "close"}))
+                .map_err(|error| crate::error(CLOSE_EVENT_ERROR, error.message))?;
             return Ok(true);
         }
     }

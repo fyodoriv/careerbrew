@@ -108,13 +108,16 @@ const QUESTIONS_SEALED: Setup = Setup {
 
 const QUESTION_HISTORY: Setup = Setup {
     id: "question-history",
-    cli: &[],
+    cli: &[&["day", "question", "recheck"]],
     files: &[
         (".plaintext", ""),
         ("day/work-2026-11-20.json", QUESTIONS_TODAY),
         (
             "day/work-2026-11-17.json",
-            r#"{"questions":[{"id":"q-bbbb2222","step":"review","text":"Old synthetic duplicate","createdAt":"2026-11-17T07:00:00+00:00"}]}"#,
+            concat!(
+                r#"{"questions":[{"id":"q-bbbb2222","step":"review","text":"Old synthetic duplicate","createdAt":"2026-11-17T07:00:00+00:00"},"#,
+                r#"{"id":"q-recheck","step":"review","text":"Synthetic closed check","recheck":"/usr/bin/false"}]}"#,
+            ),
         ),
     ],
 };
@@ -304,6 +307,25 @@ fn day_question_close_refuses_what_it_cannot_match() {
         &["day", "question", "close", "q-aaaa1111"],
         label,
     );
+}
+
+#[test]
+fn question_close_reports_event_failure_after_saving() {
+    strict(NOW);
+    let home = prepare_setup(&QUESTIONS);
+    restore(&home);
+    std::fs::create_dir_all(home.data.join("logs/events.jsonl")).unwrap();
+    let args = &["day", "question", "close", "q-aaaa1111", "--already-done"];
+    let out = observe_current(&home, args, &Side::Console);
+    assert_eq!(out.code, Some(2), "{out:?}");
+    assert!(
+        out.stdout
+            .contains("question closed, but the event log could not be written"),
+        "{out:?}"
+    );
+    let file = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_str(&file).unwrap();
+    assert_eq!(record["questions"][0]["closed"], "already done");
 }
 
 /// Negative control: the comparison sees a real difference. Closing an open
