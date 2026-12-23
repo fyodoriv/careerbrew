@@ -1297,6 +1297,51 @@ fn notify_open_starts_once_when_the_front_stops_during_its_start() {
     assert_eq!(events.matches("\"notify.act\"").count(), 1, "{events}");
 }
 
+/// A tracked server that listens and never answers, with an expired token: with
+/// no web program the command hands over before the renewal; with one it ends
+/// with an error, never a hand-over after the write.
+#[test]
+fn open_never_hands_over_after_it_renews_the_token() {
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let old = r#"{"token":"synthetic-old-token-0123456789","created":"2026-01-01T09:00:00+00:00"}"#;
+    for (id, launcher) in [("rust28a-hung-none", false), ("rust28a-hung-some", true)] {
+        let mut h = rust_home(id, vec![("settings.yaml", &*setting), PLAIN]);
+        with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+        if !launcher {
+            with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/front");
+        }
+        let browser = fake_browser(&h.home);
+        let file = h.data.join("day/web-token.json");
+        std::fs::create_dir_all(h.data.join("day")).unwrap();
+        std::fs::write(&file, old).unwrap();
+        std::fs::write(
+            h.data.join("day/web.json"),
+            format!(
+                "{{\"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+                std::process::id()
+            ),
+        )
+        .unwrap();
+        let out = run(&h, &browser, &["open"], true);
+        assert!(out.links.is_empty());
+        let renewed = std::fs::read_to_string(&file).unwrap() != old;
+        if launcher {
+            assert_eq!(out.code, Some(2), "{}", out.stdout);
+            assert!(
+                out.stdout.starts_with("error: the web app "),
+                "{}",
+                out.stdout
+            );
+            assert!(renewed);
+        } else {
+            assert_eq!(out.code, Some(64), "{}", out.stdout);
+            assert!(!renewed);
+        }
+    }
+}
+
 /// A token past `web_token_max_days` is renewed as `server._token` does, with
 /// With no running server and no web program, the hand-over comes before the
 /// renewal.

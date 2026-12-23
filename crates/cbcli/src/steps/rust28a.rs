@@ -275,16 +275,19 @@ fn running_url(ctx: &Ctx, view: &str, failed_port: &mut Option<u16>) -> Option<(
     // `server._token`: a token past `web_token_max_days` is renewed first.
     // A running server reads the new one from the file.
     let stored = if expired {
-        // A hand-over comes before the first write: with no tracked server
-        // listening, one must be able to start.
-        if !(sport != 0 && spid != 0 && listening_pids(sport).contains(&spid)) {
-            let port16 = u16::try_from(port).ok()?;
-            background_serve_command(&vault, ctx, port16)?;
-            if !listening_pids(port16).is_empty() || server::bind(port16).is_err() {
-                return None;
-            }
+        // A hand-over comes before the first write: a server must be able to
+        // start, and with no tracked one listening the port must be free.
+        let port16 = u16::try_from(port).ok()?;
+        background_serve_command(&vault, ctx, port16)?;
+        if !(sport != 0 && spid != 0 && listening_pids(sport).contains(&spid))
+            && (!listening_pids(port16).is_empty() || server::bind(port16).is_err())
+        {
+            return None;
         }
-        Some(write_token(&vault, &ctx.root, "age")?)
+        let tok = write_token(&vault, &ctx.root, "age")?;
+        // The token is written: from here a failure is an error, not a hand-over.
+        *failed_port = Some(port16);
+        Some(tok)
     } else {
         stored
     };

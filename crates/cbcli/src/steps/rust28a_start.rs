@@ -1002,7 +1002,11 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
                 // before any write.
                 if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
                     let kind = get_pair(&pairs, "kind");
-                    return (!super::other_server(vault, ctx, kind, sport, spid)?).then_some(false);
+                    if super::other_server(vault, ctx, kind, sport, spid)? {
+                        return None;
+                    }
+                    super::background_serve_command(vault, ctx, port16)?;
+                    return Some(false);
                 }
             } else if sport != 0 && super::ping(sport, &tok, 2) {
                 let kind = get_pair(&pairs, "kind");
