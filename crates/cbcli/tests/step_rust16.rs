@@ -1191,16 +1191,29 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
 
 #[test]
 fn day_loop_ends_a_wrapped_day_by_clock() {
-    assert_clock_end(false);
+    assert_clock_end(ClockEndHome::Empty);
 }
 
 #[test]
 fn day_loop_ends_a_wrapped_day_with_a_running_watcher() {
-    assert_clock_end(true);
+    assert_clock_end(ClockEndHome::RunningWatcher);
 }
 
-fn assert_clock_end(watcher_running: bool) {
+#[test]
+fn day_loop_ends_a_wrapped_day_with_a_saved_project() {
+    assert_clock_end(ClockEndHome::SavedProject);
+}
+
+#[derive(PartialEq)]
+enum ClockEndHome {
+    Empty,
+    RunningWatcher,
+    SavedProject,
+}
+
+fn assert_clock_end(fixture: ClockEndHome) {
     strict(NOW);
+    let watcher_running = fixture == ClockEndHome::RunningWatcher;
     let mut home = prepare_setup(&Setup {
         id: "due-native-end",
         cli: &[],
@@ -1213,8 +1226,18 @@ fn assert_clock_end(watcher_running: bool) {
             ),
         ],
     });
-    if !watcher_running {
-        with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    match fixture {
+        ClockEndHome::Empty => with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent"),
+        ClockEndHome::RunningWatcher => {}
+        ClockEndHome::SavedProject => {
+            let work = home._dir.path().join("snap/data/work");
+            std::fs::create_dir_all(&work).unwrap();
+            std::fs::write(
+                work.join("projects.yaml"),
+                "projects:\n  demo:\n    title: Synthetic project\n",
+            )
+            .unwrap();
+        }
     }
     let measure = |side| {
         restore(&home);

@@ -280,8 +280,8 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
     run_end(ctx, pages, args.flag("json"), false)
 }
 
-/// The pass owns its receipt. If a service still needs shutdown, return
-/// before writing an end record so the caller can run just the legacy tick.
+/// The pass already owns its receipt. When native end declines before saving,
+/// let the caller run just the legacy tick.
 pub(in crate::steps) fn clock_end(
     ctx: &Ctx,
     pages: bool,
@@ -301,9 +301,7 @@ pub(in crate::steps) fn clock_end(
     {
         return Ok(None);
     }
-    run_end(ctx, pages, false, true)
-        .map(Some)
-        .ok_or_else(failed)
+    Ok(run_end(ctx, pages, false, true))
 }
 
 fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Outcome> {
@@ -350,6 +348,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let counts = [of("prs"), of("questions"), others];
     let counted = json!({"prs": counts[0], "questions": counts[1], "other": counts[2]});
 
+    let mut claim_failed = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
@@ -368,7 +367,13 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
         }
         // The first write of the run. A second caller finds `end` and leaves it.
         let claimed = if by_clock {
-            careerbrew_workexec::end::claim_clock_end(root, now).ok()?
+            match careerbrew_workexec::end::claim_clock_end(root, now) {
+                Ok(claimed) => claimed,
+                Err(_) => {
+                    claim_failed = true;
+                    return None;
+                }
+            }
         } else {
             put(root, &iso, "end", json!({"at": at, "by": "owner"}), true)?
         };
@@ -398,7 +403,11 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
         )
     };
     let file_ok = |rel: &str| end_file_ok(rel) || (by_clock && clock_loop_file(rel));
-    let Some((_, Some(ready))) = daylog::save_today(ctx, wall, false, &file_ok, check)? else {
+    let saved = daylog::save_today(ctx, wall, false, &file_ok, check);
+    if claim_failed {
+        return failed();
+    }
+    let Some((_, Some(ready))) = saved? else {
         return failed();
     };
     finish(
