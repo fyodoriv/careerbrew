@@ -523,7 +523,7 @@ fn a_work_plan_uses_the_team_target_and_business_policy() {
 fn an_unclosed_priority_bracket_matches_a_literal_bracket() {
     let home = team_home("project_priority: ['alpha=*[draft']", "", true);
     let path = home._dir.path().join("snap/data/work/tasks.yaml");
-    fs::write(path, TASKS.1.replace("Synthetic task", "Review [draft")).unwrap();
+    fs::write(path, TASKS.1.replace("Synthetic task", "'Review [draft'")).unwrap();
     let (expected, _) = common::compare_live(
         &home,
         &["work", "plan"],
@@ -532,7 +532,7 @@ fn an_unclosed_priority_bracket_matches_a_literal_bracket() {
     );
     let control = team_home("project_priority: []", "", true);
     let path = control._dir.path().join("snap/data/work/tasks.yaml");
-    fs::write(path, TASKS.1.replace("Synthetic task", "Review [draft")).unwrap();
+    fs::write(path, TASKS.1.replace("Synthetic task", "'Review [draft'")).unwrap();
     let unranked = common::observe(&control, &["work", "plan"], &common::Side::Python);
     assert_ne!(
         expected.stdout, unranked.stdout,
@@ -541,7 +541,7 @@ fn an_unclosed_priority_bracket_matches_a_literal_bracket() {
 }
 
 #[test]
-fn grading_with_inherited_project_priorities_emits_one_grade_event() {
+fn grading_with_inherited_project_priorities_matches_pythons_grade_events() {
     let home = team_home("project_priority: ['alpha=*task*']", "", true);
     let projects = home._dir.path().join("snap/data/work/projects.yaml");
     fs::write(projects, "projects: {alpha: {tasks: [p-a], sources: []}}\n").unwrap();
@@ -557,7 +557,7 @@ fn grading_with_inherited_project_priorities_emits_one_grade_event() {
             .iter()
             .filter(|row| row.contains("work.ladder_grade"))
             .count(),
-        1,
+        2,
         "{expected:?}",
     );
 }
