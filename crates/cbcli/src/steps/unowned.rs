@@ -1135,8 +1135,8 @@ fn flow_profile_spans<'a>(
                 if let Some((key, value)) = entry.split_once(':') {
                     let key = key.trim().trim_matches(['"', '\'']);
                     if let Some((_, replacement)) = fields.iter().find(|(name, _)| *name == key) {
-                        let field = value.trim_start_matches([' ', '\n']);
-                        let scalar = field.trim_end_matches([' ', '\n']);
+                        let field = value.trim_start_matches([' ', '\r', '\n']);
+                        let scalar = field.trim_end_matches([' ', '\r', '\n']);
                         if scalar.contains('\n') || (scalar.is_empty() && value.contains('\n')) {
                             return None;
                         }
@@ -1173,7 +1173,9 @@ fn profile_spans<'a>(
     for line in text.split_inclusive('\n') {
         let start = offset;
         offset += line.len();
-        let body = line.trim_end_matches('\n');
+        let body = line
+            .strip_suffix("\r\n")
+            .unwrap_or_else(|| line.trim_end_matches('\n'));
         let stripped = body.trim_start_matches(' ');
         if stripped.is_empty() || stripped.starts_with('#') {
             continue;
@@ -1238,8 +1240,10 @@ fn profile_update(raw: &[u8], fields: &[(&str, &str)]) -> Option<String> {
         return None;
     }
     let mut text = std::str::from_utf8(raw).ok()?.to_owned();
-    let parse =
-        |text: &str| careerbrew_vault::json_yaml::settings_for_edit_with_decimals(text).ok();
+    let parse = |text: &str| {
+        careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&text.replace("\r\n", "\n"))
+            .ok()
+    };
     let Canon::Map(mut expected) = parse(&text)? else {
         return None;
     };

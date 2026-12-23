@@ -12278,6 +12278,7 @@ The remaining ports cover command deployment, extensions and moving plugin evide
 A profile edit preserves unrelated nested values and comments while replacing the requested single-line field.
 An edit to an existing field keeps the root indentation and explicit document markers.
 A single-line name or employer can be changed inside a multiline flow profile.
+Profile edits keep CRLF line endings, and settings rewrites normalize them as Python does.
 Selecting a team preserves decimal settings and recomputes the update under the settings lock.
 Config show redacts each settings row as one message, including values with line breaks.
 Sync export accepts normalized relative paths and checks the resolved destination before saving the bundle.
