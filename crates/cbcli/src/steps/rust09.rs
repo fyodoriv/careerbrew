@@ -55,14 +55,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    // `project_priority` is a workflow setting a plugin or team can default.
-    if name.starts_with("work.priority.")
-        && ctx
-            .team_layers()
-            .is_none_or(|layers| layers.contains_key("project_priority"))
-    {
-        return None;
-    }
     // Read before any write: `say` prints through `privacy.redact`.
     let terms = ctx.say_terms()?;
     let out = match name {
@@ -713,17 +705,17 @@ mod impact {
 /// - `project_priority` is absent, null, or a list of printable ASCII texts;
 /// - every argument is printable ASCII, and a project name the validator
 ///   rejects holds no quote or backslash (its error prints its `repr`);
-/// - the summary's inputs give fixed counts: no `work/projects.yaml` (no
-///   project links a task), no day results file for today, `work/tasks.yaml`
-///   in the form `load` reads, no open task with links or a title that may
-///   hold a ticket key (a `-` before a digit), and no pattern with `[`.
+/// - the summary reads supported task and project records and ASCII globs
+///   without bracket classes or repeated `*`.
 mod priority {
     use super::super::rust05::{edit_setting, editable_settings};
     use super::super::rust10::work::{self, get, plain, quote, served, Pairs};
     use super::super::Ctx;
     use crate::args::{Parsed, Value};
     use crate::Outcome;
+    use careerbrew_setup::value::from_canon;
     use careerbrew_vault::canon::Canon;
+    use serde_json::{json, Map, Value as Json};
 
     const KEY: &str = "project_priority";
 
@@ -737,12 +729,18 @@ mod priority {
     struct Settings {
         vault: careerbrew_vault::transfer::Context,
         pairs: Pairs,
+        defaults: Option<Canon>,
     }
 
     fn settings(ctx: &Ctx) -> Option<Settings> {
         let vault = work::vault()?;
         let pairs = editable_settings(&ctx.root, &vault.store())?;
-        Some(Settings { vault, pairs })
+        let defaults = ctx.team_layers()?.remove(KEY).map(|(value, _)| value);
+        Some(Settings {
+            vault,
+            pairs,
+            defaults,
+        })
     }
 
     /// One `name=glob|glob` text as `project_priority.entries()` reads it.
@@ -763,8 +761,8 @@ mod priority {
     }
 
     /// `project_priority.entries()`, rank order.
-    fn entries(settings: &Settings) -> Option<Vec<Entry>> {
-        let raw = match get(&settings.pairs, KEY) {
+    fn entries(raw: Option<&Canon>) -> Option<Vec<Entry>> {
+        let raw = match raw {
             None | Some(Canon::Null) => return Some(Vec::new()),
             Some(Canon::List(items)) => items,
             Some(_) => return None,
@@ -850,108 +848,108 @@ mod priority {
         Some(Ok(out))
     }
 
-    /// `fnmatch.fnmatchcase` for a pattern whose only wildcards are `*` and
-    /// `?` (no `[`), on ASCII text.
-    fn glob(text: &[u8], pat: &[u8]) -> bool {
-        let (mut t, mut p) = (0, 0);
-        let (mut star, mut mark) = (None, 0);
-        while t < text.len() {
-            if p < pat.len() && pat[p] == b'*' {
-                star = Some(p);
-                mark = t;
-                p += 1;
-            } else if p < pat.len() && (pat[p] == b'?' || pat[p] == text[t]) {
-                t += 1;
-                p += 1;
-            } else if let Some(s) = star {
-                p = s + 1;
-                mark += 1;
-                t = mark;
-            } else {
-                return false;
-            }
-        }
-        pat[p..].iter().all(|c| *c == b'*')
-    }
-
-    /// The open-task count per project that `summary()` makes (its day
-    /// count is 0: no results file), or None when an input could give
-    /// another count in Python.
-    fn summary(ctx: &Ctx, settings: &Settings, es: &[Entry]) -> Option<Vec<usize>> {
-        if es
+    fn summary(ctx: &Ctx, settings: &Settings, entries: &[Entry]) -> Option<Vec<(u64, u64)>> {
+        use careerbrew_projects::project_priority::{day_result_counts, open_task_counts};
+        if entries
             .iter()
-            .any(|e| e.globs.iter().any(|g| g.contains('[') || !plain(g)))
+            .flat_map(|entry| &entry.globs)
+            .any(|glob| !plain(glob) || glob.contains('[') || glob.contains("**"))
         {
             return None;
         }
-        let work_dir = ctx.root.join("work");
-        if work_dir.join("projects.yaml").exists() {
+        let store = settings.vault.store();
+        let mut linked = Map::new();
+        for (name, row) in super::super::rust24::load_projects(&store, &ctx.root)? {
+            let Canon::Map(fields) = row else { return None };
+            if let Some(tasks) = get(&fields, "tasks") {
+                let Canon::List(tasks) = tasks else {
+                    return None;
+                };
+                for task in tasks {
+                    let Canon::Str(task) = task else { return None };
+                    linked
+                        .entry(task.clone())
+                        .or_insert_with(|| Json::String(name.clone()));
+                }
+            }
+        }
+        let tasks = super::load(ctx)?
+            .tasks
+            .into_iter()
+            .map(|task| from_canon(&Canon::Map(task)))
+            .collect::<Vec<_>>();
+        if tasks
+            .iter()
+            .any(|task| !task["title"].is_null() && !task["title"].is_string())
+        {
             return None;
         }
+        let ranked: Vec<_> = entries
+            .iter()
+            .map(|entry| json!({"name":entry.name, "match":entry.globs}))
+            .collect();
         let clock = work::clock(&settings.pairs)?;
         let today = careerbrew_career::when::strftime(&clock.at, "%Y-%m-%d");
         let day = ctx.root.join("day");
-        if day.join(format!("{today}.jsonl")).exists() {
+        let rows = store
+            .read_jsonl(&day.join(format!("{today}.jsonl")), false)
+            .ok()?;
+        let results: Vec<_> = rows.iter().map(from_canon).collect();
+        if results.iter().any(|row| {
+            !row.is_object()
+                || ["id", "title"]
+                    .iter()
+                    .any(|key| row.get(key).is_some_and(|value| !value.is_string()))
+        }) {
             return None;
         }
-        let tasks = super::load(ctx)?;
-        let mut counts = vec![0; es.len()];
-        for t in &tasks.tasks {
-            let open = match get(t, "status") {
-                None => true,
-                Some(Canon::Str(s)) => s == "open",
-                Some(_) => false,
-            };
-            if !open || es.is_empty() {
-                continue;
-            }
-            match get(t, "links") {
-                None | Some(Canon::Null) => {}
-                Some(Canon::List(items)) if items.is_empty() => {}
-                Some(_) => return None,
-            }
-            let title = match get(t, "title") {
-                None | Some(Canon::Null) => "",
-                Some(Canon::Str(s)) if plain(s) => s.as_str(),
-                Some(_) => return None,
-            };
-            let b = title.as_bytes();
-            if b.windows(2).any(|w| w[0] == b'-' && w[1].is_ascii_digit()) {
-                return None;
-            }
-            if title.is_empty() {
-                continue;
-            }
-            let key = title.to_ascii_lowercase();
-            if let Some(at) = es.iter().position(|e| {
-                e.globs
-                    .iter()
-                    .any(|g| glob(key.as_bytes(), g.to_ascii_lowercase().as_bytes()))
-            }) {
-                counts[at] += 1;
-            }
-        }
-        // `paths.sub` makes these folders on the Python side.
-        std::fs::create_dir_all(&work_dir).ok()?;
-        std::fs::create_dir_all(&day).ok()?;
-        Some(counts)
+        let urls = store
+            .read_jsonl(&ctx.root.join("work/evidence.jsonl"), false)
+            .ok()
+            .and_then(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        let row = from_canon(row);
+                        let id = row["id"].as_str()?.to_owned();
+                        let url = row["url"]
+                            .as_str()
+                            .map_or(Json::String(String::new()), |url| {
+                                Json::String(url.to_owned())
+                            });
+                        Some((id, url))
+                    })
+                    .collect::<Option<Map<_, _>>>()
+            })
+            .unwrap_or_default();
+        let open = open_task_counts(&tasks, &linked, &ranked);
+        let today = day_result_counts(&results, &urls, &ranked);
+        let counts = entries
+            .iter()
+            .map(|entry| {
+                Some((
+                    open.get(&entry.name)?.as_u64()?,
+                    today.get(&entry.name)?.as_u64()?,
+                ))
+            })
+            .collect();
+        std::fs::create_dir_all(ctx.root.join("work")).ok()?;
+        std::fs::create_dir_all(day).ok()?;
+        counts
     }
 
-    fn summary_text(es: &[Entry], counts: &[usize]) -> String {
-        if es.is_empty() {
+    fn summary_text(entries: &[Entry], counts: &[(u64, u64)]) -> String {
+        if entries.is_empty() {
             return "no project priority yet: careerbrew work priority set <project> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n".into();
         }
         let mut out = String::from(
             "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n",
         );
-        for (i, (e, open)) in es.iter().zip(counts).enumerate() {
+        for (i, (entry, (open, today))) in entries.iter().zip(counts).enumerate() {
+            let task_suffix = if *open == 1 { "" } else { "s" };
+            let item_suffix = if *today == 1 { "" } else { "s" };
             out.push_str(&format!(
-                "  {}. {:<16} {:<32} {} open task{}, 0 items today\n",
-                i + 1,
-                e.name,
-                e.globs.join(", "),
-                open,
-                if *open == 1 { "" } else { "s" },
+                "  {}. {:<16} {:<32} {open} open task{task_suffix}, {today} item{item_suffix} today\n",
+                i + 1, entry.name, entry.globs.join(", "),
             ));
         }
         out.push_str("change it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n");
@@ -990,7 +988,7 @@ mod priority {
 
     pub(super) fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let settings = settings(ctx)?;
-        let es = entries(&settings)?;
+        let es = entries(get(&settings.pairs, KEY).or(settings.defaults.as_ref()))?;
         match name {
             "work.priority.show" => {
                 let counts = summary(ctx, &settings, &es)?;
@@ -1085,7 +1083,11 @@ mod priority {
                 Err(message) => return value_error(ctx, &format!("{KEY}: {message}")),
             }
         };
-        let after: Vec<Entry> = list.iter().flatten().map(|text| entry_of(text)).collect();
+        let after = if let Some(list) = &list {
+            list.iter().map(|text| entry_of(text)).collect()
+        } else {
+            entries(settings.defaults.as_ref())?
+        };
         let counts = summary(ctx, settings, &after)?;
         write(ctx, settings, list.as_deref())?;
         if list.is_some() {

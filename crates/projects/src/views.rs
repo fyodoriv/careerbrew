@@ -290,7 +290,7 @@ fn ordered(value: &Value, keys: &[&str]) -> Option<Vec<(Canon, Canon)>> {
 }
 
 /// `readiness(name, p)` for a prep project whose gate records are plain.
-fn prep(name: &str, pairs: &Pairs) -> Option<Canon> {
+pub fn prep(name: &str, pairs: &Pairs) -> Option<Canon> {
     let marks = map_or_empty(get(pairs, "gates"))?;
     for (key, value) in marks {
         let plain = |v: &Canon| matches!(v, Canon::Str(_));
@@ -302,6 +302,14 @@ fn prep(name: &str, pairs: &Pairs) -> Option<Canon> {
             }
             _ if !plain(value) => return None,
             _ => {}
+        }
+    }
+    for source in list_or_empty(get(pairs, "sources"))? {
+        let source = map(source)?;
+        for key in ["kind", "ref"] {
+            if !matches!(get(source, key), Some(Canon::Str(_))) {
+                return None;
+            }
         }
     }
     for quiz in list_or_empty(get(pairs, "quizzes"))? {
@@ -535,10 +543,14 @@ impl<'a> Projects<'a> {
 
     /// `watch_list(active=True, business=True)`.
     pub fn watched(&self, reading: &Reading) -> Option<Vec<Canon>> {
+        self.watch_rows(reading, false)
+    }
+
+    pub fn watch_rows(&self, reading: &Reading, include_archived: bool) -> Option<Vec<Canon>> {
         let mut shown: Vec<&Project<'_>> = self
             .every
             .iter()
-            .filter(|p| !p.archived && !p.promise)
+            .filter(|p| (include_archived || !p.archived) && !p.promise)
             .collect();
         shown.sort_by_key(|p| p.name);
         shown
@@ -549,7 +561,7 @@ impl<'a> Projects<'a> {
                     .sources
                     .iter()
                     .map(|source| {
-                        let stale = reading.stale(source, p.limit);
+                        let stale = !p.archived && reading.stale(source, p.limit);
                         (
                             stale,
                             row(vec![
@@ -585,7 +597,7 @@ impl<'a> Projects<'a> {
                     ("title", field("title")),
                     ("group", field("group")),
                     ("parent", field("parent")),
-                    ("archived", Canon::Bool(false)),
+                    ("archived", Canon::Bool(p.archived)),
                     ("status", status("status")?),
                     ("status_reason", status("status_reason")?),
                     ("status_since", status("status_since")?),
@@ -612,6 +624,89 @@ impl<'a> Projects<'a> {
                 Some(row(items))
             })
             .collect()
+    }
+
+    /// The populated CLI list, ordered by staleness, oldest check and name.
+    pub fn list_text(&self, reading: &Reading, scope: &str, business: bool) -> Option<String> {
+        let mut rows = Vec::new();
+        for p in &self.every {
+            let status = projects::status_fields(&careerbrew_setup::value::from_canon(
+                &Canon::Map(p.pairs.to_vec()),
+            ));
+            if scope != "all" && status["status"].as_str()? != scope {
+                continue;
+            }
+            let tracked: Vec<_> = p.sources.iter().filter(|s| !s.is_reference).collect();
+            let oldest = tracked
+                .iter()
+                .map(|s| match &s.checked_at {
+                    Canon::Str(at) => Some(at.as_str()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()
+                .and_then(|stamps| stamps.into_iter().min());
+            let stale = tracked
+                .iter()
+                .filter(|source| !p.archived && reading.stale(source, p.limit))
+                .count();
+            let related = [
+                ("group", text_or_blank(p.pairs, "group").to_owned()),
+                ("parent", text_or_blank(p.pairs, "parent").to_owned()),
+                (
+                    "links",
+                    texts(list_or_empty(get(p.pairs, "links"))?)?.join(","),
+                ),
+            ];
+            let mut line = format!("{:<24} sources {}  stale {stale}", p.name, p.sources.len());
+            let references = p.sources.len() - tracked.len();
+            if references > 0 {
+                line.push_str(&format!("  references {references}"));
+            }
+            line.push_str(&format!(
+                "  oldest check {}",
+                oldest.filter(|at| !at.is_empty()).unwrap_or("never")
+            ));
+            for (key, text) in related {
+                if !text.is_empty() {
+                    line.push_str(&format!("  {key} {text}"));
+                }
+            }
+            if let Some(prep) = &p.prep {
+                let prep = careerbrew_setup::value::from_canon(prep);
+                line.push_str(&format!("  prep ready {}/{}", prep["done"], prep["total"]));
+            }
+            if p.archived {
+                line.push_str("  archived");
+            }
+            if p.quiet {
+                line.push_str(&format!(
+                    "  quiet until {}",
+                    text_or_blank(p.pairs, "quiet_until")
+                ));
+            }
+            for key in ["status", "status_since", "status_reason"] {
+                let value = status[key].as_str()?;
+                if !value.is_empty() && (key != "status_reason" || business || value == "archived")
+                {
+                    line.push_str("  ");
+                    line.push_str(value);
+                }
+            }
+            line.push('\n');
+            rows.push((std::cmp::Reverse(stale), oldest.unwrap_or(""), p.name, line));
+        }
+        rows.sort_unstable_by(|a, b| (&a.0, a.1, a.2).cmp(&(&b.0, b.1, b.2)));
+        if rows.is_empty() {
+            let text = match scope {
+                "inactive" => "no inactive projects\n",
+                "active" if self.every.iter().any(|p| p.archived) => {
+                    "no active projects: careerbrew work project add <name>, or see the archived ones: careerbrew work project list --all\n"
+                }
+                _ => "no projects yet: careerbrew work project add <name>\n",
+            };
+            return Some(text.into());
+        }
+        Some(rows.into_iter().map(|row| row.3).collect())
     }
 }
 
