@@ -620,10 +620,7 @@ pub(super) fn error_row(ctx: &Ctx, command: &str, error: &str) {
 fn approvals_request(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let title = args.text("title")?;
     if !blank_title(title) {
-        // Each line is one Python `say`.
-        let lines = super::rust05::approvals_request_lines(args, ctx)?;
-        let stdout: String = lines.iter().map(|line| say_text(line, terms)).collect();
-        return served(stdout, 0);
+        return super::rust05::approvals_request(args, ctx, terms);
     }
     error_row(ctx, "approvals.request", "valueerror");
     Some(Outcome {

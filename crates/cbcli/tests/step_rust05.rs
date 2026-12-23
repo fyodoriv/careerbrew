@@ -225,7 +225,7 @@ fn approvals_readers_refuse_what_they_cannot_match() {
         ] {
             // A validation error has a fixed message. A profile error
             // still requires the fallback before the first event.
-            let served = malformed_queue && args[1] == "show";
+            let served = malformed_queue;
             assert_eq!(
                 assert_same(home, args, served, "approvals.show"),
                 served,
@@ -233,17 +233,16 @@ fn approvals_readers_refuse_what_they_cannot_match() {
             );
         }
     }
-    // An id whose `repr` needs other quotes goes to Python.
+    // A missing id preserves Python's choice of quotes.
     let plain = prepare_setup(&Setup {
         id: "plain-records",
         cli: &[],
         files: files(vec![PLAIN, ("approvals.json", RECORDS)]),
     });
-    assert!(refused(&plain, &["approvals", "show", "no'such"], &[]));
     assert_same(
         &plain,
         &["approvals", "show", "no'such"],
-        false,
+        true,
         "approvals.show",
     );
 }
@@ -305,10 +304,16 @@ fn approvals_decide_refuses_before_any_write() {
     for (home, args) in cases {
         let before = oracle::control(home, &["approvals", "list"]).files;
         let direct = observe_env(home, args, &Side::Native, OWNER);
-        assert_eq!(direct.code, Some(64), "{args:?} must refuse");
-        assert_eq!(direct.files, before, "{args:?} wrote before refusing");
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        assert_same_env(home, args, OWNER, false, "approvals.decide");
+        let usage_error = args[3] == "maybe";
+        assert_eq!(
+            direct.code,
+            Some(if usage_error { 64 } else { 2 }),
+            "{args:?}"
+        );
+        let mut records = direct.files.clone();
+        records.retain(|file| !file.starts_with(".approvals.json.lock "));
+        assert_eq!(records, before, "{args:?} changed the receipt store");
+        assert_same_env(home, args, OWNER, !usage_error, "approvals.decide");
     }
 }
 

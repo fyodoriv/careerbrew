@@ -227,8 +227,7 @@ fn machine_set_personal_after_corporate_and_sealed() {
     assert!(machine_set(&sealed, &["machine", "set", "personal"], true));
 }
 
-/// The corporate role, labels PyYAML would quote, other machine keys,
-/// malformed files and redaction inputs all go to Python.
+/// Keep existing fields and preserve the output for labels PyYAML quotes.
 #[test]
 fn machine_set_refuses_what_python_must_run() {
     strict(NOW);
@@ -243,7 +242,8 @@ fn machine_set_refuses_what_python_must_run() {
         &["machine", "set", "personal", "--label", "two words"],
         &["machine", "set", "personal", "--label", "9lives"],
     ] {
-        assert!(!machine_set(&home, args, false), "{args:?}");
+        let supported = args[2] == "personal";
+        assert_eq!(machine_set(&home, args, supported), supported, "{args:?}");
     }
     const CASES: &[(&str, &[(&str, &str)])] = &[
         (
@@ -272,8 +272,10 @@ fn machine_set_refuses_what_python_must_run() {
             cli: &[],
             files,
         });
-        assert!(
-            !machine_set(&home, &["machine", "set", "personal"], false),
+        let supported = matches!(id, "machine-set-extra-key" | "machine-set-quoted");
+        assert_eq!(
+            machine_set(&home, &["machine", "set", "personal"], supported),
+            supported,
             "{id}"
         );
     }

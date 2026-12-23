@@ -6,11 +6,9 @@
 //! before the first write; any doubt refuses (exit 64) and Python runs it.
 //!
 //! `machine set personal [--label <label>]` writes `machine.yaml`, as
-//! Python's `machine.set_role` does for the personal role. It is served only
-//! when the file is missing, empty, or holds just `role` and `label`, and
-//! every value written is a plain YAML word (see `plain_word`), so the text
-//! equals PyYAML's `safe_dump`. The corporate role (which deletes folders)
-//! and anything else go to Python.
+//! Python's `machine.set_role` does for the personal role. It keeps extra
+//! settings and writes them with the shared PyYAML-compatible emitter. The
+//! corporate transition (which deletes folders) goes to Python.
 //!
 //! `plugin refresh` also handles one local plugin through `plugin_install`.
 //! An empty refresh needs no installed plugin or agent command fragment.
@@ -31,6 +29,11 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
+
+const INIT_RECOVERY: &str =
+    "could not initialize the data files; check the data directory and local data key, then rerun init";
+const MACHINE_RECOVERY: &str =
+    "could not update machine.yaml; check its YAML mapping and the local data key, then retry";
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -126,7 +129,7 @@ fn env_is_plain() -> bool {
 /// two `role` keys, an unreadable or sealed file without its key).
 fn corporate(store: &careerbrew_vault::store::Store, root: &Path) -> Option<bool> {
     let info = store
-        .read_yaml(&root.join("machine.yaml"), Canon::Map(Vec::new()), true)
+        .read_yaml(&root.join("machine.yaml"), Canon::Map(Vec::new()), false)
         .ok()?;
     let Canon::Map(items) = info else {
         return None;
@@ -265,6 +268,10 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
+    let failed = |message| super::said(super::recovery(message), &terms, super::Said::One);
+    if !super::regular_or_missing(&ctx.root.join("machine.yaml")) {
+        return failed(MACHINE_RECOVERY);
+    }
     let corporate = corporate(&store, &ctx.root)?;
     let examples = examples_dir()?;
     let mut files = Vec::new();
@@ -278,13 +285,13 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         }
         let target = ctx.root.join(&relative);
         match std::fs::symlink_metadata(&target) {
-            Ok(meta) if meta.file_type().is_symlink() => return None,
-            Ok(_) => continue,
+            Ok(meta) if meta.is_file() => continue,
+            Ok(_) => return failed(INIT_RECOVERY),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return None,
+            Err(_) => return failed(INIT_RECOVERY),
         }
         if !parents_ok(&ctx.root, &target) {
-            return None;
+            return failed(INIT_RECOVERY);
         }
         let mut text = std::fs::read_to_string(examples.join(&relative)).ok()?;
         if odd_text(&text) {
@@ -304,16 +311,14 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     }
     // The first sealed write creates the key in Python; load (or create) it
     // first so a key error refuses before any data file is written.
-    if !plan.is_empty() && store.encryption_enabled() {
-        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
+    if !plan.is_empty() && store.prepare_write_key().is_err() {
+        return failed(INIT_RECOVERY);
     }
     let mut created = Vec::new();
     for (target, text, shown) in plan {
         let parent = target.parent()?;
         if std::fs::create_dir_all(parent).is_err() || store.write_text(&target, &text).is_err() {
-            // Nothing is written before the first file; a later IO failure
-            // is left to Python, whose rerun skips the files already there.
-            return None;
+            return failed(INIT_RECOVERY);
         }
         created.push(shown);
     }
@@ -340,22 +345,6 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// True when PyYAML's `safe_dump` writes `text` as a plain scalar that
-/// `safe_load` reads back as the same text: a letter, then letters,
-/// digits, `_`, `.`, `/` or `-`, at most 64 characters, and not one of the
-/// YAML 1.1 boolean or null words.
-fn plain_word(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    !bytes.is_empty()
-        && bytes.len() <= 64
-        && bytes[0].is_ascii_alphabetic()
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-'))
-        && !["yes", "no", "on", "off", "true", "false", "null"]
-            .contains(&text.to_ascii_lowercase().as_str())
-}
-
 /// `machine.set_role("personal", label)`: `{**info(), "role": "personal",
 /// "label": label or info().get("label") or "personal"}` written with
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
@@ -366,65 +355,41 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let label = args.text("label").unwrap_or("");
-    if !label.is_empty() && !plain_word(label) {
-        return None;
-    }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     let store = vault.store();
     let path = ctx.root.join("machine.yaml");
-    match std::fs::symlink_metadata(&path) {
-        Ok(meta) if meta.file_type().is_file() => {}
-        Ok(_) => return None,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
+    let failed = || super::said(super::recovery(MACHINE_RECOVERY), &terms, super::Said::One);
+    if !super::regular_or_missing(&path) {
+        return failed();
     }
-    let info = store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()?;
-    let Canon::Map(items) = info else {
-        return None;
+    let text = match store.read_text(&path, Some(""), false) {
+        Ok(Some(text)) => text,
+        _ => return failed(),
     };
-    // Only `role` and `label`, once each, as plain words: PyYAML then
-    // writes each as `key: value` in the mapping's order.
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for (key, value) in items {
-        let (Canon::Str(key), Canon::Str(value)) = (key, value) else {
-            return None;
-        };
-        if !matches!(key.as_str(), "role" | "label")
-            || pairs.iter().any(|(seen, _)| *seen == key)
-            || !plain_word(&value)
-        {
-            return None;
-        }
-        pairs.push((key, value));
-    }
-    let old_label = pairs
-        .iter()
-        .find(|(key, _)| key == "label")
-        .map(|(_, value)| value.clone());
+    let mut pairs = match careerbrew_vault::json_yaml::settings_for_edit(&text).ok()? {
+        Canon::Map(items) => items,
+        value if !super::rust24::truthy(&value) => Vec::new(),
+        _ => return None,
+    };
     let new_label = if label.is_empty() {
-        old_label.unwrap_or_else(|| "personal".to_owned())
+        super::rust24::get(&pairs, "label")
+            .filter(|value| super::rust24::truthy(value))
+            .cloned()
+            .unwrap_or_else(|| Canon::Str(role.into()))
     } else {
-        label.to_owned()
+        Canon::Str(label.into())
     };
-    for (key, value) in [("role", role.to_owned()), ("label", new_label)] {
-        match pairs.iter_mut().find(|(name, _)| name == key) {
-            Some(pair) => pair.1 = value,
-            None => pairs.push((key.to_owned(), value)),
-        }
+    super::rust24::put(&mut pairs, "role", Canon::Str(role.into()));
+    super::rust24::put(&mut pairs, "label", new_label);
+    let Some(text) = crate::pyyaml::safe_dump(&Canon::Map(pairs)) else {
+        return failed();
+    };
+    if store.write_text(&path, &text).is_err() {
+        return failed();
     }
-    let text: String = pairs
-        .iter()
-        .map(|(key, value)| format!("{key}: {value}\n"))
-        .collect();
-    // The first sealed write creates the key in Python; load (or create) it
-    // first so a key error refuses before the file is written.
-    if store.encryption_enabled() {
-        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
-    }
-    store.write_text(&path, &text).ok()?;
     Some(Outcome {
         stdout: say_text(&format!("role set: {role}"), &terms),
         stderr: String::new(),

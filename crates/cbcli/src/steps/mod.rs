@@ -62,6 +62,24 @@ step_modules!(declare_steps);
 
 pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 
+/// Reject links, directories and special files before reading or locking a record.
+fn regular_or_missing(path: &std::path::Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta.is_file(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Stop an unsafe operation without dispatching to another writer.
+fn recovery(message: &str) -> Outcome {
+    Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.
 pub struct Ctx<'a> {

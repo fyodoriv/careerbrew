@@ -12578,3 +12578,11 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 output or file differences on supported inputs and 0 changes to saved data on a recovery refusal.
 - **Pivot**: At 1 changed effect, keep the affected input class open.
 - **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1834
+
+Personal role updates keep existing machine fields and accept labels that need YAML quoting.
+If initialization hits a storage error, `init` stops and tells the user to check the data folder and key.
+A retry skips the files that already exist.
+Receipt commands report validation errors or name the receipt file and the key to check.
+They check the receipt and lock before starting a write, and a read cannot create a key.
+Both pairing commands save a complete mode-0600 key before replacing the old file.
+A blocked pairing destination stops before a write and before reading a key from a pipe.

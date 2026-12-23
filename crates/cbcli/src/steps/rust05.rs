@@ -14,9 +14,9 @@
 //! Refusals (exit 64, Python runs the command), always before any write:
 //! a redaction source that could read differently from Python
 //! (`Ctx::say_terms`), a data root or key path the vault context cannot
-//! resolve the way Python does, read errors, a non-string printed value
-//! or settings outside the shared YAML reader. Only `approvals show`
-//! reports queue validation errors directly.
+//! resolve the way Python does, a non-string printed value or settings
+//! outside the shared YAML reader. Receipt storage errors stop the command
+//! with recovery instructions.
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
@@ -67,8 +67,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "config.set" => (config_set(args, ctx, &store)?, Said::One),
         "config.unset" => (config_unset(args, ctx, &store)?, Said::One),
         "telemetry.off" => (telemetry_off(ctx, &store)?, Said::One),
-        "approvals.list" => (approvals_list(&store)?, Said::Unknown),
-        "approvals.guidance" => (approvals_guidance(&store)?, Said::Unknown),
+        "approvals.list" => (approvals_list(ctx, &store)?, Said::Unknown),
+        "approvals.guidance" => (approvals_guidance(ctx, &store)?, Said::Unknown),
         "approvals.show" => (approvals_show(args, ctx, &store)?, Said::One),
         "approvals.decide" => (approvals_decide(args, ctx, &store)?, Said::One),
         _ => return None,
@@ -549,10 +549,26 @@ impl Runtime for ReadRuntime {
     }
 }
 
-/// The validated records, as `approvals._records()`.
-fn records(store: &Store) -> Option<Vec<Out>> {
-    let loaded = Receipts::new(store, &ReadRuntime).load().ok()?;
-    approvals::validate_records(&Rules::python(), &loaded).ok()
+const RECEIPT_RECOVERY: &str =
+    "could not access approvals.json; check the receipt file, its lock and the local data key, then retry";
+
+fn receipt_paths_ok(root: &Path, writing: bool) -> bool {
+    let path = root.join("approvals.json");
+    super::regular_or_missing(&path)
+        && (!writing || super::regular_or_missing(&careerbrew_vault::lock::lock_path(&path)))
+}
+
+fn receipt_error(ctx: &Ctx, command: &str, error: ReceiptError) -> Outcome {
+    let ReceiptError::Policy(error) = error else {
+        return super::recovery(RECEIPT_RECOVERY);
+    };
+    let class = match error.class {
+        "ApprovalRecordError" => "approvalrecorderror",
+        "KeyError" => "keyerror",
+        "ValueError" => "valueerror",
+        _ => return super::recovery(RECEIPT_RECOVERY),
+    };
+    super::rust14::cli_error(ctx, command, class, &error.message)
 }
 
 fn field<'a>(record: &'a Out, key: &str) -> Option<&'a Out> {
@@ -569,8 +585,17 @@ fn text<'a>(record: &'a Out, key: &str) -> Option<&'a str> {
     }
 }
 
-fn approvals_list(store: &Store) -> Option<Outcome> {
-    let items = records(store)?;
+fn approvals_list(ctx: &Ctx, store: &Store) -> Option<Outcome> {
+    if !receipt_paths_ok(&ctx.root, false) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
+    let items = Receipts::new(store, &ReadRuntime)
+        .load()
+        .and_then(|loaded| Ok(approvals::validate_records(&Rules::python(), &loaded)?));
+    let items = match items {
+        Ok(items) => items,
+        Err(error) => return Some(receipt_error(ctx, "approvals.list", error)),
+    };
     let mut out = String::new();
     for item in &items[items.len().saturating_sub(20)..] {
         let (id, status, title) = (
@@ -583,10 +608,14 @@ fn approvals_list(store: &Store) -> Option<Outcome> {
     ok(out, 0)
 }
 
-fn approvals_guidance(store: &Store) -> Option<Outcome> {
-    let rows = Receipts::new(store, &ReadRuntime)
-        .guidance(approvals::GUIDANCE_MAX)
-        .ok()?;
+fn approvals_guidance(ctx: &Ctx, store: &Store) -> Option<Outcome> {
+    if !receipt_paths_ok(&ctx.root, false) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
+    let rows = match Receipts::new(store, &ReadRuntime).guidance(approvals::GUIDANCE_MAX) {
+        Ok(rows) => rows,
+        Err(error) => return Some(receipt_error(ctx, "approvals.guidance", error)),
+    };
     if rows.is_empty() {
         return ok(
             "no notes yet: a note on an approval decision becomes guidance agents read before they ask again\n"
@@ -616,33 +645,12 @@ fn simple_id(id: &str) -> bool {
 
 fn approvals_show(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let id = args.text("id")?;
+    if !receipt_paths_ok(&ctx.root, false) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
     let item = match Receipts::new(store, &ReadRuntime).get(id) {
         Ok(item) => item,
-        Err(ReceiptError::Store(_)) => return None,
-        Err(ReceiptError::Policy(error)) => {
-            let class = match error.class {
-                "ApprovalRecordError" => "approvalrecorderror",
-                "KeyError" if simple_id(id) => "keyerror",
-                _ => return None,
-            };
-            append_row(
-                ctx,
-                &row(
-                    &[
-                        ("command", "approvals.show"),
-                        ("error", class),
-                        ("event", "cli.error"),
-                    ],
-                    &[("via", ctx.env.caps.via)],
-                ),
-            );
-            return Some(Outcome {
-                stdout: format!("error: {}\n", error.message),
-                stderr: String::new(),
-                code: 2,
-                emit_event: false,
-            });
-        }
+        Err(error) => return Some(receipt_error(ctx, "approvals.show", error)),
     };
     let item = &item;
     let (status, title) = (text(item, "status")?, text(item, "title")?);
@@ -773,10 +781,8 @@ fn random_id() -> Option<String> {
     Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// `approvals request` with a title: the lines `cmd_approvals_request`
-/// says, before redaction. Refuses before any write when the stored
-/// requests or the clock are not ones this handler reads as Python does.
-pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<String>> {
+/// Check request storage before saving a receipt or printing its id.
+pub(super) fn approvals_request(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let title = args.text("title")?;
     let detail = args.text("detail")?;
     let by = args.text("by")?;
@@ -785,18 +791,25 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
         return None;
     }
     let store = vault.store();
-    let path = ctx.root.join("approvals.json");
-    // Receipts::load may create a key. Verify a sealed record first so
-    // a missing or incorrect key cannot change the home before refusal.
-    if store.encryption_enabled() && std::fs::symlink_metadata(&path).is_ok() {
-        store.read_bytes(&path, false).ok()?;
+    let error = |error| {
+        super::said(
+            receipt_error(ctx, "approvals.request", error),
+            terms,
+            Said::One,
+        )
+    };
+    if !receipt_paths_ok(&ctx.root, true) {
+        return super::said(super::recovery(RECEIPT_RECOVERY), terms, Said::One);
     }
     let stamp = decide_stamp(&store, &ctx.root)?;
-    let loaded = Receipts::new(&store, &ReadRuntime).load().ok()?;
+    let guidance = match Receipts::new(&store, &ReadRuntime).guidance(5) {
+        Ok(guidance) => guidance,
+        Err(failure) => return error(failure),
+    };
     // A new request is pending, so it adds no note: the notes read now are
     // the notes after the write. A note that is not text goes to Python.
     let mut notes = Vec::new();
-    for rule in &approvals::guidance(&Rules::python(), &loaded, 5).ok()? {
+    for rule in &guidance {
         notes.push(format!(
             "  - {}: {} · {}",
             text(rule, "status")?,
@@ -804,7 +817,6 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
             text(rule, "note")?
         ));
     }
-    store.prepare_write_key().ok()?;
     let id = random_id()?;
     let mut lines = vec![format!("approval {id} is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show {id}` and act only if approved.")];
     if !notes.is_empty() {
@@ -812,10 +824,16 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
         lines.append(&mut notes);
     }
     let runtime = RequestRuntime { stamp, id, ctx };
-    Receipts::new(&store, &runtime)
-        .request(title, detail, by)
-        .ok()?;
-    Some(lines)
+    if let Err(failure) = Receipts::new(&store, &runtime).request(title, detail, by) {
+        return error(failure);
+    }
+    ok(
+        lines
+            .iter()
+            .map(|line| super::say_text(line, terms))
+            .collect(),
+        0,
+    )
 }
 
 fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
@@ -833,24 +851,19 @@ fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> 
         crate::args::Value::Text(note) => note.as_str(),
         _ => return None,
     };
-    // Receipts::load may create a key. Verify a sealed record first so
-    // a missing or incorrect key cannot change the home before refusal.
-    if store.encryption_enabled() {
-        store
-            .read_bytes(&ctx.root.join("approvals.json"), false)
-            .ok()?;
+    if !receipt_paths_ok(&ctx.root, true) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
+    let error = |error| Some(receipt_error(ctx, "approvals.decide", error));
+    if let Err(failure) = Receipts::new(store, &ReadRuntime).load() {
+        return error(failure);
     }
     let stamp = decide_stamp(store, &ctx.root)?;
-    let loaded = Receipts::new(store, &ReadRuntime).load().ok()?;
-    approvals::decide_items_with(&Rules::python(), &loaded, id, decision, note, || {
-        stamp.clone()
-    })
-    .ok()?;
-    store.prepare_write_key().ok()?;
     let runtime = DecideRuntime { stamp, ctx };
-    let decided = Receipts::new(store, &runtime)
-        .decide(id, decision, note)
-        .ok()?;
+    let decided = match Receipts::new(store, &runtime).decide(id, decision, note) {
+        Ok(decided) => decided,
+        Err(failure) => return error(failure),
+    };
     let (id, status) = (text(&decided, "id")?, text(&decided, "status")?);
     ok(format!("{id} {status}\n"), 0)
 }
