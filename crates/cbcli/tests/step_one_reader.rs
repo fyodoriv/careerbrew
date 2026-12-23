@@ -250,6 +250,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "allow the lock path and plugin files when checking the plan home",
     ),
     (
+        "crates/cbcli/src/steps/rust15_day_end.rs",
+        [0, 0, 0, 1, 0],
+        "allow the lock path and plugin files when checking the day-end home",
+    ),
+    (
         "crates/cbcli/src/steps/rust16.rs",
         [2, 0, 0, 0, 2],
         "list of known data files",

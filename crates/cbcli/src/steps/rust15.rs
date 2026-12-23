@@ -56,6 +56,7 @@ use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_setup::plugins::Installed;
 use careerbrew_vault::canon::Canon;
 use std::path::Path;
 use std::time::Instant;
@@ -99,15 +100,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Session operations and the active-day check do not build the plan.
     if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
         let plugins = careerbrew_setup::redaction::installed()?;
-        // plugin_preflight checks installed Agentfiles even without work_steps.
-        if name == "day.check" && !plugins.is_empty() {
-            return None;
-        }
-        if plugins.iter().any(|p| {
+        if matches!(name, "day.check" | "day.end") {
+            // These two serve a plugin home. A team setting or a plugin's
+            // ladder changes what `day end` writes: Python.
+            let ladders = plugins
+                .iter()
+                .any(|p| p.manifest["provides"].get("ladders").is_some());
+            if !ctx.team_layers()?.is_empty() || (name == "day.end" && ladders) {
+                return None;
+            }
+        } else if plugins.iter().any(|p| {
             // plan.build also inspects local checkouts through start.view.
-            p.entry
-                .get("local_path")
-                .is_some_and(|v| !v.is_null() && v.as_str() != Some(""))
+            !local_path(p).is_empty()
                 || p.manifest.get("work_steps").is_some()
                 || ["skills", "commands"]
                     .iter()
@@ -142,6 +146,38 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.end" => one(day_end(args, ctx)?),
         _ => None,
     }
+}
+
+/// A plugin's source folder; "" for a plugin installed from a URL.
+pub(super) fn local_path(plugin: &Installed) -> &str {
+    plugin
+        .entry
+        .get("local_path")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+/// The installed plugins, in lock order. None for a lock this reader refuses,
+/// a source folder that is not an absolute path, a plugin folder reached
+/// through a symlink (Python calls its steps unresolved) or an `origin` other
+/// than `plugin:<name>` (Python matches steps by origin).
+fn plan_plugins(ctx: &Ctx) -> Option<Vec<Installed>> {
+    if !ctx.plugins_present() {
+        return Some(Vec::new());
+    }
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let odd = plugins.iter().any(|p| {
+        let relative = match p.entry.get("local_path") {
+            None | Some(Value::Null) => false,
+            Some(Value::String(path)) => !path.is_empty() && !path.starts_with('/'),
+            Some(_) => true,
+        };
+        let linked = careerbrew_setup::resolved(&p.root) != p.root;
+        let origin = p.entry.get("origin").and_then(Value::as_str);
+        let renamed = origin.and_then(|o| o.strip_prefix("plugin:")) != Some(p.name.as_str());
+        relative || linked || renamed
+    });
+    (!odd).then_some(plugins)
 }
 
 /// `MAX_TEXT` in `day/handoff.py`.
@@ -1221,6 +1257,8 @@ pub(super) struct Plan {
     stages: usize,
     names: Vec<String>,
     prior: String,
+    /// The installed plugins, whose steps the plan holds.
+    pub(super) installed: Vec<Installed>,
 }
 
 /// Builds the plan's steps as Python does, or None when Python could read
@@ -1259,11 +1297,15 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         return None;
     }
     plan_home_with(root, root, &|rel| {
-        // A first `day end` with a plugin stays with Python (#1401).
         (opts.started && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
-            || (!opts.started && !opts.ending && plugin_file(rel))
+            || plugin_file(rel)
     })?;
+    let installed = plan_plugins(ctx)?;
+    // `day start` and `day run` read settings a team may set.
+    if opts.started && !installed.is_empty() && !ctx.team_layers()?.is_empty() {
+        return None;
+    }
     let settings = pin_clock(root)?;
     if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
@@ -1299,7 +1341,8 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .get("work_step_timeout")
         .and_then(Value::as_i64)
         .unwrap_or(30);
-    let found = careerbrew_workday::steps::declared(root, &configured, &[], timeout).ok()?;
+    let sets = plugin_steps(&installed);
+    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
     if opts.started && signin_failed(root, day)? {
@@ -1333,7 +1376,19 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         stages,
         names,
         prior: prior.to_string(),
+        installed,
     })
+}
+
+/// Each plugin's `work_steps`, under the origin Python gives them.
+pub(super) fn plugin_steps(installed: &[Installed]) -> Vec<(String, Value)> {
+    installed
+        .iter()
+        .map(|p| {
+            let steps = p.manifest.get("work_steps").cloned();
+            (format!("plugin:{}", p.name), steps.unwrap_or(Value::Null))
+        })
+        .collect()
 }
 
 /// The lock files `plan.build` leaves: `pm_promises.view` opens the sent-day
@@ -1356,10 +1411,26 @@ pub(super) fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
 
 // ---------- day run (rust-28) ----------
 
-/// `start.step_source` for a step with no plugin: the checkout that holds
-/// the step's file, unless the file is one of careerbrew's plugin copies
-/// (`start._copies`).
-pub(super) fn step_source(root: &Path, step: &Value) -> Option<Option<String>> {
+/// `start.step_source`: a plugin step's source folder, else the checkout
+/// that holds the step's file, unless the file is one of careerbrew's plugin
+/// copies (`start._copies`).
+pub(super) fn step_source(
+    root: &Path,
+    step: &Value,
+    installed: &[Installed],
+) -> Option<Option<String>> {
+    let origin = step.get("from").and_then(Value::as_str).unwrap_or("");
+    if let Some(name) = origin.strip_prefix("plugin:") {
+        let source = installed
+            .iter()
+            .find(|p| p.name == name)
+            .map_or("", local_path);
+        return Some(if source.is_empty() {
+            None
+        } else {
+            super::rust28b::start::toplevel(Path::new(source))
+        });
+    }
     let Some(path) = step.get("path").and_then(Value::as_str) else {
         return Some(None);
     };
@@ -1410,7 +1481,7 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !matches!(from, "careerbrew" | "settings") {
             return None;
         }
-        sources.push(step_source(root, step)?);
+        sources.push(step_source(root, step, &plan.installed)?);
     }
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
@@ -1532,6 +1603,8 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let plan = plan(ctx)?;
+    // `workflow_check.plugin_preflight`: before the gate's writes.
+    let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
     let day = careerbrew_workday::today();
     let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
     let wrap_text = |key: &str| wrap.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -1555,7 +1628,13 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let retry = value_names(got.get("retry"))?;
     let failed = value_names(got.get("failed"))?;
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
-    let ready = careerbrew_workday::stages::ready(&plan.steps, &rows);
+    // A failed preflight check holds every step.
+    let ready = if findings.is_empty() {
+        careerbrew_workday::stages::ready(&plan.steps, &rows)
+    } else {
+        Vec::new()
+    };
+    let code = i32::from(!findings.is_empty());
     let mut text = String::new();
     if args.flag("json") {
         text.push_str(&format!("{{\"checked\": {checked}, \"retry\": "));
@@ -1564,6 +1643,16 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         json_names(&failed, &mut text);
         text.push_str(", \"ready\": ");
         json_names(&ready, &mut text);
+        if !findings.is_empty() {
+            text.push_str(", \"preflight\": ");
+            // A finding names plugin paths and steps, so each one is redacted
+            // as a `say` text. Keys and step names stay as Python prints them.
+            let shown: Vec<String> = findings
+                .iter()
+                .map(|f| say_text(f, terms).trim_end_matches('\n').to_owned())
+                .collect();
+            json_names(&shown, &mut text);
+        }
         if held {
             text.push_str(", \"wrap_up\": {\"at\": ");
             crate::render::py_string(&wrap_at, &mut text);
@@ -1580,7 +1669,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             text.push('}');
         }
         text.push_str("}\n");
-        return Some(out(text, 0));
+        return Some(out(text, code));
     }
     let limit = |step: &str| {
         limits
@@ -1589,6 +1678,9 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .map(|(_, n)| *n)
     };
     let most = careerbrew_workexec::gate::MAX_ATTEMPTS;
+    for finding in &findings {
+        text.push_str(&say_text(finding, terms));
+    }
     for step in &retry {
         let n = limit(step)?;
         let line =
@@ -1618,7 +1710,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         failed.len()
     );
     text.push_str(&say_text(&total, terms));
-    Some(out(text, 0))
+    Some(out(text, code))
 }
 
 // ---------- day update ----------

@@ -275,6 +275,7 @@ __pycache__/
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/day_end.rs
+!/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs
 !/crates/cbcli/tests/day_log.rs
 !/crates/cbcli/tests/web_backend.rs
@@ -282,6 +283,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/day_end.json
+!/crates/cbcli/tests/fixtures/day_plugin.json
 !/crates/cbcli/tests/fixtures/day_log.json
 !/crates/cbcli/tests/fixtures/web_inbox.json
 !/crates/cbcli/tests/fixtures/watch_loop.json
