@@ -4313,6 +4313,12 @@ an ask is open, and gives its title and project, as in Python.
 
 ### rust-19: Port job search, interview prep and public research
 
+On corporate machines, the job, prep and interview commands in `rust19`
+and the five search commands in `rust28f` return the role error in Rust
+before the handler starts. They emit one `cli.error` event and exit 2.
+Public research still goes to Python on that role (#1759).
+
+
 - **Depends on:** `rust-08`, `rust-09`, `rust-12`, `rust-20`.
 - **Boundary:** personal-role research and ranking.
 - **Change:**
@@ -4373,7 +4379,7 @@ and scan history also stay on Python.
   The report ids come from
   `career-ops/reports/*.md` with the same heading rule as
   `career_ops.parse_report` (`_HEADS`, first 40 lines). Python still runs
-  them on a corporate machine, for a report number that is not printable
+  them for a report number that is not printable
   ASCII or holds a quote or a backslash, for a report file name outside
   ASCII or with a `.MD` case variant, for a `*.md` entry that is not a
   plain file, is not UTF-8, or holds another line break, control character
