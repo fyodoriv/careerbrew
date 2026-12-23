@@ -167,6 +167,9 @@ tasks and priority entry. Resolve parent and link references first.
 Use `work project rules-set` with `--yes` and either `--text` or `--clear`
 to replace a project's standing instructions.
 
+`work project check <name> --since` lists sources to read without changing their check times.
+Rust can report unread sources, explicit references and remote sources when reading is off.
+
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
 - **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`
 

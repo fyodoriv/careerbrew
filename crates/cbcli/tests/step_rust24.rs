@@ -1490,6 +1490,133 @@ fn populated_watch_list_defers_to_the_plugin_reader_on_a_pipe() {
     assert_eq!(rows[0]["sources"][0]["reader"], "agent");
 }
 
+#[test]
+fn project_since_reports_only_what_the_saved_rows_can_answer() {
+    strict(NOW);
+    let home = shown_home(
+        "source-report",
+        r#"projects:
+  bare: {sources: []}
+  alpha:
+    sources:
+      - {kind: repo, ref: demo/new}
+      - {kind: url, ref: 'https://example.com/guide', reference: true}
+      - {kind: repo, ref: demo/seen, checked_at: '2026-11-18T12:00:00+00:00'}
+  auto:
+    sources:
+      - {kind: url, ref: 'https://example.com/policy'}
+  tracked:
+    sources:
+      - {kind: url, ref: 'https://example.com/status', reference: false, checked_at: '2026-11-18T12:00:00+00:00'}
+  local:
+    sources:
+      - {kind: doc, ref: notes.md, checked_at: '2026-11-18T12:00:00+00:00'}
+"#,
+    );
+    let all = ["work", "project", "check", "alpha", "--since"];
+    let (report, _) = compare_live(&home, &all, true, "read-off report");
+    assert_eq!(report.code, Some(0));
+    for detail in [
+        "never checked",
+        "skipped: marked as a reference",
+        "reading business data is off",
+        "read these 2 of 2",
+    ] {
+        assert!(report.stdout.contains(detail), "{report:?}");
+    }
+    assert!(report
+        .events
+        .iter()
+        .any(|row| row.contains("work.project") && row.contains("since")));
+    for reference in ["demo/new", "https://example.com/guide"] {
+        let args = ["work", "project", "check", "alpha", reference, "--since"];
+        same(&home, &args, "one literal source");
+        assert_same_tty(&home, &args, "a terminal needs no reader for this source");
+    }
+    for name in ["bare", "missing"] {
+        let args = ["work", "project", "check", name, "--since"];
+        let (error, _) = compare_live(&home, &args, true, "cannot select any source");
+        assert_eq!(error.code, Some(2));
+    }
+    same(
+        &home,
+        &["work", "project", "check", "tracked", "--since"],
+        "explicitly tracked URL",
+    );
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "check", "auto", "--since"],
+        "host policy",
+    );
+    native_tty_refusal(&home, &all, "a terminal can read the checked repo");
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "check", "local", "--since"],
+        "local change time",
+    );
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "check", "alpha", "other", "--since"],
+        "possible alias",
+    );
+}
+
+#[test]
+fn project_since_hands_over_before_splitting_a_sensitive_reference() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-report-line-break",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("sensitive-terms.txt", "mintglow\n"),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  alpha:
+    sources:
+      - {kind: memory, ref: "mint\nglow.md"}
+"#,
+            ),
+        ],
+    });
+    let args = ["work", "project", "check", "alpha", "--since"];
+    assert_refused_unwritten(&home, &args, "term spans two lines");
+    let (answer, served) = compare_live(&home, &args, false, "redact the whole reference");
+    assert!(!served);
+    assert_eq!(answer.code, Some(0));
+    assert!(answer.stdout.contains("[REDACTED].md"));
+    assert!(!answer.stdout.contains("mint"));
+    assert!(!answer.stdout.contains("glow"));
+}
+
+#[test]
+fn project_since_keeps_sealed_records_and_defers_plugin_reads() {
+    strict(NOW);
+    const ROWS: (&str, &str) = (
+        "work/projects.yaml",
+        "projects:\n  alpha:\n    sources: [{kind: repo, ref: demo/new}]\n",
+    );
+    let args = ["work", "project", "check", "alpha", "--since"];
+    let sealed = prepare_setup(&Setup {
+        id: "source-report-sealed",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: &[ZONE, ROWS],
+    });
+    same(
+        &sealed,
+        &args,
+        "report leaves the sealed project file intact",
+    );
+    let plugin = prepare_setup(&Setup {
+        id: "source-report-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[ZONE, PLAIN, ROWS],
+    });
+    assert_refused_unwritten(&plugin, &args, "plugin controls reading");
+}
+
 /// Negative controls: the comparison sees a real difference between two
 /// served results, and a profile Python cannot read makes every command
 /// refuse.

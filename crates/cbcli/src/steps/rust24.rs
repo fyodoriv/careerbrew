@@ -1134,12 +1134,102 @@ fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
     })
 }
 
+/// Report only states determined by the saved record. A checked local
+/// file needs a stat, and a terminal may need to call an external reader.
+fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome> {
+    if ctx.plugins_present() || !ctx.root.join("work").is_dir() {
+        return None;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    if vault.root != ctx.root || (store.encryption_enabled() && !vault.key_file.is_file()) {
+        return None;
+    }
+    let every = load_projects(&store, &ctx.root)?;
+    if let Some(message) = unknown_text(&every, name)? {
+        return project_error(ctx, &message);
+    }
+    let project = plain_map(&every.iter().find(|(n, _)| n == name)?.1)?;
+    let Canon::List(sources) = get(project, "sources")? else {
+        return None;
+    };
+    if sources.is_empty() && wanted.is_none() {
+        return project_error(ctx, &format!("{name} has no sources yet (fix: `careerbrew work project source {name} <kind> <ref>`)"));
+    }
+
+    let mut out =
+        format!("{name}: what changed since each source's last check (nothing stamped)\n");
+    let mut selected = 0;
+    let mut todo = 0;
+    for source in sources {
+        let row = plain_map(source)?;
+        let Canon::Str(reference) = get(row, "ref")? else {
+            return None;
+        };
+        if wanted.is_some_and(|w| w != reference) {
+            continue;
+        }
+        let Canon::Str(kind) = get(row, "kind")? else {
+            return None;
+        };
+        if !printable(kind) || !printable(reference) {
+            return None;
+        }
+        // Automatic references depend on the URL host and plugin policy.
+        let marked = match get(row, "reference") {
+            Some(Canon::Bool(value)) => *value,
+            _ if reference.contains("://") => return None,
+            _ => false,
+        };
+        let (state, detail) = if marked {
+            ("reference", "skipped: marked as a reference".to_owned())
+        } else if !get(row, "checked_at").is_some_and(truthy) {
+            ("never read", "never checked".to_owned())
+        } else if kind == "url" {
+            (
+                "unknown",
+                "why: a url source has no change date: read it".to_owned(),
+            )
+        } else if !ctx.terminal() && !matches!(kind.as_str(), "memory" | "doc") {
+            (
+                "unknown",
+                format!("why: {}", careerbrew_memory::research::READING_OFF),
+            )
+        } else {
+            return None;
+        };
+        selected += 1;
+        todo += usize::from(!marked);
+        out.push_str(&format!("  {state:<10} {kind:<8} {reference}  {detail}\n"));
+    }
+    if selected == 0 {
+        // Without a literal match Python also checks source aliases.
+        return None;
+    }
+    // Only unread and unknown rows count as tracked on this path.
+    if todo == 0 {
+        out.push_str("nothing changed in 0 source(s): no read needed now\n");
+    } else {
+        out.push_str(&format!("read these {todo} of {todo} (changed, never read, unknown), then stamp each one you read: careerbrew work project check {name} <ref> --status \"<one line>\"\n"));
+    }
+    emit_json(
+        ctx,
+        "work.project",
+        &[
+            ("action", quoted("since")),
+            ("count", "0".into()),
+            ("status", quoted("ok")),
+        ],
+    );
+    said(out, 0)
+}
+
 fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let status = args.text("status").unwrap_or("");
     if args.flag("since") {
         if status.is_empty() {
-            return None;
+            return project_since(ctx, name, args.text("ref"));
         }
         return project_error(ctx, &format!("--since stamps nothing, so it takes no --status (fix: read what changed, then `careerbrew work project check {name} <ref> --status ...`)"));
     }
