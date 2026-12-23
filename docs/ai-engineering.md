@@ -44,6 +44,7 @@ The text is our own. No guide is copied.
 The course text does not talk about interviews or a job hunt.
 `tests/unit/test_ai_course.py` scans the cards, concepts, AI drills, their rubrics and the AI exercises.
 The card heading `## In the interview` is the one exception: every deck shares it.
+A line that points past the card starts with "To go deeper". The older label "Follow-ups ask" is a blocked word in [`work-safe-words.yaml`](../config/work-safe-words.yaml), and the hosted story test `us-133` fails on a card that has it.
 
 ## Exercise tests refuse a nearly right answer
 
