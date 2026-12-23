@@ -412,6 +412,32 @@ def test_the_same_words_about_other_sources_only_are_another_multi_source_proof(
     assert ps.save([second], "pass")["added"] == 0 and len(ps.load()) == 2
 
 
+def _flaky(project, *pulls):
+    sources = [{"url": PR.replace("12", str(n)), "fetched_at": "2026-12-10T09:00:00+00:00"} for n in pulls]
+    return {"claim": "Fixed flaky CI tests", "window": "2026-11", "project": project, "status": "merged", "role": "led", "sources": sources}
+
+
+@pytest.mark.parametrize("first", [(1,), (1, 2)])
+def test_a_current_claim_wins_over_a_claim_that_was_corrected_away(first):
+    old = ps.save([_flaky("a", *first)], "pass")["ids"][0]
+    ps.correct(old, "claim", "Stabilized the release job", "clearer")
+    current = ps.save([_flaky("b", 9)], "pass")["ids"][0]
+    r = ps.save([_flaky("b", 9, 1)], "pass")
+    assert r["ids"] == [current] and r["added"] == 0
+    assert {x["id"]: (x["project"], len(x["sources"])) for x in ps.load()} == {old: ("a", len(first)), current: ("b", 2)}
+
+
+@pytest.mark.parametrize("first", [(1,), (1, 2)])
+def test_when_two_records_still_match_neither_changes(first):
+    ps.save([_flaky("a", *first)], "pass")
+    ps.save([_flaky("b", 9)], "pass")
+    before = ps.load()
+    both = _flaky("c", 9, 1)
+    assert ps.save([both], "pass")["added"] == 1
+    assert ps.load()[:2] == before
+    assert ps.save([both], "pass")["unchanged"] == 1 and len(ps.load()) == 3
+
+
 def test_the_one_source_shorthand_and_a_zero_metric_are_kept():
     item = {"claim": "short form", "date": "2026-11-03", "status": "merged", "role": "led", "url": PR, "fetched_at": "2026-12-10T09:00:00+00:00", "snapshot": SNAP, "metric": 0, "metric_scope": "errors a day"}
     ps.save([item], "pass")

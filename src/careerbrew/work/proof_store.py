@@ -231,6 +231,10 @@ def _other_claim(rec: dict[str, Any], new: dict[str, Any]) -> bool:
     return new["verdict"] != "unjudged" and rec["verdict"] != "unjudged" and norm_claim(new["claim"]) not in _claims(rec)
 
 
+def _urls(rec: dict[str, Any]) -> set[str]:
+    return {s["url"] for s in rec["sources"]}
+
+
 def _id(key: str) -> str:
     return "p" + hashlib.sha256(key.encode()).hexdigest()[:10]
 
@@ -396,17 +400,24 @@ def _store(items: list[dict[str, Any]], action: str, skipped: int = 0) -> dict[s
                 sources.append({"url": src["url"], "fetched_at": src["fetched_at"], "snapshot": sha})
             urls = {s["url"] for s in sources}
             key = key_of(new["claim"], [s["url"] for s in sources])
+            claim = norm_claim(new["claim"])
+            shared = [r for r in rows if urls & _urls(r)]
+            current = [r for r in shared if norm_claim(r["claim"]) == claim]
+            matches = current or [r for r in shared if claim in _claims(r)]  # a corrected claim counts only then
             rec = by_id.get(_id(key))
             if rec is not None and _other_claim(rec, new):  # another judged claim about the same one source
-                key = f"{key} claim:{norm_claim(new['claim'])}"
+                key = f"{key} claim:{claim}"
                 rec = by_id.get(_id(key))
-            if rec is not None and urls and rec["sources"] and not urls & {s["url"] for s in rec["sources"]}:
-                rec = None  # the same words about other sources only (#671)
-            if rec is None:  # the same claim with one more or one fewer source is the same proof
-                claim = norm_claim(new["claim"])
-                rec = next((r for r in rows if claim in _claims(r) and urls & {s["url"] for s in r["sources"]}), None)
-            if rec is None and _id(key) in by_id:  # another proof holds this key, so this one adds a URL to its key
-                key = f"{key} url:{min(urls)}"
+            if rec is not None and urls:
+                foreign = rec["sources"] and not urls & _urls(rec)  # the same words about other sources (#671)
+                outranked = current and rec not in current
+                unclear = key.startswith("claim:") and len(matches) > 1 and _urls(rec) != urls
+                if foreign or outranked or unclear:
+                    rec = None
+            if rec is None:  # one more or one fewer source; of two matches, only the same sources name one
+                rec = matches[0] if len(matches) == 1 else next((r for r in matches if _urls(r) == urls), None)
+            if rec is None and _id(key) in by_id:  # another proof holds this key, so this one adds its URLs
+                key += "".join(f" url:{u}" for u in sorted(urls))
                 rec = by_id.get(_id(key))
             if rec is None:
                 judged = (new["judged_at"] or now) if new["verdict"] != "unjudged" else ""

@@ -46,6 +46,8 @@ A save never makes a duplicate:
   verdict or a field that a judge passed.
 - The same claim saved with one more or one fewer source lands on the same record, when it shares a source URL with
   it. The same words about other sources only are another proof, also when each proof has several sources.
+  A record's current claim wins over a claim that was corrected away. When two records still match and neither has
+  exactly the same sources, the save changes neither and becomes its own record.
 - A proof with one source may put `url`, `fetched_at` and `snapshot` on the proof itself, with no `sources` list.
 - A save that replaces a record's claim (a judged claim on an `unjudged` raw row) also clears each field it left
   empty, such as a metric: the old value described the old claim. Fields the owner corrected stay.
