@@ -280,19 +280,30 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
     run_end(ctx, pages, args.flag("json"), false)
 }
 
-/// The pass already owns the watch lock. Other services keep their existing
-/// shutdown path if they are still running.
-pub(in crate::steps) fn clock_end(ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    let running = careerbrew_workexec::watch::status(&ctx.root).ok()?;
-    if running["running"].as_array()?.iter().any(|loop_| {
-        matches!(
-            loop_.get("kind").and_then(Value::as_str),
-            Some("live-feed" | "day-watcher")
-        )
-    }) {
-        return None;
+/// The pass owns its receipt. If a service still needs shutdown, return
+/// before writing an end record so the caller can run just the legacy tick.
+pub(in crate::steps) fn clock_end(
+    ctx: &Ctx,
+    pages: bool,
+) -> careerbrew_workexec::Result<Option<Outcome>> {
+    let failed = || careerbrew_workexec::error("WatchError", "could not finish the day");
+    let running = careerbrew_workexec::watch::status(&ctx.root)?;
+    if running["running"]
+        .as_array()
+        .ok_or_else(failed)?
+        .iter()
+        .any(|loop_| {
+            matches!(
+                loop_.get("kind").and_then(Value::as_str),
+                Some("live-feed" | "day-watcher")
+            )
+        })
+    {
+        return Ok(None);
     }
     run_end(ctx, pages, false, true)
+        .map(Some)
+        .ok_or_else(failed)
 }
 
 fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Outcome> {

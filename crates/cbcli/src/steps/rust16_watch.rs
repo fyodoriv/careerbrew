@@ -204,15 +204,16 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
                 let wrapped = careerbrew_workexec::day_data(root, at.date_naive())?;
                 if at >= ends && careerbrew_projects::truthy(wrapped.get("wrapup")) {
                     let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
-                    let result = clock_end(ctx, pages).ok_or_else(unavailable)?;
-                    if result.code != 0 {
-                        return Err(unavailable());
+                    if let Some(result) = clock_end(ctx, pages)? {
+                        if result.code != 0 {
+                            return Err(unavailable());
+                        }
+                        return Ok(json!({
+                            "phase": "ended", "started": false, "reminded": "", "ended": true,
+                            "wrap_at": careerbrew_workexec::iso_minutes(&starts),
+                            "end_at": careerbrew_workexec::iso_minutes(&ends),
+                        }));
                     }
-                    return Ok(json!({
-                        "phase": "ended", "started": false, "reminded": "", "ended": true,
-                        "wrap_at": careerbrew_workexec::iso_minutes(&starts),
-                        "end_at": careerbrew_workexec::iso_minutes(&ends),
-                    }));
                 }
                 if native_wrap && at < ends {
                     if let Some(wrap) = Wrap::prepare(ctx, at) {
