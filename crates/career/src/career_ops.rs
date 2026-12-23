@@ -410,7 +410,9 @@ pub struct TrackerStage {
 /// A report link takes precedence over the tracker company.
 /// The strategy writer hands off non-ASCII files before saving a pick.
 pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
-    read_tracker_stages(root, reports, |text| text.is_ascii() && report_text(text))
+    read_tracker_stages(root, reports, |text| {
+        application_text(&text.replace('\r', ""))
+    })
 }
 
 /// Profession reports can use UTF-8 company names and ledger notes.

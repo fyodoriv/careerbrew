@@ -12916,6 +12916,8 @@ A single Inbox decision can add or close a task and rebuild the day log. Rust ch
 
 Jobs Search can use the native command registry and parser to check saved study measurements. It sends the words to a parse-only helper and reports invalid help flags or malformed quoting without running the command.
 
+Career-ops application history accepts UTF-8 names and notes with Windows line endings. The fixture compares a tracked application that moved through Spanish status names.
+
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)
