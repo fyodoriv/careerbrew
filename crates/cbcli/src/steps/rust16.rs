@@ -3396,9 +3396,7 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
-    if ctx.terminal() {
-        return None;
-    }
+    ctx.terminal_write()?;
     let files = promise_files(ctx)?;
     let projects = match promise_record(&files.projects, name) {
         Ok(mut p) => {

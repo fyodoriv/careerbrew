@@ -2671,7 +2671,9 @@ fn day_handoff_done_closes_a_promise_like_python() {
     for setup in [&PROMISES, &HANDOFF_EARLIER] {
         let home = prepare_setup(setup);
         for id in ["promise-aaaa1111", "promise-bbbb2222", "promise-missing"] {
-            assert_same(&home, &["day", "handoff", "done", id], true, label);
+            let args = ["day", "handoff", "done", id];
+            assert_same(&home, &args, true, label);
+            assert_same_tty(&home, &args, label);
         }
     }
 }

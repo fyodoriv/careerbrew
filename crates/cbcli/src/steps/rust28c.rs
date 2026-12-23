@@ -125,8 +125,8 @@ const NOT_YET: &str =
 
 const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
-/// The native planner models inherited work hours and work days. Until its
-/// other inputs use team layers too, hand over for effective non-clock defaults.
+/// Read work hours, days and project priorities from the selected team.
+/// The loader checks any other defaults against the command it serves.
 fn planner_settings(
     ctx: &Ctx,
     store: &Store,

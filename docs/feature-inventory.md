@@ -62,7 +62,7 @@ With a study goal and no tasks yet, `day plan` and `day next` can schedule study
 
 Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
-The native planner and work focus use the selected team's work hours and days when there is no personal override.
+The native planner and work focus use the selected team's work hours, work days, and project priorities when there is no personal override.
 
 The native PM grade uses the selected team's target level on the generic ladder and keeps the command's usual output visibility.
 

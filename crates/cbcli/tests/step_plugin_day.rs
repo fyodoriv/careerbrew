@@ -447,8 +447,8 @@ fn a_teams_ladder_stays_pythons_plan() {
 }
 
 #[test]
-fn a_teams_project_priority_stays_pythons_plan() {
-    team_refuses("project_priority: [alpha]", "");
+fn a_teams_project_priority_matches_python() {
+    team_matches("project_priority: ['alpha=*task*']", "");
 }
 
 #[test]
