@@ -65,7 +65,7 @@ def _command(command: str) -> tuple[list[str], Path | None]:
     for at, word in enumerate(argv):
         if Path(word).name == "review-github-inventory.py" and not Path(word).exists():
             cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
-            build = [cargo, "run", "--quiet", "--locked", "--release", "-p", "careerbrew-xtask", "--bin", "review-github-inventory", "--"]
+            build = [cargo, "run", "--quiet", "--locked", "--release", "-p", "careerbrew-cli", "--bin", "review-github-inventory", "--"]
             return build + argv[at + 1 :], paths.REPO_ROOT  # rustup reads the toolchain pin from here
     return argv, None
 

@@ -22,7 +22,7 @@ def test_a_setting_that_names_the_retired_script_runs_the_native_program(tmp_pat
 
     cwd, *argv = seen.read_text().splitlines()
     assert cwd == str(paths.REPO_ROOT)
-    assert argv == ["run", "--quiet", "--locked", "--release", "-p", "careerbrew-xtask", "--bin", "review-github-inventory", "--", "example/review-demo"]
+    assert argv == ["run", "--quiet", "--locked", "--release", "-p", "careerbrew-cli", "--bin", "review-github-inventory", "--", "example/review-demo"]
 
     # A script of that name which exists is the owner's own command.
     own = tmp_path / "review-github-inventory.py"
@@ -36,7 +36,7 @@ def test_watch_offers_a_review_only_from_a_listed_pr(tmp_path, home, monkeypatch
     monkeypatch.setattr(review_ask, "recheck_pr", lambda _, **__: ("unknown", "fixture"))
     cli.main(["init"])
 
-    # A stand-in for the inventory command (xtask/tests/review_github_inventory.rs covers the real one).
+    # A stand-in for the inventory command (crates/cbcli/tests/review_github_inventory.rs covers the real one).
     fixture = tmp_path / "inventory.json"
     plugin = tmp_path / "review-plugin"
     plugin.mkdir()

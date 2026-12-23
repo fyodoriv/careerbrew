@@ -12,6 +12,7 @@ pub mod help;
 pub mod pyyaml;
 pub mod registry;
 pub mod render;
+pub mod review_inventory;
 pub mod routed;
 pub mod steps;
 

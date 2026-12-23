@@ -259,6 +259,8 @@ __pycache__/
 !/crates/cbcli/src/bin/
 /crates/cbcli/src/bin/*
 !/crates/cbcli/src/bin/checkup-runs.rs
+!/crates/cbcli/src/bin/review-github-inventory.rs
+!/crates/cbcli/src/review_inventory.rs
 !/crates/cbcli/src/registry.rs
 !/crates/cbcli/src/render.rs
 !/crates/cbcli/src/help.rs
@@ -275,6 +277,7 @@ __pycache__/
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/handovers.rs
 !/crates/cbcli/tests/checkup_history.rs
+!/crates/cbcli/tests/review_github_inventory.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs
@@ -421,8 +424,6 @@ __pycache__/
 !/xtask/src/handbook/manifest.rs
 !/xtask/src/handbook/generate.rs
 !/xtask/src/lib.rs
-!/xtask/src/review_inventory.rs
-!/xtask/src/bin/review-github-inventory.rs
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
@@ -461,7 +462,6 @@ __pycache__/
 !/xtask/tests/story_batches.rs
 !/xtask/tests/rust10.rs
 !/xtask/tests/open_work.rs
-!/xtask/tests/review_github_inventory.rs
 !/xtask/tests/rust11.rs
 !/xtask/tests/hosted_status.rs
 !/xtask/tests/rust12.rs

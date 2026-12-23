@@ -1,7 +1,7 @@
 //! The GitHub review inventory offers only pull requests with complete
 //! provider evidence. A synthetic `gh` stands in for GitHub.
 
-use careerbrew_xtask::review_inventory::{
+use careerbrew_cli::review_inventory::{
     collect_pages, fetch_page, render, stable_inventory, stop_owned_group, Limits, Owned,
     GROUP_OWNER_ENV, MAX_PAGE_BYTES,
 };
