@@ -273,6 +273,11 @@ pub fn unlinked_refs(text: &str) -> usize {
 
 /// Count unlinked references with the project's effective ticket prefixes.
 pub fn unlinked_refs_for(text: &str, named: &BTreeSet<String>) -> usize {
+    unlinked_lines_for(text, named).len()
+}
+
+/// The text of each unlinked reference, for an owner-facing diagnostic.
+pub fn unlinked_lines_for(text: &str, named: &BTreeSet<String>) -> Vec<String> {
     let linked: BTreeSet<String> = URL
         .find_iter(text)
         .flat_map(|url| {
@@ -282,7 +287,8 @@ pub fn unlinked_refs_for(text: &str, named: &BTreeSet<String>) -> usize {
                 .collect::<Vec<_>>()
         })
         .collect();
-    text.lines()
+    crate::splitlines(text)
+        .into_iter()
         .filter(|line| {
             let bare = LINKED.replace_all(line, " ");
             pr_ref(&bare)
@@ -296,7 +302,8 @@ pub fn unlinked_refs_for(text: &str, named: &BTreeSet<String>) -> usize {
                         }
                 })
         })
-        .count()
+        .map(|line| crate::strip(&line).to_owned())
+        .collect()
 }
 
 #[cfg(test)]

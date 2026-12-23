@@ -167,42 +167,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // A terminal or an explicit plugin grant can see titles and grade hints.
     let focus_or_grade = matches!(name, "work.focus" | "day.pm-grade");
-    // Email only prepares a local draft. A flag overrides the saved route.
-    let team_email = name == "day.send"
-        && ctx.team_defaults_present()
-        && match args.text("via") {
-            Some(route) => route == "email",
-            None => {
-                careerbrew_career::peek_yaml(&ctx.root.join("settings.yaml"), Value::Null)
-                    .ok()?
-                    .get("pm_send_via")
-                    .and_then(Value::as_str)
-                    == Some("email")
-            }
-        };
+    let sender = name == "day.send";
     let owner = focus_or_grade && ctx.business_visibility()?;
-    let local_defaults =
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
     let grading = name == "day.pm-grade";
-    let hidden = !owner
-        && if focus_or_grade || team_email {
-            planner_hidden(ctx)?
-        } else {
-            hidden_view(ctx)?
-        };
-    // Only a local-default PM send can use the full preview.
-    let send_owner = name == "day.send"
-        && !hidden
-        && (local_defaults()
-            || (team_email
-                && ctx.business_visibility()?
-                && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-                && super::unowned::utf8_stdout()));
-    let served = if owner {
-        std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && super::unowned::utf8_stdout()
-    } else {
-        hidden || send_owner
-    };
+    let send_owner = sender && ctx.business_visibility()?;
+    let hidden = !owner && !send_owner && planner_hidden(ctx)?;
+    let served = hidden
+        || ((owner || send_owner)
+            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+            && super::unowned::utf8_stdout());
     if !served {
         return None;
     }
@@ -212,11 +185,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let cfg = if focus_or_grade || team_email {
-        planner_settings(ctx, &store, grading || team_email)?
-    } else {
-        settings(&store, &ctx.root, true)?
-    };
+    let cfg = planner_settings(ctx, &store, grading || sender)?;
     if grading && cfg.level != "senior" {
         careerbrew_career::ladder_grade::levels("generic-swe", &cfg.level).ok()?;
     }
@@ -313,9 +282,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let focus = name == "work.focus";
     if !focus && !cfg.inputs.project_priority.is_empty() {
-        return grading
-            .then(|| grade_saved_day(args, ctx, owner, cfg, &terms))
-            .flatten();
+        return if sender {
+            send_saved_day(args, ctx, cfg, &terms, started)
+        } else {
+            grade_saved_day(args, ctx, owner, cfg, &terms)
+        };
     }
     let draft_rel = format!("day/pm-{day}.md");
     let results_rel = format!("day/{day}.jsonl");
@@ -328,7 +299,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || output_terms_file(rel)
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
-            || (name == "day.send" && rel == "work/connectors.yaml")
+            || (sender && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
             // The marks of earlier posts; the check below reads them.
             || (name == "day.send" && send_marks_file(rel))
             || (name == "day.send" && [
@@ -341,6 +312,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     });
     let Some(home) = home else {
+        if sender {
+            return send_saved_day(args, ctx, cfg, &terms, started);
+        }
         return grading
             .then(|| grade_saved_day(args, ctx, owner, cfg, &terms))
             .flatten();
@@ -419,17 +393,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             )
         }
         "day.send" => {
-            // Explicit text wins. Otherwise use the saved edit or generated draft.
-            let text = args.text("text").filter(|t| !t.is_empty()).unwrap_or(body);
-            if !careerbrew_day::pm_checks::plain_text(text) {
-                return None;
-            }
-            let checks = careerbrew_day::pm_checks::content_checks(text);
-            let unlinked = careerbrew_day::pm_checks::unlinked_refs(text);
-            // The owner reads the lines behind a refusal or a check: Python words them.
-            if send_owner && (unlinked > 0 || (!yes && via == "slack" && !checks.is_empty())) {
-                return None;
-            }
+            let text = args
+                .text("text")
+                .filter(|text| !text.is_empty())
+                .unwrap_or(body);
+            let checks = careerbrew_day::pm_checks::content_checks_for(text, &[], &[], &[]);
+            let refs = careerbrew_day::pm_checks::unlinked_lines_for(text, &Default::default());
             let why = if !yes && via == "slack" {
                 let mut notes = std::collections::BTreeMap::new();
                 if log.draft != EMPTY_DRAFT {
@@ -449,137 +418,317 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Vec::new()
             };
             let subject = format!("{} {day}", cfg.title);
-            // Prepare the checked connector before writing the log.
-            let live = if yes && via == "slack" && unlinked == 0 {
-                let body = serde_json::json!({
-                    "text": format!("*{subject}*\n{text}"),
-                    "to": cfg.slack.trim(),
-                    "again": args.flag("again"),
-                });
-                Some(careerbrew_web::pm_send::prepare(
-                    &store_ctx,
-                    body.as_object()?,
-                )?)
-            } else {
-                None
-            };
+            let send = build_send(&store_ctx, args, via, &cfg.slack, &subject, text, &refs)?;
             if save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged).is_none() {
                 return log_failed();
             }
-            // One entry per Python `say`: each text is redacted whole, so a term
-            // split over two of its lines is found.
-            let (texts, code): (Vec<String>, i32) = if unlinked > 0 {
-                emit(
-                    ctx,
-                    "day.pm.draft",
-                    &[
-                        ("status", F::S("refused")),
-                        (
-                            "unlinked",
-                            F::I(i64::try_from(unlinked).unwrap_or(i64::MAX)),
-                        ),
-                    ],
-                );
-                (
-                    vec![format!("not sent: {unlinked} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number")],
-                    1,
-                )
-            } else if via == "email" {
-                (
-                    vec![
-                        format!(
-                            "mailto:{}?subject={}&body={}",
-                            quote(&cfg.email),
-                            quote(&subject),
-                            quote(text)
-                        ),
-                        "open that link to get a draft in your mail app; you press send".to_owned(),
-                    ],
-                    0,
-                )
-            } else if let Some(live) = live {
-                match careerbrew_web::pm_send::send_live(&store_ctx, &live) {
-                    Ok(sent) => {
-                        let warning = if sent.saved {
-                            String::new()
-                        } else {
-                            format!(
-                                " ({}; do not send it again)",
-                                careerbrew_web::pm_send::NOT_SAVED
-                            )
-                        };
-                        (vec![format!("sent to Slack {}{warning}", sent.to)], 0)
-                    }
-                    Err(failure) => return send_failed(ctx, failure, &terms),
-                }
-            } else if send_owner {
-                let to = if cfg.slack.is_empty() {
-                    "(pm_slack not set)"
-                } else {
-                    &cfg.slack
-                };
-                let mut out = vec![format!("would post to {to}:\n{subject}\n\n{text}")];
-                if !why.is_empty() {
-                    let details = why
-                        .iter()
-                        .map(|row| {
-                            format!(
-                                "  {}: {}",
-                                row["label"].as_str().unwrap_or(""),
-                                row["note"].as_str().unwrap_or("")
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    out.push(format!(
-                        "\nWhy it matters (for you only, never sent):\n{details}"
-                    ));
-                }
-                out.push(NOT_YET.to_owned());
-                (out, 2)
-            } else {
-                let mut out = Vec::new();
-                if !why.is_empty() {
-                    out.push(format!("why it matters: {} note(s) for the owner (never sent; they read them in a terminal or the web app)", why.len()));
-                }
-                if !checks.is_empty() {
-                    // `dict.fromkeys`: each rule once, in order of appearance.
-                    let mut rules: Vec<&str> = Vec::new();
-                    for rule in &checks {
-                        if !rules.contains(rule) {
-                            rules.push(rule);
-                        }
-                    }
-                    out.push(format!(
-                        "content checks: {} ({})",
-                        checks.len(),
-                        rules.join(", ")
-                    ));
-                }
-                out.push(NOT_YET.to_owned());
-                (out, 2)
-            };
-            // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
-            let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(0);
-            emit(
+            Some(render_send(
                 ctx,
-                "cli.run",
-                &[
-                    ("command", F::S("day.send")),
-                    ("ms", F::I(ms)),
-                    ("saves", F::S("pm_update")),
-                    ("status", F::S(if code == 0 { "ok" } else { "fail" })),
-                    ("via", F::S(ctx.env.caps.via)),
-                ],
-            );
-            let stdout = texts
-                .iter()
-                .map(|text| super::say_text(text, &terms))
-                .collect::<String>();
-            Some(done(stdout, code, false))
+                &store_ctx,
+                SendPreview {
+                    owner: send_owner,
+                    via,
+                    email: &cfg.email,
+                    slack: &cfg.slack,
+                    subject: &subject,
+                    text,
+                    checks: &checks,
+                    refs: &refs,
+                    why: &why,
+                    send,
+                },
+                &terms,
+                started,
+            ))
         }
         _ => None,
     }
+}
+
+type LiveSend = Option<Result<careerbrew_web::pm_send::Live, String>>;
+
+fn build_send(
+    store: &careerbrew_vault::transfer::Context,
+    args: &Parsed,
+    via: &str,
+    slack: &str,
+    subject: &str,
+    text: &str,
+    unlinked: &[String],
+) -> Option<LiveSend> {
+    if via != "slack" || !args.flag("yes") || !unlinked.is_empty() {
+        return Some(None);
+    }
+    let body = serde_json::json!({
+        "text": format!("*{subject}*\n{text}"),
+        "to": slack.trim(),
+        "again": args.flag("again"),
+    });
+    Some(Some(careerbrew_web::pm_send::prepare_cli(
+        store,
+        body.as_object()?,
+    )?))
+}
+
+struct SendPreview<'a> {
+    owner: bool,
+    via: &'a str,
+    email: &'a str,
+    slack: &'a str,
+    subject: &'a str,
+    text: &'a str,
+    checks: &'a [careerbrew_day::pm_checks::Check],
+    refs: &'a [String],
+    why: &'a [serde_json::Value],
+    send: LiveSend,
+}
+
+fn render_send(
+    ctx: &Ctx,
+    store: &careerbrew_vault::transfer::Context,
+    preview: SendPreview<'_>,
+    terms: &[String],
+    started: std::time::Instant,
+) -> Outcome {
+    let SendPreview {
+        owner,
+        via,
+        email,
+        slack,
+        subject,
+        text,
+        checks,
+        refs,
+        why,
+        send,
+    } = preview;
+    let mut lines = Vec::new();
+    let code = if !refs.is_empty() {
+        let count = refs.len();
+        emit(
+            ctx,
+            "day.pm.draft",
+            &[
+                ("status", F::S("refused")),
+                ("unlinked", F::I(i64::try_from(count).unwrap_or(i64::MAX))),
+            ],
+        );
+        lines.push(format!("not sent: {count} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number"));
+        if owner {
+            lines.push(
+                refs.iter()
+                    .map(|line| format!("  {line}"))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
+        }
+        1
+    } else if via == "email" {
+        lines.push(format!(
+            "mailto:{}?subject={}&body={}",
+            quote(email),
+            quote(subject),
+            quote(text)
+        ));
+        lines.push("open that link to get a draft in your mail app; you press send".to_owned());
+        0
+    } else if let Some(send) = send {
+        let result = send
+            .map_err(careerbrew_web::pm_send::Failure::Send)
+            .and_then(|ready| careerbrew_web::pm_send::send_live(store, &ready));
+        match result {
+            Ok(sent) => {
+                let warning = if sent.saved {
+                    String::new()
+                } else {
+                    format!(
+                        " ({}; do not send it again)",
+                        careerbrew_web::pm_send::NOT_SAVED
+                    )
+                };
+                lines.push(format!("sent to Slack {}{warning}", sent.to));
+                0
+            }
+            Err(error) => {
+                return send_failed(ctx, error, terms).unwrap_or_else(|| {
+                    super::rust16::fail("could not finish the PM send", "US-59")
+                })
+            }
+        }
+    } else {
+        if owner {
+            let to = if slack.is_empty() {
+                "(pm_slack not set)"
+            } else {
+                slack
+            };
+            lines.push(format!("would post to {to}:\n{subject}\n\n{text}"));
+        }
+        if !why.is_empty() {
+            if owner {
+                let details = why
+                    .iter()
+                    .map(|row| {
+                        format!(
+                            "  {}: {}",
+                            row["label"].as_str().unwrap_or_default(),
+                            row["note"].as_str().unwrap_or_default()
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                lines.push(format!(
+                    "\nWhy it matters (for you only, never sent):\n{details}"
+                ));
+            } else {
+                lines.push(format!("why it matters: {} note(s) for the owner (never sent; they read them in a terminal or the web app)", why.len()));
+            }
+        }
+        if !checks.is_empty() {
+            let mut rules = Vec::new();
+            for check in checks {
+                if !rules.contains(&check.rule) {
+                    rules.push(check.rule);
+                }
+            }
+            lines.push(format!(
+                "content checks: {} ({})",
+                checks.len(),
+                rules.join(", ")
+            ));
+            if owner {
+                lines.push(
+                    checks
+                        .iter()
+                        .map(|check| format!("  {}: {}", check.fix, check.line))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                );
+            }
+        }
+        lines.push(NOT_YET.to_owned());
+        2
+    };
+    emit(
+        ctx,
+        "cli.run",
+        &[
+            ("command", F::S("day.send")),
+            (
+                "ms",
+                F::I(i64::try_from(started.elapsed().as_millis()).unwrap_or(0)),
+            ),
+            ("saves", F::S("pm_update")),
+            ("status", F::S(if code == 0 { "ok" } else { "fail" })),
+            ("via", F::S(ctx.env.caps.via)),
+        ],
+    );
+    done(
+        lines
+            .iter()
+            .map(|line| super::say_text(line, terms))
+            .collect(),
+        code,
+        false,
+    )
+}
+
+fn send_saved_day(
+    args: &Parsed,
+    ctx: &Ctx,
+    cfg: careerbrew_day::loader::Cfg,
+    terms: &[String],
+    started: std::time::Instant,
+) -> Option<Outcome> {
+    use careerbrew_day::{pm_checks, pm_learn, pm_report};
+    let owner = ctx.business_visibility()?;
+    let store = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let wall = wall_now(ctx)?;
+    let day = DayPlan::new(wall).day.to_string();
+    let edited = format!("day/pm-{day}.md");
+    let via = args.text("via").unwrap_or(cfg.via);
+    let email = cfg.email.clone();
+    let slack = cfg.slack.clone();
+    let level = cfg.level.clone();
+    let saved = daylog::save_for_sending(
+        ctx,
+        wall,
+        cfg,
+        &|rel| {
+            rel == edited
+                || matches!(
+                    rel,
+                    pm_learn::HISTORY
+                        | pm_learn::RESETS
+                        | "work/connectors.yaml"
+                        | "work/sources.yaml"
+                )
+                || send_marks_file(rel)
+                || rel.starts_with("day/pm-sent-")
+        },
+        |log| {
+            let settings = pm_report::Settings {
+                title: &log.title,
+                via: log.via,
+                to: &log.to,
+                slack_source: false,
+                ladder: ("generic-swe", &level),
+            };
+            let workday = |date| daylog::is_workday(&log.work_days, date);
+            let draft =
+                pm_report::draft(&ctx.root, &log.day, &settings, &log.ranked, &workday).ok()?;
+            let subject = draft.answer["subject"].as_str()?.to_owned();
+            let body = draft.answer["body"].as_str()?;
+            let tagged = grade_lines(body)?;
+            let text = args
+                .text("text")
+                .filter(|text| !text.is_empty())
+                .unwrap_or(body)
+                .to_owned();
+            let checks = pm_report::checks_for_day(&text, &log.day, &log.ranked).ok()?;
+            let named = careerbrew_projects::project_priority::ticket_projects(&log.ranked);
+            let refs = pm_checks::unlinked_lines_for(&text, &named);
+            let send = build_send(&store, args, via, &slack, &subject, &text, &refs)?;
+            Some((draft, subject, text, checks, named, send, tagged))
+        },
+    )?;
+    let Some((_, (draft, subject, text, checks, named, send, tagged))) = saved else {
+        return super::said(
+            super::rust16::fail("could not save the day log for sending", "US-59"),
+            terms,
+            super::Said::One,
+        );
+    };
+    if draft.remember(&ctx.root).is_err() {
+        return super::said(
+            super::rust16::fail("could not keep the PM draft before sending", "US-59"),
+            terms,
+            super::Said::One,
+        );
+    }
+    grade_event(ctx, &tagged);
+    let refs = pm_checks::unlinked_lines_for(&text, &named);
+    let why = draft.answer["why"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    Some(render_send(
+        ctx,
+        &store,
+        SendPreview {
+            owner,
+            via,
+            email: &email,
+            slack: &slack,
+            subject: &subject,
+            text: &text,
+            checks: &checks,
+            refs: &refs,
+            why,
+            send,
+        },
+        terms,
+        started,
+    ))
 }
 
 /// The same grade renderer applies to a task-only or a populated day log.

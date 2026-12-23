@@ -409,7 +409,7 @@ fn team_matches(default: &str, personal: &str) {
     for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
         assert_same(&home, args, true, default);
     }
-    refuses(&home, &["day", "send"], default);
+    assert_same(&home, &["day", "send"], true, default);
 }
 
 #[test]

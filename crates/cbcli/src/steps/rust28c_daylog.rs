@@ -250,6 +250,16 @@ pub(super) fn save_for_grading<T>(
     save(ctx, wall, View::Grading(Box::new(cfg)), also, check)
 }
 
+pub(super) fn save_for_sending<T>(
+    ctx: &Ctx,
+    wall: i64,
+    cfg: careerbrew_day::loader::Cfg,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    save(ctx, wall, View::Sending(Box::new(cfg)), also, check)
+}
+
 pub(super) fn save_log(
     ctx: &Ctx,
     wall: i64,
@@ -261,6 +271,7 @@ pub(super) fn save_log(
 enum View {
     Standard { show: bool, web: bool },
     Grading(Box<careerbrew_day::loader::Cfg>),
+    Sending(Box<careerbrew_day::loader::Cfg>),
     Log(Option<NaiveDate>),
 }
 
@@ -272,7 +283,7 @@ fn save<T>(
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let served = match &view {
-        View::Log(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
+        View::Log(_) | View::Sending(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
         View::Standard { show, .. } if ctx.terminal() => {
             !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
         }
@@ -301,7 +312,7 @@ fn save<T>(
         _ => None,
     };
     let cfg = match view {
-        View::Grading(cfg) => *cfg,
+        View::Grading(cfg) | View::Sending(cfg) => *cfg,
         _ => read_cfg()?,
     };
     let cfg_days = cfg.inputs.days;

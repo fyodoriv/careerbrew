@@ -107,11 +107,49 @@ fn send_stops_before_writing_when_a_lock_is_blocked() {
     }
 }
 
+fn send_compares_owner_content_checks_and_unlinked_refs() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "send-owner-content-checks",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "pm_slack: '#synthetic'\n"),
+        ],
+    });
+    for text in [
+        "Ship the synthetic change in 3 hours.",
+        "Review synthetic PR #12",
+    ] {
+        let args = ["day", "send", "--text", text];
+        assert_same_tty(&home, &args, "owner sees the content diagnostics");
+        assert_same(&home, &args, true, "non-owner sees the diagnostic summary");
+    }
+}
+
+fn send_uses_the_draft_built_from_saved_results() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "send-saved-results",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\npm_email: owner@example.com\n"),
+            ("day/2026-11-30.jsonl", "{\"id\":\"change-1\",\"kind\":\"commit\",\"title\":\"Ship synthetic update\",\"at\":\"2026-11-30T08:00:00Z\"}\n"),
+        ],
+    });
+    let args = ["day", "send", "--via", "email"];
+    let (want, _) = compare_live(&home, &args, true, "email from a full saved day");
+    assert!(want.stdout.contains("mailto:"), "{want:?}");
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
     send_stops_before_writing_when_a_lock_is_blocked();
+    send_compares_owner_content_checks_and_unlinked_refs();
+    send_uses_the_draft_built_from_saved_results();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.
@@ -145,12 +183,12 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         cli: &[],
         files: &[],
     });
-    assert!(!assert_same(
+    assert_same(
         &home,
         &["day", "send", "--yes"],
-        false,
-        "rust28c-send"
-    ));
+        true,
+        "missing Slack destination",
+    );
     assert!(assert_same(
         &home,
         &["day", "send", "--text", "Shipped a synthetic change."],

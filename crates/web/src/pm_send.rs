@@ -73,6 +73,11 @@ pub fn prepare(ctx: &Context, body: &Map<String, Value>) -> Option<Live> {
     decide_live(ctx, body)?.ok()
 }
 
+/// Prepare a command send, including connection and destination diagnostics.
+pub fn prepare_cli(ctx: &Context, body: &Map<String, Value>) -> Option<Result<Live, String>> {
+    Some(decide_live(ctx, body)?.map_err(|(_, message)| message))
+}
+
 /// Post a prepared update to Slack.
 pub fn send_live(ctx: &Context, live: &Live) -> Result<Sent, Failure> {
     let network = Transport::from_env();
