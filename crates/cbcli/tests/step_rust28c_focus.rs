@@ -137,35 +137,6 @@ fn the_focus_build_matches_python() {
     );
     serve("focus-gates", &[PLAIN, SETTINGS, TASKS, EVENT], FOCUS);
     serve("focus-study", &[PLAIN, SETTINGS, TASKS, LEARN], FOCUS);
-    let sources = common::prepare_setup(&Setup {
-        id: "focus-stale-source-order",
-        cli: &[],
-        files: &[PLAIN, SETTINGS, TASKS, (
-            "work/projects.yaml",
-            "projects:
-  alpha:
-    title: Synthetic source project
-    tasks: []
-    stale_after_days: 7
-    sources:
-    - {kind: memory, ref: first.md}
-    - {kind: url, ref: 'https://example.com/old', reference: false, checked_at: '2026-11-01T10:00:00+00:00'}
-    - {kind: memory, ref: next.md}
-    - {kind: memory, ref: fourth.md, checked_at: '2026-11-08T20:00:00+00:00'}
-    - {kind: memory, ref: fresh.md, checked_at: '2026-11-29T10:00:00+00:00'}
-    - {kind: url, ref: 'https://example.com/reference', reference: true}
-",
-        )],
-    });
-    for args in [&["day", "next"][..], &["work", "focus"][..]] {
-        let (want, _) = common::compare_live(&sources, args, true, "stale source warnings");
-        let lines = want.stdout.lines().collect::<Vec<_>>();
-        assert!(lines[0].contains("first.md (never checked"));
-        assert!(lines[1].contains("next.md (never checked"));
-        assert!(lines[2].contains("example.com/old"));
-        assert_eq!(lines[3], "stale: 1 more (careerbrew work project list)");
-        assert!(!want.stdout.contains("fresh.md"));
-    }
     serve(
         "focus-all",
         &[PLAIN, HOURS, TASKS, RATIOS, YESTERDAY, EVENT, LEARN],

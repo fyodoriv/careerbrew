@@ -88,20 +88,24 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx.terminal_write()?;
     }
     let started = std::time::Instant::now();
+    let promise_write = name.starts_with("work.promise.");
     // These three actions return a redacted confirmation before Python's
     // business-visible promise list. Check the terminal before any lock.
     if matches!(
         name,
         "work.promise.done" | "work.promise.dropped" | "work.promise.step"
     ) {
-        ctx.terminal_write()?;
+        ctx.terminal_write_with_plugins()?;
     }
     if matches!(name, "day.history" | "day.wrap" | "day.next" | "day.plan")
         && super::rust28c::plugin_folder_missing(ctx)
     {
         return None;
     }
-    if !matches!(name, "day.handoff" | "day.next" | "day.plan") && ctx.plugins_grant_business() {
+    if !promise_write
+        && !matches!(name, "day.handoff" | "day.next" | "day.plan")
+        && ctx.plugins_grant_business()
+    {
         return None;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
@@ -2034,12 +2038,12 @@ struct PromiseFiles {
     projects: Vec<(Canon, Canon)>,
 }
 
-fn promise_files(ctx: &Ctx, allow_flow: bool) -> Option<PromiseFiles> {
+fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = read_projects(&context.store(), &path, allow_flow)?;
+    let projects = read_projects(&context.store(), &path, true)?;
     Some(PromiseFiles {
         context,
         path,
@@ -2074,12 +2078,12 @@ fn with_project(
 
 fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     let name = args.text("name")?;
-    let files = promise_files(ctx, false)?;
+    let files = promise_files(ctx)?;
     if let Err(outcome) = promise_record(&files.projects, name) {
         return outcome;
     }
     let _lock = projects_lock(&files.path)?;
-    let projects = projects_load(&files.context.store(), &files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
     let p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
@@ -2124,7 +2128,7 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !PROMISE_STEPS.contains(&which) {
         return None;
     }
-    let files = promise_files(ctx, false)?;
+    let files = promise_files(ctx)?;
     let before = match promise_record(&files.projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
@@ -2139,7 +2143,7 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(closed());
     }
     let _lock = projects_lock(&files.path)?;
-    let projects = projects_load(&files.context.store(), &files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
     let mut p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
@@ -2291,7 +2295,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
     let mut made = 0usize;
     if !pairs.is_empty() {
         let path = root.join("work/projects.yaml");
-        let projects = projects_load(&store, &path)?;
+        let projects = read_projects(&store, &path, true)?;
         let mut pending = Vec::new();
         for (id, row, source) in pairs {
             let name = promises::name_for(id);
@@ -2308,9 +2312,23 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         }
         if !pending.is_empty() {
             pin_clock(root)?;
-            let entries = project_priority::entries(root).ok()?;
+            let settings =
+                careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
+            let layers = ctx.team_layers()?;
+            let effective = settings.get("project_priority").cloned().or_else(|| {
+                layers
+                    .get("project_priority")
+                    .map(|(value, _)| careerbrew_setup::value::from_canon(value))
+            });
+            let entries = effective
+                .as_ref()
+                .map(project_priority::entries_from)
+                .unwrap_or_default();
+            if !project_priority::patterns_supported(&entries) {
+                return None;
+            }
             let _lock = projects_lock(&path)?;
-            let mut projects = projects_load(&store, &path)?;
+            let mut projects = read_projects(&store, &path, true)?;
             for (name, row, found) in pending {
                 if pget(&projects, &name).ok()?.is_some() {
                     continue;
@@ -2432,43 +2450,41 @@ fn scanned_promise(
     )
 }
 
-/// `work promise add`: its errors (a due day `date.fromisoformat` is sure
-/// to reject, a link that is not http(s), an empty text or an unknown
-/// parent), and (#291) the add itself in a folder whose
-/// `work/projects.yaml` is what `safe_dump` writes, when any due day is a
-/// plain `YYYY-MM-DD`. The new record holds a fresh random `incarnation_id`,
-/// as `projects.new_record()` makes one. Other due forms (`20261123`, a
-/// week day) go to Python.
+/// Normalize the calendar, compact, and week-date forms accepted by Python.
+fn promise_due(text: &str) -> Option<String> {
+    use chrono::Datelike;
+
+    let (date, format) = match text.as_bytes() {
+        [_, _, _, _, b'-', b'W', _, _] => (format!("{text}-1"), "%G-W%V-%u"),
+        [_, _, _, _, b'W', _, _] => (format!("{text}1"), "%GW%V%u"),
+        [_, _, _, _, b'-', b'W', _, _, b'-', _] => (text.to_owned(), "%G-W%V-%u"),
+        [_, _, _, _, b'W', _, _, _] => (text.to_owned(), "%GW%V%u"),
+        [_, _, _, _, b'-', _, _, b'-', _, _] => (text.to_owned(), "%Y-%m-%d"),
+        [_, _, _, _, _, _, _, _] => (text.to_owned(), "%Y%m%d"),
+        _ => return None,
+    };
+    let day = chrono::NaiveDate::parse_from_str(&date, format).ok()?;
+    ((1..=9999).contains(&day.year()) && day.format(format).to_string() == date)
+        .then(|| day.to_string())
+}
+
+/// `promises.add` writes a fresh random incarnation ID.
 fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let title = args.text("text")?;
     let due = args.text("due").unwrap_or("");
     let link = args.text("link").unwrap_or("");
     let parent = args.text("parent").unwrap_or("");
-    let mut due_day = "";
-    if !due.is_empty() {
-        // Python 3.12 reads only 7, 8 or 10 characters, each a digit, `-`
-        // or the week mark `W`; of the rest, only a `YYYY-MM-DD` that is no
-        // real day is sure to fail here.
-        let day = due.trim_matches(py_space);
-        let invalid = !matches!(day.chars().count(), 7 | 8 | 10)
-            || day
-                .chars()
-                .any(|c| !(c.is_ascii_digit() || matches!(c, '-' | 'W' | 'w')))
-            || (day_form(day) && !real_day(day));
-        if invalid {
-            let shown = simple_repr(due)?;
-            return Some(fail(
-                &format!("the due day looks like 2026-11-03, not {shown}"),
-                "US-99",
-            ));
-        }
-        // `date.fromisoformat(due.strip()).isoformat()` is the same text
-        // for a plain real day; other accepted forms go to Python.
-        if !real_day(day) {
-            return None;
-        }
-        due_day = day;
-    }
+    let due_day = if due.is_empty() {
+        String::new()
+    } else if let Some(day) = promise_due(due.trim_matches(py_space)) {
+        day
+    } else {
+        let shown = simple_repr(due)?;
+        return Some(fail(
+            &format!("the due day looks like 2026-11-03, not {shown}"),
+            "US-99",
+        ));
+    };
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Some(fail("a promise's link is an http(s) link", "US-99"));
     }
@@ -2478,7 +2494,7 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = projects_load(&context.store(), &path)?;
+    let projects = read_projects(&context.store(), &path, true)?;
     let problem = if title.chars().all(py_space) {
         "a promise needs one line of text: what you promised".to_owned()
     } else if !parent.is_empty() && pget(&projects, parent).ok()?.is_none() {
@@ -2499,7 +2515,7 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"
         )
     } else {
-        return promise_add_record(args, ctx, title, due_day, &context, &path);
+        return promise_add_record(args, ctx, title, &due_day, &context, &path);
     };
     projects_lock(&path)?;
     Some(fail(&problem, "US-99"))
@@ -2533,7 +2549,7 @@ fn promise_add_record(
     // same pinned instant.
     let made_at = local_stamp();
     let _lock = projects_lock(path)?;
-    let projects = projects_load(&context.store(), path)?;
+    let projects = read_projects(&context.store(), path, true)?;
     // `name_for(f"manual:{made_at}:{title}:{n}")`, the first name not taken.
     let mut n = 0u32;
     let name = loop {
@@ -3415,10 +3431,8 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
-    if !ctx.plugins_present() {
-        ctx.terminal_write()?;
-    }
-    let files = promise_files(ctx, true)?;
+    ctx.terminal_write_with_plugins()?;
+    let files = promise_files(ctx)?;
     if matches!(promise_record(&files.projects, name), Err(None)) {
         return None;
     }

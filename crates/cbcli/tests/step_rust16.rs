@@ -1665,7 +1665,7 @@ fn work_promise_writers_refuse_what_they_cannot_match() {
     ];
     for (label, args) in cases {
         refuses(&prepare_setup(&PROMISES_REDACTION), args, label);
-        refuses(&prepare_setup(&PROMISES_FLOW), args, label);
+        assert_same(&prepare_setup(&PROMISES_FLOW), args, true, label);
         assert_same(&prepare_setup(&PROMISES_SEALED), args, true, label);
     }
     // argparse's choices.
@@ -1674,6 +1674,36 @@ fn work_promise_writers_refuse_what_they_cannot_match() {
         &["work", "promise", "step", "promise-aaaa1111", "review", "x"],
         "work.promise.step",
     );
+}
+
+#[test]
+fn promise_writers_on_a_terminal_with_a_plugin_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-plugin-writes",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: PROMISES.files,
+    });
+    for args in [
+        &["work", "promise", "done", "promise-aaaa1111"][..],
+        &["work", "promise", "dropped", "promise-aaaa1111"],
+        &[
+            "work",
+            "promise",
+            "step",
+            "promise-aaaa1111",
+            "research",
+            "Checked",
+        ],
+    ] {
+        assert_same_tty(&home, args, "terminal promise writer with a plugin");
+        assert_same(
+            &home,
+            args,
+            true,
+            "piped promise writer with a policy grant",
+        );
+    }
 }
 
 /// Negative control: closing a promise and closing a missing one print,
@@ -1830,6 +1860,42 @@ fn work_promise_scan_matches_python() {
 }
 
 #[test]
+fn scanning_promises_uses_the_inherited_ticket_patterns() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-inherited-ticket-patterns",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            (".plaintext", ""),
+            ("work/feed/events.jsonl", concat!(
+                "{\"actor\":\"me\",\"at\":\"2026-11-19T10:00:00Z\",\"id\":\"ev-1\",\"kind\":\"message\",\"source\":\"slack\",\"channel\":\"eng\",\"url\":\"https://example.com/tickets/SYN-7\"}\n",
+                "{\"actor\":\"other\",\"at\":\"2026-11-19T09:00:00Z\",\"id\":\"ev-3\",\"kind\":\"message\",\"source\":\"slack\",\"from\":\"Sam\",\"url\":\"https://example.com/tickets/SYN-7\"}\n",
+            )),
+            ("work/feed/originals.jsonl", FEED_ORIGINALS),
+        ],
+    });
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let original = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        manifest,
+        format!("{original}\nsettings_defaults:\n  project_priority: ['alpha=API-*']\n"),
+    )
+    .unwrap();
+    let args = &["work", "promise", "scan"];
+    let (want, want_text, _) = add_run(&home, args, &Side::Python);
+    let (got, got_text, _) = add_run(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got.events, want.events);
+    assert_eq!(file_names(&got), file_names(&want));
+    assert_eq!(got_text, want_text);
+    assert!(got_text.contains("#eng"), "{got_text}");
+}
+
+#[test]
 fn work_promise_scan_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.scan";
@@ -1896,8 +1962,7 @@ fn work_promise_add_errors_match_python() {
 fn work_promise_add_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.add";
-    // An error `say` would redact, a quote `repr` escapes, and project files
-    // this module does not read (flow style, sealed).
+    // An error `say` may redact, and a quote `repr` may escape.
     refuses(
         &prepare_setup(&PROMISES_REDACTION),
         &["work", "promise", "add", "x", "--due", "tomorrow"],
@@ -1908,21 +1973,16 @@ fn work_promise_add_refuses_what_it_cannot_match() {
         &["work", "promise", "add", "x", "--due", "it's"],
         label,
     );
-    refuses(
+    assert_same(
         &prepare_setup(&PROMISES_FLOW),
         &["work", "promise", "add", "   "],
+        true,
         label,
     );
     assert_same(
         &prepare_setup(&PROMISES_SEALED),
         &["work", "promise", "add", "x", "--parent", "missing-proj"],
         true,
-        label,
-    );
-    // A compact date still needs Python.
-    native_refuses(
-        &prepare_setup(&PROMISES),
-        &["work", "promise", "add", "x", "--due", "20261123"],
         label,
     );
     for setup in [&PROMISES_SEALED, &SEALED_EMPTY] {
@@ -1960,6 +2020,30 @@ fn identities(home: &Home) -> Vec<String> {
 }
 
 /// A Python or console run, then its masked file text and identities.
+#[test]
+fn work_promise_add_normalizes_compact_and_week_dates() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    for due in ["20261123", "2026-W48-1", "2026-W48", "2026W481", "2026W48"] {
+        let args = &[
+            "work",
+            "promise",
+            "add",
+            "Synthetic follow-up",
+            "--due",
+            due,
+        ];
+        let (want, want_text, _) = add_run(&home, args, &Side::Python);
+        let (got, got_text, _) = add_run(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(0), "{due}: {got:?}");
+        assert_eq!(got.stdout, want.stdout, "{due}");
+        assert_eq!(got.events, want.events, "{due}");
+        assert_eq!(file_names(&got), file_names(&want), "{due}");
+        assert_eq!(got_text, want_text, "{due}");
+        assert!(got_text.contains("due: '2026-11-23'"), "{due}: {got_text}");
+    }
+}
+
 fn add_run(home: &Home, args: &[&str], side: &Side) -> (Observed, String, Vec<String>) {
     let got = observe(home, args, side);
     (got, masked_projects(home), identities(home))
