@@ -109,6 +109,15 @@ pub fn report_text(text: &str) -> bool {
     })
 }
 
+/// Tracker rows, ledger columns, and job names can use the spaces that
+/// Python and Rust both trim. Keep tabs and newlines as file delimiters.
+pub(crate) fn application_text(text: &str) -> bool {
+    text.chars().all(|c| {
+        matches!(c, '\n' | '\t') || !(c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    })
+}
+
+#[derive(Clone)]
 pub struct ReportFile {
     pub name: String,
     pub id: String,
@@ -162,6 +171,9 @@ impl ReportFile {
         match self
             .text
             .lines()
+            .take(40)
+            .collect::<Vec<_>>()
+            .into_iter()
             .rev()
             .find_map(|line| line.strip_prefix("**Score:**").filter(|s| !s.is_empty()))
         {
@@ -283,7 +295,7 @@ pub fn report_files(root: &Path) -> Option<Vec<ReportFile>> {
                 id,
                 company,
                 title,
-                text: text.lines().take(40).collect::<Vec<_>>().join("\n"),
+                text,
             });
         }
     }

@@ -235,7 +235,7 @@ def test_readings_are_keep_watch_or_pivot_and_lower_is_better_flips_them():
 def test_measure_rejects_shell_syntax_before_saving(command, reason, capsys):
     indie.scan()
     indie.set_bet("alpha", measure=BASELINE)
-    assert cli.main(["indie", "bet", "alpha", "--measure", command]) == 2
+    assert cli.main(["indie", "bet", "alpha", "--yes", "--measure", command]) == 2
     error = capsys.readouterr().out
     assert "no shell" in error and reason in error
     assert indie.bet("alpha")["measure"] == BASELINE
@@ -468,6 +468,27 @@ def test_an_agent_never_sees_a_reading_or_a_line(monkeypatch, capsys):
     assert cli.main(["indie", "bet", "alpha", "--json"]) == 0
     out = capsys.readouterr().out
     assert "4242" not in out and CANARY not in out and '"has_success": true' in out and '"success"' not in out
+
+
+@pytest.mark.parametrize(("flag", "value"), [("--measure", "echo 9"), ("--measure", ""), ("--success", "11"), ("--pivot", "4")])
+def test_only_the_owner_changes_a_stored_command_or_line(flag, value, capsys):
+    indie.scan()
+    _activate("alpha")
+    before = indie.bet("alpha")
+    capsys.readouterr()
+    assert cli.main(["indie", "bet", "alpha", flag, value, "--kind", "sponsors", "--users", "5"]) == 2
+    assert f"changing {flag} of bet alpha" in capsys.readouterr().out
+    assert indie.bet("alpha") == before and not indie._file("facts.jsonl").exists()
+    assert cli.main(["indie", "bet", "alpha", flag, value, "--yes"]) == 0
+    assert indie.bet("alpha") != before
+
+
+def test_a_first_or_unchanged_command_and_line_need_no_yes():
+    indie.scan()
+    first = ["indie", "bet", "alpha", "--measure", BASELINE, "--success", "10", "--pivot", "3"]
+    assert cli.main(first) == 0
+    assert cli.main(first) == 0
+    assert indie.measure("alpha")["value"] == 5
 
 
 def test_the_trend_is_total_cost_over_total_outcomes():
