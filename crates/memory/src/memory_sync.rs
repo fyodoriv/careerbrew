@@ -739,6 +739,10 @@ fn tickets(value: &str) -> BTreeSet<String> {
 }
 
 pub fn score_item(item: &Value, project: &Value, globs: &[String]) -> usize {
+    score_with_entries(item, project, globs, &[json!({"match": globs})])
+}
+
+fn score_with_entries(item: &Value, project: &Value, globs: &[String], entries: &[Value]) -> usize {
     let id = text(field(item, "id"));
     let url = text(field(item, "url"));
     let raw_title = text(field(item, "title"));
@@ -757,7 +761,7 @@ pub fn score_item(item: &Value, project: &Value, globs: &[String]) -> usize {
         .iter()
         .map(|ticket| ticket.split('-').next().unwrap_or_default().to_owned())
         .collect::<BTreeSet<_>>();
-    let keys = project_priority::keys(&title, &repo, &url, "", &[]);
+    let keys = project_priority::keys(&raw_title, &repo, &url, "", entries);
     let mut best = 0usize;
     for source in project["sources"].as_array().into_iter().flatten() {
         let kind = text(field(source, "kind"));
@@ -829,6 +833,11 @@ pub fn score_item(item: &Value, project: &Value, globs: &[String]) -> usize {
 }
 
 pub fn targets(item: &Value, every: &Value, globs: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+    // All configured projects determine which prefixes identify tickets.
+    let entries = globs
+        .values()
+        .map(|patterns| json!({"match": patterns}))
+        .collect::<Vec<_>>();
     let scores = every
         .as_object()
         .into_iter()
@@ -836,10 +845,11 @@ pub fn targets(item: &Value, every: &Value, globs: &BTreeMap<String, Vec<String>
         .map(|(name, project)| {
             (
                 name.clone(),
-                score_item(
+                score_with_entries(
                     item,
                     project,
                     globs.get(name).map(Vec::as_slice).unwrap_or(&[]),
+                    &entries,
                 ),
             )
         })

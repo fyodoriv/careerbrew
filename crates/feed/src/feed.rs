@@ -107,8 +107,10 @@ fn short(value: &Value, limit: usize) -> String {
 
 pub fn project_label(value: Option<&Value>) -> String {
     let value = match value {
-        Some(Value::Object(_)) => field(value.unwrap_or(&Value::Null), "title")
-            .or_else(|| field(value.unwrap_or(&Value::Null), "name")),
+        Some(Value::Object(project)) => project
+            .get("title")
+            .filter(|title| truthy(Some(title)))
+            .or_else(|| project.get("name")),
         value => value,
     };
     match value {
@@ -312,6 +314,27 @@ pub fn rules(root: &Path) -> Result<Vec<Value>> {
 }
 
 fn glob_matches(value: &str, pattern: &str) -> bool {
+    // fnmatchcase treats a run of stars as one wildcard. The glob
+    // crate reserves two stars for a recursive path component.
+    let mut previous_star = false;
+    let pattern = pattern
+        .chars()
+        .filter(|&ch| {
+            let repeat = previous_star && ch == '*';
+            previous_star = ch == '*';
+            !repeat
+        })
+        .collect::<String>();
+    // fnmatchcase keeps an unmatched opening bracket as text. Escape
+    // only the tail so earlier character classes keep their meaning.
+    let (prefix, tail) = pattern.split_at(pattern.rfind(']').map_or(0, |i| i + 1));
+    let escaped;
+    let pattern = if tail.contains('[') {
+        escaped = format!("{prefix}{}", tail.replace('[', "[[]"));
+        &escaped
+    } else {
+        &pattern
+    };
     glob::Pattern::new(pattern)
         .map(|pattern| pattern.matches(value))
         .unwrap_or(false)
@@ -403,7 +426,7 @@ pub fn signal(item: &Value) -> String {
         || text(field(item, "channel")).is_empty()
         || matches!(
             text(field(item, "kind")).as_str(),
-            "dm" | "mail" | "meeting"
+            "dm" | "mail" | "meeting" | "meeting-notes"
         )
     {
         return String::new();
@@ -1154,7 +1177,7 @@ pub fn retriage(root: &Path) -> Result<Value> {
                 let mut row = analyze(
                     &Value::Object(item),
                     &rule_list,
-                    &text(field(&old, "origin")),
+                    old.get("origin").and_then(Value::as_str).unwrap_or("user"),
                     old.get("marked").and_then(Value::as_bool),
                     &team_rows,
                 );

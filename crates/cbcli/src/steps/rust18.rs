@@ -402,10 +402,16 @@ fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 /// `cli._assessment(a)`, when every value it reads has a shape Rust reads
 /// as Python does.
 pub(super) fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
-    // Long-term goal words come from `goals.load()`; that reader stays Python.
+    // Commands that show the ranked gaps still hand goal weighting to Python.
     if ctx.root.join("goals.yaml").exists() {
         return None;
     }
+    coverage_assessment(args, ctx)
+}
+
+/// Checkup shows only overall coverage. Its caller checks the goal records
+/// before promo reads the words used to rank individual gaps.
+pub(super) fn coverage_assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let setting = |key: &str, default: &str| -> Option<String> {
         match settings.get(key) {

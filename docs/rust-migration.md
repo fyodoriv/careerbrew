@@ -416,8 +416,8 @@ hand off before they print or write.
 ### `work feed pull` and `work linkedin` (#1515)
 
 A feed pull with no sources can print its redacted hint and log zero
-sources. Any plugin evidence file or configured local source still goes
-to Python before the pull event. The LinkedIn draft uses shared terms
+sources. Plugin evidence files still go to Python before the pull event.
+See #1672 for local connectors. The LinkedIn draft uses shared terms
 and the local business route policy. A ban on public metrics, permission
 to show business text to agents or a remote model route still needs Python.
 The live tests compare output, events and saved files with synthetic terms.
@@ -10884,7 +10884,7 @@ keeps the host and redirect rules, and gives each source 60 seconds.
 It differs from Python in two ways: it reads the sources one after another,
 and it uses no proxy, so it reads nothing through one.
 
-No command calls it yet. `work feed pull` belongs to #1279.
+`work feed pull` uses the native reader for one supported connector (#1672).
 Still open in #1281: `research.refresh`, the inbox steps, the lock, the re-exec,
 the loop around `run_cycle`, `start` and `serve`.
 
@@ -10936,7 +10936,7 @@ and a first request over plain HTTP outside loopback.
 `telemetry users` is the first command on the client.
 Rust waits 60 seconds for `security`, then lets Python, which has no limit, run it.
 It needed the least new code: one POST, and its argument checks were native already.
-`work feed pull` needs a native component provider first.
+`work feed pull` uses the live declaration and tracks new promises (#1672).
 
 Its rows in `config/python-need.csv`:
 
@@ -12185,3 +12185,169 @@ Not ported yet: a plugin home on a terminal, because the plugin policy for task 
 - **Success**: the encrypted, run-page and terminal cases match Python.
 - **Pivot**: a case that needs a module that is not ported stays not ported yet, with the module named.
 - **Anchor**: census `config/python-need.csv`.
+
+### Native checkup with stored records (#1697)
+
+- **Hypothesis**: Rust can report coverage when the home contains projects or goals without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a project, a goal and both together. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1697.
+
+Checkup can read stored goals and projects on a personal machine.
+It skips archived projects and reference sources when checking freshness.
+An offline report names the stalest source and flags a notes path that points to a memory index.
+An online refresh, a policy-dependent reader, an ambiguous age or unreadable input goes to Python before collection.
+An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
+The live comparisons in `step_checkup_records.rs` use synthetic homes.
+
+#### Review cases for checkup (#1715)
+
+- **Hypothesis**: Hand over an unchecked source with a plugin reader before writing coverage.
+- **Measurement**: Compare with Python on hosted native-cli using an offline checkup with an agent reader for repositories.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1715 and the Python CLI in this checkout (2026).
+
+#### Review cases for ambiguous project rows (#1715)
+
+- **Hypothesis**: Leave an age tie and a policy-dependent URL to Python before writing coverage.
+- **Measurement**: Compare with Python on hosted native-cli using two sources aged 7.20 and 7.25 days and a URL outside a plugin host list.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1715 and the Python CLI in this checkout (2026).
+
+### Native work team feed with stored records (#1678)
+
+- **Hypothesis**: Rust can show the selected team member’s stored events with the same privacy limits without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a matching event, an unrelated event and a private term. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1678.
+
+`work team feed` now reads stored events, including their project matches and outstanding links.
+A pipe gets counts only. A terminal shows the newest rows up to `--top`, with each line redacted.
+The totals cover all eligible rows. Selected teams, plugin priority defaults and agent access to business text still go to Python.
+
+#### Review cases for team feed (#1713)
+
+- **Hypothesis**: Match a project ticket in the original title before case folding.
+- **Measurement**: Compare with Python on hosted native-cli using a ticket prefix in a project match and a mixed-case title.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1713 and the Python CLI in this checkout (2026).
+
+Ticket patterns use the original title to find uppercase ticket keys.
+Channel comparisons still use the lowercase title.
+
+#### Review cases for configured ticket prefixes (#1713)
+
+- **Hypothesis**: Treat a standard as a ticket only when the configured project patterns name its prefix.
+- **Measurement**: Compare with Python on hosted native-cli using ISO-42 with and without a configured prefix.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1713 and the Python CLI in this checkout (2026).
+
+Team feed uses all configured project patterns to recognize ticket prefixes. A standard such as ISO-42 counts as a ticket when a project names ISO-*.
+
+### Native work feed retriage with stored records (#1677)
+
+- **Hypothesis**: Rust can apply rules to stored events and preserve manual decisions without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with stored originals, a changed rule and a user-marked event. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1677.
+
+`work feed retriage` checks both event files, the rules and the roster before acquiring the feed lock.
+It reclassifies only rows with retained originals. It keeps owner marks, reviews and research on links still present.
+Rows with no origin use `user`, as in Python. A broken input or plugin roster still hands over before locking.
+
+#### Review cases for retriage (#1711)
+
+- **Hypothesis**: Keep repeated wildcards equivalent to one star and exclude meeting notes from launch signals.
+- **Measurement**: Compare with Python on hosted native-cli using an alerts channel with two stars and a meeting note about a launch.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1711 and the Python CLI in this checkout (2026).
+
+Repeated stars in a channel rule match as one wildcard.
+Meeting notes cannot become a launch or a check-in.
+
+#### Review cases for open brackets (#1711)
+
+- **Hypothesis**: Apply a personal rule with a literal unmatched opening bracket.
+- **Measurement**: Compare with Python on hosted native-cli using a title starting with an external tag and a trailing wildcard in the pattern.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1711 and the Python CLI in this checkout (2026).
+
+A personal feed rule can start with an unmatched opening bracket. It matches the literal bracket and keeps later wildcards active.
+
+### Native work feed pull with stored records (#1672)
+
+- **Hypothesis**: Rust can read a configured connector into a populated feed once and preserve earlier events without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a recorded connector response, an existing event and a denied connector. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1672.
+
+A single Slack or PagerDuty connector with an environment reference and the default API can ingest into an existing feed.
+The CLI checks the stored rows, policy, batch and team inputs before starting the pull.
+It uses the live source declaration, tracks promises from new rows and runs project memory sync.
+Plugin evidence or team files, team ranking defaults, multiple feed connectors, a custom API, other secret backends and Outlook still go to Python.
+Once a pull starts, an error ends that attempt without another pull.
+
+#### Review cases for feed pull (#1683)
+
+- **Hypothesis**: Preserve whole numbers in stored originals, use the two default searches for an empty query list, show the token hint and match the saved cycle identity.
+- **Measurement**: Compare with Python on hosted native-cli using the page and chat fixtures, a revoked token, a large integer and the existing cycle comparison.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1683 and the Python CLI in this checkout (2026).
+
+The live cycle identity uses the same comma and colon separators as Python.
+Stored originals retain large integers. Empty search lists use the default searches.
+A rejected token reports the connector code and the user token hint.
+
+#### Review cases for proxy and local dates (#1683)
+
+- **Hypothesis**: Hand proxied requests to Python before any write and resolve today on the local date of the message.
+- **Measurement**: Compare with Python on hosted native-cli using a synthetic HTTPS proxy and a Toronto promise made at 02:00 UTC.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1683 and the Python CLI in this checkout (2026).
+
+Feed pull checks the proxy for the connector host before ingest. A promise due today uses the date of the message in the configured time zone.
+
+### Native work feed add with stored records (#1675)
+
+- **Hypothesis**: Rust can ingest valid events alongside stored events and keep their originals without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a new event, an update and a rejected input. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1675.
+
+`work feed add FILE` checks all JSON lines before storing a batch, including a plugin's namespaced events.
+Ingest uses the same stored-event reader, promise tracking and memory sync as a pull.
+A malformed later line hands over before the first row is written.
+Python still handles stdin, raw tool replies, unsupported field types and plugin-provided rosters.
+
+#### Review cases for feed import (#1714)
+
+- **Hypothesis**: Keep a whole number above 64 bits and fall back from a null project title to its name on a repeat import.
+- **Measurement**: Compare with Python on hosted native-cli using a repeated import with a null title and a nested large integer.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
+
+Import keeps large integer fields in the original JSON. A missing, empty or null project title falls back to the project name.
+
+#### Review cases for imported meeting notes (#1714)
+
+- **Hypothesis**: Keep the signal empty for meeting notes that say a pilot is live.
+- **Measurement**: Compare with Python on hosted native-cli using a plugin import with the owner as author.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
+
+Imported meeting notes keep an empty signal even when the author writes that a pilot is live.

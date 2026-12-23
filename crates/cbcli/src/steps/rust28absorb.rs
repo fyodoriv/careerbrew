@@ -43,6 +43,7 @@
 //! and goes to Python.
 #[path = "rust28absorb_link.rs"]
 mod refs;
+pub(super) use refs::no_reader;
 #[path = "rust29n_absorb.rs"]
 mod rest29;
 

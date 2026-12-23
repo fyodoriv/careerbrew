@@ -16,14 +16,12 @@
 //! Wave 4 adds, each only in the case described at its handler:
 //! - `work team add` and `work team remove` (a plain roster, no feed data
 //!   for a write, their errors in any folder),
-//! - `work team feed` and `work feed retriage` with no feed data,
+//! - `work team feed` with matching events and `work feed retriage` with retained originals,
 //! - `work feed mark` with stored events, and both mark and research with no events (their
 //!   `FeedError` lines).
 //!
-//! Wave 7 adds the `FeedError` lines Python prints before it reads or
-//! writes any feed data:
-//! - `work feed add FILE` with an input that has no events, or whose first
-//!   non-blank line can never be JSON (no `--plugin`, no `--source`),
+//! File ingest and early errors:
+//! - `work feed add FILE` with JSONL events or an early input error,
 //! - `work feed transcript` with no `feed_tool_sources`, or with a tool map
 //!   and no transcript file,
 //! - `work feed cycle` with no required source or a stored direct batch.
@@ -90,7 +88,10 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "work.promo" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+    if matches!(name, "work.promo" | "work.feed.add")
+        && ctx.plugins_present()
+        && !ctx.root.join("plugins").is_dir()
+    {
         return None;
     }
     let show_name = name == "work.team.add" && ctx.terminal_write()?;
@@ -166,7 +167,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.team.list" => lines(team_list(args, ctx)?),
         "work.team.add" => one(team_add(args, ctx, show_name)?),
         "work.team.remove" => one(team_remove(args, ctx)?),
-        "work.team.feed" => one(team_feed(args, ctx)?),
+        "work.team.feed" => team_feed(args, ctx, &terms),
         "work.feed.retriage" => one(feed_retriage(ctx)?),
         "work.feed.mark" => one(feed_mark(args, ctx)?),
         "work.feed.research" => one(feed_research(args, ctx)?),
@@ -950,18 +951,56 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-/// `work feed retriage` with no feed data: nothing to triage again.
+/// Re-run rules on retained originals. The library reads the latest rows
+/// under the feed lock and preserves manual decisions and agent reviews.
 fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
+    use super::rust14::{event_version_ok, get, read_yaml, string};
+    use careerbrew_feed::feed;
     let root = &ctx.root;
-    if !retriage_trivial(root) {
+    let context = vault_context()?;
+    let store = context.store();
+    team_rows(&store, root)?;
+    if retriage_trivial(root) {
+        let changed = retriage(ctx)?;
+        return done(format!(
+            "triaged 0 event(s) with kept originals again: {changed} changed\n"
+        ));
+    }
+    if !event_version_ok()
+        || !dirs_ok(root, &["work", "feed"])
+        || !plain_or_absent(&feed::feed_dir(root).join(".lock"))
+    {
         return None;
     }
-    // `team.matcher()` loads the roster; a shape Python cannot load stops it.
-    team_rows(&vault_context()?.store(), root)?;
-    let changed = retriage(ctx)?;
-    done(format!(
-        "triaged 0 event(s) with kept originals again: {changed} changed\n"
-    ))
+    let rules = read_yaml(root, "work/feed-rules.yaml")?;
+    if !matches!(get(&rules, "rules"), None | Some(Canon::List(_))) {
+        return None;
+    }
+    feed::rules(root).ok()?;
+    for path in [feed::events_path(root), feed::originals_path(root)] {
+        if !plain_or_absent(&path) {
+            return None;
+        }
+        for row in store.read_jsonl(&path, false).ok()? {
+            string(&row, "id")?;
+            string(&row, "at")?;
+            for key in ["text", "origin", "ask_mark", "ask_marked_at"] {
+                if !matches!(get(&row, key), None | Some(Canon::Str(_))) {
+                    return None;
+                }
+            }
+            if !matches!(get(&row, "marked"), None | Some(Canon::Bool(_))) {
+                return None;
+            }
+        }
+    }
+    match feed::retriage(root) {
+        Ok(stats) => done(format!(
+            "triaged {} event(s) with kept originals again: {} changed\n",
+            stats["events"], stats["changed"]
+        )),
+        Err(e) => cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
+    }
 }
 
 /// True for a `CAREERBREW_NOW` that `datetime.fromisoformat` reads (or none):
@@ -1020,29 +1059,121 @@ fn clock_ok() -> bool {
     }
 }
 
-/// `work team feed` with no feed events: no priority setting, team or
-/// projects file to read, and a clock Python reads.
-fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+/// Each displayed event and research entry is one Python `say` call.
+fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use careerbrew_feed::{cli, feed};
+    use serde_json::Value;
     let root = &ctx.root;
     let days = args.int("days")?;
-    args.int("top")?;
-    if !(-3650..=3650).contains(&days)
-        || !clock_ok()
-        || !dirs_ok(root, &["work", "feed"])
-        || !absent(&root.join("work/feed/events.jsonl"))
-        || !absent(&root.join("work/projects.yaml"))
-        || super::rust18::peek_map_yaml(&root.join("settings.yaml")).is_none_or(|settings| {
-            settings.contains_key("project_priority") || settings.contains_key("selected_team")
-        })
-    {
+    let top = args.int("top")?;
+    if !(-3650..=3650).contains(&days) || !clock_ok() || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
-    // Python stops on a time zone it does not know.
     super::rust18::zone_file_name(ctx)?;
-    make_dirs(root, &["work", "feed"])?;
-    done(format!(
-        "no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
-    ))
+    let settings = super::rust18::peek_map_yaml(&root.join("settings.yaml"))?;
+    if settings.contains_key("selected_team") {
+        return None;
+    }
+    let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
+    let path = feed::events_path(root);
+    if absent(&path) {
+        if !absent(&root.join("work/projects.yaml")) || settings.contains_key("project_priority") {
+            return None;
+        }
+        make_dirs(root, &["work", "feed"])?;
+        return done(say_text(&empty, terms));
+    }
+    if !plain_or_absent(&path) || !super::rust14::context_ok(ctx) {
+        return None;
+    }
+    if let Some(priority) = settings.get("project_priority") {
+        if !priority.as_array()?.iter().all(Value::is_string) {
+            return None;
+        }
+    }
+    let projects = super::rust18::peek_map_yaml(&root.join("work/projects.yaml"))?;
+    if let Some(records) = projects.get("projects") {
+        for project in records.as_object()?.values() {
+            project.as_object()?;
+            if let Some(sources) = project.get("sources") {
+                if !sources.as_array()?.iter().all(Value::is_object) {
+                    return None;
+                }
+            }
+        }
+    }
+    for row in vault_context()?.store().read_jsonl(&path, false).ok()? {
+        super::rust14::string(&row, "id")?;
+        super::rust14::string(&row, "at")?;
+        for key in ["team", "links", "research"] {
+            if !matches!(super::rust14::get(&row, key), None | Some(Canon::List(_))) {
+                return None;
+            }
+        }
+    }
+    let rows = cli::team_feed_rows(root, days).ok()?;
+    if rows.is_empty() {
+        return done(say_text(&empty, terms));
+    }
+    let mut out = say_text(&cli::team_feed_summary(&rows, days), terms);
+    if hidden(ctx) {
+        out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
+        return done(out);
+    }
+    let limit = if top < 0 {
+        rows.len().saturating_sub(top.unsigned_abs() as usize)
+    } else {
+        top as usize
+    };
+    let names = |values: &Value| -> Option<String> {
+        Some(
+            values
+                .as_array()?
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()?
+                .join(", "),
+        )
+    };
+    for row in rows.iter().take(limit) {
+        let at = row["at"]
+            .as_str()?
+            .chars()
+            .take(16)
+            .collect::<String>()
+            .replace('T', " ");
+        let team = names(&row["team"])?;
+        let projects = names(&row["projects"])?;
+        let label = if projects.is_empty() {
+            "no project"
+        } else {
+            projects.as_str()
+        };
+        let line = format!(
+            "- {at} {team}: {}  [{label}]  ({})",
+            row["title"].as_str()?,
+            row["id"].as_str()?
+        );
+        out.push_str(&say_text(&line, terms));
+        for entry in row["research"].as_array().into_iter().flatten() {
+            let note = if entry["opened"].as_bool()? {
+                entry["summary"].as_str()?.to_owned()
+            } else {
+                format!("not opened: {}", entry["reason"].as_str()?)
+            };
+            out.push_str(&say_text(
+                &format!("    {}: {note}", entry["url"].as_str()?),
+                terms,
+            ));
+        }
+        for url in row["to_research"].as_array()? {
+            out.push_str(&say_text(
+                &format!("    {}: not researched yet", url.as_str()?),
+                terms,
+            ));
+        }
+    }
+    done(out)
 }
 
 /// True when `feed._locked()` can be taken and finds no events file.
@@ -1614,17 +1745,11 @@ fn json_start(c: char) -> bool {
     matches!(c, '"' | '{' | '[' | 'n' | 't' | 'f' | 'N' | 'I' | '-') || c.is_ascii_digit()
 }
 
-/// `work feed add FILE` (no `--plugin`, no `--source`): Python reads the
-/// file, `json.loads` of the whole text fails, and then either no line has
-/// an event ("no events in the input") or the first non-blank line is not
-/// JSON. Any input that could hold an event goes to Python.
+/// Validate all lines before ingest. Stdin cannot be read twice on hand-over.
 fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let file = args.text("file")?;
-    if args.text("plugin").is_some_and(|p| !p.is_empty())
-        || args.text("source").is_some_and(|s| !s.is_empty())
-    {
-        return None;
-    }
+    let plugin = args.text("plugin").unwrap_or("");
+    let source = args.text("source").unwrap_or("");
     // `-` reads stdin; `~` is `expanduser`.
     if file.is_empty() || file == "-" || file.starts_with('~') {
         return None;
@@ -1656,10 +1781,13 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let first = line.trim_start_matches([' ', '\t']).chars().next()?;
         if json_start(first) {
-            return None;
+            return ingest_file(ctx, &text, plugin, source);
         }
         verdict = Some(n + 1);
         break;
+    }
+    if !plugin.is_empty() || !source.is_empty() {
+        return None;
     }
     let message = match verdict {
         Some(n) => format!("line {n}: not JSON {LINE_FIX}"),
@@ -1667,6 +1795,71 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     make_dirs(&ctx.root, &[])?;
     cli_error(ctx, "work.feed", "feederror", &message)
+}
+
+fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outcome> {
+    use super::rust09::populated::{memory, ready, Ingest};
+    use careerbrew_feed::feed;
+    use serde_json::Value;
+    if !plugin.is_empty()
+        && (!ctx.plugins_present()
+            || !careerbrew_setup::redaction::installed()?
+                .iter()
+                .any(|p| p.name == plugin))
+    {
+        return None;
+    }
+    // Raw tool envelopes have their own schema. Only accept the JSONL
+    // form here, including a one-event file. Python coerces non-text
+    // fields differently from serde_json.
+    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+        let row: Value = serde_json::from_str(line).ok()?;
+        for key in ["id", "at", "title"] {
+            row.get(key)?.as_str()?;
+        }
+        for key in [
+            "actor",
+            "actor_id",
+            "source",
+            "kind",
+            "title",
+            "text",
+            "url",
+            "thread",
+            "channel",
+            "from",
+            "status",
+            "importance",
+        ] {
+            if row.get(key).is_some_and(|v| !v.is_string() && !v.is_null()) {
+                return None;
+            }
+        }
+        if row.get("tags").is_some_and(|v| !v.is_array())
+            || row
+                .get("source")
+                .and_then(Value::as_str)
+                .is_some_and(|v| !v.is_empty() && v.trim().is_empty())
+        {
+            return None;
+        }
+        feed::clean(&row, "event").ok()?;
+    }
+    let allowed = ready(ctx)?;
+    let result = match feed::add_lines(&ctx.root, text, plugin, source, &Ingest(&ctx.root)) {
+        Ok(stats) => stats,
+        Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
+    };
+    let mut stdout = format!("added {} event(s), updated {}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
+    if !memory(ctx, allowed, &mut stdout) {
+        return cli_error(
+            ctx,
+            "work.feed",
+            "oserror",
+            "could not update project memory",
+        );
+    }
+    done(stdout)
 }
 
 // ---------- wave 8: day inbox ----------

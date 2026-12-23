@@ -2,9 +2,9 @@
 //! `runs.checkup`, `report.finish`; issue #452).
 //!
 //! It serves the usual personal-machine run natively: a personal role, no
-//! `work/projects.yaml` (no stale source), a clean privacy scan of the
+//! project refresh to run, a clean privacy scan of the
 //! checkout, and a promo coverage `promo.assess` reads as Rust does
-//! (`rust18::assessment`). It writes `checkup.json`, the `checkup` event
+//! (`rust18::coverage_assessment`). It writes `checkup.json`, the `checkup` event
 //! row and the run page as Python does.
 //!
 //! rust-29a: a `profile.yaml`, a `sensitive-terms.txt` and installed
@@ -24,8 +24,8 @@
 //! Every other run returns None, and `rust28a` hands it over to the
 //! checkout's Python as before: a run without `--offline` that has an
 //! evidence source to read (see `collect_free`), a corporate role, a
-//! projects file, a privacy finding or an unfinished scan, an unknown
-//! ladder or level, long-term goals, a `checkup.json` that is not a map
+//! project refresh, a privacy finding or an unfinished scan, an unknown
+//! ladder or level, unreadable goals, a `checkup.json` that is not a map
 //! with a number or null `coverage`, a coverage that sits on a rounding
 //! tie, a venv Python built for another CPU than this binary, a plugin or
 //! terms input `careerbrew_setup::redaction` refuses, a plugin step whose
@@ -44,7 +44,8 @@
 use super::super::rust18;
 use super::super::rust28c_ready::{finish_checks, pages_on, CheckRow, Checks};
 use super::super::unowned::{
-    canon_int, emit_fields, repo_root, reports_folder, review_clock_ok, shown_root, summaries,
+    canon_int, emit_fields, os_error_name, repo_root, reports_folder, review_clock_ok, shown_root,
+    summaries,
 };
 use super::super::Ctx;
 use crate::args::Parsed;
@@ -466,6 +467,123 @@ fn stored_ids_ok(store: &careerbrew_vault::store::Store, path: &Path) -> Option<
     Some(())
 }
 
+/// Match checkup.projects_step in file order. An online refresh can run
+/// connectors, so decide that hand-over before collecting any evidence.
+fn projects_step(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+    offline: bool,
+    plugins: &[Installed],
+) -> Option<CheckRow> {
+    use super::super::rust24::{get, load_projects, plain_map, printable, truthy};
+    let mut bad_memory = Vec::new();
+    let mut stale = Vec::new();
+    let now = rust18::py_now_utc(ctx)?;
+    for (name, project) in load_projects(store, &ctx.root)? {
+        let record = plain_map(&project)?;
+        if !printable(&name) {
+            return None;
+        }
+        match get(record, "memory") {
+            Some(Canon::Str(path))
+                if Path::new(path)
+                    .file_name()
+                    .is_some_and(|n| n == "MEMORY.md") =>
+            {
+                bad_memory.push(name.clone());
+            }
+            Some(Canon::Str(_) | Canon::Null) | None => (),
+            _ => return None,
+        }
+        let limit = match get(record, "stale_after_days") {
+            None => 7,
+            Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
+            _ => return None,
+        };
+        let limit = chrono::Duration::try_days(limit)?;
+        if get(record, "archived_at").is_some_and(truthy) {
+            continue;
+        }
+        let Canon::List(sources) = get(record, "sources")? else {
+            return None;
+        };
+        for source in sources {
+            let fields = plain_map(source)?;
+            let (Canon::Str(kind), Canon::Str(reference)) =
+                (get(fields, "kind")?, get(fields, "ref")?)
+            else {
+                return None;
+            };
+            if !printable(kind) || !printable(reference) {
+                return None;
+            }
+            match get(fields, "reference") {
+                Some(Canon::Bool(true)) => continue,
+                Some(Canon::Bool(false)) => (),
+                None if reference.contains("://") => {
+                    // A plugin policy can turn a URL into a reference.
+                    if !plugins.is_empty() {
+                        return None;
+                    }
+                    if !super::super::rust28absorb::no_reader(reference)?.is_empty() {
+                        continue;
+                    }
+                }
+                None => (),
+                _ => return None,
+            }
+            let age = match get(fields, "checked_at") {
+                None | Some(Canon::Null) => None,
+                Some(Canon::Str(stamp)) if stamp.is_empty() => None,
+                Some(Canon::Str(stamp)) => {
+                    let age = now - chrono::DateTime::parse_from_rfc3339(stamp).ok()?;
+                    if age <= limit {
+                        continue;
+                    }
+                    // Python sorts the rounded age. Leave half-tenths to Python.
+                    let micros = age.num_microseconds()?;
+                    if micros % 8_640_000_000 == 4_320_000_000 {
+                        return None;
+                    }
+                    Some((micros as f64 / 8_640_000_000.0).round() as i64)
+                }
+                _ => return None,
+            };
+            if !offline
+                || plugins
+                    .iter()
+                    .any(|p| p.manifest.get("agent_reads").is_some())
+            {
+                return None;
+            }
+            stale.push((age, name.clone(), kind.clone(), reference.clone()));
+        }
+    }
+    if let Some(first) = bad_memory.first() {
+        return Some(row(
+            &format!(
+                "project notes paths ({} point at a MEMORY.md index)",
+                bad_memory.join(", ")
+            ),
+            false,
+            &format!("careerbrew work project memory {first} <folder or file>"),
+        ));
+    }
+    // Never checked first. Keep the first source in file order for ties.
+    let Some((_, name, kind, reference)) = stale.iter().min_by_key(|s| s.0.map(std::cmp::Reverse))
+    else {
+        return Some(row("project sources fresh (0 stale)", true, ""));
+    };
+    Some(row(
+        &format!(
+            "project sources fresh ({} stale; stalest: {name} {kind} {reference})",
+            stale.len()
+        ),
+        false,
+        &format!("read it, then careerbrew work project check {name} {reference}"),
+    ))
+}
+
 /// Runs `checkup` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let offline = args.flag("offline");
@@ -473,10 +591,6 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if careerbrew_setup::machine::role().ok()? == "corporate" {
-        return None;
-    }
-    if ctx.root.join("work").join("projects.yaml").exists() || ctx.root.join("goals.yaml").exists()
-    {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -491,6 +605,30 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter(|(_, same)| !same)
         .count();
+    if !plugins.is_empty()
+        && (!absent(&ctx.root.join("goals.yaml")) || !absent(&ctx.root.join("work/projects.yaml")))
+    {
+        let layers = ctx.team_layers()?;
+        if layers.contains_key("ladder") || layers.contains_key("target_level") {
+            return None;
+        }
+    }
+    let projects = projects_step(ctx, &store, offline, &plugins)?;
+    if !absent(&ctx.root.join("goals.yaml")) {
+        super::super::rust21::goals_readable(&context)?;
+        let goals = rust18::peek_map_yaml(&ctx.root.join("goals.yaml"))?;
+        if let Some(items) = goals.get("long_term") {
+            for item in items.as_array()? {
+                if item
+                    .as_object()?
+                    .get("text")
+                    .is_some_and(|text| !text.is_string())
+                {
+                    return None;
+                }
+            }
+        }
+    }
     let steps = plugin_steps(&plugins)?;
     // Once a plugin command starts, the run is never handed over (Python
     // would run it again). So every hand-over a later step could need is
@@ -539,7 +677,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let status = careerbrew_vault::bulk::status(&store).ok()?;
     let plaintext = status.files - status.sealed;
     let sealed_bad = status.enabled && plaintext > 0;
-    let asm = rust18::assessment(args, ctx)?;
+    let asm = rust18::coverage_assessment(args, ctx)?;
     let state = ctx.root.join("checkup.json");
     let last = match store.read_json(&state, Canon::Map(Vec::new()), true).ok()? {
         Canon::Map(pairs) => number(
@@ -560,7 +698,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
 
     let mut rows = vec![
-        row("project sources fresh (0 stale)", true, ""),
+        projects,
         row("pull-only clone (personal role: not required)", true, ""),
         row(
             "no cloud-synced data or backups (personal role: not required)",
@@ -593,43 +731,53 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ""
             },
         ),
-        if offline {
-            row("evidence collect (skipped: --offline)", true, "")
-        } else {
-            row("evidence collect 0 new, 0 source error(s)", true, "")
-        },
-        row(&format!("promo coverage {pct:.0}% ({delta})"), true, ""),
     ];
-    if !offline {
-        // `evidence.collect` with no source: the folders `paths.sub` makes,
-        // the lock file `store.upsert_jsonl` opens, then its row.
+    // Python catches errors per step. Once collection starts a hand-over
+    // would repeat the event or the write.
+    if offline {
+        rows.push(row("evidence collect (skipped: --offline)", true, ""));
+    } else {
         let work = ctx.root.join("work");
-        std::fs::create_dir_all(work.join("feed")).ok()?;
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(work.join(".evidence.jsonl.lock"))
-            .ok()?;
-        emit_fields(
-            &ctx.root,
-            "work.collect",
-            &[
-                ("status", Canon::Str("ok".into())),
-                ("new", canon_int(0)),
-                ("errors", canon_int(0)),
-            ],
-        );
+        let lock = fs::create_dir_all(work.join("feed")).and_then(|()| {
+            fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(work.join(".evidence.jsonl.lock"))
+        });
+        match lock {
+            Err(error) => rows.push(row("collect", false, os_error_name(&error))),
+            Ok(_) => {
+                emit_fields(
+                    &ctx.root,
+                    "work.collect",
+                    &[
+                        ("status", Canon::Str("ok".into())),
+                        ("new", canon_int(0)),
+                        ("errors", canon_int(0)),
+                    ],
+                );
+                rows.push(row("evidence collect 0 new, 0 source error(s)", true, ""));
+            }
+        }
     }
     // `coverage_step` saves this run's coverage, then `checkup.run` logs.
-    store
-        .write_json(
-            &state,
-            &Canon::Map(vec![
-                (Canon::Str("at".into()), Canon::Str(asm.at.clone())),
-                (Canon::Str("coverage".into()), Canon::Float(asm.overall)),
-            ]),
-        )
-        .ok()?;
+    match store.write_json(
+        &state,
+        &Canon::Map(vec![
+            (Canon::Str("at".into()), Canon::Str(asm.at.clone())),
+            (Canon::Str("coverage".into()), Canon::Float(asm.overall)),
+        ]),
+    ) {
+        Ok(()) => rows.push(row(
+            &format!("promo coverage {pct:.0}% ({delta})"),
+            true,
+            "",
+        )),
+        Err(careerbrew_vault::atomic::StoreError::Io(error)) => {
+            rows.push(row("coverage", false, os_error_name(&error)))
+        }
+        Err(_) => return Some(not_finished(ctx, "could not save checkup coverage")),
+    }
     // `checkup.plugin_steps` runs after the other steps, as in Python. From
     // the first command on, a failure is answered here (see `StepFail`).
     for step in &steps {

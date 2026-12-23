@@ -325,7 +325,7 @@ pub(super) fn pages_link(reference: &str) -> Option<bool> {
 /// `projects.no_reader(ref, kind)` with no plugin installed (every host is
 /// allowed and no plugin reads for the agent): the sign-in host reason, or
 /// "" when careerbrew can try.
-pub(super) fn no_reader(reference: &str) -> Option<String> {
+pub(in crate::steps) fn no_reader(reference: &str) -> Option<String> {
     if !reference.contains("://") {
         return Some(String::new());
     }

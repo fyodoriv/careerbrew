@@ -1,4 +1,4 @@
-//! Component CLI adapters and feed output shared with the native CLI.
+//! Component CLI adapters, and feed and team output shared with the native CLI.
 
 use crate::{feed, field, text, transcript, ComponentProvider, Result};
 use chrono::TimeDelta;
@@ -189,24 +189,26 @@ pub fn team_feed_command(root: &Path, days: i64) -> Value {
             if rows.is_empty() {
                 return invocation(0, format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"));
             }
-            let research = rows
-                .iter()
-                .map(|row| {
-                    row["to_research"]
-                        .as_array()
-                        .map(Vec::len)
-                        .unwrap_or_default()
-                })
-                .sum::<usize>();
-            let matched = rows
-                .iter()
-                .filter(|row| !row["projects"].as_array().is_none_or(Vec::is_empty))
-                .count();
-            invocation(
-                0,
-                format!("{} teammate event(s) in the last {days} day(s): {matched} match a project (with project memory sync on, their notes go to its memory file), {} match none; {research} link(s) to research\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n", rows.len(), rows.len() - matched),
-            )
+            invocation(0, format!("{}\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n", team_feed_summary(&rows, days)))
         }
         Err(error) => invocation(2, format!("error: {}\n", error.message)),
     }
+}
+
+/// Counts include every kept row, before the terminal's display limit.
+pub fn team_feed_summary(rows: &[Value], days: i64) -> String {
+    let research = rows
+        .iter()
+        .map(|row| {
+            row["to_research"]
+                .as_array()
+                .map(Vec::len)
+                .unwrap_or_default()
+        })
+        .sum::<usize>();
+    let matched = rows
+        .iter()
+        .filter(|row| !row["projects"].as_array().is_none_or(Vec::is_empty))
+        .count();
+    format!("{} teammate event(s) in the last {days} day(s): {matched} match a project (with project memory sync on, their notes go to its memory file), {} match none; {research} link(s) to research", rows.len(), rows.len() - matched)
 }

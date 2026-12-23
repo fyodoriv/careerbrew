@@ -899,7 +899,7 @@ fn gate_rows_ok(path: &Path) -> bool {
 }
 
 /// Python's exception class name for an `OSError` of this kind.
-fn os_error_name(error: &std::io::Error) -> &'static str {
+pub(super) fn os_error_name(error: &std::io::Error) -> &'static str {
     use std::io::ErrorKind;
     match error.kind() {
         ErrorKind::PermissionDenied => "PermissionError",
