@@ -663,6 +663,8 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let port = args.int("port").unwrap_or(DEFAULT_PORT);
     if let Some(mut front) = native_serve_command(port, ctx) {
+        // `exec` replaces this process, so `main` cannot count it (#1682).
+        crate::handovers::record("serve", false);
         let _ = front.exec();
     }
     serve_here(port, ctx);
@@ -767,6 +769,8 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     // Python ends with 0 on Ctrl-C and by the signal on SIGTERM.
     server::exit_on_signals(&[2]);
     state.start_asks_warmer();
+    // The server ends by a signal, so `main` cannot count it (#1682).
+    crate::handovers::record("serve", false);
     server::run(listener, state);
     std::process::exit(0)
 }

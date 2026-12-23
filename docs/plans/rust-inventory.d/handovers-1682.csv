@@ -1,2 +1,2 @@
-crates/cbcli/src/handovers.rs,keep-native,rust-00,Local count of hand-overs to Python (#1682)
+crates/reports/src/handovers.rs,keep-native,rust-00,Local count of hand-overs to Python (#1682)
 crates/cbcli/tests/handovers.rs,keep-native,rust-00,Binary checks for the hand-over count (#1682)

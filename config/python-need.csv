@@ -285,6 +285,7 @@ work.team.remove,init,native,handled
 GET /api/changes,init,native,native-route
 GET /api/tab-key,init,native,native-route
 GET /api/ping,init,native,native-route
+GET /api/handovers,init,native,native-route
 GET /api/overview,init,native,ported
 GET /api/today,init,native,ported
 GET /api/week,init,native,ported
@@ -636,6 +637,7 @@ work.team.remove,plugin,native,handled
 GET /api/changes,plugin,native,native-route
 GET /api/tab-key,plugin,native,native-route
 GET /api/ping,plugin,native,native-route
+GET /api/handovers,plugin,native,native-route
 GET /api/overview,plugin,native,ported
 GET /api/today,plugin,native,ported
 GET /api/week,plugin,native,ported
@@ -987,6 +989,7 @@ work.team.remove,tty,native,handled
 GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route
 GET /api/ping,tty,native,native-route
+GET /api/handovers,tty,native,native-route
 GET /api/overview,tty,native,ported
 GET /api/today,tty,native,ported
 GET /api/week,tty,native,ported

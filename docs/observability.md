@@ -214,13 +214,15 @@ A line holds the command, the caller (`terminal`, `pipe`, `web`, `watcher`) and 
 Nothing sends it anywhere, and `CAREERBREW_EVENTS=off` stops it.
 
 Run `target/release/careerbrew-native __handovers` for the last 7 days, most frequent first.
+The Review view of the web app shows the same count with the 10 most frequent commands, on the Rust web server only (`web_server: native`).
 `scripts/doctor.sh` prints the summary line.
 
 The count does not include these calls:
 
 - a command that `config/native-routes.txt` routes to Python,
 - a run with `CAREERBREW_NATIVE=off` or with no built binary,
-- a web view that the native web server forwards to the Python server.
+- a web view that the native web server forwards to the Python server,
+- a web program that `careerbrew open` starts from `CAREERBREW_WEB_BIN`: it is not counted as `serve`.
 
 ## Health check
 

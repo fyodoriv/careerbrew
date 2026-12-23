@@ -148,6 +148,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),
     get("/api/tab-key", Native),
     get("/api/ping", Native),
+    get("/api/handovers", Native),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Ported("rust-17")),
     get("/api/week", Ported("rust-17")),
@@ -805,6 +806,9 @@ impl State {
                 ("ok", J::Bool(true)),
                 ("warm", json::s(self.response_cache.warm_state(&self.ctx))),
             ])),
+            // This machine's hand-overs to Python (#1682). Python has no such
+            // route: the count exists for the native program only.
+            "/api/handovers" => Some(handovers_get()),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
@@ -1355,6 +1359,24 @@ pub fn run(listener: TcpListener, state: Arc<State>) {
     }
 }
 
+/// Counts and command names only.
+fn handovers_get() -> J {
+    let found = careerbrew_reports::handovers::summary();
+    let number = |value: u64| J::Int(i64::try_from(value).unwrap_or(i64::MAX));
+    let commands = found.commands.iter().take(10).map(|(command, count)| {
+        json::obj(vec![
+            ("command", json::s(command.clone())),
+            ("count", number(*count)),
+        ])
+    });
+    json::obj(vec![
+        ("calls", number(found.calls)),
+        ("handed", number(found.handed)),
+        ("share", found.share().map_or(J::Null, number)),
+        ("commands", J::List(commands.collect())),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1703,6 +1725,60 @@ mod tests {
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// The body of `the_hand_over_count_needs_the_token`, in its own process:
+    /// the store reads its paths from the environment.
+    #[test]
+    #[ignore = "run by the_hand_over_count_needs_the_token with a synthetic home"]
+    fn handovers_token_child() {
+        let state = State::new(
+            Context::from_env().unwrap(),
+            8765,
+            Some("synthetic".into()),
+            PathBuf::from("web/dist"),
+        );
+        let status = |token: Option<&str>| {
+            let mut headers = vec![("Host".to_owned(), "127.0.0.1:8765".to_owned())];
+            headers.extend(token.map(|t| ("X-Careerbrew-Token".to_owned(), t.to_owned())));
+            let request = Request {
+                method: "GET".into(),
+                target: "/api/handovers".into(),
+                headers,
+                http09: false,
+            };
+            match state.handle(&request, b"") {
+                Outcome::Answer(response) => response.status,
+                Outcome::Forward(step) => panic!("forwarded to {step}"),
+            }
+        };
+        assert_eq!(status(None), 401);
+        assert_eq!(status(Some("wrong")), 401);
+        assert_eq!(status(Some("synthetic")), 200);
+    }
+
+    #[test]
+    fn the_hand_over_count_needs_the_token() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "server::tests::handovers_token_child",
+                "--ignored",
+            ])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout);
