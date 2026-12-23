@@ -230,4 +230,21 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         std::fs::read_to_string(root.join("jobs/chosen.json")).unwrap(),
         "[1]\n"
     );
+    write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority: ['Synthetic=PLAN-*']\n",
+    );
+    let (status, draft) = request_with_body(
+        &state,
+        "POST",
+        "/api/pm/draft",
+        br#"{"day":"2026-11-20","text":"Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review"}"#,
+    );
+    assert_eq!(status, 200);
+    assert_eq!(draft, json!({"saved":true,"edited":true}));
+    let content = std::fs::read_to_string(root.join("day/pm-2026-11-20.md")).unwrap();
+    assert_eq!(
+        content,
+        "Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review"
+    );
 }

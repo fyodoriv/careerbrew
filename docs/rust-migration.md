@@ -11752,12 +11752,15 @@ The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
 
 A request goes to Python, before anything is sent, when:
 
-- a plugin is installed, a project is ranked, or `work/projects.yaml` exists;
 - the text names a PR or ticket with no link, so Python words the refusal;
 - a proxy or a host policy applies to `slack.com`, or the token does not resolve;
 - a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
 - a source or connector list does not read as Python reads it.
 
+Draft and send check ticket links using the effective ranked project setting.
+Send checks the saved project data and uses the first Slack source in the
+shared inventory, including installed plugin sources. It checks the page's
+destination against current settings before it resolves a token.
 After the send call nothing forwards, so one request is never posted by both servers.
 The guards of `send_pm` are ported.
 A request that names no destination is refused, and so is a destination that changed.

@@ -210,7 +210,6 @@ fn a_proxy_or_a_host_policy_is_handed_over() {
 
 #[test]
 fn what_python_must_do_is_handed_over() {
-    let ranked = "pm_slack: '#synthetic'\nproject_priority: [synthetic]\n";
     let unset = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_OTHER'}\n";
     let number = "connectors:\n- {kind: slack, token: 5}\n";
     let sources = "sources:\n- {kind: slack, token: 'env:CB_SYNTH_OTHER'}\n";
@@ -228,8 +227,6 @@ fn what_python_must_do_is_handed_over() {
             "update\u{200d}1",
         ),
         (Some(("plugins.lock.json", "{}")), "update"),
-        (Some(("work/projects.yaml", "projects: {}\n")), "update"),
-        (Some(("settings.yaml", ranked)), "update"),
         (Some(("settings.yaml", "pm_slack: 5\n")), "update"),
         (Some(("settings.yaml", "pm_slack: \"\\x1f\"\n")), "update"),
         (Some(("work/connectors.yaml", unset)), "update"),
@@ -251,6 +248,37 @@ fn what_python_must_do_is_handed_over() {
             "{extra:?} {text:?}"
         );
     }
+}
+
+#[test]
+fn configured_plugin_and_ranked_project_choose_the_expected_slack_source() {
+    let dir = home([
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "pm_slack: '#synthetic'\nproject_priority: ['Synthetic=PLAN-*']\n",
+        ),
+        ("work/projects.yaml", "projects: {}\n"),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+        ),
+        (
+            "plugins/sample/careerbrew-plugin.yaml",
+            "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
+        ),
+        ("plugins/sample/sources.yaml", SLACK),
+    ]);
+    let text = "Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review";
+    let body = json!({"text": text, "to": "#synthetic"});
+    at(dir.path(), "2026-11-20T10:00", |ctx| {
+        let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+            .expect("native PM route")
+            .expect("valid destination and linked content");
+        assert_eq!(message.token, "synthetic");
+        let body: Value = serde_json::from_str(&message.body).unwrap();
+        assert_eq!(body, json!({"text": text, "channel": "#synthetic"}));
+    });
 }
 
 #[test]

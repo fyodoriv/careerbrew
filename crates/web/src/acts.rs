@@ -397,16 +397,9 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     if !iso_date(&day) || note.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
     }
-    // A ranked project (or a plugin's) changes which words are ticket keys.
-    if ctx.root.join("plugins.lock.json").exists() {
-        return None;
-    }
     let settings = crate::views::effective_values(ctx)?;
     let (_, ranked) = settings.iter().find(|(key, _)| key == "project_priority")?;
-    if ranked.as_array().is_none_or(|rows| !rows.is_empty()) {
-        return None;
-    }
-    if !reads_like_python(&note) || careerbrew_day::pm_checks::unlinked_refs(&note) > 0 {
+    if !reads_like_python(&note) || !crate::pm_send::linked_content(&note, ranked)? {
         return None;
     }
     // The lesson reads these files: a shape it cannot read is Python's.
