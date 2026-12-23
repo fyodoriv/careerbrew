@@ -12618,7 +12618,9 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 
 Saved day-log links decode before date validation. Calendar dates and ISO week
 dates select the same canonical filename as Python while preserving the input
-label in the response. Overview validates installed manifests and returns the
+label in the response. The CLI's `web_daylog_links` fixture compares these
+responses with Python, including missing logs and invalid week days.
+Overview validates installed manifests and returns the
 lock's name, version and base plugin fields. Inbox uses the same plugin source
 inventory as the work feed and resolves inherited project ranks.
 
