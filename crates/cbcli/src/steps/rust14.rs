@@ -724,6 +724,37 @@ fn snooze_clock_ok(minutes: i64) -> bool {
         .all(|secs| zone_offset_at(*secs) == Some(offset))
 }
 
+/// The lists `notify.act` reads from a row have the types it can change.
+fn row_lists_ok(row: &Canon) -> bool {
+    let refs_ok = match get(row, "held_refs") {
+        None | Some(Canon::Null) => true,
+        Some(Canon::List(refs)) => refs.iter().all(|r| matches!(r, Canon::Str(_))),
+        Some(_) => false,
+    };
+    refs_ok
+        && null_or_map(get(row, "snoozed_until_by_ref"))
+        && matches!(get(row, "snoozes"), None | Some(Canon::List(_)))
+}
+
+/// Some when `notify.act <id> read` will succeed here; nothing is written.
+pub(super) fn readable(ctx: &Ctx, id: &str) -> Option<()> {
+    if !event_version_ok() || !printable(id) {
+        return None;
+    }
+    if !notify_settings_ok(&read_yaml(&ctx.root, "settings.yaml")?) {
+        return None;
+    }
+    let (state, items, _) = notify_state(&ctx.root)?;
+    let known = |row: &Canon| matches!(row, Canon::Map(_)) && string(row, "id").is_some();
+    if !plain(&state) || !items.iter().all(known) {
+        return None;
+    }
+    let row = items.iter().find(|row| string(row, "id") == Some(id))?;
+    string(row, "status")?;
+    string(row, "kind")?;
+    row_lists_ok(row).then_some(())
+}
+
 fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !event_version_ok() {
         return None;
@@ -770,15 +801,7 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if kind == "suggestion" && action == "dismiss" {
         return None;
     }
-    let refs_ok = match get(row, "held_refs") {
-        None | Some(Canon::Null) => true,
-        Some(Canon::List(refs)) => refs.iter().all(|r| matches!(r, Canon::Str(_))),
-        Some(_) => false,
-    };
-    if !refs_ok
-        || !null_or_map(get(row, "snoozed_until_by_ref"))
-        || !matches!(get(row, "snoozes"), None | Some(Canon::List(_)))
-    {
+    if !row_lists_ok(row) {
         return None;
     }
     if action == "snooze" {

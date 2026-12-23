@@ -12109,3 +12109,11 @@ A read error or concurrent edit keeps the reference for a later attempt.
 - **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
 - **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
 - **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1698.
+
+#### `notify open <id>` (#1499)
+
+`notify open <id>` is native. It is what a pop-up click runs.
+It marks the notification read, records `notify.act`, and opens `#/notifications/<id>`.
+The web app starts before the mark, so a server that cannot start leaves the notification unread for Python.
+An id the store does not hold, or a row with an unexpected shape, hands over before any write.
+`cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.

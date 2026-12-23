@@ -9,7 +9,7 @@
 //! With no web token yet, it writes the first one as Python does, after
 //! every refusal it can know. Python runs the rare cases: an expired,
 //! unreadable or per-run token, a program on the port, a slow tracked server, a missing native build,
-//! a notification id (marked read first), and a run page. A new server
+//! and a run page. A new server
 //! that fails to launch, save its state or respond ends the command here.
 //!
 //! `checkup --offline` runs natively for the usual personal run
@@ -85,22 +85,28 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// Report pages and notification ids (mark read first) still need Python.
+/// Report pages still need Python. A notification id is marked read before
+/// the browser opens. Every refusal comes before that write; the web app
+/// starts first, so a server that cannot start leaves it unread.
 fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let notify = name == "notify.open";
-    if args.text(if notify { "id" } else { "report" }).is_some() {
+    let id = if notify { args.text("id") } else { None };
+    if !notify && args.text("report").is_some() {
         return None;
     }
-    let view = if notify {
-        "notifications"
-    } else {
-        args.text("view").unwrap_or("today")
+    if let Some(id) = id {
+        super::rust14::readable(ctx, id)?;
+    }
+    let view = match id {
+        Some(id) => format!("notifications/{id}"),
+        None if notify => "notifications".to_owned(),
+        None => args.text("view").unwrap_or("today").to_owned(),
     };
     // Prepare the error path before starting a child. Reading terms after
     // the wait could fail and send a second start to Python.
     let terms = ctx.say_terms()?;
     let mut failed_port = None;
-    let Some((port, url)) = running_url(ctx, view, &mut failed_port) else {
+    let Some((port, url)) = running_url(ctx, &view, &mut failed_port) else {
         let port = failed_port?;
         let mut error =
             super::rust14::cli_error(ctx, name, "runtimeerror", &startup_message(i64::from(port)));
@@ -108,7 +114,7 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(error);
     };
     if notify {
-        return notify_open(&url);
+        return notify_open(ctx, id, &view, &url);
     }
     if !server::open_browser(&url) {
         return outcome(
@@ -118,24 +124,24 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             1,
         );
     }
-    let shown = if view.is_empty() { "today" } else { view };
+    let shown = if view.is_empty() { "today" } else { &view };
     let line = format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}");
     let shown = careerbrew_policy::outputs::redact(&line, &terms);
     outcome(format!("{shown}\n"), 0)
 }
 
-fn notify_open(url: &str) -> Option<Outcome> {
+fn notify_open(ctx: &Ctx, id: Option<&str>, view: &str, url: &str) -> Option<Outcome> {
+    if let Some(id) = id {
+        careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
+    }
     if !server::open_browser(url) {
+        let again = id.map_or_else(String::new, |id| format!(" {id}"));
         return outcome(
-            "could not open a browser here; run `careerbrew notify open` on the machine with your desktop\n"
-                .into(),
+            format!("could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n"),
             1,
         );
     }
-    outcome(
-        "opened the web app in your browser: #/notifications\n".into(),
-        0,
-    )
+    outcome(format!("opened the web app in your browser: #/{view}\n"), 0)
 }
 
 fn startup_message(port: i64) -> String {
