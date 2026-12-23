@@ -792,7 +792,7 @@ pub fn score_item(item: &Value, project: &Value, globs: &[String]) -> usize {
         .iter()
         .map(|ticket| ticket.split('-').next().unwrap_or_default().to_owned())
         .collect::<BTreeSet<_>>();
-    let keys = project_priority::keys(&title, &repo, &url, "", &[]);
+    let keys = project_priority::keys(&raw_title, &repo, &url, "", &[]);
     let mut best = 0usize;
     for source in project["sources"].as_array().into_iter().flatten() {
         let kind = text(field(source, "kind"));

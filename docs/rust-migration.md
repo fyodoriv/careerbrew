@@ -11205,3 +11205,6 @@ The totals cover all eligible rows. Selected teams, plugin priority defaults and
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1713 and the Python CLI in this checkout (2026).
+
+Ticket patterns use the original title to find uppercase ticket keys.
+Channel comparisons still use the lowercase title.
