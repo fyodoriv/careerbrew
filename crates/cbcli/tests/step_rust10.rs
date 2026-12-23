@@ -1415,8 +1415,9 @@ fn a_plugin_without_a_business_grant_is_served() {
     }
 }
 
+// Keep the original test name because it keys the recorded Python answer.
 #[test]
-fn a_plugin_that_grants_business_reading_is_served() {
+fn a_plugin_that_grants_business_reading_refuses() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "guard-10-grant",
