@@ -110,6 +110,8 @@ clock requires seconds while the story pins a local minute.
 - **Pivot**: 1 accepted extra line, changed handoff count or diagnostic mismatch blocks rollout.
 - **Anchor**: [Python 3.12 regular expression syntax](https://docs.python.org/3.12/library/re.html#regular-expression-syntax) (2023).
 
+The runner reads Python’s strict end anchor `\Z` as Rust’s `\z`.
+It preserves an escaped backslash.
 CLI evals accept one final newline at the end of an anchored match.
 The runner checks the complete output first. A blank line or more text
 after an exact match still fails. Use the

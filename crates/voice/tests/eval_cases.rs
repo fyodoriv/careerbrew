@@ -59,29 +59,58 @@ fn case_stream_and_merge_overrides() {
             ]
         }
     ]);
-    for repo in [root, Path::new(ROOT)] {
-        let out = run(repo, root, &["--list"]);
-        assert!(out.status.success(), "{out:?}");
-        let b: Value = serde_json::from_slice(&out.stdout).unwrap();
-        if repo == root {
-            assert_eq!(b[0]["item"], json!({"a":2}));
-            assert_eq!(b[1]["item"], json!({"a":1,"b":5,"c":4}));
-        } else {
-            let live: Vec<_> = b
+    let out = run(root, root, &["--list"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+        json!([
+            {"id":"first","base":{"a":1},"item":{"a":2}},
+            {
+                "id":"second",
+                "first":{"a":1,"b":2},
+                "second":{"a":3,"c":4},
+                "item":{"a":1,"b":5,"c":4}
+            }
+        ])
+    );
+
+    let repo = Path::new(ROOT);
+    let out = run(repo, root, &["--list"]);
+    assert!(out.status.success(), "{out:?}");
+    let actual: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    let mut files: Vec<_> = fs::read_dir(repo.join("evals/cases"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "yaml"))
+        .collect();
+    files.sort();
+    let mut expected_ids = Vec::new();
+    for file in files {
+        let source = fs::read_to_string(file).unwrap();
+        let docs = careerbrew_vault::json_yaml::strict_documents(&source).unwrap();
+        expected_ids.extend(docs.iter().filter_map(|doc| {
+            let case = careerbrew_voice::canon_value(doc);
+            careerbrew_voice::truthy(Some(&case)).then(|| case["id"].as_str().unwrap().to_owned())
+        }));
+    }
+    assert_eq!(actual.len(), expected_ids.len());
+    let actual_ids: Vec<_> = actual
+        .iter()
+        .map(|case| case["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(actual_ids, expected_ids);
+    let live: Vec<_> = actual
+        .iter()
+        .filter(|case| {
+            expected
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|case| {
-                    expected
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .any(|e| e["id"] == case["id"])
-                })
-                .collect();
-            assert_eq!(json!(live), expected);
-        }
-    }
+                .any(|e| e["id"] == case["id"])
+        })
+        .collect();
+    assert_eq!(json!(live), expected);
+
     fs::write(root.join("evals/cases/example.yaml"),
         "id: first\ninput: first request\nexpect: [first criterion]\n---\nid: second\ninput: second request\nexpect: [second criterion]\n").unwrap();
     let out = run(root, root, &["--list"]);

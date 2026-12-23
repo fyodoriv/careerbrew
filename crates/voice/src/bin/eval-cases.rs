@@ -412,13 +412,27 @@ fn privacy_fixture(repo: &Path, command: &impl Fn(&Path) -> Command) -> std::io:
     git(&["add", "--", "clean.txt"])
 }
 
+fn compile_cli_pattern(pattern: &str) -> std::result::Result<Regex, regex::Error> {
+    // Python's strict end anchor is \Z. Keep escaped backslashes literal.
+    let mut escaped = false;
+    let translated: String = pattern
+        .chars()
+        .map(|ch| {
+            let literal = if escaped && ch == 'Z' { 'z' } else { ch };
+            escaped = !escaped && ch == '\\';
+            literal
+        })
+        .collect();
+    Regex::new(&translated)
+}
+
 fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> {
     let id = py_str(&c["id"]);
     let Some(pattern) = c["expect_regex"].as_str() else {
         errors.push(format!("{id}: missing expect_regex"));
         return Ok(false);
     };
-    let expected = match Regex::new(pattern) {
+    let expected = match compile_cli_pattern(pattern) {
         Ok(regex) => regex,
         Err(reason) => {
             errors.push(format!("{id}: invalid expect_regex: {reason}"));
@@ -620,5 +634,36 @@ fn main() -> ExitCode {
             println!("FAIL  judge: {}", e.message);
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_checked_in_cli_pattern_compiles() {
+        let cases = cases().unwrap();
+        assert!(cases.iter().any(|case| case.get("cli").is_some()));
+        for case in &cases {
+            if case.get("cli").is_none() && case.get("expect_regex").is_none() {
+                continue;
+            }
+            let id = case["id"].as_str().unwrap();
+            let pattern = case["expect_regex"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{id}: missing expect_regex"));
+            compile_cli_pattern(pattern).unwrap_or_else(|reason| panic!("{id}: {reason}"));
+        }
+    }
+
+    #[test]
+    fn python_end_anchor_is_strict_and_an_escaped_backslash_stays_literal() {
+        let strict = compile_cli_pattern(r"done\Z").unwrap();
+        assert!(strict.is_match("done"));
+        assert!(!strict.is_match("done\n"));
+        let literal = compile_cli_pattern(r"\\Z").unwrap();
+        assert!(literal.is_match(r"\Z"));
+        assert!(!literal.is_match(r"\z"));
     }
 }
