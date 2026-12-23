@@ -166,7 +166,7 @@ The native LinkedIn draft uses the plugin’s public metrics policy.
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
 
-Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default.
+Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default. The native ranking accepts simple bracket classes and repeated stars.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
@@ -221,7 +221,7 @@ A dated count of plaintext results works even when linked settings need a key.
 
 `careerbrew work project update` keeps the latest 20 changes per project.
 The [native command](rust-migration.md#native-project-updates-1538-303) saves printable ASCII updates in plain and encrypted homes.
-Native project commands list populated records, report prep readiness, and apply saved gate and quiz results under the project lock. See [project tracking](integrations.md).
+Native project commands list populated records, respect business-read grants for lists and standing rules, and edit parent links and prep dates. They report prep readiness and apply gate and quiz results under the project lock. See [project tracking](integrations.md).
 
 **Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
@@ -241,7 +241,7 @@ Native gap and level views use the effective ladder and level from the selected 
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
 - **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
-- **Native ladder inputs** — Installed plugin ladders and inherited promotion settings.
+- **Native ladder inputs** — Installed plugin ladders, inherited promotion settings, and imports with Windows line endings.
 - **Web views** — `work`
 - **Stories** — `US-09`, `US-28`
 - **Skills** — `careerbrew-promo-research`
@@ -573,5 +573,3 @@ and hyphens, up to 64 characters in total.
 
 - **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
 - **Stories** — `US-54`, `US-89`
-
-Native stored work forms include granted project lists and rules, project links and prep dates, shared claim conflicts, and ladder imports with Windows line endings.
