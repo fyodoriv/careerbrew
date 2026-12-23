@@ -1528,21 +1528,6 @@ const ENDED_BY_CLOCK: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn a_first_day_end_handles_an_empty_loop_store() {
-    strict(NOW);
-    let home = prepare_setup(&Setup {
-        id: "end-empty-loop-store",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
-            ("day/loops.json", "{}\n"),
-        ],
-    });
-    assert_same(&home, &["day", "end", "--json"], true, "empty loop store");
-}
-
-#[test]
 fn day_end_on_an_ended_day_matches_python() {
     strict(NOW);
     let owner = prepare_setup(&Setup {
