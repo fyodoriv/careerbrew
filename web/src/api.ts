@@ -325,6 +325,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+// Python's HTTP server names itself in the `Server` header of every answer; the Rust server does not send that name.
+async function servedByPython(): Promise<boolean> {
+  const res = await fetch("/api/ping", { headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY) ?? "" } });
+  return /\bPython\//.test(res.headers.get("Server") ?? "");
+}
+
 // A GET view whose path keys the page's cache of the last answer (issue #142).
 function view<T>(path: string): (() => Promise<T>) & { key: string } {
   return Object.assign(() => call<T>(path), { key: path });
@@ -403,12 +409,10 @@ export const api = {
   config: view<{ settings: Setting[] }>("/api/config"),
   setConfig: (key: string, value: string) => call<{ settings: Setting[] }>("/api/config", { method: "POST", body: JSON.stringify({ key, value }) }),
   review: view<Review>("/api/review"),
-  // Only the Rust web server has this route: the Python server answers 404, and the card stays away.
+  // Only the Rust web server has this route, so the page never asks a Python server for it: a 404 there would
+  // show as an error in the browser console.
   handovers: Object.assign(
-    () => call<Handovers>("/api/handovers").catch((e: unknown): null => {
-      if (e instanceof ApiError && e.status === 404) return null;
-      throw e;
-    }),
+    async (): Promise<Handovers | null> => (await servedByPython() ? null : call<Handovers>("/api/handovers")),
     { key: "/api/handovers" },
   ),
   reports: view<{ reports: RunSummary[] }>("/api/reports"),

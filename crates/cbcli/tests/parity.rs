@@ -1354,6 +1354,9 @@ fn unsupported_first_grades_forward_without_changing_files() {
             with_env(&mut home, "CAREERBREW_NATIVE_REPO", other.to_str().unwrap());
         }
         with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        // The hand-over count (#1682) goes to the state folder, not to the home.
+        let state = tempfile::tempdir().unwrap();
+        with_env(&mut home, "XDG_STATE_HOME", state.path().to_str().unwrap());
         let live = home.home.parent().unwrap();
         let result = observe_current(
             &home,

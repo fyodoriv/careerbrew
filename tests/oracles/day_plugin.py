@@ -21,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = "3efe58ea1e5fe4496008083a61e96b90eed124d4"
+PIN = "bb135935012e4f87facff124fa1c4a459a7e8228"
 EVENTS = ("day.inbox.suggest", "work.session", "workday.start", "workday.update", "workday.verify", "workday.question", "workday.end", "report.write", "cli.error")
 FIELDS = ("event", "status", "source_kind", "checkouts", "traps", "signin", "command", "action", "changed", "needs_you", "error_class", "step_kind", "ok", "ended", "stale")
 NOW = "2026-11-05T09:40:00+00:00"

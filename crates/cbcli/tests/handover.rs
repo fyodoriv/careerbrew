@@ -91,7 +91,7 @@ fn only_real_forwards_are_counted_and_only_registered_names_survive() {
         assert!(!raw.contains(word));
     }
     let counts = table(&home);
-    assert_eq!(counts.matches("web.post.inbox.item webroute 1").count(), 2);
+    assert_eq!(counts.matches("web.post.inbox.item webguard 1").count(), 2);
     assert_eq!(counts.matches("web.post.config webguard 1").count(), 2);
     assert_eq!(counts.matches("web.other unmapped 1").count(), 2);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), raw);

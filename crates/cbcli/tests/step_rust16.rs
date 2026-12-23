@@ -3070,7 +3070,7 @@ fn owner_goal_edits_preserve_the_nearer_plan() {
     ];
     const LEARN: &[&str] = &["goals", "set", "Learn graphs", "--kind", "learn"];
     let mut home = prepare_setup(&PLAIN);
-    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    as_test_owner(&mut home);
     with_env(&mut home, "CAREERBREW_NOW", "2026-12-07T09:00");
     with_env(&mut home, "TZ", "UTC");
     let run = |side: &Side, steps: &[&[&str]]| {
@@ -3165,7 +3165,7 @@ fn owner_goal_handover_leaves_the_queue_and_plan_alone() {
             ("day/calendars.yaml", "calendars: [{name: example}]\n"),
         ],
     });
-    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    as_test_owner(&mut home);
     restore(&home);
     let mut before = Vec::new();
     walk(&home.data, &home.data, &mut before);
@@ -3176,13 +3176,19 @@ fn owner_goal_handover_leaves_the_queue_and_plan_alone() {
     assert!(seen.stdout.is_empty() && seen.events.is_empty());
 }
 
+/// Owner input through a pipe needs the switch and the marked home (#1462).
+fn as_test_owner(home: &mut Home) {
+    with_env(home, "CAREERBREW_TEST_OWNER", "1");
+    common::mark_test_owner(&home._dir.path().join("snap/data"));
+}
+
 fn sealed_goal_home() -> (Home, String) {
     let mut home = prepare_setup(&Setup {
         id: "sealed-goal",
         cli: &[],
         files: &[("settings.yaml", "{}\n")],
     });
-    with_env(&mut home, "CAREERBREW_TEST_OWNER", "1");
+    as_test_owner(&mut home);
     with_env(&mut home, "TZ", "UTC");
     let snap = home._dir.path().join("snap");
     let key = careerbrew_vault::synthetic::key_for_data(
@@ -3329,7 +3335,7 @@ fn long_term_owner_edits_leave_the_plan_alone() {
         cli: &[],
         files: &[(".plaintext", ""), (PLAN, "{}\n")],
     });
-    with_env(&mut h, "CAREERBREW_TEST_OWNER", "1");
+    as_test_owner(&mut h);
     let (new, _) = compare_live(&h, ADD, true, "new long-term list");
     assert_eq!(new.code, Some(0));
     assert_eq!(new.stdout, "long-term goals: 1\n");
