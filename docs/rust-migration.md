@@ -12282,6 +12282,8 @@ to rebuild without the plugin folder.
 
 Jobs opens an interview loop from a saved company alias or an equivalent
 company name. It includes the sources used by individual tips and traps.
+The interview list and guide recognize accented company names and join
+them to the saved practice score and stale marker.
 
 ## Real hand-overs to Python (#1602)
 

@@ -30,6 +30,8 @@ use crate::views::Answer;
 use careerbrew_career::career_ops::report_files;
 use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
+use careerbrew_policy::text::{is_alnum, is_space};
+use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
@@ -334,10 +336,6 @@ fn texts(value: &Canon) -> Option<Vec<String>> {
 }
 
 /// Characters Python's `str.strip` and `str.split` treat as space and Rust does not.
-fn odd_space(text: &str) -> bool {
-    text.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c))
-}
-
 /// A float in `json.dumps` form; a non-finite one is `null` (`server._finite`).
 fn float_j(value: f64) -> Option<J> {
     if !value.is_finite() {
@@ -424,25 +422,6 @@ fn py_text(value: &Canon) -> Option<String> {
         Canon::Date(t) if iso_date(t) => t.clone(),
         _ => return None,
     })
-}
-
-/// Text Python casefolds the same way as ASCII lowercase.
-fn ascii_fold(text: &str) -> Option<String> {
-    text.is_ascii().then(|| text.to_ascii_lowercase())
-}
-
-/// The characters whose `casefold()` is plain ASCII: the Kelvin sign, the
-/// long s, sharp s and the Latin ligatures.
-fn folds_to_ascii(c: char) -> bool {
-    matches!(
-        c,
-        '\u{212a}' | '\u{17f}' | '\u{df}' | '\u{1e9e}' | '\u{fb00}'..='\u{fb06}'
-    )
-}
-
-/// Python `str.strip()` for text with no `odd_space` character.
-fn py_strip(text: &str) -> &str {
-    text.trim()
 }
 
 /// `urllib.parse.unquote` for an ASCII path part whose escapes decode to
@@ -558,18 +537,17 @@ fn loop_steps(c: &[(Canon, Canon)]) -> Option<Vec<(String, Pairs)>> {
 
 /// `prep.history_path` file name: the casefolded name, every character that
 /// is not a letter or digit a dash, dashes trimmed.
-fn prep_slug(name: &str) -> Option<String> {
-    let folded = ascii_fold(name)?;
-    let slug: String = folded
+fn prep_slug(name: &str) -> String {
+    let slug: String = casefold(name)
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .map(|c| if is_alnum(c) { c } else { '-' })
         .collect();
     let slug = slug.trim_matches('-');
-    Some(if slug.is_empty() {
+    if slug.is_empty() {
         "company".into()
     } else {
         slug.into()
-    })
+    }
 }
 
 impl Know<'_> {
@@ -700,7 +678,7 @@ impl Know<'_> {
                 Some(Canon::Int(id)) => id.to_string(),
                 _ => return None,
             };
-            let key = ascii_fold(&id)?;
+            let key = casefold(&id);
             match out.iter_mut().find(|(have, _)| *have == key) {
                 Some(slot) => slot.1 = data,
                 None => out.push((key, data)),
@@ -801,7 +779,7 @@ impl Know<'_> {
             let Canon::Str(name_text) = &name else {
                 return None;
             };
-            let path = self.sub(&format!("prep/{}.json", prep_slug(name_text)?))?;
+            let path = self.sub(&format!("prep/{}.json", prep_slug(name_text)))?;
             let hist = or_map(self.json(&path, Canon::Map(Vec::new()))?)?;
             let runs = match get(&hist, "runs") {
                 None => Vec::new(),
@@ -846,10 +824,7 @@ impl Know<'_> {
     // ---------- GET /api/interviews/<company> ----------
 
     fn interview_detail(&self, raw: &str) -> Option<Answer> {
-        if odd_space(raw) {
-            return None;
-        }
-        let company = py_strip(raw);
+        let company = raw.trim_matches(is_space);
         if company.is_empty() {
             return Some(Err((
                 400,
@@ -987,7 +962,7 @@ impl Know<'_> {
             if let Some((_, value)) = src.iter().find(|(have, _)| have == id) {
                 let title = match get(value, "title") {
                     None => String::new(),
-                    Some(title) => ascii_fold(&py_text(title)?)?,
+                    Some(title) => casefold(&py_text(title)?),
                 };
                 cited.push((title, id.clone(), value));
             }
@@ -1008,7 +983,7 @@ impl Know<'_> {
         let stale = if marks.is_empty() {
             J::Null
         } else {
-            get(&marks, &ascii_fold(&name)?).map_or(Some(J::Null), cj)?
+            get(&marks, &casefold(&name)).map_or(Some(J::Null), cj)?
         };
         let Some(J::Obj(mut out)) = obj(&info) else {
             return None;
@@ -1165,49 +1140,29 @@ fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
     out
 }
 
-/// `interview.find_company(name)`: Some(None) when no company matches; None
-/// when Python could fold a name another way.
+/// `interview.find_company(name)`. Python names the options when a match is ambiguous.
 fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a Pairs>> {
-    if odd_space(name) {
-        return None;
-    }
-    // Every company key and name is ASCII here (a name is checked below).
-    let key = if name.is_ascii() {
-        Some(
-            name.to_ascii_lowercase()
-                .trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{0b}')
-                .to_owned(),
-        )
-    } else if name
-        .chars()
-        .any(|c| folds_to_ascii(c) || (!c.is_ascii() && c.is_whitespace()))
-    {
-        return None;
-    } else {
-        // Its casefold keeps a character that is not ASCII: no key or name matches.
-        None
-    };
-    if let Some(key) = &key {
-        if let Some((_, c)) = cs.iter().find(|(k, _)| k == key) {
-            return Some(Some(c));
-        }
+    let key = casefold(name);
+    let key = key.trim_matches(is_space);
+    if let Some((_, company)) = cs.iter().find(|(id, _)| id == key) {
+        return Some(Some(company));
     }
     let normalized = |value: &str| {
         careerbrew_career::career_ops::company_key(value)
             .chars()
-            .filter(|c| careerbrew_policy::text::is_alnum(*c))
+            .filter(|c| is_alnum(*c))
             .collect::<String>()
     };
-    let wanted = normalized(name);
+    let wanted = normalized(key);
     let mut exact = Vec::new();
     let mut matches = Vec::new();
     for (id, company) in cs {
         let folded = match get(company, "name") {
             None => String::new(),
-            Some(Canon::Str(name)) => ascii_fold(name)?,
+            Some(Canon::Str(name)) => casefold(name),
             _ => return None,
         };
-        if key.as_deref() == Some(folded.as_str()) {
+        if key == folded {
             exact.push(company);
         }
         let aliases = match get(company, "aliases") {
@@ -1241,13 +1196,13 @@ mod tests {
     fn rounding_and_slugs_follow_python() {
         assert_eq!(round2(2, 5), Some(0.4));
         assert_eq!(round2(1, 8), None);
-        assert_eq!(prep_slug("Example Co.").as_deref(), Some("example-co"));
-        assert_eq!(prep_slug("!!").as_deref(), Some("company"));
+        assert_eq!(prep_slug("Équipe Co."), "équipe-co");
+        assert_eq!(prep_slug("!!"), "company");
         assert_eq!(unquote("Example%20Co").as_deref(), Some("Example Co"));
     }
 
     #[test]
-    fn company_names_fold_only_where_python_folds_the_same_way() {
+    fn company_names_fold_and_normalize_as_python_does() {
         let cs = vec![(
             "acme".to_owned(),
             vec![
@@ -1258,6 +1213,6 @@ mod tests {
         assert!(find_company(&cs, " ACME ").unwrap().is_some());
         assert!(find_company(&cs, "acme corp").unwrap().is_some());
         assert!(find_company(&cs, "Caf\u{e9}").unwrap().is_none());
-        assert!(find_company(&cs, "\u{212a}acme").is_none());
+        assert!(find_company(&cs, "\u{212a}acme").unwrap().is_none());
     }
 }
