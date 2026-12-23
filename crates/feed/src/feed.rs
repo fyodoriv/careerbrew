@@ -324,7 +324,17 @@ fn glob_matches(value: &str, pattern: &str) -> bool {
             !repeat
         })
         .collect::<String>();
-    glob::Pattern::new(&pattern)
+    // fnmatchcase keeps an unmatched opening bracket as text. Escape
+    // only the tail so earlier character classes keep their meaning.
+    let (prefix, tail) = pattern.split_at(pattern.rfind(']').map_or(0, |i| i + 1));
+    let escaped;
+    let pattern = if tail.contains('[') {
+        escaped = format!("{prefix}{}", tail.replace('[', "[[]"));
+        &escaped
+    } else {
+        &pattern
+    };
+    glob::Pattern::new(pattern)
         .map(|pattern| pattern.matches(value))
         .unwrap_or(false)
 }

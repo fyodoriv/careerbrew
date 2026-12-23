@@ -11383,6 +11383,16 @@ Rows with no origin use `user`, as in Python. A broken input or plugin roster st
 Repeated stars in a channel rule match as one wildcard.
 Meeting notes cannot become a launch or a check-in.
 
+#### Review cases for open brackets (#1711)
+
+- **Hypothesis**: Apply a personal rule with a literal unmatched opening bracket.
+- **Measurement**: Compare with Python on hosted native-cli using a title starting with an external tag and a trailing wildcard in the pattern.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1711 and the Python CLI in this checkout (2026).
+
+A personal feed rule can start with an unmatched opening bracket. It matches the literal bracket and keeps later wildcards active.
+
 ### Native work feed pull with stored records (#1672)
 
 - **Hypothesis**: Rust can read a configured connector into a populated feed once and preserve earlier events without a second run in Python.
