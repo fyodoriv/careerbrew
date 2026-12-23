@@ -623,7 +623,7 @@ def _row(e: os.DirEntry[str], prefix: str, rows: list[str]) -> None:
     if prefix == "day/" and st.st_size == 0 and (e.name == ".pm-edits.jsonl.lock" or re.fullmatch(r"\.pm-sent-[0-9]{4}-[0-9]{2}-[0-9]{2}\.lock", e.name)):
         return  # an empty PM history or sent-day lock contains no view input
     if prefix == "work/" and e.name in {".tasks.yaml.lock", ".projects.yaml.lock"} and st.st_size == 0:
-        return  # empty writer locks
+        return  # empty locks
     if prefix == "work/feed/" and e.name == ".lock" and st.st_size == 0:
         return  # the feed's empty lock contains no view input
     rows.append(f"{prefix}{e.name}:{st.st_ino}:{st.st_size}:{st.st_mtime_ns}\n")  # a rewrite is a new inode, even within one mtime tick

@@ -5386,6 +5386,7 @@ Before replacing the project file, the editor takes the same lock as the Rust wr
 A stale edit exits 1. Closing the editor removes its plaintext copy.
 The lock file stays in place so two writers cannot lock different inodes.
 Both web readers ignore the empty lock and count a nonempty file as a change.
+The [CLI regression](../crates/cbcli/tests/step_rust24.rs) compares the Python and Rust tokens on the same files.
 A denied native save reports `permissionerror` and exits 2, even when the old and requested text match.
 
 #### Confirmed project removal (#1576, #303)
