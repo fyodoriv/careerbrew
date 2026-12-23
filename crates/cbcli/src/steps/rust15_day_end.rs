@@ -504,9 +504,9 @@ fn end_text(
     if !shown_page.is_empty() {
         said.push(format!("page: {shown_page}"));
     }
+    let total = prs.checked_add(questions)?.checked_add(other)?;
     said.push(format!(
-        "end of day: PM draft ready (not sent), {} handoff item(s), {} loop(s) stopped, {} running",
-        prs + questions + other,
+        "end of day: PM draft ready (not sent), {total} handoff item(s), {} loop(s) stopped, {} running",
         stopped.len(),
         running.len()
     ));
