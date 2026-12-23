@@ -80,3 +80,29 @@ fn personal_forgets_only_the_recorded_note() {
     assert!(out.stdout.contains("1 project memory note(s) removed"));
     assert_eq!(std::fs::read_to_string(path).unwrap(), "- retain\n");
 }
+
+#[test]
+fn personal_forgets_a_missing_note_without_counting_a_removed_line() {
+    use careerbrew_memory::digest;
+    let h = home(&[
+        PLAIN,
+        EVENTS,
+        ("settings.yaml", "project_memory_sync: false\n"),
+    ]);
+    let path = h.data.join("moved.md");
+    let record = digest("slack:123.456");
+    let state = serde_json::json!({"files":{(path.to_str().unwrap()):{"notes":{(record.clone()):[digest("- linked"),"2026-11-19"]}}}});
+    let snap = h.data.parent().unwrap().with_file_name("snap").join("data");
+    std::fs::write(snap.join("work/memory-sync.json"), state.to_string()).unwrap();
+    let (out, _) = compare_live(
+        &h,
+        &["work", "feed", "mark", ID, "personal"],
+        true,
+        "missing note",
+    );
+    assert_eq!(out.code, Some(0));
+    assert!(!out.stdout.contains("project memory note(s) removed"));
+    assert!(!path.exists());
+    let saved = std::fs::read_to_string(h.data.join("work/memory-sync.json")).unwrap();
+    assert!(!saved.contains(&record));
+}
