@@ -1860,7 +1860,9 @@ fn day_write_ready(root: &Path) -> bool {
     let Ok(today) = date.parse::<chrono::NaiveDate>() else {
         return true;
     };
-    if std::fs::symlink_metadata(root.join("day")).is_ok_and(|meta| !meta.is_dir()) {
+    let day_dir = root.join("day");
+    // A healthy directory link is left to the plan's pre-write handover.
+    if std::fs::symlink_metadata(&day_dir).is_ok() && !day_dir.is_dir() {
         return false;
     }
     for offset in 0..=CARRY_DAYS {

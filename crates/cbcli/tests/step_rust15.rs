@@ -1013,6 +1013,30 @@ fn day_check_matches_python() {
 }
 
 #[test]
+fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-linked-day",
+        cli: &[],
+        files: PLAIN,
+    });
+    let data = home
+        .home
+        .parent()
+        .unwrap()
+        .with_file_name("snap")
+        .join("data");
+    std::fs::create_dir(data.join("linked-day")).unwrap();
+    std::os::unix::fs::symlink("linked-day", data.join("day")).unwrap();
+    let args = ["day", "update", "/careerbrew", "--status", "running"];
+    assert_refused_unwritten(&home, &args, UPDATE);
+    let (python, served) = compare_live(&home, &args, false, UPDATE);
+    assert_eq!(python.code, Some(0));
+    assert!(!served);
+    assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
+}
+
+#[test]
 fn day_update_matches_python() {
     strict(NOW);
     let empty = prepare_setup(&Setup {
