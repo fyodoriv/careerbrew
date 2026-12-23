@@ -9994,7 +9994,10 @@ All 14 missing or incorrect key cases stopped before writing.
 #### rust-26: Complete native CLI coverage and default entry point (12 files)
 
 The [CLI comparison](../crates/cbcli/tests/parity.rs) sets a synthetic corporate role for #26.
-Public card checks must run natively. Python and the launcher must reject personal card statistics.
+The public card check runs on both roles. The native tutor guard returns exit 2
+and one `cli.error` event on a corporate machine for personal cards, library,
+drill list and next, and Notion imports. The launcher and recorded answers
+check the message, events and unchanged personal files (#1756).
 Full exercise checks still run the Python reference solutions. Keep the Python gate test for that path (#1622).
 
 - `./` (1): `Agentfile.yaml`

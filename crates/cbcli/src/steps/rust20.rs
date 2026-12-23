@@ -5,7 +5,7 @@
 //! form (`Canon`), and refuses (Python then runs the command) on any shape
 //! Python would read differently or crash on: a non-text field, a hidden or
 //! non-file `*.yaml` entry, a malformed row, an unreadable or encrypted file
-//! it cannot open, a corporate machine role, a plugin lock, or a redaction
+//! it cannot open, an unreadable machine role, a plugin lock, or a redaction
 //! source that could read differently from Python (`Ctx::say_terms`). A
 //! refusal always comes before a write. Every line is redacted as Python's
 //! `say` does.
@@ -100,59 +100,32 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         root: ctx.root.clone(),
         vault: &vault,
     };
+    // As in cli.main, only the repository check skips the role guard.
+    if name != "cards.public-check" {
+        let group = name.split_once('.')?.0;
+        if let Some(message) = careerbrew_setup::machine::guard_decision(group, &files.role()?) {
+            return ctx.python_error(name, "roleerror", &message);
+        }
+    }
     let out = match name {
         "cards.public-check" => public_check(),
-        "cards.next" => {
-            files.personal()?;
-            cards_next(args, &files)
-        }
-        "cards.add" => {
-            files.personal()?;
-            cards_add(args, &files)
-        }
-        "cards.grade" => {
-            files.personal()?;
-            cards_grade(args, &files, ctx)
-        }
-        "cards.unsuspend" => {
-            files.personal()?;
-            cards_unsuspend(args, &files, ctx)
-        }
-        "cards.stats" => {
-            files.personal()?;
-            cards_stats(&files)
-        }
-        "cards.explain-queue" => {
-            files.personal()?;
-            explain_queue_cmd(args, &files)
-        }
-        "library.list" => {
-            files.personal()?;
-            library_list(&files)
-        }
-        "library.show" => {
-            files.personal()?;
-            library_show(args, &files, ctx)
-        }
-        "drill.list" => {
-            files.personal()?;
-            drill_list(&files)
-        }
+        "cards.next" => cards_next(args, &files),
+        "cards.add" => cards_add(args, &files),
+        "cards.grade" => cards_grade(args, &files, ctx),
+        "cards.unsuspend" => cards_unsuspend(args, &files, ctx),
+        "cards.stats" => cards_stats(&files),
+        "cards.explain-queue" => explain_queue_cmd(args, &files),
+        "library.list" => library_list(&files),
+        "library.show" => library_show(args, &files, ctx),
+        "drill.list" => drill_list(&files),
         "drill.next" => {
             if ctx.team_defaults_present() {
                 return None;
             }
-            files.personal()?;
             drill_next(args, &files)
         }
-        "cards.review" => {
-            files.personal()?;
-            cards_review(args, &files, &terms)
-        }
-        "import.notion" => {
-            files.personal()?;
-            import_notion(args, &files, ctx)
-        }
+        "cards.review" => cards_review(args, &files, &terms),
+        "import.notion" => import_notion(args, &files, ctx),
         _ => None,
     }?;
     let how = match name {
@@ -412,10 +385,8 @@ impl Files<'_> {
             .ok()
     }
 
-    /// `machine.guard`: a personal-only group refuses on a corporate role.
-    /// Here a corporate role (or a machine file Python could not read the
-    /// same way) refuses natively, and Python prints its error.
-    fn personal(&self) -> Option<()> {
+    /// Leave machine records with an ambiguous shape to Python.
+    fn role(&self) -> Option<String> {
         let info = self.yaml("machine.yaml")?;
         let role = match &info {
             Canon::Null => None,
@@ -424,8 +395,8 @@ impl Files<'_> {
             _ => return None,
         };
         match role {
-            Some(Canon::Str(role)) if role == "corporate" => None,
-            Some(Canon::Str(_)) | None => Some(()),
+            Some(Canon::Str(role)) => Some(role.clone()),
+            None => Some("personal".to_owned()),
             Some(_) => None,
         }
     }
