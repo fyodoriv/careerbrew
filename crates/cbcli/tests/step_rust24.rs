@@ -4230,6 +4230,21 @@ fn plugin_business_grant_shows_signals_and_defers_project_views() {
 }
 
 #[test]
+fn a_plugin_without_a_business_grant_keeps_pm_signal_labels_hidden() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "signals-plugin-restricted",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN, ("day/pm-edits.jsonl", PM_EDITS)],
+    });
+    let args = ["signals", "--json"];
+    same(&home, &args, "PM signals with restricted plugin policy");
+    let got = observe(&home, &args, &Side::Native);
+    assert!(got.stdout.contains("(hidden)"));
+    assert!(!got.stdout.contains("Alpha"));
+}
+
+#[test]
 fn plugin_resources_defer_drill_progress_and_count_for_the_checklist() {
     strict(NOW);
     let home = prepare_setup(&Setup {
