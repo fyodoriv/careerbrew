@@ -245,11 +245,17 @@ fn write(tasks: &Tasks, text: &str) -> Option<()> {
 }
 
 fn task_records_refusal() -> Outcome {
-    record_state::refused("task records", "check or restore work/tasks.yaml, then retry")
+    record_state::refused(
+        "task records",
+        "check or restore work/tasks.yaml, then retry",
+    )
 }
 
 fn task_lock_refusal() -> Outcome {
-    record_state::refused("the task record lock", "check access to the work directory, then retry")
+    record_state::refused(
+        "the task record lock",
+        "check access to the work directory, then retry",
+    )
 }
 
 fn task_lock(ctx: &Ctx) -> Result<std::fs::File, Outcome> {
@@ -434,7 +440,8 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ))
     };
     let metrics_lock = careerbrew_vault::lock::lock_path(&metrics);
-    if !record_state::usable(&ctx.root, &metrics) || !record_state::usable(&ctx.root, &metrics_lock) {
+    if !record_state::usable(&ctx.root, &metrics) || !record_state::usable(&ctx.root, &metrics_lock)
+    {
         return refused();
     }
     let Ok(_metrics_lock) = careerbrew_vault::lock::acquire_exact(&metrics_lock) else {
@@ -445,14 +452,23 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let mut body = old.unwrap_or_default();
     if (!body.is_empty() && !body.ends_with('\n'))
-        || body.lines().filter(|line| !line.trim().is_empty()).any(|line| {
-            !matches!(careerbrew_vault::json_yaml::json_read(line), Ok(Canon::Map(_)))
-        })
+        || body
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .any(|line| {
+                !matches!(
+                    careerbrew_vault::json_yaml::json_read(line),
+                    Ok(Canon::Map(_))
+                )
+            })
     {
         return refused();
     }
     body.push_str(&careerbrew_vault::json_yaml::json_line(&row).ok()?);
-    if store.write_text_pair((&tasks.path, &text), (&metrics, &body)).is_err() {
+    if store
+        .write_text_pair((&tasks.path, &text), (&metrics, &body))
+        .is_err()
+    {
         return refused();
     }
     served(
