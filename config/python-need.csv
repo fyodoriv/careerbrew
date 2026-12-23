@@ -969,7 +969,7 @@ work.review-ask,tty,native,handled
 work.session.ask,tty,native,handled
 work.session.end,tty,native,handled
 work.session.handoff,tty,native,handled
-work.session.list,tty,python,exit-64
+work.session.list,tty,native,handled
 work.session.open,tty,native,handled
 work.session.pr-state,tty,native,handled
 work.standup,tty,native,handled

@@ -904,8 +904,23 @@ fn work_standup_on_a_terminal_matches_python() {
         files: &[ZONE],
     });
     assert_same_tty(&home, &["work", "standup"], "work.standup tty");
-    // `--show` prints row titles there.
-    assert_refused_tty(&home, &["work", "standup", "--show"], "work.standup titles");
+    assert_same_tty(&home, &["work", "standup", "--show"], "no rows yet");
+    let rows = prepare_setup(&Setup {
+        id: "standup-tty-rows",
+        cli: &[],
+        files: &[
+            ZONE,
+            (
+                "work/standup.json",
+                r#"{"saved_at": "2026-11-20T08:00:00+00:00", "groups": [], "rows": [{"title": "Synthetic row – café", "status": "In progress", "keys": ["SYN-12"], "mine": true}]}"#,
+            ),
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"note:9\", \"kind\": \"note\", \"title\": \"SYN-12 Synthetic new note\", \"at\": \"2026-11-19T12:00:00+00:00\"}\n",
+            ),
+        ],
+    });
+    assert_same_tty(&rows, &["work", "standup", "--show"], "a row title");
 }
 
 /// `team_settings.layers` raises on a saved team that is not text.

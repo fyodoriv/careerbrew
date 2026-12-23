@@ -3041,6 +3041,23 @@ fn shown_text(pairs: &Pairs, key: &str) -> Option<String> {
     }
 }
 
+/// Stored text only the owner's terminal prints: any language, one line.
+fn one_line(text: &str) -> bool {
+    !text
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+}
+
+/// `shown_text` for such a field.
+fn owner_text(pairs: &Pairs, key: &str) -> Option<String> {
+    match get(pairs, key) {
+        None => Some(String::new()),
+        Some(value) if !truthy(value) => Some(String::new()),
+        Some(Canon::Str(text)) if one_line(text) => Some(text.clone()),
+        Some(_) => None,
+    }
+}
+
 /// One source row of `projects.show`.
 struct Row {
     kind: String,
@@ -3090,7 +3107,7 @@ fn show_rows(record: &Pairs, limit: i64, now: Option<i64>, show: bool) -> Option
         let stale = !marked && age.is_none_or(|tenths| tenths > limit * 10);
         let stale_reason = shown_text(s, "stale_reason")?;
         let status = if show {
-            shown_text(s, "status")?
+            owner_text(s, "status")?
         } else {
             String::new()
         };
@@ -3271,7 +3288,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let open = open_tasks(&store, &ctx.root)?;
     let mut out = format!("{name}: stale after {limit}d\n");
     if show {
-        let title = shown_text(record, "title")?;
+        let title = owner_text(record, "title")?;
         if !title.is_empty() {
             out.push_str(&format!("  title: {title}\n"));
         }
@@ -3330,7 +3347,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             out.push_str(&format!("  next: {task}"));
             if show {
                 match title {
-                    Some(Canon::Str(title)) if printable(title) => {
+                    Some(Canon::Str(title)) if one_line(title) => {
                         out.push_str(&format!(" {title}"));
                     }
                     _ => return None,

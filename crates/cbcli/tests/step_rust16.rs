@@ -2555,8 +2555,7 @@ fn terminal_session_lists_keep_order_and_long_or_broken_handoffs() {
     ] {
         let home = list_home(id, &[tty_sessions(handoff)]);
         assert_same_tty(&home, &["work", "session", "list"], id);
-        // The full JSON with rows stays with Python.
-        assert_refused_tty(&home, &["work", "session", "list", "--json"], id);
+        assert_same_tty(&home, &["work", "session", "list", "--json"], id);
     }
     let empty = list_home("tty-sessions-none", &[]);
     for args in [

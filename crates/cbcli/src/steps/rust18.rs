@@ -1059,9 +1059,9 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
-    // Without `--show` the owner's terminal gets the same text as a pipe.
-    // Titles stay with Python.
-    if ctx.shows_business()? && (args.flag("show") || !super::unowned::utf8_stdout()) {
+    // `--show` adds row titles on the owner's terminal.
+    let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let mut inputs = serde_json::json!({});
@@ -1147,8 +1147,14 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
         gated,
         failed,
         groups,
+        rows: shown_rows,
+        group_data,
         ..
     } = report;
+    // A failed proof row is named by its title there: Python prints that.
+    if show && args.flag("show") && !failed.is_empty() {
+        return None;
+    }
     let has_rows = rows.is_some_and(|r| !r.is_empty());
     let cleared = rows.is_some_and(Vec::is_empty) || (gated && shown == 0 && !failed.is_empty());
     let passed = if gated { shown } else { 0 };
@@ -1251,7 +1257,26 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     say(&format!(
         "page: {page_text} (or the Standup view in the web app)"
     ));
-    if args.flag("show") {
+    if args.flag("show") && show {
+        for row in &shown_rows {
+            let status = match row["status"].as_str()? {
+                "" => String::new(),
+                status => format!(" [{status}]"),
+            };
+            say(&format!(
+                "- {}{status}: {}",
+                row["title"].as_str()?,
+                row["talking_point"].as_str()?
+            ));
+        }
+        for group in &group_data {
+            say(&format!(
+                "- {}: {}",
+                group["label"].as_str()?,
+                group["talking_point"].as_str()?
+            ));
+        }
+    } else if args.flag("show") {
         say(STANDUP_HIDDEN);
     }
 

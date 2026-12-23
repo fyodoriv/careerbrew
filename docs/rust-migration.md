@@ -10696,3 +10696,10 @@ reason for each row and split the work by reason.
 `day inbox` prints a goal suggestion's full lines on a terminal (#1420). Any other open suggestion there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
 
 `work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).
+
+**Terminal hand-overs not ported yet** (#1420), for the reads of the day, work and project commands:
+
+- `work project sync` with evidence or a priority list: not ported yet, because the note writer is not ported.
+- `day inbox` with a suggestion other than a goal: not ported yet, because links, groups and ranking are not ported.
+- `work standup --show` with a failed proof row: not ported yet, because the failed row is named by its title.
+- A terminal with a company plugin, or one that is not UTF-8: not ported yet, because the native answer refuses what it cannot prove.
