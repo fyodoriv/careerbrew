@@ -478,10 +478,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     };
     let file_ok =
         |rel: &str| end_file_ok(rel) || configured_file(rel) || (by_clock && clock_loop_file(rel));
-    let saved = match cfg {
-        Some(cfg) => daylog::save_for_grading(ctx, wall, cfg, &file_ok, check),
-        None => daylog::save_today(ctx, wall, false, false, &file_ok, check),
-    };
+    let saved = daylog::save_for_end(ctx, wall, cfg, &file_ok, check);
     if claim_failed {
         return failed();
     }

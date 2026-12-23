@@ -153,7 +153,7 @@ pub(in crate::steps) fn save_today<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, show, web, None, also, check)
+    save(ctx, DayPlan::new(wall), show, web, None, also, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
@@ -164,12 +164,33 @@ pub(in crate::steps) fn save_for_grading<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, false, false, Some(cfg), also, check)
+    save(
+        ctx,
+        DayPlan::new(wall),
+        false,
+        false,
+        Some(cfg),
+        also,
+        check,
+    )
+}
+
+/// A first day end can read an Outlook calendar with a saved bearer token.
+pub(in crate::steps) fn save_for_end<T>(
+    ctx: &Ctx,
+    wall: i64,
+    cfg: Option<careerbrew_day::loader::Cfg>,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    let mut today = DayPlan::new(wall);
+    today.remote_calendars = true;
+    save(ctx, today, false, false, cfg, also, check)
 }
 
 fn save<T>(
     ctx: &Ctx,
-    wall: i64,
+    today: DayPlan,
     show: bool,
     web: bool,
     grade_settings: Option<careerbrew_day::loader::Cfg>,
@@ -196,7 +217,6 @@ fn save<T>(
         None => settings(&store, root, true)?,
     };
     let cfg_days = cfg.inputs.days;
-    let today = DayPlan::new(wall);
     let day = today.day.0;
     let home = home(root, today.day, true, true, &|rel| {
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)

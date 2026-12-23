@@ -2642,3 +2642,40 @@ fn first_day_end_grades_against_the_plugin_ladder() {
         .iter()
         .any(|row| row.contains("work.ladder_grade") && row.contains("none\": 1")));
 }
+
+#[test]
+fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "end-outlook-calendar",
+        cli: &[],
+        files: PAGES_OFF,
+    });
+    let fixtures = home._dir.path().join("outlook-http");
+    let graph = fixtures.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_calendarView.json"),
+        r#"{"value":[{"id":"synthetic-meeting","subject":"Synthetic review","start":{"dateTime":"2026-11-20T14:30:00.0000000"},"end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTHETIC_OUTLOOK", "synthetic");
+    let args = ["day", "end", "--json"];
+    plant(
+        &home,
+        "work/connectors.yaml",
+        "connectors:\n- {kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}\n",
+    );
+    let (end, _) = compare_live(
+        &home,
+        &args,
+        true,
+        "first end reads Outlook calendar events",
+    );
+    assert_eq!(end.code, Some(0));
+}
