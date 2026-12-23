@@ -321,27 +321,38 @@ fn each_check_has_a_fault_and_the_workflows_keep_the_script_while_a_check_is_mis
         let ported = action(sid, true).is_some() || action(sid, false).is_some();
         assert_ne!(ported, UNPORTED.contains(&sid.as_str()), "{sid}");
     }
-    for (name, job, command) in [
+    // The release step runs only when a release is needed. No other condition may skip either step.
+    for (name, job, command, when) in [
         (
             "public-readiness.yml",
             "public-readiness",
             "scripts/public-readiness.sh --released",
+            None,
         ),
         (
             "release-on-need.yml",
             "release",
             r#"scripts/public-readiness.sh --released --tree "$SHA""#,
+            Some("steps.plan.outputs.needed == 'true'"),
         ),
     ] {
         let workflow = fs::read_to_string(root().join(".github/workflows").join(name)).unwrap();
         // Read the parsed steps: the same text in a comment or a step name must not count.
         let yaml = YamlLoader::load_from_str(&workflow).unwrap();
         let steps = yaml[0]["jobs"][job]["steps"].as_vec().unwrap();
+        let step = steps
+            .iter()
+            .find(|step| step["run"].as_str() == Some(command))
+            .unwrap_or_else(|| {
+                panic!("{name} left the script while {UNPORTED:?} have no Rust check")
+            });
+        match when {
+            Some(when) => assert_eq!(step["if"].as_str(), Some(when), "{name}: if"),
+            None => assert!(step["if"].is_badvalue(), "{name}: the step has an if"),
+        }
         assert!(
-            steps
-                .iter()
-                .any(|step| step["run"].as_str() == Some(command)),
-            "{name} left the script while {UNPORTED:?} have no Rust check"
+            step["continue-on-error"].is_badvalue(),
+            "{name}: the step may fail without failing the job"
         );
     }
 }
