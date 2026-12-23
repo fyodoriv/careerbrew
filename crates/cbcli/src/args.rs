@@ -193,6 +193,7 @@ pub(crate) fn parse_command(
     for spec in &specs {
         values.insert(spec.name.to_owned(), default_of(spec)?);
     }
+    let dash_file = matches!(name, "work.feed.add" | "work.feed.research");
     let positionals: Vec<&Spec> = specs.iter().filter(|s| s.flag.is_none()).collect();
     // actions.argv_for places all positionals in one chunk after "--".
     // Exclude the script remainder, whose own options belong to the child.
@@ -201,7 +202,11 @@ pub(crate) fn parse_command(
     let (rest, tail) = match rest.iter().position(|word| word == "--") {
         Some(i) => {
             let tail = &rest[i + 1..];
-            if name == "ops.run" || tail.is_empty() || tail.iter().any(|word| word.starts_with('-'))
+            if name == "ops.run"
+                || tail.is_empty()
+                || tail
+                    .iter()
+                    .any(|word| word.starts_with('-') && !(dash_file && word == "-"))
             {
                 return None;
             }
@@ -231,7 +236,7 @@ pub(crate) fn parse_command(
             break;
         }
         let arg = rest[i].as_str();
-        if arg.starts_with('-') {
+        if arg.starts_with('-') && !(dash_file && arg == "-") {
             if !arg.starts_with("--") || arg == "--" {
                 return None;
             }
@@ -264,7 +269,14 @@ pub(crate) fn parse_command(
                 }
             };
             let signed_limit = name == "report.list" && flag == "--top" && spec.kind == "int";
-            if word.starts_with('-') && !signed_limit {
+            let dash_stdin = word == "-"
+                && matches!(
+                    (name, flag),
+                    ("work.feed.analyze", "--json")
+                        | ("work.live.start", "--sources")
+                        | ("work.review-ask", "--check")
+                );
+            if word.starts_with('-') && !signed_limit && !dash_stdin {
                 return None;
             }
             let value = value_of(spec, word)?;

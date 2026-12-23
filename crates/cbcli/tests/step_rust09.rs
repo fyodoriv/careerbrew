@@ -1003,13 +1003,19 @@ fn incomplete_plugin_install_refuses_without_writing() {
             ("work/feed/events.jsonl", "{\"id\":\"existing\"}\n"),
         ],
     );
-    for args in [
-        &["work", "promo"][..],
-        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
-        &["work", "feed", "pull"],
-        &["work", "feed", "add", "/nonexistent/events.jsonl"],
-    ] {
-        assert_refused_unwritten(&h, args, "missing plugin folder");
+    for partially_installed in [false, true] {
+        if partially_installed {
+            std::fs::create_dir_all(h._dir.path().join("snap/data/plugins/example-plugin"))
+                .unwrap();
+        }
+        for args in [
+            &["work", "promo"][..],
+            &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+            &["work", "feed", "pull"],
+            &["work", "feed", "add", "/nonexistent/events.jsonl"],
+        ] {
+            assert_refused_unwritten(&h, args, "missing registered plugin files");
+        }
     }
 }
 

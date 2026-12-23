@@ -509,6 +509,61 @@ fn accepting_an_already_done_task_notification_matches_python() {
 }
 
 #[test]
+fn plugin_task_notification_accepts_a_task_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-plugin-task",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"plugin","status":"open","why":"Synthetic reason","data":{"plugin":"demo","task":"Synthetic plugin task","link":"https://example.invalid/task"}}]}"#,
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept an installed plugin task",
+    );
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let tasks = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
+    assert!(tasks.contains("Synthetic plugin task"));
+    assert!(tasks.contains("https://example.invalid/task"));
+}
+
+#[test]
+fn stale_feed_task_notification_leaves_the_suggestion_open_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-stale-feed-task",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"feed-task","status":"open","why":"Synthetic reason","data":{"event":"gone","title":"Synthetic feed task","project":"demo"}}]}"#,
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept a stale feed task",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert!(want
+        .stdout
+        .contains("feed analysis changed; refresh suggestions before accepting"));
+    assert!(!home.data.join("work/tasks.yaml").exists());
+}
+
+#[test]
 fn notification_for_a_removed_inbox_item_resolves_like_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -2099,7 +2154,7 @@ fn inbox_reads_assignments_from_an_installed_jira_source() {
             ),
             (
                 "work/tasks.yaml",
-                "tasks: [{id: t001, title: 'DEMO-2: Already planned', status: open}]\n",
+                "tasks:\n- id: t001\n  title: 'DEMO-2: Already planned'\n  status: open\n  competencies:\n  - quality\n",
             ),
         ],
     });
@@ -2119,9 +2174,18 @@ fn inbox_reads_assignments_from_an_installed_jira_source() {
     with_env(&mut home, "SYNTHETIC_JIRA", "synthetic-token");
     let (want, _) = compare_live(&home, &["day", "inbox"], true, "installed Jira assignments");
     assert_eq!(want.code, Some(0), "{want:?}");
-    let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
-    assert!(saved.contains("DEMO-1: Synthetic assigned work"));
-    assert!(!saved.contains("DEMO-2"));
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap())
+            .unwrap();
+    let assignments: Vec<_> = saved["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "new-task")
+        .map(|item| &item["data"])
+        .collect();
+    assert_eq!(assignments.len(), 1);
+    assert_eq!(assignments[0]["title"], "DEMO-1: Synthetic assigned work");
 }
 
 #[test]

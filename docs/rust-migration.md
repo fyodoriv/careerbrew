@@ -12876,11 +12876,11 @@ request. Notification actions that affect multiple records keep the inbox
 and task locks and stop locally on a write error. Task edits retain the saved
 YAML field order, and an already completed task leaves the suggestion open.
 
-The #1833 ledger has seven open rows. The remaining work covers device
-sign-in, adapters the native commands cannot run, queue decisions that can
-lose work, standard input, installed plugin routes outside the proven cases,
-recovery of incomplete plugin installs, and live cycles that open links.
-The new Python comparisons run in hosted native-cli.
+The #1833 ledger has four open rows. Hosted Python comparisons covered
+terminal device sign-in, mixed mail and command sources, and live link
+opening with standup publication. The remaining rows cover standard input,
+plugin routes outside the proven cases, notification state that can lose an
+action, and incomplete plugin installs.
 
 The console launcher buffers piped input in memory for the work commands that
 accept `-`. Native handlers for feed add, analyze and research, live start,
@@ -12894,3 +12894,9 @@ Mail scan can combine Graph with a read-only IMAP session. It examines the
 mailbox and fetches only the selected headers. Command evidence sources run
 only for an installed plugin with execution permission. Collection stops
 locally if it cannot finish after running a plugin command.
+
+The notification action reads the current inbox item while holding the queue
+lock. A stale feed-task suggestion remains open if its analysis changed.
+An accepted plugin task uses the same task and inbox locks as other proposed
+tasks. Feed and promotion commands leave an incomplete plugin install to
+Python before writing, including when its folder exists without its manifest.

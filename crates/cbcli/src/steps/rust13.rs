@@ -90,6 +90,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "work.promo" | "work.feed.add") && ctx.incomplete_feed_plugins() {
         return None;
     }
+    if name == "work.team.add"
+        && ctx.terminal()
+        && ctx.plugins_present()
+        && careerbrew_setup::redaction::installed()?.is_empty()
+    {
+        return None;
+    }
     let show_name = name == "work.team.add" && ctx.visible_write(ctx.business_visibility()?)?;
     let grant_supported = matches!(
         name,

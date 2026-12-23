@@ -1023,6 +1023,46 @@ mod tests {
         vec![("Authorization", "Bearer synthetic".to_owned())]
     }
 
+    fn link_fixture_addresses(parsed: &http::Url) -> Result<Vec<SocketAddr>> {
+        if parsed.host != "live-link.example.invalid" {
+            return Err(SourceError::connector("fixture target is private"));
+        }
+        Ok(vec![SocketAddr::from(([127, 0, 0, 1], parsed.port))])
+    }
+
+    #[test]
+    fn public_page_rechecks_redirect_addresses_and_caps_the_body() {
+        let (base, server) = serve(vec![
+            answer("302 Found", "Location: summary\r\n", ""),
+            answer("200 OK", "", "longer body"),
+        ]);
+        let url = format!(
+            "{}/folder/start",
+            base.replace("127.0.0.1", "live-link.example.invalid")
+        );
+        let page = NET
+            .public_page(&url, None, 6, link_fixture_addresses)
+            .unwrap();
+        assert_eq!(page, b"longer");
+        let requests = server.join().unwrap();
+        assert!(requests[1].starts_with("get /folder/summary "));
+
+        let (base, server) = serve(vec![answer(
+            "302 Found",
+            "Location: http://127.0.0.1:9/private\r\n",
+            "",
+        )]);
+        let url = format!(
+            "{}/open",
+            base.replace("127.0.0.1", "live-link.example.invalid")
+        );
+        let error = NET
+            .public_page(&url, None, 6, link_fixture_addresses)
+            .unwrap_err();
+        assert_eq!(error.message, "fixture target is private");
+        assert_eq!(server.join().unwrap().len(), 1);
+    }
+
     #[test]
     fn the_token_is_sent_and_a_same_origin_redirect_is_followed() {
         let (base, server) = serve(vec![

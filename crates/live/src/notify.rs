@@ -2435,7 +2435,17 @@ pub fn cli_inbox_action(item: &Value, action: &str) -> bool {
             "goal" => true,
             "agent-task" | "task-done" => field(data, "task").and_then(Value::as_str).is_some(),
             "new-task" => field(data, "title").and_then(Value::as_str).is_some(),
-            "plugin" => data.is_object() && !truthy(field(data, "task")),
+            "feed-task" => ["title", "project", "event"]
+                .iter()
+                .all(|key| field(data, key).and_then(Value::as_str).is_some()),
+            "plugin" => {
+                data.is_object()
+                    && (!truthy(field(data, "task"))
+                        || (data["task"].is_string()
+                            && data["plugin"].is_string()
+                            && field(data, "link")
+                                .is_none_or(|link| link.is_string() || link.is_null())))
+            }
             _ => false,
         },
         _ => false,
@@ -2488,6 +2498,27 @@ fn inbox_decide_checked(
                     if !goal_ui {
                         return Err(notify_error("goal suggestions are approved in the web app only (careerbrew, then the Today view)"));
                     }
+                }
+                "feed-task" if cli => {
+                    let event = text(field(&data, "event"));
+                    let ask = feed::open_asks(root, None, false)?
+                        .into_iter()
+                        .find(|row| row["id"] == event && row.get("agent_analysis").is_some());
+                    if !ask.is_some_and(|row| {
+                        row["title"] == data["title"] && row["project"] == data["project"]
+                    }) {
+                        return Err(crate::error(
+                            "InboxError",
+                            "feed analysis changed; refresh suggestions before accepting",
+                        ));
+                    }
+                    proposal_task(
+                        root,
+                        &text(field(&data, "title")),
+                        "proposal",
+                        &text(field(&items[index], "why")),
+                        &[],
+                    )?;
                 }
                 "task-done" => {
                     let task_id = text(field(&data, "task"));
@@ -2543,11 +2574,11 @@ fn inbox_decide_checked(
                 "plugin" => {
                     let task = text(field(&data, "task"));
                     if !task.is_empty() {
-                        let why = one_line(&format!(
+                        let why = format!(
                             "plugin {}: {}",
                             text(field(&data, "plugin")),
                             text(field(&items[index], "why"))
-                        ));
+                        );
                         let links = if text(field(&data, "link")).is_empty() {
                             Vec::new()
                         } else {

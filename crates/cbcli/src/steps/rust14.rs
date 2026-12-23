@@ -1132,7 +1132,7 @@ pub(super) fn standup_ready(root: &std::path::Path) -> Option<()> {
         match get(&raw, "rows") {
             None | Some(Canon::Null) => {}
             Some(Canon::List(rows)) if rows.is_empty() => {}
-            Some(Canon::List(_)) => {
+            Some(Canon::List(rows)) if rows.iter().all(|row| string(row, "status").is_some()) => {
                 careerbrew_day::standup::load_rows(root)?;
                 careerbrew_day::standup::view(root)?;
             }

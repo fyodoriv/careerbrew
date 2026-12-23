@@ -512,67 +512,23 @@ impl ImapConnection for NetworkImap {
     }
 }
 
-fn decode_subject(value: &str) -> String {
-    let lower = value.to_lowercase();
-    if lower.starts_with("=?utf-8?q?") && lower.ends_with("?=") {
-        let encoded = &value[10..value.len() - 2];
-        let mut bytes = Vec::new();
-        let raw = encoded.as_bytes();
-        let mut index = 0;
-        while index < raw.len() {
-            match raw[index] {
-                b'_' => {
-                    bytes.push(b' ');
-                    index += 1;
-                }
-                b'=' if index + 2 < raw.len() => {
-                    let hex = std::str::from_utf8(&raw[index + 1..index + 3]).unwrap_or("");
-                    match u8::from_str_radix(hex, 16) {
-                        Ok(byte) => bytes.push(byte),
-                        Err(_) => bytes.push(raw[index]),
-                    }
-                    index += 3;
-                }
-                byte => {
-                    bytes.push(byte);
-                    index += 1;
-                }
-            }
-        }
-        String::from_utf8(bytes).unwrap_or_else(|_| value.to_owned())
-    } else {
-        value.to_owned()
-    }
-}
-
 fn message_from_headers(raw: &str, fallback: &str, account: &str) -> Message {
-    let mut id = None;
-    let mut sender = None;
-    let mut subject = None;
-    let mut received = None;
-    for line in raw.lines() {
-        if let Some((name, value)) = line.split_once(':') {
-            let value = value.trim();
-            match name.to_ascii_lowercase().as_str() {
-                "message-id" => id = Some(value.to_owned()),
-                "from" => {
-                    let address = value
-                        .rsplit_once('<')
-                        .and_then(|(_, rest)| rest.split_once('>').map(|(address, _)| address))
-                        .unwrap_or(value);
-                    sender = Some(address.to_lowercase());
-                }
-                "subject" => subject = Some(decode_subject(value)),
-                "date" => received = Some(value.to_owned()),
-                _ => {}
-            }
-        }
-    }
+    use mailparse::MailHeaderMap;
+
+    let (headers, _) = mailparse::parse_headers(raw.as_bytes()).unwrap_or_default();
+    let sender = headers
+        .get_first_header("From")
+        .and_then(|header| mailparse::addrparse_header(header).ok())
+        .and_then(|addresses| addresses.extract_single_info())
+        .map(|info| info.addr.to_lowercase())
+        .unwrap_or_default();
     Message {
-        id: id.unwrap_or_else(|| fallback.to_owned()),
-        sender: sender.unwrap_or_default(),
-        subject: subject.unwrap_or_default(),
-        received: received.unwrap_or_default(),
+        id: headers
+            .get_first_value("Message-ID")
+            .unwrap_or_else(|| fallback.to_owned()),
+        sender,
+        subject: headers.get_first_value("Subject").unwrap_or_default(),
+        received: headers.get_first_value("Date").unwrap_or_default(),
         account: account.to_owned(),
     }
 }

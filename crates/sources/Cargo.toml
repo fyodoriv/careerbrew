@@ -20,6 +20,7 @@ regex = "=1.13.2"
 # ring, no native TLS library, no gzip. The trust roots are the system's, so a
 # company certificate works (#1281).
 imap = "=3.0.0-alpha.14"
+mailparse = "=0.17.0"
 ureq = { version = "=2.12.1", default-features = false, features = ["tls", "native-certs"] }
 url = "=2.5.9"
 

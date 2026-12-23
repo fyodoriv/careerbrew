@@ -91,12 +91,16 @@ fn connect_with_references_and_enterprise_guidance_matches_python() {
         let (observed, _) = compare_live(&h, &args, true, "secret reference and guidance");
         assert!(!observed.stdout.contains("synthetic-token-value"));
     }
-    for args in [
-        &["connect", "outlook"][..],
-        &["connect", "outlook", "--client-id", "demo-client"],
-    ] {
-        assert_same(&h, args, true, "device sign-in from a pipe");
-    }
+    assert_same(
+        &h,
+        &["connect", "outlook"],
+        true,
+        "missing device client ID",
+    );
+    let args = ["connect", "outlook", "--client-id", "demo-client"];
+    assert_refused_unwritten(&h, &args, "device sign-in from a pipe");
+    let (want, _) = compare_live(&h, &args, false, "device sign-in from a pipe");
+    assert_eq!(want.code, Some(3));
 }
 
 /// "plugin.new" argument errors: no plugin name, unknown tools.
@@ -770,7 +774,7 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
                             ),
                             "{command}"
                         );
-                        let headers = "Message-ID: <imap-demo@example.com>\r\nFrom: sam@example.com\r\nSubject: Synthetic notice\r\nDate: Sun, 29 Nov 2026 10:00:00 +0000\r\n\r\n";
+                        let headers = "Message-ID: <imap-demo@example.com>\r\nFrom: sam@example.com\r\nSubject: =?utf-8?B?VGVjaG5pY2FsIHNjcmVlbg==?=\r\nDate: Sun, 29 Nov 2026 10:00:00 +0000\r\n\r\n";
                         format!("* 1 FETCH (BODY[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)] {{{}}}\r\n{headers})\r\n", headers.len())
                     }
                     "LOGOUT" => "* BYE synthetic IMAP closed\r\n".to_owned(),
@@ -790,6 +794,7 @@ fn configured_imap_and_graph_read_only_mail_matches_python() {
         "{want:?}"
     );
     assert!(!want.stdout.contains("partial scan"), "{want:?}");
+    assert!(want.stdout.contains("interview=1"), "{want:?}");
     server.join().unwrap();
 }
 

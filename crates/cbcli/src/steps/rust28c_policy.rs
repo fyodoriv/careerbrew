@@ -429,7 +429,7 @@ fn outlook_device(
         return served(out, 2);
     }
     if !std::io::stdout().is_terminal() {
-        return served(say("Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal"), 3);
+        return None;
     }
     if !policy["secret_backends"].is_null()
         && !policy["secret_backends"]
