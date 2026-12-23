@@ -607,10 +607,6 @@ fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     done(out)
 }
 
-fn key_present() -> bool {
-    careerbrew_vault::transfer::Context::from_env().is_ok_and(|ctx| ctx.key_file.is_file())
-}
-
 /// `serde_json::Value`, named through a public alias of a domain crate:
 /// this crate does not depend on `serde_json` directly (a private copy of
 /// the alias in `rust16`).
@@ -651,7 +647,8 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
         Err(_) => return Some(Vec::new()),
         Ok(meta) => meta,
     };
-    if !meta.is_file() || !key_present() {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if !meta.is_file() || (vault.store().encryption_enabled() && !vault.key_file.is_file()) {
         return None;
     }
     let data: Value =

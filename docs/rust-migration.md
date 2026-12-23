@@ -12840,7 +12840,7 @@ The next draft has 12 open #1833 rows.
 
 A configured live cycle can run with a validated installed roster and a
 saved standup. Intake uses the merged roster. The team list shows the local
-roster. An authorized terminal shows pull hints on live start and available
+roster and can read a plaintext home without an encryption key. An authorized terminal shows pull hints on live start and available
 follow-up details during a cycle. Live link opening still hands over before
 the cycle writes. Native publication rebuilds the page under the cycle lock
 when rows match newly stored events, the report is stale, or standup is near

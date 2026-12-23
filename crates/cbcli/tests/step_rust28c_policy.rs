@@ -822,6 +822,10 @@ with socket.create_server(("127.0.0.1", 0)) as listener:
                     method, path, _ = reader.readline().split()
                     fields = headers(reader)
                     body = reader.read(int(fields.get(b"content-length", b"0")))
+                if not path.startswith(b"/"):
+                    expected_prefix = b"https://" + host.removesuffix(b":443")
+                    assert path.startswith(expected_prefix + b"/")
+                    path = path.removeprefix(expected_prefix)
                 if host == hosts[0]:
                     assert method == b"POST" and path.endswith(b"/token")
                     assert b"refresh_token=synthetic-refresh-value" in body
