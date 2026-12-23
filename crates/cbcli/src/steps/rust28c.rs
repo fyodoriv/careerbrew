@@ -157,6 +157,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
             || (name == "day.send" && rel == "work/connectors.yaml")
+            // The marks of earlier posts; the check below reads them.
+            || (name == "day.send" && send_marks_file(rel))
             // A plugin may set the title or the hours (team settings): Python.
             || (!focus
                 && !plugin_lock.exists()
@@ -442,6 +444,13 @@ fn day_file(rel: &str) -> Option<&str> {
         }
     }
     None
+}
+
+/// `day/pm-sending-<YYYY-MM-DD>.json`.
+fn send_marks_file(rel: &str) -> bool {
+    rel.strip_prefix("day/pm-sending-")
+        .and_then(|rest| rest.strip_suffix(".json"))
+        .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
 /// `calendar.now()` for this process: its pin and the home's zone.
