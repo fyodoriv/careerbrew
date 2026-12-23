@@ -404,3 +404,39 @@ fn stage_layout_keeps_dependencies_and_exclusive_work_apart() {
     assert_eq!(json!(names), json!([["/a"], ["/solo"], ["/b"]]));
     assert_eq!(rows[1]["ready_when"]["runs_alone"], true);
 }
+
+#[test]
+fn an_unavailable_plugin_step_does_not_take_the_owners_prompt() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    setup(scratch.path());
+    let root = scratch.path().join("data");
+    std::fs::create_dir_all(&root).unwrap();
+    let prompts = scratch.path().join("home/.codex/prompts");
+    std::fs::create_dir_all(&prompts).unwrap();
+    let prompt = prompts.join("external-checkup.md");
+    std::fs::write(&prompt, "---\ndescription: Inspect the sample.\n---\n").unwrap();
+
+    let owner = json!(["external-checkup"]);
+    let plugin = [(
+        "plugin:sample".to_owned(),
+        json!([{"step": "/external-checkup", "scope": ["plugin"]}]),
+    )];
+    let declared = steps::declared(&root, &owner, &plugin, 30).unwrap();
+    assert_eq!(declared.len(), 2);
+    assert_eq!(declared[1]["step"], "/external-checkup");
+    assert_eq!(declared[1]["from"], "settings");
+    let path = declared[1]["path"].as_str().unwrap();
+    assert!(
+        path.ends_with("/.codex/prompts/external-checkup.md"),
+        "{path}"
+    );
+
+    let declared = steps::declared(&root, &json!([]), &plugin, 30).unwrap();
+    assert_eq!(declared[1]["from"], "plugin:sample");
+    assert!(declared[1]["path"].is_null());
+    assert!(declared[1]["source_error"]
+        .as_str()
+        .unwrap()
+        .contains("plugin source unavailable"));
+}
