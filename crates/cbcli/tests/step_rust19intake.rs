@@ -57,9 +57,9 @@ fn route302_new_proofs() {
                 },
             );
         }
-        // A later row may need Python. The first one must not be written twice.
+        // The second item is unchanged. Count it without duplicating the first.
         fs::write(&file, format!("[{CLAIM},{CLAIM}]")).unwrap();
-        assert_same(&h, &save, false, "merge");
+        assert_same(&h, &save, true, "merge");
         fs::write(
             dir.join("c.jsonl"),
             r#"{"claim":"Read the file","file":"copy.txt"}"#,

@@ -337,6 +337,31 @@ fn data_encrypt_matches_python() {
 }
 
 #[test]
+fn bulk_encryption_skips_links() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "encrypt-with-note-link",
+        cli: &[],
+        files: &[(".plaintext", ""), ("notes.txt", "synthetic\n")],
+    });
+    common::restore(&h);
+    let link = h.data.join("alias.txt");
+    std::os::unix::fs::symlink("notes.txt", &link).unwrap();
+    let done = common::observe_current(&h, &["data", "encrypt"], &common::Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert!(std::fs::read(h.data.join("notes.txt"))
+        .unwrap()
+        .starts_with(careerbrew_vault::MAGIC));
+    let done = common::observe_current(&h, &["data", "decrypt", "--yes"], &common::Side::Native);
+    assert_eq!(done.code, Some(0), "{done:?}");
+    assert_eq!(
+        std::fs::read_link(&link).unwrap(),
+        std::path::Path::new("notes.txt")
+    );
+    assert_eq!(std::fs::read_to_string(link).unwrap(), "synthetic\n");
+}
+
+#[test]
 fn data_show_matches_python() {
     strict(NOW);
     // Route key: "data.show".
@@ -1035,4 +1060,52 @@ fn review_serves_a_setting_it_does_not_read() {
         files: &[PLAIN, ("settings.yaml", "work_start: '09:00'\n")],
     });
     assert!(assert_same(&home, &["review"], true, "ignored setting"));
+}
+
+#[test]
+fn wrong_data_key_stops_encryption_changes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "unreadable-data-recovery",
+        cli: &[],
+        files: &[(".plaintext", ""), ("notes.txt", "keep this record\n")],
+    });
+    let path = home.data.join("sealed.txt");
+    let sealed = careerbrew_vault::seal(
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        b"synthetic record",
+    )
+    .unwrap();
+    let run = |args: &[&str], side: &Side| {
+        restore(&home);
+        std::fs::write(&path, &sealed).unwrap();
+        let mut before = Vec::new();
+        common::walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let result = observe_current(&home, args, side);
+        assert_eq!(result.code, Some(2), "{args:?}");
+        assert_eq!(result.files, before, "{args:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), sealed);
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("notes.txt")).unwrap(),
+            "keep this record\n"
+        );
+        assert_eq!(std::fs::read(home.data.join(".plaintext")).unwrap(), b"");
+        assert!(!Path::new(&home.key).exists());
+        result
+    };
+    let encrypted = run(&["data", "encrypt"], &Side::Native);
+    assert!(encrypted.stdout.contains("restore the data key"));
+
+    let args = ["data", "decrypt", "--yes"];
+    let decrypted = run(&args, &Side::Native);
+    assert!(decrypted
+        .stdout
+        .contains("is missing but data files are encrypted"));
+    // Replay has no Python. The normal hosted suite compares the same restored home.
+    if common::repo().join(".venv/bin/python").is_file() {
+        let python = run(&args, &Side::Python);
+        assert_eq!(decrypted.code, python.code);
+        assert_eq!(decrypted.stdout, python.stdout);
+    }
 }

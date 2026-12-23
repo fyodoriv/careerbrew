@@ -1222,17 +1222,15 @@ def test_the_standup_view_keeps_the_key_order_and_text_of_python(candidate: Path
 
 
 def test_the_standup_view_with_a_company_plugin_shows_a_private_term_like_python(candidate: Path, tmp_path: Path) -> None:
-    """#1280: the feed health of the answer is not native with a plugin lock, so the whole request goes to Python."""
+    """#1280, #1831: Rust answers a home with a plugin lock itself, and the answer is Python's."""
     env = synthetic_env(tmp_path)
     plugin = tmp_path / "demo-plugin"
     plugin.mkdir()
     (plugin / "careerbrew-plugin.yaml").write_text("name: demo-co\nversion: 1.0.0\nprovides: {}\nsensitive_terms: terms.txt\n")
     (plugin / "terms.txt").write_text("billing\n")
     _standup_setup(tmp_path, env, "standup-rows", plugin)
-    status, _ = _standup_native(candidate, env, "/nonexistent")
-    assert status != 200, "Rust must not answer a home with a company plugin"
-    status, body = _standup_native(candidate, env)
-    assert status == 200
+    status, body = _standup_native(candidate, env, "/nonexistent")
+    assert status == 200, "Rust answers a home with a company plugin"
     assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
     assert "Billing cleanup" in body
 

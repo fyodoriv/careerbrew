@@ -51,10 +51,8 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = matches!(
-        name,
-        "work.gaps" | "ladder.levels" | "work.plan" | "work.standup"
-    ) || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
+    let reads_team = matches!(name, "work.plan" | "work.standup")
+        || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
     if !same_repo() || (reads_team && ctx.team_defaults_present()) {
         return None;
     }
@@ -255,13 +253,21 @@ fn ladder_list(terms: &[String]) -> Option<Outcome> {
 /// text values it can hold here.
 fn target(ctx: &Ctx) -> Option<(String, String)> {
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    for key in ["ladder", "target_level"] {
-        if settings.get(key).is_some_and(|value| !value.is_string()) {
-            return None;
+    let layers = ctx.team_layers()?;
+    let setting = |key: &str, default: &str| -> Option<String> {
+        if let Some(value) = settings.get(key) {
+            return value.as_str().map(str::to_owned);
         }
-    }
-    let (lid, lvl) = ladder_grade::target().ok()?;
-    Some((lid, lvl))
+        match layers.get(key) {
+            None => Some(default.to_owned()),
+            Some((Canon::Str(text), _)) => Some(text.clone()),
+            _ => None,
+        }
+    };
+    Some((
+        setting("ladder", "generic-swe")?,
+        setting("target_level", "senior")?,
+    ))
 }
 
 /// The value text a dimension field may hold: text, or None for a null.
@@ -424,21 +430,9 @@ pub(super) fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> 
 /// Checkup shows only overall coverage. Its caller checks the goal records
 /// before promo reads the words used to rank individual gaps.
 pub(super) fn coverage_assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
-    let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    let setting = |key: &str, default: &str| -> Option<String> {
-        match settings.get(key) {
-            None => Some(default.to_owned()),
-            Some(value) => value.as_str().map(str::to_owned),
-        }
-    };
-    let ladder = match given(args, "ladder") {
-        Some(text) => text.to_owned(),
-        None => setting("ladder", "generic-swe")?,
-    };
-    let level = match given(args, "level") {
-        Some(text) => text.to_owned(),
-        None => setting("target_level", "senior")?,
-    };
+    let (ladder, level) = target(ctx)?;
+    let ladder = given(args, "ladder").map_or(ladder, str::to_owned);
+    let level = given(args, "level").map_or(level, str::to_owned);
     let lads = ladders()?;
     // An unknown ladder or level raises LadderError: Python prints it and
     // logs `cli.error`, which this binary does not write.

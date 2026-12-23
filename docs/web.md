@@ -33,6 +33,8 @@ Or run `uv run careerbrew open [--view week | --report latest]`: it starts the a
 
 On the native server both requests to `/api/jobs/profession` run in Rust. Opening a saved report and saving sample marks work without the Python handler. A refused non-object POST records `web.act`. A report with truncated JSON returns a 500 and records `web.api`. A check that cannot decrypt its saved settings or profile records both `web.api` with the error class and `web.act` with the failed action. With a configured Python environment, the native GET uses the Python `Server` header when the version is available. A new search uses the existing Python source reader in a short-lived child. The child receives the two profession names, country, workplace, meanings, and freshness flag. The native server joins the public facts with private inputs and saves the report.
 
+A reply on the same pull request, merge request or issue closes a waiting ask. A space after a pull request link does not prevent that match.
+
 The sidebar has three groups: **Plan** (Dashboard, Teach me, Today, Standup, Notifications, Goals, Week, Indie, Work: your day, your goals, your own projects, and your promotion case), **Job search** (Command center, Job hunt, Interviews, Practice, Library), and **System** (Review, Reports, Actions, Setup: careerbrew itself, how well it works, what its runs did, and how it runs). Each page starts with a one-line hint of what it is for. The groups live in `web/src/router.ts` (`VIEWS`).
 
 On the native server, a Goals save returns the same queue it used to build today's plan. For a repeated or skipped local time, the plan keeps the offset from before the clock change. Review can load the Hand-overs to Python card when its ping fails, as long as the summary endpoint responds.
@@ -479,3 +481,27 @@ five times. The command ignores TERM and starts another process.
 within five seconds. **Pivot.** Any surviving process or missed timeout fails
 the check. **Anchor.** [POSIX.1-2024, kill](https://pubs.opengroup.org/onlinepubs/9799919799/functions/kill.html)
 defines group delivery.
+
+
+### Saved day links and inbox reopen
+
+The native server accepts compact calendar dates and ISO week dates in saved
+day-log links, including URL-escaped dates. It keeps the decoded label in the
+response and uses the calendar date to read the saved log. The Dashboard lists
+installed plugins and reads the inbox with the shared plugin source inventory.
+
+Reopening a suggestion hidden as done elsewhere saves the owner's choice to
+keep it open and rebuilds the day log. The same control rejects a suggestion
+that is already open.
+
+
+Today and Right now can suggest an open feed ask that fits before the next
+meeting or workday end. They leave out future asks and links with credentials.
+Today can also suggest a task that fits in the free time outside its plan.
+Week accepts the URL-escaped day counts a browser can send.
+
+
+The Jobs view refreshes a stale strategy in memory when career-ops reports
+change. It leaves the saved strategy in place. Job selection, task and
+approval controls stop before a write when they cannot read their saved
+records. A task edit also upgrades links stored in the older single-link field.

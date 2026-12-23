@@ -128,6 +128,7 @@ pub fn project_label(value: Option<&Value>) -> String {
 pub fn utc(value: &Value) -> Result<String> {
     let raw = text(Some(value)).trim().replace("Z", "+00:00");
     let parsed = DateTime::parse_from_rfc3339(&raw)
+        .or_else(|_| DateTime::parse_from_str(&raw, "%Y-%m-%dT%H:%M:%S%.f%z"))
         .ok()
         .map(|value| value.with_timezone(&Utc))
         .or_else(|| {
@@ -646,6 +647,59 @@ fn save(
     write_jsonl(root, "work/feed/originals.jsonl", &originals)
 }
 
+/// The owner's rows take precedence over installed plugin roster rows.
+pub fn roster(root: &Path) -> Result<Vec<Value>> {
+    let mut rows = careerbrew_projects::team::load(root)?;
+    let mut names = rows
+        .iter()
+        .map(|row| text(field(row, "name")).to_lowercase())
+        .collect::<BTreeSet<_>>();
+    let context = crate::context()?;
+    for plugin in careerbrew_setup::plugins::installed()? {
+        let Some(relative) = field(&plugin.manifest, "live")
+            .and_then(|live| field(live, "team"))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        let roster =
+            context
+                .store()
+                .read_yaml(&plugin.root.join(relative), Canon::Map(Vec::new()), false);
+        let data = match roster {
+            Ok(roster) => careerbrew_setup::value::from_canon(&roster),
+            Err(_) => {
+                emit(
+                    root,
+                    "work.team",
+                    vec![
+                        ("status", Canon::Str("error".into())),
+                        ("action", Canon::Str("plugin-roster".into())),
+                        ("count", Canon::Int(rows.len().into())),
+                    ],
+                )?;
+                continue;
+            }
+        };
+        for row in field(&data, "team")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let name = text(field(row, "name"));
+            if !name.is_empty() && names.insert(name.to_lowercase()) {
+                rows.push(json!({
+                    "name": name,
+                    "chat": text(field(row, "chat")),
+                    "email": text(field(row, "email")),
+                    "login": text(field(row, "login")),
+                }));
+            }
+        }
+    }
+    Ok(rows)
+}
+
 pub fn ingest(
     root: &Path,
     items: &[Value],
@@ -655,7 +709,7 @@ pub fn ingest(
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
     let rule_list = rules(root)?;
-    let team_rows = careerbrew_projects::team::load(root)?;
+    let team_rows = roster(root)?;
     let cleaned = items
         .iter()
         .enumerate()
@@ -1149,7 +1203,7 @@ fn add_lines_inner(
 
 pub fn retriage(root: &Path) -> Result<Value> {
     let rule_list = rules(root)?;
-    let team_rows = careerbrew_projects::team::load(root)?;
+    let team_rows = roster(root)?;
     let (seen, changed) = careerbrew_vault::lock::with_exact_lock(
         &feed_dir(root).join(".lock"),
         || -> Result<(usize, usize)> {
@@ -1391,10 +1445,25 @@ pub fn thread_key(row: &Value, entries: &[Value]) -> String {
         return thread;
     }
     let url = text(field(row, "url"));
-    let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
+    // Match urlsplit for grouping only. The HTTP transport still validates
+    // the whole URL before sending a request.
+    let url = url
+        .trim_start_matches(|c: char| c <= ' ')
+        .replace(['\t', '\n', '\r'], "");
+    let Some((scheme, host_and_path)) = url.split_once("://") else {
         return String::new();
     };
-    let path = parsed.path.split(['?', '#']).next().unwrap_or_default();
+    let authority_end = host_and_path
+        .find(['/', '?', '#'])
+        .unwrap_or(host_and_path.len());
+    let origin_end = scheme.len() + "://".len() + authority_end;
+    let Ok(parsed) = careerbrew_sources::http::parse_url(&url[..origin_end]) else {
+        return String::new();
+    };
+    let path = url[origin_end..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
     let item = Regex::new(r"^(/.+?/(?:pulls?|pull-requests|merge_requests|issues)/\d+)")
         .expect("item regex")
         .captures(path)
@@ -1448,6 +1517,11 @@ pub fn open_asks(
             &owned
         }
     };
+    open_asks_in(root, rows, include_personal)
+}
+
+/// Select the open asks in a snapshot without creating the feed directory.
+pub fn open_asks_in(root: &Path, rows: &[Value], include_personal: bool) -> Result<Vec<Value>> {
     let rows = rows
         .iter()
         .filter(|row| field(row, "at").is_some_and(Value::is_string))
@@ -1502,6 +1576,66 @@ fn as_reviewed(mut row: Value) -> Value {
         row["project"] = review["project"].clone();
     }
     row
+}
+
+/// Count asks whose first qualifying closure is on the current local date.
+pub fn closed_today(
+    root: &Path,
+    rows: &[Value],
+    at: DateTime<chrono::FixedOffset>,
+) -> Result<usize> {
+    let entries = careerbrew_projects::project_priority::entries(root)?;
+    let zone = crate::local_zone();
+    let today = at.with_timezone(&zone).date_naive();
+    let date = |row: &Value, name| DateTime::parse_from_rfc3339(row.get(name)?.as_str()?).ok();
+    let mut replies = BTreeMap::<String, Vec<_>>::new();
+    for row in rows.iter().filter(|row| {
+        row.get("actor").and_then(Value::as_str) == Some("me") && !truthy(field(row, "personal"))
+    }) {
+        let key = thread_key(row, &entries);
+        if let (Some(reply), Some(id)) = (date(row, "at"), row.get("id").and_then(Value::as_str)) {
+            if !key.is_empty() && reply <= at {
+                replies.entry(key).or_default().push((reply, id));
+            }
+        }
+    }
+    for thread in replies.values_mut() {
+        thread.sort_unstable();
+    }
+    let mut counted = BTreeSet::new();
+    for row in rows
+        .iter()
+        .filter(|row| needs_user(row) && !truthy(field(row, "personal")))
+    {
+        let mark = row.get("ask_mark").and_then(Value::as_str);
+        let (Some(asked), Some(id)) = (date(row, "at"), row.get("id").and_then(Value::as_str))
+        else {
+            continue;
+        };
+        if asked > at || mark == Some("not-ask") {
+            continue;
+        }
+        let done = (mark == Some("done"))
+            .then(|| date(row, "ask_marked_at"))
+            .flatten()
+            .filter(|done| asked <= *done && *done <= at);
+        let reply = replies
+            .get(&thread_key(row, &entries))
+            .and_then(|thread| {
+                let start = thread.partition_point(|(stamp, _)| *stamp < asked);
+                thread[start..].iter().find(|(_, reply_id)| *reply_id != id)
+            })
+            .map(|(stamp, _)| *stamp);
+        if done
+            .into_iter()
+            .chain(reply)
+            .min()
+            .is_some_and(|stamp| stamp.with_timezone(&zone).date_naive() == today)
+        {
+            counted.insert(id);
+        }
+    }
+    Ok(counted.len())
 }
 
 pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {

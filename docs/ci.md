@@ -389,8 +389,12 @@ The trace matches direct executable names such as `python`, `python3` or
 `python3.12`, including absolute paths. A launch fails the suite even if
 the parent ignores the result. A planted child tests this rule. A script
 that selects Python through a shebang appears under the script's own name
-and can escape this check. A renamed interpreter can also escape it. The ordinary
-nextest run still follows and can run the separate live tests.
+and can escape this check. A renamed interpreter can also escape it. If either the
+traced Rust replay or the YAML emitter replay fails, the ordinary nextest run
+can still report its results. The final step checks the original replay outcomes
+and fails the part even if a later step fails or is skipped. Cancelling the job
+also prevents a pass. If plain replay fails to refuse on CI, the part stops
+before the traced replay or nextest starts.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
 A former refusal may become native only when the result matches the recorded Python answer.

@@ -19,7 +19,11 @@ fn main() {
     // `cli.command` row.
     if args == ["__web-daylog"] {
         let Some(body) = careerbrew_cli::steps::rust28c::web_daylog() else {
-            std::process::exit(careerbrew_cli::UNSUPPORTED);
+            std::process::exit(if careerbrew_vault::write_mark::started() {
+                1
+            } else {
+                careerbrew_cli::UNSUPPORTED
+            });
         };
         let written = std::io::stdout().write_all(body.as_bytes());
         std::process::exit(i32::from(written.is_err()));
@@ -68,6 +72,13 @@ fn main() {
         stdout_is_terminal: std::io::stdout().is_terminal(),
         caps: events::Caps::from_env(get),
     };
+    if let [command, id] = args.as_slice() {
+        if command == "present" {
+            std::process::exit(i32::from(!careerbrew_cli::steps::present_notification(
+                id, &env,
+            )));
+        }
+    }
     careerbrew_cli::routed::export_home(&args, &env.caps);
     let outcome = run(&args, &env);
     let mut stdout = std::io::stdout().lock();

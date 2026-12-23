@@ -1,6 +1,8 @@
 //! A first `day end` without Python against what the pinned Python prints,
 //! writes and logs for the same synthetic home (#1401). Record
 //! `fixtures/day_end.json` again: `uv run python tests/oracles/day_end.py`.
+mod common;
+
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -214,6 +216,53 @@ fn a_first_day_end_is_native_and_matches_python() {
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
 }
 
+#[test]
+fn a_first_day_end_handles_an_empty_loop_store() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "busy-json")
+        .unwrap();
+    let day = &str_of(&case["now"])[..10];
+    let observe = |python| {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let root = home_of(case, &base);
+        std::fs::write(root.join("day/loops.json"), "{}\n").unwrap();
+        let native = native(&root, &base, case);
+        let mut command = if python {
+            let mut command = Command::new(common::repo().join(".venv/bin/python"));
+            command
+                .env_clear()
+                .envs(
+                    native
+                        .get_envs()
+                        .filter_map(|(key, value)| Some((key, value?))),
+                )
+                .current_dir(native.get_current_dir().unwrap())
+                .env("CAREERBREW_NATIVE", "off")
+                .env("PYTHONPATH", common::model_guard())
+                .args(["-m", "careerbrew"])
+                .args(native.get_args());
+            command
+        } else {
+            native
+        };
+        let output = command.output().unwrap();
+        json!({
+            "code": output.status.code(),
+            "stdout": masked(&String::from_utf8(output.stdout).unwrap(), &base),
+            "written": written(&root, &base, day),
+            "events": events(&root),
+        })
+    };
+    let python = observe(true);
+    assert_eq!(python["code"], 0);
+    assert_eq!(observe(false), python);
+}
+
 /// Every file under `root` with data: no folder and no empty lock file.
 fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut out = Vec::new();
@@ -245,7 +294,7 @@ fn a_refused_day_end_writes_no_data() {
     // The last one is found by the draft, inside the day log save.
     let cases = [
         ("the owner's edit of the draft", "day/pm-2026-11-05.md"),
-        ("a loop store", "day/loops.json"),
+        ("a damaged loop store", "day/loops.json"),
         ("an edit history that is a folder", "day/pm-edits.jsonl/x"),
     ];
     for (name, file) in cases {
@@ -255,7 +304,12 @@ fn a_refused_day_end_writes_no_data() {
         if let Some(history) = file.strip_suffix("/x") {
             std::fs::create_dir_all(root.join(history)).unwrap();
         } else {
-            std::fs::write(root.join(file), "{}\n").unwrap();
+            let contents = if file == "day/loops.json" {
+                "{"
+            } else {
+                "{}\n"
+            };
+            std::fs::write(root.join(file), contents).unwrap();
         }
         let before = folder(&root);
         let out = native(&root, &base, busy).output().unwrap();

@@ -182,8 +182,26 @@ fn day_results_refuses_what_it_cannot_match() {
     refuses(&empty, &["day", "results", "--date", "20261119"], label);
     // Year 0: chrono reads it, `date.fromisoformat` raises.
     refuses(&empty, &["day", "results", "--date", "0000-01-01"], label);
-    refuses(&prepare_setup(&ODD_BREAK), &["day", "results"], label);
+    assert_same(&prepare_setup(&ODD_BREAK), &["day", "results"], true, label);
     refuses(&prepare_setup(&REDACTION), &["day", "results"], label);
+}
+
+#[test]
+fn damaged_results_report_recovery_without_rewriting_the_log() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-torn-line",
+        cli: &[],
+        files: &[(
+            "day/2026-11-20.jsonl",
+            "{\"id\":\"first\",\"kind\":\"pr\"}\n{",
+        )],
+    });
+    let before = observe(&home, &["--version"], &Side::Native);
+    let result = observe(&home, &["day", "results", "--show"], &Side::Native);
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.contains("Restore the day results log"));
+    assert_eq!(result.files, before.files);
 }
 
 #[test]
@@ -415,6 +433,32 @@ fn day_pm_sent_refuses_what_it_cannot_match() {
     refuses(&bad, &sent_args(&path.display().to_string(), &[]), label);
     let redacted = prepare_setup(&REDACTION);
     refuses(&redacted, &sent_args("/dev/null", &[]), label);
+}
+
+#[test]
+fn pm_sent_preserves_existing_text_and_receipt_if_history_is_damaged() {
+    strict(NOW);
+    let home = prepare_setup(&PM_SHOWN);
+    let file = home.data.join("sent.txt");
+    let argv = sent_args(file.to_str().unwrap(), &[]);
+    restore(&home);
+    for (name, content) in [
+        ("pm-sent-2026-11-20.md", "Earlier synthetic update"),
+        (
+            "pm-sent-receipt-2026-11-20.json",
+            r#"{"id":"slack:C123:1234.5678"}"#,
+        ),
+        ("pm-edits.jsonl", "{"),
+    ] {
+        std::fs::write(home.data.join("day").join(name), content).unwrap();
+    }
+    let before = observe_current(&home, &["--version"], &Side::Native);
+    let result = observe_current(&home, &argv, &Side::Native);
+    assert_eq!(result.code, Some(2), "{result:?}");
+    assert!(result
+        .stdout
+        .contains("Restore the PM draft, receipt, or edit history"));
+    assert_eq!(result.files, before.files);
 }
 
 /// Decisions with no safe day and observations Python skips without a

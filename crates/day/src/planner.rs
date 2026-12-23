@@ -69,8 +69,8 @@ pub struct Inputs {
     pub gates: BTreeMap<i64, Vec<Gate>>,
     /// `projects.task_projects()`: task id to the first project linking it.
     pub projects: BTreeMap<String, String>,
-    /// The configured ranked project matches.
-    pub priorities: Vec<Value>,
+    /// Saved ranked project entries for the web planner and day log.
+    pub project_priority: Vec<Value>,
     /// `growth.push`: the bonus of an open AI task while a `grow` goal exists.
     pub growth: Option<careerbrew_projects::growth::Push>,
     /// The busy events of the local calendar files.
@@ -259,7 +259,7 @@ impl Default for Inputs {
             ratios: Vec::new(),
             gates: BTreeMap::new(),
             projects: BTreeMap::new(),
-            priorities: Vec::new(),
+            project_priority: Vec::new(),
             growth: None,
             calendar: Calendar::default(),
         }
@@ -299,12 +299,19 @@ fn median(mut rows: Vec<&Ratio>) -> Calibration {
     }
 }
 
+#[derive(Clone)]
+struct ProjectRank {
+    name: String,
+    rank: usize,
+    bonus: f64,
+}
+
 /// A ranked open task: `priorities.rank` with its score and promotion bonus.
 pub struct Ranked {
     pub task: usize,
     score: f64,
     promo_bonus: f64,
-    project: Option<(String, usize)>,
+    project: Option<ProjectRank>,
 }
 
 /// The numbers `priorities.rank` keeps beside one task (`parts`).
@@ -558,24 +565,26 @@ impl Planner {
             } else {
                 ladder(&t.competencies)
             };
-            let project = if inputs.priorities.is_empty() {
+            let project = if inputs.project_priority.is_empty() {
                 None
             } else {
                 let task = serde_json::json!({"id": t.id, "title": t.title, "links": t.links});
-                match project_priority::of_task(&task, &linked, &inputs.priorities) {
-                    Some(entry) => Some((
-                        entry["name"].as_str()?.to_owned(),
-                        usize::try_from(entry["rank"].as_u64()?).ok()?,
-                    )),
+                match project_priority::of_task(&task, &linked, &inputs.project_priority) {
+                    Some(entry) => {
+                        let rank = usize::try_from(entry["rank"].as_u64()?).ok()?;
+                        Some(ProjectRank {
+                            name: entry["name"].as_str()?.to_owned(),
+                            rank,
+                            bonus: project_priority::bonus(rank, inputs.project_priority.len()),
+                        })
+                    }
                     None => None,
                 }
             };
-            let pbonus = project.as_ref().map_or(0.0, |(_, rank)| {
-                project_priority::bonus(*rank, inputs.priorities.len())
-            });
+            let project_bonus = project.as_ref().map_or(0.0, |rank| rank.bonus);
             let size = t.est.max(0.25);
-            let s = (t.impact_n + urgency + bonus + pbonus + grown) / size.sqrt();
-            let reference = (t.impact_n + urgency + own + pbonus) / size.sqrt();
+            let s = (t.impact_n + urgency + bonus + project_bonus + grown) / size.sqrt();
+            let reference = (t.impact_n + urgency + own + project_bonus) / size.sqrt();
             let due = t.due.as_ref().and_then(|due| due_days(due, day));
             soon.push((
                 careerbrew_projects::python_round(reference, 2),
@@ -668,20 +677,29 @@ impl Planner {
 
     /// `planner._reason(t, gp)`.
     pub fn reason(&self, r: &Ranked) -> String {
+        self.reason_text(r, true)
+    }
+
+    /// Fallback tasks outside the saved plan omit the promotion gaps.
+    pub fn fallback_reason(&self, r: &Ranked) -> String {
+        self.reason_text(r, false)
+    }
+
+    fn reason_text(&self, r: &Ranked, include_gaps: bool) -> String {
         let t = &self.tasks[r.task];
         let mut bits = Vec::new();
         if let Some(due) = &t.due {
             bits.push(format!("due {due}"));
         }
-        if let Some((project, rank)) = &r.project {
-            if !project.is_empty() {
-                bits.push(format!(
-                    "project {project} (priority {rank} of {})",
-                    self.inputs.priorities.len()
-                ));
-            }
+        if let Some(project) = &r.project {
+            bits.push(format!(
+                "project {} (priority {} of {})",
+                project.name,
+                project.rank,
+                self.inputs.project_priority.len()
+            ));
         }
-        if r.promo_bonus != 0.0 {
+        if include_gaps && r.promo_bonus != 0.0 {
             let gaps: Vec<&str> = t
                 .competencies
                 .iter()
@@ -1138,7 +1156,7 @@ impl Planner {
             Some(d) => format!("urgency {} + 3 because it is {}", g(t.urgency), due_text(d)),
             None => format!("urgency {}", g(t.urgency)),
         };
-        let bonus = if r.promo_bonus == 0.0 {
+        let mut bonus = if r.promo_bonus == 0.0 {
             String::new()
         } else {
             format!(
@@ -1147,6 +1165,15 @@ impl Planner {
                 t.competencies.join(", ")
             )
         };
+        if let Some(project) = &r.project {
+            bonus.push_str(&format!(
+                " + project bonus {} for {} (priority {} of {})",
+                g(project.bonus),
+                project.name,
+                project.rank,
+                self.inputs.project_priority.len()
+            ));
+        }
         format!(
             "score {} = (impact {} + {urgency}{bonus}) / sqrt({}h); rank {} of {} open tasks by value per hour",
             careerbrew_projects::python_float(r.score),

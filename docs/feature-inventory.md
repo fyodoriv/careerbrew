@@ -81,6 +81,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 **Setup (5/5)** — Employer-approved provider, tool permissions, sign-ins and plugin policy.
 
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
+- **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
 - **Skills** — `careerbrew-corporate-plugin`, `careerbrew-corporate-setup`
 
@@ -116,6 +117,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 - **Actions** — `indie.dashboard`
 - **Web views** — `indie`
 - **Stories** — `US-119`
+- **Missing checkouts** — The owner's web view still shows saved bets, measurements, and income.
 
 <a name="job-scan"></a>
 ### Job discovery, reports and shortlist
@@ -144,6 +146,8 @@ Native promise scan can add a promise from a retained outgoing message. It keeps
 <a name="pm"></a>
 ### PM update, ladder grade and promise outcomes
 
+If saved PM records are unreadable, restore them before recording what you sent with `day pm-sent`. The native command checks the saved draft, receipt, and edit history before it replaces sent text or updates linked promises.
+
 **Work · Rank 5.** Today, `careerbrew day send`, `careerbrew day pm-grade`, `careerbrew work promise outcomes`. [Workflow guide](integrations.md).
 
 **Setup (3/5)** — Projects, ladder and evidence improve the draft.
@@ -158,6 +162,8 @@ Native PM send and PM grade use a saved edit when one exists. PM grade can build
 
 **Work · Rank 5.** `careerbrew work linkedin --pack`. [Workflow guide](privacy.md).
 
+The native LinkedIn draft uses the plugin’s public metrics policy.
+
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
 - The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
@@ -169,6 +175,8 @@ Native PM send and PM grade use a saved edit when one exists. PM grade can build
 ### Project registry, priorities and source checks
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
+
+Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
@@ -223,6 +231,7 @@ A dated count of plaintext results works even when linked settings need a key.
 
 `careerbrew work project update` keeps the latest 20 changes per project.
 The [native command](rust-migration.md#native-project-updates-1538-303) saves printable ASCII updates in plain and encrypted homes.
+Native project commands list populated records, report prep readiness, and apply saved gate and quiz results under the project lock. See [project tracking](integrations.md).
 
 **Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
@@ -237,9 +246,12 @@ The [native archive commands](rust-migration.md#project-archive-and-unarchive-15
 
 **Work · Rank 15.** Work, `careerbrew work promo`, `careerbrew work gaps`. [Workflow guide](plugins.md).
 
+Native gap and level views use the effective ladder and level from the selected team and local overrides.
+
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
 - **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
+- **Native ladder inputs** — Installed plugin ladders and inherited promotion settings.
 - **Web views** — `work`
 - **Stories** — `US-09`, `US-28`
 - **Skills** — `careerbrew-promo-research`
@@ -297,6 +309,7 @@ A native late catch-up that another pass already completed stays current.
 - **Actions** — `work.feed.show`, `work.feed.pull`, `work.feed.add`, `work.feed.transcript`, `work.feed.cycle`, `work.feed.mark`, `work.feed.rules`, `work.feed.retriage`, `work.feed.links`, `work.feed.research`, `work.feed.open`, `work.live.start`, `work.live.cycle`, `work.live.status`, `work.live.stop`, `work.team.add`, `work.team.remove`, `work.team.list`, `work.team.feed`, `draft.fit`, `draft.replace`, `draft.show`, `draft.check`, `draft.route`, `draft.judge`
 - **Stories** — `US-61`, `US-78`, `US-97`, `US-98`, `US-101`
 - **Skills** — `careerbrew-live-feed`
+- **Native feed inputs** — Raw tool replies, mapped session transcripts, and analysis of stored events.
 
 <a name="surfaces"></a>
 ### Browser controls and shared action catalog
@@ -415,6 +428,7 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 **Setup (3/5)** — Active feed or watched source and notification setup.
 
 - **Actions** — `notify.status`, `notify.check`, `notify.list`, `notify.act`, `notify.open`
+- **Native queue inputs** — Open feed asks and saved notification state. An unreadable queue stops actions before they change a record.
 - **Web views** — `notifications`
 - **Stories** — `US-62`
 
@@ -442,6 +456,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 **Setup (3/5)** — Personal role and authorized mailbox access. For Outlook, run `careerbrew connect outlook` once to set up automatic refresh.
 
 - **Actions** — `mail.scan`
+- **Native mailbox inputs** — Graph and JMAP metadata pages.
 - **Stories** — `US-21`
 - **Skills** — `careerbrew-inbox-triage`
 
@@ -453,6 +468,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 **Setup (3/5)** — GitHub access and repository rules or reviewer configuration.
 
 - **Actions** — `work.review-ask`
+- **Native review inputs** — Configured GitHub connector reads with the connector's host policy.
 - **Stories** — `US-90`
 
 <a name="task"></a>
@@ -460,7 +476,11 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Work · Rank 30.** `careerbrew work focus`, `careerbrew work task`, `careerbrew work impact`. [Workflow guide](feedback-signals.md).
 
+Native impact updates accept accented text and preserve the saved evidence links.
+
 **Setup (2/5)** — Tasks, project context and impact estimates.
+
+Native task changes report damaged records and invalid lock paths with a repair step. A task proposal and its inbox item are staged together. Finishing a task with actual hours stages the task and its estimate metric together. See [the task workflow](feedback-signals.md).
 
 - **Actions** — `work.focus`, `work.task-set`, `work.impact`, `work.task`, `work.done`
 - **Stories** — `US-10`, `US-87`
@@ -515,7 +535,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="sessions"></a>
 ### Project sessions and claims
 
-**Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md).
+**Work and Indie · Rank 36.** `careerbrew work session list`, `careerbrew work claim list`. [Workflow guide](agent-hosts.md). The native session list includes recorded agent activity and open questions.
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 

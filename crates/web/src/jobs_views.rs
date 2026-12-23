@@ -11,8 +11,8 @@
 //!
 //! Each one answers exactly like its Python view, or returns None, and the
 //! front forwards the request to the Python handler. None comes for any
-//! shape Python would read another way or crash on: an installed plugin (it
-//! can add company files), a map with a key twice or a key that is not text,
+//! shape Python would read another way or crash on: an unsupported plugin
+//! resource, a map with a key twice or a key that is not text,
 //! a field of an unexpected type, a number too large for 64 bits, a company
 //! name Python would fold another way, or an unreadable
 //! file. A view here only reads: it makes the folders Python's `paths.sub`
@@ -53,10 +53,6 @@ pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 }
 
 fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
-    // `plugins.resources("knowledge")` can add company files.
-    if ctx.root.join("plugins.lock.json").exists() {
-        return None;
-    }
     let k = Know {
         ctx,
         knowledge: repo(dist)?.join("knowledge"),
@@ -142,6 +138,44 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     let root = &ctx.root;
     // Held until the plan is saved. A panic leaves no state behind the lock.
     let _one = PICKS.lock().unwrap_or_else(PoisonError::into_inner);
+    let current = root.join("jobs/chosen.json");
+    let unavailable = || {
+        Some(Err((
+            409,
+            "the saved job choices are unavailable; check the selections before you retry".into(),
+        )))
+    };
+    match std::fs::symlink_metadata(&current) {
+        Ok(meta) if !meta.is_file() => return unavailable(),
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return unavailable(),
+        _ => {}
+    }
+    match ctx
+        .store()
+        .read_json(&current, Canon::Map(Vec::new()), false)
+    {
+        Ok(Canon::Map(pairs))
+            if plain(&pairs)
+                && pairs.iter().all(
+                    |(_, tier)| matches!(tier, Canon::Str(tier) if TIERS.contains(&tier.as_str())),
+                ) => {}
+        Ok(other) if !truthy(&other) => {}
+        _ => return unavailable(),
+    }
+
+    let snapshot = root.join("jobs/strategy.json");
+    let available = match std::fs::symlink_metadata(&snapshot) {
+        Ok(meta) => meta.is_file(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    if !available {
+        return Some(Err((
+            409,
+            "the saved job strategy is unavailable; check the strategy record before you retry"
+                .into(),
+        )));
+    }
+
     let (file, picks) = match tier {
         Some(tier) => match strategy::choose(root, ctx, &posting, tier)? {
             Choice::Unknown(message) => return Some(Err((404, message))),
@@ -166,14 +200,16 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     let knowledge = repo(dist)?.join("knowledge");
     let plan = strategy::prepare(root, ctx, &knowledge, report_files(root)?, Some(saved))?;
 
-    ctx.store().write_json(&file, &Canon::Map(picks)).ok()?;
+    if plan.save_with_choice(root, ctx, &file, picks).is_err() {
+        return Some(Err((
+            500,
+            "the job choice could not be saved; check the saved choices before you retry".into(),
+        )));
+    }
     if let Some(tier) = tier {
         emit(root, "jobs.choose", tier);
     }
-    // A failure here has no error text Python could repeat: its message names
-    // a temporary file.
     let started = Instant::now();
-    plan.save_plan(root, ctx).ok()?;
     if let Err(error) = plan.save_page(root) {
         return Some(Err(page_failed(root, path, started, &error)));
     }
@@ -599,8 +635,8 @@ impl Know<'_> {
         }
     }
 
-    /// `interview._company_files()` without plugin files: every `*.yaml` in
-    /// the company folders, in `Path` order.
+    /// `interview._company_files()`: built-in company files followed by the
+    /// installed plugins' matching knowledge resources.
     fn company_files(&self) -> Option<Vec<PathBuf>> {
         let base = &self.knowledge;
         // `plugins.resources("knowledge")` also lists this base folder.
@@ -632,12 +668,18 @@ impl Know<'_> {
             }
         }
         found.sort();
-        Some(
-            found
-                .into_iter()
-                .map(|(dir, name)| base.join(dir).join(name))
-                .collect(),
-        )
+        let mut files = found
+            .into_iter()
+            .map(|(dir, name)| base.join(dir).join(name))
+            .collect::<Vec<_>>();
+        let installed = careerbrew_setup::plugins::installed_in(self.ctx, true).ok()?;
+        let resources = careerbrew_setup::redaction::plugin_resources(&installed, "knowledge")?;
+        files.extend(resources.into_iter().filter_map(|(_, path)| {
+            let company_file = path.file_name()?.to_str()?.starts_with("company-");
+            let company_folder = path.parent()?.file_name()?.to_str()? == "companies";
+            (company_file || company_folder).then_some(path)
+        }));
+        Some(files)
     }
 
     /// `interview.companies()`: casefolded id to company mapping.
@@ -968,12 +1010,10 @@ impl Know<'_> {
     // ---------- GET /api/jobs ----------
 
     fn jobs_view(&self) -> Option<J> {
-        let plan = self.json(&self.sub("jobs/strategy.json")?, Canon::Map(Vec::new()))?;
-        let plan = if truthy(&plan) {
-            cj(&plan)?
-        } else {
-            J::Obj(Vec::new())
-        };
+        let plan = cj(&careerbrew_career::center::strategy_snapshot(
+            self.ctx,
+            &self.knowledge,
+        )?)?;
         Some(json::obj(vec![
             ("strategy", plan),
             ("board", self.board()?),

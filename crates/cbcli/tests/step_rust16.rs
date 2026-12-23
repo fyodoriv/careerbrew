@@ -1200,15 +1200,15 @@ fn day_loop_ends_a_wrapped_day_with_a_running_watcher() {
 }
 
 #[test]
-fn day_loop_ends_a_wrapped_day_with_a_saved_project() {
-    assert_clock_end(ClockEndHome::SavedProject);
+fn day_loop_ends_a_wrapped_day_with_a_configured_cycle() {
+    assert_clock_end(ClockEndHome::ConfiguredCycle);
 }
 
 #[derive(PartialEq)]
 enum ClockEndHome {
     Empty,
     RunningWatcher,
-    SavedProject,
+    ConfiguredCycle,
 }
 
 fn assert_clock_end(fixture: ClockEndHome) {
@@ -1229,12 +1229,12 @@ fn assert_clock_end(fixture: ClockEndHome) {
     match fixture {
         ClockEndHome::Empty => with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent"),
         ClockEndHome::RunningWatcher => {}
-        ClockEndHome::SavedProject => {
-            let work = home._dir.path().join("snap/data/work");
-            std::fs::create_dir_all(&work).unwrap();
+        ClockEndHome::ConfiguredCycle => {
+            // A watch cycle is supported by the pass, but the end planner
+            // does not accept a cycle in its work step settings.
             std::fs::write(
-                work.join("projects.yaml"),
-                "projects:\n  demo:\n    title: Synthetic project\n",
+                home._dir.path().join("snap/data/settings.yaml"),
+                "timezone: Etc/UTC\nrun_pages: false\nwork_steps:\n- step: /synthetic-cycle\n  cycle: /bin/true\n",
             )
             .unwrap();
         }
@@ -3762,10 +3762,11 @@ fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
     }
 }
 
-/// A plugin's policy decides what shows, so a terminal with any plugin
-/// refuses each of the terminal reads (#1420).
+/// Most terminal reads still refuse with a plugin. The claim and agent reads
+/// match Python, and data show uses the visibility policy and redacts the
+/// private terms of the plugin.
 #[test]
-fn terminal_reads_refuse_with_a_plugin() {
+fn terminal_reads_follow_plugin_support() {
     strict(NOW);
     let plugin = prepare_setup(&Setup {
         id: "tty-reads-plugin",
@@ -3774,17 +3775,29 @@ fn terminal_reads_refuse_with_a_plugin() {
     });
     for args in [
         &["draft", "show", "chat:a1"][..],
-        &["work", "claim", "list"],
-        &["work", "agent", "show"],
         &["work", "team", "list"],
         &["day", "question", "list"],
         &["day", "history"],
         &["day", "results", "--date", "2026-11-20"],
-        &["data", "show", "work/team.yaml"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
     }
     assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
+    for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
+        assert_same_tty(&plugin, args, "plugin terminal work record");
+    }
+    let term = concat!("PROJECT", "ZEBRA");
+    std::fs::write(
+        plugin._dir.path().join("snap/data/work/team.yaml"),
+        format!("team:\n- name: {term}\n"),
+    )
+    .unwrap();
+    let args = ["data", "show", "work/team.yaml"];
+    assert_same_tty(&plugin, &args, "plugin terms in terminal data show");
+    let shown = observe_tty(&plugin, &args, &Side::Native);
+    assert_eq!(shown.code, Some(0));
+    assert!(shown.stdout.contains("[REDACTED]"));
+    assert!(!shown.stdout.contains(term));
 }
 
 // Keep the process-wide clock, key and data folder out of sibling tests.

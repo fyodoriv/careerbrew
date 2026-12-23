@@ -262,7 +262,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let focus = name == "work.focus";
-    if !focus && !cfg.inputs.priorities.is_empty() {
+    if !focus && !cfg.inputs.project_priority.is_empty() {
         return grading
             .then(|| grade_saved_day(args, ctx, owner, cfg, &terms))
             .flatten();
@@ -597,7 +597,6 @@ fn grade_saved_day(
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
     let level = cfg.level.clone();
-    let ranked = cfg.inputs.priorities.clone();
     let saved = daylog::save_for_grading(
         ctx,
         wall,
@@ -612,7 +611,8 @@ fn grade_saved_day(
                 ladder: ("generic-swe", &level),
             };
             let workday = |date| daylog::is_workday(&logged.work_days, date);
-            let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &ranked, &workday).ok()?;
+            let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &logged.ranked, &workday)
+                .ok()?;
             let body = pm.answer["body"].as_str()?.to_owned();
             let tagged = grade_lines(&body)?;
             let grade = if owner {
@@ -1258,7 +1258,8 @@ pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
             false,
         ));
     }
-    let Some((saved, ())) = daylog::save_today(ctx, wall, show, &|_| false, |_| Some(()))? else {
+    let Some((saved, ())) = daylog::save_today(ctx, wall, show, false, &|_| false, |_| Some(()))?
+    else {
         return Some((String::new(), false));
     };
     let built = &saved.day;

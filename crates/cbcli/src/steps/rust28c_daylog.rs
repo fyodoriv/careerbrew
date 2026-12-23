@@ -10,7 +10,7 @@ use super::{
 };
 use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
-use careerbrew_projects::{priorities, project_priority, projects};
+use careerbrew_projects::{priorities, projects};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
@@ -22,6 +22,7 @@ pub(in crate::steps) struct Saved {
     pub(in crate::steps) day: Value,
     pub(in crate::steps) text: String,
     pub(in crate::steps) work_days: [bool; 7],
+    pub(in crate::steps) ranked: Vec<Value>,
     pub(in crate::steps) title: String,
     pub(in crate::steps) via: &'static str,
     pub(in crate::steps) to: String,
@@ -147,11 +148,12 @@ pub(in crate::steps) fn save_today<T>(
     ctx: &Ctx,
     wall: i64,
     show: bool,
+    web: bool,
     // Files the caller reads or writes itself, which the log reads nothing of.
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, show, None, also, check)
+    save(ctx, wall, show, web, None, also, check)
 }
 
 /// PM grading has already checked the effective schedule and ladder.
@@ -162,13 +164,14 @@ pub(super) fn save_for_grading<T>(
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
-    save(ctx, wall, false, Some(cfg), also, check)
+    save(ctx, wall, false, false, Some(cfg), also, check)
 }
 
 fn save<T>(
     ctx: &Ctx,
     wall: i64,
     show: bool,
+    web: bool,
     grade_settings: Option<careerbrew_day::loader::Cfg>,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
@@ -189,6 +192,7 @@ fn save<T>(
     let root = &ctx.root;
     let cfg = match grade_settings {
         Some(cfg) => cfg,
+        None if web => careerbrew_day::loader::web_settings(&store, root)?,
         None => settings(&store, root, true)?,
     };
     let cfg_days = cfg.inputs.days;
@@ -213,6 +217,7 @@ fn save<T>(
         &now,
     )?;
     let notes = match sources {
+        Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
@@ -236,7 +241,7 @@ fn save<T>(
     let held = before.iter().flatten().map(placed).collect::<Vec<_>>();
     let planned = last.iter().map(placed).collect::<Vec<_>>();
 
-    let ranked = project_priority::entries(root).ok()?;
+    let ranked = &planner.inputs.project_priority;
     let events = careerbrew_feed::feed::load(root).ok()?;
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
@@ -259,7 +264,7 @@ fn save<T>(
         links: &log_parts::evidence_links(),
         events: &events,
         originals: &originals,
-        ranked: &ranked,
+        ranked,
         held: &held,
         planned: &planned,
         tasks: &tasks,
@@ -277,6 +282,7 @@ fn save<T>(
         day: built,
         text,
         work_days,
+        ranked: ranked.clone(),
         title: cfg.title,
         via: cfg.via,
         to: if cfg.via == "slack" {

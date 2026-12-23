@@ -333,7 +333,7 @@ impl IdleWatcher {
             Err(std::fs::TryLockError::WouldBlock) => {
                 return Err(error("WatcherBusy", "active day watcher"));
             }
-            Err(e) => return Err(error("NotPorted", &e.to_string())),
+            Err(e) => return Err(error("NotPorted", e.to_string())),
         }
         let state_lock = open("day/watch.state.lock")?;
         state_lock.lock()?;

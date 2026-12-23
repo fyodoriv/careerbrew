@@ -10,7 +10,7 @@ GET /api/cards;GET /api/drill;GET /api/library/*;GET /api/teach,"The study recor
 GET /api/checklist;GET /api/setup;GET /api/config,"Layered settings, connectors and installed plugin inputs used by the setup views",crates/web/src/work_views.rs::get;crates/web/src/setup_views.rs::setup;crates/web/src/views.rs::config_get,normal,port,#1838
 GET /api/config;GET /api/setup;POST /api/config,"The settings file contains invalid values, so correct it with careerbrew data edit settings.yaml.",crates/web/src/views.rs::config_get;crates/web/src/views.rs::config_post;crates/web/src/setup_views.rs::setup,rare,refuse,
 GET /api/daylog,The full day log needs planner or inbox data outside the native rebuild path,crates/web/src/day_views.rs::daylog_get;crates/cbcli/src/steps/rust28c_daylog_web.rs::ready,normal,port,#1831
-GET /api/daylog/*,An alternate supported ISO date or escaped link to a day log,crates/web/src/day_views.rs::daylog_day_get,normal,port,#1831
+GET /api/daylog/*,An alternate supported ISO date or escaped link to a day log,crates/web/src/day_views.rs::daylog_day_get,normal,done,#1847
 GET /api/daylog;GET /api/daylog/*;GET /api/overview;GET /api/inbox,"The existing day data cannot be read, so recover it before reloading this view.",crates/web/src/day_views.rs::daylog_get;crates/web/src/day_views.rs::daylog_day_get;crates/web/src/day_views.rs::overview_get;crates/web/src/day_views.rs::inbox_get,rare,refuse,
 GET /api/feed/asks;GET /api/indie,A populated feed or live indie bet and goal,crates/web/src/work_rest.rs::get,normal,port,#1831
 GET /api/feed/health;GET /api/feed/asks;GET /api/notifications;GET /api/agents,"The stored source or activity record has invalid fields, so recover it before reloading the view.",crates/web/src/views.rs::feed_health_get;crates/web/src/work_rest.rs::get;crates/web/src/views.rs::notifications_get;crates/web/src/views.rs::agents_get,rare,refuse,
@@ -192,7 +192,7 @@ work.feed.transcript,Configured tool transcript containing real feed items,crate
 work.focus;day.pm-grade,"Calendars, results, projects, prep work or team settings in a usual day, including a recorded PM grade",crates/cbcli/src/steps/rust28c.rs::run;crates/cbcli/src/steps/rust28c_shown.rs::horizons,normal,port,#1830
 work.focus;day.pm-grade;day.send,"A saved link or question record has an unreadable form, so correct the record before continuing the day.",crates/cbcli/src/steps/rust28c.rs::focus_tasks;crates/cbcli/src/steps/rust29g_real.rs::questions;crates/cbcli/src/steps/rust29g_real.rs::record,rare,refuse,
 work.growth,Valid growth workflow inputs outside the native command's supported forms,crates/cbcli/src/steps/rust30.rs::run,normal,port,#1838
-work.impact,Supported impact inputs and existing evidence outside the native impact shape,crates/cbcli/src/steps/rust09.rs::run,normal,port,#1832
+work.impact,Supported impact inputs and existing evidence outside the native impact shape,crates/cbcli/src/steps/rust09.rs::run,normal,done,#1875
 work.linkedin,LinkedIn block that needs the configured model or evidence shape,crates/cbcli/src/steps/rust28ework.rs::run;crates/cbcli/src/steps/rust28absorb.rs::linkedin;crates/cbcli/src/steps/rust28m_linkedin.rs::usual,normal,port,#1832
 work.live.start;work.live.cycle,Configured live acquisition or feed setup outside native support,crates/cbcli/src/steps/rust14.rs::live_start;crates/cbcli/src/steps/rust14.rs::live_cycle,normal,port,#1833
 work.live.stop;work.live.status,"The live worker record cannot be read, so check the existing worker before trying again.",crates/cbcli/src/steps/rust14.rs::live_stop;crates/cbcli/src/steps/rust14.rs::live_status,state,refuse,
@@ -219,7 +219,7 @@ work.proofs.save;work.proofs.import,Proof intake that matches an existing record
 work.review-ask,Review request needs configured sources or an unrecorded live review decision,crates/cbcli/src/steps/rust09.rs::review_ask;crates/cbcli/src/steps/rust14.rs::recorded_review,normal,port,#1833
 work.session.handoff;work.session.open;work.session.ask,Supported agent or stored chat state beyond the native session runner,crates/cbcli/src/steps/rust15.rs::handoff;crates/cbcli/src/steps/rust15.rs::session_open;crates/cbcli/src/steps/rust15.rs::session_ask,normal,port,#1829
 work.session.list;work.session.end,Existing agent session or output outside the native session provider,crates/cbcli/src/steps/rust14.rs::session_list;crates/cbcli/src/steps/rust14.rs::session_end,normal,port,#1829
-work.session.pr-state,Current PR state outside the native session reader,crates/cbcli/src/steps/rust15.rs::session_pr_state,normal,port,#1829
+work.session.pr-state,Current PR state outside the native session reader,crates/cbcli/src/steps/rust15.rs::session_pr_state,normal,done,#1849
 work.task,Task or inbox lock or a write error can leave the task proposal unsaved,crates/cbcli/src/steps/rust13.rs::work_task,state,port,#1832
 work.task-set;work.done,Existing plan and task records or their files prevent safe task updates,crates/cbcli/src/steps/rust09.rs::task_set;crates/cbcli/src/steps/rust09.rs::done,state,port,#1832
 work.team.add;work.team.remove;work.feed.retriage;work.feed.mark,The installed plugin contributes roster files,crates/cbcli/src/steps/rust13.rs::run,normal,port,#1833

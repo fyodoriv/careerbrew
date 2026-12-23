@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import fcntl
 import json
 import os
 import select
@@ -206,6 +207,11 @@ def read_pty(master: int, child: subprocess.Popen, *, secret: str | None = None)
     return bytes(output)
 
 
+def own_terminal() -> None:
+    """Make stdin the controlling terminal, as a shell does: the prompt opens /dev/tty."""
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+
 def fake_security(root: Path) -> Path:
     bin_dir = root / "bin"
     bin_dir.mkdir()
@@ -226,7 +232,17 @@ def test_secret_set_uses_a_real_pty_fake_keychain_and_restores_echo(store_bin, t
             command = [str(store_bin), "secret", "set", "synthetic.service"]
         master, slave = os.openpty()
         try:
-            child = subprocess.Popen(command, cwd=ROOT, env=env, stdin=slave, stdout=slave, stderr=slave, close_fds=True, start_new_session=True)
+            child = subprocess.Popen(
+                command,
+                cwd=ROOT,
+                env=env,
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                close_fds=True,
+                start_new_session=True,
+                preexec_fn=own_terminal,
+            )
             os.close(slave)
             slave = -1
             output = read_pty(master, child, secret=SECRET)

@@ -161,17 +161,47 @@ fn unreadable_destination_prevents_the_first_write() {
             common::restore(&other);
             let wrong = fs::read_to_string(&other.key).unwrap();
             let path = h.data.join(case.records.last().unwrap());
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let snapshot = h
+                ._dir
+                .path()
+                .join("snap/data")
+                .join(case.records.last().unwrap());
+            fs::create_dir_all(snapshot.parent().unwrap()).unwrap();
             let old = careerbrew_vault::seal(wrong.trim(), b"existing record").unwrap();
-            fs::write(&path, &old).unwrap();
+            fs::write(snapshot, &old).unwrap();
             if missing {
-                fs::remove_file(&h.key).unwrap();
+                fs::remove_file(h._dir.path().join("snap").join("home/backup.key")).unwrap();
             }
-            let got = common::observe_current(&h, &args, &Side::Native);
-            assert_eq!(got.code, Some(64), "{args:?}");
-            assert_eq!(fs::read(path).unwrap(), old);
+            let got = common::observe(&h, &args, &Side::Native);
+            assert_eq!(fs::read(&path).unwrap(), old);
             assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
-            assert!(got.stdout.is_empty() && got.events.is_empty());
+            if args[0] == "approvals" {
+                assert_eq!(got.code, Some(2), "{args:?}");
+                let message = if missing {
+                    "is missing but data files are encrypted"
+                } else {
+                    "cannot decrypt a data file"
+                };
+                assert!(got.stdout.contains(message), "{args:?}");
+                assert!(got.events.iter().any(|event| event.contains("vaulterror")));
+                if common::repo().join(".venv/bin/python").is_file() {
+                    let want = common::observe(&h, &args, &Side::Python);
+                    assert_eq!(want.code, got.code, "{args:?}");
+                    assert_eq!(want.stdout, got.stdout, "{args:?}");
+                    assert_eq!(want.events, got.events, "{args:?}");
+                    let lock = common::file_line(".approvals.json.lock", b"");
+                    let mut python_files = want.files;
+                    python_files.retain(|file| file != &lock);
+                    assert_eq!(python_files, got.files, "{args:?}");
+                    assert_eq!(fs::read(&path).unwrap(), old);
+                    assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
+                    assert!(want.events.iter().any(|event| event.contains("vaulterror")));
+                }
+            } else {
+                assert_eq!(got.code, Some(64), "{args:?}");
+                assert!(got.stdout.is_empty(), "{args:?}");
+                assert!(got.events.is_empty());
+            }
             if case.records.len() > 1 {
                 assert!(!h.data.join(case.records[0]).exists());
             }

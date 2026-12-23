@@ -244,32 +244,29 @@ fn view(ctx: &Context) -> Option<J> {
     let now = crate::token::local_now(ctx);
     let settings = read_stored(ctx, "settings.yaml", true)?;
     let settings = mapping(&settings)?;
-    let setting = |key: &str, default: &str| match views::get(settings, key) {
+    let defaults =
+        careerbrew_setup::team_settings::layers(ctx, views::get(settings, "selected_team"), false)
+            .ok()?;
+    let setting =
+        |key: &str| views::get(settings, key).or_else(|| defaults.get(key).map(|(value, _)| value));
+    let text_setting = |key: &str, default: &str| match setting(key) {
         None => Some(default.to_owned()),
         Some(Canon::Str(value)) => Some(value.clone()),
         _ => None,
     };
-    let ladder = setting("ladder", "generic-swe")?;
-    let level = setting("target_level", "senior")?;
-    if !matches!(
-        views::get(settings, "selected_team"),
-        None | Some(Canon::Null | Canon::Str(_))
-    ) {
-        return None;
-    }
-    let ranking = match views::get(settings, "project_priority") {
-        Some(Canon::List(items)) if items.iter().all(|i| matches!(i, Canon::Str(_))) => true,
-        other if !views::truthy(other) => false,
+    let ladder = text_setting("ladder", "generic-swe")?;
+    let level = text_setting("target_level", "senior")?;
+    let entries = match setting("project_priority") {
+        Some(value @ Canon::List(items)) if items.iter().all(|i| matches!(i, Canon::Str(_))) => {
+            project_priority::entries_from(&from_canon(value))
+        }
+        other if !views::truthy(other) => Vec::new(),
         _ => return None,
     };
 
-    let installed = plugins::installed().ok()?;
+    let installed = plugins::installed_in(ctx, true).ok()?;
     let mut agent_reads = Vec::new();
     for plugin in &installed {
-        // Team defaults can change the workflow settings; Python merges them.
-        if plugin.manifest.get("team_settings").is_some() {
-            return None;
-        }
         match plugin.manifest.get("agent_reads") {
             None | Some(Value::Null) => {}
             Some(value) => agent_reads.extend(texts(value)?),
@@ -343,11 +340,6 @@ fn view(ctx: &Context) -> Option<J> {
     let projects = views::Projects::read(records, &reading)?;
     let linked = projects.task_projects()?;
 
-    let entries = if ranking {
-        project_priority::entries(&ctx.root).ok()?
-    } else {
-        Vec::new()
-    };
     let names = entries
         .iter()
         .map(|entry| entry["name"].as_str().map(str::to_owned))

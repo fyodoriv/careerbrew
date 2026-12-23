@@ -626,3 +626,82 @@ fn a_plugin_home_is_served() {
     let args = ["secret", "set", "synthetic-service"];
     assert!(assert_same(&home, &args, true, "plugin home"));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn secret_set_uses_the_controlling_terminal_without_echoing() {
+    use std::io::{Read, Write};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+    use wait_timeout::ChildExt;
+
+    let mut home = prepare_setup(&Setup {
+        id: "interactive-secret",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    fake_tools(
+        &mut home,
+        &[(
+            "security",
+            r#"
+test "$#" = 1 && test "$1" = "-i" || exit 2
+IFS= read -r line || exit 3
+test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixture-only-value"
+"#,
+        )],
+    );
+    let (mut master, slave) = terminal_pair();
+    let mut command = Command::new(BIN);
+    base(&mut command, &home);
+    command
+        .args(["secret", "set", "synth-service"])
+        .env("USER", "synth-user")
+        .stdin(slave.try_clone().unwrap())
+        .stdout(slave.try_clone().unwrap())
+        .stderr(Stdio::from(slave.try_clone().unwrap()));
+    // SAFETY: this closure calls only async-signal-safe libc operations on
+    // the child's stdin to give it the synthetic terminal.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = command.spawn().unwrap();
+    drop(command);
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        // SAFETY: tcgetattr initializes the termios for the open PTY.
+        let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
+        assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
+        if attrs.c_lflag & libc::ECHO == 0 {
+            break;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("the secret prompt did not disable terminal echo");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    master.write_all(b"fixture-only-value\n").unwrap();
+    drop(slave);
+    let status = child.wait_timeout(Duration::from_secs(5)).unwrap();
+    if status.is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    assert_eq!(status.and_then(|status| status.code()), Some(0));
+    let mut output = String::new();
+    if let Err(error) = master.read_to_string(&mut output) {
+        assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    }
+    assert!(output.contains("value for synth-service (input hidden): "));
+    assert!(output.contains("stored as keychain:synth-service"));
+    assert!(!output.contains("fixture-only-value"));
+}

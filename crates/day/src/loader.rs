@@ -192,6 +192,11 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
     settings_with_schedule(store, root, wide, None, false)
 }
 
+/// Planner settings for authenticated web views.
+pub fn web_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    settings(store, root, true)
+}
+
 /// Read planner settings with validated team schedule defaults. Local
 /// values take precedence, in the same order as `workflow_settings`.
 pub fn settings_with_schedule(
@@ -279,10 +284,23 @@ pub fn settings_with_schedule(
             // alike by `calendar.local_tz()` and the native clock.
             "pm_slack" if wide => cfg.slack = text()?.to_string(),
             "timezone" if wide && zone_ok(text()?) => {}
-            "project_priority" if matches!(value, Canon::List(items) if items.iter().all(|v| matches!(v, Canon::Str(s) if !s.contains(['\n', '\r'])))) =>
-            {
-                cfg.inputs.priorities =
-                    careerbrew_projects::project_priority::entries(root).ok()?;
+            "project_priority" => {
+                let Canon::List(items) = value else {
+                    return None;
+                };
+                if !items
+                    .iter()
+                    .all(|item| matches!(item, Canon::Str(text) if !text.contains(['\n', '\r'])))
+                {
+                    return None;
+                }
+                use careerbrew_projects::project_priority;
+                let entries =
+                    project_priority::entries_from(&careerbrew_setup::value::from_canon(value));
+                if !project_priority::patterns_supported(&entries) {
+                    return None;
+                }
+                cfg.inputs.project_priority = entries;
             }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
@@ -529,50 +547,56 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
     Some(())
 }
 
-/// The local calendar files of the home; None refuses a source Python reads
-/// and this port cannot: a remote one, or a plugin's Outlook connector.
-fn calendar(root: &Path, store: &Store, day: i64, days: i64) -> Option<meetings::Calendar> {
+/// Read local calendars and the web planner's supported Graph sources.
+fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
     no_plugin_outlook(store)?;
-    // An Outlook source is a calendar too (`connectors.graph_sources`), and
-    // this port cannot read it.
+    let mut outlook = Vec::new();
     for (file, key) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
-        if outlook_source(store, &root.join(file), key)? {
-            return None;
-        }
+        outlook.extend(outlook_sources(store, &root.join(file), key)?);
     }
-    if !root.join(meetings::FILE).exists() {
+    if !plan.remote_calendars && !outlook.is_empty() {
+        return None;
+    }
+    if !root.join(meetings::FILE).exists() && outlook.is_empty() {
         return Some(meetings::Calendar::default());
     }
     let zone = careerbrew_tutor::local_zone(root);
     let home = std::env::var_os("HOME")?;
-    meetings::load(store, root, Path::new(&home), zone.name(), day..day + days)
+    meetings::load(
+        store,
+        root,
+        Path::new(&home),
+        zone.name(),
+        plan.day.0..plan.day.0 + plan.days,
+        plan.remote_calendars.then_some(outlook),
+    )
 }
 
-/// Whether the list `key` of a source file names an Outlook source; None for
-/// a shape that Python reads another way.
-fn outlook_source(store: &Store, path: &Path, key: &str) -> Option<bool> {
+/// The Outlook rows in a source file, or None for an unsupported shape.
+fn outlook_sources(store: &Store, path: &Path, key: &str) -> Option<Vec<Vec<(Canon, Canon)>>> {
     let top = match store.read_yaml(path, Canon::Null, false).ok()? {
-        Canon::Null => return Some(false),
+        Canon::Null => return Some(Vec::new()),
         Canon::Map(top) => top,
         _ => return None,
     };
     let rows = match field(&top, key) {
-        None => return Some(false),
+        None => return Some(Vec::new()),
         Some(Canon::List(rows)) => rows,
         Some(_) => return None,
     };
+    let mut outlook = Vec::new();
     for row in rows {
         let Canon::Map(row) = row else {
             return None;
         };
         if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
-            return Some(true);
+            outlook.push(row.clone());
         }
     }
-    Some(false)
+    Some(outlook)
 }
 
 /// The planner over the task list and the home's other inputs. `repo` is the
@@ -611,7 +635,7 @@ pub fn planner_with_sources(
         Vec::new()
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
-    inputs.calendar = calendar(root, store, day_plan.day.0, day_plan.days)?;
+    inputs.calendar = calendar(root, store, day_plan)?;
     if !day_plan.calendar_notes && !inputs.calendar.errors.is_empty() {
         return None;
     }
@@ -649,10 +673,8 @@ pub fn planner_with_sources(
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
-    Some((
-        plan::Planner::new(tasks, day_plan.day.0, at, inputs)?,
-        sources,
-    ))
+    let planner = plan::Planner::new(tasks, day_plan.day.0, at, inputs)?;
+    Some((planner, sources))
 }
 
 pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
@@ -691,6 +713,8 @@ pub struct DayPlan {
     /// False refuses a calendar that gives an error note before the planner,
     /// whose gap reading makes the `work/` folder.
     pub calendar_notes: bool,
+    /// Read a configured Graph calendar while building the web planner.
+    pub remote_calendars: bool,
 }
 
 impl DayPlan {
@@ -701,6 +725,7 @@ impl DayPlan {
             days: 7,
             next_step: true,
             calendar_notes: true,
+            remote_calendars: false,
         }
     }
 }

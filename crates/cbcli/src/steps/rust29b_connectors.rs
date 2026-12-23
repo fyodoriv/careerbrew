@@ -10,8 +10,7 @@
 //! (`evidence.collect`'s `KeyError`, `OSError`, `RuntimeError`, `ValueError`)
 //! becomes the same source error text. A step this port does not spell the
 //! way Python does refuses (`Fail::Refuse`), and the whole run goes to
-//! Python before any write: an `outlook` device sign-in (it refreshes and
-//! stores a token), a real network answer that is a redirect, a transport
+//! Python before any write: a real network answer that is a redirect, a transport
 //! error or not JSON, a field of a type Python would print or compare
 //! another way, a stamp outside the plain ISO forms, and a proxy that the
 //! environment or the macOS system settings name. Slack and PagerDuty
@@ -125,7 +124,7 @@ impl Conn {
     }
 
     /// `connectors.run` for one source (`origin` is "user").
-    pub(super) fn run(&mut self, cfg: &Canon, kind: &str) -> R<Vec<Canon>> {
+    pub(super) fn run(&mut self, cfg: &Canon, kind: &str, refreshed: &mut bool) -> R<Vec<Canon>> {
         // `if "token" in cfg: secrets.backend_of(cfg["token"])`.
         if let Some(token) = get(cfg, "token") {
             let Canon::Str(reference) = token else {
@@ -139,7 +138,7 @@ impl Conn {
             "slack" => self.slack(cfg)?,
             "gdocs" => self.gdocs(cfg)?,
             "zoom" => self.zoom(cfg)?,
-            "outlook" => self.outlook(cfg)?,
+            "outlook" => self.outlook(cfg, refreshed)?,
             "pagerduty" => self.pagerduty(cfg)?,
             _ => return Err(Fail::Refuse),
         };
@@ -609,22 +608,40 @@ impl Conn {
         Ok(out)
     }
 
-    /// `_graph`: `msauth.bearer` (a stored token; a device sign-in refuses),
+    /// `_graph`: a stored token or the existing Outlook refresh flow,
     /// then one Graph GET in UTC.
-    fn graph(&mut self, cfg: &Canon, path: &str) -> R<Value> {
+    fn graph(&mut self, cfg: &Canon, path: &str, refreshed: &mut bool) -> R<Value> {
+        use careerbrew_sources::transport::{self, Transport};
+        use std::time::Duration;
         let reference = match get(cfg, "token") {
             None => return Err(Fail::Reason(key_error("token"))),
             Some(Canon::Str(reference)) => reference.clone(),
             Some(_) => return Err(Fail::Refuse),
         };
-        match get(cfg, "auth") {
-            None | Some(Canon::Null) => {}
-            Some(Canon::Str(auth)) if auth != "device" => {}
-            Some(_) => return Err(Fail::Refuse),
-        }
-        let token = self.resolve(&reference)?;
         let api = opt_str(cfg, "api")?.unwrap_or_else(|| GRAPH_API.to_owned());
         let url = format!("{}{path}", api.trim_end_matches('/'));
+        let token = match get(cfg, "auth") {
+            Some(Canon::Str(auth)) if auth == "device" => {
+                let allowed = careerbrew_sources::allowed_hosts().map_err(|_| Fail::Refuse)?;
+                careerbrew_sources::http::check_host(&url, allowed.as_deref())
+                    .map_err(|error| Fail::Reason(error.message))?;
+                let transport = Transport::from_env().within(Duration::from_secs(TIMEOUT_SECONDS));
+                let host = careerbrew_sources::http::parse_url(&url)
+                    .map_err(|_| Fail::Refuse)?
+                    .host;
+                if transport.proxied("login.microsoftonline.com") || transport.proxied(&host) {
+                    return Err(Fail::Refuse);
+                }
+                // A refresh can update the reconnect record or the stored
+                // reference. The caller must not replay this collection.
+                *refreshed = true;
+                let cfg = careerbrew_setup::value::from_canon(cfg);
+                transport::outlook_bearer(&transport, &cfg, allowed.as_deref())
+                    .map_err(|error| Fail::Reason(error.message))?
+            }
+            None | Some(Canon::Null | Canon::Str(_)) => self.resolve(&reference)?,
+            Some(_) => return Err(Fail::Refuse),
+        };
         self.http_json(
             &url,
             &[
@@ -634,7 +651,7 @@ impl Conn {
         )
     }
 
-    fn outlook(&mut self, cfg: &Canon) -> R<Vec<Canon>> {
+    fn outlook(&mut self, cfg: &Canon, refreshed: &mut bool) -> R<Vec<Canon>> {
         let end = now_utc();
         let start = end - chrono::Duration::days(days(cfg, "days", 365)?);
         let fmt_z = "%Y-%m-%dT%H:%M:%SZ";
@@ -645,6 +662,7 @@ impl Conn {
                 start.format(fmt_z),
                 end.format(fmt_z)
             ),
+            refreshed,
         )?;
         let mut out = Vec::new();
         for event in list_of(obj(&data)?, "value")? {

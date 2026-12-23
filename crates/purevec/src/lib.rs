@@ -5,6 +5,7 @@
 use serde_json::{json, Value};
 
 mod clock;
+pub use clock::tz_valid as validate_timezone;
 pub mod hash;
 mod paths;
 mod settings;

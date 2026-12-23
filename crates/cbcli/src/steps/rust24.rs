@@ -11,10 +11,10 @@
 //!   `careerbrew_web::work_views`) gives every step's done mark, including
 //!   the work tools, watcher, task, goal and inbox files, and this prints
 //!   it; a shape that view leaves to Python refuses here too;
-//! - `work project list` for an empty home and active JSON rows on a pipe
-//!   with plugin host limits and agent readers;
-//! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
-//!   project;
+//! - `work project list` for populated text and JSON views, with plugin host
+//!   limits and agent readers;
+//! - `work project rules`: owner output, hidden rules (exit 3), and unknown
+//!   projects;
 //! - confirmation for `rules-set` and `remove`, plus saving or clearing rules;
 //! - confirmed removal of a project, including the parent and link guard;
 //! - the `ProjectError` lines a writer raises before it changes anything
@@ -31,7 +31,7 @@
 //!   unchecked source and checks of ASCII requirements documents;
 //! - wave 4 writers in plaintext and encrypted homes, saved with
 //!   `pyyaml::safe_dump` under the project lock: `next` (`link_task`),
-//!   `reference` for a ref saved literally, `memory` (and `add --memory`)
+//!   `reference` for a saved ref or a known alias, `memory` (and `add --memory`)
 //!   for an empty path, a file path, or an absolute folder, which gets the
 //!   project's research log (never a `MEMORY.md` index), and `set` with only
 //!   `--title` and `--group` when the project graph has no problem; each
@@ -51,7 +51,7 @@
 //!
 //! - wave 7: the `ProjectError` lines of `work project add` (a new record
 //!   holds a random id, so a successful add goes to Python); `work project
-//!   show` of a project that is not a prep project, whose sources have no
+//!   show` of a project whose sources have no
 //!   link (`://`) and whose ages are whole tenths of a day; `work project
 //!   sync` when no project has sources or a memory file; `drill progress`
 //!   with a base bank and a complete practice history, or before practice.
@@ -148,6 +148,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
+    if matches!(name, "work.project.quiz" | "work.project.gate") {
+        return project_prep(name, args, ctx, &terms);
+    }
     let reads_business = matches!(
         name,
         "work.project.rules" | "work.project.show" | "work.project.sync"
@@ -212,10 +215,6 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.project.rules" => project_rules(args, ctx),
         "work.project.rules-set" => project_rules_set(args, ctx),
         "work.project.remove" => project_remove(args, ctx),
-        "work.project.quiz" | "work.project.gate" => {
-            let name = printable_name(args)?;
-            writer_error(ctx, |every| not_prep(every, name))
-        }
         "work.project.update" => project_update(args, ctx),
         "work.project.source" => project_source(args, ctx),
         "work.project.check" => project_check(args, ctx),
@@ -323,7 +322,7 @@ pub(super) fn emit_json(ctx: &Ctx, event: &str, fields: &[(&str, String)]) {
 /// `cli.main` on a caught error: one `cli.error` row, `error: <message>`,
 /// exit 2, and no `cli.run` row. `class` is the lowercase class name.
 fn cli_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Option<Outcome> {
-    if !printable(message) {
+    if !one_line(message) || (!printable(message) && !super::unowned::utf8_stdout()) {
         return None;
     }
     emit(
@@ -557,21 +556,6 @@ fn unknown(every: &[(String, Canon)], name: &str) -> Option<String> {
     unknown_text(every, name)?
 }
 
-/// `quiz` and `gate`: unknown, then not a prep project.
-fn not_prep(every: &[(String, Canon)], name: &str) -> Option<String> {
-    if let Some(message) = unknown_text(every, name)? {
-        return Some(message);
-    }
-    let record = &every.iter().find(|(n, _)| n == name)?.1;
-    let pairs = plain_map(record)?;
-    match get(pairs, "kind") {
-        Some(Canon::Str(kind)) if kind == "prep" => None,
-        _ => Some(format!(
-            "{name} is not a prep project (fix: careerbrew work project set {name} --kind prep)"
-        )),
-    }
-}
-
 /// Takes `work/.projects.yaml.lock` as `projects.locked()` does (making
 /// `work/` first), and runs `f` under it.
 pub(super) fn under_lock<T>(ctx: &Ctx, f: impl FnOnce() -> T) -> Option<T> {
@@ -628,9 +612,6 @@ fn label(text: &str, what: &str, limit: usize) -> Option<Result<String, String>>
 /// from named fields only, so a new page field cannot enter it by default.
 fn public_watch_row(row: &Canon) -> Option<Canon> {
     let fields = plain_map(row)?;
-    if get(fields, "prep").is_some() {
-        return None;
-    }
     let mut out = Vec::new();
     for key in [
         "name",
@@ -681,16 +662,21 @@ fn public_watch_row(row: &Canon) -> Option<Canon> {
         shown.push(Canon::Map(saved));
     }
     put(&mut out, "sources", Canon::List(shown));
+    if let Some(prep) = get(fields, "prep") {
+        put(&mut out, "prep", prep.clone());
+    }
     Some(Canon::Map(out))
 }
 
-fn project_watch_json(
+fn populated_project_list(
     ctx: &Ctx,
     records: &Pairs,
+    args: &Parsed,
     allowed_hosts: Option<Vec<String>>,
 ) -> Option<Outcome> {
     use careerbrew_projects::views::{Projects, Reading};
-    if ctx.terminal() {
+    let business = ctx.shows_business()?;
+    if business && !super::unowned::utf8_stdout() {
         return None;
     }
     super::rust16::pin_clock(&ctx.root)?;
@@ -709,13 +695,24 @@ fn project_watch_json(
         allowed_hosts,
     };
     let projects = Projects::read(records, &reading)?;
-    let mut active = Vec::new();
-    for row in projects.watched(&reading)? {
-        if matches!(get(plain_map(&row)?, "status")?, Canon::Str(status) if status == "active") {
-            active.push(public_watch_row(&row)?);
+    let scope = args
+        .text("status")
+        .unwrap_or(if args.flag("all") { "all" } else { "active" });
+    if !args.flag("json") {
+        return said(projects.list_text(&reading, scope, business)?, 0);
+    }
+    let mut displayed = Vec::new();
+    for row in projects.watch_rows(&reading, scope != "active")? {
+        let status = get(plain_map(&row)?, "status")?;
+        if scope == "all" || matches!(status, Canon::Str(status) if status == scope) {
+            displayed.push(if business {
+                row
+            } else {
+                public_watch_row(&row)?
+            });
         }
     }
-    let mut json = super::rust20::indented_json(&Canon::List(active))?;
+    let mut json = super::rust20::indented_json_with_finite_floats(&Canon::List(displayed))?;
     json.push('\n');
     said(json, 0)
 }
@@ -744,12 +741,6 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let top = read_map(&store, &ctx.root.join("work/projects.yaml"))?;
     if let Some(records) = get(&top, "projects").filter(|v| truthy(v)) {
-        if !args.flag("json")
-            || args.flag("all")
-            || args.text("status").is_some_and(|s| s != "active")
-        {
-            return None;
-        }
         let hosts = policy.get("allowed_hosts")?;
         // Null permits every host. An empty list permits only loopback.
         let allowed_hosts = if hosts.is_null() {
@@ -763,7 +754,7 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     .collect::<Option<Vec<_>>>()?,
             )
         };
-        return project_watch_json(ctx, plain_map(records)?, allowed_hosts);
+        return populated_project_list(ctx, plain_map(records)?, args, allowed_hosts);
     }
     make_dirs(&ctx.root, &["work"])?;
     if args.flag("json") {
@@ -798,20 +789,25 @@ fn project_rules(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     if rules.is_some_and(|text| !text.is_empty()) {
-        // `may_show_business()`: a terminal shows them; Python prints that.
-        if ctx.terminal() {
-            return None;
+        if ctx.shows_business()? {
+            if !super::unowned::utf8_stdout() {
+                return None;
+            }
+        } else {
+            return said(
+                "standing rules are business data; reading them requires a terminal, owner UI, or plugin read permission\n".to_owned(),
+                3,
+            );
         }
-        return said(
-            "standing rules are business data; reading them requires a terminal, owner UI, or plugin read permission\n".to_owned(),
-            3,
-        );
     }
     if args.flag("json") {
-        let shown = if rules.is_some() { "\"\"" } else { "null" };
+        let shown = rules.map_or_else(|| "null".to_owned(), quoted);
         return said(format!("{{\"rules\": {shown}}}\n"), 0);
     }
-    said("no standing rules\n".to_owned(), 0)
+    let text = rules
+        .filter(|text| !text.is_empty())
+        .unwrap_or("no standing rules");
+    said(format!("{text}\n"), 0)
 }
 
 fn project_rules_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -1406,13 +1402,23 @@ fn project_write_after(
     plan: impl Fn(&Store) -> Option<Change>,
     make: impl Fn(&Store) -> Option<()>,
 ) -> Option<Outcome> {
+    project_write_event(ctx, "work.project", plan, make)
+}
+
+fn project_write_event(
+    ctx: &Ctx,
+    event_name: &str,
+    plan: impl Fn(&Store) -> Option<Change>,
+    make: impl Fn(&Store) -> Option<()>,
+) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
         return None;
     }
     let first = plan(&store)?;
-    if matches!(&first, Change::Error(message) if !printable(message)) {
+    if matches!(&first, Change::Error(message) if !one_line(message) || (!printable(message) && !super::unowned::utf8_stdout()))
+    {
         return None;
     }
     let file = ctx.root.join("work").join("projects.yaml");
@@ -1459,14 +1465,219 @@ fn project_write_after(
         Change::Error(message) => project_error(ctx, &message),
         Change::Save { out, event, .. } => {
             if let Some(fields) = event {
-                emit_json(ctx, "work.project", &fields);
+                emit_json(ctx, event_name, &fields);
             }
             said(out, 0)
         }
     }
 }
 
-/// Ordinary project status changes share one writer. Python checks prep readiness.
+/// One `say` per entry. A gate and its fix share one redaction call.
+fn prep_lines(name: &str, readiness: &Canon) -> Option<Vec<String>> {
+    let readiness = careerbrew_setup::value::from_canon(readiness);
+    let ready = readiness["ready"].as_bool()?;
+    let label = if ready { "READY" } else { "not ready" };
+    let event = readiness["event_on"].as_str()?;
+    let mut when = String::new();
+    if !event.is_empty() {
+        when = format!(", event on {event}");
+        if !ready {
+            when.push_str(" (plan open gates the workday before, or before a known start time)");
+        }
+    }
+    let mut lines = vec![format!(
+        "{name}: {label}: {} of {} gates pass{when}",
+        readiness["done"], readiness["total"],
+    )];
+    for gate in readiness["gates"].as_array()? {
+        let state = if gate["done"].as_bool()? {
+            "done"
+        } else {
+            "open"
+        };
+        let key = gate["gate"].as_str()?;
+        let text = gate["text"].as_str()?;
+        let mut line = format!("  {state}  {key:<9} {text}");
+        let note = gate["note"].as_str()?;
+        if !note.is_empty() {
+            line.push_str(&format!(" ({note})"));
+        }
+        let fix = gate["fix"].as_str()?;
+        if !fix.is_empty() {
+            line.push_str(&format!("\n        fix: {fix}"));
+        }
+        lines.push(line);
+    }
+    Some(lines)
+}
+
+fn set_prep_gate(
+    record: &mut Pairs,
+    name: &str,
+    gate: &str,
+    refs: &[String],
+    undo: bool,
+    stamp: &str,
+) -> Option<Result<(), String>> {
+    const MARKED: &[&str] = &["tool", "links", "questions"];
+    if !MARKED.contains(&gate) {
+        return Some(Err(if gate == "quiz" {
+            format!("the quiz gate is not marked by hand: careerbrew work project quiz {name} --asked <n> --missed <n>")
+        } else {
+            format!("unknown gate {gate}; mark one of {}", MARKED.join(", "))
+        }));
+    }
+    if (gate == "links") == refs.is_empty() {
+        return Some(Err(if gate == "links" {
+            format!("name each link you read: careerbrew work project gate {name} links <ref> [<ref> ...]")
+        } else {
+            format!(
+                "only the links gate takes refs (fix: careerbrew work project gate {name} {gate})"
+            )
+        }));
+    }
+    use careerbrew_projects::views::{list_or_empty, map_or_empty};
+    let mut marks = map_or_empty(get(record, "gates"))?.to_vec();
+    let value = if undo { "" } else { stamp };
+    if gate == "links" {
+        let mut known = Vec::new();
+        for source in list_or_empty(get(record, "sources"))? {
+            let source = plain_map(source)?;
+            if !matches!(get(source, "kind"), Some(Canon::Str(kind)) if kind == "memory") {
+                let Canon::Str(reference) = get(source, "ref")? else {
+                    return None;
+                };
+                known.push(reference);
+            }
+        }
+        if let Some(missing) = refs.iter().find(|reference| !known.contains(reference)) {
+            return Some(Err(format!("{name} has no link {missing} (add it first: careerbrew work project source {name} url {missing})")));
+        }
+        let mut read = map_or_empty(get(&marks, "links"))?.to_vec();
+        for reference in refs {
+            put_opt(&mut read, reference, value);
+        }
+        if read.is_empty() {
+            pop(&mut marks, "links");
+        } else {
+            put(&mut marks, "links", Canon::Map(read));
+        }
+    } else {
+        put_opt(&mut marks, gate, value);
+    }
+    if marks.is_empty() {
+        pop(record, "gates");
+    } else {
+        put(record, "gates", Canon::Map(marks));
+    }
+    Some(Ok(()))
+}
+
+fn keep_prep_quiz(
+    record: &mut Pairs,
+    asked: i64,
+    missed: i64,
+    stamp: &str,
+) -> Option<Result<(), String>> {
+    const KEPT: usize = 20;
+    if !(1..=500).contains(&asked) || !(0..=asked).contains(&missed) {
+        return Some(Err(format!("a quiz asks 1 to 500 questions and misses 0 to all of them (got --asked {asked} --missed {missed})")));
+    }
+    let mut quizzes = careerbrew_projects::views::list_or_empty(get(record, "quizzes"))?.to_vec();
+    if let Some(last) = quizzes.last() {
+        let last = int_of(get(plain_map(last)?, "missed"))?;
+        if last > asked {
+            return Some(Err(format!("the last quiz had {last} miss(es): a re-quiz asks each of them again, so --asked is at least {last}")));
+        }
+    }
+    quizzes.drain(..quizzes.len().saturating_sub(KEPT - 1));
+    quizzes.push(Canon::Map(vec![
+        (Canon::Str("at".into()), Canon::Str(stamp.into())),
+        (Canon::Str("asked".into()), Canon::Int(asked.into())),
+        (Canon::Str("missed".into()), Canon::Int(missed.into())),
+    ]));
+    put(record, "quizzes", Canon::List(quizzes));
+    Some(Ok(()))
+}
+
+fn project_prep(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    let name = printable_name(args)?;
+    super::rust16::pin_clock(&ctx.root)?;
+    let stamp = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let write = |store: &Store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        if shown_text(record, "kind")? != "prep" {
+            return Some(Change::Error(format!("{name} is not a prep project (fix: careerbrew work project set {name} --kind prep)")));
+        }
+        careerbrew_projects::views::prep(name, record)?;
+        let mut lines = Vec::new();
+        let event = if command == "work.project.gate" {
+            let gate = nonempty_text(args, "gate")?;
+            let refs = args.list("refs");
+            let undo = args.flag("undo");
+            if let Err(message) = set_prep_gate(record, name, gate, refs, undo, &stamp)? {
+                return Some(Change::Error(message));
+            }
+            vec![
+                ("action", quoted("gate")),
+                ("status", quoted("ok")),
+                ("step", quoted(gate)),
+                ("undo", undo.to_string()),
+            ]
+        } else {
+            let asked = args.int("asked")?;
+            let missed = args.int("missed")?;
+            if let Err(message) = keep_prep_quiz(record, asked, missed, &stamp)? {
+                return Some(Change::Error(message));
+            }
+            let ready = careerbrew_projects::views::prep(name, record)?;
+            let ready = careerbrew_setup::value::from_canon(&ready);
+            let score = (ready["quiz"]["score"].as_f64()? * 100.0).round_ties_even();
+            lines.push(format!(
+                "{name}: quiz stored: score {score:.0}% ({} of {asked}), {missed} miss(es)",
+                asked - missed
+            ));
+            if missed != 0 {
+                lines.push(format!("re-quiz the {missed} miss(es), then store it: careerbrew work project quiz {name} --asked {missed} --missed <n>"));
+            }
+            vec![
+                ("action", quoted("quiz")),
+                ("status", quoted(if missed == 0 { "ok" } else { "fail" })),
+                ("asked", asked.to_string()),
+                ("missed", missed.to_string()),
+            ]
+        };
+        lines.extend(prep_lines(
+            name,
+            &careerbrew_projects::views::prep(name, record)?,
+        )?);
+        if !lines.iter().all(|line| printable_lines(line)) {
+            return None;
+        }
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: lines
+                .iter()
+                .map(|line| super::say_text(line, terms))
+                .collect(),
+            event: Some(event),
+        })
+    };
+    let outcome = project_write_event(ctx, "work.prep", write, |_| Some(()))?;
+    if outcome.code == 0 {
+        Some(outcome)
+    } else {
+        super::said(outcome, terms, Said::One)
+    }
+}
+
+/// Check prep readiness under the same writer plan as the status change.
 fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let (inactive, reason) = match command {
@@ -1488,7 +1699,8 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(Change::Error(message));
         }
         let record = record_mut(&mut every, name)?;
-        match shown_text(record, "kind")?.as_str() {
+        let kind = shown_text(record, "kind")?;
+        match kind.as_str() {
             // Archiving a promise also sets its closure state.
             "promise" if matches!(command, "work.project.archive" | "work.project.unarchive") => {
                 return None
@@ -1498,7 +1710,6 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     "use the promise commands to change a commitment".into(),
                 ))
             }
-            "prep" => return None,
             _ => {}
         }
         if inactive
@@ -1509,6 +1720,23 @@ fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return Some(Change::Error(
                 "give a one-line reason of 1 to 500 characters".into(),
             ));
+        }
+        if kind == "prep" && inactive && !args.flag("force") {
+            let ready = careerbrew_projects::views::prep(name, record)?;
+            let ready = careerbrew_setup::value::from_canon(&ready);
+            let open: Vec<_> = ready["gates"]
+                .as_array()?
+                .iter()
+                .filter(|gate| gate["done"].as_bool() == Some(false))
+                .collect();
+            if let Some(first) = open.first() {
+                let gates = open
+                    .iter()
+                    .map(|gate| gate["gate"].as_str())
+                    .collect::<Option<Vec<_>>>()?
+                    .join(", ");
+                return Some(Change::Error(format!("{name} is not ready: {} of {} gate(s) open ({gates}); fix: {} (the event was cancelled? archive it with --force)", open.len(), ready["total"], first["fix"].as_str()?)));
+            }
         }
         // Older records only have archived_at and created_at. A repeated
         // request keeps the original date, even if the reason changed.
@@ -1668,8 +1896,61 @@ fn project_next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `work project reference <name> <ref> [--off]`: `projects.set_reference`
-/// for a ref saved literally (an alias match goes to Python).
+/// Keep source selectors within the saved kind. A literal match takes
+/// precedence over aliases, including an explicitly reference-only URL.
+fn reference_targets(sources: &[Canon], wanted: &str) -> Option<Result<Vec<usize>, &'static str>> {
+    let fields = sources
+        .iter()
+        .map(super::rust28absorb::kind_ref)
+        .collect::<Option<Vec<_>>>()?;
+    let literal: Vec<_> = fields
+        .iter()
+        .enumerate()
+        .filter_map(|(index, (_, reference))| (*reference == wanted).then_some(index))
+        .collect();
+    if !literal.is_empty() {
+        return Some(Ok(literal));
+    }
+    let normalize = |kind: &str, reference: &str| {
+        let reference = reference.trim();
+        if !printable(reference) || reference.starts_with('~') {
+            return None;
+        }
+        if kind == "memory" {
+            return Some(Some(reference.to_owned()));
+        }
+        Some(match careerbrew_memory::research::detect(reference) {
+            Ok((found, canonical)) if found == kind => Some(canonical),
+            Ok(_) if reference.contains("://") && kind != "url" => None,
+            _ => Some(reference.to_owned()),
+        })
+    };
+    let mut found_kind = None;
+    let mut targets = Vec::new();
+    for (index, (kind, reference)) in fields.into_iter().enumerate() {
+        if kind == "url"
+            && get(plain_map(&sources[index])?, "reference") == Some(&Canon::Bool(true))
+        {
+            continue;
+        }
+        // Python resolves even missing file aliases for an absolute doc.
+        if kind == "doc" && Path::new(reference).is_absolute() && !wanted.contains("://") {
+            return None;
+        }
+        if let Some(origin) = normalize(kind, reference)? {
+            if normalize(kind, wanted)?.as_ref() == Some(&origin) {
+                if found_kind.is_some_and(|found| found != kind) {
+                    return Some(Err("source alias matches multiple source kinds; use the exact saved ref from work project show"));
+                }
+                found_kind = Some(kind);
+                targets.push(index);
+            }
+        }
+    }
+    Some(Ok(targets))
+}
+
+/// `work project reference <name> <ref> [--off]`: `projects.set_reference`.
 fn project_reference(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let wanted = nonempty_text(args, "ref")?;
@@ -1683,24 +1964,22 @@ fn project_reference(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let Some(Canon::List(sources)) = get_mut(record, "sources") else {
             return None;
         };
-        let target = Canon::Str(wanted.into());
-        let mut count = 0usize;
-        for source in sources.iter() {
-            // `s["ref"]` for every source: a missing one is a KeyError.
-            if *get(plain_map(source)?, "ref")? == target {
-                count += 1;
-            }
-        }
+        let targets = match reference_targets(sources, wanted)? {
+            Ok(targets) => targets,
+            Err(message) => return Some(Change::Error(message.into())),
+        };
+        let count = targets.len();
         if count == 0 {
-            return None;
+            return Some(Change::Error(format!(
+                "{name} has no source {wanted} (see `careerbrew work project show {name}`)"
+            )));
         }
-        for source in sources.iter_mut() {
-            if let Canon::Map(pairs) = source {
-                if get(pairs, "ref") == Some(&target) {
-                    put(pairs, "reference", Canon::Bool(!off));
-                    pop(pairs, "stale_reason");
-                }
-            }
+        for index in targets {
+            let Canon::Map(pairs) = &mut sources[index] else {
+                return None;
+            };
+            put(pairs, "reference", Canon::Bool(!off));
+            pop(pairs, "stale_reason");
         }
         let out = if off {
             format!("{name}: {wanted} is tracked again: it goes stale after the project's limit (read it, then careerbrew work project check {name} {wanted})\n")
@@ -1807,7 +2086,31 @@ fn start_log(store: &Store, name: &str, memory: &Memory) -> Option<()> {
 /// `work project memory <name> <path>`: `projects.set_memory`.
 fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let memory = memory_target(&ctx.root, name, args.text("path")?)?;
+    let path = args.text("path")?;
+    let expanded = if path == "~" || path.starts_with("~/") {
+        let home = std::env::var("HOME").ok()?;
+        format!("{}{}", home.trim_end_matches('/'), &path[1..])
+    } else if path.starts_with('~') {
+        return None;
+    } else {
+        path.to_owned()
+    };
+    if Path::new(&expanded)
+        .file_name()
+        .and_then(|file| file.to_str())
+        == Some("MEMORY.md")
+    {
+        let log = Path::new(&expanded).with_file_name(format!("{name}-research-log.md"));
+        let leaf = log.file_name()?.to_str()?;
+        let message = format!("{path} is an agent memory index; notes would bloat it (fix: use {}, and add this one line to the index: - [{name} research log]({leaf}) — dated notes from careerbrew)", log.display());
+        return writer_error(ctx, |every| {
+            Some(unknown_text(every, name)?.unwrap_or_else(|| message.clone()))
+        });
+    }
+    let mut memory = memory_target(&ctx.root, name, &expanded)?;
+    if memory.log.is_none() {
+        memory.value = path.to_owned();
+    }
     project_write_after(
         ctx,
         |store| {
@@ -1991,7 +2294,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 /// `explain.scaffold` for a project with no source: the headings only.
-fn scaffold_text(name: &str, short: bool, deep: bool) -> String {
+fn scaffold_text(name: &str, short: bool, deep: bool, locators: &[String]) -> String {
     use careerbrew_learn::explain::{DEEP, FULL, SHORT};
     let headings = if short {
         SHORT
@@ -2017,6 +2320,9 @@ fn scaffold_text(name: &str, short: bool, deep: bool) -> String {
     lines.truncate(lines.len() - 2);
     lines.push("| Id | Kind | Locator | Read |".into());
     lines.push("|---|---|---|---|".into());
+    for (index, locator) in locators.iter().enumerate() {
+        lines.push(format!("| S{} | primary | {locator} | TODO |", index + 1));
+    }
     lines.join("\n") + "\n"
 }
 
@@ -2107,6 +2413,51 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
     said(out, i32::from(!problems.is_empty()))
 }
 
+/// Keep unchecked sources first, then older sources. Reference rows come last.
+/// The stable sort preserves the saved order when rounded ages tie.
+fn outline_locators(sources: &[Canon], settings: &Pairs, ctx: &Ctx) -> Option<Vec<String>> {
+    if !sources.is_empty() && ctx.plugins_present() {
+        return None;
+    }
+    let mut rows = Vec::new();
+    for source in sources {
+        let (_, locator) = super::rust28absorb::kind_ref(source)?;
+        if !printable(locator) {
+            return None;
+        }
+        let fields = plain_map(source)?;
+        let reference = match get(fields, "reference") {
+            Some(Canon::Bool(value)) => *value,
+            None | Some(Canon::Null) => !super::rust28absorb::no_reader(locator)?.is_empty(),
+            _ => return None,
+        };
+        let age = match get(fields, "checked_at") {
+            None | Some(Canon::Null) => None,
+            Some(Canon::Str(at)) if at.is_empty() => None,
+            Some(Canon::Str(at)) => {
+                let elapsed = pinned_utc(settings)?.checked_sub(stamp_secs(at)?)?;
+                Some(careerbrew_projects::python_round(
+                    elapsed as f64 / 86400.0,
+                    1,
+                ))
+            }
+            _ => return None,
+        };
+        rows.push((reference, age, locator));
+    }
+    rows.sort_by(|(a_ref, a_age, _), (b_ref, b_age, _)| {
+        a_ref.cmp(b_ref).then_with(|| match (a_age, b_age) {
+            (Some(a), Some(b)) => b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal),
+            _ => a_age.is_some().cmp(&b_age.is_some()),
+        })
+    });
+    Some(
+        rows.into_iter()
+            .map(|(_, _, locator)| locator.to_owned())
+            .collect(),
+    )
+}
+
 fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     if !valid_name(name) {
         return None;
@@ -2139,24 +2490,7 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     let Canon::List(sources) = get(record, "sources")? else {
         return None;
     };
-    // Python sorts by reference status and age. More than one source
-    // needs that sort, and a checked source needs a timestamp parser.
-    let locator = match (doc, sources.as_slice()) {
-        (_, []) => None,
-        (Document::Prd(_), [source]) => {
-            let fields = plain_map(source)?;
-            if !matches!(get(fields, "checked_at"), None | Some(Canon::Null))
-                || !matches!(get(fields, "kind"), Some(Canon::Str(_)))
-            {
-                return None;
-            }
-            match get(fields, "ref") {
-                Some(Canon::Str(value)) if printable(value) => Some(value.clone()),
-                _ => return None,
-            }
-        }
-        _ => return None,
-    };
+    let locators = outline_locators(sources, &settings, ctx)?;
     if !matches!(get(record, "tasks"), Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))))
     {
         return None;
@@ -2177,9 +2511,8 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     }
     task_ids(&store, &ctx.root)?;
     let out = ctx.root.join("out").join(format!("{command}-{name}.md"));
-    if matches!(doc, Document::Prd(_))
-        && (ctx.root.join("out").is_symlink()
-            || !(absent(&out) || out.symlink_metadata().ok()?.is_file()))
+    if ctx.root.join("out").is_symlink()
+        || !(absent(&out) || out.symlink_metadata().ok()?.is_file())
     {
         return None;
     }
@@ -2192,9 +2525,9 @@ fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
             } else {
                 ""
             };
-            (scaffold_text(name, short, deep), depth)
+            (scaffold_text(name, short, deep, &locators), depth)
         }
-        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locator), ""),
+        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locators), ""),
     };
     make_dirs(&ctx.root, &["out"])?;
     store.write_text(&out, &text).ok()?;
@@ -3902,9 +4235,11 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return project_error(ctx, &message);
     }
     let record = plain_map(&every.iter().find(|(n, _)| n == name)?.1)?;
-    if matches!(get(record, "kind"), Some(Canon::Str(kind)) if kind == "prep") {
-        return None;
-    }
+    let prep = if matches!(get(record, "kind"), Some(Canon::Str(kind)) if kind == "prep") {
+        Some(careerbrew_projects::views::prep(name, record)?)
+    } else {
+        None
+    };
     let limit = match get(record, "stale_after_days") {
         None => 7,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
@@ -3984,6 +4319,12 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ] {
         if !items.is_empty() {
             out.push_str(&format!("  {label}: {}\n", items.join(", ")));
+        }
+    }
+    if let Some(prep) = prep {
+        for line in prep_lines(name, &prep)? {
+            out.push_str(&line);
+            out.push('\n');
         }
     }
     for row in &rows {
