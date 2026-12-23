@@ -8451,9 +8451,13 @@ cannot layer.
 attempts together without creating a key. It shows the earliest due review
 without a lesson. Before that instant it teaches a new item from a weak
 topic. Text and JSON use the same choice. The native handler hands over
-if only one history file exists, a score is missing, or an explicit item
-is requested with history. Keep the study material tests while later
-grades still run in Python.
+if only one history file exists or a score is missing. Keep the study
+material tests while later grades still run in Python.
+
+**Requested drills (#1696).** A nonempty `drill next --item ID` looks up
+the lesson directly, even when a different card is due. It skips the
+strategy, goals and practice history. A missing ID prints the drill list
+hint and exits 1. An empty ID uses the scheduler as in Python.
 
 **Drill tracks (#1689).** After due reviews, `drill next` uses the current
 AI engineering goal to present new drills in file order within a mastery

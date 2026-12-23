@@ -30,7 +30,7 @@
 //!   domain crate sorts topics, so this module counts in Python's order
 //!   itself.
 //! - `drill.next` serves new learners and reads paired tutor cards and
-//!   attempts through the vault. An incomplete history goes to Python.
+//!   attempts through the vault for scheduling. An explicit ID skips scheduling.
 //! - `drill.answer`: it writes FSRS cards through py-fsrs's scheduler, and
 //!   `drill.speak` runs speech tools; no parity cases in this step yet.
 //! - `cards.explain-queue` is served here, not through the domain crate's
@@ -1906,12 +1906,8 @@ fn next_drill(
     }
 }
 
-fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn scheduled_drill(files: &Files, items: &[(String, Canon)]) -> Option<Option<(String, String)>> {
     clock_ok(files)?;
-    let repo = repo()?;
-    if repo.join("knowledge/knowledge").exists() {
-        return None;
-    }
     let present = |name: &str| match files.root.join(name).symlink_metadata() {
         Ok(meta) if meta.is_file() => Some(true),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
@@ -1919,12 +1915,6 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     };
     let history = present("tutor/cards.json")?;
     if history != present("tutor/attempts.jsonl")? {
-        return None;
-    }
-    if history
-        && (args.text("item").is_some()
-            || !files.root.join("tutor").symlink_metadata().ok()?.is_dir())
-    {
         return None;
     }
     let ai = super::rust21::drill_ai_goal(files.vault)?;
@@ -1961,6 +1951,17 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             Some(_) => return None,
         }
     }
+    next_drill(files, items, &focus, ai, history)
+}
+
+fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
+    let repo = repo()?;
+    let tutor = files.root.join("tutor");
+    match tutor.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
     // A later item with a known id replaces the value in place.
     let mut items: Vec<(String, Canon)> = Vec::new();
     let sources = drill_sources(&repo, files)?;
@@ -1979,11 +1980,16 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             }
         }
     }
-    let selected = if let Some(id) = args.text("item") {
-        Some((id.to_owned(), "learn".to_owned()))
-    } else {
-        next_drill(files, &items, &focus, ai, history)?
-    };
+    // Python looks up an explicit item before it loads any scheduling data.
+    if let Some(id) = args.text("item").filter(|id| !id.is_empty()) {
+        let (out, code) = match items.iter().find(|(key, _)| key == id) {
+            Some((_, item)) => (drill_item(args, &repo, id, item, "learn")?, 0),
+            None => ("unknown item (see `careerbrew drill list`)\n".to_owned(), 1),
+        };
+        std::fs::create_dir_all(tutor).ok()?;
+        return ok(out, code);
+    }
+    let selected = scheduled_drill(files, &items)?;
     let out = match selected {
         None => "nothing due and no new items. Come back when reviews are due.\n".to_owned(),
         Some((id, mode)) => {
