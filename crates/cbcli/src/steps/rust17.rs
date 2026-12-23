@@ -216,9 +216,11 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         {
             return missing_results_key(ctx);
         }
-        Err(_) => return None,
+        Err(_) => return Some(results_recovery()),
     };
-    let (count, summary) = result_summary(&rows)?;
+    let Some((count, summary)) = result_summary(&rows) else {
+        return Some(results_recovery());
+    };
     let mut stdout = format!(
         "results of {day}: {} item(s): {}\n",
         count,
@@ -233,6 +235,13 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
     Some(out(stdout, 0))
+}
+
+fn results_recovery() -> Outcome {
+    out(
+        "error: saved day results cannot be read. Restore the day results log from a readable backup and rerun `careerbrew day results`.\n".into(),
+        2,
+    )
 }
 
 fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Option<()> {
@@ -301,19 +310,7 @@ fn result_rows(
     root: &std::path::Path,
     day: &str,
 ) -> Result<Vec<Canon>, careerbrew_vault::atomic::StoreError> {
-    use careerbrew_vault::atomic::StoreError;
-    let path = root.join(format!("day/{day}.jsonl"));
-    // Validate and decode the same read. A reader never provisions a key.
-    let text = store.read_text(&path, Some(""), false)?.unwrap_or_default();
-    if odd_breaks(&text) {
-        return Err(StoreError::Codec("jsonl"));
-    }
-    text.lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            careerbrew_vault::json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl"))
-        })
-        .collect()
+    store.read_jsonl(&root.join(format!("day/{day}.jsonl")), false)
 }
 
 fn result_summary(rows: &[Canon]) -> Option<(usize, String)> {
@@ -699,13 +696,14 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Python's to report.
     let bytes = std::fs::read(file).ok()?;
     let body = String::from_utf8(bytes).ok()?;
-    let shown = store
-        .read_json(
-            &root.join(careerbrew_day::pm_learn::shown_relative(&day)),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?;
+    let shown = match store.read_json(
+        &root.join(careerbrew_day::pm_learn::shown_relative(&day)),
+        Canon::Map(Vec::new()),
+        false,
+    ) {
+        Ok(shown) => shown,
+        Err(_) => return Some(pm_recovery()),
+    };
     if truthy(Some(&shown))? {
         use careerbrew_day::{pm_learn, promises::WithWriter};
         let fields = map_or_empty(Some(&shown))?;
@@ -727,36 +725,49 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // Manual saves can clear receipts and update promises before
         // learning reads the history or looks up a sent message in the feed.
         let check_records = || -> careerbrew_day::Result<()> {
-            if store.encryption_enabled() {
-                use careerbrew_feed::feed;
-                for relative in [
-                    pm_learn::sent_relative(&day).as_str(),
-                    pm_learn::receipt_relative(&day).as_str(),
-                    pm_learn::outcome_relative(&day).as_str(),
-                    pm_learn::HISTORY,
-                    pm_learn::RESETS,
-                    "work/sources.yaml",
-                    "work/connectors.yaml",
-                ] {
-                    store.read_bytes(&root.join(relative), false)?;
+            use careerbrew_feed::feed;
+            let sent = root.join(pm_learn::sent_relative(&day));
+            store.read_text(&sent, None, false)?;
+            for relative in [
+                pm_learn::receipt_relative(&day).as_str(),
+                pm_learn::outcome_relative(&day).as_str(),
+                pm_learn::RESETS,
+            ] {
+                let value = store.read_json(&root.join(relative), Canon::Map(Vec::new()), false)?;
+                if !matches!(value, Canon::Map(_)) {
+                    return Err(careerbrew_day::value_error("invalid PM record"));
                 }
-                for path in [feed::events_path(root), feed::originals_path(root)] {
-                    store.read_bytes(&path, false)?;
-                }
+            }
+            let history = store.read_jsonl(&root.join(pm_learn::HISTORY), false)?;
+            if history.iter().any(|row| !matches!(row, Canon::Map(_))) {
+                return Err(careerbrew_day::value_error("invalid PM history"));
+            }
+            for relative in ["work/sources.yaml", "work/connectors.yaml"] {
+                store.read_bytes(&root.join(relative), false)?;
+            }
+            for path in [feed::events_path(root), feed::originals_path(root)] {
+                store.read_bytes(&path, false)?;
             }
             Ok(())
         };
-        check_records().ok()?;
-        store.prepare_write_key().ok()?;
+        if check_records().is_err() {
+            return Some(pm_recovery());
+        }
+        if store.prepare_write_key().is_err() {
+            return Some(pm_recovery());
+        }
         let writer = WithWriter(save_pm_projects);
         let result = pm_learn::with_sent_lock(root, &day, || {
-            check_records()?;
+            if check_records().is_err() {
+                return Ok(None);
+            }
             pm_learn::save_sent_locked(root, &day, &body, None, &writer)?;
-            pm_learn::learn_sent_locked(root, &day, &writer)
+            pm_learn::learn_sent_locked(root, &day, &writer).map(Some)
         });
         return Some(match result {
-            Ok(true) => out(format!("learned from the sent update for {day}\n"), 0),
-            Ok(false) => out(format!("the sent update is already learned for {day}\n"), 0),
+            Ok(Some(true)) => out(format!("learned from the sent update for {day}\n"), 0),
+            Ok(Some(false)) => out(format!("the sent update is already learned for {day}\n"), 0),
+            Ok(None) => pm_recovery(),
             Err(_) => out(
                 "error: could not record the sent update (breaks US-59)\n".into(),
                 1,
@@ -769,6 +780,13 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         format!("no draft was shown for {day}: show the PM update first (Day log in the web app, or `careerbrew day send` without --yes)\n"),
         0,
     ))
+}
+
+fn pm_recovery() -> Outcome {
+    out(
+        "error: saved PM update records cannot be read. Restore the PM draft, receipt, or edit history from a readable backup and retry `careerbrew day pm-sent` with the text you sent.\n".into(),
+        2,
+    )
 }
 
 // ---------- work promise outcomes / stats / accept ----------

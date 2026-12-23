@@ -1849,6 +1849,41 @@ fn handled_ok(item: &str) -> bool {
         && !item.chars().any(py_space)
 }
 
+/// Validate the question carry window before building the plan or taking a writer lock.
+fn day_write_ready(root: &Path) -> bool {
+    let Some((_, date, _)) = super::rust16::local_now(root) else {
+        return true; // The regular clock guard handles unsupported clocks.
+    };
+    let Ok(today) = date.parse::<chrono::NaiveDate>() else {
+        return true;
+    };
+    if std::fs::symlink_metadata(root.join("day")).is_ok_and(|meta| !meta.is_dir()) {
+        return false;
+    }
+    for offset in 0..=CARRY_DAYS {
+        let Some(day) = today.checked_sub_days(chrono::Days::new(offset as u64)) else {
+            return false;
+        };
+        let rel = format!("day/work-{day}.json");
+        if !read_json(root, &rel).is_some_and(|data| matches!(data, Canon::Map(_))) {
+            return false;
+        }
+        if std::fs::symlink_metadata(root.join(format!("day/.work-{day}.json.lock")))
+            .is_ok_and(|meta| !meta.is_file())
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn day_write_recovery() -> Outcome {
+    out(
+        "error: saved work-day records or their lock cannot be opened safely. Restore the work-day record or repair its lock path before retrying.\n".into(),
+        2,
+    )
+}
+
 fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let raw_step = args.text("step")?;
@@ -1877,6 +1912,9 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         || !handled.iter().all(|item| handled_ok(item))
     {
         return None;
+    }
+    if !day_write_ready(root) {
+        return Some(day_write_recovery());
     }
     let plan = plan(ctx)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
@@ -1910,7 +1948,9 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         verify: None,
     };
     let day = careerbrew_workday::today();
-    plan_locks(root, &plan)?;
+    if plan_locks(root, &plan).is_none() {
+        return Some(day_write_recovery());
+    }
     let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
         Ok(row) => row,
         Err(error) if error.class == "ValueError" => {
@@ -1926,13 +1966,17 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             let story = if us100 { "US-100" } else { "US-94" };
             return Some(workday_fail(&error.message, story));
         }
-        Err(_) => return None,
+        Err(_) => return Some(day_write_recovery()),
     };
     if needs_you.is_some() || status.is_some() {
         let reopen = status == Some("blocked");
-        careerbrew_workday::questions::from_row(root, &row, day, reopen).ok()?;
+        if careerbrew_workday::questions::from_row(root, &row, day, reopen).is_err() {
+            return Some(day_write_recovery());
+        }
     }
-    let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
+    let Ok(rows) = careerbrew_workday::status::rows(root, &plan.names, day) else {
+        return Some(day_write_recovery());
+    };
     let done = careerbrew_workday::status::counts(&rows)
         .get("done")
         .copied()
@@ -1984,6 +2028,9 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let kind = careerbrew_workday::questions::kind(recheck.trim_matches(py_space));
     if !matches!(kind.as_str(), "none" | "url") {
         return None;
+    }
+    if !day_write_ready(root) {
+        return Some(day_write_recovery());
     }
     let plan = plan(ctx)?;
     let step = careerbrew_workday::steps::normalize(raw_step).ok()?;
@@ -2050,10 +2097,16 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(())
     };
     distinct()?;
-    plan_locks(root, &plan)?;
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
-    distinct()?;
-    let q = careerbrew_workday::questions::add(
+    if plan_locks(root, &plan).is_none() {
+        return Some(day_write_recovery());
+    }
+    let Some(_projects) = lock_beside(root, "work", "projects.yaml") else {
+        return Some(day_write_recovery());
+    };
+    if distinct().is_none() {
+        return Some(day_write_recovery());
+    }
+    let Ok(q) = careerbrew_workday::questions::add(
         root,
         &step,
         raw,
@@ -2062,8 +2115,9 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         recheck,
         "agent",
         day,
-    )
-    .ok()?;
+    ) else {
+        return Some(day_write_recovery());
+    };
     let field = |key: &str| q.get(key).and_then(Value::as_str).unwrap_or("");
     let line = if field("closed").is_empty() {
         format!(

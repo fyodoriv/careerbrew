@@ -1259,6 +1259,44 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
     }
 }
 
+#[test]
+fn day_writers_refuse_damaged_records_and_lock_paths_before_writing() {
+    strict(NOW);
+    for locked in [false, true] {
+        let home = prepare_setup(&Setup {
+            id: "work-day-damaged",
+            cli: &[],
+            files: PLAIN,
+        });
+        restore(&home);
+        let day = home.data.join("day");
+        std::fs::create_dir_all(&day).unwrap();
+        if locked {
+            std::fs::create_dir(day.join(".work-2026-11-20.json.lock")).unwrap();
+        } else {
+            std::fs::write(day.join("work-2026-11-20.json"), "{").unwrap();
+        }
+        let before = observe_current(&home, &["--version"], &Side::Native);
+        for argv in [
+            &["day", "update", "/careerbrew", "--status", "done"][..],
+            &[
+                "day",
+                "question",
+                "add",
+                "/careerbrew",
+                "What next?",
+                "--recheck",
+                "https://example.com",
+            ][..],
+        ] {
+            let result = observe_current(&home, argv, &Side::Native);
+            assert_eq!(result.code, Some(2), "{result:?}");
+            assert!(result.stdout.contains("Restore the work-day record"));
+            assert_eq!(result.files, before.files);
+        }
+    }
+}
+
 /// Negative control: two statuses leave different day files and lines, so
 /// the comparison would see a wrong write.
 #[test]
