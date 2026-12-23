@@ -11,3 +11,11 @@ web/e2e/profession-fixture.ts,keep-ui,,Keep UI/browser code in TypeScript; migra
 web/e2e/profession.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/src/profession.tsx,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/visual/us-131-profession-switch.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
+crates/web/src/profession/mod.rs,keep-native,rust-00,Saved profession reports and the public reader boundary
+crates/web/src/profession/compute.rs,keep-native,rust-00,Profession report arithmetic and sample verdicts
+crates/web/src/profession/model.rs,keep-native,rust-00,Stored profession report inputs
+crates/web/src/profession/rules.rs,keep-native,rust-00,Rules for stored posting facts
+crates/web/src/profession/view.rs,keep-native,rust-00,Profession report HTTP projection
+crates/web/tests/profession_parity.rs,keep-native,rust-00,Profession HTTP response and isolated reader comparison
+crates/web/tests/fixtures/profession.json,keep-native,rust-00,Synthetic Python profession HTTP replies
+tests/oracles/record_profession.py,keep-native,rust-00,Recorder for the Python profession HTTP replies

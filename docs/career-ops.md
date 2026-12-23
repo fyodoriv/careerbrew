@@ -403,6 +403,8 @@ career-ops's own providers read every board. `src/careerbrew/jobs/career_ops_pos
 - When a career-ops release closes a gap, delete that part of the bridge.
 - Sources and terms: O*NET 31.1 (CC BY 4.0, credit and "modified" note), Bank of Canada rates (named as the source), Job Bank Canada (non-commercial use, 5-second crawl delay), Hacker News (no republishing, so posts stay in the private report). Each report saves this list.
 
+On the native web server, a new profession search starts one Python source reader for these public reads and the posting rules. It returns normalized facts and sample rows over a pipe. Rust reads the private inputs, applies saved marks and writes the report. Reading or marking an existing report starts no reader.
+
 ## What the web views read
 
 - Job hunt (its suggestions and Choose buttons) and the Command center

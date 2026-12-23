@@ -1,0 +1,708 @@
+//! Native Job hunt routes. Only a new public search starts the source reader.
+
+mod compute;
+mod model;
+mod rules;
+mod view;
+
+use crate::json::{self, J};
+use crate::views::Answer;
+use careerbrew_career::{career_ops, search};
+use careerbrew_vault::{atomic::StoreError, canon::Canon, lock, transfer::Context};
+use indexmap::IndexMap;
+use model::Report;
+use serde_json::{json, Map, Value};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+pub const PATH: &str = "/api/jobs/profession";
+const INPUTS: &str = "jobs/profession.yaml";
+const FOLDER: &str = "jobs/profession";
+const NO_REPORT: &str =
+    "no report yet: careerbrew jobs profession check --from <job> --to <job> --country CA";
+
+type ApiResult<T> = Result<T, (u16, String)>;
+
+fn refuse(message: impl Into<String>) -> (u16, String) {
+    (400, message.into())
+}
+
+fn bad_input(message: &str, post: bool) -> (u16, String) {
+    if post {
+        refuse(
+            format!("bad request: {message}")
+                .chars()
+                .take(300)
+                .collect::<String>(),
+        )
+    } else {
+        server_error(message)
+    }
+}
+
+fn server_error(message: &str) -> (u16, String) {
+    (
+        500,
+        format!("server error: {message}")
+            .chars()
+            .take(300)
+            .collect(),
+    )
+}
+
+fn storage_error(ctx: &Context, error: StoreError) -> (u16, String) {
+    match error {
+        StoreError::Vault => server_error(&format!("cannot decrypt a data file: the key at {} is not the one it was written with (fix: restore the key from your password manager)", ctx.key_file.display())),
+        _ => server_error("could not read or save profession data"),
+    }
+}
+
+fn yaml(ctx: &Context, file: &str) -> ApiResult<Vec<(Canon, Canon)>> {
+    match ctx
+        .store()
+        .read_yaml(&ctx.root.join(file), Canon::Map(Vec::new()), true)
+        .map_err(|error| storage_error(ctx, error))?
+    {
+        Canon::Map(fields) => Ok(fields),
+        _ => Err(server_error("profession input must be a mapping")),
+    }
+}
+
+fn answer_me(inputs: &[(Canon, Canon)]) -> ApiResult<J> {
+    let mut values = Vec::new();
+    for key in view::WEB_INPUTS {
+        if let Some(value) = search::get(inputs, key)
+            .filter(|v| !matches!(v, Canon::Null) && **v != Canon::Str(String::new()))
+        {
+            values.push((
+                *key,
+                crate::acts::canon_j(value)
+                    .ok_or_else(|| server_error("invalid profession input"))?,
+            ));
+        }
+    }
+    Ok(json::obj(values))
+}
+
+fn paths(ctx: &Context) -> ApiResult<Vec<PathBuf>> {
+    let entries = match std::fs::read_dir(ctx.root.join(FOLDER)) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(server_error(&error.to_string())),
+    };
+    let mut paths = Vec::new();
+    for entry in entries {
+        let path = entry
+            .map_err(|error| server_error(&error.to_string()))?
+            .path();
+        if path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|n| n.ends_with(".json"))
+        {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    Ok(paths)
+}
+
+fn json_input_error(raw: &[u8], error: &serde_json::Error, post: bool) -> (u16, String) {
+    let message = if error.to_string().starts_with("recursion limit exceeded") {
+        "maximum recursion depth exceeded while decoding a JSON object".into()
+    } else {
+        crate::pyjson::loads(raw)
+            .err()
+            .unwrap_or_else(|| "invalid JSON".into())
+    };
+    bad_input(&message, post)
+}
+
+fn read(ctx: &Context, path: &Path, post: bool) -> ApiResult<Value> {
+    let raw = ctx
+        .store()
+        .read_text(path, None, true)
+        .map_err(|error| storage_error(ctx, error))?
+        .unwrap_or_default();
+    serde_json::from_str(&raw).map_err(|error| json_input_error(raw.as_bytes(), &error, post))
+}
+
+fn field_error(value: &Value, key: &str, post: bool) -> (u16, String) {
+    if value.is_object() {
+        return bad_input(&format!("'{key}'"), post);
+    }
+    if value.is_array() || value.is_string() {
+        return bad_input(
+            if value.is_array() {
+                "list indices must be integers or slices, not str"
+            } else {
+                "string indices must be integers, not 'str'"
+            },
+            post,
+        );
+    }
+    let kind = if value.is_null() {
+        "NoneType"
+    } else if value.is_boolean() {
+        "bool"
+    } else if value.is_i64() {
+        "int"
+    } else {
+        "float"
+    };
+    bad_input(&format!("'{kind}' object is not subscriptable"), post)
+}
+
+fn load(ctx: &Context, all: &[PathBuf], reference: &str, post: bool) -> ApiResult<Option<Value>> {
+    if let Some(path) = all
+        .iter()
+        .find(|p| p.file_stem().is_some_and(|stem| stem == reference))
+    {
+        if reference != "latest" {
+            return read(ctx, path, post).map(Some);
+        }
+    } else if reference != "latest" {
+        return Ok(None);
+    }
+    let mut newest: Option<(String, Value)> = None;
+    for path in all {
+        let value = read(ctx, path, post)?;
+        let at = value
+            .get("at")
+            .ok_or_else(|| field_error(&value, "at", post))?;
+        let at = at
+            .as_str()
+            .ok_or_else(|| bad_input("invalid profession report date", post))?;
+        if newest.as_ref().is_none_or(|(old, _)| at > old.as_str()) {
+            newest = Some((at.to_owned(), value));
+        }
+    }
+    if let Some(path) = all
+        .iter()
+        .find(|path| path.file_stem().is_some_and(|stem| stem == "latest"))
+    {
+        return read(ctx, path, post).map(Some);
+    }
+    Ok(newest.map(|(_, value)| value))
+}
+
+fn report(value: &Value, post: bool) -> ApiResult<Report> {
+    serde_json::from_value::<Report>(value.clone()).map_err(|error| {
+        let detail = error.to_string();
+        let message = detail
+            .strip_prefix("missing field `")
+            .and_then(|s| s.split('`').next())
+            .map_or_else(
+                || "invalid profession report".into(),
+                |key| format!("'{key}'"),
+            );
+        bad_input(&message, post)
+    })
+}
+
+pub fn get(ctx: &Context) -> Answer {
+    state(ctx, false)
+}
+
+pub fn request_fields(raw: &[u8]) -> ApiResult<Vec<(String, J)>> {
+    serde_json::from_slice::<Value>(raw).map_err(|error| json_input_error(raw, &error, true))?;
+    let Some(J::Obj(fields)) = std::str::from_utf8(raw).ok().and_then(crate::reads::parse) else {
+        return Err(refuse("the request body must be a JSON object"));
+    };
+    Ok(fields)
+}
+
+fn state(ctx: &Context, post: bool) -> Answer {
+    let me = answer_me(&yaml(ctx, INPUTS)?)?;
+    let all = paths(ctx)?;
+    let Some(value) = load(ctx, &all, "latest", post)? else {
+        return Ok(view::response(me, J::Null));
+    };
+    let report = report(&value, post)?;
+    let computed = compute::compute(&report).map_err(|message| bad_input(&message, post))?;
+    let sample_order = value["samples"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
+    Ok(view::response(
+        me,
+        view::project(&report, &computed, &sample_order),
+    ))
+}
+
+fn write_inputs(ctx: &Context, fields: &[(String, J)]) -> ApiResult<()> {
+    let path = ctx.root.join(INPUTS);
+    lock::with_lock(&path, || {
+        let mut saved = yaml(ctx, INPUTS)?;
+        for (key, value) in fields {
+            if !view::WEB_INPUTS.contains(&key.as_str()) {
+                return Err(refuse(format!(
+                    "use one of: {}",
+                    view::WEB_INPUTS.join(", ")
+                )));
+            }
+            let text = py_text(value);
+            let text = text.trim();
+            if text.is_empty() {
+                saved.retain(|(k, _)| *k != Canon::Str(key.clone()));
+            } else {
+                let value = match key.as_str() {
+                    "education" => {
+                        let level = text.to_lowercase();
+                        if !rules::LEVELS.contains(&level.as_str()) {
+                            return Err(refuse(format!(
+                                "education must be one of: {}",
+                                rules::LEVELS.join(", ")
+                            )));
+                        }
+                        Canon::Str(level)
+                    }
+                    "currency" => {
+                        let currency = text.to_uppercase();
+                        if currency.len() != 3 || !currency.bytes().all(|c| c.is_ascii_uppercase())
+                        {
+                            return Err(refuse(
+                                "currency must be a three-letter code, such as CAD",
+                            ));
+                        }
+                        Canon::Str(currency)
+                    }
+                    _ => {
+                        let number: f64 = text
+                            .replace('_', "")
+                            .parse()
+                            .map_err(|_| refuse(format!("{key} must be a number")))?;
+                        if !(0.0 < number && number < 100_000_000.0) {
+                            return Err(refuse(format!("{key} must be above 0")));
+                        }
+                        Canon::Float(number)
+                    }
+                };
+                let key = Canon::Str(key.clone());
+                match saved.iter_mut().find(|(k, _)| *k == key) {
+                    Some((_, current)) => *current = value,
+                    None => saved.push((key, value)),
+                }
+            }
+            // Python saves each supplied input in order, including before a
+            // refused search or a subsequent invalid input.
+            ctx.store()
+                .write_yaml(&path, &Canon::Map(saved.clone()))
+                .map_err(|error| storage_error(ctx, error))?;
+        }
+        Ok(())
+    })
+    .map_err(|error| server_error(&error.to_string()))?
+}
+
+fn private_inputs(ctx: &Context) -> ApiResult<Value> {
+    let input = yaml(ctx, INPUTS)?;
+    let profile = yaml(ctx, "profile.yaml")?;
+    let preferences = yaml(ctx, "jobs/preferences-2027.yaml")?;
+    let settings = ctx
+        .store()
+        .read_json(
+            &ctx.root.join("jobs/search.json"),
+            Canon::Map(Vec::new()),
+            true,
+        )
+        .map_err(|error| storage_error(ctx, error))?;
+    let settings = match &settings {
+        Canon::Map(fields) => fields.as_slice(),
+        _ => &[],
+    };
+    let hours = search::get(settings, "hours_per_week")
+        .and_then(number)
+        .filter(|x| x.is_finite() && *x > 0.0)
+        .unwrap_or(search::HOURS_PER_WEEK);
+    let mut out = json!({"hours_application": 2.0, "weeks": 26.0, "hours_week": hours});
+    let mut origin = json!({"hours_application": "assumption", "weeks": "assumption", "hours_week": "job-search settings"});
+    if search::get(&input, "current_total").is_none() {
+        if let Some(pay) = search::get(&preferences, "current_pay_cad_year") {
+            let values = match pay {
+                Canon::List(items) => items.as_slice(),
+                _ => std::slice::from_ref(pay),
+            };
+            let dollars = values
+                .iter()
+                .map(|x| match x {
+                    Canon::Float(_) | Canon::Int(_) => number(x),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>();
+            if let Some(dollars) = dollars.filter(|d| !d.is_empty()) {
+                out["current_total"] = json!(dollars.iter().sum::<f64>() / dollars.len() as f64);
+                out["current_total_currency"] = json!("CAD");
+                origin["current_total"] = json!("job preferences");
+            }
+        }
+    }
+    for key in [
+        "current_base",
+        "current_total",
+        "pay_floor",
+        "hours_week",
+        "hours_application",
+        "weeks",
+        "education",
+        "currency",
+        "country",
+        "place",
+    ] {
+        if let Some(value) = search::get(&input, key)
+            .filter(|v| !matches!(v, Canon::Null) && **v != Canon::Str(String::new()))
+        {
+            let value = crate::acts::canon_j(value)
+                .ok_or_else(|| server_error("invalid profession input"))?;
+            out[key] = serde_json::from_str(&json::dumps(&value))
+                .map_err(|_| server_error("invalid profession input"))?;
+            origin[key] = json!("jobs/profession.yaml");
+        }
+    }
+    let mut skills: Vec<_> = match search::get(&profile, "skills") {
+        Some(Canon::Map(fields)) => fields
+            .iter()
+            .filter_map(|(key, _)| crate::acts::canon_j(key).map(|j| py_text(&j)))
+            .collect(),
+        Some(Canon::List(items)) => items
+            .iter()
+            .filter_map(|key| crate::acts::canon_j(key).map(|j| py_text(&j)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    skills.sort();
+    out["skills"] = json!(skills);
+    let mut baseline = None;
+    if let Some(Canon::Map(fields)) = search::get(settings, "baseline_funnel") {
+        let counts: Option<Vec<i64>> = search::FUNNEL
+            .iter()
+            .map(|k| match search::get(fields, k) {
+                Some(Canon::Int(n)) => n.to_string().parse().ok(),
+                _ => None,
+            })
+            .collect();
+        baseline =
+            counts.filter(|counts| counts.windows(2).all(|w| w[0] >= w[1]) && counts[3] >= 0);
+    }
+    let counts = match baseline {
+        Some(counts) => counts,
+        None => funnel(ctx)?.to_vec(),
+    };
+    out["funnel"] = Value::Object(
+        search::FUNNEL
+            .iter()
+            .zip(counts)
+            .map(|(k, v)| ((*k).into(), json!(v)))
+            .collect(),
+    );
+    out["origin"] = origin;
+    Ok(out)
+}
+
+fn number(value: &Canon) -> Option<f64> {
+    match value {
+        Canon::Float(n) => Some(*n),
+        Canon::Int(n) => n.to_string().parse().ok(),
+        Canon::Str(text) => text.trim().parse().ok(),
+        Canon::Bool(b) => Some(f64::from(u8::from(*b))),
+        _ => None,
+    }
+}
+
+fn funnel(ctx: &Context) -> ApiResult<[i64; 4]> {
+    let error = || server_error("could not read the job application history");
+    let io = search::Io {
+        ctx,
+        root: ctx.root.clone(),
+    };
+    let mut apps = search::applications(&io).ok_or_else(error)?;
+    let reports = career_ops::report_files(&ctx.root).ok_or_else(error)?;
+    for row in career_ops::tracker_stages(&ctx.root, &reports).ok_or_else(error)? {
+        apps.push(search::App {
+            company: career_ops::company_key(&row.company),
+            stage: Some(row.stage),
+            day: search::local_day(&ctx.root, Some(&Canon::Str(row.at))).flatten(),
+        });
+    }
+    Ok(search::funnel(&apps, None, None))
+}
+
+fn py_text(value: &J) -> String {
+    match value {
+        J::Str(text) => text.clone(),
+        J::Null => "None".into(),
+        J::Bool(true) => "True".into(),
+        J::Bool(false) => "False".into(),
+        _ => json::dumps(value),
+    }
+}
+
+fn field<'a>(body: &'a [(String, J)], key: &str) -> Option<&'a J> {
+    body.iter()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value)
+}
+
+fn truthy(value: &J) -> bool {
+    match value {
+        J::Null => false,
+        J::Bool(b) => *b,
+        J::Str(s) => !s.is_empty(),
+        J::List(items) => !items.is_empty(),
+        J::Obj(items) => !items.is_empty(),
+        J::Int(n) => *n != 0,
+        J::Num(n) => n.parse::<f64>() != Ok(0.0),
+    }
+}
+
+fn text(body: &[(String, J)], key: &str, default: &str) -> String {
+    field(body, key)
+        .filter(|v| truthy(v))
+        .map_or_else(|| default.into(), py_text)
+}
+
+fn mapping<'a>(body: &'a [(String, J)], name: &str) -> ApiResult<&'a [(String, J)]> {
+    match field(body, name).filter(|v| truthy(v)) {
+        Some(J::Obj(items)) => Ok(items),
+        Some(_) => Err(bad_input(&format!("{name} must be a mapping"), true)),
+        None => Ok(&[]),
+    }
+}
+
+pub fn post(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> Answer {
+    match field(body, "action") {
+        Some(J::Str(action)) if action == "label" => label(ctx, body)?,
+        Some(J::Str(action)) if action == "check" => check(ctx, python, body)?,
+        _ => return Err(refuse("send action check or label")),
+    }
+    state(ctx, true)
+}
+
+fn label(ctx: &Context, body: &[(String, J)]) -> ApiResult<()> {
+    let reference = text(body, "id", "latest");
+    let rule = text(body, "rule", "");
+    let marks = mapping(body, "marks")?;
+    let folder = ctx.root.join(FOLDER);
+    lock::with_exact_lock(&folder.join(".reports.lock"), || {
+        let all = paths(ctx)?;
+        let mut value = load(ctx, &all, &reference, true)?
+            .ok_or_else(|| refuse(if all.is_empty() { NO_REPORT } else { "no such report" }))?;
+        let old = report(&value, true)?;
+        compute::compute(&old).map_err(|error| bad_input(&error, true))?;
+        if marks.is_empty() {
+            return Err(refuse("mark at least one row first"));
+        }
+        let rows = old.samples.get(&rule).map_or(&[][..], Vec::as_slice);
+        if marks.iter().any(|(key, _)| !rows.iter().any(|r| r.row.id == *key)) {
+            return Err(refuse("the sample changed since this page was read; load the page again, then mark the rows"));
+        }
+        if marks.iter().any(|(_, mark)| !matches!(mark, J::Str(m) if matches!(m.as_str(), "r" | "w" | "-"))) {
+            return Err(refuse("a mark is r (right), w (wrong) or - (not read)"));
+        }
+        for row in value["samples"][&rule].as_array_mut().unwrap() {
+            if let Some(mark) = row["id"].as_str().and_then(|id| field(marks, id)) {
+                row["label"] = json!(match py_text(mark).as_str() { "r" => "right", "w" => "wrong", _ => "" });
+            }
+        }
+        let mut kept = value["labels"].as_array().cloned().unwrap_or_default();
+        kept.retain(|entry| entry[0] != rule || !rows.iter().any(|r| entry[1] == r.row.id));
+        value["labels"] = Value::Array(kept);
+        save(ctx, &folder, value)
+    }).map_err(|error| server_error(&error.to_string()))?
+}
+
+fn check(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> ApiResult<()> {
+    let inputs = mapping(body, "me")?;
+    if !inputs.is_empty() {
+        write_inputs(ctx, inputs)?;
+    }
+    let from = text(body, "from", "");
+    let to = text(body, "to", "");
+    let country = text(body, "country", "CA").to_uppercase();
+    let place = text(body, "place", "any").to_lowercase();
+    if rules::country(&country).is_none() {
+        return Err(refuse(format!(
+            "country must be one of: {}",
+            rules::countries()
+                .iter()
+                .map(|c| c.code)
+                .collect::<Vec<_>>()
+                .join(", ")
+        )));
+    }
+    if !rules::PLACES.contains(&place.as_str()) {
+        return Err(refuse(format!(
+            "place must be one of: {}",
+            rules::PLACES.join(", ")
+        )));
+    }
+    if from.trim().is_empty() || to.trim().is_empty() {
+        return Err(refuse("name both professions"));
+    }
+    let meanings: Vec<_> = match field(body, "meanings").filter(|v| truthy(v)) {
+        Some(J::List(items)) => items.iter().map(py_text).collect(),
+        Some(J::Obj(items)) => items.iter().map(|(key, _)| key.clone()).collect(),
+        Some(J::Str(items)) => items.chars().map(|c| c.to_string()).collect(),
+        Some(_) => return Err(bad_input("meanings must be iterable", true)),
+        None => Vec::new(),
+    };
+    let fresh = field(body, "fresh").is_some_and(truthy);
+    // Only public search fields cross this boundary. No private report or input
+    // values are in the request or in the reader's response.
+    let request = json!([from, to, country, place, meanings, fresh]);
+    let mut value = public_facts(ctx, python, &request)?;
+    value["private"] = private_inputs(ctx)?;
+    let new = report(&value, true)?;
+    new.validate().map_err(|error| bad_input(error, true))?;
+    let country = rules::country(&new.question.country).unwrap();
+    let seed = new
+        .id
+        .rsplit_once('-')
+        .ok_or_else(|| server_error("invalid profession report id"))?
+        .1;
+    let folder = ctx.root.join(FOLDER);
+    lock::with_exact_lock(&folder.join(".reports.lock"), || {
+        let mut kept = IndexMap::new();
+        for path in paths(ctx)?.into_iter().filter(|p| {
+            p.file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|s| s.ends_with(seed))
+        }) {
+            let older = read(ctx, &path, true)?;
+            let previous = report(&older, true)?;
+            compute::compute(&previous).map_err(|message| bad_input(&message, true))?;
+            for entry in older["labels"].as_array().into_iter().flatten() {
+                let [rule, id, claim, label] = serde_json::from_value::<[String; 4]>(entry.clone())
+                    .map_err(|_| bad_input("invalid saved profession label", true))?;
+                kept.insert((rule, id, claim), label);
+            }
+            let old_country = rules::country(&previous.question.country).unwrap();
+            for (rule, rows) in &previous.samples {
+                for row in rows.iter().filter(|sample| !sample.label.is_empty()) {
+                    kept.insert(
+                        (
+                            rule.clone(),
+                            row.row.id.clone(),
+                            view::claim(rule, &row.row, old_country),
+                        ),
+                        row.label.clone(),
+                    );
+                }
+            }
+        }
+        value["labels"] = json!(kept
+            .iter()
+            .map(|((rule, id, claim), label)| [rule, id, claim, label])
+            .collect::<Vec<_>>());
+        for (rule, rows) in &new.samples {
+            let raw = value["samples"][rule].as_array_mut().unwrap();
+            for (sample, item) in rows.iter().zip(raw) {
+                let key = (
+                    rule.clone(),
+                    sample.row.id.clone(),
+                    view::claim(rule, &sample.row, country),
+                );
+                item["label"] = json!(kept.get(&key).map_or("", String::as_str));
+            }
+        }
+        save(ctx, &folder, value)
+    })
+    .map_err(|error| server_error(&error.to_string()))?
+}
+
+fn save(ctx: &Context, folder: &Path, mut value: Value) -> ApiResult<()> {
+    let report = report(&value, true)?;
+    let computed = compute::compute(&report).map_err(|message| bad_input(&message, true))?;
+    if report.id.is_empty() || report.id.contains(['/', '\\']) || report.id.starts_with('.') {
+        return Err(server_error("invalid profession report id"));
+    }
+    value["result"] = computed.stored_result();
+    ctx.store()
+        .write_text(
+            &folder.join(format!("{}.json", report.id)),
+            &serde_json::to_string_pretty(&value)
+                .map_err(|_| server_error("invalid profession report"))?,
+        )
+        .map_err(|error| storage_error(ctx, error))?;
+    crate::server::emit(
+        &ctx.root,
+        "jobs.profession",
+        vec![
+            ("action", Canon::Str("save".into())),
+            ("rows", Canon::Int(report.rows.len().into())),
+            (
+                "meanings",
+                Canon::Int(report.question.meanings.len().into()),
+            ),
+            (
+                "checked",
+                Canon::Int(
+                    computed
+                        .checks
+                        .values()
+                        .filter(|c| c.status == "checked")
+                        .count()
+                        .into(),
+                ),
+            ),
+            ("rules", Canon::Int(computed.checks.len().into())),
+        ],
+    );
+    Ok(())
+}
+
+const SOURCE_READER: &str = r#"
+import json, sys
+from careerbrew import privacy
+from careerbrew.jobs import career_ops, profession
+try:
+    result = {"report": profession.collect(*json.load(sys.stdin))}
+except (profession.ProfessionError, privacy.PrivacyError, career_ops.CareerOpsError) as exc:
+    result = {"error": str(exc)}
+json.dump(result, sys.stdout, allow_nan=False)
+"#;
+
+fn public_facts(ctx: &Context, python: Option<&Path>, request: &Value) -> ApiResult<Value> {
+    let python = python.ok_or_else(|| (502, super::server::NO_PYTHON.into()))?;
+    let error = || {
+        (
+            502,
+            "the public profession source reader could not finish".into(),
+        )
+    };
+    let mut child = Command::new(python)
+        .args(["-c", SOURCE_READER])
+        .env("CAREERBREW_HOME", &ctx.root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| error())?;
+    if child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(request.to_string().as_bytes())
+        .is_err()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error());
+    }
+    let output = child.wait_with_output().map_err(|_| error())?;
+    if !output.status.success() {
+        return Err(error());
+    }
+    let mut reply: Map<String, Value> =
+        serde_json::from_slice(&output.stdout).map_err(|_| error())?;
+    if let Some(message) = reply.get("error").and_then(Value::as_str) {
+        return Err(refuse(message));
+    }
+    reply
+        .remove("report")
+        .filter(Value::is_object)
+        .ok_or_else(error)
+}

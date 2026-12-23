@@ -297,9 +297,6 @@ def rows_from(reply: dict[str, Any], question: dict[str, Any], table: dict[str, 
     return list({r["id"]: r for r in out}.values())
 
 
-# ---------- the arithmetic ----------
-
-
 def _companies(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per company, the newest first: five posts by one company are one place to work."""
     newest = sorted(rows, key=lambda r: (-(r["posted_ms"] or 0), r["id"]))
@@ -597,8 +594,8 @@ def save(report: dict[str, Any]) -> dict[str, Any]:
     return report
 
 
-def check(source: str, target: str, country: str, place: str, given: Sequence[str] = (), fresh: bool = False, reader: Callable[..., dict[str, Any]] = read_postings) -> dict[str, Any]:
-    """Read the public sources, draw the samples, and save the report. Labels of the same question are kept."""
+def collect(source: str, target: str, country: str, place: str, given: Sequence[str] = (), fresh: bool = False, reader: Callable[..., dict[str, Any]] = read_postings) -> dict[str, Any]:
+    """Read public facts and draw samples for one question, without opening or saving a report."""
     country, place = country.upper(), place.lower()
     if country not in rules.COUNTRIES:
         raise ProfessionError(f"country must be one of: {', '.join(rules.COUNTRIES)}")
@@ -609,35 +606,38 @@ def check(source: str, target: str, country: str, place: str, given: Sequence[st
     privacy.assert_clean("\n".join([source, target, *given]), "a public job search")
     unread: list[dict[str, Any]] = []
 
-    def read(name: str, get: Callable[[], Any], empty: Any) -> Any:
+    def read(name: str, get: Callable[[], Any]) -> Any:
         try:
             return get()
         except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
             unread.append({"name": name, "provider": "", "read": 0, "error": type(exc).__name__})
-            return empty
+            return {}
 
-    table = read("O*NET 31.1", lambda: occupations(fresh), {})
+    table = read("O*NET 31.1", lambda: occupations(fresh))
     question = {"from": source.strip(), "to": target.strip(), "country": country, "place": place, "meanings": meanings(target.strip(), given, table), "from_soc": next(iter(find_occupations(source, table)), "")}
     at = calendar.now_utc().isoformat(timespec="seconds")
     reply = reader(question, fresh)
-    rates = read("Bank of Canada rates", lambda: store.cached(["profession-rates", RATES], _rates, 0 if fresh else DAY)[0], {})
+    rates = read("Bank of Canada rates", lambda: store.cached(["profession-rates", RATES], _rates, 0 if fresh else DAY)[0])
     seed = store.digest(question)[:8]
     report: dict[str, Any] = {
         "version": 1,
         "id": f"{at[:10]}-{seed}",
         "at": at,
         "question": question,
-        "private": private_inputs(),
         "boards": [*reply["boards"], *unread],
         "rates": rates,
         "occupations": {s: {k: table[s][k] for k in ("title", "education", "knowledge")} for s in {question["from_soc"], *(m["soc"] for m in question["meanings"])} if s in table},
         "rows": rows_from(reply, question, table),
         "sources": [{"name": n, "url": u, "terms": t} for n, (u, t) in LICENCES.items()],
     }
-    report["samples"] = {rule: rules.sample(rows, rule, seed) for rule, rows in _rule_rows(report).items()}
-    kept: dict[tuple[str, str, str], str] = {}
-    for ref in (i for i in saved() if i.endswith(seed)):  # the same question, any day; a changed claim needs a new look
-        kept |= _labels(load(ref))
+    return {**report, "samples": {rule: rules.sample(rows, rule, seed) for rule, rows in _rule_rows(report).items()}}
+
+
+def check(source: str, target: str, country: str, place: str, given: Sequence[str] = (), fresh: bool = False, reader: Callable[..., dict[str, Any]] = read_postings) -> dict[str, Any]:
+    report = collect(source, target, country, place, given, fresh, reader)
+    report["private"] = private_inputs()
+    seed, country = report["id"][-8:], report["question"]["country"]
+    kept = {key: label for ref in saved() if ref.endswith(seed) for key, label in _labels(load(ref)).items()}
     report["labels"] = [[*key, value] for key, value in kept.items()]
     for rule, rows in report["samples"].items():
         for r in rows:

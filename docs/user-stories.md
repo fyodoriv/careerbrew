@@ -2497,6 +2497,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
+| native GET and POST on empty, saved, and damaged report homes with Python body and key-order parity | `crates/web/tests/profession_parity.rs` | `jobs.profession`, `web.act` |
 | the web form, the sample marks, the estimate and a refused question | `web/e2e/profession.spec.ts`, `web/visual/us-131-profession-switch.spec.ts` | `jobs.profession`, `web.act` |
 | private inputs, companies counted once, no verdict before labels, labeled verdict with its conditions, unread board named, no private value in a request, corporate refusal | `tests/e2e/us-131-profession-switch.sh` | `jobs.profession` |
 

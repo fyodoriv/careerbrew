@@ -121,7 +121,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
     get("/api/jobs/search", Ported("rust-19")),
-    get("/api/jobs/profession", Python("rust-19")),
+    get("/api/jobs/profession", Native),
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Ported("rust-18")),
@@ -174,7 +174,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/goals", Ported("rust-21")),
     post("/api/jobs/choose", Ported("rust-19")),
     post("/api/jobs/unchoose", Ported("rust-19")),
-    post("/api/jobs/profession", Python("rust-19")),
+    post("/api/jobs/profession", Native),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Ported("rust-20")),
     post_prefix("/api/explanations/", Ported("rust-20")),
@@ -868,6 +868,18 @@ impl State {
                     return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
                 }
                 let native = match owner("GET", &path) {
+                    Some(Native) if path == crate::profession::PATH => {
+                        match crate::profession::get(&self.ctx) {
+                            Ok(data) => Some(data),
+                            Err((status, message)) => {
+                                return Outcome::Answer(send_json(
+                                    status,
+                                    &json::error(message),
+                                    &[],
+                                ));
+                            }
+                        }
+                    }
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
                     Some(Ported(step)) => {
                         if let Some(view) = crate::response_cache::View::from_path(&path) {
@@ -931,6 +943,9 @@ impl State {
                     return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
                 }
                 match owner("POST", &path) {
+                    Some(Native) if path == crate::profession::PATH => {
+                        self.profession_post(req, body)
+                    }
                     Some(Ported(step)) => self
                         .native_post(req, &path, body)
                         .unwrap_or(Outcome::Forward(step)),
@@ -945,6 +960,39 @@ impl State {
 }
 
 impl State {
+    fn profession_post(&self, req: &Request, body: &[u8]) -> Outcome {
+        let path = crate::profession::PATH;
+        let started = Instant::now();
+        let length = match content_length(req) {
+            Ok(length) => length,
+            Err(error) => return Outcome::Answer(bad_request(&error)),
+        };
+        let limit = post_limit(path);
+        if !(0..=limit).contains(&length) || body.len() > length as usize {
+            return Outcome::Answer(send_json(
+                400,
+                &json::error(format!("Content-Length must be 0 to {limit}")),
+                &[],
+            ));
+        }
+        let raw = if body.is_empty() { b"{}" } else { body };
+        let fields = match crate::profession::request_fields(raw) {
+            Ok(fields) => fields,
+            Err((status, message)) => {
+                return Outcome::Answer(send_json(status, &json::error(message), &[]));
+            }
+        };
+        let python = self.on_demand.get().map(Backend::python);
+        let answer = once(|| Some(crate::profession::post(&self.ctx, python, &fields)))
+            .unwrap_or_else(|| {
+                Err((
+                    500,
+                    "server error: the profession action did not finish".into(),
+                ))
+            });
+        self.finish_native_post(req, path, started, answer)
+    }
+
     /// `Handler.do_POST` for a ported route, after the guard: the length
     /// check, a JSON object body, the view, the cache clear and `web.act`.
     /// None forwards the request: a bad length or body keeps Python's own
@@ -974,6 +1022,16 @@ impl State {
             _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
                 .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
         })?;
+        Some(self.finish_native_post(req, path, t0, answer))
+    }
+
+    fn finish_native_post(
+        &self,
+        req: &Request,
+        path: &str,
+        t0: Instant,
+        answer: crate::views::Answer,
+    ) -> Outcome {
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
         if !crate::acts::keeps_cache(path) {
@@ -998,10 +1056,10 @@ impl State {
                 ],
             );
         }
-        Some(Outcome::Answer(match answer {
+        Outcome::Answer(match answer {
             Ok(data) => send_json(200, &data, &[]),
             Err((code, message)) => send_json(code, &json::error(message), &[]),
-        }))
+        })
     }
 
     /// The owner acted natively: the Python handler's cached views must
