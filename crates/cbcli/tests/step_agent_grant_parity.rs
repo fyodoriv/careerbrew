@@ -5,13 +5,15 @@ use common::*;
 #[test]
 fn the_business_grant_controls_piped_agent_and_claim_details() {
     strict("2026-11-20T09:00:00");
-    for (fixture, grant) in [
-        ("tests/fixtures/plugin-acme", false),
-        ("tests/fixtures/plugin-1249-business", true),
+    const RESTRICTED: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-acme"]];
+    const GRANTED: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
+    for (id, cli, grant) in [
+        ("restricted", RESTRICTED, false),
+        ("granted", GRANTED, true),
     ] {
         let home = prepare_setup(&Setup {
-            id: fixture,
-            cli: &[&["plugin", "add", fixture]],
+            id,
+            cli,
             files: &[
                 (".plaintext", ""),
                 ("settings.yaml", "timezone: Etc/UTC\n"),
@@ -37,7 +39,7 @@ fn the_business_grant_controls_piped_agent_and_claim_details() {
         assert_eq!(activity.code, Some(0));
         assert!(activity.stdout.contains("helper"));
         for value in ["Synthetic activity title", "https://example.com/activity/7"] {
-            assert_eq!(activity.stdout.contains(value), grant, "{fixture}: {value}");
+            assert_eq!(activity.stdout.contains(value), grant, "{id}: {value}");
         }
 
         let (claims, _) = compare_live(
