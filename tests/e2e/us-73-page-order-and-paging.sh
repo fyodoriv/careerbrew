@@ -15,6 +15,6 @@ expect "$out" "3 passed" "the order table, the pager, and the hash state"
 #    typed text never lands in the URL (error case); Closed and Housekeeping fold with their counts; Week keeps its days;
 #    per view with paged lists (8), every list longer than its page shows one page, "Showing", and Next.
 out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line e2e/order-paging.spec.ts 2>&1)" || { echo "$out"; fail "order and paging e2e"; }
-expect "$out" "31 passed" "18 views in order, paging across a reload, the error case, folds with counts, Week's days, 8 views' long lists"
+expect "$out" "32 passed" "18 views in order, Review with a failed ping, paging across a reload, the error case, folds with counts, Week's days, 8 views' long lists"
 for s in order-today order-dashboard paging; do [ -s "$CAREERBREW_E2E_OUT/$s.png" ] || fail "screenshot $s"; done
 echo "ok US-73 page order and paging"

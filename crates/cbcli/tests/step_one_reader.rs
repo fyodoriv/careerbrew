@@ -415,6 +415,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "refuses a home with plugins",
     ),
     (
+        "crates/web/src/profession/mod.rs",
+        [0, 0, 0, 0, 1],
+        "reads the profile for the profession page's own inputs",
+    ),
+    (
         "crates/web/src/views.rs",
         [0, 0, 0, 2, 0],
         "refuses a home with plugins",

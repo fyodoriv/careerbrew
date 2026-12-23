@@ -100,7 +100,9 @@ GH
 chmod +x "$SCRATCH/bin/gh"
 export PATH="$ROOT/.venv/bin:$PATH"
 unset CAREERBREW_HTTP_FIXTURES
-cb indie bet alpha --kind sponsors --measure careerbrew-sponsors-count >/dev/null
+expect "$(cb indie bet alpha --measure careerbrew-sponsors-count 2>&1 || true)" "add --yes after the owner says so" "error case: an agent cannot change a stored measure command"
+expect "$(cb indie bet alpha --success 1 2>&1 || true)" "add --yes after the owner says so" "error case: an agent cannot move a line"
+cb indie bet alpha --kind sponsors --measure careerbrew-sponsors-count --yes >/dev/null
 expect "$(cb indie measure alpha)" "bet alpha: KEEP" "a sponsors bet reads a count without a typed value"
 echo '#!/bin/sh
 exit 1' >"$SCRATCH/bin/gh"

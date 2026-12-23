@@ -8332,9 +8332,8 @@ one needs the checkout's Python; the usual second run (a running watcher, a
 tracked server that answers) needs none. Python still runs: the refresh
 (`watch.run_cycle`: the feed, evidence, memory, calendar, mail and changes
 sources, then the inbox, the log, PM learning and notifications), so a plain
-`careerbrew` with no flags still hands over; an expired or adopted token; a
-program on the port; a slow tracked server; and no checkout Python for a
-child. A server it started that exits or does not answer in 20 s prints
+`careerbrew` with no flags still hands over; an adopted token; and no checkout
+Python for a child. A server it started that exits or does not answer in 20 s prints
 Python's `error: the web app did not start ...` line (exit 2, a `cli.error`
 row); every other refusal is checked before the first write, and a write
 that fails after it ends the run (exit 1, a `cli.error` row) instead of
@@ -11722,6 +11721,20 @@ clocks, a strategy that Python would plan again, or a stored value Python reads
 another way.
 The route stops the plan pace at the weekly limit, as Python does.
 
+**Native career-ops inputs (#1356, part 3):** The same route reads evaluated
+reports, their latest liveness verdicts, and the application tracker in Rust.
+Reports carry the posting location and pay text from their Machine Summary.
+Tracker stages feed the funnel, pipeline and interview cooldown. A stale or
+missing strategy can be rebuilt in memory from these inputs without saving
+a strategy or emitting a strategy event. The route also reads the job-hunt
+skill’s plain HTML news reports, with the same freshness action. Job-switch
+plans, tutor clocks and input shapes that Rust cannot match use Python.
+For example, a posting URL with a query and a liveness ledger uses Python’s
+URL comparison. The route replay pins file times after sealing and verifies
+a cache miss with updated bytes when a report changes.
+The shared Unicode company-name folding also preserves names with accents
+in the saved strategy, application history, and follow-up action IDs.
+
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.
 **Measurement.** `uv run python tests/oracles/record_jobs_search.py` records
@@ -12022,7 +12035,7 @@ It also holds the refusal cases for a team's settings (#1483) and for plugin fil
 
 `GET /api/jobs/profession` answers in the native web server.
 `POST /api/jobs/profession` answers the `label` action and an unknown action there too.
-`check` stays in Python: it reads job boards, O*NET and exchange rates through a Node bridge.
+With a configured Python interpreter, Rust handles `check` and starts one source reader for job boards, O*NET and exchange rates (#1357).
 `crates/career/src/profession.rs` reads the saved report and computes every number.
 A damaged report, or a value Python would read another way, goes to Python.
 The server builds the answer once before it writes the marks, so every hand-over comes first.
@@ -12220,8 +12233,31 @@ A read error or concurrent edit keeps the reference for a later attempt.
 
 `notify open <id>` is native. It is what a pop-up click runs.
 It marks the notification read, records `notify.act`, and opens `#/notifications/<id>`.
-The web app starts before the mark, so a server that cannot start leaves the notification unread for Python.
+The web app starts before the mark, so a hand-over leaves the mark to Python.
+A web app that fails to start still leaves the notification read, as in Python.
+A second start waits for `day/web.lock`, as in Python, so two starts at once make one token.
 An id the store does not hold, or a row with an unexpected shape, hands over before any write.
+The printed id is redacted like every printed line.
+A `BROWSER` entry with `%s` is a command line with arguments, as in Python.
+
+#### An expired web token (#1499)
+
+The native `open`, `notify open` and `start` renew a token past `web_token_max_days`, with the same file and the same `web.token` event (`age`) as Python.
+They did hand over to Python, which cannot start the Rust server.
+With a tracked server of the other kind, an expired token still hands over before any write: no ping can prove the switch.
+
+#### A held web port (#1499)
+
+The native CLI stops a careerbrew server that nothing tracks, as `server.stop_untracked` does.
+It stops it only when it belongs to this user, its command line is a careerbrew `serve`, and it answers as one.
+For any other program it prints Python's message and exits 2.
+A foreground `serve` stops nothing, as in Python.
+
+#### A slow tracked web server (#1499)
+
+While the tracked server still listens, the native CLI waits up to 10 s for its answer, as Python does.
+After that it stops that server and starts a new one.
+If `serve_port` changed, it stops the old server too.
 `cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.
 
 ## A day plan with a task list (#1710)
