@@ -58,7 +58,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 With a study goal and no tasks yet, `day plan` and `day next` can schedule study without creating a task file.
 
-Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. The `day plan` report lists tasks that need to be split or moved.
+Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
 **Setup (2/5)** — Projects and calendar improve the plan.
 

@@ -11705,6 +11705,28 @@ existing key. It hands unsupported calendars, plugins and project homes to
 Python before saving. It stops on a write error because a second attempt
 could apply the edit twice.
 
+#### Owner long-term goals (#1580, #303)
+
+After cleaning the entries, the writer rereads the file under the directory lock.
+It keeps any newer queue and history. If the long-term list itself changed, it hands the command to Python before saving.
+The conflict test replaces the list after the locked read and requires exit 64.
+The other writer’s file must survive byte for byte.
+
+- **Hypothesis** — The existing Goals page writer can append a long-term goal for a terminal owner while preserving the upcoming queue, history and daily plan.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-long-term -f part=native-cli`. Compare output, exits, events and files for a new list, an existing list, a blank entry and an encrypted home.
+- **Success** — All four cases agree with Python. Zero changed files on an unsupported date or malformed list. No plan rewrite.
+- **Pivot** — Keep unsupported inputs in Python before any write. Retain the shared goals suite while it covers other Python commands.
+- **Anchor** — [Python owner commands](../src/careerbrew/cli.py) at `011bda764` (2026).
+
+Test a competing queue change just before the long-term edit takes the lock.
+The locked save must preserve the new queue and history and append exactly
+one entry. A lost entry blocks the change.
+
+The native owner command appends to the list the Goals page edits.
+It keeps Python's two counts. The message includes the requested entry,
+even if it was blank. The event counts only the saved entries.
+An invalid date or malformed list goes to Python before any write.
+
 ## The Rust web server inside the CLI (#1470)
 
 With `web_server: native`, `careerbrew-native` is the web server for `serve`,

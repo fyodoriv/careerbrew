@@ -24,7 +24,7 @@
 //!   where the web view refuses, and for an exercise without the checkout's
 //!   Python. Standard input is read last, after every other refusal.
 //! - Both goal writers refuse agents. Owner `goals.set` uses the same
-//!   queue and planner as the Goals page. Long-term writes stay in Python.
+//!   queue and planner as the Goals page. Long-term edits leave the plan alone.
 //! - `drill.answer`: unknown items, unknown criteria and a first grade
 //!   for a base drill. Repeated items keep Python's review scheduling.
 //! - `drill.speak`: local audio and typed proposals use rust-23; a worked
@@ -113,11 +113,10 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
-        "goals.add-long-term" => (not_owner(ctx)?, Said::One),
-        "goals.set" => (
+        "goals.set" | "goals.add-long-term" => (
             match not_owner(ctx) {
                 Some(refusal) => refusal,
-                None => owner_goal(args, ctx, &vault)?,
+                None => owner_goal(name, args, ctx, &vault)?,
             },
             Said::One,
         ),
@@ -377,6 +376,7 @@ fn not_owner(ctx: &Ctx) -> Option<Outcome> {
 /// Keep the two writes inside an ordinary home. Do not create a key on
 /// a path that may still need the Python planner.
 fn owner_goal(
+    command: &str,
     args: &Parsed,
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
@@ -400,6 +400,21 @@ fn owner_goal(
     }
     if vault.store().encryption_enabled() {
         careerbrew_vault::synthetic::key_for_data(&ctx.root, &vault.key_file, false).ok()?;
+    }
+    if command == "goals.add-long-term" {
+        return match careerbrew_web::goals_act::append_owner_goal(
+            vault,
+            args.text("text")?,
+            args.text("by"),
+            || {},
+            || {
+                #[cfg(test)]
+                competing_goal::before_save(&ctx.root);
+            },
+        )? {
+            Ok(count) => ok(format!("long-term goals: {count}\n"), 0),
+            Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
+        };
     }
     let raw = args.text("topics").unwrap_or_default();
     if raw.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
@@ -2144,6 +2159,15 @@ mod competing_goal {
         assert!(REPLACE.take().is_none(), "did not reach the final read");
         assert_eq!(result.code, 64, "must hand over a competing edit");
         assert!(result.stdout.is_empty() && !result.emit_event);
+    }
+
+    #[test]
+    fn changed_long_term_list_refuses_before_appending() {
+        // Replace the locked snapshot with the file a Python append leaves.
+        check(
+            &["goals", "add-long-term", "Learn graphs"],
+            "long_term:\n- id: teach\n  text: Teach\n  by: null\nqueue: []\nhistory: []\n",
+        );
     }
 
     #[test]
