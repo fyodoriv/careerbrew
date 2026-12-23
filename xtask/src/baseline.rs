@@ -186,7 +186,7 @@ pub const STEPS: &[Step] = &[
         env: &[],
         sources: &[
             "tests/oracles/rust06.py",
-            "src/careerbrew/backup.py",
+            "tests/oracles/legacy_archive.py",
             "src/careerbrew/sync.py",
             "src/careerbrew/cli.py",
             "src/careerbrew/paths.py",

@@ -109,12 +109,12 @@ def test_two_field_update_validates_all_before_writing(home):
 
 
 def test_missing_key_does_not_create_a_replacement(home):
-    from careerbrew import backup
+    from careerbrew import keyfile
 
     path = home / "profile.yaml"
     store.write_text(path, "name: Original\n")
     before = path.read_bytes()
-    key = backup.key_path()
+    key = keyfile.key_path()
     key.unlink()
     vault._fernet.cache_clear()
     assert main(["data", "set", "profile.yaml", "--name", "Synthetic"]) != 0

@@ -1857,15 +1857,20 @@ assert len(store_calls)==1 and store_calls[0].func.attr=='digest'
             );
         }
         let root = Path::new("/synthetic/source");
-        let declared: Vec<String> = ["agent_workflows.py", "backup.py", "events.py", "plugins.py"]
-            .iter()
-            .map(|name| {
-                root.join("src/careerbrew")
-                    .join(name)
-                    .to_string_lossy()
-                    .into_owned()
-            })
-            .collect();
+        let declared: Vec<String> = [
+            "agent_workflows.py",
+            "events.py",
+            "keyfile.py",
+            "plugins.py",
+        ]
+        .iter()
+        .map(|name| {
+            root.join("src/careerbrew")
+                .join(name)
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
         let mut observed = json!({"catalog_calls":0,"modules":{},"external_modules":{},"sys_path":[],"prefix":"/synthetic/env","base_prefix":"/synthetic/python","site_inputs":{},"distributions":[],"descendant":null,"dependency_scope":"synthetic","unresolved":[]});
         for path in declared {
             observed["modules"].as_object_mut().unwrap().insert(

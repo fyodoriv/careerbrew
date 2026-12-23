@@ -255,14 +255,14 @@ def test_publish_warns_once_when_application_log_is_unreadable(deck, home, capsy
 
 
 def test_publish_warns_when_a_sealed_application_log_has_no_key(deck, home, capsys):
-    from careerbrew import backup, vault
+    from careerbrew import keyfile, vault
 
     path = home / "jobs" / "applications.jsonl"
     path.parent.mkdir(parents=True)
     path.write_bytes(vault.seal_bytes(b'{"company": "Quillbox"}\n'))
-    backup.key_path().unlink()
+    keyfile.key_path().unlink()
     vault._fernet.cache_clear()
     result = public.publish([card()], dry_run=True)
     assert result["published"] == 1
-    assert not backup.key_path().exists(), "the check never creates a key"
+    assert not keyfile.key_path().exists(), "the check never creates a key"
     assert capsys.readouterr().err.splitlines() == ["Warning: application log unreadable. Skipped the applied-company check."]

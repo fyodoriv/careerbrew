@@ -11,7 +11,7 @@ fn rust_06_registers_the_release_candidate_and_effective_inputs() {
     assert!(baseline.contains("target/release/vault-sync"));
     for source in [
         "tests/oracles/rust06.py",
-        "src/careerbrew/backup.py",
+        "tests/oracles/legacy_archive.py",
         "src/careerbrew/sync.py",
         "src/careerbrew/cli.py",
         "crates/vault/src/backup.rs",
