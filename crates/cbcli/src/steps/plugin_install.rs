@@ -16,7 +16,7 @@
 //!   `validate_manifest` (Python prints that error);
 //! - the manifest extends another plugin, provides commands, or has a
 //!   version that is not text or a whole number;
-//! - `plugins/<name>`, `plugins/.staging` or the agent fragment exists;
+//! - `plugins/<name>` or the agent fragment exists;
 //! - `settings.yaml` is not a map or would not dump to plain ASCII.
 use super::unowned::emit_fields;
 use super::Ctx;
@@ -29,6 +29,37 @@ use std::path::{Path, PathBuf};
 
 fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_copy_leaves_no_staging_and_can_retry() {
+        let scratch = tempfile::tempdir().unwrap();
+        let plugins = scratch.path().join("plugins");
+        let source = scratch.path().join("source");
+        std::fs::create_dir_all(plugins.join(".staging")).unwrap();
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(source.join("first"), "first").unwrap();
+        let prepared = Prepared {
+            source: source.clone(),
+            entries: vec![(PathBuf::from("first"), false), (PathBuf::from("second"), false)],
+            local_text: String::new(),
+            name: "fixture".into(),
+            version: "1".into(),
+            manifest: Value::Null,
+            settings_text: None,
+            allow_exec: false,
+            refresh_first_install: None,
+        };
+        assert!(prepared.stage_copy(&plugins).is_none());
+        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);
+        std::fs::write(source.join("second"), "second").unwrap();
+        let files = prepared.stage_copy(&plugins).unwrap();
+        assert_eq!(std::fs::read_to_string(files.path().join("second")).unwrap(), "second");
+    }
 }
 
 /// Match the UTC timestamp written by Python's local plugin installer.
@@ -110,7 +141,7 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
     if !empty_lock(ctx, &store)? {
         return None;
     }
-    prepare_source(ctx, &store, source, allow_exec, None, false)
+    prepare_source(ctx, &store, source, allow_exec, None, false, false)
 }
 
 pub(super) fn prepare_source(
@@ -120,6 +151,7 @@ pub(super) fn prepare_source(
     allow_exec: bool,
     refresh: Option<(&str, &str)>,
     include_git: bool,
+    private_checkout: bool,
 ) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
     if !expanded.starts_with('/') || !expanded.is_ascii() {
@@ -132,7 +164,7 @@ pub(super) fn prepare_source(
     let local = std::fs::canonicalize(&source_path).ok()?;
     let local_text = local.to_str()?.to_owned();
     let real_root = std::fs::canonicalize(&ctx.root).ok()?;
-    if real_root.starts_with(&local) || local.starts_with(&real_root) {
+    if real_root.starts_with(&local) || (!private_checkout && local.starts_with(&real_root)) {
         return None;
     }
     let mut entries = Vec::new();
@@ -169,13 +201,8 @@ pub(super) fn prepare_source(
         None if !absent(&plugins.join(&name)) => return None,
         _ => {}
     }
-    for path in [
-        plugins.join(".staging"),
-        ctx.root.join("agentbrew/Agentfile.yaml"),
-    ] {
-        if !absent(&path) {
-            return None;
-        }
+    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
+        return None;
     }
     let settings_text = if manifest.get("team_settings").is_some() {
         None
@@ -291,6 +318,28 @@ impl Prepared {
         self.apply_source(ctx, source, Canon::Null, release_fields)
     }
 
+    fn stage_copy(&self, plugins: &Path) -> Option<tempfile::TempDir> {
+        // Older installers left a fixed staging tree after a copy failure.
+        let old = plugins.join(".staging");
+        match std::fs::symlink_metadata(&old) {
+            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&old).ok()?,
+            Ok(_) => std::fs::remove_file(&old).ok()?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+        let scratch = tempfile::Builder::new().prefix(".staging-").tempdir_in(plugins).ok()?;
+        let staging = scratch.path();
+        for (relative, is_dir) in &self.entries {
+            let target = staging.join(relative);
+            if *is_dir {
+                std::fs::create_dir(&target).ok()?;
+            } else {
+                std::fs::copy(self.source.join(relative), &target).ok()?;
+            }
+        }
+        Some(scratch)
+    }
+
     fn apply_source(
         &self,
         ctx: &Ctx,
@@ -302,16 +351,8 @@ impl Prepared {
         let store = vault.store();
         let plugins = ctx.root.join("plugins");
         std::fs::create_dir_all(&plugins).ok()?;
-        let staging = plugins.join(".staging");
-        std::fs::create_dir(&staging).ok()?;
-        for (relative, is_dir) in &self.entries {
-            let target = staging.join(relative);
-            if *is_dir {
-                std::fs::create_dir(&target).ok()?;
-            } else {
-                std::fs::copy(self.source.join(relative), &target).ok()?;
-            }
-        }
+        let scratch = self.stage_copy(&plugins)?;
+        let staging = scratch.path();
         let dest = plugins.join(&self.name);
         if self.refresh_first_install.is_some() {
             // Do not replace the installed copy if the source changed
@@ -324,9 +365,8 @@ impl Prepared {
                 )
                 .ok()?;
             if value::from_canon(&staged) != self.manifest
-                || careerbrew_setup::plugins::validate_manifest(&self.manifest, &staging).is_err()
+                || careerbrew_setup::plugins::validate_manifest(&self.manifest, staging).is_err()
             {
-                let _ = std::fs::remove_dir_all(&staging);
                 return None;
             }
             // Like copytree, apply directory modes after copying children.
@@ -340,7 +380,7 @@ impl Prepared {
             }
             std::fs::remove_dir_all(&dest).ok()?;
         }
-        std::fs::rename(&staging, &dest).ok()?;
+        std::fs::rename(staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
         if let Some(text) = &self.settings_text {
@@ -410,7 +450,7 @@ pub(super) fn serve_refresh(
     allow_exec: bool,
     first: &str,
 ) -> Option<Outcome> {
-    let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), false)?;
+    let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), false, false)?;
     prepared.terms_after(ctx)?;
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.

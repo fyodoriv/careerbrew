@@ -1238,3 +1238,41 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
         assert!(assert_same(&signed, args, true, "signed release install"));
     }
 }
+
+#[test]
+fn update_refuses_a_valid_signature_on_a_moved_installed_tag() {
+    strict(NOW);
+    let mut signed = signed_home::snapshot(true);
+    signed.path.push_str(":/usr/bin:/bin");
+    let repo = signed._dir.path().join("plugin");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("/usr/bin/git")
+            .current_dir(&repo)
+            .env("HOME", signed._dir.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        out.stdout
+    };
+    let old = git(&["rev-parse", "v1^{commit}"]);
+    git(&[
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "test: move fixture release",
+    ]);
+    git(&["tag", "-fs", "v1", "-m", "moved synthetic release"]);
+    git(&["verify-tag", "v1"]);
+    assert_ne!(git(&["rev-parse", "v1^{commit}"]), old);
+    restore(&signed);
+    let lock = signed.data.join("plugins.lock.json");
+    let before = std::fs::read(&lock).unwrap();
+    let got = observe_current(&signed, &["plugin", "update", "demo", "v1"], &Side::Native);
+    assert_eq!(got.code, Some(2));
+    assert!(
+        got.stdout.contains("installed release tag moved"),
+        "{got:?}"
+    );
+    assert_eq!(std::fs::read(lock).unwrap(), before);
+}

@@ -12581,5 +12581,7 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 
 The Git installer checks an SSH-signed annotated tag against the trusted signer before selecting its commit.
 The installer uses the shared plugin lock path when it locks the data directory.
+Git fetches use a private directory under the data root. A failed staging copy leaves the next install free to retry.
+Plugins that deploy commands still use the Python installer.
 Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
 A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.
