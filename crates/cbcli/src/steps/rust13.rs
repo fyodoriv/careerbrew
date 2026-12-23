@@ -16,7 +16,7 @@
 //! Wave 4 adds, each only in the case described at its handler:
 //! - `work team add` and `work team remove` (a plain roster, no feed data
 //!   for a write, their errors in any folder),
-//! - `work team feed` and `work feed retriage` with no feed data,
+//! - `work team feed` without data and `work feed retriage` with retained originals,
 //! - `work feed mark` and `work feed research` with no feed events (their
 //!   `FeedError` lines).
 //!
@@ -898,18 +898,56 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ))
 }
 
-/// `work feed retriage` with no feed data: nothing to triage again.
+/// Re-run rules on retained originals. The library reads the latest rows
+/// under the feed lock and preserves manual decisions and agent reviews.
 fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
+    use super::rust14::{event_version_ok, get, read_yaml, string};
+    use careerbrew_feed::feed;
     let root = &ctx.root;
-    if !retriage_trivial(root) {
+    let context = vault_context()?;
+    let store = context.store();
+    team_rows(&store, root)?;
+    if retriage_trivial(root) {
+        let changed = retriage(ctx)?;
+        return done(format!(
+            "triaged 0 event(s) with kept originals again: {changed} changed\n"
+        ));
+    }
+    if !event_version_ok()
+        || !dirs_ok(root, &["work", "feed"])
+        || !plain_or_absent(&feed::feed_dir(root).join(".lock"))
+    {
         return None;
     }
-    // `team.matcher()` loads the roster; a shape Python cannot load stops it.
-    team_rows(&vault_context()?.store(), root)?;
-    let changed = retriage(ctx)?;
-    done(format!(
-        "triaged 0 event(s) with kept originals again: {changed} changed\n"
-    ))
+    let rules = read_yaml(root, "work/feed-rules.yaml")?;
+    if !matches!(get(&rules, "rules"), None | Some(Canon::List(_))) {
+        return None;
+    }
+    feed::rules(root).ok()?;
+    for path in [feed::events_path(root), feed::originals_path(root)] {
+        if !plain_or_absent(&path) {
+            return None;
+        }
+        for row in store.read_jsonl(&path, false).ok()? {
+            string(&row, "id")?;
+            string(&row, "at")?;
+            for key in ["text", "origin", "ask_mark", "ask_marked_at"] {
+                if !matches!(get(&row, key), None | Some(Canon::Str(_))) {
+                    return None;
+                }
+            }
+            if !matches!(get(&row, "marked"), None | Some(Canon::Bool(_))) {
+                return None;
+            }
+        }
+    }
+    match feed::retriage(root) {
+        Ok(stats) => done(format!(
+            "triaged {} event(s) with kept originals again: {} changed\n",
+            stats["events"], stats["changed"]
+        )),
+        Err(e) => cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
+    }
 }
 
 /// True for a `CAREERBREW_NOW` that `datetime.fromisoformat` reads (or none):

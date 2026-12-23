@@ -11193,3 +11193,7 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
 - **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
 - **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1677.
+
+`work feed retriage` checks both event files, the rules and the roster before acquiring the feed lock.
+It reclassifies only rows with retained originals. It keeps owner marks, reviews and research on links still present.
+Rows with no origin use `user`, as in Python. A broken input or plugin roster still hands over before locking.

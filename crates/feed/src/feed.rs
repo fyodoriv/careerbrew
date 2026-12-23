@@ -1153,7 +1153,7 @@ pub fn retriage(root: &Path) -> Result<Value> {
                 let mut row = analyze(
                     &Value::Object(item),
                     &rule_list,
-                    &text(field(&old, "origin")),
+                    old.get("origin").and_then(Value::as_str).unwrap_or("user"),
                     old.get("marked").and_then(Value::as_bool),
                     &team_rows,
                 );
