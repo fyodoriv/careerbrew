@@ -46,7 +46,9 @@ pub const RUN: &[&str] = &[
     "plugin.verify",
     "connectors.list",
     "data.status",
+    "backup.create",
     "backup.verify",
+    "backup.restore",
 ];
 
 /// A text an action may hold in its answer or its argv; None forwards.
@@ -393,11 +395,6 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
     if !argv.positional.is_empty() {
         argv.shown.push("--".into());
         argv.shown.extend(argv.positional.iter().cloned());
-    }
-    // The read-only backup handler verifies the latest backup only.
-    // Keep an explicit file on the existing in-process path.
-    if name == "backup.verify" && !argv.positional.is_empty() {
-        return None;
     }
     if !RUN.contains(&name.as_str()) {
         return None;

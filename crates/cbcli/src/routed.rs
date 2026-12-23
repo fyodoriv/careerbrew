@@ -13,8 +13,10 @@
 //! - the domain handler returns an error (Python prints its own `error:`
 //!   line and exit 2).
 //!
-//! Every routed command is read-only, so a refusal never follows a write.
-use crate::{events, handover::refuse, say, say_terms, Env, Outcome};
+//! Backup commands return a final status and never hand over after running.
+use crate::{events, handover::refuse, say, say_lines, say_terms, Env, Outcome};
+use careerbrew_vault::{snapshots::Backups, transfer::Context};
+use std::path::Path;
 
 /// The routed commands, as route-table keys. The parity test fails when a
 /// `native` route in `config/native-routes.txt` is not listed here.
@@ -40,6 +42,9 @@ fn plain_path(path: &str) -> bool {
 /// The route-table key an argv names, when it is one of `COMMANDS` in its
 /// bare form (exactly two words, no flag).
 pub fn command_of(args: &[String]) -> Option<&'static str> {
+    if let Some((name, _)) = backup_command(args) {
+        return Some(name);
+    }
     let [group, sub] = args else {
         return None;
     };
@@ -51,6 +56,9 @@ pub fn command_of(args: &[String]) -> Option<&'static str> {
 const NO_BACKUP: &str = "no backup found (run `careerbrew backup create`)";
 
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if let Some((name, files)) = backup_command(args) {
+        return Some(run_backup(name, files, env));
+    }
     let name = command_of(args)?;
     let Some(root) = env.caps.data_root() else {
         return Some(refuse(name, "home"));
@@ -65,7 +73,7 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         "plugin.list" => careerbrew_setup::cli::cmd_plugin_list().map(|out| (out, 0)),
         "plugin.verify" => careerbrew_setup::cli::cmd_plugin_verify(),
         "connectors.list" => careerbrew_setup::cli::cmd_connectors_list().map(|out| (out, 0)),
-        "data.status" | "backup.verify" => {
+        "data.status" => {
             // `data status` prints the key path. Python prints it through
             // `pathlib`, which folds `//`, `/./` and a trailing `/`; a path
             // in that form goes to Python.
@@ -78,16 +86,8 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
             let Ok(ctx) = careerbrew_vault::transfer::Context::from_env() else {
                 return Some(refuse(name, "home"));
             };
-            let out = if name == "data.status" {
-                ctx.cmd_data_status()
-            } else {
-                ctx.cmd_backup_verify(None)
-            };
-            return Some(match out {
+            return Some(match ctx.cmd_data_status() {
                 Ok(stdout) => said(name, &root, stdout, 0),
-                Err(error) if error.message == NO_BACKUP => {
-                    said(name, &root, format!("{NO_BACKUP}\n"), 1)
-                }
                 Err(_) => refuse(name, "handler"),
             });
         }
@@ -97,6 +97,88 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         Ok((stdout, code)) => said(name, &root, stdout, code),
         Err(_) => refuse(name, "handler"),
     })
+}
+
+fn backup_command(args: &[String]) -> Option<(&'static str, &[String])> {
+    let [group, verb, rest @ ..] = args else {
+        return None;
+    };
+    if group != "backup" {
+        return None;
+    }
+    let files = if rest.first().is_some_and(|word| word == "--") {
+        &rest[1..]
+    } else if rest.iter().any(|word| word.starts_with('-')) {
+        return None;
+    } else {
+        rest
+    };
+    let name = match (verb.as_str(), files.len()) {
+        ("create", 0) => "backup.create",
+        ("verify", 0 | 1) => "backup.verify",
+        ("restore", 2) => "backup.restore",
+        _ => return None,
+    };
+    Some((name, files))
+}
+
+fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
+    fn failed(message: &str) -> Outcome {
+        Outcome {
+            stdout: format!("error: {message}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        }
+    }
+
+    // The ordinary route creates the vault root. A failed backup preflight
+    // must leave even a missing root untouched.
+    let Some(root) = env.caps.home.as_ref() else {
+        return failed("set CAREERBREW_HOME to the vault folder");
+    };
+    let Ok(context) = Context::from_env() else {
+        return failed("set CAREERBREW_HOME to the vault folder");
+    };
+    if context.root != *root {
+        return failed("set CAREERBREW_HOME to the vault folder");
+    }
+    let Some(terms) = say_terms(root) else {
+        return failed("check the vault and plugin redaction settings before running backup");
+    };
+    let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
+        return failed("check the installed plugin policy before running backup");
+    };
+    let allowed = policy["backup_targets"].as_array().map(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect::<Vec<_>>()
+    });
+    let backup = Backups {
+        context: &context,
+        allowed: allowed.as_deref(),
+    };
+    let result = match (name, files) {
+        ("backup.create", _) => backup.create().map(Some),
+        ("backup.verify", _) => backup.verify(files.first().map(Path::new)),
+        ("backup.restore", [file, dest]) => {
+            backup.restore(Path::new(file), Path::new(dest)).map(Some)
+        }
+        _ => unreachable!(),
+    };
+    match result {
+        Ok(output) => {
+            let code = i32::from(output.is_none());
+            Outcome {
+                stdout: say_lines(&output.unwrap_or_else(|| format!("{NO_BACKUP}\n")), &terms),
+                stderr: String::new(),
+                code,
+                emit_event: true,
+            }
+        }
+        Err(error) => failed(say_lines(&error.message, &terms).trim_end()),
+    }
 }
 
 /// The outcome of a handler that printed `stdout`, with each line redacted

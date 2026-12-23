@@ -292,7 +292,7 @@ uv run careerbrew work growth          # your AI share of finished work, the tar
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 uv run careerbrew exercises list       # 150 roadmap exercises, handbook practice and the AI engineering track, with your progress
 uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
-uv run careerbrew backup create        # encrypted, verified backup of private/
+uv run careerbrew backup create        # verified restic snapshot (configure a repository first)
 uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
 uv run careerbrew data status          # encryption at rest: on, and how many files are sealed
 uv run careerbrew data show settings.yaml   # also accepts private/settings.yaml; --keys shows only structure
@@ -300,7 +300,7 @@ uv run careerbrew data show settings.yaml   # also accepts private/settings.yaml
 
 A goal with a past date stays in `goals show`. Only upcoming goals guide today’s study plan.
 
-Data records in `private/` are encrypted at rest with the key in `~/.config/careerbrew/backup.key`; [the privacy guide](docs/privacy.md) lists plaintext exceptions. Keep keys, backup targets and sync bundles outside the data folder. If `data encrypt` finds a backup or sync bundle there, it stops before changing files; move the bundle outside first. Save the key in your password manager: without it neither the data nor the backups can be opened. If sealed data remains when the key is missing, careerbrew refuses to make a replacement; restore the original key ([docs/decisions/0007-encryption-at-rest.md](docs/decisions/0007-encryption-at-rest.md)).
+Data records in `private/` are encrypted at rest with the key in `~/.config/careerbrew/backup.key`; [the privacy guide](docs/privacy.md) lists plaintext exceptions. Keep keys, backup targets and sync bundles outside the data folder. If `data encrypt` finds a backup or sync bundle there, it stops before changing files; move the bundle outside first. Save the key in your password manager: without it sealed records and older archives cannot be opened. See [restic setup and recovery](docs/privacy.md#backups) for snapshots. If sealed data remains when the key is missing, careerbrew refuses to make a replacement; restore the original key ([docs/decisions/0007-encryption-at-rest.md](docs/decisions/0007-encryption-at-rest.md)).
 
 In an agent (Claude Code, Codex), say "start careerbrew". The `careerbrew-start-session` skill runs the daily ritual.
 

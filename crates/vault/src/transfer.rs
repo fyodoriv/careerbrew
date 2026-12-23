@@ -100,7 +100,7 @@ fn env_path(name: &str, home: &Path, default: &Path) -> PathBuf {
         .unwrap_or_else(|| default.to_path_buf())
 }
 
-fn expand_user(path: &Path, home: &Path) -> PathBuf {
+pub(crate) fn expand_user(path: &Path, home: &Path) -> PathBuf {
     let text = path.to_string_lossy();
     if text == "~" {
         return home.to_path_buf();
@@ -563,7 +563,7 @@ impl Context {
         Ok(out)
     }
 
-    fn emit(&self, event: &str, fields: Canon) -> Result<(), TransferError> {
+    pub(crate) fn emit(&self, event: &str, fields: Canon) -> Result<(), TransferError> {
         events::emit(
             &self.root,
             std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
@@ -736,7 +736,7 @@ fn encryption_env() -> bool {
     std::env::var("CAREERBREW_ENCRYPT").as_deref() != Ok("off")
 }
 
-fn map_get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+pub(crate) fn map_get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
     let Canon::Map(items) = value else {
         return None;
     };

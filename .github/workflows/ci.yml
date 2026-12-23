@@ -31,7 +31,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, xtask, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
         description: Space-separated Cargo test names for record-steps (e.g. step_one_reader)
@@ -57,6 +57,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
+  restic:
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'restic'
+    name: Restic backup story (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: Run US-08 with a synthetic vault
+        run: |
+          uv sync --locked
+          cargo build --locked -p careerbrew-cli --bin careerbrew-native
+          CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native" bash tests/e2e/us-08-backup.sh
+
   record-steps:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'
     runs-on: ubuntu-24.04

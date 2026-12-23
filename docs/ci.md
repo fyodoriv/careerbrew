@@ -1692,3 +1692,5 @@ lets unaffected suites keep their original provenance. Run
 Require both reviewed revisions to pass replay validation and zero unknown
 or abbreviated revisions to pass. Keep the single recording revision if
 any check fails. The input checks apply to every revision.
+
+To run only the synthetic backup story on Linux, dispatch CI with `-f part=restic`. The story downloads and checks the digest of restic 0.20.0 when the runner has no restic executable.

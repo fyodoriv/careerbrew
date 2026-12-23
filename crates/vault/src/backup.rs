@@ -426,7 +426,11 @@ fn open_member(data: &[u8], key: &str) -> Result<String, BackupError> {
 }
 
 fn job_hunt_member(member: &Member, key: &str) -> bool {
-    let name = member.name.to_lowercase();
+    job_hunt_path(&member.name, || open_member(&member.data, key).ok())
+}
+
+pub(crate) fn job_hunt_path(name: &str, read: impl FnOnce() -> Option<String>) -> bool {
+    let name = name.to_lowercase();
     if name
         .split('/')
         .next()
@@ -438,7 +442,7 @@ fn job_hunt_member(member: &Member, key: &str) -> bool {
     if !matches!(name.as_str(), "profile.yaml" | "goals.yaml") {
         return false;
     }
-    let Ok(text) = open_member(&member.data, key) else {
+    let Some(text) = read() else {
         return true;
     };
     if name == "goals.yaml" {
