@@ -287,7 +287,7 @@ fn cases() -> Vec<Case> {
             .file("plugins/demo/ladders/generic-swe.yaml", ladder),
         case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // Other inputs that the port does not serve.
-        case("selected-team", Python).file("settings.yaml", selected.clone()),
+        case("selected-team", Same).file("settings.yaml", selected.clone()),
         case("missing-ladder", Python).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
         case("bad-link", Python).file(
             "work/tasks.yaml",
@@ -298,10 +298,10 @@ fn cases() -> Vec<Case> {
         // A home with no `work/` folder: a native answer makes it, a
         // handed-over request does not.
         case("bare", Same).bare(),
-        case("bare-selected-team", Python)
+        case("bare-selected-team", Same)
             .bare()
             .file("settings.yaml", selected),
-        team(case("bare-team-plugin", Python).bare()),
+        team(case("bare-team-plugin", Same).bare()),
         // Refused before the planner reads the gaps, which makes `work/`.
         case("bare-doubled-goal", WeekPython)
             .bare()

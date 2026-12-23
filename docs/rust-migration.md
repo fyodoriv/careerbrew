@@ -12242,6 +12242,10 @@ The first census uses the audit heads for retained data (#1821,
 planner's task-link reader when a competency ID matches a stored task.
 They also show its project, if one links to the task.
 
+Today, Week and the planner parts of Focus read team work hours and work
+days when personal settings omit them. The planner uses its existing
+preflight for team values it cannot apply.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at

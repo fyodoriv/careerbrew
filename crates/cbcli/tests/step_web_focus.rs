@@ -247,6 +247,52 @@ fn check_installed_plugin_dashboard(home: &Home) {
     }
 }
 
+fn check_team_schedule() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    std::fs::create_dir_all(root.join("plugins/sample")).unwrap();
+    let files = [
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "timezone: Etc/UTC\nselected_team: sample\nwork_start: '09:00'\n",
+        ),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0"}}}"#,
+        ),
+        (
+            "plugins/sample/careerbrew-plugin.yaml",
+            "name: sample\nversion: 1.0.0\nteam_settings: teams.yaml\n",
+        ),
+        (
+            "plugins/sample/teams.yaml",
+            "sample: {work_start: '10:00', work_end: '16:00', work_days: [0, 1, 2, 3, 4, 5]}\n",
+        ),
+    ];
+    for (name, value) in files {
+        std::fs::write(root.join(name), value).unwrap();
+    }
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    std::env::set_var("CAREERBREW_NOW", PINS[0].1);
+    let state = State::new(
+        Context::from_env().unwrap(),
+        8765,
+        Some("synthetic".into()),
+        "web/dist".into(),
+    );
+    let (_, answer) = cached(&state, "/api/week?days=2");
+    assert_eq!(
+        answer,
+        include_str!("fixtures/web_team_week.json").trim_end()
+    );
+    for (name, value) in files {
+        assert_eq!(std::fs::read_to_string(root.join(name)).unwrap(), value);
+    }
+}
+
 /// One test: the view reads the data folder from the process environment.
 #[test]
 fn the_focus_blocks_answer_as_python() {
@@ -359,6 +405,7 @@ fn the_focus_blocks_answer_as_python() {
         }
         std::env::remove_var("CAREERBREW_NOW");
     }
+    check_team_schedule();
     // The planted files are read: without them these lines cannot appear.
     for seen in ["alpha", "1 of ", "tied with", "plugin", "acme-eng"] {
         assert!(bodies.contains(seen), "{seen}: {bodies}");

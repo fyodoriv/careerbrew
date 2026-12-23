@@ -678,6 +678,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_focus_removed_team.json
 !/crates/cbcli/tests/fixtures/web_focus_task_context.json
 !/crates/cbcli/tests/fixtures/web_plugin_dashboard.json
+!/crates/cbcli/tests/fixtures/web_team_week.json
 !/crates/cbcli/tests/fixtures/web_pm_send.json
 !/crates/cbcli/tests/step_day_send.rs
 !/crates/cbcli/tests/fixtures/day_send.json

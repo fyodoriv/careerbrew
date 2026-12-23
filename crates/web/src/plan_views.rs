@@ -328,28 +328,18 @@ pub(crate) fn load(
         return None;
     }
     let store = ctx.store();
-    // Team defaults can change the hours, the ladder and the level.
-    let settings = store
-        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
-        .ok()?;
-    if let Canon::Map(pairs) = &settings {
-        if loader::field(pairs, "selected_team").is_some() {
-            return None;
-        }
-    }
-    let plugins = careerbrew_setup::plugins::installed().ok()?;
-    if plugins
-        .iter()
-        .any(|plugin| plugin.manifest.get("team_settings").is_some())
-        || careerbrew_career::promo::ladders()
-            .ok()?
-            .get("generic-swe")?["origin"]
-            .as_str()?
-            != "base"
+    // Use the same validated schedule defaults as the native work plan.
+    careerbrew_setup::plugins::installed().ok()?;
+    if careerbrew_career::promo::ladders()
+        .ok()?
+        .get("generic-swe")?["origin"]
+        .as_str()?
+        != "base"
     {
         return None;
     }
-    let cfg = loader::web_settings(&store, root)?;
+    let layers = careerbrew_career::strategy::team_layers(root)?;
+    let cfg = loader::settings_with_schedule(&store, root, true, Some(layers), false)?;
     // Python keeps a pin's own offset: it names the day, and it is printed on
     // the blocks that start now. Another offset is Python's.
     let zone = careerbrew_tutor::local_zone(root);
