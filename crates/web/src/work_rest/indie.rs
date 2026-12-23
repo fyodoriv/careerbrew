@@ -291,6 +291,15 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     } else {
         "origin is not a GitHub repo"
     };
+    let red_first = exists
+        && crate::views::effective_values(snapshot.ctx)?
+            .into_iter()
+            .any(|(key, value)| key == "indie_red_first" && value == serde_json::Value::Bool(true));
+    let red = if red_first {
+        local::red_pull_request(snapshot.ctx, path)?
+    } else {
+        None
+    };
     let cache = if exists {
         Some(local::cache(snapshot.ctx, path, bet, id, repo)?)
     } else {
@@ -310,9 +319,6 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         } else {
             Some(crate::token::zone_name(snapshot.ctx).parse().ok()?)
         };
-        let red_first = crate::views::effective_values(snapshot.ctx)?
-            .into_iter()
-            .any(|(key, value)| key == "indie_red_first" && value == serde_json::Value::Bool(true));
         let repo = github::Repo {
             slug: repo,
             why: no_github,
@@ -324,7 +330,7 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
             zone,
             if active { id } else { "" },
             repo,
-            red_first,
+            red,
         )?)
     } else {
         None

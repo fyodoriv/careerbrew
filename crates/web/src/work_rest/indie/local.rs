@@ -272,6 +272,89 @@ pub(super) fn cache(
     })
 }
 
+const RED_PR_QUERY: &str = r#"query($filter: String!) {
+  search(type: ISSUE, first: 10, query: $filter) {
+    nodes { ... on PullRequest { number state viewerDidAuthor repository { nameWithOwner }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+    } }
+  }
+}"#;
+
+pub(super) fn red_pull_request(ctx: &Context, path: &Path) -> Option<Option<i64>> {
+    if task_backend(path)?.kind != "tasks-md" {
+        return Some(None);
+    }
+    let origin = git_read(path, &["remote", "get-url", "origin"])?;
+    let slug = Re::new(
+        r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+?)(?:\.git)?/?$",
+        false,
+    );
+    let Some(parts) = slug.captures(&origin) else {
+        return Some(None);
+    };
+    let repo = parts.get(1)?.as_deref()?;
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    match &policy["allowed_connectors"] {
+        Value::Array(kinds) if !kinds.iter().any(|kind| kind == "github") => return Some(None),
+        Value::Array(_) | Value::Null => {}
+        _ => return None,
+    }
+    let sources = careerbrew_day::loader::evidence_source_rows(ctx)?;
+    let Some(source) = sources.iter().find(|row| {
+        super::string(row, "kind") == Some("github")
+            && super::string(row, "api")
+                .filter(|url| !url.is_empty())
+                .unwrap_or("https://api.github.com")
+                .trim_end_matches('/')
+                == "https://api.github.com"
+    }) else {
+        return Some(None);
+    };
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    let transport = Transport::from_env();
+    if transport.proxied("api.github.com") {
+        return None;
+    }
+    let read = || {
+        let token = secret(super::string(source, "token")?).ok()?;
+        let result = transport.within(Duration::from_secs(5)).post_json(
+            "https://api.github.com/graphql",
+            &[("Authorization", format!("Bearer {token}"))],
+            &serde_json::json!({
+                "query": RED_PR_QUERY,
+                "variables": { "filter": format!("repo:{repo} is:pr is:open author:@me status:failure sort:created-asc") },
+            }),
+            allowed.as_deref(),
+        ).ok()?;
+        if !result["errors"].is_null() {
+            return None;
+        }
+        for pr in result["data"]["search"]["nodes"].as_array()? {
+            if pr["state"].as_str()? != "OPEN"
+                || pr["viewerDidAuthor"] != true
+                || !pr["repository"]["nameWithOwner"]
+                    .as_str()?
+                    .eq_ignore_ascii_case(repo)
+            {
+                continue;
+            }
+            let Some(last) = pr["commits"]["nodes"].as_array()?.last() else {
+                continue;
+            };
+            if matches!(
+                last["commit"]["statusCheckRollup"]["state"].as_str(),
+                Some("FAILURE" | "ERROR")
+            ) {
+                if let Some(number) = pr["number"].as_i64().filter(|number| *number > 0) {
+                    return Some(number);
+                }
+            }
+        }
+        None
+    };
+    Some(read())
+}
+
 pub(super) struct Facts {
     pub license: Option<&'static str>,
     pub workflow: bool,
@@ -291,7 +374,7 @@ impl Facts {
         zone: Option<chrono_tz::Tz>,
         active_id: &str,
         github: super::github::Repo<'_>,
-        red_first: bool,
+        red: Option<i64>,
     ) -> Option<Self> {
         let backend = task_backend(path)?;
         let task_file = read_text(&path.join("TASKS.md"))?;
@@ -333,11 +416,16 @@ impl Facts {
             },
         };
         let next = if backend.kind == "tasks-md" {
-            // This setting can select a red GitHub PR instead of a local task.
-            if red_first && !git_read(path, &["remote", "get-url", "origin"])?.is_empty() {
-                return None;
-            }
-            next_task(tasks.as_deref(), active_id)
+            red.map_or_else(
+                || next_task(tasks.as_deref(), active_id),
+                |number| {
+                    json::obj(vec![
+                        ("kind", json::s("red_pr")),
+                        ("number", J::Int(number)),
+                        ("do", json::s(format!("fix failing checks on PR #{number}"))),
+                    ])
+                },
+            )
         } else {
             action(
                 "task",

@@ -249,10 +249,10 @@ esac
     .unwrap();
     fs::create_dir_all(subscription.parent().unwrap()).unwrap();
     fs::write(subscription, stripe["stripe"].to_string()).unwrap();
-    std::env::set_var("CAREERBREW_HTTP_FIXTURES", recorded);
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &recorded);
     std::env::set_var("CAREERBREW_SYNTHETIC_STRIPE", "synthetic-subscriptions");
     data["bets"]["sample-live"]["mrr_stripe"] = json!("env:CAREERBREW_SYNTHETIC_STRIPE");
-    fs::write(bets, data.to_string()).unwrap();
+    fs::write(&bets, data.to_string()).unwrap();
     fs::remove_file(root.join("indie/facts.jsonl")).unwrap();
     fs::remove_file(repo.join("metric-calls")).unwrap();
     compare_active(state, request, root, &stripe);
@@ -264,6 +264,41 @@ esac
         fs::read_to_string(root.join("indie/facts.jsonl")).unwrap(),
         stripe["facts"].as_str().unwrap()
     );
+    let red: Value = serde_json::from_str(include_str!("fixtures/web_indie_red_pr.json")).unwrap();
+    let github = careerbrew_sources::http::fixture_path(
+        &recorded,
+        "https://api.github.com/graphql",
+        ".json",
+    )
+    .unwrap();
+    fs::create_dir_all(github.parent().unwrap()).unwrap();
+    fs::write(github, red["red"].to_string()).unwrap();
+    std::env::set_var("CAREERBREW_SYNTHETIC_GITHUB", "synthetic-read-access");
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/sample/work.git",
+    ]);
+    fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nindie_red_first: true\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("work")).unwrap();
+    fs::write(
+        root.join("work/sources.yaml"),
+        "sources:\n  - kind: github\n    token: env:CAREERBREW_SYNTHETIC_GITHUB\n",
+    )
+    .unwrap();
+    fs::remove_file(repo.join("Agentfile.yaml")).unwrap();
+    let bet = data["bets"]["sample-live"].as_object_mut().unwrap();
+    for key in ["users_command", "mrr_command", "mrr_stripe"] {
+        bet.remove(key);
+    }
+    fs::write(bets, data.to_string()).unwrap();
+    compare_active(state, request, root, &red);
+    std::env::remove_var("CAREERBREW_SYNTHETIC_GITHUB");
     std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
     std::env::remove_var("CAREERBREW_SYNTHETIC_STRIPE");
     std::env::set_var("PATH", old_path);

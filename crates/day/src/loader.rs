@@ -617,6 +617,22 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
     )
 }
 
+/// Evidence source rows in the same order as the connector picker.
+pub fn evidence_source_rows(
+    ctx: &careerbrew_vault::transfer::Context,
+) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    let store = ctx.store();
+    let mut sources = source_rows(&store, &ctx.root.join("work/sources.yaml"), &["sources"])?;
+    sources.extend(source_rows(
+        &store,
+        &ctx.root.join("work/connectors.yaml"),
+        &["connectors"],
+    )?);
+    let plugins = careerbrew_setup::plugins::installed_in(ctx, true).ok()?;
+    sources.extend(plugin_source_rows(&store, &plugins)?);
+    Some(sources)
+}
+
 /// The installed plugins' source and connector rows in evidence source order.
 pub fn plugin_source_rows(
     store: &Store,
