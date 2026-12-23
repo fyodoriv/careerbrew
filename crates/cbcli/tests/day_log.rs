@@ -175,6 +175,29 @@ fn a_refusal_inside_the_check_writes_no_data() {
     assert_eq!(data_of(&root), before);
 }
 
+#[test]
+fn the_web_child_exits_one_when_the_draft_saves_but_the_log_cannot() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = json!({"settings.yaml": "timezone: America/New_York\n"});
+    let (root, _) = home_of(&json!({"files": files}), &base);
+    let log = root.join("day/log-2026-11-05.md");
+    std::fs::create_dir_all(&log).unwrap();
+
+    let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+        .env("CAREERBREW_ENCRYPT", "off")
+        .output()
+        .unwrap();
+
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(out.stdout.is_empty());
+    let draft = stored(&root, None, "day/pm-shown-2026-11-05.json").expect("saved PM draft");
+    let draft: Value = serde_json::from_str(&draft).unwrap();
+    assert!(draft["shown"].is_string());
+    assert!(log.is_dir());
+    assert!(!events(&root).iter().any(|row| row["event"] == "day.log"));
+}
+
 /// Every file under `root` with data: no folder and no empty lock file.
 fn data_of(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     let mut out = folder(root);
