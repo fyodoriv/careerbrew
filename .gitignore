@@ -434,6 +434,7 @@ __pycache__/
 !/xtask/tests/gate_cache_runtime.rs
 !/xtask/tests/batch_gate.rs
 !/xtask/tests/gate_steps.rs
+!/xtask/tests/gate_queue.rs
 !/xtask/tests/rust07.rs
 !/xtask/tests/offline_doctor.rs
 !/xtask/tests/rust08.rs
