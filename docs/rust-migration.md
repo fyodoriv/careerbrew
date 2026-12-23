@@ -3736,7 +3736,7 @@ outside the native parser still go to Python.
   - **Success:** 3/3 cases complete with 0 Python starts and 0 parity differences.
   - **Pivot:** At 1 required step with no parity-ready Rust implementation,
     leave that configuration on Python before the first write.
-  - **Anchor:** [Issue #1664](https://github.com/fyodoriv/careerbrew/issues/1664).
+  - **Anchor:** [Python loop lifecycle (2026)](../src/careerbrew/workday/watch.py).
 - **Production coverage (#290, 2026-12-14).** All ten route keys already
   select native handlers on main. This slice extends `day.loop`:
   - `end` takes the session lock before the loop lock. It marks owned loops

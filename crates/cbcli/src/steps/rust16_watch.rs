@@ -23,9 +23,9 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
     if state["passes"]
         .as_array()
         .is_some_and(|passes| passes.iter().any(|seconds| !seconds.is_number()))
-        || state.get("catchup").is_some_and(|claim| {
-            careerbrew_projects::truthy(Some(claim)) && !claim.is_object()
-        })
+        || state
+            .get("catchup")
+            .is_some_and(|claim| careerbrew_projects::truthy(Some(claim)) && !claim.is_object())
     {
         return None;
     }
@@ -41,8 +41,7 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
     }
     let (wrap, close) = end::times(root, at).ok()?;
     if !matches!(phase, "held" | "ended")
-        && (at >= close
-            || (at >= wrap && !careerbrew_projects::truthy(data.get("wrapup"))))
+        && (at >= close || (at >= wrap && !careerbrew_projects::truthy(data.get("wrapup"))))
     {
         return None;
     }
@@ -63,7 +62,9 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
     if rust15::signin_failed(root, day)? {
         for step in &found {
             if step["uses"].as_array()?.iter().any(|value| {
-                value.as_str().is_some_and(|usage| usage.starts_with("browser:"))
+                value
+                    .as_str()
+                    .is_some_and(|usage| usage.starts_with("browser:"))
             }) {
                 late.insert(step["step"].as_str()?.to_owned());
             }
@@ -79,7 +80,11 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
     }
     let work_days = match settings.get("work_days") {
         None => vec![0, 1, 2, 3, 4],
-        Some(days) => days.as_array()?.iter().map(Value::as_u64).collect::<Option<Vec<_>>>()?,
+        Some(days) => days
+            .as_array()?
+            .iter()
+            .map(Value::as_u64)
+            .collect::<Option<Vec<_>>>()?,
     };
     use chrono::Datelike;
     let prior = (1..=7)
@@ -91,7 +96,10 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
 }
 
 fn unavailable() -> careerbrew_workexec::ProjectError {
-    error("WatchError", "the watch pass needs an unsupported source or clock transition")
+    error(
+        "WatchError",
+        "the watch pass needs an unsupported source or clock transition",
+    )
 }
 
 fn stopped_feed(root: &Path) -> Result<Value> {
@@ -111,7 +119,10 @@ impl Prepared {
             || {
                 let live = stopped_feed(root)?;
                 rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
-                Ok(watch::PassInputs { steps: &self.steps, live })
+                Ok(watch::PassInputs {
+                    steps: &self.steps,
+                    live,
+                })
             },
             &mut || start.elapsed().as_secs_f64(),
             &mut |command, timeout| {
@@ -170,12 +181,24 @@ pub(super) fn run(
     // Returning None here could replay a cycle or claim in Python.
     Some(match result {
         Ok(result) => render(action, args.flag("json"), &result, terms),
-        Err(_) => out(say_text(fail("could not complete the native watch loop", "US-103").stdout.trim_end(), terms), 2),
+        Err(_) => out(
+            say_text(
+                fail("could not complete the native watch loop", "US-103")
+                    .stdout
+                    .trim_end(),
+                terms,
+            ),
+            2,
+        ),
     })
 }
 
 fn render(action: &str, json: bool, result: &Value, terms: &[String]) -> Outcome {
-    let pass = if action == "catch-up" { &result["pass"] } else { result };
+    let pass = if action == "catch-up" {
+        &result["pass"]
+    } else {
+        result
+    };
     let code = i32::from(pass["status"] == "failed");
     let status = result["status"].as_str().unwrap_or_default();
     let single = |text: &str| out(say_text(text, terms), code);
@@ -193,7 +216,9 @@ fn render(action: &str, json: bool, result: &Value, terms: &[String]) -> Outcome
             out(format!("{output}\n"), code)
         }
         _ if json => out(format!("{}\n", pass_json(pass)), code),
-        _ if status == "skipped" => single("skipped: previous cycle running (it re-arms itself; nothing to do)"),
+        _ if status == "skipped" => {
+            single("skipped: previous cycle running (it re-arms itself; nothing to do)")
+        }
         _ => out(pass_text(pass, terms), code),
     }
 }
@@ -202,12 +227,19 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
     let live = pass["live"]["status"].as_str().unwrap_or_default();
     let mut output = say_text(&format!("  live feed: {live}"), terms);
     let mut push = |line: &str| output.push_str(&say_text(line, terms));
-    let steps = pass["steps"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let steps = pass["steps"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     let mut failed = usize::from(live == "failed");
     for step in steps {
         let state = step["result"].as_str().unwrap_or_default();
         let why = step["why"].as_str().unwrap_or_default();
-        let why = if why.is_empty() { String::new() } else { format!(": {why}") };
+        let why = if why.is_empty() {
+            String::new()
+        } else {
+            format!(": {why}")
+        };
         let name = step["step"].as_str().unwrap_or_default();
         push(&format!("  {name} {state}{why}"));
         failed += usize::from(state == "failed");
@@ -219,7 +251,13 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             push(&format!("  survived an earlier day: {id} ({kind}); stop it, then careerbrew day loop stop --id {id}"));
         }
     }
-    let time = |value: &Value| value.as_str().and_then(|s| s.get(11..16)).unwrap_or_default().to_owned();
+    let time = |value: &Value| {
+        value
+            .as_str()
+            .and_then(|s| s.get(11..16))
+            .unwrap_or_default()
+            .to_owned()
+    };
     let wrap = &pass["wrap_up"];
     if wrap["phase"] == "wrap-up" {
         push(&format!(
@@ -239,27 +277,41 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
 /// status last. Only the health status may leave the live-feed record.
 fn pass_json(pass: &Value) -> String {
     let mut fields = vec![format!("\"status\": {}", value_json(&pass["status"]))];
-    for key in ["reason", "seconds", "interval", "next_at", "steps", "stale", "phase", "wrap_up"] {
+    for key in [
+        "reason", "seconds", "interval", "next_at", "steps", "stale", "phase", "wrap_up",
+    ] {
         let Some(value) = pass.get(key) else { continue };
         let text = match key {
-            "steps" => format!("[{}]", value.as_array().into_iter().flatten()
-                .map(|row| ordered(row, &["step", "result", "why"]))
-                .collect::<Vec<_>>().join(", ")),
-            "wrap_up" => ordered(value, &["phase", "wrap_at", "end_at", "started", "reminded", "ended"]),
+            "steps" => format!(
+                "[{}]",
+                value
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|row| ordered(row, &["step", "result", "why"]))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            "wrap_up" => ordered(
+                value,
+                &["phase", "wrap_at", "end_at", "started", "reminded", "ended"],
+            ),
             _ => value_json(value),
         };
         fields.push(format!("\"{key}\": {text}"));
     }
-    fields.push(format!("\"live\": {{\"status\": {}}}", value_json(&json!(
-        pass["live"]["status"].as_str().unwrap_or_default()
-    ))));
+    fields.push(format!(
+        "\"live\": {{\"status\": {}}}",
+        value_json(&json!(pass["live"]["status"].as_str().unwrap_or_default()))
+    ));
     format!("{{{}}}", fields.join(", "))
 }
 
 fn ordered(value: &Value, keys: &[&str]) -> String {
-    let fields = keys.iter().filter_map(|key| {
-        Some(format!("\"{key}\": {}", value_json(value.get(key)?)))
-    }).collect::<Vec<_>>();
+    let fields = keys
+        .iter()
+        .filter_map(|key| Some(format!("\"{key}\": {}", value_json(value.get(key)?))))
+        .collect::<Vec<_>>();
     format!("{{{}}}", fields.join(", "))
 }
 
