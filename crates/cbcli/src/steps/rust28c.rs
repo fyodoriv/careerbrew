@@ -133,9 +133,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The owner's terminal gets `work focus` with its titles (#1634), and
     // `day pm-grade` with the graded lines and hints.
     let owner = ctx.terminal() && matches!(name, "work.focus" | "day.pm-grade");
-    let local_defaults = || {
-        std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present()
-    };
+    let local_defaults =
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
     let hidden = !owner && hidden_view(ctx)?;
     // `day send` also serves the owner's view; the other two show too much.
     let send_owner = name == "day.send" && !hidden && local_defaults();
