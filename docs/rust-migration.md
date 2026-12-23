@@ -12586,6 +12586,8 @@ Receipt commands report validation errors or name the receipt file and the key t
 They check the receipt and lock before starting a write, and a read cannot create a key.
 Both pairing commands save a complete mode-0600 key before replacing the old file.
 A blocked pairing destination stops before a write and before reading a key from a pipe.
+Pair join follows an existing key link only when the resolved file is outside the data root.
+Unusable receipt encryption reports the Python recovery message and records the same error class.
 
 ## Backup and sync on configured homes (#1834)
 

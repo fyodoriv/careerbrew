@@ -342,8 +342,26 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let path = key_path()?;
-    if !ctx.root.is_absolute() || !key_path_is_writable(&path, ctx) {
+    let destination = match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_symlink() => std::fs::canonicalize(&path).ok()?,
+        _ => path.clone(),
+    };
+    if !ctx.root.is_absolute()
+        || careerbrew_vault::keyfile::require_outside_data_root(&destination, &ctx.root).is_err()
+        || !writable_shape(&destination)
+    {
         return Some(super::recovery(KEY_RECOVERY));
+    }
+    if !can_write(&destination) {
+        let shown = path.to_str()?;
+        if shown.contains(['\'', '\\']) || shown.chars().any(char::is_control) {
+            return None;
+        }
+        return ctx.python_error(
+            "pair.join",
+            "permissionerror",
+            &format!("[Errno 13] Permission denied: '{shown}'"),
+        );
     }
     let mode = match piped {
         true => Some(stdin_mode()?),
@@ -365,7 +383,7 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
             "not a valid pairing key (fix: copy it exactly from `pair init`)",
         );
     }
-    if careerbrew_vault::sync::write_key(&path, &ctx.root, &key).is_err() {
+    if careerbrew_vault::sync::write_key(&destination, &ctx.root, &key).is_err() {
         return Some(super::recovery(KEY_RECOVERY));
     }
     served("paired\n".to_owned())
