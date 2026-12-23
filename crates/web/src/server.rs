@@ -114,7 +114,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/tab-key", Native),
     get("/api/ping", Native),
     get("/api/overview", Ported("rust-17")),
-    get("/api/today", Python("rust-17")),
+    get("/api/today", Ported("rust-17")),
     get("/api/week", Ported("rust-17")),
     get("/api/daylog", Ported("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),

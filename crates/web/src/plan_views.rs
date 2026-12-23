@@ -151,12 +151,17 @@ fn asked_days(target: &str) -> Option<i64> {
 }
 
 /// The planner over this home, with the days it covers loaded.
-struct Loaded {
-    planner: Planner,
-    day_plan: DayPlan,
+pub(crate) struct Loaded {
+    pub(crate) planner: Planner,
+    pub(crate) day_plan: DayPlan,
 }
 
-fn load(ctx: &Context, dist: &Path, at: &DateTime<FixedOffset>, days: i64) -> Option<Loaded> {
+pub(crate) fn load(
+    ctx: &Context,
+    dist: &Path,
+    at: &DateTime<FixedOffset>,
+    days: i64,
+) -> Option<Loaded> {
     let root = &ctx.root;
     // The planner's crates read the data folder of the environment.
     if Context::from_env().ok()?.root != *root
@@ -255,13 +260,13 @@ fn one_clock_today(ctx: &Context, at: &DateTime<FixedOffset>, inputs: &Inputs) -
 }
 
 /// Each task's title, and the `{links, task_why}` of `priorities.context`.
-struct Labels {
+pub(crate) struct Labels {
     titles: BTreeMap<String, String>,
     context: BTreeMap<String, (Vec<Value>, String)>,
 }
 
 impl Labels {
-    fn load(root: &Path, planner: &Planner) -> Option<Labels> {
+    pub(crate) fn load(root: &Path, planner: &Planner) -> Option<Labels> {
         let mut context = BTreeMap::new();
         for task in careerbrew_projects::priorities::load(root).ok()? {
             let plain = match task.get("links") {
@@ -298,12 +303,17 @@ impl Labels {
         Some(Labels { titles, context })
     }
 
-    fn title(&self, id: &str) -> String {
+    pub(crate) fn title(&self, id: &str) -> String {
         self.titles.get(id).map_or(id, String::as_str).to_owned()
     }
 
     /// `_label_plan` on one schedule block: its project, links and why.
-    fn add(&self, block: &mut Vec<(&'static str, J)>, planner: &Planner, id: &str) -> Option<()> {
+    pub(crate) fn add(
+        &self,
+        block: &mut Vec<(&'static str, J)>,
+        planner: &Planner,
+        id: &str,
+    ) -> Option<()> {
         if let Some(project) = planner.inputs.projects.get(id) {
             // A block that already names a project keeps its place.
             match block.iter_mut().find(|(key, _)| *key == "project") {

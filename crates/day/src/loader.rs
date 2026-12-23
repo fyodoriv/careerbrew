@@ -134,6 +134,7 @@ const UNREAD: &[&str] = &[
     "checkup_artifact_url",
     "pro_data_url",
     "feed_keep_days",
+    "feed_tool_sources",
     "live_source_max_age_minutes",
     "live_open_links",
     "project_memory_sync",

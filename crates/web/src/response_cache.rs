@@ -3,8 +3,8 @@
 
 use crate::server::emit;
 use crate::{
-    day_views, focus_views, jobs_views, json, plan_views, token, version, work_page, work_rest,
-    work_views,
+    day_views, focus_views, jobs_views, json, plan_views, today_view, token, version, work_page,
+    work_rest, work_views,
 };
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
@@ -27,6 +27,7 @@ pub(crate) enum View {
     /// The job search command center.
     Search,
     Week,
+    Today,
     /// One of `plan_views::BLOCKS`.
     Plan(&'static str),
     /// One of `focus_views::BLOCKS`.
@@ -40,6 +41,7 @@ impl View {
     const DAY_LOG: &str = "/api/daylog";
     const SEARCH: &str = "/api/jobs/search";
     const WEEK: &str = "/api/week";
+    const TODAY: &str = "/api/today";
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
@@ -49,6 +51,7 @@ impl View {
             Self::DAY_LOG => Some(Self::DayLog),
             Self::SEARCH => Some(Self::Search),
             Self::WEEK => Some(Self::Week),
+            Self::TODAY => Some(Self::Today),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
                 if let Some(planned) = plan_views::BLOCKS.iter().find(|b| **b == block) {
@@ -63,7 +66,7 @@ impl View {
     fn clock(self, ctx: &Context) -> String {
         let now = token::local_now(ctx);
         match self {
-            Self::Asks | Self::DayLog | Self::Week | Self::Plan(_) => {
+            Self::Asks | Self::DayLog | Self::Week | Self::Today | Self::Plan(_) => {
                 now.format("%Y-%m-%dT%H:%M%:z").to_string()
             }
             Self::Projects | Self::Work | Self::Search | Self::Focus(_) => {
@@ -86,6 +89,7 @@ impl View {
             Self::DayLog => return day_views::daylog_get(ctx),
             Self::Search => jobs_views::search(ctx),
             Self::Week => plan_views::week(ctx, dist, target),
+            Self::Today => today_view::today(ctx, dist),
             Self::Plan(block) => {
                 let (key, at) = cache.focus_build(ctx)?;
                 let block = plan_views::block(ctx, dist, block, at)?;
@@ -112,6 +116,7 @@ pub(crate) struct ResponseCache {
     daylog_rebuild: Mutex<()>,
     search_rebuild: Mutex<()>,
     week_rebuild: Mutex<()>,
+    today_rebuild: Mutex<()>,
     shared: Mutex<Option<FocusBuild>>,
     focus_rebuild: Mutex<()>,
 }
@@ -158,6 +163,7 @@ impl ResponseCache {
             View::DayLog => &self.daylog_rebuild,
             View::Search => &self.search_rebuild,
             View::Week => &self.week_rebuild,
+            View::Today => &self.today_rebuild,
             View::Plan(_) => &self.focus_rebuild,
             View::Focus(_) => &self.focus_rebuild,
         };

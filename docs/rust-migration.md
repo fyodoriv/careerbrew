@@ -11100,6 +11100,27 @@ No census row changes.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Today in the web server (#1256)
+
+The native web server now answers `GET /api/today` (`crates/web/src/today_view.rs`) with Python's bytes.
+It saves today's plan and logs `day.plan` as Python does, and it shares the planner code of the week plan.
+
+These still hand over to Python, besides the inputs of `GET /api/week`:
+
+- a skipped or doubled time in today's schedule;
+- a next step that names a task outside today's plan, because Python words its reason without the promotion gaps;
+- a free slot with nothing planned while the feed holds an open ask;
+- the inputs that `GET /api/feed/health` hands over.
+
+The Python server still prepares Today on its own, so the native answer builds it again and adds one `day.plan` row.
+The census moves `GET /api/today` to native in the three homes (3 rows).
+
+- **Hypothesis**: today can be answered without Python, with Python's bytes, plan file and `day.plan` rows.
+- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Success**: 0 byte differences from Python in every case of the table.
+- **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Job choices and strategy reports (#303)
 
 **Hypothesis.** The native job commands preserve report parsing, stale
