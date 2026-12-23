@@ -642,6 +642,25 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     assert_eq!(item["mode"], "learn");
     assert_eq!(item["topic"], "data structures");
 
+    let mut ai = prepare_setup(&Setup {
+        id: "drill-ai-review",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            CARDS,
+            ROW,
+            (
+                "goals.yaml",
+                "queue: [{id: g, kind: learn, title: Synthetic, topics: [ai engineering]}]\n",
+            ),
+        ],
+    });
+    with_env(&mut ai, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let (seen, _) = compare_live(&ai, json, true, "due review before AI");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "review");
+
     let mut sealed = prepare_setup(&Setup {
         id: "sealed-drill-history",
         cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],

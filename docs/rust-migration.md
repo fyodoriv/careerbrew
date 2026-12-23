@@ -8102,15 +8102,20 @@ attempts together without creating a key. It shows the earliest due review
 without a lesson. Before that instant it teaches a new item from a weak
 topic. Text and JSON use the same choice. The native handler hands over
 if only one history file exists, a score is missing, or an explicit item
-is requested with history. Python still handles the staff target, AI goals
-and later grades. Keep the study material tests while those paths remain.
+is requested with history. Keep the study material tests while later
+grades still run in Python.
+
+**Drill tracks (#1689).** After due reviews, `drill next` uses the current
+AI engineering goal to present new drills in file order within a mastery
+level. A promotion or expired goal does not select this track. Staff and
+higher targets add staff topics to the focus list for new drills.
 
 **Settings files that `init` writes (#1279).** `drill next`, `drill session`,
 `ops status`, `review`, `work feed pull`, `work review-ask` and
 `work team feed` now serve a home where `init` wrote the settings and source
 files. Each reads the keys that Python reads and ignores the rest. They still
-exit 64, before any write, for a staff target level or a saved team (the two
-drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
+exit 64 before any write for a staff target level (`drill session`),
+a saved team (both drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
 feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
 team feed`). `ops status` and `work team feed` also exit 64 for a `timezone`
 that is not a known zone name, and the two drills for a plugin with team
