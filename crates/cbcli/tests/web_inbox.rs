@@ -282,6 +282,17 @@ fn decisions_with_open_proposals_match_python() {
 }
 
 #[test]
+fn task_decisions_rebuild_the_log_as_python_does() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    assert_eq!(cases.len(), 4);
+    let record = fixture();
+    for case in cases {
+        compare_decision(&record, &case);
+    }
+}
+
+#[test]
 fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
     let record = fixture();
     let case: Value =

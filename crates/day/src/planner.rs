@@ -476,9 +476,14 @@ fn due_shape(text: &str) -> bool {
 
 /// `priorities.load()` checked for this port; None refuses.
 pub fn load(root: &Path) -> Option<Vec<Task>> {
+    tasks_from_rows(&careerbrew_projects::priorities::load(root).ok()?)
+}
+
+/// Validate prospective task rows with the same rules as saved rows.
+pub fn tasks_from_rows(rows: &[Value]) -> Option<Vec<Task>> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for t in careerbrew_projects::priorities::load(root).ok()? {
+    for t in rows {
         let obj = t.as_object()?;
         if obj.contains_key("link") {
             return None;

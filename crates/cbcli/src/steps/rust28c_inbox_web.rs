@@ -192,11 +192,15 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                             tasks.push(task);
                         }
                     }
-                    Some("source") if !group => {}
-                    Some("plugin")
-                        if !inbox::get(item, "data")
-                            .and_then(|data| inbox::get(data, "task"))
-                            .is_some_and(inbox::truthy) => {}
+                    Some("source" | "task-done" | "new-task" | "feed-task") if !group => {}
+                    Some("plugin") => {
+                        let data = inbox::get(item, "data").ok_or(unavailable.clone())?;
+                        if cstr(data, "plugin").is_none_or(str::is_empty)
+                            || (group && inbox::get(data, "task").is_some_and(inbox::truthy))
+                        {
+                            return Err(unavailable);
+                        }
+                    }
                     _ => return Err(unavailable),
                 }
             }
@@ -270,9 +274,17 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
         .ok()?
         .with_timezone(&chrono::Utc);
-    let preview = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
+    let preview = plan.preview(utc).ok()?;
     careerbrew_web::views::canon_to_j(&preview)?;
     super::real::questions_in(&store, root, plan.items(), true)?;
+    if let Some(tasks) = plan.updated_tasks() {
+        daylog_web::ready_with_tasks(
+            tasks
+                .iter()
+                .map(careerbrew_setup::value::from_canon)
+                .collect(),
+        )?;
+    }
     let item = canon_j(item)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));

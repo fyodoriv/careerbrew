@@ -705,7 +705,7 @@ fn group_min(store: &Store, root: &Path) -> R<usize> {
 }
 
 impl Context {
-    fn new(store: &Store, root: &Path) -> R<Self> {
+    fn new(store: &Store, root: &Path, staged: Option<&[Canon]>) -> R<Self> {
         let rank_error = Stop::Refuse("a project_priority setting this reader cannot read");
         let mut ranked = project_priority::entries(root).map_err(|_| rank_error.clone())?;
         if careerbrew_setup::plugins::lock_path(root).exists() {
@@ -725,7 +725,15 @@ impl Context {
             return Err(rank_error);
         }
         let mut tasks = BTreeMap::new();
-        for task in list(&yaml(store, root, "work/tasks.yaml")?, "tasks")? {
+        let saved;
+        let task_rows = match staged {
+            Some(rows) => rows,
+            None => {
+                saved = yaml(store, root, "work/tasks.yaml")?;
+                list(&saved, "tasks")?
+            }
+        };
+        for task in task_rows {
             let id = cstr(task, "id").ok_or(Stop::Refuse("a task with no text id"))?;
             let Canon::Map(mut task) = task.clone() else {
                 return Err(Stop::Refuse("a stored task that is not a map"));
@@ -1010,7 +1018,13 @@ fn resets(store: &Store, root: &Path) -> R<Option<Canon>> {
 }
 
 /// `inbox.open_items()` over the loaded items.
-fn open_of(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R<Vec<Canon>> {
+fn open_of(
+    store: &Store,
+    root: &Path,
+    every: &[Canon],
+    now: DateTime<Utc>,
+    tasks: Option<&[Canon]>,
+) -> R<Vec<Canon>> {
     let counts = signals::inbox_counts(every, resets(store, root)?.as_ref(), now)?;
     let mut items = Vec::new();
     for item in every.iter().filter(|i| cstr(i, "status") == Some("open")) {
@@ -1026,7 +1040,7 @@ fn open_of(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R
     if !items.iter().any(|i| cstr(i, "type") == Some("proposal")) {
         return Ok(items);
     }
-    let ctx = Context::new(store, root)?;
+    let ctx = Context::new(store, root, tasks)?;
     let mut out = Vec::new();
     let mut by_key: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for item in items {
@@ -1064,7 +1078,7 @@ fn open_of(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R
 
 /// `inbox.open_items()`.
 pub fn open_items(store: &Store, root: &Path, now: DateTime<Utc>) -> R<Vec<Canon>> {
-    open_of(store, root, &load(store, root)?.1, now)
+    open_of(store, root, &load(store, root)?.1, now, None)
 }
 
 /// `inbox._group_row`.
@@ -1244,7 +1258,7 @@ pub fn open_view(
     every: &[Canon],
     now: DateTime<Utc>,
 ) -> R<(Vec<Canon>, Vec<Canon>)> {
-    let items = open_of(store, root, every, now)?;
+    let items = open_of(store, root, every, now, None)?;
     let grouped = groups(&items)?;
     Ok((items, grouped))
 }
@@ -1949,6 +1963,27 @@ impl<'s> Plan<'s> {
         &self.items
     }
 
+    /// Task records in the pending decision, still under the task lock.
+    pub fn updated_tasks(&self) -> Option<&[Canon]> {
+        self.tasks.as_deref().filter(|_| self.tasks_changed)
+    }
+
+    /// Build the Inbox view from the staged decisions and tasks under their locks.
+    pub fn preview(&self, now: DateTime<Utc>) -> R<Canon> {
+        let items = open_of(
+            self.store,
+            &self.root,
+            &self.items,
+            now,
+            self.updated_tasks(),
+        )?;
+        Ok(map(vec![
+            ("groups", Canon::List(groups(&items)?)),
+            ("inbox", Canon::List(items)),
+            ("expired", Canon::List(expired_items(&self.items)?)),
+        ]))
+    }
+
     /// The project file this decision would write, while its lock is held.
     pub fn updated_projects(&self) -> Option<Canon> {
         self.projects
@@ -2098,7 +2133,7 @@ pub fn decide_group_checked<'s>(
     plan.now = now;
     let mut members = Vec::new();
     let mut kinds = Vec::new();
-    for item in open_of(store, root, &plan.items, utc)? {
+    for item in open_of(store, root, &plan.items, utc, None)? {
         if cstr(&item, "group") != Some(group) {
             continue;
         }

@@ -700,7 +700,9 @@ pub fn planner_with_sources(
     at: &DateTime<FixedOffset>,
 ) -> Option<(plan::Planner, Option<Canon>)> {
     let mut sources = None;
-    let tasks = if files.tasks {
+    let tasks = if let Some(rows) = day_plan.task_rows.as_deref() {
+        plan::tasks_from_rows(rows)?
+    } else if files.tasks {
         plan::load(root)?
     } else {
         Vec::new()
@@ -786,6 +788,8 @@ pub struct DayPlan {
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
     pub remote_calendars: bool,
+    /// Task rows staged under the Inbox decision lock for a dry rebuild.
+    pub task_rows: Option<Vec<serde_json::Value>>,
 }
 
 impl DayPlan {
@@ -797,6 +801,7 @@ impl DayPlan {
             next_step: true,
             calendar_notes: true,
             remote_calendars: false,
+            task_rows: None,
         }
     }
 }

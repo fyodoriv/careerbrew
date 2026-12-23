@@ -715,6 +715,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_interview_ambiguous.json
 !/crates/cbcli/tests/fixtures/web_inbox_existing_source.json
 !/crates/cbcli/tests/fixtures/web_inbox_mixed_proposals.json
+!/crates/cbcli/tests/fixtures/web_inbox_task_decisions.json
 !/crates/cbcli/tests/fixtures/web_pm_send.json
 !/crates/cbcli/tests/step_day_send.rs
 !/crates/cbcli/tests/fixtures/day_send.json

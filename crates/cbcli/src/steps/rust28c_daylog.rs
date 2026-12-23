@@ -253,10 +253,12 @@ pub(super) fn save_web<T>(
     ctx: &Ctx,
     wall: i64,
     remote_calendars: bool,
+    task_rows: Option<Vec<Value>>,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
     today.remote_calendars = remote_calendars;
+    today.task_rows = task_rows;
     save(ctx, today, false, true, None, &|_| false, check)
 }
 
@@ -375,7 +377,13 @@ fn save<T>(
     let events = careerbrew_feed::feed::load(root).ok()?;
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
-    let tasks = priorities::load(root).ok()?;
+    let stored_tasks;
+    let tasks = if let Some(rows) = today.task_rows.as_deref() {
+        rows
+    } else {
+        stored_tasks = priorities::load(root).ok()?;
+        &stored_tasks
+    };
     let projects_file = projects::load(root).ok()?;
     let linked = projects_file
         .as_object()
@@ -397,7 +405,7 @@ fn save<T>(
         ranked,
         held: &held,
         planned: &planned,
-        tasks: &tasks,
+        tasks,
         linked: &linked,
         of: &of,
         housekeeping: &notes,

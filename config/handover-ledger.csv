@@ -49,7 +49,7 @@ POST /api/drill/voice;POST /api/teach/complete;POST /api/teach/draft;POST /api/t
 POST /api/goals,Saving a valid goal change that needs a full day replan,crates/web/src/goals_act.rs::post,normal,port,#1836
 POST /api/goals,"The goal request contains invalid fields, so correct the goal form and resubmit.",crates/web/src/goals_act.rs::post,rare,refuse,
 POST /api/inbox/*;POST /api/inbox-group/*,A busy or changed decision target needs the current inbox and day state before it can be applied,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,state,done,#1923
-POST /api/inbox/*;POST /api/inbox-group/*,Reopen and valid decisions that require rebuilding the full day log,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,port,#1831
+POST /api/inbox/*;POST /api/inbox-group/*,Goal and feed rule decisions, prep source changes, and grouped task accepts that still need a prospective day log,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,port,#1831
 POST /api/jobs/choose;POST /api/jobs/unchoose,"An existing goal, project or saved selection cannot be updated safely",crates/web/src/jobs_views.rs::post,state,done,#1923
 POST /api/jobs/profession,A new profession check with the Python public-facts reader,crates/web/src/server.rs::native_post;crates/web/src/profession_views.rs::post;crates/web/src/profession/mod.rs::public_facts,normal,port,#1831
 POST /api/notifications/*;POST /api/promises/*,Existing notice or open promise cannot be updated safely,crates/web/src/work_rest.rs::post,state,done,#1923
@@ -376,3 +376,4 @@ GET /api/indie,Collect two cold command metrics in the checkout and reuse both s
 GET /api/indie,Read and cache the monthly equivalent of active Stripe subscriptions with monthly and annual prices.,crates/web/src/work_rest/indie/local.rs::stripe_mrr;crates/web/src/work_rest/indie.rs::Board::save,normal,done,#1923
 GET /api/indie,Prefer an owned open pull request with failing checks in the checkout when the preference and GitHub source are configured.,crates/web/src/work_rest/indie/local.rs::red_pull_request,normal,done,#1923
 GET /api/today;GET /api/week;GET /api/focus;GET /api/focus/*,Refresh a saved Outlook device sign-in and read Graph calendar events.,crates/day/src/meetings.rs::load;crates/web/src/plan_views.rs::load,normal,done,#1923
+POST /api/inbox/*,"Accept a new task, a completed task, a plugin task or a current analyzed feed task and rebuild the day log.",crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox;crates/day/src/inbox.rs::Plan::preview,normal,done,#1923
