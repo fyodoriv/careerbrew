@@ -108,6 +108,69 @@ def inputs():
         "plugins/demo/commands/team/review.md": "---\ndescription: Review the team queue.\n---\nReview the queue.\n",
     }
     first.append(case("run-subfolder", ["run", "--json"], nested))
+    # The normal daily order: the earlier commands run first, on the same home.
+    morning = [["start"]]
+    failed = {**home, "settings.yaml": "timezone: Etc/UTC\nwork_checkouts: []\nwork_signin_probe: /usr/bin/false\n"}
+    for name, args, files, before in (
+        ("check-after-start", ["check"], home, morning),
+        ("check-json-after-start", ["check", "--json"], home, morning),
+        ("end-after-start", ["end"], home, morning),
+        ("check-after-failed-signin", ["check", "--json"], failed, morning),
+        ("end-after-failed-signin", ["end"], failed, morning),
+    ):
+        first.append(case(name, args, files, before=before))
+    # A clean preflight, so only the failed sign-in probe keeps the browser
+    # step of the operator turn out of `ready`. A passed probe lets it in.
+    clean = {
+        **failed,
+        "plugins/demo/careerbrew-plugin.yaml": json.dumps({**manifest, "work_steps": [{**steps[0], "operatorTurn": True}, steps[1]]}),
+        "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead the mail.\n",
+        "../src/Agentfile.yaml": "workSteps: []\n",
+    }
+    signed_in = {**clean, "settings.yaml": clean["settings.yaml"].replace("/usr/bin/false", "/usr/bin/true")}
+    done = json.dumps(
+        {
+            "at": "",
+            "attempt": 0,
+            "ended": "",
+            "error_class": "",
+            "link": "",
+            "needs_you": "",
+            "next": "",
+            "retry": False,
+            "seconds": None,
+            "started": "",
+            "status": "done",
+            "step": "/careerbrew",
+            "summary": "",
+            "timed_out": False,
+            "verify": "",
+        },
+        sort_keys=True,
+    )
+    edit = [f"day/work-{DAY}.json", '"rows": []', f'"rows": [{done}]']
+    for name, files in (("check-browser-waits-for-signin", clean), ("check-browser-after-signin", signed_in)):
+        first.append(case(name, ["check", "--json"], files, before=morning, edit=edit))
+    # Yesterday's question from the plugin, rechecked by a command. The plugin
+    # was added without `--allow-exec`, so the command must not run.
+    question = {
+        "id": "q-demo",
+        "step": "/demo-notes",
+        "text": "Is the demo page up?",
+        "options": [],
+        "pick": "",
+        "createdAt": "2026-11-04T09:00:00+00:00",
+        "recheck": "/usr/bin/touch <base>/marker",
+        "source": "plugin:demo",
+        "closed": "",
+        "closedAt": "",
+    }
+    asked = {
+        **home,
+        "day/work-2026-11-04.json": json.dumps({"day": "2026-11-04", "handled": {}, "rows": [], "questions": [question]}),
+        "day/handoff-2026-11-04.json": json.dumps({"items": [{"id": "q-demo", "section": "questions", "text": "Is the demo page up?", "question": "q-demo"}]}),
+    }
+    first.append(case("start-plugin-recheck", ["start", "--json"], asked))
     seeded = {**home, "day/suggestions.jsonl": rows}
     first.append(case("suggest-again", suggest, seeded))
     return first
@@ -180,7 +243,15 @@ def answer(tree, scratch, case):
         "SHELL": "/bin/sh",
         "PYTHONPATH": str(tree / "src"),
     }
-    command = [sys.executable, "-m", "careerbrew", "day", *case["args"]]
+    day = [sys.executable, "-m", "careerbrew", "day"]
+    for step in case.get("before", []):
+        subprocess.run([*day, *step], cwd=tree, env=env, capture_output=True, check=True)
+    if "edit" in case:
+        name, old, new = case["edit"]
+        text = (home / name).read_text()
+        assert text.count(old) == 1, f"{case['name']}: {old}"
+        (home / name).write_text(text.replace(old, new))
+    command = [*day, *case["args"]]
     if case.get("terminal"):
         code, stdout = on_terminal(command, cwd=tree, env=env)
     else:

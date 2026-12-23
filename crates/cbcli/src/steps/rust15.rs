@@ -1083,8 +1083,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
         // `day start` reads its probe and checkouts itself (rust-29h).
-        "work_signin_probe" => opts.started && value.is_string(),
-        "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
+        "work_signin_probe" => opts.after_start() && value.is_string(),
+        "work_checkouts" => opts.after_start() && value.is_array() && strings_ok(value),
         _ => initial_setting_ok(key, value),
     })
 }
@@ -1136,10 +1136,12 @@ fn question_ok(question: &Value, opts: Opts) -> bool {
         .and_then(Value::as_str)
         .is_some_and(|id| !id.is_empty())
         && (opts.started
-            || matches!(
-                careerbrew_workday::questions::kind(recheck).as_str(),
-                "none" | "url"
-            ))
+            || match careerbrew_workday::questions::kind(recheck).as_str() {
+                "none" | "url" => true,
+                // A failed start asks one. No check or end runs it.
+                "signin" => opts.daily,
+                _ => false,
+            })
         && map.iter().all(|(key, value)| match key.as_str() {
             "id" | "step" | "text" | "pick" | "createdAt" | "recheck" | "source" | "closed"
             | "closedAt" => value.is_string(),
@@ -1152,8 +1154,8 @@ fn question_ok(question: &Value, opts: Opts) -> bool {
         })
 }
 
-/// One `day/work-<day>.json` in the shape careerbrew writes, with no start
-/// record (a failed sign-in probe changes the stages).
+/// One `day/work-<day>.json` in the shape careerbrew writes. A start record
+/// needs `Opts::after_start`: a failed sign-in probe changes the stages.
 fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
     let Some(map) = data.as_object() else {
         return false;
@@ -1177,7 +1179,7 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
             .is_some_and(|items| items.iter().all(|q| question_ok(q, opts))),
         "start" => value
             .as_object()
-            .is_some_and(|start| start.is_empty() || (opts.started && start_ok(start))),
+            .is_some_and(|start| start.is_empty() || (opts.after_start() && start_ok(start))),
         // `day end`'s records: only the commands that read them allow them.
         "end" | "wrapup" => opts.ended && value.is_object(),
         "wrap_control" => value.as_object().is_some_and(|control| {
@@ -1282,6 +1284,16 @@ pub(super) struct Opts {
     pub(super) stamped: bool,
     /// The folder may hold the files `end_first::end_file_ok` names.
     pub(super) ending: bool,
+    /// The home of a command that runs after `day start` in the same day:
+    /// what the start wrote (its record, settings, sign-in question and
+    /// handoffs).
+    pub(super) daily: bool,
+}
+
+impl Opts {
+    fn after_start(self) -> bool {
+        self.started || self.daily
+    }
 }
 
 /// Keep the explicit marker requirement when encryption is disabled.
@@ -1298,6 +1310,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     }
     plan_home_with(root, root, &|rel| {
         (opts.started && start_file_ok(rel))
+            || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
             || plugin_file(rel)
     })?;
@@ -1345,7 +1358,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
-    if opts.started && signin_failed(root, day)? {
+    if opts.after_start() && signin_failed(root, day)? {
         for step in &found {
             let browser = step
                 .get("uses")
@@ -1602,7 +1615,13 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 
 fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    let plan = plan(ctx)?;
+    let plan = plan_with(
+        ctx,
+        Opts {
+            daily: true,
+            ..Opts::default()
+        },
+    )?;
     // `workflow_check.plugin_preflight`: before the gate's writes.
     let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
     let day = careerbrew_workday::today();
