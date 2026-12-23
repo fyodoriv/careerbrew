@@ -593,6 +593,9 @@ pub fn run_watcher(args: &[String]) -> i32 {
         reason: Default::default(),
     };
     if start_only {
+        if !crate::steps::rust18::named_same_repo() {
+            return crate::UNSUPPORTED;
+        }
         let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
             return crate::UNSUPPORTED;
         };

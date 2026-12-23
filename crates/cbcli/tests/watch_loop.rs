@@ -364,6 +364,30 @@ fn bare_start_launches_the_native_watcher() {
 }
 
 #[test]
+fn a_delegated_start_requires_its_checkout() {
+    let home = Home::new();
+    let state = r#"{"state":"off"}"#;
+    home.write("day/watch.json", state);
+    for checkout in [None, Some(home.dir.path())] {
+        let mut cmd = home.command(&["__day-watch-start"]);
+        if let Some(path) = checkout {
+            cmd.env("CAREERBREW_NATIVE_REPO", path);
+        } else {
+            cmd.env_remove("CAREERBREW_NATIVE_REPO");
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(64), "{out:?}");
+        assert_eq!(
+            fs::read_to_string(home.data().join("day/watch.json")).unwrap(),
+            state
+        );
+        assert!(!home.data().join("day/watch.lock").exists());
+        assert!(!home.data().join("logs/watcher.log").exists());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn concurrent_cli_and_web_starts_keep_the_live_watchers_pid() {
     let home = Home::new();
     home.write("day/watch.json", r#"{"state":"off"}"#);
@@ -379,9 +403,20 @@ fn concurrent_cli_and_web_starts_keep_the_live_watchers_pid() {
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
-    lock.unlock().unwrap();
     let mut cli = Watcher(cli);
     let mut web = Watcher(web);
+    until("both launchers wait for the state lock", || {
+        let locks = fs::read_to_string("/proc/locks").unwrap();
+        [cli.0.id(), web.0.id()].into_iter().all(|pid| {
+            locks.lines().any(|line| {
+                let mut fields = line.split_whitespace().skip(1);
+                fields.next() == Some("->")
+                    && fields.next() == Some("FLOCK")
+                    && fields.nth(2).and_then(|value| value.parse::<u32>().ok()) == Some(pid)
+            })
+        })
+    });
+    lock.unlock().unwrap();
     let cli_done = cli.0.wait().unwrap();
     let web_done = web.0.wait().unwrap();
     let pid = fs::read_to_string(home.data().join("day/watch.loop.lock")).unwrap();

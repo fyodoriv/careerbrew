@@ -4019,8 +4019,10 @@ Quiet homes with empty source lists and terms-only plugins can use the
 native cycle. It reads the offline snapshot through the native
 `changes check` implementation. A changed snapshot, active source or
 unsupported plugin sends the whole turn to one Python process before the
-first checkpoint. With an unavailable native build or an unrecognized
-clock zone, Python can still start its own loop.
+first checkpoint. When a web or Python launcher starts the native watcher,
+it names its checkout so the watcher can verify its snapshot inputs.
+Python can still start the loop if the checkout, native build or clock
+zone is unavailable.
 
 #### Native promise add (#291, 2026-12-15)
 

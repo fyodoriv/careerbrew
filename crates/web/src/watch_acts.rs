@@ -164,9 +164,14 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
         {
             return None;
         }
+        let repo = std::env::var_os("CAREERBREW_NATIVE_REPO").map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
+            std::path::PathBuf::from,
+        );
         let status = std::process::Command::new(crate::actions_run::native_bin()?)
             .arg("__day-watch-start")
             .env("CAREERBREW_HOME", &ctx.root)
+            .env("CAREERBREW_NATIVE_REPO", repo)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

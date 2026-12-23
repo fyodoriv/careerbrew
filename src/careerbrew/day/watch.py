@@ -547,7 +547,7 @@ def start(interval: int | None = None) -> dict[str, Any]:
     if native and os.environ.get("CAREERBREW_ROUTE_DAY_WATCH", "").strip().lower() != "python":
         args = [str(binary), "__day-watch-start"] + ([f"--interval={interval}"] if interval else [])
         with contextlib.suppress(OSError):
-            child_env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_PYTHON": sys.executable}
+            child_env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_PYTHON": sys.executable, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
             rc = subprocess.run(args, env=child_env, check=False, capture_output=True, timeout=10).returncode  # noqa: S603
             if rc == 0:
                 return read_state()
