@@ -192,6 +192,7 @@ A dated count of plaintext results works even when linked settings need a key.
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`
+- Bare start and the Setup control can launch the native watcher. The manual cycle also runs natively in quiet homes with terms-only plugins.
 
 <a name="job-plan"></a>
 ### Job-search strategy and measurement

@@ -281,6 +281,18 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
             .count()
     };
     assert_eq!(cycles(&quiet), 20);
+    let configured = Home::new();
+    configured.write(
+        "settings.yaml",
+        "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\nwork_start: '08:30'\nwork_end: '16:30'\nwatch_interval_s: 30\n",
+    );
+    configured.write("work/sources.yaml", "sources: []\n");
+    for _ in 0..20 {
+        configured.turn();
+    }
+    assert!(configured.python_starts().is_empty());
+    assert_eq!(cycles(&configured), 20);
+    assert_eq!(configured.state()["last_cycle"]["added"], 0);
     // A home with a task list: one start a turn, and the log names the steps.
     let busy = Home::new();
     busy.write("work/tasks.yaml", "tasks: []\n");
@@ -299,6 +311,124 @@ fn a_scripted_day_starts_python_at_most_once_a_turn() {
         .python_starts()
         .iter()
         .all(|argv| argv == "-m careerbrew.day.watch --turn --interval=1"));
+}
+
+#[test]
+fn a_manual_cycle_runs_while_the_watcher_is_off() {
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"off"}"#);
+    let out = home.run(&["day", "watch", "once"]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .starts_with("cycle: 0 new result(s), "));
+    assert!(home.python_starts().is_empty());
+    assert_eq!(home.cycles(), 1);
+    assert_eq!(home.state()["state"], "off");
+    assert!(home.state()["last_plan_day"].is_null());
+    assert!(home.state()["last_suggestion"].is_null());
+
+    let busy = Home::new();
+    busy.write("work/tasks.yaml", "tasks: []\n");
+    let out = busy.run(&["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(!busy.data().join("day/cursors.json").exists());
+}
+
+#[test]
+fn bare_start_launches_the_native_watcher() {
+    let home = Home::new();
+    let settings = fs::read_to_string(home.data().join("settings.yaml")).unwrap();
+    home.write("settings.yaml", &(settings + "start_web: false\n"));
+    let mut cmd = home.command(&[]);
+    let out = cmd
+        .env("CAREERBREW_NATIVE_PYTHON", "none")
+        .output()
+        .unwrap();
+    let state = home.state();
+    if let Some(pid) = state["pid"].as_u64() {
+        let announced = home.data().join("day/watch.loop.lock");
+        until("the loop announces its pid", || {
+            fs::read_to_string(&announced).is_ok_and(|text| text == pid.to_string())
+        });
+        assert!(Command::new("/bin/kill")
+            .arg(pid.to_string())
+            .status()
+            .unwrap()
+            .success());
+        until("the loop stops", || home.state()["pid"].is_null());
+    }
+    assert!(out.status.success(), "{out:?}");
+    assert!(state["pid"].is_number());
+    assert!(home.python_starts().is_empty());
+}
+
+#[test]
+fn a_delegated_start_requires_its_checkout() {
+    let home = Home::new();
+    let state = r#"{"state":"off"}"#;
+    home.write("day/watch.json", state);
+    for checkout in [None, Some(home.dir.path())] {
+        let mut cmd = home.command(&["__day-watch-start"]);
+        if let Some(path) = checkout {
+            cmd.env("CAREERBREW_NATIVE_REPO", path);
+        } else {
+            cmd.env_remove("CAREERBREW_NATIVE_REPO");
+        }
+        let out = cmd.output().unwrap();
+        assert_eq!(out.status.code(), Some(64), "{out:?}");
+        assert_eq!(
+            fs::read_to_string(home.data().join("day/watch.json")).unwrap(),
+            state
+        );
+        assert!(!home.data().join("day/watch.lock").exists());
+        assert!(!home.data().join("logs/watcher.log").exists());
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn concurrent_cli_and_web_starts_keep_the_live_watchers_pid() {
+    let home = Home::new();
+    home.write("day/watch.json", r#"{"state":"off"}"#);
+    let lock = fs::File::create(home.data().join("day/watch.state.lock")).unwrap();
+    lock.lock().unwrap();
+    let cli = home
+        .command(&["day", "watch", "on"])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let web = home
+        .command(&["__day-watch-start"])
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut cli = Watcher(cli);
+    let mut web = Watcher(web);
+    until("both launchers wait for the state lock", || {
+        let locks = fs::read_to_string("/proc/locks").unwrap();
+        [cli.0.id(), web.0.id()].into_iter().all(|pid| {
+            locks.lines().any(|line| {
+                let mut fields = line.split_whitespace().skip(1);
+                fields.next() == Some("->")
+                    && fields.next() == Some("FLOCK")
+                    && fields.nth(2).and_then(|value| value.parse::<u32>().ok()) == Some(pid)
+            })
+        })
+    });
+    lock.unlock().unwrap();
+    let cli_done = cli.0.wait().unwrap();
+    let web_done = web.0.wait().unwrap();
+    let pid = fs::read_to_string(home.data().join("day/watch.loop.lock")).unwrap();
+    let saved = home.state()["pid"].as_u64();
+    assert!(Command::new("/bin/kill")
+        .arg(&pid)
+        .status()
+        .unwrap()
+        .success());
+    until("the loop stops", || home.state()["pid"].is_null());
+    assert!(cli_done.success() && web_done.success());
+    assert_eq!(saved, pid.parse().ok());
 }
 
 #[test]

@@ -4018,13 +4018,32 @@ stop is waiting for a running step.
 The census counts the watcher as native only after a whole cycle of its own.
 `day watch on` hands over before any write when the native clock gives no
 answer (no saved zone, no `TZ`, and a plain-file `/etc/localtime`).
-The native bare `careerbrew` start runs the same loop (#1472). A bare start
-that Python runs, `day watch once` and the web app still start the Python
-loop. With no clock zone on the machine, the native start hands over before
-any write, as `day watch on` does, and Python starts its loop.
-`tests/oracles/day_watch_loop.py` records the expected answers.
-2 of the 3 watcher rows are native; the signed-plugin home still starts
-Python.
+At this step, 2 of the 3 watcher rows were native. The signed-plugin home
+still started Python. `tests/oracles/day_watch_loop.py` records the
+expected answers.
+
+#### Configured watcher turns (#1472)
+
+- **Hypothesis**: A quiet configured home can complete watcher turns without starting Python.
+- **Measurement**: Run `cargo xtask python-need` for `watcher,*` and `start,*`. Count starts and completed cycles with `cargo test --locked -p careerbrew-cli --test watch_loop`.
+- **Success**: The signed-plugin watcher row is native, and 20 configured turns complete with 0 Python starts.
+- **Pivot**: If more than 2 of the 6 sources still need Python in the quiet configured fixture, keep one Python process per turn.
+- **Anchor**: [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+Bare `careerbrew`, `day watch on` and the web app's Turn on control can start
+the same native loop. If two requests start it together, the process that
+holds the loop lock records its PID. `day watch once` runs one eligible cycle in Rust even
+outside work hours or with the watcher off. It records the same checkpoints
+and cycle stats without sending the loop's plan or next-step notices.
+
+Quiet homes with empty source lists and terms-only plugins can use the
+native cycle. It reads the offline snapshot through the native
+`changes check` implementation. A changed snapshot, active source or
+unsupported plugin sends the whole turn to one Python process before the
+first checkpoint. When a web or Python launcher starts the native watcher,
+it names its checkout so the watcher can verify its snapshot inputs.
+Python can still start the loop if the checkout, native build or clock
+zone is unavailable.
 
 #### Native promise add (#291, 2026-12-15)
 
