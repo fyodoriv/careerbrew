@@ -20,7 +20,7 @@ const TOOL: &str = env!("CARGO_BIN_EXE_release-tree");
 const FAULTS: &str = include_str!("fixtures/readiness/faults.json");
 const VERDICTS: &str = include_str!("fixtures/readiness/verdicts.json");
 /// Surfaces with no Rust check yet. Remove a row only with its check.
-const UNPORTED: [&str; 5] = ["S10", "S16", "S17", "S20", "S22"];
+const UNPORTED: [&str; 3] = ["S10", "S17", "S22"];
 /// Cases where the Rust answer still differs: owner-mode S3 does not read the login name, and
 /// there is no Rust dispatcher to turn a broken exclusion list into `error` lines.
 const UNPORTED_CASES: [&str; 2] = ["s3-release-account", "broken-exclusion-list"];
@@ -248,6 +248,7 @@ fn action(sid: &str, release: bool) -> Option<&'static str> {
         "S1" if release => Some("--pattern-check"),
         "S2" | "S14" if release => Some("--owner-guards"),
         "S4" | "S5" | "S6" | "S8" | "S9" | "S18" if release => Some("--review-status"),
+        "S16" | "S20" if release => Some("--owner-words"),
         _ => None,
     }
 }

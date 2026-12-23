@@ -454,6 +454,7 @@ fn run() -> Result<ExitCode> {
     let mut audit = false;
     let mut reviews = false;
     let mut owner_guards = false;
+    let (mut owner_words, mut allow_override) = (false, false);
     let mut args = env::args().skip(1);
     let mut reference = "HEAD".to_string();
     let (mut released, mut hash, mut id, mut links, mut binaries) =
@@ -476,6 +477,8 @@ fn run() -> Result<ExitCode> {
             "--list-dangling" => links = true,
             "--list-binaries" => binaries = true,
             "--owner-guards" => owner_guards = true,
+            "--owner-words" => owner_words = true,
+            "--allow-home-override" => allow_override = true,
             "--write-release-tree" => {
                 target = Some(
                     args.next()
@@ -490,12 +493,20 @@ fn run() -> Result<ExitCode> {
     }
     let other = hash || id || links || binaries || target.is_some();
     if pattern_check {
-        if audit || reviews || owner_guards || other {
+        if audit || reviews || owner_guards || owner_words || other {
             return Err(error(
                 "use --pattern-check on its own with --tree or --released",
             ));
         }
         return pattern::run(&Tree::select(&reference, released)?);
+    }
+    if allow_override && !owner_words {
+        return Err(error("use --allow-home-override with --owner-words"));
+    }
+    if owner_words && (audit || reviews || owner_guards || other) {
+        return Err(error(
+            "use --owner-words on its own with --tree or --released",
+        ));
     }
     if owner_guards && (audit || reviews || other) {
         return Err(error(
@@ -510,15 +521,18 @@ fn run() -> Result<ExitCode> {
     if audit && other {
         return Err(error("use --audit on its own with --tree or --released"));
     }
-    if !audit && !owner_guards && !reviews && !other {
+    if !audit && !owner_guards && !owner_words && !reviews && !other {
         return Err(error("select a release tree action"));
     }
     let mut tree = Tree::select(&reference, released)?;
-    if audit || owner_guards || reviews || links || binaries || target.is_some() {
+    if audit || owner_guards || owner_words || reviews || links || binaries || target.is_some() {
         load_blobs(&mut tree.files)?
     }
     if reviews {
         return audit::reviews::run(&tree);
+    }
+    if owner_words {
+        return audit::owner_words(&tree, allow_override);
     }
     if audit || owner_guards {
         return audit::run(&tree, owner_guards);
