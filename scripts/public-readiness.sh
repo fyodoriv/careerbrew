@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rust-tooling: builds the release-tree developer binary on demand.
 # Public-readiness checks for the open-source release. The release plan is in the project
 # journal, which is not part of the public tree.
 # Prints one line per exposure surface, S1 to S22: id, kind, status, count, label. Then one summary line.

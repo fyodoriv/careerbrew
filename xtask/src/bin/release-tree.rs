@@ -297,11 +297,36 @@ impl Tree {
         Ok(result)
     }
     fn export(&self, target: &Path) -> Result<()> {
-        if target.ancestors().any(Path::is_symlink)
+        if target.is_symlink()
             || target.try_exists()? && (!target.is_dir() || target.read_dir()?.next().is_some())
         {
             return Err(error("the release tree folder must be new or empty"));
         }
+        let absolute = std::path::absolute(target)?;
+        let mut ancestor = absolute.as_path();
+        while !ancestor.try_exists()? {
+            // A dangling symlink cannot serve as an export parent.
+            if ancestor.is_symlink() {
+                return Err(error("the release tree parent cannot be resolved"));
+            }
+            ancestor = ancestor.parent().ok_or_else(|| error("no export parent"))?;
+        }
+        let suffix = absolute.strip_prefix(ancestor).unwrap();
+        if suffix
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+        {
+            return Err(error("the release tree parent cannot be resolved"));
+        }
+        let resolved = ancestor.canonicalize()?.join(suffix);
+        if absolute.ancestors().any(Path::is_symlink) {
+            let checkout =
+                fs::canonicalize(git(&["rev-parse", "--show-toplevel"])?.trim_end_matches('\n'))?;
+            if resolved.starts_with(checkout) {
+                return Err(error("the release tree parent points into the checkout"));
+            }
+        }
+        let target = resolved.as_path();
         fs::create_dir_all(target)?;
         // Create directories and regular files before links. Never follow an
         // exported link while creating another entry on case-folding systems.

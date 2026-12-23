@@ -1682,7 +1682,8 @@ fn executable(path: &Path) -> bool {
 
 /// A written release tree as its own repository, with no commit yet.
 fn released_copy(repo: &Repo, out: &Path) -> Repo {
-    let released = Repo::at(out.to_path_buf(), repo.tmp.clone());
+    let mut released = Repo::at(out.to_path_buf(), repo.tmp.clone());
+    released.set("PUBLIC_READINESS_BIN", repo.var("PUBLIC_READINESS_BIN"));
     released.git(&["init", "-q"]);
     released
 }
@@ -1691,6 +1692,25 @@ fn write_tree(repo: &Repo) -> (PathBuf, Output) {
     let out = repo.tmp.join("out");
     let r = repo.raw(&["--write-release-tree", out.to_str().unwrap()]);
     (out, r)
+}
+
+#[test]
+fn export_accepts_an_alias_outside_the_checkout_and_refuses_one_inside_it() {
+    let repo = fixture();
+    let alias = repo.tmp.join("alias");
+    symlink(&repo.tmp, &alias).unwrap();
+    let out = alias.join("release");
+    assert!(repo
+        .raw(&["--write-release-tree", out.to_str().unwrap()])
+        .status
+        .success());
+    assert!(repo.tmp.join("release").join(EXCLUDE).is_file());
+
+    let link = repo.tmp.join("checkout-alias");
+    symlink(&repo.root, &link).unwrap();
+    let into_checkout = link.join("release");
+    repo.refused(&["--write-release-tree", into_checkout.to_str().unwrap()]);
+    assert!(!into_checkout.exists());
 }
 
 /// The list stays in the release tree, so a --released run on a commit of that tree signs the same hash.
@@ -1705,7 +1725,7 @@ fn the_written_release_tree_is_the_tree_the_checks_read_and_a_run_inside_it_give
     assert_eq!(r.status.code(), Some(0));
     assert_eq!(
         text(&r.stdout).trim(),
-        "public-readiness: wrote 14 file(s), left out 2"
+        "public-readiness: wrote 13 file(s), left out 2"
     );
     assert!(!out.join("docs/journal").exists() && out.join(EXCLUDE).exists());
     assert!(out.join("LINK.md").is_symlink());
@@ -1782,7 +1802,7 @@ fn a_list_that_does_not_work_is_an_error_that_blocks_both_modes_and_every_tree_a
         (Some("docs/journal/\n!docs/journal/seed.md\n".into()), 0),
         (Some("docs/journal/\n!docs/journal/\n".into()), 0),
         // The list leaves every file out.
-        (Some(everything.into()), 13),
+        (Some(everything.into()), 12),
         // The list leaves itself out.
         (Some(format!("docs/journal/\n{EXCLUDE}\n")), 1),
     ];
@@ -2065,6 +2085,26 @@ fn a_python_dependency_fails_s10_unless_its_licence_is_known_and_accepted() {
             "{licence}"
         );
     });
+}
+
+#[test]
+fn s10_uses_the_checkout_venv_when_another_env_is_active() {
+    let mut repo = fixture();
+    repo.unset("PYTHONPATH");
+    let metadata = "lib/python3.12/site-packages/samplelib-1.0.dist-info/METADATA";
+    let active = repo.tmp.join("active-venv");
+    for (prefix, license) in [
+        (repo.root.join(".venv"), "MIT"),
+        (active.clone(), "GPL-3.0-only"),
+    ] {
+        put(
+            &prefix.join(metadata),
+            format!("Name: samplelib\nVersion: 1.0\nLicense-Expression: {license}\n").as_bytes(),
+            None,
+        );
+    }
+    repo.set("VIRTUAL_ENV", active);
+    assert_eq!(repo.public().at("S10"), ("pass", 0));
 }
 
 #[test]

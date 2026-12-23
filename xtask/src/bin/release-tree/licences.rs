@@ -176,10 +176,7 @@ fn installed() -> io::Result<BTreeMap<(String, String), String>> {
     // PYTHONPATH is also where the synthetic fixture puts its installed metadata.
     let mut dirs: Vec<_> =
         env::split_paths(&env::var_os("PYTHONPATH").unwrap_or_default()).collect();
-    let prefix = env::var_os("VIRTUAL_ENV")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| ".venv".into());
-    for p in children(&prefix.join("lib"))? {
+    for p in children(Path::new(".venv/lib"))? {
         if p.file_name()
             .is_some_and(|n| n.as_encoded_bytes().starts_with(b"python"))
         {
