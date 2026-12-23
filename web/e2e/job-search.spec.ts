@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { OUT, TOKEN } from "../playwright.config";
+import type { Page } from "@playwright/test";
+import { NOW, OUT, TOKEN } from "../playwright.config";
 
 // US-117: the job-search command center. On the shared seed (career-ops reports, a strategy, no
 // job-search goal yet) every block shows: the openings come from the scan with their source, and the empty target
@@ -271,49 +272,95 @@ test("Command center: long remote text keeps a short table cell, and Study plan 
   await expect(plan.getByRole("link", { name: "Dunlosky et al. 2013" })).toHaveCount(0);
 });
 
-// Issue #650: with jobs_scan_daily on, Latest openings shows the day watcher's last scan from `ops status --json`; a
-// failed or late scan warns. Off (the seed), the line hides and the page runs no action (the first test sees no write).
-test("Command center: the daily scan line shows while it is on, warns when late or failed, and hides off", async ({ page }) => {
-  let on = false;
-  let run: Record<string, unknown> | null = null;
-  let today = "";
-  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
-  await page.route("**/api/jobs/search", async (route) => {
-    const res = await route.fetch();
-    const d = await res.json();
-    today = d.today;
-    await route.fulfill({ response: res, json: d });
-  });
+// Issue #650: the daily scan line. The setting and `ops status` are answered here; the browser's clock is the pinned
+// one, because the line takes its own "today" from it. `asked` counts the `ops.status` requests the page sent.
+async function scanStub(page: Page) {
+  const s = { on: false, run: null as Record<string, unknown> | null, asked: 0, hold: null as Promise<void> | null };
+  await page.clock.install({ time: new Date(NOW) });
   await page.route("**/api/config", async (route) => {
+    await s.hold;
     const res = await route.fetch();
     const d = (await res.json()) as { settings: { key: string; value: unknown }[] };
-    await route.fulfill({ response: res, json: { settings: d.settings.map((s) => (s.key === "jobs_scan_daily" ? { ...s, value: on } : s)) } });
+    await route.fulfill({ response: res, json: { settings: d.settings.map((x) => (x.key === "jobs_scan_daily" ? { ...x, value: s.on } : x)) } });
   });
   await page.route("**/api/actions/ops.status", async (route) => {
-    const daily_scan = { on: true, last: run, ok_days: 5, failed_days: 1 };
+    s.asked += 1;
+    const daily_scan = { on: true, last: s.run, ok_days: 5, failed_days: 1 };
     await route.fulfill({ json: { action: "ops.status", argv: [], exit: 1, output: `${JSON.stringify({ daily_scan })}\n` } });
   });
+  return s;
+}
+const scanDay = (ago: number) => new Date(Date.parse(`${NOW.slice(0, 10)}T00:00:00Z`) - ago * 86_400_000).toISOString().slice(0, 10);
+const scanRun = (ago: number, result: string, more: Record<string, unknown>) => ({ day: scanDay(ago), at: `${scanDay(ago)}T08:05:00`, result, ...more });
+
+test("Command center: the daily scan line shows while it is on, warns when late or failed, and hides off", async ({ page }) => {
+  const scan = await scanStub(page);
   await page.goto(`/#/search&token=${TOKEN}`);
   const openings = page.getByRole("region", { name: "Latest openings", exact: true });
   await expect(openings.locator("tbody tr").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
   await expect(openings).not.toContainText("Daily scan");
+  expect(scan.asked).toBe(0);
 
-  on = true;
-  run = { day: day(0), at: `${day(0)}T08:05:00`, result: "ok", added: 3 };
+  scan.on = true;
+  scan.run = scanRun(0, "ok", { added: 3 });
   await page.reload();
   await expect(openings).toContainText("3 new postings passed your filters. Last 7 days: 5 ok, 1 failed.");
   await expect(openings.locator(".callout-warn")).toHaveCount(0);
 
-  run = { day: day(4), at: `${day(4)}T08:05:00`, result: "ok", added: 1 };
+  scan.run = scanRun(4, "ok", { added: 1 });
   await page.reload();
   await expect(openings.locator(".callout-warn")).toContainText("1 new posting passed your filters. No run for 4 days");
 
-  run = { day: day(0), at: `${day(0)}T08:05:00`, result: "failed", error: "not-installed" };
+  scan.run = scanRun(0, "failed", { error: "not-installed" });
   await page.reload();
   await expect(openings.locator(".callout-warn")).toContainText("career-ops is not installed");
   await expect(openings.locator(".callout-warn")).toContainText("careerbrew ops status");
 
-  run = null;
+  scan.run = null;
   await page.reload();
   await expect(openings.locator(".callout-warn")).toContainText("has not run yet");
+});
+
+test("Command center: a page left open loads the daily scan again and ages it", async ({ page }) => {
+  const scan = await scanStub(page);
+  scan.on = true;
+  scan.run = scanRun(0, "ok", { added: 3 });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const openings = page.getByRole("region", { name: "Latest openings", exact: true });
+  await expect(openings).toContainText("3 new postings");
+
+  scan.run = scanRun(0, "failed", { error: "timeout" });
+  await page.evaluate(() => window.dispatchEvent(new Event("careerbrew:changed")));
+  await expect(openings.locator(".callout-warn")).toContainText("it took over 20 minutes");
+
+  // No new data is reported (the watcher stopped): the line still loads again and counts the days.
+  scan.run = scanRun(0, "ok", { added: 3 });
+  await page.clock.fastForward("96:00:00");
+  await expect(openings.locator(".callout-warn")).toContainText("No run for 4 days");
+});
+
+test("Command center: a cached setting does not run ops status after the scan is turned off", async ({ page }) => {
+  const scan = await scanStub(page);
+  scan.on = true;
+  scan.run = scanRun(0, "ok", { added: 3 });
+  await page.goto(`/#/search&token=${TOKEN}`);
+  const openings = page.getByRole("region", { name: "Latest openings", exact: true });
+  await expect(openings).toContainText("3 new postings");
+
+  const views = page.getByRole("navigation", { name: "Views" });
+  await views.getByRole("link", { name: "Today", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  scan.on = false;
+  let release = () => {};
+  scan.hold = new Promise<void>((r) => (release = r));  // the fresh setting is slow: only the cached one is there
+  const before = scan.asked;
+  await views.getByRole("link", { name: "Command center", exact: true }).click();
+  await expect(openings.locator("tbody tr").first()).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(scan.asked).toBe(before);
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(openings).not.toContainText("Daily scan");
+  expect(scan.asked).toBe(before);
 });
