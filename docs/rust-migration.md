@@ -12877,3 +12877,5 @@ Closing a saved task can read a numeric text estimate and migrate a legacy link.
 A saved Standup time with no offset uses the calendar zone. Commitments format a typed due date as the same date string as Python, then use that string for the due-day sort and overdue flag.
 
 The interview guide resolves a saved id directly and reports sorted ids when several companies share the requested name. Career-ops history inputs outside the native reader remain in the saved Jobs and source history row.
+
+The Work and Standup comparisons cover installed ladders, project rank and source policies, typed Commitment dates, and a clock-change window. Damaged ranking, quiet and evidence fields have their own refusal entries.

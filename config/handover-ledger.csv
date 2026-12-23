@@ -33,7 +33,7 @@ GET /api/review;GET /api/reports;GET /api/reports/*;GET /api/time-saved,Populate
 GET /api/today;GET /api/week;GET /api/focus;GET /api/focus/*,"Calendar results, dated plan queries or tasks and asks outside the saved plan",crates/web/src/response_cache.rs::build;crates/web/src/plan_views.rs::week;crates/web/src/today_view.rs::today,normal,port,#1831
 GET /api/week,Build a two-day Week with inherited work days and a personal override for work start.,crates/web/src/plan_views.rs::week,normal,done,#1900
 GET /api/work;GET /api/work/projects;GET /api/priority;GET /api/promises;GET /api/standup,"The saved work record has invalid fields, so recover it before reloading the view.",crates/web/src/work_page.rs::work;crates/web/src/work_views.rs::get;crates/web/src/standup_view.rs::read,rare,refuse,
-GET /api/work;GET /api/work/projects;GET /api/standup;GET /api/priority;GET /api/promises,"Promotion ladder, project, priority or promise input outside the native Work and Standup views",crates/web/src/work_page.rs::work;crates/web/src/work_views.rs::get;crates/web/src/standup_view.rs::read,normal,port,#1831
+GET /api/work;GET /api/work/projects;GET /api/standup;GET /api/priority;GET /api/promises,"Promotion ladder, project, priority or promise input outside the native Work and Standup views",crates/web/src/work_page.rs::work;crates/web/src/work_views.rs::get;crates/web/src/standup_view.rs::read,normal,done,#1923
 GET /api/work,Rank Work tasks against a saved project pattern ending in repeated wildcards.,crates/web/src/work_page.rs::work,normal,done,#1900
 OTHER *,"This HTTP method is unsupported, so use the web app or the documented GET and POST routes.",crates/web/src/server.rs::handle,rare,refuse,
 POST /api/*,"The request body or length is invalid, so reload the page or send a valid JSON object within the size limit.",crates/web/src/server.rs::native_post,rare,refuse,
@@ -279,3 +279,7 @@ POST /api/tasks/*,Close a saved task with a numeric text estimate and legacy lin
 POST /api/pm/send,"The local proxy or host policy blocks native delivery, so send the saved draft in Slack.",crates/web/src/pm_send.rs::decide,state,refuse,
 POST /api/pm/send,"The Slack credential cannot be read, so reconnect Slack before sending the saved draft.",crates/web/src/pm_send.rs::decide_live,state,refuse,
 POST /api/pm/send,"The saved Slack connection settings are unreadable, so repair the Slack connection before sending the saved draft.",crates/web/src/pm_send.rs::lists_read,rare,refuse,
+GET /api/work;GET /api/priority,"Project priority is saved as text, so set it again as a ranked list in Settings.",crates/web/src/work_page.rs::view;crates/web/src/work_views.rs::get,rare,refuse,
+GET /api/work;GET /api/work/projects,"A saved quiet date is invalid, so set the project quiet date again.",crates/projects/src/views.rs::Projects::read,rare,refuse,
+GET /api/work,"An evidence timestamp has no offset, so restore the timestamp with its local offset.",crates/web/src/work_page.rs::evidence,rare,refuse,
+GET /api/work,"The selected team is saved as a number, so select the team again in Settings.",crates/web/src/work_page.rs::view,rare,refuse,
