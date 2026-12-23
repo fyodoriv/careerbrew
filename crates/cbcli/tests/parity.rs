@@ -298,6 +298,35 @@ fn scenario(id: &str) -> &'static Scenario {
     SCENARIOS.iter().find(|s| s.id == id).unwrap()
 }
 
+#[test]
+fn corporate_ops_commands_stop_before_any_tool_runs() {
+    let mut home = prepare(scenario("corporate"));
+    native_checkout(&mut home);
+    let marker = home._dir.path().join("tool-started");
+    let checkout = home._dir.path().join("checkout");
+    with_env(&mut home, "TOOL_MARKER", marker.to_str().unwrap());
+    with_env(
+        &mut home,
+        "CAREERBREW_CAREER_OPS_DIR",
+        checkout.to_str().unwrap(),
+    );
+    let trap = r#"echo "$0" >> "$TOOL_MARKER"; exit 17"#;
+    fake_tools(&mut home, &[("git", trap), ("node", trap), ("npm", trap)]);
+    for args in [
+        &["jobs", "levels"][..],
+        &["ops", "status"],
+        &["ops", "coverage"],
+        &["ops", "mode", "oferta"],
+        &["ops", "install"],
+        &["ops", "run", "scan"],
+    ] {
+        let (out, _) = compare_live(&home, args, true, "jobs role guard");
+        assert_eq!(out.code, Some(2), "{args:?}");
+        assert!(out.stdout.contains("`jobs` is personal-only"));
+        assert!(!marker.exists() && !checkout.exists(), "{args:?}");
+    }
+}
+
 /// Each native web request gets a separate process so the CLI path, data
 /// root and event settings cannot affect any other test in this binary.
 fn web_read(home: &Home, name: &str, explicit_file: bool, native: bool) -> Observed {
