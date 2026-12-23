@@ -250,7 +250,7 @@ fn hand_over(case: &mut Value, why: &str) {
         "team settings" => {
             patch(case, MANIFEST, |m| {
                 m["team_settings"] = json!("teams.yaml");
-                m["settings_defaults"] = json!({"feed_ask_overdue_hours": 5});
+                m["settings_defaults"] = json!({"notify_min_priority": 5});
             });
             case["files"]["plugins/demo/teams.yaml"] = json!("example: {}\n");
         }

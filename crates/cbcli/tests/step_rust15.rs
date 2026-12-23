@@ -2568,7 +2568,7 @@ fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
             ),
             (
                 "plugins/sample/teams.yaml",
-                "sample-team:\n  target_level: staff\n",
+                "sample-team:\n  target_level: staff\n  feed_ask_overdue_hours: 5\n",
             ),
         ],
     });
@@ -2589,4 +2589,16 @@ fn first_day_end_grades_the_selected_team_target_with_a_personal_override() {
         .events
         .iter()
         .all(|row| !row.contains("work.ladder_grade")));
+    plant(
+        &home,
+        "plugins/sample/teams.yaml",
+        "sample-team:\n  feed_ask_overdue_hours: 5\n",
+    );
+    plant(
+        &home,
+        "settings.yaml",
+        "run_pages: false\nselected_team: sample-team\n",
+    );
+    let (overdue, _) = compare_live(&home, &args, true, "team ask aging does not change day end");
+    assert_eq!(overdue.code, Some(0));
 }

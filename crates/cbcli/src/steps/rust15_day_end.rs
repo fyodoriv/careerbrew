@@ -296,6 +296,7 @@ pub(super) fn team_settings_ok(ctx: &Ctx) -> Option<bool> {
                 | "work_wrap_minutes"
                 | "pm_report_title"
                 | "target_level"
+                | "feed_ask_overdue_hours"
         )
     }))
 }
@@ -339,7 +340,10 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
         if !team_settings_ok(ctx)? {
             return None;
         }
-        Some(ctx.team_layers()?)
+        let mut layers = ctx.team_layers()?;
+        // Ask aging is calculated in the feed view. The day end never reads it.
+        layers.remove("feed_ask_overdue_hours");
+        Some(layers)
     } else {
         None
     };
