@@ -583,6 +583,24 @@ pub fn planner(
     cfg_inputs: plan::Inputs,
     at: &DateTime<FixedOffset>,
 ) -> Option<plan::Planner> {
+    let (planner, sources) =
+        planner_with_sources(root, repo, store, day_plan, files, cfg_inputs, at)?;
+    // `day next` also reports stale project sources, which only the day log
+    // handles here.
+    (sources.is_none() || !day_plan.next_step).then_some(planner)
+}
+
+/// Also return the ordered project file when the caller needs to check sources.
+pub fn planner_with_sources(
+    root: &Path,
+    repo: Option<&Path>,
+    store: &Store,
+    day_plan: &DayPlan,
+    files: Files,
+    cfg_inputs: plan::Inputs,
+    at: &DateTime<FixedOffset>,
+) -> Option<(plan::Planner, Option<Canon>)> {
+    let mut sources = None;
     let tasks = if files.tasks {
         plan::load(root)?
     } else {
@@ -617,9 +635,8 @@ pub fn planner(
         for (task, project) in careerbrew_projects::projects::task_projects(root).ok()? {
             inputs.projects.insert(task, project.as_str()?.to_string());
         }
-        // `day next` also reports stale project sources.
-        if day_plan.next_step && has_sources(&careerbrew_setup::value::from_canon(&every)) {
-            return None;
+        if has_sources(&careerbrew_setup::value::from_canon(&every)) {
+            sources = Some(every);
         }
     }
     if root.join(GOALS).exists() {
@@ -628,7 +645,10 @@ pub fn planner(
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
-    plan::Planner::new(tasks, day_plan.day.0, at, inputs)
+    Some((
+        plan::Planner::new(tasks, day_plan.day.0, at, inputs)?,
+        sources,
+    ))
 }
 
 pub fn plan_time(root: &Path, wall: i64) -> Option<String> {

@@ -181,7 +181,7 @@ fn run(dry: bool) -> Option<String> {
             title: &saved.title,
             via: saved.via,
             to: &saved.to,
-            // `planner` accepts no Slack source: the source lists are empty.
+            // Unread local notes do not configure a Slack source.
             slack_source: false,
             // `settings` accepts these values only.
             ladder: ("generic-swe", "senior"),

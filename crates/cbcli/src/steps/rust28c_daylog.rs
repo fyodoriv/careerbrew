@@ -5,12 +5,13 @@
 //! home `rust28c` refuses for another file or setting, on a ranked project
 //! priority, and on a row only Python can read.
 use super::{
-    calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, planner,
-    settings, week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
+    calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
+    week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, project_priority, projects};
+use careerbrew_vault::canon::Canon;
 use chrono::{Datelike, NaiveDate};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -67,6 +68,40 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
     Some(out)
 }
 
+/// Never-read notes tie for oldest. Keep Python's file order and check
+/// every source, including those beyond the five displayed in the log.
+fn housekeeping(file: &Canon) -> Option<Vec<String>> {
+    let Canon::Map(top) = file else { return None };
+    let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
+        return None;
+    };
+    let mut notes = Vec::new();
+    for (name, project) in projects {
+        let Canon::Str(name) = name else { return None };
+        let project = careerbrew_setup::value::from_canon(project);
+        if careerbrew_day::truthy(project.get("archived_at")) {
+            continue;
+        }
+        for source in project["sources"].as_array()? {
+            if source["reference"] == true {
+                continue;
+            }
+            let path = source["ref"].as_str()?;
+            if source["kind"] != "memory"
+                || path.is_empty()
+                || path.contains("://")
+                || careerbrew_day::truthy(source.get("checked_at"))
+            {
+                return None;
+            }
+            if notes.len() < 5 {
+                notes.push(format!("{name}: memory {path} not read for ever"));
+            }
+        }
+    }
+    Some(notes)
+}
+
 /// `daylog.save()`: the outer None refuses before any write, the inner one
 /// is a failed save. `check` runs on the built day before the first write of
 /// the log: None from it refuses, so a caller makes every later check there.
@@ -103,7 +138,19 @@ pub(in crate::steps) fn save_today<T>(
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
     })?;
-    let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
+    let (planner, sources) = careerbrew_day::loader::planner_with_sources(
+        root,
+        crate::steps::rust21::repo().as_deref(),
+        &store,
+        &today,
+        home.files,
+        cfg.inputs,
+        &careerbrew_teacher::now_local(root),
+    )?;
+    let notes = match sources {
+        Some(file) => housekeeping(&file)?,
+        None => Vec::new(),
+    };
     if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, &planner) {
         return None;
     }
@@ -157,6 +204,7 @@ pub(in crate::steps) fn save_today<T>(
         tasks: &tasks,
         linked: &linked,
         of: &of,
+        housekeeping: &notes,
         questions: &home.questions,
         advice: &advice,
         zone: careerbrew_tutor::local_zone(root),
