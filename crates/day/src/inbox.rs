@@ -1856,9 +1856,12 @@ impl<'s> Plan<'s> {
         &self.items
     }
 
-    /// Whether committing this decision would also rewrite a project.
-    pub fn changes_projects(&self) -> bool {
-        self.projects_changed
+    /// The project file this decision would write, while its lock is held.
+    pub fn updated_projects(&self) -> Option<Canon> {
+        self.projects
+            .as_ref()
+            .filter(|_| self.projects_changed)
+            .map(|projects| map(vec![("projects", Canon::Map(projects.clone()))]))
     }
 
     pub fn decision_stamp(&self) -> &str {

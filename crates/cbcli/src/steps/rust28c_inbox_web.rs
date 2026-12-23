@@ -249,10 +249,18 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
-    // Only an already attached source can use the current day-log inputs.
-    // The plan holds the project lock while checking whether it would change.
-    if plan.changes_projects() {
-        return None;
+    let item = plan.item(&id)?;
+    if let Some(projects) = plan.updated_projects() {
+        let name = cstr(inbox::get(item, "data")?, "project")?;
+        let project = inbox::get(inbox::get(&projects, "projects")?, name)?;
+        // A prep project's sources change its gates. A promise's sources can
+        // change the PM draft. A regular project's sources only change the
+        // day log's housekeeping, which we can check while both locks are held.
+        if !matches!(cstr(project, "kind"), None | Some("" | "project")) {
+            return None;
+        }
+        let now = careerbrew_teacher::now_local(root);
+        careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &projects)?;
     }
     // The held lock covers the exact inbox rows the view will read on commit.
     let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
@@ -261,7 +269,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let preview = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
     careerbrew_web::views::canon_to_j(&preview)?;
     super::real::questions_in(&store, root, plan.items(), true)?;
-    let item = canon_j(plan.item(&id)?)?;
+    let item = canon_j(item)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));
     }

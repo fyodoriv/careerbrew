@@ -12281,8 +12281,11 @@ Group actions skip members already decided while the request waited.
 The inbox reads the decision clock under the lock, including decisions
 started in Notifications.
 An inbox source suggestion can be accepted after the project already has
-that source. The day-log preflight skips open source proposals when it
-reads questions. The lock check leaves the project record as it is.
+that source. The lock check leaves the project record as it is.
+Accepting a new source for a regular project checks the updated housekeeping
+notes before it saves the project and the decision.
+The day log reads questions among all open proposals, including a reopened
+suggestion to add a task from a ticket.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 

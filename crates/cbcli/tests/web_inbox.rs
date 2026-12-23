@@ -253,20 +253,35 @@ fn accepting_an_attached_source_matches_python() {
     let record = fixture();
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
-    let home = Home::new(&record, "plain");
+    compare_decision(&record, &case);
+}
+
+fn compare_decision(record: &Value, case: &Value) {
+    let home = Home::new(record, "plain");
     let route = case["route"].as_str().unwrap();
     for (name, text) in case["before"].as_object().unwrap() {
         home.write(name, text.as_str().unwrap());
     }
     let (status, answer) = served(&home.post(route, &json!({})));
-    assert_eq!(json!(status), case["status"]);
-    assert_eq!(answer, case["answer"].as_str().unwrap());
-    assert_eq!(home.files(), case["files"]);
-    assert_eq!(home.events(), case["events"]);
+    assert_eq!(json!(status), case["status"], "{route}");
+    assert_eq!(answer, case["answer"].as_str().unwrap(), "{route}");
+    assert_eq!(home.files(), case["files"], "{route}");
+    assert_eq!(home.events(), case["events"], "{route}");
 }
 
 #[test]
-fn an_unattached_source_hands_over_unwritten() {
+fn decisions_with_open_proposals_match_python() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_mixed_proposals.json")).unwrap();
+    assert_eq!(cases.len(), 2);
+    let record = fixture();
+    for case in cases {
+        compare_decision(&record, &case);
+    }
+}
+
+#[test]
+fn an_unattached_source_for_a_prep_project_hands_over_unwritten() {
     let record = fixture();
     let case: Value =
         serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
@@ -277,13 +292,13 @@ fn an_unattached_source_hands_over_unwritten() {
     );
     home.write(
         "work/projects.yaml",
-        "projects:\n  sample: {title: Sample, tasks: [], sources: []}\n",
+        "projects:\n  sample: {title: Sample, kind: prep, tasks: [], sources: []}\n",
     );
     forwards(
         &home,
         case["route"].as_str().unwrap(),
         &json!({}),
-        "the source still needs attaching",
+        "the source could change a prep gate",
     );
 }
 
@@ -567,28 +582,25 @@ fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
     let record = fixture();
     let (ids, _) = plain(&record);
     let id = &ids[0];
-    for (kind, link_with_port) in [("new-task", false), ("agent-task", true)] {
-        let home = with_member(&record, id, |item| {
-            item["kind"] = json!(kind);
-            item["status"] = json!("expired");
-            item["expired"] = json!({"at": record["now"]});
-            if kind == "new-task" {
-                item["data"] = json!({"title":"Read the synthetic ticket","event":"jira:SYN-1"});
-            }
-        });
-        if link_with_port {
-            let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
-            let (before, after) = tasks.split_once("- id: t003\n").unwrap();
-            let before = before.strip_suffix("  links: []\n").unwrap();
-            home.write(
-                "work/tasks.yaml",
-                &format!(
-                    "{before}  links:\n  - {{label: Review, url: 'https://git.example.com:8443/org/repo/pull/7'}}\n- id: t003\n{after}"
-                ),
-            );
-        }
-        forwards(&home, &format!("/api/inbox/{id}/reopen"), &json!({}), kind);
-    }
+    let home = with_member(&record, id, |item| {
+        item["status"] = json!("expired");
+        item["expired"] = json!({"at": record["now"]});
+    });
+    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+    let (before, after) = tasks.split_once("- id: t003\n").unwrap();
+    let before = before.strip_suffix("  links: []\n").unwrap();
+    home.write(
+        "work/tasks.yaml",
+        &format!(
+            "{before}  links:\n  - {{label: Review, url: 'https://git.example.com:8443/org/repo/pull/7'}}\n- id: t003\n{after}"
+        ),
+    );
+    forwards(
+        &home,
+        &format!("/api/inbox/{id}/reopen"),
+        &json!({}),
+        "a link with a port that the day view cannot read",
+    );
 }
 
 #[test]
