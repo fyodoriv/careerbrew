@@ -1103,7 +1103,7 @@ pub(crate) mod work {
         if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
             return session_refusal();
         }
-        let Some((raw, st)) = load_sessions(&store, &path) else {
+        let Some((_, st)) = load_sessions(&store, &path) else {
             return damaged_sessions(&store, &path);
         };
         let known = list(&st, "sessions").iter().any(|s| {
@@ -1128,48 +1128,46 @@ pub(crate) mod work {
         let at = when::iso_seconds(&b.clock.at);
         let until = when::iso_seconds(&plus_minutes(&b.clock, minutes)?);
         let keep = keep_date(&b.today, b.keep_days)?;
-        let result = careerbrew_vault::lock::with_exact_lock(&lock, || {
-            let (again, mut st) = load_sessions(&store, &path)?;
-            if again != raw {
-                return None;
-            }
-            let before = st.clone();
-            let open = open_ids(&st);
-            let held = list(&st, "claims")
-                .iter()
-                .find(|c| {
-                    matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
-                        && holds(c, now, &open)
-                })
-                .cloned();
-            if let Some(Canon::Map(c)) = &held {
-                // Another session holds it: Python's message shows the
-                // resource only where business data may show.
-                if text(c, "session") != Some(sid.as_str()) {
-                    return Some(None);
-                }
-            }
-            let claims = list_mut(&mut st, "claims")?;
-            claims.retain(
-                |c| !matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str())),
-            );
-            let s = |value: &str| Canon::Str(value.to_owned());
-            claims.push(Canon::Map(vec![
-                (s("resource"), s(&res)),
-                (s("session"), s(&sid)),
-                (s("at"), s(&at)),
-                (s("until"), s(&until)),
-            ]));
-            prune(&mut st, now, &keep)?;
-            if st != before {
-                store.write_json(&path, &Canon::Map(st)).ok()?;
-            }
-            Some(Some(held.is_some()))
-        });
-        let Ok(Some(renewed)) = result else {
+        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
             return session_refusal();
         };
-        let renewed = renewed?;
+        let Some((_, mut st)) = load_sessions(&store, &path) else {
+            return damaged_sessions(&store, &path);
+        };
+        let before = st.clone();
+        let open = open_ids(&st);
+        let held = list(&st, "claims")
+            .iter()
+            .find(|c| {
+                matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str()))
+                    && holds(c, now, &open)
+            })
+            .cloned();
+        if let Some(Canon::Map(c)) = &held {
+            // Another session holds it: Python's message shows the
+            // resource only where business data may show.
+            if text(c, "session") != Some(sid.as_str()) {
+                return None;
+            }
+        }
+        let Some(claims) = list_mut(&mut st, "claims") else {
+            return session_refusal();
+        };
+        claims.retain(|c| !matches!(c, Canon::Map(c) if text(c, "resource") == Some(res.as_str())));
+        let s = |value: &str| Canon::Str(value.to_owned());
+        claims.push(Canon::Map(vec![
+            (s("resource"), s(&res)),
+            (s("session"), s(&sid)),
+            (s("at"), s(&at)),
+            (s("until"), s(&until)),
+        ]));
+        if prune(&mut st, now, &keep).is_none()
+            || (st != before && store.write_json(&path, &Canon::Map(st)).is_err())
+        {
+            return session_refusal();
+        }
+        let renewed = held.is_some();
+        drop(write_lock);
         let status = if renewed { "renewed" } else { "taken" };
         emit(
             ctx,
@@ -1198,34 +1196,31 @@ pub(crate) mod work {
         if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
             return session_refusal();
         }
-        let Some((raw, _)) = load_sessions(&store, &path) else {
-            return damaged_sessions(&store, &path);
-        };
         let now = b.clock.at.timestamp();
         let keep = keep_date(&b.today, b.keep_days)?;
-        let result = careerbrew_vault::lock::with_exact_lock(&lock, || {
-            let (again, mut st) = load_sessions(&store, &path)?;
-            if again != raw {
-                return None;
-            }
-            let before = st.clone();
-            let claims = list_mut(&mut st, "claims")?;
-            let n = claims.len();
-            claims.retain(|c| {
-                !matches!(c, Canon::Map(c)
-                    if text(c, "resource") == Some(res.as_str())
-                        && text(c, "session") == Some(ident.as_str()))
-            });
-            let gone = claims.len() < n;
-            prune(&mut st, now, &keep)?;
-            if st != before {
-                store.write_json(&path, &Canon::Map(st)).ok()?;
-            }
-            Some(gone)
-        });
-        let Ok(Some(gone)) = result else {
+        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
             return session_refusal();
         };
+        let Some((_, mut st)) = load_sessions(&store, &path) else {
+            return damaged_sessions(&store, &path);
+        };
+        let before = st.clone();
+        let Some(claims) = list_mut(&mut st, "claims") else {
+            return session_refusal();
+        };
+        let n = claims.len();
+        claims.retain(|c| {
+            !matches!(c, Canon::Map(c)
+                if text(c, "resource") == Some(res.as_str())
+                    && text(c, "session") == Some(ident.as_str()))
+        });
+        let gone = claims.len() < n;
+        if prune(&mut st, now, &keep).is_none()
+            || (st != before && store.write_json(&path, &Canon::Map(st)).is_err())
+        {
+            return session_refusal();
+        }
+        drop(write_lock);
         let status = if gone { "released" } else { "none" };
         emit(ctx, "work.claim", &[("status", quote(status))]);
         if !gone {
@@ -1404,9 +1399,6 @@ pub(crate) mod work {
         if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
             return agent_log_refusal();
         }
-        let Some((raw, _)) = agent_rows(&store, &path) else {
-            return damaged_agent_log(&store, &path);
-        };
         let s = |value: &str| Canon::Str(value.to_owned());
         let row = Canon::Map(vec![
             (s("at"), s(&at)),
@@ -1417,22 +1409,22 @@ pub(crate) mod work {
             (s("url"), s(url)),
             (s("project"), s(&project)),
         ]);
-        let result = careerbrew_vault::lock::with_exact_lock(&lock, || {
-            let (again, rows) = agent_rows(&store, &path)?;
-            if again != raw {
-                return None;
-            }
-            let mut kept: Vec<Canon> = rows
-                .into_iter()
-                .filter(|(at, _)| at.as_str() >= cutoff.as_str())
-                .map(|(_, row)| row)
-                .collect();
-            kept.push(row);
-            store.write_jsonl(&path, &kept).ok()
-        });
-        if !matches!(result, Ok(Some(()))) {
+        let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
+            return agent_log_refusal();
+        };
+        let Some((_, rows)) = agent_rows(&store, &path) else {
+            return damaged_agent_log(&store, &path);
+        };
+        let mut kept: Vec<Canon> = rows
+            .into_iter()
+            .filter(|(at, _)| at.as_str() >= cutoff.as_str())
+            .map(|(_, row)| row)
+            .collect();
+        kept.push(row);
+        if store.write_jsonl(&path, &kept).is_err() {
             return agent_log_refusal();
         }
+        drop(write_lock);
         emit(
             ctx,
             "work.agent.event",

@@ -135,7 +135,7 @@ Today uses the summary for an open ask when `needs_user` is true. The next inbox
 
   Native `work agent show` and `work claim list` use the installed plugin’s business-read grant for titles, links, and claim resources.
 
-  If `work agent event`, `work claim take` or `work claim release` reports a damaged record or unusable lock, check the named file, restore a known good copy if needed, then retry. The refusal keeps existing event rows and claims intact. A concurrent change can also cause a retry message.
+  If `work agent event`, `work claim take` or `work claim release` reports a damaged record or unusable lock, check the named file, restore a known good copy if needed, then retry. The refusal keeps existing event rows and claims intact. Concurrent writers load the latest records under the same lock before saving.
 
   A native absorb of a named project’s local text document can count key lines and stamp the source when the project has no memory file or parent.
 
