@@ -130,6 +130,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
+Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise.
+
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`
 
@@ -251,6 +253,8 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 **Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
+
+A native late catch-up that another pass already completed stays current.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Stories** — `US-52`, `US-94`, `US-96`, `US-100`, `US-102`, `US-103`, `US-104`, `US-105`, `US-124`, `US-127`

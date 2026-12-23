@@ -2111,11 +2111,10 @@ pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
 /// Any of them present sends the command to Python. `{day}` is today.
-const INBOX_ABSENT: [&str; 9] = [
+const INBOX_ABSENT: [&str; 8] = [
     "day/{day}.jsonl",
     "work/feed-rules.yaml",
     "day/notifications.json",
-    "day/suggestions.jsonl",
     "work/sources.yaml",
     "work/connectors.yaml",
     "work/projects.yaml",
@@ -2361,6 +2360,19 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         proposed.push((id.clone(), task));
         fresh.push((id, item));
     }
+    let plugin_rows = super::rust16::suggestion_rows(&store, root)?;
+    let installed = if plugin_rows.is_empty() {
+        Vec::new()
+    } else {
+        careerbrew_setup::redaction::installed()?
+    };
+    for row in plugin_rows {
+        let plugin = cstr(&row, "plugin")?;
+        if !installed.iter().any(|item| item.name == plugin) {
+            continue;
+        }
+        fresh.push(inbox::stored_plugin_item(&row).ok()?);
+    }
     use careerbrew_setup::value::from_canon;
     let evidence = store
         .read_jsonl(&root.join("work/evidence.jsonl"), false)
@@ -2418,6 +2430,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             &created,
             args,
             (terms, show, &view),
+            at.to_utc(),
         )
     };
     let checked = merge(stored)?;
@@ -2479,7 +2492,16 @@ fn merge_inbox(
     created: &str,
     args: &Parsed,
     (terms, show, view): (&[String], bool, OpenView),
+    utc: chrono::DateTime<chrono::Utc>,
 ) -> Option<Refresh> {
+    use careerbrew_day::signals;
+    let counts = signals::inbox_counts(&stored, None, utc).ok()?;
+    let mut ordered = Vec::new();
+    for (id, fields) in fresh {
+        let key = signals::key(&Canon::Map(fields.clone())).ok()?;
+        ordered.push((signals::weight_of(counts.get(&key)), id, fields));
+    }
+    ordered.sort_by(|left, right| right.0.total_cmp(&left.0));
     let mut items = Vec::new();
     let asks = fresh
         .iter()
@@ -2499,6 +2521,7 @@ fn merge_inbox(
             let fields = Canon::Map(fields.clone());
             if cstr(&item, "type") != cstr(&fields, "type")
                 || cstr(&item, "kind") != cstr(&fields, "kind")
+                || cstr(&item, "origin") != cstr(&fields, "origin")
                 || super::rust14::get(&item, "group").is_some()
             {
                 return None;
@@ -2510,7 +2533,7 @@ fn merge_inbox(
         .iter()
         .filter(|i| cstr(i, "status") == Some("open") && cstr(i, "type") == Some("question"))
         .count();
-    for (id, fields) in fresh {
+    for (_, id, fields) in ordered {
         let new = !items.iter().any(|i| cstr(i, "id") == Some(id));
         if new && cstr(&Canon::Map(fields.clone()), "type") == Some("question") {
             if asked >= QUESTIONS_PER_DAY {

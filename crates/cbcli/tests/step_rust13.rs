@@ -770,6 +770,35 @@ fn day_inbox_matches_python() {
 }
 
 #[test]
+fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-saved-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            PLAIN,
+            (
+                "day/suggestions.jsonl",
+                concat!(
+                    r#"{"plugin":"acme","origin":"plugin:acme","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                    r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
+                    "\n",
+                    r#"{"plugin":"acme","origin":"plugin:acme","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "inbox"],
+        true,
+        "latest saved plugin suggestion",
+    );
+}
+
+#[test]
 fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;

@@ -352,24 +352,37 @@ pub fn suggestion(
         ("why", ctext(&why)),
         ("at", ctext(at)),
     ]);
+    let row = map(row);
+    let (id, item) = stored_plugin_item(&row)?;
+    Ok(Ok(Suggestion { row, id, item }))
+}
+
+/// Rebuild the inbox item from the saved suggestion without altering its text.
+pub fn stored_plugin_item(row: &Canon) -> R<(String, Pairs)> {
+    let word = |name| cstr(row, name).ok_or(Stop::Refuse("invalid saved plugin suggestion"));
+    let plugin = word("plugin")?;
+    let reference = word("ref")?;
+    let what = word("what")?;
+    let origin = word("origin")?;
+    let why = word("why")?;
+    let data = ["plugin", "ref", "what", "accept", "task", "link"]
+        .into_iter()
+        .map(|key| (key, get(row, key).cloned().unwrap_or_else(|| ctext(""))))
+        .collect();
     let id = item_id("plugin", &format!("{plugin}:{reference}"))?;
-    let item = vec![
+    let fields = vec![
         (ctext("id"), ctext(&id)),
         (ctext("type"), ctext("proposal")),
         (ctext("kind"), ctext("plugin")),
-        (ctext("origin"), ctext(&origin)),
+        (ctext("origin"), ctext(origin)),
         (
             ctext("text"),
             ctext(format!("{what} (suggested by plugin {plugin})")),
         ),
-        (ctext("why"), ctext(&why)),
+        (ctext("why"), ctext(why)),
         (ctext("data"), map(data)),
     ];
-    Ok(Ok(Suggestion {
-        row: map(row),
-        id,
-        item,
-    }))
+    Ok((id, fields))
 }
 
 // ---------- the read side ----------

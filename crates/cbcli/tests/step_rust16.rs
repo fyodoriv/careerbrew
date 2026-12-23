@@ -527,7 +527,18 @@ fn day_loop_catch_up_checks_the_five_minute_boundary() {
             ),
         ],
     };
-    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held] {
+    let claimed = Setup {
+        id: "catch-up-already-settled",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/loops.json",
+                r#"{"next_at":"2026-11-20T08:54:59","catchup":{"status":"done","due":"loop:2026-11-20T08:54:59+00:00"}}"#,
+            ),
+        ],
+    };
+    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held, &claimed] {
         let mut home = prepare_setup(setup);
         // The saved next_at is in UTC. Keep the naive test clock in that zone.
         with_env(&mut home, "TZ", "Etc/UTC");
@@ -971,8 +982,18 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
     for setup in [&FEED_CRLF, &FEED_REDACTION] {
         refuses(&prepare_setup(setup), args, label);
     }
-    // A new promise: Python writes a record with a random id.
-    native_refuses(&prepare_setup(&FEED_NEW), args, label);
+    let home = prepare_setup(&FEED_NEW);
+    let (want, want_text, _) = add_run(&home, args, &Side::Python);
+    let (got, got_text, ids) = add_run(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got.events, want.events);
+    assert_eq!(file_names(&got), file_names(&want));
+    assert_eq!(got_text, want_text);
+    assert_eq!(ids.len(), 1);
+    let again = observe_current(&home, args, &Side::Native);
+    assert!(again.stdout.starts_with("promises: 0 new"));
+    assert_eq!(identities(&home), ids);
 }
 
 #[test]
@@ -1578,11 +1599,12 @@ fn day_suggestions_matches_python() {
 }
 
 #[test]
-fn day_suggestions_refuses_what_it_cannot_match() {
+fn day_suggestions_keep_decision_weights_and_refuse_unreadable_terms() {
     strict(NOW);
-    refuses(
+    assert_same(
         &prepare_setup(&SUGGESTED_DECIDED),
         &["day", "suggestions"],
+        true,
         "day.suggestions",
     );
     native_refuses(
