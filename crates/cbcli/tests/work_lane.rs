@@ -86,7 +86,7 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
         .filter(|id| !id.starts_with("ai-deep-"))
         .collect::<BTreeSet<_>>();
     let design = wanted.iter().filter(|id| id.starts_with("ai-sd-"));
-    assert_eq!(design.count(), 10, "all system design drills stay");
+    assert_eq!(design.count(), 11, "all system design drills stay");
     let answer = home.join("answer.txt");
     fs::write(&answer, "a synthetic answer").unwrap();
     let answer = answer.to_str().unwrap();

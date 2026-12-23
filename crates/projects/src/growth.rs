@@ -52,13 +52,27 @@ fn target<Z: TimeZone>(
 where
     Z::Offset: std::fmt::Display,
 {
-    let since = text(field(goal, "set_at"));
     let settings = read_yaml(root, "settings.yaml", json!({}))?;
     // `growth_share_max` (10 to 100) moves the ceiling.
     let max = match field(&settings, "growth_share_max").and_then(Value::as_i64) {
         Some(set) if (10..=100).contains(&set) => set,
         _ => ramp(work, "max")?,
     };
+    target_under(max, work, goal, day, tasks, zone)
+}
+
+fn target_under<Z: TimeZone>(
+    max: i64,
+    work: &Value,
+    goal: &Value,
+    day: NaiveDate,
+    tasks: &[Value],
+    zone: Z,
+) -> Result<i64>
+where
+    Z::Offset: std::fmt::Display,
+{
+    let since = text(field(goal, "set_at"));
     let step = ramp(work, "step")?;
     let first = share_before(tasks, work, &since, zone)
         .map_or(0, |had| had + step)
@@ -896,7 +910,8 @@ pub fn screen(r: &Canon) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        area_of, capped, get, lane, list, moves, shown, target, text, yaml_file, AI_TOPIC,
+        area_of, capped, get, lane, list, moves, ramp, shown, target_under, text, yaml_file,
+        AI_TOPIC,
     };
     use serde_json::{json, Value};
     use std::path::{Path, PathBuf};
@@ -936,7 +951,7 @@ mod tests {
     #[test]
     fn the_target_starts_above_the_share_you_had() {
         let work = yaml_file(&repo().join("knowledge/curricula/ai-engineering/work.yaml")).unwrap();
-        let empty = repo().join("no-such-home");
+        let max = ramp(&work, "max").unwrap();
         let goal = json!({"set_at": "2026-12-23T18:00:00+00:00"});
         // `percent` AI hours of 100, in `count` finished tasks.
         let finished = |percent: i64, count: usize, at: &str| {
@@ -952,7 +967,7 @@ mod tests {
         };
         let on = |tasks: &[Value], day: &str| {
             let day = day.parse().unwrap();
-            target(&empty, &work, &goal, day, tasks, chrono::Utc).unwrap()
+            target_under(max, &work, &goal, day, tasks, chrono::Utc).unwrap()
         };
         let before = "2026-12-20T12:00:00+00:00";
         for (share, first) in [(0, 10), (17, 27), (25, 35), (45, 50), (80, 50)] {
@@ -973,11 +988,11 @@ mod tests {
         let evening = json!({"set_at": "2026-12-24T02:00:00+00:00"});
         let zone = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
         let day = "2026-12-23".parse().unwrap();
-        let first = target(&empty, &work, &evening, day, &later, zone).unwrap();
+        let first = target_under(max, &work, &evening, day, &later, zone).unwrap();
         assert_eq!(first, 10);
         // No known start day: no known share.
         let unknown = json!({});
-        let first = target(&empty, &work, &unknown, day, &tasks, zone).unwrap();
+        let first = target_under(max, &work, &unknown, day, &tasks, zone).unwrap();
         assert_eq!(first, 10);
     }
 

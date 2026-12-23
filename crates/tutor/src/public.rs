@@ -503,6 +503,7 @@ pub fn publish(
             "match": matches,
             "prompt": version,
         });
+        take_sources(&mut card, row);
         if truthy(field(row, "private")) {
             let private_id = if !rewrite.is_empty() {
                 rewrite
@@ -623,6 +624,14 @@ pub fn publish(
     }
     write_json(root, "tutor/public-skipped.json", &skip)?;
     Ok(result)
+}
+
+/// A written card keeps the pages its row names. A rewrite without them drops the old ones: nobody
+/// checked the new text against them. `cargo xtask ai-coverage` names an AI card without a source.
+fn take_sources(card: &mut Value, row: &Value) {
+    if let Some(sources) = field(row, "sources").filter(|sources| truthy(Some(sources))) {
+        card["sources"] = sources.clone();
+    }
 }
 
 /// The key order `publish` builds a card in. A loaded card keeps these keys
@@ -800,4 +809,25 @@ pub fn library_entries(root: &Path, public_dir: &Path) -> Result<Vec<Value>> {
             .map(|card| page(card, "my-explanations")),
     );
     Ok(pages)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{public_yaml, take_sources};
+    use serde_json::json;
+
+    #[test]
+    fn a_published_card_keeps_the_sources_of_its_row() {
+        let sources = json!([{"checked": "2000-01-01", "url": "https://docs.example.com/a"}]);
+        let mut card = json!({"id": "kb-1", "prompt": "p"});
+        take_sources(&mut card, &json!({"sources": sources}));
+        assert_eq!(card["sources"], sources);
+        assert_eq!(
+            public_yaml(&[card]).unwrap(),
+            "cards:\n- id: kb-1\n  prompt: p\n  sources:\n  - checked: '2000-01-01'\n    url: https://docs.example.com/a\n"
+        );
+        let mut bare = json!({"id": "kb-2"});
+        take_sources(&mut bare, &json!({"sources": []}));
+        assert_eq!(bare, json!({"id": "kb-2"}));
+    }
 }

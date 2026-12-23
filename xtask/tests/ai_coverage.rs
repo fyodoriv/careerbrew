@@ -7,6 +7,16 @@ fn write(root: &Path, path: &str, body: &str) {
     fs::write(file, body).unwrap();
 }
 
+const SOURCE: &str = "sources: [{checked: '2000-01-01', url: 'https://docs.example.com/a'}]";
+
+const PLATFORM: &str = "platform_topics:
+  - {id: mcp-servers, graded: [x1]}
+  - {id: agent-memory, graded: [d0-1, x1]}
+  - {id: llm-gateways, graded: [d0-2]}
+  - {id: cloud-ai-hosting, graded: [d0-3]}
+";
+const EXERCISE: &str = "id: x1\npattern: other\ntests: [{args: [], expected: 1}]\n";
+
 /// Ten areas with four drills (one worked), some cards and one guide each.
 fn course(root: &Path, cards_each: usize, licence: &str) {
     let (mut areas, mut drills, mut cards) = (
@@ -22,12 +32,13 @@ fn course(root: &Path, cards_each: usize, licence: &str) {
         );
         for (n, id) in ids.iter().enumerate() {
             let stage = if n == 0 { ", stage: worked" } else { "" };
-            drills += &format!("  - {{id: {id}{stage}}}\n");
+            drills += &format!("  - {{id: {id}{stage}, rubric: r}}\n");
         }
-        for _ in 0..cards_each {
-            cards += &format!("  - {{tags: [t{area}]}}\n");
+        for n in 0..cards_each {
+            cards += &format!("  - {{id: c{area}-{n}, tags: [t{area}], {SOURCE}}}\n");
         }
     }
+    areas += PLATFORM;
     let base = "knowledge/curricula/ai-engineering";
     write(root, &format!("{base}/areas.yaml"), &areas);
     write(
@@ -45,7 +56,7 @@ fn course(root: &Path, cards_each: usize, licence: &str) {
         &format!("concepts:\n{concepts}"),
     );
     write(root, "knowledge/cards/a.yaml", &cards);
-    write(root, "knowledge/exercises/x.yaml", "pattern: other\n");
+    write(root, "knowledge/exercises/x.yaml", EXERCISE);
 }
 
 fn run(root: &Path) -> (Option<i32>, String) {
@@ -122,7 +133,95 @@ fn a_guide_link_without_an_entry_is_refused() {
         let areas = fs::read_to_string(&path).unwrap();
         fs::write(&path, areas.replacen("pattern: null", "pattern: p", 1)).unwrap();
         write(dir.path(), &format!("{base}/guides.yaml"), entries);
-        write(dir.path(), "knowledge/exercises/x.yaml", &link(url));
+        write(dir.path(), "knowledge/exercises/y.yaml", &link(url));
         assert_eq!(run(dir.path()).0, Some(code), "{url}");
+    }
+}
+
+#[test]
+fn a_course_card_without_a_valid_source_fails() {
+    let source =
+        |checked: &str, url: &str| format!("sources: [{{checked: '{checked}', url: '{url}'}}]");
+    let page = "https://docs.example.com/a";
+    for (new, code) in [
+        (source("2000-01-02", page), 0),
+        ("sources: []".into(), 1),
+        ("note: none".into(), 1),
+        (source("2000-01-02", "http://docs.example.com/a"), 1),
+        (source("2000-01-02", "https://"), 1),
+        (source("2000-01-02", "docs.example.com/a"), 1),
+        (source("2000-02-30", page), 1),
+        (source("2000-1-2", page), 1),
+        (source("", page), 1),
+        (format!("sources: [{{url: '{page}'}}]"), 1),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        course(dir.path(), 5, "MIT");
+        let path = dir.path().join("knowledge/cards/a.yaml");
+        let deck = fs::read_to_string(&path).unwrap();
+        fs::write(&path, deck.replacen(SOURCE, &new, 1)).unwrap();
+        let (status, out) = run(dir.path());
+        assert_eq!(status, Some(code), "{new}: {out}");
+        let count = if code == 0 { 50 } else { 49 };
+        assert!(
+            out.contains(&format!("card sources: {count} of 50")),
+            "{out}"
+        );
+        assert_eq!(out.contains("card c0-0: "), code == 1, "{out}");
+    }
+}
+
+#[test]
+fn a_card_outside_the_course_needs_no_source() {
+    let dir = tempfile::tempdir().unwrap();
+    course(dir.path(), 5, "MIT");
+    write(
+        dir.path(),
+        "knowledge/cards/b.yaml",
+        "cards:\n  - {id: other, tags: [other]}\n",
+    );
+    assert_eq!(run(dir.path()).0, Some(0));
+}
+
+#[test]
+fn a_platform_topic_without_a_graded_item_fails() {
+    for (file, old, new, code) in [
+        (
+            "curricula/ai-engineering/areas.yaml",
+            "[d0-1, x1]",
+            "[x1]",
+            0,
+        ),
+        ("curricula/ai-engineering/areas.yaml", "[d0-3]", "[]", 1),
+        (
+            "curricula/ai-engineering/areas.yaml",
+            "id: cloud-ai-hosting",
+            "id: other",
+            1,
+        ),
+        ("curricula/ai-engineering/areas.yaml", PLATFORM, "", 1),
+        // The item itself is gone, or nothing grades it.
+        ("exercises/x.yaml", "id: x1", "id: x2", 2),
+        (
+            "exercises/x.yaml",
+            "tests: [{args: [], expected: 1}]",
+            "tests: []",
+            2,
+        ),
+        ("topics.yaml", "id: d0-3, rubric: r", "id: d0-3", 2),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        course(dir.path(), 5, "MIT");
+        let path = dir.path().join("knowledge").join(file);
+        let body = fs::read_to_string(&path).unwrap();
+        assert!(body.contains(old), "{old}");
+        fs::write(&path, body.replacen(old, new, 1)).unwrap();
+        let (status, out) = run(dir.path());
+        assert_eq!(status, Some(code), "{old} -> {new}: {out}");
+        assert_eq!(
+            out.contains("topic cloud-ai-hosting: graded items 0 · missing"),
+            code == 1,
+            "{out}"
+        );
     }
 }
