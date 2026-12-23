@@ -433,18 +433,12 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
         let value = py_str(map_get(row, "value")?)?;
         let source = map_text(row, "source")?;
         let help = map_text(row, "help")?;
-        out.push_str(&format!("{key:<18} {value:<24} {source:<14} {help}\n"));
+        let line = format!("{key:<18} {value:<24} {source:<14} {help}");
+        if !line.is_ascii() && !super::unowned::utf8_stdout() {
+            return None;
+        }
+        out.push_str(&super::say_text(&line, terms));
     }
-    if !out.is_ascii() && !super::unowned::utf8_stdout() {
-        return None;
-    }
-    // One `say` per row. A row with a line break and a term to redact
-    // goes to Python, before the event row is written.
-    let out = if terms.is_empty() || out.lines().count() == rows.len() {
-        crate::say_lines(&out, terms)
-    } else {
-        return None;
-    };
     // `cli.main` names this run `config` (see `config_unset`).
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);

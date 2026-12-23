@@ -12277,6 +12277,7 @@ The remaining ports cover command deployment, extensions and moving plugin evide
 
 A profile edit preserves unrelated nested values and comments while replacing the requested single-line field.
 Selecting a team preserves decimal settings and recomputes the update under the settings lock.
+Config show redacts each settings row as one message, including values with line breaks.
 Sync export accepts normalized relative paths and checks the resolved destination before saving the bundle.
 
 A corporate transition checks all job-hunt folders before cleanup.

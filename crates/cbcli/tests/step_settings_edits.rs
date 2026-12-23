@@ -82,6 +82,27 @@ fn initial_settings_match_python() {
 }
 
 #[test]
+fn config_show_redacts_a_multiline_setting_as_one_row() {
+    strict(NOW);
+    let h = home(
+        false,
+        true,
+        "pm_report_title: |-
+  weekly status
+  project priority
+",
+    );
+    let args = ["config", "show"];
+    let got = common::observe(&h, &args, &Side::Native);
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("weekly status\nproject [REDACTED]"));
+    assert!(!got.stdout.contains("project priority"));
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, common::observe(&h, &args, &Side::Python));
+    }
+}
+
+#[test]
 fn nested_settings_keep_pyyaml_bytes() {
     strict(NOW);
     let long = "k".repeat(150);
