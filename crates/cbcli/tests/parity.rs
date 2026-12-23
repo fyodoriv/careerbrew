@@ -665,3 +665,17 @@ fn day_log_keeps_unread_project_notes_out_of_blockers() {
     let (answer, _) = compare_live(&home, &["day", "log"], true, "unread memory on Friday");
     assert_eq!(answer.code, Some(0));
 }
+
+#[test]
+fn day_log_hands_a_local_document_to_python_before_writing() {
+    let mut home = prepare_setup(&Setup {
+        id: "log-local-doc",
+        cli: &[
+            &["work", "project", "add", "alpha"],
+            &["work", "project", "source", "alpha", "doc", "notes/spec.md"],
+        ],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
+    assert_refused_unwritten(&home, &["day", "log"], "local doc source");
+}
