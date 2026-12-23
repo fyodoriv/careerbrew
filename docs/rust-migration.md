@@ -3608,6 +3608,18 @@ decision was `activate`. Fetch the four records with
   matches Python (stdout, exit code, data-root files and event rows) with
   0 refusals; any difference keeps the case on Python.
 
+#### Session opening input checks (#1586, #303)
+
+- **Hypothesis** — Checking the project first and validating the supplied session ID in Rust gives the same rejection as Python without touching session or loop state.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-session-validation -f part=native-cli`. Compare the native binary, launcher and Python on unknown projects, whitespace, punctuation, quotes and both sides of the 64-character limit.
+- **Success** — All rejection messages, exits and event rows agree. Zero files change for rejected IDs and no valid ID fails the new guard.
+- **Pivot** — Hand unsupported text and session admission to Python before any state change. Keep tests for the session writers.
+- **Anchor** — [Python session admission](../src/careerbrew/work/sessions.py) at `011bda764` (2026).
+
+The command checks the project before the supplied ID. For printable
+ASCII, an invalid ID shows at most 40 characters. Other text, a missing
+ID and actual session admission still use Python.
+
 #### Agentfile ownership under a linked home (#303, #899)
 
 **Hypothesis.** Resolving the parent before checking the final file lets
