@@ -53,10 +53,9 @@ policy:
 
 ## Company log sink
 
-A company plugin may name its own log system with `policy.telemetry_sink` instead
-of PostHog. Python sends nothing to PostHog while a plugin names a sink — the
-events stay queued — and the native sink (validation, delivery, status) comes
-with its own pull request.
+A company plugin may name its own log system with `policy.telemetry_sink`.
+careerbrew sends nothing to PostHog while a plugin names a sink, and delivery to
+a company system comes with its own pull request.
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
