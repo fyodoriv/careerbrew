@@ -12626,3 +12626,17 @@ It sends the value to the Keychain tool through stdin without including the valu
 The Git installer checks an SSH-signed annotated tag against the trusted signer before selecting its commit.
 Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
 A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.
+
+## Native data visibility and storage recovery (#1834)
+
+- **Hypothesis**: Native data reads honor installed business visibility rules and storage failures stop before rewriting saved data.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-data-policy -f part=native-cli` on separate granted and denied synthetic homes.
+- **Success**: 0 business values in denied output and 0 changes to saved records from storage refusals.
+- **Pivot**: At 1 leaked value, changed record or unexpected dispatch, keep the affected row open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+`data show --keys` uses the same restricted key outline as the component reader.
+A piped request can print business text only when the installed policy grants it, and a denied request can still print a restricted outline.
+Bulk encryption checks old records before changing the mode marker.
+Receipt, profile, plugin and evidence recovery keep damaged files available for repair.
+When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.

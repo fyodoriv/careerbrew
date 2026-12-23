@@ -498,32 +498,28 @@ struct Company {
 
 fn company(args: &Parsed, ctx: &Ctx) -> Option<Company> {
     let installed = machine_facts::plugins()?;
-    match installed.as_slice() {
-        [one] => Some(Company {
-            name: one.name.clone(),
-            manifest: one.manifest.clone(),
+    if let Some(first) = installed.first() {
+        return Some(Company {
+            name: first.name.clone(),
+            manifest: first.manifest.clone(),
             install: None,
-        }),
-        [] => {
-            let prepared = plugin_install::prepare(ctx, opt(args, "plugin")?, false)?;
-            // `report.enabled()` is read before the install; a default
-            // that changes it or the zone is left to Python.
-            if let Some(Value::Object(defaults)) = prepared.manifest.get("settings_defaults") {
-                if defaults
-                    .keys()
-                    .any(|k| k != "ladder" && k != "target_level")
-                {
-                    return None;
-                }
-            }
-            Some(Company {
-                name: prepared.name.clone(),
-                manifest: prepared.manifest.clone(),
-                install: Some(prepared),
-            })
-        }
-        _ => None,
+        });
     }
+    let prepared = plugin_install::prepare(ctx, opt(args, "plugin")?, false)?;
+    // Defaults can affect report mode or clock settings before setup.
+    if let Some(Value::Object(defaults)) = prepared.manifest.get("settings_defaults") {
+        if defaults
+            .keys()
+            .any(|key| key != "ladder" && key != "target_level")
+        {
+            return None;
+        }
+    }
+    Some(Company {
+        name: prepared.name.clone(),
+        manifest: prepared.manifest.clone(),
+        install: Some(prepared),
+    })
 }
 
 /// rust-29n: no email (`--email` empty and `git config` has none). Python

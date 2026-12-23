@@ -1310,3 +1310,49 @@ fn signed_plugin_release_add_refresh_and_update_match_python() {
         assert!(assert_same(&signed, args, true, "signed release install"));
     }
 }
+
+#[test]
+fn damaged_setup_records_stop_before_changing_plugins_or_evidence() {
+    strict(NOW);
+    let broken_lock = prepare_setup(&Setup {
+        id: "remove-damaged-lock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("plugins.lock.json", "{broken\n"),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\n",
+            ),
+        ],
+    });
+    let outcome = observe(&broken_lock, &["plugin", "remove", "demo"], &Side::Native);
+    assert_eq!(outcome.code, Some(2));
+    assert!(outcome.stdout.contains("repair plugins.lock.json"));
+    assert_eq!(
+        std::fs::read_to_string(broken_lock.data.join("plugins.lock.json")).unwrap(),
+        "{broken\n"
+    );
+    assert!(broken_lock
+        .data
+        .join("plugins/demo/careerbrew-plugin.yaml")
+        .is_file());
+
+    let broken_sources = prepare_setup(&Setup {
+        id: "split-damaged-sources",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/sources.yaml", "sources: [\n")],
+    });
+    let outcome = observe(
+        &broken_sources,
+        &["machine", "split-plugin-evidence"],
+        &Side::Native,
+    );
+    assert_eq!(outcome.code, Some(2));
+    assert!(outcome.stdout.contains("check work/sources.yaml"));
+    assert_eq!(
+        std::fs::read_to_string(broken_sources.data.join("work/sources.yaml")).unwrap(),
+        "sources: [\n"
+    );
+    assert!(!broken_sources.data.join("work/connectors.yaml").exists());
+}
