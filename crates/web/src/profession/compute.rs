@@ -371,7 +371,8 @@ pub fn grouped(text: String) -> String {
 }
 
 fn currency<'a>(owner: &'a Private, country: &'a Country) -> &'a str {
-    owner.currency
+    owner
+        .currency
         .as_deref()
         .filter(|s| !s.is_empty())
         .unwrap_or(country.currency)
@@ -449,7 +450,11 @@ fn pay_facts(rows: &[&Row], report: &Report, country: &Country) -> Pay {
                 .map(|(m, c)| rounded((m / c - 1.0) * 100.0, 1)),
         }
     };
-    let base = band("base", owner.current_base, owner.current_base_currency.as_deref());
+    let base = band(
+        "base",
+        owner.current_base,
+        owner.current_base_currency.as_deref(),
+    );
     let total = band(
         "total",
         owner.current_total,
@@ -1006,10 +1011,16 @@ fn may_fit(row: &Row, report: &Report, country: &Country) -> bool {
     if row.has_text && own_level(owner).is_some_and(|own| row.education.level > own) {
         return false;
     }
-    let high = row
-        .pay_here(country, "base")
-        .and_then(|p| convert(report, p.high.as_f64()?, &p.currency, currency(owner, country)));
-    !owner.pay_floor
+    let high = row.pay_here(country, "base").and_then(|p| {
+        convert(
+            report,
+            p.high.as_f64()?,
+            &p.currency,
+            currency(owner, country),
+        )
+    });
+    !owner
+        .pay_floor
         .zip(high)
         .is_some_and(|(floor, high)| floor != 0.0 && high < floor)
 }
