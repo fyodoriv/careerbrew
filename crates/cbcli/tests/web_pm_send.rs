@@ -305,7 +305,7 @@ fn a_friday_slack_send_uses_team_work_days_for_tomorrow() {
                 "sample: {work_days: [0, 1, 2, 3, 4, 5]}\n",
             ),
         ]);
-        let body = json!({"text": "Tomorrow: Review the plan", "to": "#synthetic"});
+        let body = json!({"text": "Tomorrow:\n- Review the plan", "to": "#synthetic"});
         at(dir.path(), "2026-11-20T10:00", |ctx| {
             let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
                 .expect("native PM send")

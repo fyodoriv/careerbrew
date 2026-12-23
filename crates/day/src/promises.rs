@@ -112,7 +112,7 @@ fn effective_work_days(root: &Path, settings: &Value) -> Result<Option<Value>> {
     if let Some(days) = settings.get("work_days") {
         return Ok(Some(days.clone()));
     }
-    if !careerbrew_setup::plugins::lock_path(root).exists() {
+    if !careerbrew_setup::plugins::lock_path(root).try_exists()? {
         return Ok(None);
     }
     let ctx = careerbrew_feed::context()?;
