@@ -393,6 +393,8 @@ __pycache__/
 !/xtask/src/handbook/manifest.rs
 !/xtask/src/handbook/generate.rs
 !/xtask/src/lib.rs
+!/xtask/src/review_inventory.rs
+!/xtask/src/bin/review-github-inventory.rs
 !/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
@@ -431,6 +433,7 @@ __pycache__/
 !/xtask/tests/story_batches.rs
 !/xtask/tests/rust10.rs
 !/xtask/tests/open_work.rs
+!/xtask/tests/review_github_inventory.rs
 !/xtask/tests/rust11.rs
 !/xtask/tests/hosted_status.rs
 !/xtask/tests/rust12.rs
@@ -545,6 +548,7 @@ __pycache__/
 !/docs/plans/rust-inventory.d/
 !/docs/plans/rust-inventory.d/rust-27b-check-docs.csv
 !/docs/plans/rust-inventory.d/rust-27b-browser-test-receipts.csv
+!/docs/plans/rust-inventory.d/review-inventory-303.csv
 !/docs/plans/rust-inventory.d/rust-27-pr63-artifact-proof.csv
 
 !/xtask/src/observer_probe.rs
