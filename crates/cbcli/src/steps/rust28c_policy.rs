@@ -41,13 +41,16 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "plugin.new" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+        return None;
+    }
     let terms = ctx.say_terms()?;
     match name {
         "connect" => connect(args, ctx, &terms),
         "plugin.new" => {
             let out = plugin_new(args, ctx, &terms)?;
             if out.code == 0 {
-                // The scaffold redacts its output with the newly installed terms.
+                // The scaffold combines prior terms with the newly installed ones.
                 return Some(out);
             }
             super::said(out, &terms, super::Said::One)
@@ -734,11 +737,7 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 .filter(|t| !KINDS.contains(t))
                 .collect();
             if bad.is_empty() {
-                // The scaffold renderer knows only the new plugin terms.
-                if !terms.is_empty() || !careerbrew_setup::redaction::installed()?.is_empty() {
-                    return None;
-                }
-                return super::rust28c_plugin::plugin_new(args, ctx, company, &tools);
+                return super::rust28c_plugin::plugin_new(args, ctx, company, &tools, terms);
             }
             // The folder checks come first: only a new absolute `--dir`
             // outside the data root passes them for sure.

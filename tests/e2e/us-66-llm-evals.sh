@@ -4,6 +4,8 @@
 source "$(dirname "$0")/lib.sh"
 export EVALS_CACHE="$SCRATCH/evals-cache" EVALS_LABELS="$SCRATCH/labels.jsonl" CAREERBREW_NOW=2026-10-22T10:00
 unset EVALS_LLM
+# The frozen set has its own tests (crates/voice/tests/frozen.rs); this story labels unfrozen cases.
+export EVALS_FROZEN=off
 # Build before starting the readiness timer. The story owns the server process.
 judge="$(cd "$ROOT" && cargo build --locked -q -p careerbrew-voice --bin fake-judge --message-format=json-render-diagnostics |
   jq -r 'select(.reason == "compiler-artifact" and .target.name == "fake-judge") | .executable')"
@@ -29,6 +31,10 @@ crit="$(cd "$ROOT" && .venv/bin/python -c 'import glob, yaml; print(sum(len(c["e
 # Answers are cached by their inputs (the skill and the prompt), so two cases that share both share one answer call.
 prompts="$(cd "$ROOT" && .venv/bin/python -c 'import glob, yaml; print(len({(c.get("skill"), c["input"]) for f in glob.glob("evals/cases/*.yaml") for c in yaml.safe_load_all(open(f)) if c and "cli" not in c}))')"
 [ "$(grep -c ' answer ' "$SCRATCH/requests.log")" = "$prompts" ] || fail "one answer call per distinct prompt ($prompts)"
+# A frozen case is outside this run: no answer, no verdict and no label of it counts.
+printf 'tune: [start-session-proposes-one-step]\n' > "$SCRATCH/frozen.yaml"
+out="$(EVALS_FROZEN="$SCRATCH/frozen.yaml" EVALS_LLM=1 ev 2>/dev/null)" || fail "the run passes with a frozen list"
+refute "$out" "start-session-proposes-one-step" "no verdict is printed for a frozen case"
 
 # The owner labels: show prints the next unlabeled case and its answer, label records the verdict.
 out="$(ev show)"
