@@ -1,0 +1,661 @@
+{
+  "cases": {
+    "terminal/terminal_reads_match_in_an_empty_home#0": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "claim",
+            "list"
+          ],
+          "empty [\"work\", \"claim\", \"list\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "claims: 0 held\n"
+        }
+      },
+      "start": "9f13ade0aeaa55eeb226de7de63732c14f2d7b810b9d27f9709bdd45b1d471e4"
+    },
+    "terminal/terminal_reads_match_in_an_empty_home#1": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "agent",
+            "show",
+            "--json"
+          ],
+          "empty [\"work\", \"agent\", \"show\", \"--json\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "{\"counts\": {\"running\": 0, \"quiet\": 0, \"done\": 0, \"failed\": 0}, \"runs\": []}\n"
+        }
+      },
+      "start": "1b60554576d5f7ce2582f67504b48041acb70105199cc0f7c9bc797eb8c3dde0"
+    },
+    "terminal/terminal_reads_match_in_an_empty_home#2": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "list"
+          ],
+          "empty [\"work\", \"team\", \"list\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
+        }
+      },
+      "start": "178c041107d3c63a799e56e19bf348679f7e529a485dd5f4fb41509cdd4246c5"
+    },
+    "terminal/terminal_reads_match_in_an_empty_home#3": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "list",
+            "--json"
+          ],
+          "empty [\"day\", \"question\", \"list\", \"--json\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "{\"questions\": []}\n"
+        }
+      },
+      "start": "925531df061efcb622196c0b20ff9ebf49e69d5c7f67b678faed92672413dabe"
+    },
+    "terminal/terminal_reads_match_in_an_empty_home#4": {
+      "answer": {
+        "inputs": [
+          [
+            "signals"
+          ],
+          "empty [\"signals\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b"
+          ],
+          "stdout": "no decisions yet: accept, dismiss, or answer items in the inbox (careerbrew day inbox, or Today in the web app)\n"
+        }
+      },
+      "start": "700d5620bfd5b986c64372c4358ee41432580f89516c6b956ff6a5b9f5f292d5"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#0": {
+      "answer": {
+        "inputs": [
+          [
+            "draft",
+            "show",
+            "chat:a1"
+          ],
+          "full [\"draft\", \"show\", \"chat:a1\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"draft.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "Saved reply for the synthetic chat.\n  Second line.\n\n"
+        }
+      },
+      "start": "76ac7be6c560926668e307dee0912982b8d5a0a6f649f2be912299b0c4ba9bfc"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#1": {
+      "answer": {
+        "inputs": [
+          [
+            "draft",
+            "show",
+            "chat:none"
+          ],
+          "full [\"draft\", \"show\", \"chat:none\"]"
+        ],
+        "python": {
+          "code": 1,
+          "events": [
+            "command\": \"draft.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "error: no draft saved for chat:none (the live cycle lists each target it saved: careerbrew work live cycle) (breaks US-98)\n"
+        }
+      },
+      "start": "dabd704a84ae2b8b80d06e6d8ed09eb9754985e28e14b4b695dc260eef46ef9b"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#10": {
+      "answer": {
+        "inputs": [
+          [
+            "signals"
+          ],
+          "full [\"signals\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "3 signal(s) from your decisions; 2 change what careerbrew does now\n- note         from plugin:demo: 0 accepted, 3 dismissed -> no new note questions about plugin:demo for 14 days after you skipped the last 3 (undo: careerbrew signals reset note plugin:demo)\n- source       from project:other: 1 accepted, 0 dismissed -> no change yet\n- source       from project:synth: 0 accepted, 1 dismissed -> source items from project:synth rank lower (weight 0.667) (undo: careerbrew signals reset source project:synth)\n"
+        }
+      },
+      "start": "2aceae831da7d82f5f2e231c5425ff02a6d8a5473f4a49c9d179c3aac89064c1"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#11": {
+      "answer": {
+        "inputs": [
+          [
+            "signals",
+            "--json"
+          ],
+          "full [\"signals\", \"--json\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"signals\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "[\n  {\n    \"signal\": \"inbox\",\n    \"kind\": \"note\",\n    \"source\": \"plugin:demo\",\n    \"accepted\": 0,\n    \"dismissed\": 3,\n    \"weight\": 0.4,\n    \"muted\": true,\n    \"effect\": \"no new note questions about plugin:demo for 14 days after you skipped the last 3 (undo: careerbrew signals reset note plugin:demo)\"\n  },\n  {\n    \"signal\": \"inbox\",\n    \"kind\": \"source\",\n    \"source\": \"project:other\",\n    \"accepted\": 1,\n    \"dismissed\": 0,\n    \"weight\": 1.0,\n    \"muted\": false,\n    \"effect\": \"no change yet\"\n  },\n  {\n    \"signal\": \"inbox\",\n    \"kind\": \"source\",\n    \"source\": \"project:synth\",\n    \"accepted\": 0,\n    \"dismissed\": 1,\n    \"weight\": 0.667,\n    \"muted\": false,\n    \"effect\": \"source items from project:synth rank lower (weight 0.667) (undo: careerbrew signals reset source project:synth)\"\n  }\n]\n"
+        }
+      },
+      "start": "e38103afde9420b8386636187417ad750a2d57ad95bcd9f3c32efeaee03a1c8b"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#12": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "results",
+            "--date",
+            "2026-11-20"
+          ],
+          "full [\"day\", \"results\", \"--date\", \"2026-11-20\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.results\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "results of 2026-11-20: 1 item(s): note=1\n"
+        }
+      },
+      "start": "e29533f91731166e4c97faa4535a5453ca2e274f9ce546360168b83251727ca1"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#13": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "show",
+            "work/team.yaml"
+          ],
+          "full [\"data\", \"show\", \"work/team.yaml\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"data.show\";items\": 5;status\": \"text\";v\": \"0.1.0\";",
+            "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "team:\n- name: Sam Example\n  chat: U0SAM\n  login: samexample\n- name: Kim Example\n"
+        }
+      },
+      "start": "5501df0740fbbad7d480f98767170e0035bdec3de686fff9c83f1172d62be669"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#14": {
+      "answer": {
+        "inputs": [
+          [
+            "data",
+            "show",
+            "settings.yaml"
+          ],
+          "full [\"data\", \"show\", \"settings.yaml\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"data.show\";items\": 1;status\": \"text\";v\": \"0.1.0\";",
+            "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "timezone: Etc/UTC\n"
+        }
+      },
+      "start": "03a1f6da60b4acfd4412d03fe5e2fd3c2b8970f3d003d60ce77228c695c01a06"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#15": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "history"
+          ],
+          "history [\"day\", \"history\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+            "day/work-history.json 235 a95c6102cb586960",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "  /zeta                    1 run(s): 0 done, 0 blocked, 1 failed\n  /alpha                   1 run(s): 1 done, 0 blocked, 0 failed, median 2 min\n  /careerbrew              2 run(s): 2 done, 0 blocked, 0 failed, median 45 s\n  2026-11-20  1 step(s): 1 done, 0 blocked, 0 failed, 41 s of steps\n  2026-11-19  3 step(s): 2 done, 0 blocked, 1 failed, 1 h 4 min of steps\nwork day history 2026-11-14 to 2026-11-20: 2 day(s), 3 step(s); fails most: /zeta (1)\n"
+        }
+      },
+      "start": "bc3d8721f01b535bb2c9219ed0c0e86c94b914a1ebd2f0c0c5cd1c0104c4ce1b"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#16": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "history",
+            "--json"
+          ],
+          "history [\"day\", \"history\", \"--json\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.history\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+            "day/work-history.json 235 a95c6102cb586960",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "work/feed/.lock 0 cbf29ce484222325"
+          ],
+          "stdout": "{\"since\": \"2026-11-14\", \"until\": \"2026-11-20\", \"days\": [{\"day\": \"2026-11-20\", \"steps\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 41}, {\"day\": \"2026-11-19\", \"steps\": 3, \"done\": 2, \"blocked\": 0, \"failed\": 1, \"seconds\": 3840}], \"steps\": [{\"step\": \"/zeta\", \"runs\": 1, \"done\": 0, \"blocked\": 0, \"failed\": 1, \"seconds\": 3700, \"median\": null}, {\"step\": \"/alpha\", \"runs\": 1, \"done\": 1, \"blocked\": 0, \"failed\": 0, \"seconds\": 90, \"median\": 90}, {\"step\": \"/careerbrew\", \"runs\": 2, \"done\": 2, \"blocked\": 0, \"failed\": 0, \"seconds\": 91, \"median\": 45}]}\n"
+        }
+      },
+      "start": "beec0eb91e5be3e2deb825fff9116189c3f84c16c1c8df68e2a6da36c4ad4783"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#2": {
+      "answer": {
+        "inputs": [
+          [
+            "draft",
+            "show",
+            "a b"
+          ],
+          "full [\"draft\", \"show\", \"a b\"]"
+        ],
+        "python": {
+          "code": 2,
+          "events": [
+            "command\": \"draft.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "error: draft target 'a b': use a short id such as C123/1700000000.000100 (letters, digits, . _ : / # @ -) (breaks US-98)\n"
+        }
+      },
+      "start": "ef532206bb8400218c7d16b08b33e7d4cef293e5b88d884cd818b01669e9e71e"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#3": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "claim",
+            "list"
+          ],
+          "full [\"work\", \"claim\", \"list\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "  slack-draft:C999/1  session sess-7  until 23:00\nclaims: 1 held\n"
+        }
+      },
+      "start": "73aae678fe012ec92d58d8457d35fc0605de7dc0cfc1fe86bdff36de843bede7"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#4": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "claim",
+            "list",
+            "--json"
+          ],
+          "full [\"work\", \"claim\", \"list\", \"--json\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "{\"claims\": [{\"at\": \"2026-11-20T08:00:00+00:00\", \"resource\": \"slack-draft:C999/1\", \"session\": \"sess-7\", \"until\": \"2026-11-21T23:00:00+00:00\"}]}\n"
+        }
+      },
+      "start": "cfb2af2e3cfc5eb96fadde6ddc3715077f4408152819f374832d0b45f6a5654d"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#5": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "agent",
+            "show"
+          ],
+          "full [\"work\", \"agent\", \"show\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "2 run(s): 0 running, 1 quiet, 1 done, 0 failed\n  done     helper  (no project)  1 event(s), last 2026-11-20T08:50:00+00:00  Synthetic done\n  quiet    bot (r-1)  synth  1 event(s), last 2026-11-19T12:00:00+00:00  Synthetic step  https://example.com/r1\n"
+        }
+      },
+      "start": "da5fc8aa7ee2a9268cb0600c942bfb7c60bf90078e21ba08f0023eed2377143d"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#6": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "agent",
+            "show",
+            "--json"
+          ],
+          "full [\"work\", \"agent\", \"show\", \"--json\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "{\"counts\": {\"running\": 0, \"quiet\": 1, \"done\": 1, \"failed\": 0}, \"runs\": [{\"agent\": \"helper\", \"run\": \"helper\", \"project\": \"\", \"status\": \"done\", \"at\": \"2026-11-20T08:50:00+00:00\", \"started_at\": \"2026-11-20T08:50:00+00:00\", \"events\": 1, \"title\": \"Synthetic done\", \"url\": \"\"}, {\"agent\": \"bot\", \"run\": \"r-1\", \"project\": \"synth\", \"status\": \"quiet\", \"at\": \"2026-11-19T12:00:00+00:00\", \"started_at\": \"2026-11-19T12:00:00+00:00\", \"events\": 1, \"title\": \"Synthetic step\", \"url\": \"https://example.com/r1\"}]}\n"
+        }
+      },
+      "start": "6e2b0cc839c231035a4cca26bb9e46277ed4e5b86a5fa46b38a5ef24d8a721c5"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#7": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "list"
+          ],
+          "full [\"work\", \"team\", \"list\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "2 teammate(s)\n- Sam Example: chat U0SAM, login samexample\n- Kim Example: name only\n"
+        }
+      },
+      "start": "0faba190d3f91d804fc6651671814494ea12e6d537a981d13f78e41c3f20fb42"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#8": {
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "team",
+            "list",
+            "--json"
+          ],
+          "full [\"work\", \"team\", \"list\", \"--json\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "[\n  {\n    \"name\": \"Sam Example\",\n    \"chat\": \"U0SAM\",\n    \"email\": \"\",\n    \"login\": \"samexample\"\n  },\n  {\n    \"name\": \"Kim Example\",\n    \"chat\": \"\",\n    \"email\": \"\",\n    \"login\": \"\"\n  }\n]\n"
+        }
+      },
+      "start": "f516de70b0800c7f76f25d8df70b71c73318ab0d10b4bf95ed9805b285d0371d"
+    },
+    "terminal/terminal_reads_print_pythons_full_form#9": {
+      "answer": {
+        "inputs": [
+          [
+            "day",
+            "question",
+            "list"
+          ],
+          "full [\"day\", \"question\", \"list\"]"
+        ],
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/2026-11-20.jsonl 189",
+            "day/inbox.json 1149",
+            "day/work-2026-11-20.json 745",
+            "day/work-history.json 401",
+            "drafts/c283d17aeab8d626409a5aa3.txt 169",
+            "machine.yaml 125",
+            "settings.yaml 125",
+            "work/agents/events.jsonl 509",
+            "work/sessions.json 445",
+            "work/team.yaml 209"
+          ],
+          "stdout": "  q-aaaa1111  inbox  50 min old  synthetic ask one  [yes, no (pick)]\n  q-bbbb2222  standup  1 h old  synthetic ask two; pick: later\nquestions: 2 open; before the batched ask: careerbrew day question recheck\n"
+        }
+      },
+      "start": "fedb1c9cb5980f922b29604271e1e52f4929d9054508dc611431ad5d5cf095e8"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}
