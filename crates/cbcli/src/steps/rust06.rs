@@ -472,7 +472,9 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let plugins = super::machine_facts::plugins()?;
     let ladders = super::machine_facts::ladders(ctx, &plugins)?;
     let levels_of = |id: &str| ladders.get(id)?.get("levels")?.as_array();
-    let settings = store.read_text(&ctx.root.join("settings.yaml"), Some(""), false).ok()??;
+    let settings = store
+        .read_text(&ctx.root.join("settings.yaml"), Some(""), false)
+        .ok()??;
     let mut pairs = match careerbrew_vault::json_yaml::settings_for_sync(&settings).ok()? {
         Canon::Map(items) => items,
         Canon::Null => Vec::new(),
@@ -766,7 +768,8 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         Role::Personal
     };
     let backup = Path::new(file);
-    if matches!(std::fs::metadata(backup), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+    if matches!(std::fs::metadata(backup), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+    {
         if shown_file.contains(['\'', '\\']) || shown_file.chars().any(char::is_control) {
             return None;
         }
