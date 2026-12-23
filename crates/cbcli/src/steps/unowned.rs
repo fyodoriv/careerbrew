@@ -545,29 +545,6 @@ fn vault_context(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
     Some(context)
 }
 
-/// True when the data root holds no symlink, so the native file list is
-/// Python's. The vault list leaves replay checkouts out, as Python does.
-fn plain_tree(root: &Path) -> bool {
-    fn walk(dir: &Path) -> bool {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return false;
-        };
-        for entry in entries {
-            let Ok(entry) = entry else {
-                return false;
-            };
-            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
-                return false;
-            };
-            if meta.file_type().is_symlink() || (meta.is_dir() && !walk(&entry.path())) {
-                return false;
-            }
-        }
-        true
-    }
-    walk(root)
-}
-
 fn encrypt_line(context: &careerbrew_vault::transfer::Context, verb: &str, n: usize) -> String {
     if verb == "encrypted" {
         format!(
@@ -588,9 +565,6 @@ fn data_encrypt(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::bulk;
     let context = vault_context(ctx)?;
     let fail = || ctx.python_error("data.encrypt", "vaulterror", STORAGE_RECOVERY);
-    if !plain_tree(&ctx.root) {
-        return fail();
-    }
     let store = context.store();
     let Ok(targets) = bulk::files(&store) else {
         return fail();
@@ -637,9 +611,6 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let context = vault_context(ctx)?;
     let terms = crate::say_terms(&ctx.root)?;
     let fail = || ctx.python_error("data.decrypt", "vaulterror", STORAGE_RECOVERY);
-    if !plain_tree(&ctx.root) {
-        return fail();
-    }
     let store = context.store();
     let Ok(targets) = careerbrew_vault::bulk::decrypt_files(&store) else {
         return fail();

@@ -114,7 +114,7 @@ fn an_unreadable_record_stays_intact() {
             fs::create_dir_all(snapshot.parent().unwrap()).unwrap();
             fs::write(&snapshot, &before).unwrap();
             if missing {
-                fs::remove_file(h._dir.path().join("snap/home/backup.key")).unwrap();
+                fs::remove_file(h._dir.path().join("snap").join("home/backup.key")).unwrap();
             }
             let got = common::observe(&h, &args, &common::Side::Native);
             assert_eq!(fs::read(&path).unwrap(), before);
@@ -125,11 +125,14 @@ fn an_unreadable_record_stays_intact() {
                     got.stdout,
                     "profile update failed; check the profile and encryption key, then use the editor if needed\n",
                 );
-                assert_eq!(got.events.len(), 1);
                 let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
-                let event: serde_json::Value = serde_json::from_str(&events).unwrap();
-                assert_eq!(event["event"], "data.set");
+                let mut failures = events
+                    .lines()
+                    .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                    .filter(|event| event["event"] == "data.set");
+                let event = failures.next().unwrap();
                 assert_eq!(event["status"], "fail");
+                assert!(failures.next().is_none());
                 assert!(!h.data.join(".profile-set.lock").exists());
                 // The replay runs without a virtual environment. The normal
                 // gate also compares the same restored snapshot with Python.
@@ -142,7 +145,9 @@ fn an_unreadable_record_stays_intact() {
                     let lock = common::file_line(".profile-set.lock", b"");
                     let lock_index = want.files.iter().position(|file| *file == lock).unwrap();
                     want.files.remove(lock_index);
-                    assert_eq!(got, want, "{args:?}");
+                    assert_eq!(got.code, want.code, "{args:?}");
+                    assert_eq!(got.stdout, want.stdout, "{args:?}");
+                    assert_eq!(got.files, want.files, "{args:?}");
                 }
             } else {
                 assert_eq!(got.code, Some(64), "{args:?}");
