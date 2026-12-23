@@ -7,3 +7,4 @@ projects:
     - {kind: url, ref: 'https://example.com/post'}
   release:
     tasks: [t001, t006]
+    sources: []
