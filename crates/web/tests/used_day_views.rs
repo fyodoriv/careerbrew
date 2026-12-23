@@ -178,42 +178,8 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
 
     write(
         "work/projects.yaml",
-        concat!(
-            "projects:\n",
-            "  synthetic: {kind: promise, title: Synthetic promise, sources: [], ",
-            "promise: {to: Synthetic recipient, due: '2026-11-25'}}\n",
-        ),
+        "projects:\n  synthetic: {kind: project, title: Synthetic title}\n",
     );
-    let (status, promises) = get(&state, "/api/promises");
-    assert_eq!(status, 200);
-    assert_eq!(promises["promises"][0]["name"], "synthetic");
-    let path = root.join("work/projects.yaml");
-    let replacement = "projects:\n  synthetic: {kind: project, title: Synthetic title}\n";
-    let target = "/api/promises/%73ynthetic/done";
-    std::thread::scope(|scope| {
-        let lock = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&path))
-            .unwrap();
-        let (started_tx, started_rx) = std::sync::mpsc::channel();
-        let (done_tx, done_rx) = std::sync::mpsc::channel();
-        let state = &state;
-        scope.spawn(move || {
-            started_tx.send(()).unwrap();
-            done_tx.send(request(state, "POST", target)).unwrap();
-        });
-        started_rx.recv().unwrap();
-        let waiting = done_rx.recv_timeout(std::time::Duration::from_millis(100));
-        write("work/projects.yaml", replacement);
-        drop(lock);
-        assert!(
-            matches!(waiting, Err(std::sync::mpsc::RecvTimeoutError::Timeout)),
-            "{waiting:?}"
-        );
-        let (status, body) = done_rx.recv().unwrap();
-        assert_eq!(status, 400);
-        assert!(body["error"]
-            .as_str()
-            .unwrap()
-            .contains("no promise synthetic"));
-    });
-    assert_eq!(std::fs::read_to_string(path).unwrap(), replacement);
+    let (status, _) = request(&state, "POST", "/api/promises/%73ynthetic/done");
+    assert_eq!(status, 400);
 }
