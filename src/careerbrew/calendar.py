@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import os
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -45,8 +47,23 @@ def local_tz() -> ZoneInfo:
     return ZoneInfo(settings.get("timezone") or system_tz())
 
 
+_AS_OF: ContextVar[datetime | None] = ContextVar("careerbrew_as_of", default=None)
+
+
+@contextmanager
+def as_of(at: datetime) -> Iterator[None]:
+    """Read the clock as `at` inside the block (this context only): what was true when a step started."""
+    token = _AS_OF.set(at)
+    try:
+        yield
+    finally:
+        _AS_OF.reset(token)
+
+
 def now() -> datetime:
     """Local time; `CAREERBREW_NOW=2026-10-19T10:00` pins it for tests and e2e runs."""
+    if (earlier := _AS_OF.get()) is not None:
+        return earlier
     pinned = os.environ.get("CAREERBREW_NOW")
     if pinned:
         dt = datetime.fromisoformat(pinned)

@@ -706,10 +706,15 @@ fn prior_selection_case(base: &Path) -> Result<Value> {
         .into_iter()
         .map(|(day, rows, projects)| prior_selection::select(day, &rows, &projects))
         .collect::<Result<Vec<_>>>()?;
+    // Rust rejects a datetime and a tuple at compile time. The selector's
+    // compile-fail examples check those two Python error rows.
     let errors = vec![
         "ValueError".to_owned(),
         "ValueError".to_owned(),
-        error_of(prior_selection::select(NaiveDate::MIN, &[], &[]).map(|_| ())),
+        error_of(
+            prior_selection::select(NaiveDate::from_ymd_opt(1, 1, 1).unwrap(), &[], &[])
+                .map(|_| ()),
+        ),
         error_of(prior_selection::select(today, &[], &[p.clone(), "bad".into()]).map(|_| ())),
         error_of(prior_selection::select(today, &vec![Value::Null; 10001], &[]).map(|_| ())),
     ];

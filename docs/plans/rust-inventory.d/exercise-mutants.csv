@@ -1,0 +1,1 @@
+scripts/mutate-exercises.py,port,rust-27,Mutate the reference solution of each exercise and prove its tests fail; port with the tutor slice

@@ -45,11 +45,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    // `day run` reads an installed plugin itself; the others do not.
-    let ready = if name == "day.run" {
-        context_ok(ctx)
-    } else {
-        inputs_ok(ctx)
+    // `day run` reads an installed plugin itself. `peers.status` and `indie run`
+    // read repos, git, and local records, never a plugin file, so an installed
+    // plugin only adds redaction terms. The others do not read a plugin.
+    let ready = match name {
+        "day.run" | "peer.status" | "indie.run" => context_ok(ctx),
+        _ => inputs_ok(ctx),
     };
     if !ready || !event_version_ok() {
         return None;

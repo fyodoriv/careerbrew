@@ -39,7 +39,7 @@ fn live_probe(home: &Home, code: &str, args: &[&str]) -> Output {
     cmd.env("COLUMNS", "200")
         .env("CAREERBREW_EVENTS", "off")
         .env("CAREERBREW_NATIVE", "off")
-        .args(["-I", "-c"])
+        .args(["-P", "-s", "-c"])
         .arg(format!(
             r#"
 import argparse, contextlib, importlib.util, io, json, os, sys

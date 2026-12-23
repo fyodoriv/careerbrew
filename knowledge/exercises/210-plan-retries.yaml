@@ -39,6 +39,16 @@ tests:
 - {args: [[[529, null]], 40.0, 30.0, 1], expected: {delays: [30.0], outcome: pending}, note: the first
     wait is capped too}
 - {args: [[[429, null]], 1.0, 30.0, 0], expected: {delays: [], outcome: gave up}, note: no retries allowed}
+- {args: [[[408, null], [429, null], [500, null], [502, null], [503, null], [504, null], [529, null]], 1.0,
+      1.0, 10], expected: {delays: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0], outcome: pending}, note: every retryable
+      status}
+- {args: [[[199, null]], 1.0, 30.0, 3], expected: {delays: [], outcome: failed}, note: 199 is not a success}
+- {args: [[[299, null]], 1.0, 30.0, 3], expected: {delays: [], outcome: ok}, note: 299 is a success}
+- {args: [[[300, null]], 1.0, 30.0, 3], expected: {delays: [], outcome: failed}, note: 300 is not a success}
+- {args: [[[429, 1.234564], [429, 1.234567]], 1.0, 30.0, 3], expected: {delays: [1.2346, 1.2346], outcome: pending},
+    note: waits are rounded to 4 decimals}
+- {args: [[[429, 6.0e-05]], 1.0, 30.0, 3], expected: {delays: [0.0001], outcome: pending}, note: a tiny
+      wait is rounded}
 hints:
 - The number of retries made so far is just len(delays).
 - Use 'retry_after is None', not 'not retry_after'.

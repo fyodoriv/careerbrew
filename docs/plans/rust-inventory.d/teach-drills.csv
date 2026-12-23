@@ -1,0 +1,2 @@
+crates/teacher/src/study.rs,port,rust-21,Study-time rows shared by the teach view and teach complete
+tests/unit/test_teach_drills.py,port,rust-27,"Teach drills, on-time design cards and teach complete"
