@@ -420,6 +420,11 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     } else {
         None
     };
+    // At work an AI goal stays on AI: its drills and cards follow the last
+    // exercise, never interview puzzles.
+    let only_ai = study::corporate(ctx)? && study::teaches_ai(&goal);
+    let ex = ex
+        .filter(|ex| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str()));
     let confirmed = list_of(&s, "confirmed_patterns");
     if let Some(drill) = drill.as_ref() {
         let rows = today_rows(ctx)?;

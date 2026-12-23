@@ -229,26 +229,31 @@ def _ai_ladder() -> list[str]:
 def _week_drill(goal: dict[str, Any], day: date | None = None) -> tuple[dict[str, Any], str] | None:
     """The drill of `day`'s week and why, or None. A corporate machine never reads a plan and gets AI drills only."""
     today = day or calendar.now().astimezone(calendar.local_tz()).date()
-    since = today - timedelta(days=today.weekday())  # Monday
+    corporate = machine.role() == "corporate"
+    daily = corporate and goals.teaches_ai(goal) and _ai_exercises_done()
+    since = today if daily else today - timedelta(days=today.weekday())  # Monday
     tried = {a["item"] for a in engine.attempts() if _local_day(a["at"]) >= since}
     tried |= {r["ref"] for r in log() if r["kind"] == "drill" and _local_day(r["at"]) >= since}
     items = engine.items()
-    corporate = machine.role() == "corporate"
     if not corporate and (named := _plan_drills(today, list(items))):
         pick = next((i for i in named if i not in tried), None)
         return (items[pick], "Your plan names this drill for this week.") if pick else None
     if not goals.teaches_ai(goal) or any(items[i]["topic"] in engine.AI_DRILL_TOPICS for i in tried if i in items):
         return None
-    done = {a["item"] for a in engine.attempts()}
+    ladder = [i for i in _ai_ladder() if i in items and items[i]["topic"] in engine.AI_DRILL_TOPICS]
+    done = [a["item"] for a in engine.attempts() if a["item"] in ladder]
     states = engine.cards()
-    for i in _ai_ladder():
-        item = items.get(i)
-        if item is None or item["topic"] not in engine.AI_DRILL_TOPICS:
-            continue
-        if i in done and not (i in states and states[i].due <= engine.now()):
-            continue
-        return item, "One AI drill a week. Answer from memory, then mark what you covered."
-    return None
+    new = next((i for i in ladder if i not in done), None)
+    due = min((i for i in ladder if i in done and i in states and states[i].due <= engine.now()), key=lambda i: states[i].due, default=None)
+    # A repeat and a new drill take turns, so one hard drill never holds back the rest.
+    pick = (new or due) if done and done.count(done[-1]) > 1 else (due or new)
+    pace = "One AI drill a day, now that the exercises are done." if daily else "One AI drill a week."
+    return (items[pick], f"{pace} Answer from memory, then mark what you covered.") if pick else None
+
+
+def _ai_exercises_done() -> bool:
+    st = exercises.status()
+    return all(st.get(e["id"], {}).get("solved") or st.get(e["id"], {}).get("synced") for e in exercises.load() if e["pattern"] in exercises.AI_PATTERNS)
 
 
 def _drill_step(item: dict[str, Any], why: str) -> dict[str, Any]:
@@ -344,6 +349,8 @@ def next_step() -> dict[str, Any]:
     later = {r["ref"] for r in _today_rows() if r["kind"] == "lesson" and r["outcome"] == "skipped"}  # back tomorrow
     skip = set(state().get("retry_later", [])) | {e["id"] for e in exercises.load() if e["pattern"] in later}
     ex = exercises.next_exercise(focus["patterns"], skip=skip) if "exercise" in focus["activities"] or not goal else None
+    if ex and machine.role() == "corporate" and goals.teaches_ai(goal) and ex["pattern"] not in exercises.AI_PATTERNS:
+        ex = None  # at work an AI goal stays on AI: its drills and cards follow the last exercise, never interview puzzles
     if drill and (ex is None or any(r["kind"] == "exercise" and r["outcome"] == "pass" for r in _today_rows())):
         # After the day's exercises, when it still fits; a day with no study yet always has room.
         if _today_minutes() + _drill_minutes(drill[0]) <= budget or not _today_rows():
