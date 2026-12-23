@@ -1,5 +1,5 @@
 //! A correction is valid only for the same sent receipt and set of projects.
-use super::{identity, promise_name, stale, unsupported, workday, Parents};
+use super::{effective_work_days, identity, promise_name, stale, unsupported, workday, Parents};
 use crate::{iso_day, pm_learn, truthy, Result};
 use careerbrew_projects::{projects, Result as ProjectResult};
 use careerbrew_setup::value::to_canon;
@@ -78,7 +78,8 @@ fn context(
             return Ok(None);
         }
         let settings = careerbrew_feed::read_yaml(root, "settings.yaml", json!({}))?;
-        let due = workday(iso_day(day)?, &settings, 1)?;
+        let days = effective_work_days(root, &settings)?;
+        let due = workday(iso_day(day)?, days.as_ref(), 1)?;
         if let Some(existing) = every.get(&next) {
             let prior = &existing["promise"];
             if matches.get(&next).is_none()
