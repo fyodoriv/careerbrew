@@ -895,6 +895,19 @@ fn work_plan_shows_titles_on_a_terminal() {
     assert_refused_tty(&plugin, &["work", "plan"], "work.plan plugin");
 }
 
+#[test]
+fn work_standup_on_a_terminal_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-tty",
+        cli: &[],
+        files: &[ZONE],
+    });
+    assert_same_tty(&home, &["work", "standup"], "work.standup tty");
+    // `--show` prints row titles there.
+    assert_refused_tty(&home, &["work", "standup", "--show"], "work.standup titles");
+}
+
 /// `team_settings.layers` raises on a saved team that is not text.
 #[test]
 fn a_saved_team_that_is_not_text_refuses() {

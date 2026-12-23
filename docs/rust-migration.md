@@ -11486,6 +11486,9 @@ title, with live comparisons in `crates/cbcli/tests/step_rust24.rs`.
 `work project sync` answers there too when there is nothing to sync and no
 evidence file.
 `work plan` shows each task title there (`step_rust18.rs`).
+`day handoff` shows each item's text there (`step_rust16.rs`).
+`work standup` without `--show` prints the same there as in a pipe.
+`work feed open` prints the event and its original text there.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
 
@@ -11670,3 +11673,5 @@ when it creates a fresh scratch folder itself. US-37 marks its separate
 browser home before it starts Playwright. Never restore real records
 into a test folder. A marker stays beside the folder when its contents
 are replaced.
+
+`work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).

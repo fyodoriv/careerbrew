@@ -1729,6 +1729,43 @@ fn day_handoff_show_matches_python() {
 }
 
 #[test]
+fn day_handoff_on_a_terminal_matches_python() {
+    strict(NOW);
+    for setup in [&HANDOFF_SEALED, &HANDOFF_PLAIN, &HANDOFF_EARLIER, &PROMISES] {
+        let home = prepare_setup(setup);
+        for args in [
+            &["day", "handoff", "show"][..],
+            &["day", "handoff", "show", "--json"],
+            &["day", "handoff", "show", "--today"],
+            &["day", "handoff", "add", "waiting", "Synthetic wait"],
+            &["day", "handoff", "done", "h-absent"],
+        ] {
+            assert_same_tty(&home, args, &format!("tty {args:?}"));
+        }
+    }
+    let mut latin = prepare_setup(&HANDOFF_PLAIN);
+    with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
+    assert_refused_tty(&latin, &["day", "handoff", "show"], "not UTF-8");
+}
+
+#[test]
+fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "handoff-tty-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", "")],
+    });
+    for args in [
+        &["day", "handoff", "add", "waiting", "Synthetic wait"][..],
+        &["day", "handoff", "done", "h-absent"],
+        &["day", "handoff", "show"],
+    ] {
+        assert_refused_tty(&home, args, &format!("plugin {args:?}"));
+    }
+}
+
+#[test]
 fn day_handoff_add_and_done_match_python() {
     strict(NOW);
     let label = "day.handoff";

@@ -744,7 +744,7 @@ day.check,tty,native,handled
 day.dismiss,tty,native,handled
 day.dismiss-all,tty,native,handled
 day.end,tty,native,handled
-day.handoff,tty,python,exit-64
+day.handoff,tty,native,handled
 day.history,tty,native,handled
 day.inbox,tty,python,exit-64
 day.log,tty,native,handled
@@ -908,7 +908,7 @@ work.feed.analyze,tty,native,handled
 work.feed.cycle,tty,native,handled
 work.feed.links,tty,native,handled
 work.feed.mark,tty,native,handled
-work.feed.open,tty,python,exit-64
+work.feed.open,tty,native,handled
 work.feed.pending,tty,native,handled
 work.feed.pull,tty,native,handled
 work.feed.research,tty,native,handled
@@ -926,7 +926,7 @@ work.live.status,tty,native,handled
 work.live.stop,tty,native,handled
 work.note,tty,native,handled
 work.growth,tty,native,handled
-work.plan,tty,python,exit-64
+work.plan,tty,native,handled
 work.priority.remove,tty,native,handled
 work.priority.set,tty,native,handled
 work.priority.show,tty,native,handled
@@ -949,9 +949,9 @@ work.project.remove,tty,native,handled
 work.project.rules,tty,native,handled
 work.project.rules-set,tty,native,handled
 work.project.set,tty,native,handled
-work.project.show,tty,python,exit-64
+work.project.show,tty,native,handled
 work.project.source,tty,native,handled
-work.project.sync,tty,python,exit-64
+work.project.sync,tty,native,handled
 work.project.unarchive,tty,native,handled
 work.project.update,tty,native,handled
 work.promise.accept,tty,native,handled
@@ -977,7 +977,7 @@ work.session.handoff,tty,native,handled
 work.session.list,tty,python,exit-64
 work.session.open,tty,native,handled
 work.session.pr-state,tty,native,handled
-work.standup,tty,python,exit-64
+work.standup,tty,native,handled
 work.task,tty,native,handled
 work.task-set,tty,native,handled
 work.team.add,tty,native,handled

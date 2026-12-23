@@ -3727,6 +3727,9 @@ fn proposed_of(record: &Pairs) -> Option<Vec<(String, String)>> {
 /// also gets the title, each status note and each next step's title.
 fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let name = printable_name(args)?;
     let vault = vault_context()?;
     let store = vault.store();
@@ -3898,6 +3901,9 @@ const SYNC_NOTES_OFF: &str = "note: business reading is off here: no notes writt
 /// terminal Python may write notes, so no evidence may exist either.
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;

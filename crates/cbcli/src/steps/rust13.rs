@@ -160,7 +160,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 "no kept event has links"
             },
         )?),
-        "work.feed.open" => one(open(ctx)?),
+        "work.feed.open" => open(args, ctx, &terms),
         // The JSON text is one `say` text over several lines.
         "work.team.list" if args.flag("json") => one(team_list(args, ctx)?),
         "work.team.list" => lines(team_list(args, ctx)?),
@@ -292,11 +292,56 @@ fn no_events(ctx: &Ctx, line: &str) -> Option<Outcome> {
 }
 
 /// `work feed open` checks `may_show_business()` before it reads anything.
-fn open(ctx: &Ctx) -> Option<Outcome> {
-    if !hidden(ctx) {
+/// `work feed open <id>`: one event and its original text, for the owner.
+fn open(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    if !ctx.shows_business()? {
+        return super::said(done(format!("hidden: {HIDDEN}\n"))?, terms, Said::One);
+    }
+    // Python cannot print stored text where stdout is not UTF-8.
+    if !super::unowned::utf8_stdout() {
         return None;
     }
-    done(format!("hidden: {HIDDEN}\n"))
+    let id = args.text("id")?;
+    let rows = careerbrew_feed::feed::load(&ctx.root).ok()?;
+    let mut found = None;
+    for row in &rows {
+        if row.get("id")?.as_str()? == id {
+            found = Some(row);
+            break;
+        }
+    }
+    let Some(row) = found else {
+        let line = format!("no feed event {id} (see: careerbrew work feed show --show)");
+        return done_code(super::say_text(&line, terms), 1);
+    };
+    let text = |key: &str| row.get(key)?.as_str();
+    let personal = match row.get("personal") {
+        None => false,
+        Some(value) if value.is_null() => false,
+        Some(value) => value.as_bool()?,
+    };
+    let head = format!(
+        "{} [{} by {}] {} {}{}",
+        text("at")?,
+        text("triage")?,
+        text("rule")?,
+        text("source")?,
+        text("title")?,
+        if personal { " (personal)" } else { "" }
+    );
+    let originals = careerbrew_feed::feed::originals(&ctx.root).ok()?;
+    let original = match originals.get(id).and_then(|row| row.get("text")) {
+        Some(value) if !value.is_null() => value.as_str()?,
+        _ => "",
+    };
+    let body = if original.is_empty() {
+        "original no longer kept (older than feed_keep_days) or it had no text"
+    } else {
+        original
+    };
+    let mut out = super::say_text(&head, terms);
+    out.push_str(&super::say_text(body, terms));
+    done(out)
 }
 
 fn key_present() -> bool {
