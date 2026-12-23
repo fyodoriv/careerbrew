@@ -313,7 +313,18 @@ pub fn rules(root: &Path) -> Result<Vec<Value>> {
 }
 
 fn glob_matches(value: &str, pattern: &str) -> bool {
-    glob::Pattern::new(pattern)
+    // fnmatchcase treats a run of stars as one wildcard. The glob
+    // crate reserves two stars for a recursive path component.
+    let mut previous_star = false;
+    let pattern = pattern
+        .chars()
+        .filter(|&ch| {
+            let repeat = previous_star && ch == '*';
+            previous_star = ch == '*';
+            !repeat
+        })
+        .collect::<String>();
+    glob::Pattern::new(&pattern)
         .map(|pattern| pattern.matches(value))
         .unwrap_or(false)
 }
@@ -404,7 +415,7 @@ pub fn signal(item: &Value) -> String {
         || text(field(item, "channel")).is_empty()
         || matches!(
             text(field(item, "kind")).as_str(),
-            "dm" | "mail" | "meeting"
+            "dm" | "mail" | "meeting" | "meeting-notes"
         )
     {
         return String::new();
@@ -1155,7 +1166,7 @@ pub fn retriage(root: &Path) -> Result<Value> {
                 let mut row = analyze(
                     &Value::Object(item),
                     &rule_list,
-                    &text(field(&old, "origin")),
+                    old.get("origin").and_then(Value::as_str).unwrap_or("user"),
                     old.get("marked").and_then(Value::as_bool),
                     &team_rows,
                 );

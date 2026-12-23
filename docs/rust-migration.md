@@ -11186,6 +11186,29 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
 
+### Native work feed retriage with stored records (#1677)
+
+- **Hypothesis**: Rust can apply rules to stored events and preserve manual decisions without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with stored originals, a changed rule and a user-marked event. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1677.
+
+`work feed retriage` checks both event files, the rules and the roster before acquiring the feed lock.
+It reclassifies only rows with retained originals. It keeps owner marks, reviews and research on links still present.
+Rows with no origin use `user`, as in Python. A broken input or plugin roster still hands over before locking.
+
+#### Review cases for retriage (#1711)
+
+- **Hypothesis**: Keep repeated wildcards equivalent to one star and exclude meeting notes from launch signals.
+- **Measurement**: Compare with Python on hosted native-cli using an alerts channel with two stars and a meeting note about a launch.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1711 and the Python CLI in this checkout (2026).
+
+Repeated stars in a channel rule match as one wildcard.
+Meeting notes cannot become a launch or a check-in.
+
 ### Native work feed pull with stored records (#1672)
 
 - **Hypothesis**: Rust can read a configured connector into a populated feed once and preserve earlier events without a second run in Python.
