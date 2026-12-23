@@ -509,14 +509,14 @@ fn me(report: &Report) -> Option<Me> {
     })
 }
 
-fn may_fit(row: &Row, report: &Report, me: &Me) -> Option<bool> {
-    if let Some(own) = &me.education {
+fn may_fit(row: &Row, report: &Report, person: &Me) -> Option<bool> {
+    if let Some(own) = &person.education {
         if row.has_text && row.level > level_of(own)? {
             return Some(false);
         }
     }
     let country = report.country.as_str();
-    let currency = match &me.currency {
+    let currency = match &person.currency {
         Some(c) => c.as_str(),
         None => rules::currency_of(country)?,
     };
@@ -529,7 +529,11 @@ fn may_fit(row: &Row, report: &Report, me: &Me) -> Option<bool> {
         )?,
         None => None,
     };
-    Some(!me.floor.is_some_and(|floor| top.is_some_and(|t| t < floor)))
+    Some(
+        !person
+            .floor
+            .is_some_and(|floor| top.is_some_and(|t| t < floor)),
+    )
 }
 
 fn field_or_empty<'a>(report: &'a Report, key: &str) -> &'a Canon {
@@ -641,9 +645,9 @@ fn leans_on(middles: &[(String, f64)]) -> String {
     }
 }
 
-fn pay_facts(rows: &[&Row], report: &Report, me: &Me) -> Option<PayFacts> {
+fn pay_facts(rows: &[&Row], report: &Report, person: &Me) -> Option<PayFacts> {
     let country = report.country.as_str();
-    let currency = match &me.currency {
+    let currency = match &person.currency {
         Some(c) => c.clone(),
         None => rules::currency_of(country)?.to_owned(),
     };
@@ -706,7 +710,7 @@ fn pay_facts(rows: &[&Row], report: &Report, me: &Me) -> Option<PayFacts> {
             },
         });
         if basis == "base" && !bands.is_empty() {
-            if let Some(floor) = me.floor {
+            if let Some(floor) = person.floor {
                 let n = bands.len() as f64;
                 floor_share = Some((
                     bands.iter().filter(|b| b.0 >= floor).count() as f64 / n,
@@ -798,12 +802,12 @@ fn gaps(
     meaning: &Meaning,
     texted: &[&Row],
     report: &Report,
-    me: &Me,
+    person: &Me,
     checked: &BTreeSet<&str>,
 ) -> Option<Vec<Gap>> {
-    let own = level_of(me.education.as_deref().unwrap_or("none"))?;
+    let own = level_of(person.education.as_deref().unwrap_or("none"))?;
     let mut out = Vec::new();
-    if me.education.is_some() && !texted.is_empty() && checked.contains("education") {
+    if person.education.is_some() && !texted.is_empty() && checked.contains("education") {
         let above = counter(
             texted
                 .iter()
@@ -974,7 +978,7 @@ struct Computed {
 
 /// Every number of the report, from the saved rows and labels alone.
 fn compute(report: &Report) -> Option<Computed> {
-    let me = me(report)?;
+    let person = me(report)?;
     let found = rule_rows(report);
     let mut checks = Vec::new();
     for (rule, rows) in &report.samples {
@@ -1075,7 +1079,7 @@ fn compute(report: &Report) -> Option<Computed> {
             ("switch_from", text("assumption")),
         ];
         let mut shares = Vec::new();
-        let own = me.education.clone();
+        let own = person.education.clone();
         let enough = match &own {
             Some(own) if !texted.is_empty() => {
                 let level = level_of(own)?;
@@ -1097,7 +1101,7 @@ fn compute(report: &Report) -> Option<Computed> {
                 .filter(|r| !misread.contains(&r.id))
                 .collect()
         };
-        let mut pay = pay_facts(&paid, report, &me)?;
+        let mut pay = pay_facts(&paid, report, &person)?;
         let floor = mine_of("pay_floor");
         if let Some((low, high)) = pay.floor_share {
             needed.push("pay".into());
@@ -1179,7 +1183,7 @@ fn compute(report: &Report) -> Option<Computed> {
             shown.jobs_high = ((most as f64 + new) * high - 1e-9).ceil() as i64;
             if shown.jobs_high == 0 {
                 for r in mine.iter().chain(&ask) {
-                    if may_fit(r, report, &me)? {
+                    if may_fit(r, report, &person)? {
                         shown.jobs_high = 1;
                         break;
                     }
@@ -1223,11 +1227,11 @@ fn compute(report: &Report) -> Option<Computed> {
                     format!("{}, {kind}", rules::country_name(&report.country)?),
                     format!("within {} weeks", general(shown.weeks)?),
                 ];
-                if me.education.is_some() && inputs.iter().any(|(k, _)| *k == "education") {
+                if person.education.is_some() && inputs.iter().any(|(k, _)| *k == "education") {
                     clauses
                         .push("counting only jobs that accept the education you have now".into());
                 }
-                if me.floor.is_some() && inputs.iter().any(|(k, _)| *k == "pay_floor") {
+                if person.floor.is_some() && inputs.iter().any(|(k, _)| *k == "pay_floor") {
                     clauses.push("posted base pay at or above your floor".into());
                 }
                 said = format!(
@@ -1266,7 +1270,7 @@ fn compute(report: &Report) -> Option<Computed> {
             .and_then(|o| field(o, "education"))
             .cloned()
             .unwrap_or_else(|| map(Vec::new()));
-        let mut found_gaps = gaps(m, &texted, report, &me, &checked)?;
+        let mut found_gaps = gaps(m, &texted, report, &person, &checked)?;
         let mut step = first_step(&m.name, &found_gaps);
         let mut stop_after = rules::stop_line(screen.low * SWITCH.0, screen.high * SWITCH.1);
         let state = if estimate.is_some() {
@@ -1358,7 +1362,7 @@ fn compute(report: &Report) -> Option<Computed> {
         .filter(|r| !wrong["ask-first"].contains(&r.id))
         .cloned()
         .collect();
-    let unread = unread(report, &me, ask_first.len())?;
+    let unread = unread(report, &person, ask_first.len())?;
     let canon = map(vec![
         ("verdicts", Canon::List(stored)),
         (
@@ -1383,7 +1387,7 @@ fn spread(share: f64, check: &Check) -> (f64, f64) {
     ((share - slack).max(0.0), (share + slack).min(1.0))
 }
 
-fn unread(report: &Report, me: &Me, asked: usize) -> Option<Vec<String>> {
+fn unread(report: &Report, person: &Me, asked: usize) -> Option<Vec<String>> {
     let rows = &report.rows;
     let boards = list_of(field_or_empty(report, "boards"))?;
     let mut failed = Vec::new();
@@ -1439,7 +1443,7 @@ fn unread(report: &Report, me: &Me, asked: usize) -> Option<Vec<String>> {
         out.push("Your education is not set, so no verdict says if it is enough: careerbrew jobs profession set --set education=bachelor".into());
     }
     let typed_total = set("current_total") && !set("current_total_currency");
-    if me.currency.is_none() && (typed_total || set("current_base") || set("pay_floor")) {
+    if person.currency.is_none() && (typed_total || set("current_base") || set("pay_floor")) {
         out.push(format!("Your pay has no currency, so it was read as {}: careerbrew jobs profession set --set currency=CAD", rules::currency_of(&report.country)?));
     }
     if !set("pay_floor") {
