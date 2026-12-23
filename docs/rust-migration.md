@@ -11208,3 +11208,11 @@ The totals cover all eligible rows. Selected teams, plugin priority defaults and
 
 Ticket patterns use the original title to find uppercase ticket keys.
 Channel comparisons still use the lowercase title.
+
+#### Review cases for configured ticket prefixes (#1713)
+
+- **Hypothesis**: Treat a standard as a ticket only when the configured project patterns name its prefix.
+- **Measurement**: Compare with Python on hosted native-cli using ISO-42 with and without a configured prefix.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1713 and the Python CLI in this checkout (2026).
