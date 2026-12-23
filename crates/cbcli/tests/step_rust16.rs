@@ -3481,10 +3481,12 @@ fn day_plan_matches_python() {
             assert_same(&home, args, true, &format!("{label} in {}", setup.id));
         }
     }
-    // Another day in a zone with one offset.
-    let utc = prepare_setup(&PLAN_PAGES_OFF);
-    assert_same(&utc, &["day", "plan", "--date", "2026-11-23"], true, label);
-    assert_same(&utc, &["day", "plan", "--date", "2026-02-28"], true, label);
+    for setup in [&PLAN_ZONE, &PLAN_PAGES_OFF, &PLAN_TASKS] {
+        let home = prepare_setup(setup);
+        for date in ["2026-11-23", "2026-06-15", "20261121", "2026-W48"] {
+            assert_same(&home, &["day", "plan", "--date", date], true, date);
+        }
+    }
 }
 
 #[test]
@@ -3510,11 +3512,8 @@ fn day_plan_refuses_what_it_cannot_match() {
     assert_same(&prepare_setup(&PLAIN), &["day", "plan"], true, label);
     assert_same(&prepare_setup(&PLAN_SEALED), &["day", "plan"], true, label);
     refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
-    let zone = prepare_setup(&PLAN_ZONE);
-    refuses(&zone, &["day", "plan", "--date", "2026-11-23"], label);
-    // `date.fromisoformat` reads a basic form; an impossible day raises.
+    // An impossible day raises in Python.
     let utc = prepare_setup(&PLAN_PAGES_OFF);
-    native_refuses(&utc, &["day", "plan", "--date", "20261121"], label);
     native_refuses(&utc, &["day", "plan", "--date", "2026-02-30"], label);
 }
 

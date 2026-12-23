@@ -1458,25 +1458,17 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
             "US-103",
         ));
     }
-    let state = loop_store(root)?;
-    let running = list(get(&state, "loops"))
-        .unwrap_or(&[])
-        .iter()
-        .filter(|lp| loop_text(lp, "id") == id && loop_text(lp, "stopped").is_empty())
-        .count();
-    let shown = simple_repr(&first_chars(id, 40));
-    if running == 0 && shown.is_none() {
-        return None;
-    }
-    match careerbrew_workexec::watch::stop(root, id, "", false) {
-        Ok(_) => Some(out(format!("stopped {id}\n"), 0)),
-        Err(error) if error.class == "WatchError" && running == 0 => Some(fail(
-            &format!(
-                "no running loop has id {} (careerbrew day loop status lists them)",
-                shown?
-            ),
+    let shown = simple_repr(&first_chars(id, 40))?;
+    loop_store(root)?;
+    match careerbrew_workexec::watch::stop(root, id, "", true) {
+        Ok(stopped) if stopped["stopped"] != 0 => Some(out(format!("stopped {id}\n"), 0)),
+        Ok(_) => Some(fail(
+            &format!("no running loop has id {shown} (careerbrew day loop status lists them)"),
             "US-103",
         )),
+        Err(_) if careerbrew_vault::write_mark::started() => {
+            Some(fail("could not save the loop update", "US-103"))
+        }
         Err(_) => None,
     }
 }
@@ -2467,7 +2459,7 @@ fn scanned_promise(
 }
 
 /// Normalize the calendar, compact, and week-date forms accepted by Python.
-fn promise_due(text: &str) -> Option<String> {
+fn iso_date(text: &str) -> Option<String> {
     use chrono::Datelike;
 
     let (date, format) = match text.as_bytes() {
@@ -2491,7 +2483,7 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let link = args.text("link").unwrap_or("");
     let due_day = if due.is_empty() {
         String::new()
-    } else if let Some(day) = promise_due(due.trim_matches(py_space)) {
+    } else if let Some(day) = iso_date(due.trim_matches(py_space)) {
         day
     } else {
         let shown = simple_repr(due)?;
@@ -3714,8 +3706,8 @@ impl PlanCtx {
     }
 
     /// `free_blocks` with no events: the minutes from work start (or
-    /// `now`, when later) to work end. The day's offset is constant, so
-    /// another day's work hours last as long as today's.
+    /// `now`, when later) to work end. On other dates, Python measures
+    /// the full window in local wall time.
     fn free_minutes(&self, now: Option<i64>) -> i64 {
         let (mut start, end) = (self.midnight() + self.start, self.midnight() + self.end);
         if let Some(now) = now {
@@ -3894,6 +3886,10 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// empty plan and prints its one line. `cli.main` logs this command with
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
+    let requested = match args.text("date") {
+        Some(date) if !date.is_empty() => Some(iso_date(date)?),
+        _ => None,
+    };
     if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,
@@ -3901,7 +3897,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx, args.text("date"))?;
+        } = super::rust28c::task_plan(ctx, requested.as_deref())?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -3977,20 +3973,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         return Some(plan_output(ctx, started, line));
     }
     let plan = plan_ctx(ctx, false)?;
-    let day = match args.get("date") {
-        crate::args::Value::Missing => plan.today.clone(),
-        crate::args::Value::Text(text) if text.is_empty() => plan.today.clone(),
-        crate::args::Value::Text(text) if day_form(text) && real_day(text) => text.clone(),
-        _ => return None,
-    };
-    // Another day's work hours use that day's offset: only a zone with one
-    // offset all year gives the same minutes.
-    if day != plan.today {
-        let zone = careerbrew_tutor::local_zone(&ctx.root);
-        if !matches!(zone.name(), "UTC" | "Etc/UTC") || plan.offset != 0 {
-            return None;
-        }
-    }
+    let day = requested.unwrap_or_else(|| plan.today.clone());
     let rel = format!("day/plan-{day}.json");
     let root = ctx.root.as_path();
     let plugins = planner_plugins(ctx)?;

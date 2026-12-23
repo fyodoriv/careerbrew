@@ -2596,7 +2596,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else {
         merge(latest)?
     };
-    make_dirs(root, &["work", "feed"])?;
+    if make_dirs(root, &["work", "feed"]).is_none() {
+        return Some(super::rust16::fail(
+            "could not prepare the inbox folders",
+            "US-74",
+        ));
+    }
     if store
         .prepare_write_key()
         .and_then(|()| store.write_text(&path, &body))
