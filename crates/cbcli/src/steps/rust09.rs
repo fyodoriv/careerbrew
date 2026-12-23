@@ -1357,6 +1357,12 @@ pub(super) mod populated {
         if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some()
             || !cfg["token"].as_str()?.starts_with("env:")
             || cfg.get("api").is_some()
+            || cfg.get("feed_queries").is_some_and(|queries| {
+                !queries.is_null()
+                    && queries
+                        .as_array()
+                        .is_none_or(|items| items.iter().any(|item| !item.is_string()))
+            })
             || cfg
                 .get("feed_days")
                 .is_some_and(|v| !matches!(v.as_i64(), Some(1..=365)))

@@ -11200,6 +11200,18 @@ It uses the live source declaration, tracks promises from new rows and runs proj
 Plugin evidence or team files, team ranking defaults, multiple feed connectors, a custom API, other secret backends and Outlook still go to Python.
 Once a pull starts, an error ends that attempt without another pull.
 
+#### Review cases for feed pull (#1683)
+
+- **Hypothesis**: Preserve whole numbers in stored originals, use the two default searches for an empty query list, show the token hint and match the saved cycle identity.
+- **Measurement**: Compare with Python on hosted native-cli using the page and chat fixtures, a revoked token, a large integer and the existing cycle comparison.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1683 and the Python CLI in this checkout (2026).
+
+The live cycle identity uses the same comma and colon separators as Python.
+Stored originals retain large integers. Empty search lists use the default searches.
+A rejected token reports the connector code and the user token hint.
+
 ### Native work feed add with stored records (#1675)
 
 - **Hypothesis**: Rust can ingest valid events alongside stored events and keep their originals without a second run in Python.
