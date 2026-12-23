@@ -286,6 +286,7 @@ __pycache__/
 !/crates/cbcli/tests/voice_grade.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
+!/crates/cbcli/tests/watch_signal.rs
 !/crates/cbcli/tests/startup_checks.rs
 !/crates/cbcli/tests/step_rust1249.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
