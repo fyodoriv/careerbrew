@@ -36,6 +36,7 @@ use careerbrew_reports::stories::{done_tasks, plan_files, top_companies, watch_h
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{Datelike, Duration, NaiveDate};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -315,6 +316,29 @@ fn out_dir() -> Option<String> {
     plain.then_some(dir)
 }
 
+fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
+    !dir.starts_with(root)
+        && super::rust28c_policy::outside_root(dir, root) == Some(true)
+        && !dir.join(name).is_symlink()
+}
+
+fn write_private_export(dir: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
+    if !safe_destination(dir, name, root) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    std::fs::create_dir_all(dir)?;
+    let parent = dir.canonicalize()?;
+    if !safe_destination(&parent, name, root) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    let mut temporary = tempfile::NamedTempFile::new_in(&parent)?;
+    writeln!(temporary, "{text}")?;
+    temporary
+        .persist(parent.join(name))
+        .map_err(|error| error.error)?;
+    Ok(())
+}
+
 fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let repo = repo_root()?;
@@ -353,26 +377,16 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let day = clock.date();
     let week = format!("{}-W{:02}", day.iso_week().year(), day.iso_week().week());
     let dry = args.flag("dry_run");
+    let name = format!("weekly-{week}.json");
     let target = if dry || !on {
         None
     } else {
         let dir = out_dir()?;
-        let root = ctx.root.to_str()?;
-        let resolved = std::fs::canonicalize(&ctx.root).ok()?;
-        let resolved = resolved.to_str()?;
-        let inside = |p: &str| p == root || p.starts_with(&format!("{root}/"));
-        let inside_resolved = |p: &str| p == resolved || p.starts_with(&format!("{resolved}/"));
-        if inside(&dir) || inside_resolved(&dir) {
+        if !safe_destination(Path::new(&dir), &name, &ctx.root) {
             return None;
-        }
-        if let Ok(real) = std::fs::canonicalize(&dir) {
-            if inside_resolved(real.to_str()?) {
-                return None;
-            }
         }
         Some(dir)
     };
-    let name = format!("weekly-{week}.json");
     // The one `say` line goes through `privacy.redact`: served only when
     // no sensitive term matches it.
     let note = match &target {
@@ -399,13 +413,13 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // `write()` collects again: a second review row and event.
             let (id, metrics) = collect(&reader, &vault, &clock, &repo, true)?;
             let text = payload_text(&id, &week, &metrics);
-            std::fs::create_dir_all(&dir).ok()?;
-            let parent = std::fs::canonicalize(&dir).ok()?;
-            let temporary = parent.join(format!(".metrics-native-{}.tmp", std::process::id()));
-            std::fs::write(&temporary, format!("{text}\n")).ok()?;
-            if std::fs::rename(&temporary, parent.join(&name)).is_err() {
-                let _ = std::fs::remove_file(&temporary);
-                return None;
+            if write_private_export(Path::new(&dir), &name, &ctx.root, &text).is_err() {
+                return Some(Outcome {
+                    stdout: "error: could not write weekly metrics to a safe export folder\n".into(),
+                    stderr: String::new(),
+                    code: 2,
+                    emit_event: true,
+                });
             }
             careerbrew_tutor::emit(
                 &ctx.root,
