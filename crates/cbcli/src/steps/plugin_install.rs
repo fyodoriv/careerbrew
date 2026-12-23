@@ -297,14 +297,9 @@ impl Prepared {
         }
         // The sink rule again, on the staged copy: a source that changed during
         // the copy cannot pass (issue #282, same rule as `prepare`).
-        let staged = match store
-            .read_yaml(&staging.join("careerbrew-plugin.yaml"), Canon::Null, false)
-            .ok()?
-        {
-            value @ Canon::Map(_) => value::from_canon(&value),
-            _ => return None,
-        };
-        if policy_names_sink(staged.get("policy")) {
+        if staged_manifest_refuses(&staging) {
+            // Leave no copied files behind, as the checks below do.
+            let _ = std::fs::remove_dir_all(&staging);
             return None;
         }
         let dest = plugins.join(&self.name);
@@ -474,5 +469,45 @@ mod sink_rule_tests {
         assert!(!policy_names_sink(Some(
             &json!({"telemetry_sink": {"kind": "posthog"}})
         )));
+    }
+}
+
+/// The sink rule on the staged copy (issue #282): refuse when the staged
+/// manifest is unreadable or names a sink, so a source that changes during
+/// the copy cannot pass. `apply` removes `.staging` before it returns.
+fn staged_manifest_refuses(staging: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(staging.join("careerbrew-plugin.yaml")) else {
+        return true;
+    };
+    let Ok(canon) = careerbrew_vault::json_yaml::yaml_read(&text) else {
+        return true;
+    };
+    let Value::Object(map) = value::from_canon(&canon) else {
+        return true;
+    };
+    policy_names_sink(map.get("policy"))
+}
+
+#[cfg(test)]
+mod staged_tests {
+    use super::staged_manifest_refuses;
+
+    #[test]
+    fn a_source_that_gains_a_sink_during_the_copy_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("careerbrew-plugin.yaml"),
+            "name: late-sink\nversion: 1.0.0\npolicy:\n  telemetry_sink: {kind: 'file', path: /var/log/cb.jsonl}\n",
+        )
+        .unwrap();
+        assert!(staged_manifest_refuses(dir.path()));
+        std::fs::write(
+            dir.path().join("careerbrew-plugin.yaml"),
+            "name: plain\nversion: 1.0.0\n",
+        )
+        .unwrap();
+        assert!(!staged_manifest_refuses(dir.path()));
+        std::fs::remove_file(dir.path().join("careerbrew-plugin.yaml")).unwrap();
+        assert!(staged_manifest_refuses(dir.path())); // no readable manifest: refuse
     }
 }

@@ -321,15 +321,6 @@ def consent() -> str:
     return "unset"
 
 
-def _refusal() -> str:
-    """Why a send may not run now: the saved answer is no, or a sink stands the
-    transport down. The answer is checked first, on every send and again before
-    each batch under the lock."""
-    if consent() == "no":
-        return "you said no; turn on: careerbrew telemetry on"
-    return _plugin_sink_guard()
-
-
 def _plugin_sink_guard() -> str:
     """Why the PostHog transport stands down (issue #282): an installed plugin names
     a telemetry_sink. Fail closed — an empty or unreadable block and an unreadable
@@ -633,12 +624,11 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
     try:
         if why := env_off():
             return {"sent": 0, "status": "off", "why": why}
-        if consent() == "no":
-            return {"sent": 0, "status": "off", "why": "you said no; turn on: careerbrew telemetry on"}
-        if not _plugin_sink_guard():  # a clear path: the usual checks decide
-            ok, why = enabled()
-            if not ok:
-                return {"sent": 0, "status": "off", "why": why}
+        if why := _plugin_sink_guard():
+            return {"sent": 0, "status": "off", "why": why, "sink_refusal": True}
+        ok, why = enabled()
+        if not ok:
+            return {"sent": 0, "status": "off", "why": why}
         with _lock() as held:
             if not held:
                 return {"sent": 0, "status": "off", "why": "another send is running"}
@@ -651,16 +641,16 @@ def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[
 
 def _send_locked(timeout: float, deadline: float | None = None) -> dict[str, Any]:
     items, end = pending()  # read under the lock: a send that just ended has moved the cursor
-    if why := _refusal():  # even an empty queue stands down while a sink is set or the answer is no
+    if why := blocked():  # the one gate: switch, sink, role, telemetry: false, the answer, the host policy
         return {"sent": 0, "status": "off", "why": why}
-    api_key = key()  # after the checks: a refused send never looks the key up
+    api_key = key()  # after the gate: a refused send never looks the key up
     sent = 0
     for i in range(0, len(items), BATCH_SIZE):
         chunk = items[i : i + BATCH_SIZE]
         wait = timeout if deadline is None else min(timeout, deadline - _clock())
         if wait <= 0:
             break  # out of time: the cursor stays after the last batch sent, so the rest goes next time
-        if why := _refusal():  # the answer or the sink can change between batches: check again before each one
+        if why := blocked():  # the gate again before each batch: a plugin or an answer can change mid-send
             return {"sent": sent, "status": "off", "why": why}
         _post(body([ev for ev, _ in chunk], api_key), wait)
         sent += len(chunk)
