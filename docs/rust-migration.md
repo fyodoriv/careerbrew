@@ -3727,6 +3727,16 @@ outside the native parser still go to Python.
   - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
     loops on Python and fix the executor before enabling them.
   - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
+- **Loop dispatch prediction (#1664, 2026-12-23).**
+  - **Hypothesis:** Reusing the Rust executor removes Python from a free pass,
+    a self-rearming run and an overdue catch-up in supported synthetic homes.
+    Main dispatches all three to Python.
+  - **Measurement:** `cargo test --locked -p careerbrew-cli --test step_rust16 day_loop`.
+    Compare the output, loop state and events against Python.
+  - **Success:** 3/3 cases complete with 0 Python starts and 0 parity differences.
+  - **Pivot:** At 1 required step with no parity-ready Rust implementation,
+    leave that configuration on Python before the first write.
+  - **Anchor:** [Issue #1664](https://github.com/fyodoriv/careerbrew/issues/1664).
 - **Production coverage (#290, 2026-12-14).** All ten route keys already
   select native handlers on main. This slice extends `day.loop`:
   - `end` takes the session lock before the loop lock. It marks owned loops
