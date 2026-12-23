@@ -273,6 +273,10 @@ fn concurrent_decision_is_merged_under_the_lock() {
     )
     .unwrap();
     drop(lock);
+    // The reader holds the pipe open. The view reads the tasks again, so a
+    // plain file takes the path before the pipe gets its text.
+    fs::remove_file(&path).unwrap();
+    fs::write(&path, "tasks: []\n").unwrap();
     tasks.write_all(b"tasks: []\n").unwrap();
     drop(tasks);
     let out = child.wait_with_output().unwrap();

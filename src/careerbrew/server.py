@@ -1655,6 +1655,20 @@ def stop_untracked(port: int, only: set[int] | None = None) -> int:
     return len(ours)
 
 
+def _free_port_for_start(port: int) -> None:
+    """Return once `port` is free: a new server's ping must never be answered by an old one (issue #1200).
+
+    `listening_pids` is empty when lsof times out, so the bind decides and the stop is retried.
+    """
+    stop_untracked(port)
+    deadline = time.monotonic() + 3
+    while not _port_is_free(port):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"the web app did not start on port {port}: another program uses it (fix: careerbrew config set serve_port <free port>, or stop the other one)")
+        time.sleep(0.1)
+        stop_untracked(port)
+
+
 # How long a start waits for a new server to answer. A cold start took 1.5 to 2.4 s alone at load 84 and passed
 # the old 5 s wait in a parallel test run at load 125 (2026-10-25); a server that cannot bind its port exits at once.
 START_WAIT_SECONDS = 20
@@ -1780,7 +1794,7 @@ def start_background(port: int) -> str:
                 _stop([old], sport)
         if st.get("pid") and st.get("port") and int(st["port"]) != port:  # the port setting changed: stop the old one too
             stop_untracked(int(st["port"]), only={int(st["pid"])})
-        stop_untracked(port)
+        _free_port_for_start(port)
         log = paths.sub("logs", "web.log").open("a")  # the server's stdout (the plain URL) goes nowhere
         proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True, env=env)  # noqa: S603
         store.write_json(web_state_path(), {"pid": proc.pid, "port": port, "kind": kind})

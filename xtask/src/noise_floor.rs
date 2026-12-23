@@ -45,10 +45,13 @@ pub const REGISTRY: &[Entry] = &[
         floor: Floor::Unmeasured,
     },
     // Measured on hosted ubuntu-24.04 (task rust-00-measure-noise-floors).
-    // rust-03 on macos-15 stays unmeasured: its CPU noise floors (1.0 s and
-    // 1.5 s) are above the oracle's own p95 (0.8 s to 1.0 s), so the ratio
-    // would never apply and the ceiling would let a candidate run 70% to 110%
-    // slower. A pair is registered at its larger floor.
+    // rust-03 on macos-15 stays unmeasured after two hosted measurements
+    // (runs 50804386091 and 51288566183): its CPU noise floors (1.0 s and
+    // 1.5 s, then 2.3 s and 4.3 s) sit above the oracle's own p95 (0.8 s to
+    // 1.0 s, then 1.1 s to 1.3 s), so the ratio would never apply and the
+    // ceiling would let a candidate run 70% to 110% slower (2026-12-21) and
+    // about 124% to 275% slower (2026-12-23); the 2026-12-23 paired A/A
+    // ratio is 1.151. A pair is registered at its larger floor.
     Entry {
         step: "rust-03",
         os: "linux",

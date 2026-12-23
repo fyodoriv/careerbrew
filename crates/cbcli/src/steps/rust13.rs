@@ -152,15 +152,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.feed.analyze" => one(feed_analyze(args, ctx)?),
         "work.feed.pending" => one(feed_pending(ctx)?),
         "work.feed.rules" => lines(rules(ctx)?),
-        "work.feed.show" => one(no_events(ctx, NO_EVENTS)?),
-        "work.feed.links" => one(no_events(
-            ctx,
-            if args.flag("pending") {
-                "no kept event with links to research"
-            } else {
-                "no kept event has links"
-            },
-        )?),
+        "work.feed.show" => feed_show(args, ctx, &terms),
+        "work.feed.links" => feed_links(args, ctx, &terms),
         "work.feed.open" => open(args, ctx, &terms),
         // The JSON text is one `say` text over several lines.
         "work.team.list" if args.flag("json") => one(team_list(args, ctx)?),
@@ -281,15 +274,258 @@ fn rules(ctx: &Ctx) -> Option<Outcome> {
     done(out)
 }
 
-/// `work feed show` and `work feed links` before any event is stored:
-/// `feed.load()` reads no file and returns no rows.
-fn no_events(ctx: &Ctx, line: &str) -> Option<Outcome> {
+/// The stored feed events, and whether this run prints business text.
+/// None refuses a plugin terminal, a terminal that is not UTF-8 and a row
+/// that Python could read or print another way.
+fn feed_rows(ctx: &Ctx) -> Option<(Vec<serde_json::Value>, bool)> {
+    let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let root = &ctx.root;
-    if !absent(&root.join("work/feed/events.jsonl")) {
+    let path = root.join("work/feed/events.jsonl");
+    let rows = if absent(&path) {
+        Vec::new()
+    } else {
+        use careerbrew_setup::value::from_canon;
+        vault_context()?
+            .store()
+            .read_jsonl(&path, false)
+            .ok()?
+            .iter()
+            .map(from_canon)
+            .collect()
+    };
+    if !rows.iter().all(printable_event) {
         return None;
     }
     make_dirs(root, &["work", "feed"])?;
-    done(format!("{line}\n"))
+    Some((rows, show))
+}
+
+/// The fields `work feed show` and `links` read: each one is one line.
+fn printable_event(row: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    let line = |v: &Value| v.as_str().is_some_and(|s| !s.contains(['\n', '\r']));
+    let lines = |v: &Value| match v {
+        Value::Null => true,
+        Value::Array(items) => items.iter().all(line),
+        _ => false,
+    };
+    ["id", "at", "triage", "source", "title"]
+        .iter()
+        .all(|key| line(&row[*key]))
+        && chrono::DateTime::parse_from_rfc3339(row["at"].as_str().unwrap_or("")).is_ok()
+        && lines(&row["links"])
+        && lines(&row["team"])
+        && row.get("agent_analysis").is_none_or(|a| {
+            a["needs_user"].is_boolean() && line(&a["summary"]) && line(&a["project"])
+        })
+}
+
+/// Whether a plugin or the saved team sets a value the summary reads and
+/// `settings.yaml` does not. The summary reads that file only.
+fn layered_feed_setting(
+    ctx: &Ctx,
+    settings: &serde_json::Map<String, serde_json::Value>,
+) -> Option<bool> {
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    let team = match settings.get("selected_team") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(name) => Some(careerbrew_day::inbox::ctext(name.as_str()?)),
+    };
+    let layers =
+        careerbrew_setup::team_settings::layers(&vault_context()?, team.as_ref(), false).ok()?;
+    Some(
+        [
+            "feed_ask_overdue_hours",
+            "project_priority",
+            "work_days",
+            "work_end",
+            "work_start",
+        ]
+        .iter()
+        .any(|key| layers.contains_key(*key) && !settings.contains_key(*key)),
+    )
+}
+
+/// `work feed show`: counts by triage and source, and with `--show` the
+/// events, one line each.
+fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use careerbrew_feed::feed;
+    let top = usize::try_from(args.int("top").unwrap_or(50)).ok()?;
+    let (rows, show) = feed_rows(ctx)?;
+    if rows.is_empty() {
+        return done(say_text(NO_EVENTS, terms));
+    }
+    let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    if top == 0
+        || settings
+            .get("feed_ask_overdue_hours")
+            .is_some_and(|hours| !hours.is_i64())
+        || layered_feed_setting(ctx, &settings)?
+    {
+        return None;
+    }
+    // The summary counts work hours in this zone. Python reports a zone that
+    // cannot be read.
+    careerbrew_career::when::zone(&careerbrew_career::clock::zone_name(&ctx.root)?).ok()?;
+    let summary = feed::summary(&ctx.root, &rows).ok()?;
+    let triage = ["act", "fyi", "noise", "mine"]
+        .map(|key| format!("{key}={}", summary["triage"][key]))
+        .join(", ");
+    let sources = summary["sources"]
+        .as_object()?
+        .iter()
+        .map(|(key, n)| (key.as_str(), n.to_string()))
+        .collect::<std::collections::BTreeMap<_, _>>()
+        .into_iter()
+        .map(|(key, n)| format!("{key}={n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut out = say_text(
+        &format!(
+            "work feed: {} event(s): {triage}; open asks={} ({} waiting over {} work hours); evidence={}; personal={} (kept out of evidence, the day log, project memory, and the PM update)",
+            summary["events"],
+            summary["open_asks"],
+            summary["open_asks_overdue"],
+            summary["overdue_hours"],
+            summary["evidence"],
+            summary["personal"],
+        ),
+        terms,
+    );
+    out.push_str(&say_text(&format!("by source: {sources}"), terms));
+    if !args.flag("show") {
+        out.push_str(&say_text(
+            "titles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)",
+            terms,
+        ));
+        return done(out);
+    }
+    if !show {
+        out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
+        return done(out);
+    }
+    let personal = args.flag("personal");
+    let pick = if args.flag("open") {
+        feed::open_asks(&ctx.root, Some(&rows), personal).ok()?
+    } else {
+        rows
+    };
+    let wanted = |key: &str, row: &serde_json::Value| {
+        args.text(key)
+            .filter(|want| !want.is_empty())
+            .is_none_or(|want| row[key] == want)
+    };
+    let pick = pick
+        .iter()
+        .filter(|row| {
+            (personal || !truthy_field(row, "personal"))
+                && wanted("triage", row)
+                && wanted("source", row)
+        })
+        .collect::<Vec<_>>();
+    for row in &pick[pick.len().saturating_sub(top)..] {
+        let text = |key: &str| row[key].as_str();
+        let at: String = text("at")?.chars().take(16).collect();
+        let mark = if truthy_field(row, "personal") {
+            " personal"
+        } else {
+            ""
+        };
+        out.push_str(&say_text(
+            &format!(
+                "- {} [{}] {:<9} {}  ({}){mark}",
+                at.replace('T', " "),
+                text("triage")?,
+                text("source")?,
+                text("title")?,
+                text("id")?,
+            ),
+            terms,
+        ));
+    }
+    done(out)
+}
+
+/// `work feed links`: the kept events with links, and the links to research.
+fn feed_links(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use careerbrew_feed::feed::needs_research;
+    let top = usize::try_from(args.int("top").unwrap_or(50)).ok()?;
+    let (rows, show) = feed_rows(ctx)?;
+    let pending = args.flag("pending");
+    let rows = rows
+        .iter()
+        .filter(|row| {
+            if pending {
+                !needs_research(row).is_empty()
+            } else {
+                row["links"]
+                    .as_array()
+                    .is_some_and(|links| !links.is_empty())
+                    && row["triage"] != "noise"
+                    && !truthy_field(row, "personal")
+            }
+        })
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
+        let none = if pending {
+            "no kept event with links to research"
+        } else {
+            "no kept event has links"
+        };
+        return done(say_text(none, terms));
+    }
+    if top == 0 {
+        return None;
+    }
+    let open: usize = rows.iter().map(|row| needs_research(row).len()).sum();
+    let mut out = say_text(
+        &format!(
+            "{} kept event(s) with links; {open} link(s) not researched yet",
+            rows.len()
+        ),
+        terms,
+    );
+    for row in &rows[rows.len().saturating_sub(top)..] {
+        let todo = needs_research(row);
+        let team = row["team"]
+            .as_array()
+            .filter(|team| show && !team.is_empty())
+            .map(|team| {
+                let names = team.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>();
+                format!("  team: {}", names.join(", "))
+            })
+            .unwrap_or_default();
+        out.push_str(&say_text(
+            &format!(
+                "- {}  {} link(s), {} to research{team}",
+                row["id"].as_str()?,
+                row["links"].as_array().map_or(0, Vec::len),
+                todo.len()
+            ),
+            terms,
+        ));
+        for url in todo.iter().filter(|_| show) {
+            out.push_str(&say_text(&format!("    {url}"), terms));
+        }
+    }
+    if !show {
+        out.push_str(&say_text(&format!("links hidden: {HIDDEN}"), terms));
+    }
+    out.push_str(&say_text(
+        "research one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)",
+        terms,
+    ));
+    done(out)
+}
+
+/// Python's `row.get(key)` as a condition.
+fn truthy_field(row: &serde_json::Value, key: &str) -> bool {
+    careerbrew_career::truthy(row.get(key))
 }
 
 /// `work feed open` checks `may_show_business()` before it reads anything.
@@ -2077,7 +2313,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let created = careerbrew_career::when::iso_seconds(&at);
     let mut fresh = Vec::new();
-    let mut reasons = std::collections::BTreeSet::new();
     let mut ids = std::collections::BTreeSet::new();
     let mut proposed = Vec::new();
     // Open tasks with no competency: (id, title, who added it).
@@ -2118,8 +2353,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             || !tid
                 .strip_prefix('t')
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            // Python's `str.split()`: a tab and a space are one reason.
-            || !reasons.insert(careerbrew_day::words(why).join(" ").chars().take(500).collect::<String>())
             || !ids.insert(tid.to_owned())
         {
             return None;
@@ -2175,6 +2408,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
+    let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
     let merge = |items| {
         merge_inbox(
             items,
@@ -2183,7 +2417,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             signals.as_ref(),
             &created,
             args,
-            (terms, show),
+            (terms, show, &view),
         )
     };
     let checked = merge(stored)?;
@@ -2226,6 +2460,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     done(stdout)
 }
 
+/// `inbox::open_view` over the merged items: the open items and their groups.
+type OpenView<'a> = &'a dyn Fn(&[Canon]) -> Option<(Vec<Canon>, Vec<Canon>)>;
+
 struct Refresh {
     body: String,
     stdout: String,
@@ -2241,7 +2478,7 @@ fn merge_inbox(
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
     args: &Parsed,
-    (terms, show): (&[String], bool),
+    (terms, show, view): (&[String], bool, OpenView),
 ) -> Option<Refresh> {
     let mut items = Vec::new();
     let asks = fresh
@@ -2287,10 +2524,7 @@ fn merge_inbox(
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
     };
-    let open: Vec<_> = items
-        .iter()
-        .filter(|item| cstr(item, "status") == Some("open"))
-        .collect();
+    let (open, groups) = view(&items)?;
     if open.len() > 100 {
         return None;
     }
@@ -2302,46 +2536,14 @@ fn merge_inbox(
     let body = inbox::inbox_json(&items).ok()?;
     // `getattr(a, "group", None) or ""`: an empty value is no group.
     let group = args.text("group").filter(|g| !g.is_empty());
-    let mut stdout = String::new();
-    match group {
-        Some(group) => stdout.push_str(&say_text(
-            &format!("no open group {group} (see: careerbrew day inbox)"),
+    let mut stdout = inbox_lines(&open, &groups, group, show, terms)?;
+    if expired > 0 && group.is_none() {
+        stdout.push_str(&say_text(
+            &format!(
+                "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
+            ),
             terms,
-        )),
-        None => {
-            for item in &open {
-                if show {
-                    stdout.push_str(&shown_lines(item, terms)?);
-                    continue;
-                }
-                let id = cstr(item, "id")?;
-                if cstr(item, "type") == Some("question") {
-                    let kind = cstr(item, "kind")?;
-                    stdout.push_str(&say_text(
-                        &format!("question {id:<20} {kind}  (answer)"),
-                        terms,
-                    ));
-                    continue;
-                }
-                let label = if let Some((_, task)) = proposed.iter().find(|(key, _)| key == id) {
-                    format!("agent-task {}", cstr(task, "id")?)
-                } else {
-                    "goal".to_owned()
-                };
-                stdout.push_str(&say_text(
-                    &format!("proposal {id:<20} {label}  (accept or dismiss)"),
-                    terms,
-                ));
-            }
-            if expired > 0 {
-                stdout.push_str(&say_text(
-                    &format!(
-                        "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
-                    ),
-                    terms,
-                ));
-            }
-        }
+        ));
     }
     if open.is_empty() {
         stdout.push_str(&say_text("nothing to decide or answer", terms));
@@ -2422,48 +2624,132 @@ fn competency_questions(
     Some(out)
 }
 
-/// One open item as a terminal prints it. A goal suggestion and a
-/// competency question only: other kinds carry links and groups, which are
-/// not ported yet.
-fn shown_lines(item: &Canon, terms: &[String]) -> Option<String> {
-    if cstr(item, "kind") == Some("competency")
-        && cstr(item, "type") == Some("question")
-        && super::rust14::get(item, "group").is_none()
-    {
-        let (id, text) = (cstr(item, "id")?, cstr(item, "text")?);
-        return Some(say_text(
-            &format!("question {id:<20} {text}  (answer)"),
+/// A printed text of one line. A text of more lines is not ported yet.
+fn one_text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
+    cstr(value, key).filter(|text| !text.contains(['\n', '\r']))
+}
+
+/// `_say_inbox`: one line for each group, then each other item. A terminal
+/// with no plugin also gets the texts, the links and what each answer does.
+fn inbox_lines(
+    open: &[Canon],
+    groups: &[Canon],
+    group: Option<&str>,
+    show: bool,
+    terms: &[String],
+) -> Option<String> {
+    use super::rust14::{get, int};
+    let member = |item: &Canon| {
+        cstr(item, "group")
+            .filter(|g| !g.is_empty())
+            .map(str::to_owned)
+    };
+    let mut out = String::new();
+    let items: Vec<&Canon> = match group {
+        Some(group) => {
+            let items: Vec<&Canon> = open
+                .iter()
+                .filter(|i| member(i).as_deref() == Some(group))
+                .collect();
+            if items.is_empty() {
+                return Some(say_text(
+                    &format!("no open group {group} (see: careerbrew day inbox)"),
+                    terms,
+                ));
+            }
+            items
+        }
+        None => {
+            for row in groups {
+                let id = cstr(row, "id")?;
+                let count = int(get(row, "count"))?;
+                let label = if show {
+                    one_text(row, "label")?
+                } else {
+                    cstr(row, "kind")?
+                };
+                out.push_str(&say_text(
+                    &format!("group    {id:<20} {label}  ({count} alike: day accept-all or dismiss-all {id} --yes --count {count})"),
+                    terms,
+                ));
+                if show {
+                    let why = one_text(row, "why")?;
+                    let from = one_text(row, "added_by")?;
+                    let accept = one_text(row, "accept")?;
+                    let dismiss = one_text(row, "dismiss")?;
+                    out.push_str(&say_text(
+                        &format!("         why: {why}\n         from: {from}\n         accept all: {accept}\n         dismiss all: {dismiss}\n         each: careerbrew day inbox --group {id}"),
+                        terms,
+                    ));
+                }
+            }
+            open.iter().filter(|i| member(i).is_none()).collect()
+        }
+    };
+    for item in items {
+        let id = cstr(item, "id")?;
+        let kind = cstr(item, "type")?;
+        let proposal = kind == "proposal";
+        let verb = if proposal {
+            "accept or dismiss"
+        } else {
+            "answer"
+        };
+        let text = if show {
+            one_text(item, "text")?.to_owned()
+        } else {
+            let mut text = cstr(item, "kind")?.to_owned();
+            if text == "agent-task" {
+                let task = get(item, "data").and_then(|d| cstr(d, "task"));
+                if let Some(task) = task.filter(|t| {
+                    t.strip_prefix('t')
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                }) {
+                    text = format!("{text} {task}");
+                }
+            }
+            text
+        };
+        out.push_str(&say_text(
+            &format!("{kind:<8} {id:<20} {text}  ({verb})"),
+            terms,
+        ));
+        if !(show && proposal) {
+            continue;
+        }
+        let why = one_text(item, "why")?;
+        let from = one_text(item, "added_by")?;
+        out.push_str(&say_text(
+            &format!("         why: {why}\n         from: {from}"),
+            terms,
+        ));
+        match get(item, "links") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::List(links)) => {
+                for link in links {
+                    let (label, url) = (one_text(link, "label")?, one_text(link, "url")?);
+                    let line = if label == url {
+                        format!("         link: {url}")
+                    } else {
+                        format!("         link: {label} {url}")
+                    };
+                    out.push_str(&say_text(&line, terms));
+                }
+            }
+            Some(_) => return None,
+        }
+        if let Some(done) = get(item, "maybe_done").filter(|d| inbox::truthy(d)) {
+            let what = one_text(done, "what")?;
+            out.push_str(&say_text(&format!("         maybe done: {what}"), terms));
+        }
+        let accept = one_text(item, "accept")?;
+        let dismiss = one_text(item, "dismiss")?;
+        out.push_str(&say_text(
+            &format!("         accept: {accept}\n         dismiss: {dismiss}"),
             terms,
         ));
     }
-    goal_lines(item, terms)
-}
-
-/// A goal suggestion with its texts.
-fn goal_lines(item: &Canon, terms: &[String]) -> Option<String> {
-    use super::rust14::{get, int};
-    if cstr(item, "kind") != Some("goal")
-        || cstr(item, "type") != Some("proposal")
-        || get(item, "group").is_some()
-        || get(item, "maybe_done").is_some()
-    {
-        return None;
-    }
-    let minutes = match get(get(item, "data")?, "minutes_per_day") {
-        None => 30,
-        value => int(value)?,
-    };
-    let (id, text, why) = (cstr(item, "id")?, cstr(item, "text")?, cstr(item, "why")?);
-    Some(
-        [
-            format!("proposal {id:<20} {text}  (accept or dismiss)"),
-            format!("         why: {why}\n         from: careerbrew: your promotion gaps"),
-            format!("         accept: Adds it to your upcoming goals (Goals view), with {minutes} minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are."),
-        ]
-        .iter()
-        .map(|line| say_text(line, terms))
-        .collect(),
-    )
+    Some(out)
 }
 
 // ---------- wave 9: work task (an agent's proposal) ----------

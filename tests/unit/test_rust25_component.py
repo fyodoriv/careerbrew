@@ -530,6 +530,51 @@ def test_a_stable_case_is_asked_once_so_a_real_difference_still_fails(monkeypatc
     assert answers["python"] != answers["native"]
 
 
+def test_no_cache_warmer_writes_the_shown_draft_between_the_two_saves(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """#1777: a warmer rebuilt the PM view and replaced the shown draft after one server saved and before the other did."""
+    from careerbrew import server, store
+
+    oracle = _oracle_module()
+    env = synthetic_env(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    root = tmp_path / "data"
+    oracle.seed(root)
+    case = next(c for c in FIXTURE["cases"] if c["id"] == "pm-draft-save")
+    token = FIXTURE["seed"]["token"]["token"]
+    ports = [oracle._free_port(), oracle._free_port()]
+    # The two Python processes of a forward run: the Python server, and the child of the native front.
+    commands = [
+        [sys.executable, "-I", "-B", str(ORACLE), "--serve-python", str(ports[0])],
+        [str(oracle.python_handler(root)), "-m", "careerbrew", "serve", "--port", str(ports[1])],
+    ]
+    procs = [subprocess.Popen(c, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for c in commands]
+    try:
+        for port, proc in zip(ports, procs, strict=True):
+            oracle._wait(port, token, proc)
+        oracle.apply_setup(root, case["setup"])
+        shown = root / "day" / "pm-shown-2026-11-20.json"
+        set_up = store.read_text(shown)
+        time.sleep(3 * server.WARM_POLL_SECONDS)  # a warmer writes within one poll of the setup
+        assert store.read_text(shown) == set_up
+        oracle.clear_setup(root, case["setup"])
+        ping = {"method": "GET", "path": "/api/ping", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+        for port in ports:
+            assert oracle.normalize("ping", oracle.send_case(ping, port, token), port)["body"]["warm"] == "off"
+        answers = oracle._ask_each(root, case, token, ports[0], ports[1])
+        assert answers["python"] == answers["native"]
+        assert answers["python"]["body"] == {"saved": True, "edited": True}
+        # A page the front wrongly forwards comes from the handler: it must fail the comparison.
+        for path in ("/", "/assets/app.js"):
+            page = oracle._ask_both({"id": "page", "method": "GET", "path": path, "headers": [["Host", "127.0.0.1:{port}"]]}, token, ports[0], ports[1])
+            assert page["python"]["status"] == page["native"]["status"] == 200, path
+            assert page["native"]["body"]["text"] == "handler: " + page["python"]["body"]["text"], path
+    finally:
+        for proc in procs:
+            proc.terminate()
+            proc.communicate(timeout=10)
+
+
 PORTED_VIEWS = (
     "agents-empty",
     "agents-empty-stored",
