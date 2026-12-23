@@ -223,6 +223,32 @@ fn start_hands_over_before_any_write_for_a_server_of_the_other_kind() {
     assert_eq!(tree(), before);
 }
 
+/// A port another program holds: the native `start` names it, exits 2 and
+/// stops nothing. This process holds the port, so `lsof` names it.
+#[test]
+fn start_names_the_program_that_holds_the_web_port() {
+    strict(NOW);
+    let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    let mut h = home("rust28j-web", port, vec![PLAIN]);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let mut cmd = Command::new(BIN);
+    cmd.args(["start", "--no-watch", "--no-refresh"]);
+    base(&mut cmd, &h);
+    let out = cmd
+        .env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+        .output()
+        .unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    let want = format!(
+        "pid {} uses it and is not a careerbrew server",
+        std::process::id()
+    );
+    assert!(said.contains(&want), "{said}");
+    assert!(!h.data.join("day/web.json").exists());
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]
