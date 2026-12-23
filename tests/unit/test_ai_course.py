@@ -1,6 +1,5 @@
 """The AI engineering exercises and the script that fetches the reading course."""
 
-import importlib.util
 import os
 import re
 import subprocess
@@ -57,26 +56,6 @@ def test_the_course_script_never_changes_a_folder_it_did_not_make(tmp_path):
     assert str(mine) in done.stderr
     assert _git(mine, "config", "remote.origin.url") == "https://example.com/mine.git"
     assert sorted(p.name for p in course.iterdir()) == ["agents-course"]
-
-
-def _mutation_script():
-    path = paths.REPO_ROOT / "scripts" / "mutate-exercises.py"
-    spec = importlib.util.spec_from_file_location("mutate_exercises", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.mark.parametrize("order", range(201, 252))
-def test_the_tests_of_an_ai_exercise_refuse_a_nearly_right_answer(order, monkeypatch):
-    script = _mutation_script()
-    monkeypatch.setattr(exercises, "CPU_SECONDS", 2)  # a mutant that loops for ever counts as caught
-    ex = next(e for e in exercises.load() if e["order"] == order)
-    listed = yaml.safe_load(script.EQUIVALENT.read_text(encoding="utf-8"))
-    _, _, survivors, stale = script.measure(ex, listed.get(ex["id"], []))
-    assert stale == []
-    assert survivors == []  # add a test, or list the change in the file of equivalent mutants
 
 
 # The course is also read at work, so its text does not talk about interviews or a job hunt.

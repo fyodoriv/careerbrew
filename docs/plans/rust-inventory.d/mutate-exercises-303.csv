@@ -1,0 +1,2 @@
+xtask/src/mutate_exercises.rs,keep-native,rust-00,Change each reference solution of an exercise and prove its tests fail
+xtask/tests/mutate_exercises.rs,keep-native,rust-00,Mutation check output and the AI exercise test strength

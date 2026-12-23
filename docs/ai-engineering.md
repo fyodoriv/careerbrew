@@ -37,15 +37,16 @@ The card heading `## In the interview` is the one exception: every deck shares i
 
 ## Exercise tests refuse a nearly right answer
 
-`scripts/mutate-exercises.py` makes small changes to each reference solution and runs the exercise's tests on each one.
+`cargo xtask mutate-exercises` makes small changes to each reference solution and runs the exercise's tests on each one.
 It changes comparisons, whole numbers, `and` and `or`, `not`, `min` and `max`.
+The solutions run under `python3`; set `CAREERBREW_PYTHON` to use another one.
 
 ```
-uv run python scripts/mutate-exercises.py                # all AI exercises
-uv run python scripts/mutate-exercises.py fuse-rankings  # one exercise
+cargo xtask mutate-exercises                # all AI exercises
+cargo xtask mutate-exercises fuse-rankings  # one exercise
 ```
 
-The hosted tests run the same check on every AI exercise, and no change may pass.
+The hosted tests (`xtask/tests/mutate_exercises.rs`) run the same check on every AI exercise, and no change may pass.
 When one passes, add a test.
 If the change answers like the reference, list it with one line of why in `scripts/mutate-exercises-equivalent.yaml`.
 
