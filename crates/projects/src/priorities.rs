@@ -58,13 +58,14 @@ pub fn parse_link(value: &str) -> Value {
     json!({"label": "", "url": crate::chars(&value, 300)})
 }
 
+/// `priorities._short`: the host and the last path part, as `urlsplit` reads
+/// them. The query, the fragment, a user name and a port are left out. A URL
+/// with no host stays as written.
 fn short(url: &str) -> String {
     if !is_web(url) {
         return url.into();
     }
     let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
-    // As `urlsplit`: a query or fragment is no part of the path, and
-    // `hostname` drops the user and the port and lowers the case.
     let rest = rest.split(['?', '#']).next().unwrap_or_default();
     let mut parts = rest.split('/');
     let netloc = parts.next().unwrap_or_default();
@@ -74,6 +75,9 @@ fn short(url: &str) -> String {
         None => host.split(':').next(),
     };
     let host = host.unwrap_or_default().to_lowercase();
+    if host.is_empty() {
+        return url.into();
+    }
     let path = parts.filter(|part| !part.is_empty()).collect::<Vec<_>>();
     match path.as_slice() {
         [] => host,
