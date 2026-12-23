@@ -292,4 +292,4 @@ POST /api/notifications/*,Accept a task from the current feed analysis and refus
 GET /api/daylog,Rebuild the log in a home with saved Indie records and approval receipts.,crates/cbcli/src/steps/rust28c_daylog.rs::save,normal,done,#1923
 GET /api/jobs;GET /api/jobs/search;POST /api/jobs/choose,Keep the newest supported liveness verdict when the ledger also holds broken rows.,crates/career/src/strategy.rs::reports,normal,done,#1923
 GET /api/indie,Show saved command and Stripe metrics from a fresh cache without refreshing either source.,crates/web/src/work_rest/indie/local.rs::cache,normal,done,#1923
-295,GET /api/indie,Collect two cold command metrics in the checkout and reuse both saved samples on the next request.,crates/web/src/work_rest/indie/local.rs::cache;crates/web/src/work_rest/indie.rs::Board::save,normal,done,#1923
+GET /api/indie,Collect two cold command metrics in the checkout and reuse both saved samples on the next request.,crates/web/src/work_rest/indie/local.rs::cache;crates/web/src/work_rest/indie.rs::Board::save,normal,done,#1923
