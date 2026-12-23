@@ -26,7 +26,9 @@ use super::{
     truthy, workflow_rows, J,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::{local_path, plan_locks, plan_with, plugin_steps, step_source, Opts};
+use crate::steps::rust15::{
+    local_path, plan_locks, plan_locks_ready, plan_with, plugin_steps, step_source, Opts,
+};
 use crate::steps::rust16::business_hidden;
 use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel};
 use crate::steps::Ctx;
@@ -650,6 +652,15 @@ fn question_public(q: &Value) -> Option<O> {
 }
 
 pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let mut started = false;
+    build_run(args, ctx, &mut started).or_else(|| {
+        started.then(|| {
+            crate::steps::rust16::fail("could not finish reading the work-day plan", "US-94")
+        })
+    })
+}
+
+fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     use chrono::Datelike;
     // `may_show_business()`: true on the owner's terminal.
     let hidden = business_hidden(ctx);
@@ -662,6 +673,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            team: true,
             used: true,
             ended: true,
             stamped: true,
@@ -865,10 +877,6 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         add(source.clone(), format!("step:{name}"), false);
     }
 
-    // Writes start here: `plan.build` takes the sent-day lock and the
-    // feed lock (`pm_promises.view`).
-    plan_locks(root, &plan)?;
-
     if !json {
         let mut text = format!(
             "{title} ({role_text} machine): {} step(s); {} done, {} running, {} waiting, {} blocked, {} failed, {} need(s) you\n",
@@ -946,6 +954,9 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ));
         }
         text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
+        plan_locks_ready(root, &plan)?;
+        *started = true;
+        plan_locks(root, &plan)?;
         return Some(crate::steps::rust16::out(text, 0));
     }
 
@@ -1153,16 +1164,11 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .filter(|row| careerbrew_sessions::sessions::session_state(row, day) == "live")
         .filter_map(|row| row["project"].as_str().map(str::to_owned))
         .collect();
-    let is_workday = |date: chrono::NaiveDate| {
-        let weekday = date.weekday().num_days_from_monday();
-        settings
-            .get("work_days")
-            .and_then(Value::as_array)
-            .map_or(weekday < 5, |days| {
-                days.iter()
-                    .any(|day| day.as_u64() == Some(u64::from(weekday)))
-            })
-    };
+    let is_workday = |date| plan.is_workday(date);
+    // Read the sent update and project snapshot together under the same
+    // two locks Python takes, in the same order.
+    plan_locks_ready(root, &plan)?;
+    *started = true;
     let view = careerbrew_day::promises::view::view(root, day, &is_workday, &live).ok()?;
     let view = if hidden {
         careerbrew_day::promises::view::public(view)

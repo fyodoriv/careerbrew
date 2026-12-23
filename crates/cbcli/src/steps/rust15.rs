@@ -123,7 +123,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let ladders = plugins
                 .iter()
                 .any(|p| p.manifest["provides"].get("ladders").is_some());
-            if !ctx.team_layers()?.is_empty() || (name == "day.end" && ladders) {
+            if (name == "day.end" && (ladders || !ctx.team_layers()?.is_empty()))
+                || (name.starts_with("day.question.") && !ctx.team_layers()?.is_empty())
+            {
                 return None;
             }
         } else if plugins.iter().any(|p| {
@@ -1293,6 +1295,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
     };
     map.iter().all(|(key, value)| match key.as_str() {
         "timezone" => true,
+        "selected_team" if opts.team => value.is_null() || value.is_string(),
         // `day render` writes no page only with `run_pages` off.
         "run_pages" => {
             value.as_bool() == Some(true) || (opts.pages_off && value.as_bool() == Some(false))
@@ -1487,21 +1490,40 @@ pub(super) struct Plan {
     stages: usize,
     names: Vec<String>,
     pub(super) prior: String,
+    work_days: Vec<u64>,
     /// The installed plugins, whose steps the plan holds.
     pub(super) installed: Vec<Installed>,
+}
+
+impl Plan {
+    pub(super) fn is_workday(&self, date: chrono::NaiveDate) -> bool {
+        self.work_days.contains(&weekday(date))
+    }
+}
+
+fn weekday(date: chrono::NaiveDate) -> u64 {
+    use chrono::Datelike;
+    u64::from(date.weekday().num_days_from_monday())
 }
 
 /// Builds the plan's steps as Python does, or None when Python could read
 /// the home differently. Writes nothing (it pins the clock variables).
 fn plan(ctx: &Ctx) -> Option<Plan> {
-    plan_with(ctx, day_opts())
+    plan_with(
+        ctx,
+        Opts {
+            team: true,
+            ..day_opts()
+        },
+    )
 }
 
-fn writable_plan(ctx: &Ctx) -> Option<Plan> {
+fn writable_plan(ctx: &Ctx, team: bool) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
             linked_day: true,
+            team,
             ..day_opts()
         },
     )
@@ -1547,6 +1569,7 @@ pub(super) struct Opts {
     /// The day writers accept a healthy directory link at day/.
     pub(super) linked_day: bool,
     pub(super) extra_rows: bool,
+    pub(super) team: bool,
 }
 
 impl Opts {
@@ -1594,14 +1617,32 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root)?;
     }
-    // `day start` and `day run` read settings a team may set.
-    if opts.started && !installed.is_empty() && !ctx.team_layers()?.is_empty() {
-        return None;
-    }
     let settings = pin_clock(root)?;
     if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
     }
+    let layers = if opts.team && !installed.is_empty() {
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let selected = settings
+            .get("selected_team")
+            .map(careerbrew_setup::value::to_canon);
+        careerbrew_setup::team_settings::layers(&vault, selected.as_ref(), false).ok()?
+    } else {
+        Default::default()
+    };
+    let days = settings.get("work_days").cloned().or_else(|| {
+        layers
+            .get("work_days")
+            .map(|(days, _)| careerbrew_setup::value::from_canon(days))
+    });
+    let work_days = match days {
+        Some(days) => days
+            .as_array()?
+            .iter()
+            .map(Value::as_u64)
+            .collect::<Option<Vec<_>>>()?,
+        None => vec![0, 1, 2, 3, 4],
+    };
     let day = careerbrew_workday::today();
     let mut at = day;
     for n in 0..=CARRY_DAYS {
@@ -1658,21 +1699,14 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
     let prior = careerbrew_day::promises::view::previous_workday(day, &|date| {
-        use chrono::Datelike;
-        let weekday = date.weekday().num_days_from_monday();
-        settings
-            .get("work_days")
-            .and_then(Value::as_array)
-            .map_or(weekday < 5, |days| {
-                days.iter()
-                    .any(|day| day.as_u64() == Some(u64::from(weekday)))
-            })
+        work_days.contains(&weekday(date))
     });
     Some(Plan {
         steps,
         stages,
         names,
         prior: prior.to_string(),
+        work_days,
         installed,
     })
 }
@@ -1694,17 +1728,44 @@ pub(super) fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
     lock_plan_inputs(root, &plan.prior)
 }
 
+fn plan_lock_paths(root: &Path, prior: &str) -> [std::path::PathBuf; 2] {
+    [
+        root.join(format!("day/.pm-sent-{prior}.lock")),
+        root.join("work/feed/.lock"),
+    ]
+}
+
+/// Reject a known bad lock or parent before creating either lock file.
+pub(super) fn plan_locks_ready(root: &Path, plan: &Plan) -> Option<()> {
+    use std::io::ErrorKind::NotFound;
+    for path in plan_lock_paths(root, &plan.prior) {
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.is_file() => {}
+            Err(error) if error.kind() == NotFound => {}
+            _ => return None,
+        }
+        for parent in path
+            .ancestors()
+            .skip(1)
+            .take_while(|parent| *parent != root)
+        {
+            match std::fs::metadata(parent) {
+                Ok(meta) if meta.is_dir() => {}
+                Err(error) if error.kind() == NotFound => {}
+                _ => return None,
+            }
+        }
+    }
+    Some(())
+}
+
 pub(super) fn lock_plan_inputs(root: &Path, prior: &str) -> Option<()> {
-    for (dir, name) in [
-        ("day", format!(".pm-sent-{prior}.lock")),
-        ("work/feed", ".lock".to_owned()),
-    ] {
-        let dir = root.join(dir);
-        std::fs::create_dir_all(&dir).ok()?;
+    for path in plan_lock_paths(root, prior) {
+        std::fs::create_dir_all(path.parent()?).ok()?;
         std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(dir.join(name))
+            .open(path)
             .ok()?;
     }
     Some(())
@@ -1787,7 +1848,6 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
     let handled = careerbrew_workday::status::handled(root, day).ok()?;
-    plan_locks(root, &plan)?;
     let counts = careerbrew_workday::status::counts(&rows);
     let count = |key: &str| counts.get(key).copied();
     let weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -1872,6 +1932,10 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     text.push_str("agents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n");
+    plan_locks_ready(root, &plan)?;
+    if plan_locks(root, &plan).is_none() {
+        return Some(day_write_recovery());
+    }
     Some(out(text, 0))
 }
 
@@ -1927,95 +1991,100 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let minutes = step.get("timeout").and_then(Value::as_i64)?;
         limits.push((name.to_owned(), minutes));
     }
-    plan_locks(root, &plan)?;
-    let got = careerbrew_workexec::gate::check(root, &plan.steps, day).ok()?;
-    let checked = got.get("checked").and_then(Value::as_i64)?;
-    let retry = value_names(got.get("retry"))?;
-    let failed = value_names(got.get("failed"))?;
-    let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
-    // A failed preflight check holds every step.
-    let ready = if findings.is_empty() {
-        careerbrew_workday::stages::ready(&plan.steps, &rows)
-    } else {
-        Vec::new()
-    };
-    let code = i32::from(!findings.is_empty());
-    let mut text = String::new();
-    if args.flag("json") {
-        text.push_str(&format!("{{\"checked\": {checked}, \"retry\": "));
-        json_names(&retry, &mut text);
-        text.push_str(", \"failed\": ");
-        json_names(&failed, &mut text);
-        text.push_str(", \"ready\": ");
-        json_names(&ready, &mut text);
-        if !findings.is_empty() {
-            text.push_str(", \"preflight\": ");
-            // A finding names plugin paths and steps, so each one is redacted
-            // as a `say` text. Keys and step names stay as Python prints them.
-            let shown: Vec<String> = findings
+    plan_locks_ready(root, &plan)?;
+    let answer = (|| {
+        plan_locks(root, &plan)?;
+        let got = careerbrew_workexec::gate::check(root, &plan.steps, day).ok()?;
+        let checked = got.get("checked").and_then(Value::as_i64)?;
+        let retry = value_names(got.get("retry"))?;
+        let failed = value_names(got.get("failed"))?;
+        let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
+        // A failed preflight check holds every step.
+        let ready = if findings.is_empty() {
+            careerbrew_workday::stages::ready(&plan.steps, &rows)
+        } else {
+            Vec::new()
+        };
+        let code = i32::from(!findings.is_empty());
+        let mut text = String::new();
+        if args.flag("json") {
+            text.push_str(&format!("{{\"checked\": {checked}, \"retry\": "));
+            json_names(&retry, &mut text);
+            text.push_str(", \"failed\": ");
+            json_names(&failed, &mut text);
+            text.push_str(", \"ready\": ");
+            json_names(&ready, &mut text);
+            if !findings.is_empty() {
+                text.push_str(", \"preflight\": ");
+                // A finding names plugin paths and steps, so each one is redacted
+                // as a `say` text. Keys and step names stay as Python prints them.
+                let shown: Vec<String> = findings
+                    .iter()
+                    .map(|f| say_text(f, terms).trim_end_matches('\n').to_owned())
+                    .collect();
+                json_names(&shown, &mut text);
+            }
+            if held {
+                text.push_str(", \"wrap_up\": {\"at\": ");
+                crate::render::py_string(&wrap_at, &mut text);
+                text.push_str(", \"phase\": ");
+                crate::render::py_string(&wrap_phase, &mut text);
+                text.push_str(", \"command\": ");
+                crate::render::py_string(&wrap_command, &mut text);
+                text.push_str(if wrap_hold {
+                    ", \"hold\": true, \"end_at\": "
+                } else {
+                    ", \"hold\": false, \"end_at\": "
+                });
+                crate::render::py_string(&wrap_end, &mut text);
+                text.push('}');
+            }
+            text.push_str("}\n");
+            return Some(out(text, code));
+        }
+        let limit = |step: &str| {
+            limits
                 .iter()
-                .map(|f| say_text(f, terms).trim_end_matches('\n').to_owned())
-                .collect();
-            json_names(&shown, &mut text);
+                .find(|(name, _)| name == step)
+                .map(|(_, n)| *n)
+        };
+        let most = careerbrew_workexec::gate::MAX_ATTEMPTS;
+        for finding in &findings {
+            text.push_str(&say_text(finding, terms));
+        }
+        for step in &retry {
+            let n = limit(step)?;
+            let line = format!(
+                "  {step} timed out after {n} min: retry {most} of {most} (run {step} again)"
+            );
+            text.push_str(&say_text(&line, terms));
+        }
+        for step in &failed {
+            let n = limit(step)?;
+            let line = format!("  {step} timed out again after {n} min: failed (tool); careerbrew day run shows its next action");
+            text.push_str(&say_text(&line, terms));
         }
         if held {
-            text.push_str(", \"wrap_up\": {\"at\": ");
-            crate::render::py_string(&wrap_at, &mut text);
-            text.push_str(", \"phase\": ");
-            crate::render::py_string(&wrap_phase, &mut text);
-            text.push_str(", \"command\": ");
-            crate::render::py_string(&wrap_command, &mut text);
-            text.push_str(if wrap_hold {
-                ", \"hold\": true, \"end_at\": "
-            } else {
-                ", \"hold\": false, \"end_at\": "
-            });
-            crate::render::py_string(&wrap_end, &mut text);
-            text.push('}');
+            text.push_str(&say_text(
+                "automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.",
+                terms,
+            ));
         }
-        text.push_str("}\n");
-        return Some(out(text, code));
-    }
-    let limit = |step: &str| {
-        limits
-            .iter()
-            .find(|(name, _)| name == step)
-            .map(|(_, n)| *n)
-    };
-    let most = careerbrew_workexec::gate::MAX_ATTEMPTS;
-    for finding in &findings {
-        text.push_str(&say_text(finding, terms));
-    }
-    for step in &retry {
-        let n = limit(step)?;
-        let line =
-            format!("  {step} timed out after {n} min: retry {most} of {most} (run {step} again)");
-        text.push_str(&say_text(&line, terms));
-    }
-    for step in &failed {
-        let n = limit(step)?;
-        let line = format!("  {step} timed out again after {n} min: failed (tool); careerbrew day run shows its next action");
-        text.push_str(&say_text(&line, terms));
-    }
-    if held {
-        text.push_str(&say_text(
-            "automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.",
-            terms,
-        ));
-    }
-    let shown = if ready.is_empty() {
-        "none".to_owned()
-    } else {
-        ready.join(", ")
-    };
-    text.push_str(&say_text(&format!("ready: {shown}"), terms));
-    let total = format!(
-        "work day check: {checked} running, {} to retry, {} failed after a timeout",
-        retry.len(),
-        failed.len()
-    );
-    text.push_str(&say_text(&total, terms));
-    Some(out(text, code))
+        let shown = if ready.is_empty() {
+            "none".to_owned()
+        } else {
+            ready.join(", ")
+        };
+        text.push_str(&say_text(&format!("ready: {shown}"), terms));
+        let total = format!(
+            "work day check: {checked} running, {} to retry, {} failed after a timeout",
+            retry.len(),
+            failed.len()
+        );
+        text.push_str(&say_text(&total, terms));
+        Some(out(text, code))
+    })();
+    answer.or_else(|| Some(day_write_recovery()))
 }
 
 // ---------- day update ----------
@@ -2105,7 +2174,8 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = writable_plan(ctx)?;
+    let plan = writable_plan(ctx, true)?;
+    plan_locks_ready(root, &plan)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
     let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
     let proof = plan.steps.iter().find_map(|step| {
@@ -2113,7 +2183,9 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         (!verify.is_empty() && step["step"].as_str() == Some(&name)).then_some((step, verify))
     });
     if class.is_some() && !matches!(status, None | Some("failed")) {
-        plan_locks(root, &plan)?;
+        if plan_locks(root, &plan).is_none() {
+            return Some(day_write_recovery());
+        }
         return Some(workday_fail(
             "--error-class goes only with --status failed: a failed row says what broke (blocked rows wait on you instead)",
             "US-100",
@@ -2123,7 +2195,13 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         super::rust28b::day::rest::probe_ok(command)?;
         let origin = step["from"].as_str()?;
         if !careerbrew_workexec::gate::may_run(root, origin).ok()? {
-            return None;
+            if plan_locks(root, &plan).is_none() {
+                return Some(day_write_recovery());
+            }
+            return Some(workday_fail(
+                &format!("the verify of {name} comes from {origin}, which may not run commands: careerbrew plugin add <src> --allow-exec"),
+                "US-100",
+            ));
         }
         Some(command)
     } else {
@@ -2250,7 +2328,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = writable_plan(ctx)?;
+    let plan = writable_plan(ctx, false)?;
     let step = careerbrew_workday::steps::normalize(raw_step).ok()?;
     let fail = |message: String| -> Option<Outcome> {
         plan_locks(root, &plan)?;
@@ -2966,6 +3044,7 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
             used: true,
             pages_off: !pages,
             extra_rows: true,
+            team: true,
             ..Opts::default()
         },
     )?;
@@ -2974,8 +3053,11 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     let flags = careerbrew_workexec::timing::flags(root, &rows, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
     let run = work_day_run(day, &plan, &rows, &flags, &open)?;
+    plan_locks_ready(root, &plan)?;
     if !pages {
-        plan_locks(root, &plan)?;
+        if plan_locks(root, &plan).is_none() {
+            return Some(day_write_recovery());
+        }
         return Some(out(
             format!(
                 "{} (no page: run_pages is off; careerbrew config set run_pages true)\n",
@@ -2990,7 +3072,9 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let now = careerbrew_workday::now();
-    plan_locks(root, &plan)?;
+    if plan_locks(root, &plan).is_none() {
+        return Some(day_write_recovery());
+    }
     let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
     let Some(written) =
         careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)

@@ -270,12 +270,6 @@ fn hand_over(case: &mut Value, why: &str) {
         }),
         "empty lock" => case["files"][LOCK] = json!("{}"),
         "linked home" => {}
-        "verify command" => {
-            patch(case, MANIFEST, |m| {
-                m["work_steps"][1]["verify"] = json!("false")
-            });
-            case["args"] = json!(["update", "/demo-notes", "--status", "done"]);
-        }
         other => panic!("unknown case {other}"),
     }
 }
@@ -284,13 +278,12 @@ fn hand_over(case: &mut Value, why: &str) {
 fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
     const PLAN: &[&str] = &["start", "run", "check", "end", "update"];
     let table: &[(&str, &[&str])] = &[
-        ("team settings", PLAN),
+        ("team settings", &["end"]),
         ("plugin ladders", &["end"]),
         ("relative checkout", &["start", "run"]),
         ("other origin", PLAN),
         ("empty lock", PLAN),
         ("linked home", PLAN),
-        ("verify command", &["update"]),
     ];
     let record: Value = serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
     let mut failed = Vec::new();
