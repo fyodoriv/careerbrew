@@ -356,3 +356,51 @@ fn a_project_reuses_its_id_without_disclosing_another_project() {
     assert!(refused.contains(&error.message));
     only_session();
 }
+
+#[test]
+fn stage_layout_keeps_dependencies_and_exclusive_work_apart() {
+    for (first, second, expected) in [
+        (
+            json!({"step": "/a", "uses": "browser:sso"}),
+            json!({"step": "/b", "uses": "browser:sso"}),
+            json!([["/a"], ["/b"]]),
+        ),
+        (
+            json!({"step": "/a", "scope": "repo"}),
+            json!({"step": "/b", "scope": "repo/web"}),
+            json!([["/a"], ["/b"]]),
+        ),
+        (
+            json!({"step": "/a", "scope": "repo/api"}),
+            json!({"step": "/b", "scope": "repo/web"}),
+            json!([["/a", "/b"]]),
+        ),
+        (
+            json!({"step": "/b", "scope": "web", "after": "/a"}),
+            json!({"step": "/a", "scope": "api"}),
+            json!([["/a"], ["/b"]]),
+        ),
+    ] {
+        let declared = [first, second].map(|raw| steps::entry(&raw, "settings").unwrap());
+        let (_, stages) = stages::build(&declared, &BTreeSet::new()).unwrap();
+        let names: Vec<_> = stages
+            .into_iter()
+            .map(|stage| stage["steps"].clone())
+            .collect();
+        assert_eq!(json!(names), expected, "{declared:?}");
+    }
+
+    let declared = [
+        json!({"step": "/a", "scope": "api"}),
+        json!({"step": "/solo"}),
+        json!({"step": "/b", "scope": "web"}),
+    ]
+    .map(|raw| steps::entry(&raw, "settings").unwrap());
+    let (rows, stages) = stages::build(&declared, &BTreeSet::new()).unwrap();
+    let names: Vec<_> = stages
+        .into_iter()
+        .map(|stage| stage["steps"].clone())
+        .collect();
+    assert_eq!(json!(names), json!([["/a"], ["/solo"], ["/b"]]));
+    assert_eq!(rows[1]["ready_when"]["runs_alone"], true);
+}

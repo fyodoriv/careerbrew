@@ -380,11 +380,23 @@ fn day_watch_on_starts_the_native_loop_once() {
     until("the loop names itself", || {
         fs::read_to_string(announced.as_path()).is_ok_and(|text| text == pid.to_string())
     });
+    let advertised = fs::File::open(&announced).unwrap();
+    let locked = matches!(
+        advertised.try_lock_shared(),
+        Err(fs::TryLockError::WouldBlock)
+    );
+    let loop_files: Vec<_> = fs::read_dir(announced.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().starts_with("watch.loop."))
+        .collect();
     let again = on();
     // The loop is not this test's child: stop it before the asserts.
     let stopped = Command::new("/bin/kill").arg(pid.to_string()).status();
     assert!(stopped.unwrap().success());
     until("the loop stops", || home.state()["pid"].is_null());
+    assert!(locked, "the advertised PID was visible without a held lock");
+    assert_eq!(loop_files, [std::ffi::OsString::from("watch.loop.lock")]);
     let pause = "Pause any time: careerbrew day watch pause\n";
     assert_eq!(first, format!("day watcher on (pid {pid}). {pause}"));
     assert_eq!(

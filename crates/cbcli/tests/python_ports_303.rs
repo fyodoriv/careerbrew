@@ -583,3 +583,33 @@ fn review_validation_and_the_restricted_queue_are_content_free() {
     let reviews: Vec<&Value> = rows.iter().map(|row| &row["agent_analysis"]).collect();
     assert_eq!(reviews, [&review]);
 }
+
+#[test]
+fn reversing_an_ask_mark_restores_only_the_target_ask() {
+    let h = home("2026-12-01T13:00:00", true);
+    let _env = enter(&h);
+    let feed =
+        |id: &str| json!({"id": id, "source": "chat", "at": "2026-12-01T11:00:00Z", "title": id});
+    ingest(&h, &[feed("target"), feed("other")]);
+    let review = json!({"summary": "Review this", "project": "sample", "needs_user": true});
+    for id in ["target", "other"] {
+        assert_eq!(analyze(&h, id, &review.to_string()).0, Some(0));
+    }
+
+    for (mark, expected) in [
+        ("not-ask", false),
+        ("ask", true),
+        ("done", false),
+        ("ask", true),
+    ] {
+        let row = careerbrew_feed::feed::mark_ask(&h.data, "target", mark).unwrap();
+        let asks = careerbrew_feed::feed::open_asks(&h.data, None, false).unwrap();
+        assert_eq!(
+            asks.iter().any(|ask| ask["id"] == "target"),
+            expected,
+            "{mark}"
+        );
+        assert!(asks.iter().any(|ask| ask["id"] == "other"), "{mark}");
+        assert_eq!(row.get("ask_marked_at").is_none(), expected, "{mark}");
+    }
+}
