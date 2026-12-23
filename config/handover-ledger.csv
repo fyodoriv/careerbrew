@@ -192,7 +192,7 @@ work.feed.transcript,Configured tool transcript containing real feed items,crate
 work.focus;day.pm-grade,"Calendars, results, projects, prep work or team settings in a usual day, including a recorded PM grade",crates/cbcli/src/steps/rust28c.rs::run;crates/cbcli/src/steps/rust28c_shown.rs::horizons,normal,port,#1830
 work.focus;day.pm-grade;day.send,"A saved link or question record has an unreadable form, so correct the record before continuing the day.",crates/cbcli/src/steps/rust28c.rs::focus_tasks;crates/cbcli/src/steps/rust29g_real.rs::questions;crates/cbcli/src/steps/rust29g_real.rs::record,rare,refuse,
 work.growth,Valid growth workflow inputs outside the native command's supported forms,crates/cbcli/src/steps/rust30.rs::run,normal,port,#1838
-work.impact,Supported impact inputs and existing evidence outside the native impact shape,crates/cbcli/src/steps/rust09.rs::run,normal,port,#1832
+work.impact,Supported impact inputs and existing evidence outside the native impact shape,crates/cbcli/src/steps/rust09.rs::run,normal,done,#1875
 work.linkedin,LinkedIn block that needs the configured model or evidence shape,crates/cbcli/src/steps/rust28ework.rs::run;crates/cbcli/src/steps/rust28absorb.rs::linkedin;crates/cbcli/src/steps/rust28m_linkedin.rs::usual,normal,port,#1832
 work.live.start;work.live.cycle,Configured live acquisition or feed setup outside native support,crates/cbcli/src/steps/rust14.rs::live_start;crates/cbcli/src/steps/rust14.rs::live_cycle,normal,port,#1833
 work.live.stop;work.live.status,"The live worker record cannot be read, so check the existing worker before trying again.",crates/cbcli/src/steps/rust14.rs::live_stop;crates/cbcli/src/steps/rust14.rs::live_status,state,refuse,
