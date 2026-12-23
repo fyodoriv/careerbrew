@@ -267,6 +267,9 @@ fn from_answer(value: &crate::registry::Json) -> Option<Canon> {
             ("bool", Some(Json::Bool(b))) => Canon::Bool(*b),
             ("int", Some(Json::Str(n))) => Canon::Int(n.parse().ok()?),
             ("str", Some(Json::Str(s))) => Canon::Str(s.clone()),
+            ("float", Some(Json::Str(bits))) => {
+                Canon::Float(f64::from_bits(u64::from_str_radix(bits, 16).ok()?))
+            }
             ("list", Some(Json::Array(items))) => {
                 Canon::List(items.iter().map(from_answer).collect::<Option<_>>()?)
             }
@@ -279,7 +282,7 @@ fn from_answer(value: &crate::registry::Json) -> Option<Canon> {
                     })
                     .collect::<Option<_>>()?,
             ),
-            // Floats, dates and anything else are not served.
+            // Dates and other types are outside the settings display.
             _ => return None,
         });
     }
@@ -325,27 +328,36 @@ fn simple_repr(text: &str) -> Option<String> {
         .then(|| format!("'{text}'"))
 }
 
-/// Python's `str()` of a settings value: None, booleans, integers, strings,
-/// and lists of those (whose strings print with `repr`). Floats, maps,
-/// dates and strings `repr` would escape return None.
+/// Python's `str()` of a saved setting, including nested collections.
 fn py_str(value: &Canon) -> Option<String> {
     Some(match value {
         Canon::Null => "None".into(),
         Canon::Bool(b) => (if *b { "True" } else { "False" }).into(),
         Canon::Int(n) => n.to_string(),
+        Canon::Float(n) => careerbrew_reports::py_repr(*n),
         Canon::Str(s) => s.clone(),
         Canon::List(items) => {
+            let parts = items.iter().map(setting_repr).collect::<Option<Vec<_>>>()?;
+            format!("[{}]", parts.join(", "))
+        }
+        Canon::Map(items) => {
             let parts = items
                 .iter()
-                .map(|item| match item {
-                    Canon::Str(s) => simple_repr(s),
-                    other => py_str(other),
+                .map(|(key, value)| {
+                    Some(format!("{}: {}", setting_repr(key)?, setting_repr(value)?))
                 })
                 .collect::<Option<Vec<_>>>()?;
-            format!("[{}]", parts.join(", "))
+            format!("{{{}}}", parts.join(", "))
         }
         _ => return None,
     })
+}
+
+fn setting_repr(value: &Canon) -> Option<String> {
+    if let Canon::Str(text) = value {
+        return Some(approvals::py_repr(text));
+    }
+    py_str(value)
 }
 
 /// The stored settings, when they are a map of distinct string keys (the
@@ -392,8 +404,7 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
         let help = map_text(row, "help")?;
         out.push_str(&format!("{key:<18} {value:<24} {source:<14} {help}\n"));
     }
-    // Python's stdout encoding is the locale's; ASCII prints the same in all.
-    if !out.is_ascii() {
+    if !out.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
     // One `say` per row. A row with a line break and a term to redact
@@ -423,6 +434,82 @@ pub(super) enum SetPlan {
 }
 
 pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
+    use careerbrew_setup::redaction::py_space;
+    let invalid = |message| SetPlan::Raised("ValueError", format!("{key}: {message}"));
+    match key {
+        "standup_tz" => {
+            return Some(match careerbrew_purevec::validate_timezone(raw.trim_matches(py_space)) {
+                Ok(zone) => SetPlan::Write(Canon::Str(zone)),
+                Err(_) => invalid("use an IANA time zone such as Europe/Berlin, or empty for the timezone setting"),
+            });
+        }
+        "work_checkouts" => {
+            let mut paths = Vec::new();
+            for path in raw
+                .split(',')
+                .map(|path| path.trim_matches(py_space))
+                .filter(|path| !path.is_empty())
+            {
+                if path != "careerbrew" && !path.starts_with('/') && !path.starts_with("~/") {
+                    let head: String = path.chars().take(40).collect();
+                    return Some(SetPlan::Raised("ValueError", format!(
+                        "{key}: {}: use careerbrew (its own checkout) or a full path such as ~/apps/notes",
+                        approvals::py_repr(&head))));
+                }
+                let path = Canon::Str(path.into());
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+            return Some(SetPlan::Write(Canon::List(paths)));
+        }
+        "work_signin_probe" => {
+            let raw = raw.trim_matches(py_space);
+            return Some(
+                if raw.chars().count() > 500 || raw.contains(['\n', '\r', '\0']) {
+                    invalid("use one line of at most 500 characters")
+                } else if !raw.is_empty() && careerbrew_vault::cli::editor_argv(raw).is_err() {
+                    invalid("the command has an unclosed quote")
+                } else {
+                    SetPlan::Write(Canon::Str(raw.into()))
+                },
+            );
+        }
+        "work_steps" => {
+            let raw = if raw.trim_start_matches(py_space).starts_with('[') {
+                careerbrew_vault::json_yaml::json_read(raw).ok()?
+            } else {
+                Canon::List(
+                    raw.split(',')
+                        .map(|step| step.trim_matches(py_space))
+                        .filter(|step| !step.is_empty())
+                        .map(|step| Canon::Str(step.into()))
+                        .collect(),
+                )
+            };
+            let parsed = careerbrew_workday::steps::validate(
+                &careerbrew_setup::value::from_canon(&raw),
+                "settings",
+            );
+            return Some(match (raw, parsed) {
+                (Canon::List(items), Ok(steps)) => SetPlan::Write(Canon::List(
+                    items
+                        .into_iter()
+                        .zip(steps)
+                        .map(|(raw, step)| match raw {
+                            Canon::Map(_) => Some(raw),
+                            _ => Some(Canon::Str(step.get("step")?.as_str()?.into())),
+                        })
+                        .collect::<Option<Vec<_>>>()?,
+                )),
+                (_, Err(error)) => {
+                    SetPlan::Raised("ValueError", format!("{key}: {}", error.message))
+                }
+                _ => return None,
+            });
+        }
+        _ => {}
+    }
     let mut extra = String::from(", \"key\": ");
     crate::render::py_string(key, &mut extra);
     extra.push_str(", \"raw\": ");
@@ -449,9 +536,7 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
     let raw = args.text("value")?;
-    // A key whose `repr` is plain, and a value of printable ASCII, so every
-    // message and printed value reads the same in both languages.
-    if !simple_id(key) || !raw.chars().all(|c| (' '..='~').contains(&c)) {
+    if !simple_id(key) || (!raw.is_ascii() && !super::unowned::utf8_stdout()) {
         return None;
     }
     // Python validates before it takes the lock or reads the file, so the
@@ -462,7 +547,7 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     };
     let shown = py_str(&value)?;
     let line = format!("{key} = {shown} (saved to settings.yaml)\n");
-    if !line.is_ascii() {
+    if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
     let before = editable_settings(&ctx.root, store)?;
