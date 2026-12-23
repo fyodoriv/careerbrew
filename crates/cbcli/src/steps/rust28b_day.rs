@@ -1716,6 +1716,18 @@ fn question_j(q: &Value) -> Option<J> {
 
 /// The plain `day start`, with or without `--json`.
 pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let mut started = false;
+    start_day(args, ctx, &mut started).or_else(|| {
+        started.then(|| {
+            crate::steps::rust16::fail(
+                "could not finish starting the work day; check the saved start record and retry",
+                "US-102",
+            )
+        })
+    })
+}
+
+fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     use careerbrew_workday::questions;
     if !context_ok(ctx) || !event_version_ok() {
         return None;
@@ -1926,8 +1938,10 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     careerbrew_sessions::sessions::load(root).ok()?;
     careerbrew_sessions::agents::runs(root).ok()?;
 
-    // Writes start here: `pm_promises.reconcile` and `plan.build` take the
-    // sent-day lock and the feed lock.
+    // Open the plan's sent-day and feed lock files before reconciling promises.
+    // Once reconciliation starts, Python must not repeat the command.
+    plan_locks(root, &plan)?;
+    *started = true;
     {
         use careerbrew_day::{
             pm_learn,
@@ -1952,7 +1966,6 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ));
         }
     }
-    plan_locks(root, &plan)?;
     let mut refresh = Vec::new();
     for (i, (top, why, _)) in found.iter().enumerate() {
         refresh.push((refresh_one(top), why.clone(), duplicate_of[i].clone()));

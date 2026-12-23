@@ -530,6 +530,27 @@ fn plain_home(
 const PLAIN_FORMS: [&[&str]; 2] = [&["day", "start", "--json"], &["day", "start"]];
 
 #[test]
+fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
+    strict(NOW);
+    let h = plain_home(
+        "start-feed-lock-directory",
+        &[
+            ZONE,
+            PLAIN,
+            ("work/feed/.lock/blocked", ""),
+            (
+                "day/pm-sent-2026-11-19.md",
+                "Tomorrow\n- Review the synthetic milestone\n",
+            ),
+        ],
+        "current",
+    );
+    let direct = observe(&h, PLAIN_FORMS[0], &Side::Native);
+    assert_eq!(direct.code, Some(64));
+    assert!(!h.data.join("work/projects.yaml").exists());
+}
+
+#[test]
 fn day_start_plain_runs_natively() {
     strict(NOW);
     for mode in ["behind", "current", "dirty", "conflict", "detached"] {
