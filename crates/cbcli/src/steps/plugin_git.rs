@@ -173,6 +173,29 @@ pub(super) fn install(
     if !super::unowned::review_clock_ok() {
         return None;
     }
+    let path = std::env::var_os("PATH")?;
+    if !std::env::split_paths(&path).all(|part| part.is_absolute())
+        || std::env::var_os("GIT_EXEC_PATH").is_some()
+    {
+        return None;
+    }
+    let (protocol, _) = source.split_once("://")?;
+    if !matches!(protocol, "file" | "https" | "ssh")
+        || (release.is_none() && protocol != "file")
+        || std::env::var("GIT_ALLOW_PROTOCOL")
+            .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
+    {
+        return None;
+    }
+    if let Some(release) = &release {
+        let signer = release.signer;
+        let public_key = signer.split_once(' ').is_some_and(|(kind, _)| {
+            kind.starts_with("ssh-") || kind.starts_with("ecdsa-") || kind.starts_with("sk-")
+        });
+        if !public_key && !Path::new(signer).is_absolute() && !signer.starts_with("~/") {
+            return None;
+        }
+    }
     let terms = ctx.say_terms()?;
     let failed = |message: &str| {
         super::said(

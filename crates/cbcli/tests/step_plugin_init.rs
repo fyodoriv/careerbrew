@@ -289,7 +289,13 @@ fn signed_refresh_hands_off_uncertain_sources_and_verifiers() {
         h.env.retain(|(key, _)| key != "GIT_EXEC_PATH");
         std::fs::write(&saved, &original).unwrap();
         match case {
-            "relative PATH" => h.path.push_str(":."),
+            "relative PATH" => {
+                // It reaches the verifier from the CLI or its Git checkout.
+                let parents = "../".repeat(exec.components().count() + 8);
+                let relative = format!("{parents}{}", exec.strip_prefix("/").unwrap().display());
+                h.path.push(':');
+                h.path.push_str(&relative);
+            }
             "Git verifier" => common::with_env(&mut h, "GIT_EXEC_PATH", exec.to_str().unwrap()),
             "remote" => change_release(&h, "source", "https://example.com/plugin.git".into()),
             "local path" => change_release(&h, "local_path", h.home.to_str().unwrap().into()),
@@ -324,7 +330,16 @@ fn valid_tag_needs_both_a_signer_file_and_a_verifier() {
     assert!(out.stdout.contains("release verification failed"));
     std::os::unix::fs::symlink("/usr/bin/ssh-keygen", &verifier).unwrap();
     assert!(verifier.is_file());
-    common::assert_refused_unwritten(&h, &args, "valid tag, signer and PATH verifier");
+    let (out, _) = common::compare_live(&h, &args, true, "valid tag, signer and PATH verifier");
+    assert_eq!(out.code, Some(0));
+    let other = signed_home::snapshot(true);
+    std::fs::copy(other._dir.path().join("signers"), &signer).unwrap();
+    restore(&h);
+    let before = std::fs::read(h.data.join(PLUGIN_LOCK)).unwrap();
+    let (out, _) = common::compare_live(&h, &args, true, "wrong signer");
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("release verification failed"));
+    assert_eq!(std::fs::read(h.data.join(PLUGIN_LOCK)).unwrap(), before);
     std::fs::remove_file(signer).unwrap();
     let (out, _) = common::compare_live(&h, &args, true, "missing signer file");
     assert_eq!(out.code, Some(2));
@@ -384,10 +399,17 @@ fn refused(h: &Home, args: &[&str]) {
 
 #[test]
 fn source_forms_that_are_not_a_missing_path_stay_with_python() {
-    let h = home();
+    let mut h = home();
+    common::fake_tools(
+        &mut h,
+        &[("git", "echo fixture-clone-unavailable >&2; exit 1")],
+    );
     for source in ["host:repo", "https://example.com/x.git", "~/nope"] {
-        refused(&h, &["plugin", "add", source]);
+        let args = ["plugin", "add", source];
+        common::assert_refused_unwritten(&h, &args, source);
+        assert!(!assert_same(&h, &args, false, source));
     }
+    restore(&h);
     refused(&h, &["plugin", "add", "--", "-nope"]);
     assert!(!h.data.join("plugins").exists());
 }
@@ -455,6 +477,7 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
         }
         let before = std::fs::read(&lock).unwrap();
         refused(&h, &["plugin", "remove", "acme"]);
+        assert!(!assert_same(&h, &["plugin", "remove", "acme"], false, case));
         assert_eq!(
             std::fs::read(h.data.join("plugins.lock.json")).unwrap(),
             before

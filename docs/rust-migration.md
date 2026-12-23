@@ -12583,5 +12583,7 @@ The Git installer checks an SSH-signed annotated tag against the trusted signer 
 The installer uses the shared plugin lock path when it locks the data directory.
 Git fetches use a private directory under the data root. A failed staging copy leaves the next install free to retry.
 Plugins that deploy commands still use the Python installer.
+Signed refresh hands over before checkout if the verifier search path is relative or Git overrides its tool directory.
+Unsigned remote sources outside the supported local Git transport use the Python installer.
 Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
 A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.
