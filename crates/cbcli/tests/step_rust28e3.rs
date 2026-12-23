@@ -492,3 +492,38 @@ fn weekly_metrics_export_keeps_its_file_private_and_replaces_a_hard_link() {
     let payload: serde_json::Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
     assert!(payload["metrics"].is_object());
 }
+
+#[test]
+fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
+    use std::{fs, os::unix::fs::symlink, process::Command};
+
+    strict(NOW);
+    let h = home("weekly-protected-output", &[SHARE_ON, PLAIN, ID], true);
+    let protected = h.data.join("work");
+    fs::create_dir_all(&protected).unwrap();
+    let original = protected.join("original.json");
+    fs::write(&original, "synthetic original").unwrap();
+    let parent_link = h.home.join("linked-parent");
+    symlink(&protected, &parent_link).unwrap();
+    let external = h.home.join("external");
+    fs::create_dir(&external).unwrap();
+    let output_link = external.join("weekly-2026-W47.json");
+    symlink(&original, &output_link).unwrap();
+    let review = h.data.join("review.jsonl");
+    let before = fs::read(&review).ok();
+
+    for dir in [protected.join("new"), parent_link.join("new"), external] {
+        let mut cmd = Command::new(BIN);
+        base(&mut cmd, &h);
+        let run = cmd
+            .args(["metrics", "weekly"])
+            .env("CAREERBREW_METRICS_DIR", &dir)
+            .output()
+            .unwrap();
+        assert_eq!(run.status.code(), Some(64), "{dir:?}: {run:?}");
+        assert_eq!(fs::read(&review).ok(), before);
+        assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+        assert!(!protected.join("new").exists());
+        assert!(output_link.is_symlink());
+    }
+}
