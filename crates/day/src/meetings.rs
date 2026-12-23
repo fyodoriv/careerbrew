@@ -129,6 +129,20 @@ fn lower_name(line: &str) -> bool {
     (upper.starts_with("BEGIN:") || upper.starts_with("END:")) && line != upper
 }
 
+/// The shared calendar parser decodes the standard escapes in a text title.
+fn standard_summary(line: &str) -> bool {
+    let Some(title) = line.strip_prefix("SUMMARY:") else {
+        return false;
+    };
+    let mut chars = title.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && !matches!(chars.next(), Some('\\' | ',' | ';' | 'n' | 'N')) {
+            return false;
+        }
+    }
+    true
+}
+
 /// False for the parts the shared parser drops or reads another way.
 fn plain_ics(text: &str) -> bool {
     let unfolded = text
@@ -143,8 +157,7 @@ fn plain_ics(text: &str) -> bool {
                 .any(|name| line.starts_with(name))
                 && !line.contains(";RANGE=")
                 && !lower_name(line)
-                // Python unescapes text values.
-                && !(line.starts_with("SUMMARY") && line.contains('\\'))
+                && (!line.starts_with("SUMMARY") || !line.contains('\\') || standard_summary(line))
         })
 }
 
@@ -291,12 +304,13 @@ mod tests {
             "DTSTART;tzid=America/Toronto:20261130T100000",
             "BEGIN:vevent",
             "RECURRENCE-ID;RANGE=THISANDFUTURE:20261130T100000Z",
-            "SUMMARY:Synthetic\\, review",
-            // A folded line is read as one.
-            "SUMMARY:Synthetic\r\n \\n review",
+            "SUMMARY:Synthetic\\x review",
+            "SUMMARY;VALUE=URI:Synthetic\\, review",
         ] {
             assert!(!plain_ics(&with(line)), "{line}");
         }
+        assert!(plain_ics(&with("SUMMARY:Synthetic\\, review")));
+        assert!(plain_ics(&with("SUMMARY:Synthetic\r\n \\n review")));
         assert!(!plain_ics("\u{feff}BEGIN:VCALENDAR"));
     }
 }

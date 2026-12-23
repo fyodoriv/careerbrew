@@ -12267,6 +12267,8 @@ The Work dashboard uses the same repeated-wildcard priority matching as
 Today. A saved rank such as `sync**` still applies to matching tasks.
 Work displays a legacy single task link without rewriting the task. The
 link also counts when Work checks which project rank applies.
+Today and Week keep escaped punctuation and line breaks in local calendar
+meeting titles, including titles split over two lines in an export.
 Standup reads saved timestamps with a UTC suffix and fractional seconds.
 The live feed review keeps those fractions in the saved time, age and expiry.
 Team defaults set the Standup days, window and project ranks when the user
