@@ -6763,6 +6763,21 @@ They also check the existing plugin path and the two shell warnings.
 
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
+#### Python unit test audit (#1802)
+
+- **Hypothesis**: Rust already covers most Python unit test files. An assertion
+  review and the routing census will show which Python tests can be retired.
+- **Measurement**: Count verdicts in `docs/plans/unit-test-map.csv`, count
+  remaining files with `git ls-files 'tests/unit/*.py' | wc -l`, and
+  inspect a sample of 15 covered rows against both test sources.
+- **Success**: Classify 210 of 210 baseline files, retire at least 25,
+  and find 0 false coverage claims in the review sample.
+- **Pivot**: If more than 80 files have no verified Rust coverage, keep
+  the Python tests and group the gaps by risk for later ports.
+- **Anchor**: Feathers (2004), [Working Effectively with Legacy Code](https://www.oreilly.com/library/view/working-effectively-with/0131177052/).
+
+#### Developer tool parity
+
 **Hypothesis.** The native event lists, work-day counters and model
 routes can detect drift in the documents and the local model reservation.
 
