@@ -8601,15 +8601,18 @@ maximum (RSS).
   65.6 MB). Registered for `rust-03` on Linux: CPU floor 160,450 us (ceiling
   176,495 us), RSS floor 8,110,080 bytes (ceiling 8,921,088 bytes). The
   2026-12-23 run reproduces Linux (CPU 1.11x apart and `registrable`, RSS
-  1.43x apart); the registered floor stays the more conservative one.
+  1.43x apart); the registered floor stays the more careful one for CPU
+  (160,450 us against 178,370 us and 197,030 us), while its RSS floor is
+  looser than both new proposals.
 - macOS CPU pairs agree within 3x (1.50x, then 1.92x) but every floor is
   above the oracle p95 (1.5 s against 0.79 s to 0.96 s at 2026-12-21; 2.26 s
-  and 4.33 s against 1.11 s to 1.27 s at 2026-12-23). Registering one would
-  let a candidate run 70% to 110% slower and still activate, so macOS stays
-  `unmeasured` and the 1.10 ratio applies. The 2026-12-23 paired A/A ratio
-  (baseline 2 against baseline 1, the ratio `decide` judges) is 1.151 for
-  CPU and 0.992 for RSS: on this runner even two pure baselines exceed the
-  ratio, so a registrable macOS floor waits for a quieter runner or a
+  and 4.33 s against 1.11 s to 1.27 s at 2026-12-23). Registering the
+  2026-12-21 floor would let a candidate run 70% to 110% slower, and the
+  2026-12-23 floors about 124% to 275% slower, and still activate, so macOS
+  stays `unmeasured` and the 1.10 ratio applies. The 2026-12-23 paired A/A
+  ratio (baseline 2 against baseline 1, the ratio `decide` judges) is 1.151
+  for CPU and 0.992 for RSS: on this runner even two pure baselines exceed
+  the ratio, so a registrable macOS floor waits for a quieter runner or a
   cheaper oracle case (task `rust-00-measure-macos-noise-floor`, #1184).
 
 This section is the record of the step. It replaces the old continuation notes. Those notes and the old
