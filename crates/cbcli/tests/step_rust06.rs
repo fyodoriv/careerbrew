@@ -581,6 +581,32 @@ fn sync_import_checks_levels_in_a_weighted_ladder() {
 }
 
 #[test]
+fn sync_import_reads_a_ladder_in_a_plugin_resource_directory() {
+    strict(NOW);
+    import_case(
+        "import-plugin-ladder-directory",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "ladder: synthetic-ladder\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"ladder-plugin":{"name":"ladder-plugin","version":"1","origin":"plugin:ladder-plugin"}}}"#,
+            ),
+            (
+                "plugins/ladder-plugin/careerbrew-plugin.yaml",
+                "name: ladder-plugin\nversion: '1'\nprovides: {ladders: ladders}\n",
+            ),
+            (
+                "plugins/ladder-plugin/ladders/engineering/criteria.yaml",
+                "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n",
+            ),
+            ("in.cbsync", LEVEL_ONLY),
+        ],
+        true,
+    );
+}
+
+#[test]
 fn config_edits_preserve_a_saved_decimal() {
     strict(NOW);
     let home = prepare_setup(&Setup {

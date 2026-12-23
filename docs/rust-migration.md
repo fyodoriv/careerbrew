@@ -12279,6 +12279,7 @@ A profile edit preserves unrelated nested values and comments while replacing th
 Selecting a team preserves decimal settings and recomputes the update under the settings lock.
 Config show redacts each settings row as one message, including values with line breaks.
 Sync export accepts normalized relative paths and checks the resolved destination before saving the bundle.
+Sync import reads ladders from nested files when a plugin provides the ladder directory.
 
 A corporate transition checks all job-hunt folders before cleanup.
 It removes matching examples and derived reports and keeps work records.

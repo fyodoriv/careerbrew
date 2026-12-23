@@ -179,6 +179,28 @@ fn glob(root: &Path, pattern: &str) -> Option<Vec<PathBuf>> {
     Some(out)
 }
 
+/// Files beneath a directory named in a ladder resource.
+fn ladder_directory(root: &Path) -> Option<Vec<PathBuf>> {
+    let mut pending = vec![root.to_path_buf()];
+    let mut files = Vec::new();
+    while let Some(folder) = pending.pop() {
+        for entry in std::fs::read_dir(folder).ok()? {
+            let entry = entry.ok()?;
+            entry.file_name().to_str()?;
+            let kind = entry.file_type().ok()?;
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_file() {
+                files.push(entry.path());
+            } else if kind.is_symlink() {
+                return None;
+            }
+        }
+    }
+    files.sort();
+    Some(files)
+}
+
 /// `plugins.resources(kind)`'s plugin part: (origin, file) for each file a
 /// plugin provides, in lock order.
 pub(super) fn plugin_resources(
@@ -208,9 +230,15 @@ pub(super) fn plugin_resources(
             for found in glob(&plugin.root, &item)? {
                 let meta = std::fs::symlink_metadata(&found).ok()?;
                 if meta.is_dir() {
-                    return None; // Python reads the folder with `rglob`
-                }
-                if meta.is_file() {
+                    if kind != "ladders" {
+                        return None;
+                    }
+                    out.extend(
+                        ladder_directory(&found)?
+                            .into_iter()
+                            .map(|file| (origin.clone(), file)),
+                    );
+                } else if meta.is_file() {
                     out.push((origin.clone(), found));
                 }
             }
