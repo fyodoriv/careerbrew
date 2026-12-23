@@ -201,7 +201,7 @@ if [ -f pyproject.toml ]; then
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
   # The generated action registry matches the CLI parser (rust-03); it renders help on the pinned Python, a runtime input, so it never caches.
   registry_checks() {
-    uv run --quiet python -I scripts/gen-registry.py --check || return 1
+    cargo xtask gen-registry --check || return 1
     # Catch stale day-run session instructions in the checks job (#882).
     cargo test --quiet --locked -p careerbrew-xtask --lib session_contract
   }

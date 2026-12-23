@@ -206,18 +206,7 @@ impl Gate {
                 .filter(|v| !v.is_empty())
                 .unwrap_or_else(|| "auto".into());
             self.cmd("unit", "uv", &["run", "pytest", "-q", "-n", &jobs])?;
-            self.cmd(
-                "registry",
-                "uv",
-                &[
-                    "run",
-                    "--quiet",
-                    "python",
-                    "-I",
-                    "scripts/gen-registry.py",
-                    "--check",
-                ],
-            )?;
+            self.cmd("registry", "cargo", &["xtask", "gen-registry", "--check"])?;
             self.cmd(
                 "public-cards",
                 "env",

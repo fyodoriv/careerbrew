@@ -189,7 +189,7 @@ fn every_registry_action_has_one_route_line() {
         .map(|row| row.get("name").and_then(|n| n.as_str()).unwrap().to_owned())
         .collect();
     let routed: Vec<String> = routes().into_iter().map(|(name, _)| name).collect();
-    assert_eq!(names, routed, "run: uv run python scripts/gen-registry.py");
+    assert_eq!(names, routed, "run: cargo xtask gen-registry");
 }
 
 #[test]
