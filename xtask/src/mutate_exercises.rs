@@ -14,7 +14,7 @@
 
 use careerbrew_vault::{
     canon::Canon,
-    json_yaml::{json_write, yaml_read},
+    json_yaml::{json_compact_python, yaml_read},
 };
 use ruff_python_ast::{
     visitor::source_order::{walk_expr, walk_stmt, SourceOrderVisitor},
@@ -329,6 +329,30 @@ fn need_str<'a>(value: &'a Canon, key: &str) -> Result<&'a str, String> {
     }
 }
 
+/// JSON with the keys of every mapping in the order of the file, as the script's
+/// `json.dumps` wrote it. A solution may depend on that order.
+fn json(value: &Canon) -> Result<String, String> {
+    let joined = |items: Vec<String>| items.join(", ");
+    Ok(match value {
+        Canon::List(items) => format!(
+            "[{}]",
+            joined(items.iter().map(json).collect::<Result<_, _>>()?)
+        ),
+        Canon::Map(pairs) => {
+            let mut rows = Vec::new();
+            for (key, value) in pairs {
+                let key = match key {
+                    Canon::Str(_) => json(key)?,
+                    other => format!("\"{}\"", json(other)?),
+                };
+                rows.push(format!("{key}: {}", json(value)?));
+            }
+            format!("{{{}}}", joined(rows))
+        }
+        scalar => json_compact_python(scalar)?,
+    })
+}
+
 struct Runner {
     python: PathBuf,
     harness: &'static str,
@@ -347,7 +371,7 @@ impl Runner {
         let compare = get(exercise, "compare")
             .cloned()
             .unwrap_or_else(|| text("exact"));
-        let payload = json_write(&Canon::Map(vec![
+        let payload = json(&Canon::Map(vec![
             (text("code"), text(code)),
             (text("function"), need("function")?),
             (text("tests"), need("tests")?),
@@ -451,11 +475,11 @@ fn all_pass(stdout: &str) -> bool {
     };
     let error = &result["error"];
     let failed = !(error.is_null() || error == "" || error == false);
-    result.is_object()
-        && !failed
+    // A run that ends before its first test reports no result.
+    !failed
         && result["results"]
             .as_array()
-            .is_none_or(|rows| rows.iter().all(|row| row["ok"] == true))
+            .is_some_and(|rows| !rows.is_empty() && rows.iter().all(|row| row["ok"] == true))
 }
 
 // ---------- files and report ----------

@@ -239,6 +239,9 @@ fn prints_what_the_retired_script_printed() {
         })
         .collect::<Vec<_>>();
     same_trees_as_the_script(&root.join("scripts/mutate-exercises.py"));
+    let answers = serde_json::to_string_pretty(&recorded).unwrap();
+    // Printed before the last comparison, so a difference there keeps them.
+    eprintln!("The answers on the made-up exercises:\n{answers}");
     // The committed exercises, with the committed list of equivalents.
     write(
         root,
@@ -248,10 +251,64 @@ fn prints_what_the_retired_script_printed() {
     let committed = checkout().join("knowledge/exercises");
     assert_eq!(native(&checkout(), &[]), retired(root, &committed, &[]));
     panic!(
-        "Rust and the retired script agree. Save this as {}:\n{}",
-        fixture.display(),
-        serde_json::to_string_pretty(&recorded).unwrap()
+        "Rust and the retired script agree. Save this as {}:\n{answers}",
+        fixture.display()
     );
+}
+
+/// A solution reads its input mapping in the order of the file.
+#[test]
+fn test_inputs_keep_the_key_order_of_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    exercise(
+        dir.path(),
+        "ordered",
+        201,
+        "names",
+        "[{args: [{zeta: 1, alpha: 2}], expected: [zeta, alpha]}]",
+        "def names(schema):\n    return list(schema)",
+    );
+    write(
+        dir.path(),
+        "scripts/mutate-exercises-equivalent.yaml",
+        "{}\n",
+    );
+    let got = native(dir.path(), &["ordered"]);
+    assert_eq!(got["stderr"], "");
+    assert!(
+        got["stdout"]
+            .as_str()
+            .unwrap()
+            .starts_with("201-ordered: mutants 0, killed 0, survivors 0\n"),
+        "{got}"
+    );
+}
+
+/// A run that exits with success before it runs a test is not a pass.
+#[test]
+fn a_run_without_a_test_result_fails() {
+    for (name, printed) in [("missing", "{}"), ("empty", r#"{"results": []}"#)] {
+        let dir = tempfile::tempdir().unwrap();
+        exercise(
+            dir.path(),
+            name,
+            201,
+            "leave",
+            "[{args: [], expected: 1}]",
+            &format!("print('{printed}', flush=True)\nraise SystemExit(0)"),
+        );
+        write(
+            dir.path(),
+            "scripts/mutate-exercises-equivalent.yaml",
+            "{}\n",
+        );
+        let got = native(dir.path(), &[name]);
+        assert_eq!(got["code"], 1, "{got}");
+        assert_eq!(
+            got["stderr"],
+            format!("{name}: the reference solution fails its own tests\n")
+        );
+    }
 }
 
 /// One quarter of the AI exercises, so that the runner can run them side by side.
