@@ -67,7 +67,7 @@ checkup,"Interpreter architecture, missing storage key or unavailable plugin com
 checkup,Online checkup with configured sources or plugin commands,crates/cbcli/src/steps/rust28a_checkup.rs::run,normal,port,#1835
 config.show;config.set;config.unset;telemetry.off,Settings that use team layers or values outside the native setting subset,crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,normal,port,#1834
 config.show;config.set;config.unset;telemetry.off,"The settings file contains unreadable values, so correct it with careerbrew data edit settings.yaml.",crates/cbcli/src/steps/rust05.rs::config_show;crates/cbcli/src/steps/rust05.rs::config_set;crates/cbcli/src/steps/rust05.rs::config_unset;crates/cbcli/src/steps/rust05.rs::telemetry_off,rare,refuse,
-connect,"Live connector identity check, 1Password or Keychain reference",crates/cbcli/src/steps/rust28c_policy.rs::run,normal,port,#1833
+connect,"Live connector identity check, 1Password or Keychain reference",crates/cbcli/src/steps/rust28c_policy.rs::run,normal,done,#1870
 data.edit,Terminal editor for an existing data file,crates/cbcli/src/steps/rust04.rs::data_edit,normal,port,#1835
 data.encrypt;data.decrypt;data.show;data.set,"Storage state, key availability or input paths prevent a safe data operation",crates/cbcli/src/steps/unowned.rs::run,state,port,#1834
 data.show;data.set,"The data file contains invalid values, so recover a valid copy before reading or setting fields.",crates/cbcli/src/steps/unowned.rs::run,rare,refuse,
@@ -183,7 +183,7 @@ work.agent.show;work.claim.list,Agent or claim output requiring Python formattin
 work.collect,A configured plugin or supported connector needs a live action such as Outlook device sign-in,crates/cbcli/src/steps/rust28b2_collect.rs::work_collect;crates/cbcli/src/steps/rust29b_connectors.rs::Fail,normal,port,#1833
 work.collect,"The tool response or saved collection rows have an unreadable format, so check the source before retrying.",crates/cbcli/src/steps/rust28b2_collect.rs::work_collect,rare,refuse,
 work.feed.add,Supported source rows that need Python import normalization,crates/cbcli/src/steps/rust13.rs::run,normal,port,#1833
-work.feed.analyze,Analyzer input outside native report and source shape,crates/cbcli/src/steps/rust13.rs::feed_analyze,normal,port,#1833
+work.feed.analyze,Analyzer input outside native report and source shape,crates/cbcli/src/steps/rust13.rs::feed_analyze,normal,done,#1860
 work.feed.pending;work.feed.rules;work.feed.research;work.team.list,"Populated feed or roster with supported plugin rules, research or receipts",crates/cbcli/src/steps/rust13.rs::feed_pending;crates/cbcli/src/steps/rust13.rs::rules;crates/cbcli/src/steps/rust13.rs::feed_research;crates/cbcli/src/steps/rust13.rs::team_list,normal,port,#1833
 work.feed.pull,Outlook or another configured source outside native acquisition,crates/cbcli/src/steps/rust09.rs::pull;crates/cbcli/src/steps/rust09.rs::feed_pull,normal,port,#1833
 work.feed.pull;work.review-ask;work.feed.add;work.promo,A plugin lock exists before the plugin files are installed,crates/cbcli/src/steps/rust09.rs::run;crates/cbcli/src/steps/rust13.rs::run,state,port,#1833
