@@ -11211,3 +11211,11 @@ Once a pull starts, an error ends that attempt without another pull.
 The live cycle identity uses the same comma and colon separators as Python.
 Stored originals retain large integers. Empty search lists use the default searches.
 A rejected token reports the connector code and the user token hint.
+
+#### Review cases for proxy and local dates (#1683)
+
+- **Hypothesis**: Hand proxied requests to Python before any write and resolve today on the local date of the message.
+- **Measurement**: Compare with Python on hosted native-cli using a synthetic HTTPS proxy and a Toronto promise made at 02:00 UTC.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1683 and the Python CLI in this checkout (2026).
