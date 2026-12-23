@@ -291,7 +291,7 @@ GET /api/daylog,init,native,ported
 GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,native,ported
 GET /api/jobs,init,native,ported
-GET /api/jobs/search,init,python,forwarded
+GET /api/jobs/search,init,native,ported
 GET /api/jobs/profession,init,python,forwarded
 GET /api/interviews,init,native,ported
 GET /api/interviews/*,init,native,ported
@@ -473,7 +473,7 @@ learn.next,plugin,native,handled
 learn.note,plugin,native,handled
 learn.replay.check,plugin,native,handled
 learn.replay.list,plugin,native,handled
-learn.replay.measure,plugin,python,exit-64
+learn.replay.measure,plugin,native,handled
 learn.replay.start,plugin,native,handled
 learn.start,plugin,native,handled
 learn.status,plugin,native,handled
@@ -486,7 +486,7 @@ machine.new-user,plugin,native,handled
 machine.ready,plugin,native,handled
 machine.set,plugin,native,handled
 machine.show,plugin,native,handled
-machine.split-plugin-evidence,plugin,python,exit-64
+machine.split-plugin-evidence,plugin,native,handled
 mail.scan,plugin,native,handled
 metrics.field,plugin,native,handled
 metrics.time-saved,plugin,native,handled
@@ -510,8 +510,8 @@ peer.import,plugin,native,handled
 peer.status,plugin,native,handled
 plugin.add,plugin,native,handled
 plugin.list,plugin,native,handled
-plugin.new,plugin,python,exit-64
-plugin.refresh,plugin,python,exit-64
+plugin.new,plugin,native,handled
+plugin.refresh,plugin,native,handled
 plugin.remove,plugin,native,handled
 plugin.update,plugin,native,handled
 plugin.verify,plugin,native,handled
@@ -557,7 +557,7 @@ work.feed.links,plugin,native,handled
 work.feed.mark,plugin,native,handled
 work.feed.open,plugin,native,handled
 work.feed.pending,plugin,native,handled
-work.feed.pull,plugin,python,exit-64
+work.feed.pull,plugin,native,handled
 work.feed.research,plugin,native,handled
 work.feed.retriage,plugin,native,handled
 work.feed.rules,plugin,native,handled
@@ -566,7 +566,7 @@ work.feed.transcript,plugin,native,handled
 work.focus,plugin,python,exit-64
 work.gaps,plugin,native,handled
 work.impact,plugin,native,handled
-work.linkedin,plugin,python,exit-64
+work.linkedin,plugin,native,handled
 work.live.cycle,plugin,native,handled
 work.live.start,plugin,native,handled
 work.live.status,plugin,native,handled
@@ -609,14 +609,14 @@ work.promise.outcomes,plugin,native,handled
 work.promise.scan,plugin,native,handled
 work.promise.stats,plugin,native,handled
 work.promise.step,plugin,native,handled
-work.promo,plugin,python,exit-64
+work.promo,plugin,native,handled
 work.proofs.correct,plugin,native,handled
 work.proofs.import,plugin,native,handled
 work.proofs.list,plugin,native,handled
 work.proofs.retire,plugin,native,handled
 work.proofs.save,plugin,native,handled
 work.proofs.view,plugin,native,handled
-work.review-ask,plugin,python,exit-64
+work.review-ask,plugin,native,handled
 work.session.ask,plugin,native,handled
 work.session.end,plugin,native,handled
 work.session.handoff,plugin,native,handled
@@ -640,7 +640,7 @@ GET /api/daylog,plugin,native,ported
 GET /api/daylog/*,plugin,native,ported
 GET /api/inbox,plugin,native,ported
 GET /api/jobs,plugin,native,ported
-GET /api/jobs/search,plugin,python,forwarded
+GET /api/jobs/search,plugin,native,ported
 GET /api/jobs/profession,plugin,python,forwarded
 GET /api/interviews,plugin,native,ported
 GET /api/interviews/*,plugin,native,ported
@@ -989,7 +989,7 @@ GET /api/daylog,tty,native,ported
 GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,native,ported
 GET /api/jobs,tty,native,ported
-GET /api/jobs/search,tty,python,forwarded
+GET /api/jobs/search,tty,native,ported
 GET /api/jobs/profession,tty,python,forwarded
 GET /api/interviews,tty,native,ported
 GET /api/interviews/*,tty,native,ported
