@@ -32,11 +32,6 @@ pub(crate) struct Report {
     pub advertised_comp: Option<String>,
 }
 
-fn key(name: &str) -> Option<String> {
-    (name.is_ascii() && !name.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)))
-        .then(|| company_key(name))
-}
-
 // The strategy ranks reports on a 100-point scale.
 fn report_score(file: &ReportFile) -> Option<Option<f64>> {
     Some(file.score()?.map(|value| py_round(value * 20.0, 1)))
@@ -65,7 +60,7 @@ pub(crate) fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>
         let (location, advertised_comp) = report_summary(&file.text);
         rows.push(Report {
             id: file.id,
-            key: key(&file.company)?,
+            key: company_key(&file.company),
             company: file.company,
             title: file.title,
             want,
@@ -258,7 +253,7 @@ fn tracker(
 ) -> Option<()> {
     for row in tracker_stages(root, reports)? {
         apps.push(Application {
-            company: key(&row.company)?,
+            company: company_key(&row.company),
             tier: text_or(picks, &row.report, "")?,
             stage: row.stage,
             at: row.at,
@@ -302,7 +297,7 @@ fn applications(
             _ => None,
         };
         apps.push(Application {
-            company: key(field("company")?)?,
+            company: company_key(field("company")?),
             tier: field("tier")?.to_owned(),
             stage: field("stage")?.to_owned(),
             at: match get(&fields, "at") {
@@ -349,7 +344,7 @@ pub(crate) fn spent(rows: &[Pairs], now: when::At) -> Option<BTreeSet<String>> {
         .iter()
         .map(|row| {
             Some(Application {
-                company: key(&field(row, "company")?)?,
+                company: company_key(&field(row, "company")?),
                 tier: String::new(),
                 stage: field(row, "stage")?,
                 at: field(row, "at")?,
@@ -373,7 +368,7 @@ fn used_this_season(
 ) -> Option<bool> {
     // A tier affects pass rates only. Check the cooldown before opening chosen.json.
     let history = applications(root, vault, files, &[], py_now_utc(root)?)?;
-    Some(history.get(&key(company)?).is_some_and(|h| h.used))
+    Some(history.get(&company_key(company)).is_some_and(|h| h.used))
 }
 
 fn readiness(root: &Path, vault: &Context, knowledge: &Path, now: when::At) -> Option<f64> {

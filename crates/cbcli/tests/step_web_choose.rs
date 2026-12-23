@@ -423,26 +423,6 @@ fn choose_and_unchoose_match_the_python_handler() {
         &[],
         &[PLAIN, PERSONAL, FIRST, ("jobs/chosen.json", "[1]")],
     );
-    let accented = home(
-        "web-choose-accented",
-        &[],
-        &[
-            PLAIN,
-            PERSONAL,
-            FIRST,
-            (
-                "career-ops/reports/002-accent.md",
-                "# Evaluation: Zörblatt — Engineer\n\n**Score:** 4/5\n",
-            ),
-        ],
-    );
-    forwards(
-        &accented,
-        &[
-            (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#),
-            (UNCHOOSE, r#"{"posting_id": "1"}"#),
-        ],
-    );
     // The web server owns this refusal and leaves the damaged selection alone.
     restore(&damaged);
     let before = files(&damaged);
@@ -465,11 +445,11 @@ fn choose_and_unchoose_match_the_python_handler() {
     );
 }
 
-/// Replay two equivalent staff scopes, with a personal or a selected team level.
+/// Replay saved choices with staff settings or an accented company name.
 fn same_effective_levels() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_choose_levels.json")).unwrap();
-    assert_eq!(cases.len(), 2);
+    assert_eq!(cases.len(), 3);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let home = home("web-choose-levels", &[], &[]);

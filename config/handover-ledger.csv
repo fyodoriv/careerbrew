@@ -49,7 +49,7 @@ POST /api/goals,Saving a valid goal change that needs a full day replan,crates/w
 POST /api/goals,"The goal request contains invalid fields, so correct the goal form and resubmit.",crates/web/src/goals_act.rs::post,rare,refuse,
 POST /api/inbox/*;POST /api/inbox-group/*,A busy or changed decision target needs the current inbox and day state before it can be applied,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,state,done,#1923
 POST /api/inbox/*;POST /api/inbox-group/*,Reopen and valid decisions that require rebuilding the full day log,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,port,#1831
-POST /api/jobs/choose;POST /api/jobs/unchoose,"An existing goal, project or saved selection cannot be updated safely",crates/web/src/jobs_views.rs::post,state,port,#1831
+POST /api/jobs/choose;POST /api/jobs/unchoose,"An existing goal, project or saved selection cannot be updated safely",crates/web/src/jobs_views.rs::post,state,done,#1923
 POST /api/jobs/profession,A new profession check with the Python public-facts reader,crates/web/src/server.rs::native_post;crates/web/src/profession_views.rs::post;crates/web/src/profession/mod.rs::public_facts,normal,port,#1831
 POST /api/notifications/*;POST /api/promises/*,Existing notice or open promise cannot be updated safely,crates/web/src/work_rest.rs::post,state,port,#1831
 POST /api/pm/draft;POST /api/pm/send,"A draft or send with valid linked content, plugin settings or configured delivery route",crates/web/src/acts.rs::pm_draft;crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::decide_live,normal,port,#1831

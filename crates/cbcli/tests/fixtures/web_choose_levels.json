@@ -158,5 +158,82 @@
         ]
       }
     ]
+  },
+  {
+    "name": "accented-company",
+    "home": {
+      ".plaintext": "",
+      "machine.yaml": "role: personal\n",
+      "jobs/chosen.json": "{\"1\": \"practice\", \"3\": \"dream\"}",
+      "career-ops/reports/001-first.md": "# \u00c9chantillon Soci\u00e9t\u00e9 \u2014 Engineer\n**Score:** 4/5\n",
+      "tutor/cards.json": "{\"sd-staff-feed-1-worked\": {\"card_id\": 1, \"state\": 2, \"step\": null, \"stability\": 6.5, \"difficulty\": 4.2, \"due\": \"2026-11-20T10:00:00+00:00\", \"last_review\": \"2026-11-10T10:00:00+00:00\"}}",
+      "tutor/attempts.jsonl": "{\"item\": \"sd-staff-feed-1-worked\", \"score\": 0.9}\n"
+    },
+    "steps": [
+      {
+        "path": "/api/jobs/choose",
+        "body": "{\"posting_id\": \"1\", \"tier\": \"target\"}",
+        "answer": "{\"chosen\": {\"1\": \"target\", \"3\": \"dream\"}}",
+        "files": {
+          "jobs/chosen.json": "{\n  \"1\": \"target\",\n  \"3\": \"dream\"\n}",
+          "jobs/strategy.json": "{\n  \"chosen\": 1,\n  \"gates\": {\n    \"dream\": 0.8,\n    \"min_practice_loops\": 3,\n    \"pass_rate\": 0.5,\n    \"practice\": 0.5,\n    \"target\": 0.7\n  },\n  \"generated_at\": \"2026-11-20T23:30:00+00:00\",\n  \"pass_rates\": {\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"skill_gaps\": [],\n  \"stale\": 1,\n  \"steps\": [\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\",\n    \"Saved choices without a scored report: 1. To remove them, run `careerbrew jobs unchoose 3`.\"\n  ],\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"\\u00c9chantillon Soci\\u00e9t\\u00e9\",\n        \"ev\": 6.0,\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"posting_id\": \"1\",\n        \"skills\": [],\n        \"title\": \"Engineer\",\n        \"url\": \"\",\n        \"want\": 80.0\n      }\n    ],\n    \"practice\": [],\n    \"target\": []\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"practice\": [],\n    \"target\": [\n      {\n        \"chosen\": true,\n        \"company\": \"\\u00c9chantillon Soci\\u00e9t\\u00e9\",\n        \"ev\": 10.0,\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"posting_id\": \"1\",\n        \"skills\": [],\n        \"title\": \"Engineer\",\n        \"url\": \"\",\n        \"want\": 80.0\n      }\n    ]\n  },\n  \"used_this_season\": []\n}",
+          "out/strategy.md": "# Job-search strategy\n\nPhase now: **learn** \u00b7 readiness 0% \u00b7 generated 2026-11-20T23:30:00+00:00\n\n## Steps\n1. NOW \u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\n2. Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\n3. Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\n4. Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\n5. Saved choices without a scored report: 1. To remove them, run `careerbrew jobs unchoose 3`.\n\n## Skill gaps\n- none\n\n## Dream companies (your choice)\n\n| Company | Role | Score x 20 | P(offer) | EV |\n|---|---|---|---|---|\n| none chosen | | | | |\n\n## Target companies (your choice)\n\n| Company | Role | Score x 20 | P(offer) | EV |\n|---|---|---|---|---|\n| \u00c9chantillon Soci\u00e9t\u00e9 | Engineer | 80.0 | 12% | 10.0 |\n\n## Practice companies (your choice)\n\n| Company | Role | Score x 20 | P(offer) | EV |\n|---|---|---|---|---|\n| none chosen | | | | |\n\n## Suggestions (not chosen: choose with `careerbrew jobs choose <report number> <tier>`)\n\n| Suggested tier | Company | Role | Report | Score x 20 |\n|---|---|---|---|---|\n| dream | \u00c9chantillon Soci\u00e9t\u00e9 | Engineer | `1` | 80.0 |\n"
+        },
+        "events": [
+          {
+            "event": "jobs.choose",
+            "status": "ok",
+            "tier": "target"
+          },
+          {
+            "event": "jobs.strategy",
+            "status": "ok",
+            "tier": "learn"
+          },
+          {
+            "event": "web.act",
+            "route": "jobs.choose",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "path": "/api/jobs/unchoose",
+        "body": "{\"posting_id\": \"3\"}",
+        "answer": "{\"chosen\": {\"1\": \"target\"}}",
+        "files": {
+          "jobs/chosen.json": "{\n  \"1\": \"target\"\n}",
+          "jobs/strategy.json": "{\n  \"chosen\": 1,\n  \"gates\": {\n    \"dream\": 0.8,\n    \"min_practice_loops\": 3,\n    \"pass_rate\": 0.5,\n    \"practice\": 0.5,\n    \"target\": 0.7\n  },\n  \"generated_at\": \"2026-11-20T23:30:00+00:00\",\n  \"pass_rates\": {\n    \"dream\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"practice\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    },\n    \"target\": {\n      \"loops\": 0,\n      \"pass_rate\": 0.0\n    }\n  },\n  \"phase\": \"learn\",\n  \"readiness\": 0.0,\n  \"skill_gaps\": [],\n  \"stale\": 0,\n  \"steps\": [\n    \"NOW \\u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\",\n    \"Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\",\n    \"Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\",\n    \"Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\"\n  ],\n  \"suggested\": {\n    \"dream\": [\n      {\n        \"company\": \"\\u00c9chantillon Soci\\u00e9t\\u00e9\",\n        \"ev\": 6.0,\n        \"expired\": false,\n        \"p_offer\": 0.075,\n        \"posting_id\": \"1\",\n        \"skills\": [],\n        \"title\": \"Engineer\",\n        \"url\": \"\",\n        \"want\": 80.0\n      }\n    ],\n    \"practice\": [],\n    \"target\": []\n  },\n  \"tiers\": {\n    \"dream\": [],\n    \"practice\": [],\n    \"target\": [\n      {\n        \"chosen\": true,\n        \"company\": \"\\u00c9chantillon Soci\\u00e9t\\u00e9\",\n        \"ev\": 10.0,\n        \"expired\": false,\n        \"p_offer\": 0.125,\n        \"posting_id\": \"1\",\n        \"skills\": [],\n        \"title\": \"Engineer\",\n        \"url\": \"\",\n        \"want\": 80.0\n      }\n    ]\n  },\n  \"used_this_season\": []\n}",
+          "out/strategy.md": "# Job-search strategy\n\nPhase now: **learn** \u00b7 readiness 0% \u00b7 generated 2026-11-20T23:30:00+00:00\n\n## Steps\n1. NOW \u2192 Learn: close the top skill gaps (the core topics; career-ops upskill names role gaps) with `careerbrew drill` daily until readiness >= 50% (now 0%).\n2. Practice: apply to 0 practice companies; track each one in career-ops (its tracker; `careerbrew jobs log` only for a company with no career-ops report).\n3. Target: after >= 3 practice loops with pass rate >= 50% and readiness >= 70%, apply to target companies by expected value.\n4. Dream: only when readiness >= 80% and target pass rate >= 50%. One loop per company per season; do not spend it early.\n\n## Skill gaps\n- none\n\n## Dream companies (your choice)\n\n| Company | Role | Score x 20 | P(offer) | EV |\n|---|---|---|---|---|\n| none chosen | | | | |\n\n## Target companies (your choice)\n\n| Company | Role | Score x 20 | P(offer) | EV |\n|---|---|---|---|---|\n| \u00c9chantillon Soci\u00e9t\u00e9 | Engineer | 80.0 | 12% | 10.0 |\n\n## Practice companies (your choice)\n\n| Company | Role | Score x 20 | P(offer) | EV |\n|---|---|---|---|---|\n| none chosen | | | | |\n\n## Suggestions (not chosen: choose with `careerbrew jobs choose <report number> <tier>`)\n\n| Suggested tier | Company | Role | Report | Score x 20 |\n|---|---|---|---|---|\n| dream | \u00c9chantillon Soci\u00e9t\u00e9 | Engineer | `1` | 80.0 |\n"
+        },
+        "events": [
+          {
+            "event": "jobs.choose",
+            "status": "ok",
+            "tier": "target"
+          },
+          {
+            "event": "jobs.strategy",
+            "status": "ok",
+            "tier": "learn"
+          },
+          {
+            "event": "web.act",
+            "route": "jobs.choose",
+            "status": "ok"
+          },
+          {
+            "event": "jobs.strategy",
+            "status": "ok",
+            "tier": "learn"
+          },
+          {
+            "event": "web.act",
+            "route": "jobs.unchoose",
+            "status": "ok"
+          }
+        ]
+      }
+    ]
   }
 ]
