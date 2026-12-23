@@ -634,3 +634,247 @@ fn attached_options_match_python_including_writes_and_errors() {
     assert_usage_error(&["work", "project", "list", "--status=invalid"]);
     assert_usage_error(&["day", "check", "--json=1"]);
 }
+
+// py-fsrs 6.3.2 starts an easy review at 8.2956 days, rounded to 8.
+// It rounds a draw from [6, 11), so 11 is also possible. Check the
+// same instant in both files and its UTC day in the feedback first.
+fn check_easy_due(card: &mut serde_json::Value, row: &mut serde_json::Value, stdout: &mut String) {
+    use chrono::{DateTime, Duration};
+    assert_eq!(row["score"].as_f64(), Some(1.0));
+    assert_eq!(row["rating"], "easy");
+    assert_eq!(row["missed"], serde_json::json!([]));
+    assert_eq!(card["due"], row["due"]);
+    let due = DateTime::parse_from_rfc3339(row["due"].as_str().unwrap()).unwrap();
+    let at = DateTime::parse_from_rfc3339("2026-11-20T09:00:00+00:00").unwrap();
+    assert!(
+        (6..=11).any(|days| due == at + Duration::days(days)),
+        "{due}"
+    );
+    let review = format!("next review {}.", due.date_naive());
+    assert!(stdout.contains(&review), "{stdout}");
+    *stdout = stdout.replacen(&review, "next review <day>.", 1);
+    card["due"] = serde_json::json!("<due>");
+    row["due"] = serde_json::json!("<due>");
+}
+
+#[test]
+fn first_drill_grade_matches_python_and_a_repeat_forwards_unwritten() {
+    compare_first_grade("clarify", false);
+}
+
+#[test]
+fn a_perfect_first_grade_matches_python_within_the_scheduler_window() {
+    compare_first_grade("clarify,approach,correct,complexity,test", true);
+}
+
+fn compare_first_grade(met: &str, easy: bool) {
+    use serde_json::Value;
+    let mut home = prepare_setup(&Setup {
+        id: "first-drill",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-20T09:00:00+00:00".into()));
+    let item = "arrays-two-pointers-1";
+    let args = ["drill", "answer", item, "--met", met, "--seconds", "30"];
+    let folder = home.data.join("tutor");
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    let snapshot = || {
+        let mut cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
+        assert_eq!(cards.as_object().unwrap().len(), 1);
+        // Both card constructors assign the current millisecond as the ID.
+        let id = cards[item]
+            .as_object_mut()
+            .unwrap()
+            .remove("card_id")
+            .unwrap();
+        assert!(id.as_u64().unwrap() > 0);
+        let row = |name| serde_json::from_str::<Value>(&read(name)).unwrap();
+        (cards, row("attempts.jsonl"), row("readiness.jsonl"))
+    };
+    let run = |side| {
+        let mut result = observe(&home, &args, &side);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        assert!(result.events.iter().any(|r| r.contains("tutor.attempt")));
+        let paths = result
+            .files
+            .into_iter()
+            .map(|s| s.split_once(' ').unwrap().0.to_owned())
+            .collect::<Vec<_>>();
+        let (mut cards, mut row, readiness) = snapshot();
+        if easy {
+            check_easy_due(&mut cards[item], &mut row, &mut result.stdout);
+        }
+        (result.stdout, result.events, paths, (cards, row, readiness))
+    };
+    let expected = run(Side::Python);
+    assert_eq!(run(Side::Console), expected);
+    assert_eq!(run(Side::Native), expected);
+    let before = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read);
+    let again = observe_current(&home, &args, &Side::Native);
+    assert_eq!(again.code, Some(64));
+    assert!(again.stdout.is_empty());
+    assert_eq!(again.events, expected.1);
+    assert_eq!(
+        ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read),
+        before
+    );
+}
+
+#[test]
+fn unsupported_first_grades_forward_without_changing_files() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    // Also catch same-length edits and replaced links, which a file
+    // count or the default parity snapshot alone cannot detect.
+    fn unchanged(before: &std::path::Path, after: &std::path::Path) {
+        let kind = before.symlink_metadata().unwrap().file_type();
+        assert_eq!(
+            kind,
+            after.symlink_metadata().unwrap().file_type(),
+            "{after:?}"
+        );
+        if kind.is_symlink() {
+            assert_eq!(
+                fs::read_link(before).unwrap(),
+                fs::read_link(after).unwrap()
+            );
+        } else if kind.is_dir() {
+            assert_eq!(
+                fs::read_dir(before).unwrap().count(),
+                fs::read_dir(after).unwrap().count(),
+                "{after:?}"
+            );
+            for entry in fs::read_dir(before).unwrap() {
+                let entry = entry.unwrap();
+                unchanged(&entry.path(), &after.join(entry.file_name()));
+            }
+        } else {
+            assert_eq!(
+                fs::read(before).unwrap(),
+                fs::read(after).unwrap(),
+                "{after:?}"
+            );
+        }
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum Case {
+        Plugin,
+        EmptyRubric,
+        Generated,
+        OtherVoiceRepo,
+        BadAttempt(&'static str),
+        Link(&'static str),
+        WrongType(&'static str),
+        Broken(&'static str),
+    }
+
+    let mut cases = vec![
+        Case::Plugin,
+        Case::EmptyRubric,
+        Case::Generated,
+        Case::OtherVoiceRepo,
+        Case::BadAttempt(r#"{"item":"arrays-two-pointers-1"}"#),
+        Case::BadAttempt(r#"{"item":"arrays-two-pointers-1","score":"1"}"#),
+    ];
+    for path in [
+        "tutor",
+        "tutor/cards.json",
+        "tutor/attempts.jsonl",
+        "tutor/readiness.jsonl",
+    ] {
+        cases.extend([Case::Link(path), Case::WrongType(path)]);
+        if path != "tutor" {
+            cases.push(Case::Broken(path));
+        }
+    }
+    for case in cases {
+        let mut home = prepare_step(
+            &Setup {
+                id: "grade-refusal",
+                cli: &[],
+                files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+            },
+            tempfile::tempdir().unwrap(),
+            |h, _| {
+                let data = &h.data;
+                let tutor = data.join("tutor");
+                match case {
+                    Case::Plugin => {
+                        fs::write(data.join(steps::PLUGIN_LOCK), r#"{"plugins":{"demo":{"name":"demo","source":"local-folder","version":"1.0.0","origin":"plugin:demo"}}}"#).unwrap();
+                        let dir = data.join("plugins/demo");
+                        fs::create_dir_all(&dir).unwrap();
+                        fs::write(
+                            dir.join("careerbrew-plugin.yaml"),
+                            "name: demo\nversion: 1.0.0\nprovides: {}\n",
+                        )
+                        .unwrap();
+                    }
+                    Case::EmptyRubric | Case::OtherVoiceRepo => {
+                        let knowledge = h.home.join("knowledge");
+                        fs::create_dir_all(knowledge.join("rubrics")).unwrap();
+                        fs::write(knowledge.join("topics.yaml"), "items:\n- {id: arrays-two-pointers-1, topic: practice, rubric: coding}\n").unwrap();
+                        fs::write(
+                            knowledge.join("rubrics/coding.yaml"),
+                            if matches!(case, Case::EmptyRubric) {
+                                "id: coding\ncriteria: []\n"
+                            } else {
+                                // The voice checkout can grade the same ID under
+                                // "practice" instead of the CLI's "data structures".
+                                include_str!("../../../knowledge/rubrics/coding.yaml")
+                            },
+                        )
+                        .unwrap();
+                    }
+                    Case::Generated => {
+                        fs::create_dir(&tutor).unwrap();
+                        fs::write(tutor.join("gap-items.yaml"), "items:\n- {id: arrays-two-pointers-1, topic: practice, rubric: coding}\n").unwrap();
+                    }
+                    Case::BadAttempt(row) => {
+                        fs::create_dir(&tutor).unwrap();
+                        fs::write(tutor.join("attempts.jsonl"), row).unwrap();
+                    }
+                    Case::Link("tutor") => {
+                        fs::create_dir(data.join("target")).unwrap();
+                        symlink("target", &tutor).unwrap();
+                    }
+                    Case::Link(name) => {
+                        fs::create_dir(&tutor).unwrap();
+                        let text = if name.ends_with("cards.json") {
+                            "{}"
+                        } else {
+                            ""
+                        };
+                        fs::write(tutor.join("target"), text).unwrap();
+                        symlink("target", data.join(name)).unwrap();
+                    }
+                    Case::WrongType("tutor") => fs::write(&tutor, "file").unwrap(),
+                    Case::WrongType(name) => fs::create_dir_all(data.join(name)).unwrap(),
+                    Case::Broken(name) => {
+                        fs::create_dir(&tutor).unwrap();
+                        fs::write(data.join(name), "{").unwrap();
+                    }
+                }
+            },
+        );
+        let other = home.home.canonicalize().unwrap();
+        if matches!(case, Case::EmptyRubric | Case::OtherVoiceRepo) {
+            with_env(&mut home, "CAREERBREW_RUST23_REPO", other.to_str().unwrap());
+        }
+        if matches!(case, Case::EmptyRubric) {
+            with_env(&mut home, "CAREERBREW_NATIVE_REPO", other.to_str().unwrap());
+        }
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        let live = home.home.parent().unwrap();
+        let result = observe_current(
+            &home,
+            &["drill", "answer", "arrays-two-pointers-1"],
+            &Side::Native,
+        );
+        assert_eq!(result.code, Some(64), "{case:?} {result:?}");
+        assert!(result.stdout.is_empty(), "{case:?}");
+        unchanged(&live.with_file_name("snap"), live);
+    }
+}

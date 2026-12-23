@@ -59,7 +59,7 @@ macro_rules! declare_steps {
 
 step_modules!(declare_steps);
 
-const PLUGIN_LOCK: &str = "plugins.lock.json";
+pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.

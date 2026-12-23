@@ -4613,6 +4613,38 @@ ones. The single-goal path looks for the same title after case folding.
 `crates/cbcli/tests/goal_identity.rs` checks both paths and reads back the
 saved queue. The owner CLI still uses Python for goal writes and replanning.
 
+#### First confirmed drill grade (#1553, #303)
+
+- **Hypothesis** — The native tutor can record the first grade of a base drill item and print the same feedback as Python without a second attempt through fallback.
+- **Measurement** — Run the first-grade comparison in `cargo test --locked -p careerbrew-cli --test parity` on hosted `native-cli`. Use the same clock and a short first interval so scheduling needs no random adjustment. Validate each generated card ID separately.
+- **Success** — Both sides exit 0 with matching feedback, attempt, readiness, event rows and card state apart from the generated ID. A repeated item forwards with zero writes.
+- **Pivot** — Forward an unsupported input before writing. Keep the Python suite for any difference or double attempt.
+- **Anchor** — [Python tutor record and feedback](../src/careerbrew/tutor/engine.py) at `011bda764` (2026).
+
+For a first grade, the CLI checks that the tutor can preserve every
+existing card before it writes. It delegates an existing item, a plugin
+home or an unsupported schedule to Python. Once recording starts, a
+failure stops the command so a fallback cannot duplicate the attempt.
+The [live comparison](../crates/cbcli/tests/parity.rs) checks the saved
+JSON values and printed feedback with the same clock on both sides.
+
+For the #1554 follow-up, run the same hosted comparison on a perfect grade.
+Expect both saved dates and the printed day to agree within each run.
+Allow only the 6 to 11 whole days that the pinned Python scheduler can draw
+for the first easy review. Require 17 unsupported inputs to exit 64 with
+zero file changes. The second checkout has the same drill and a working
+rubric but assigns it to a different topic. A grade there would update
+the wrong topic. Any mismatch keeps this writer out of the train.
+After a write starts, Rust uses a fixed recovery message on failure.
+It differs from Python's error text and asks the user to check progress.
+
+The hosted checks must reject every missing or mistyped attempt field
+before the first write. Check file types independently of decoding and
+require zero visible fragments of a sensitive phrase across a line break.
+The Python and Rust writers have no common schedule lock. Two simultaneous
+grades can lose a card. Issue #1590
+tracks a single lock around both writers' read and save operations.
+
 ### rust-22: Port exercise execution and complexity checks
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-08`, `rust-20`.
