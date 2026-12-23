@@ -308,6 +308,31 @@ pub fn save_wrap(
     })
 }
 
+/// End by clock only after the wrap has been written. The day lock keeps a
+/// simultaneous owner end or hold authoritative.
+pub fn claim_clock_end(root: &Path, at: DateTime<FixedOffset>) -> Result<bool> {
+    let day = at.date_naive();
+    with_day_lock(root, day, || {
+        let data = day_data(root, day)?;
+        let control = control_of(&data);
+        if truthy(field(&data, "end"))
+            || !truthy(field(&data, "wrapup"))
+            || truthy(field(&control, "hold"))
+            || at < window(root, at, &control)?.1
+        {
+            return Ok(false);
+        }
+        let mut document = json!({"rows": [], "handled": {}});
+        for (key, value) in data.as_object().expect("day data") {
+            document[key] = value.clone();
+        }
+        document["day"] = json!(iso_day(day));
+        document["end"] = json!({"at": iso_minutes(&at), "by": "clock"});
+        write_json(root, &day_relative(day), &document)?;
+        Ok(true)
+    })
+}
+
 /// How the day's steps ended, as counts for `workday.end`.
 pub fn step_outcomes(rows: &[Value]) -> Value {
     let mut out = serde_json::Map::new();

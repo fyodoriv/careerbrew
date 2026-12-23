@@ -1083,6 +1083,56 @@ fn day_loop_writes_a_due_handoff_once_with_reminders_off() {
 }
 
 #[test]
+fn day_loop_ends_a_wrapped_day_by_clock() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "due-native-end",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"wrap_control":{"at":"08:25"},"wrapup":{"at":"2026-11-20T08:25+00:00","reminded":"off"},"rows":[],"handled":{}}"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    let measure = |side| {
+        restore(&home);
+        let args = &["day", "loop", "pass", "--json"];
+        let got = observe_current(&home, args, &side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let output: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+        assert_eq!(output["wrap_up"]["ended"], true);
+        let path = home.data.join("day/work-2026-11-20.json");
+        let saved = |name| std::fs::read_to_string(home.data.join(name)).unwrap();
+        let first = std::fs::read_to_string(&path).unwrap();
+        let day: serde_json::Value = serde_json::from_str(&first).unwrap();
+        assert_eq!(day["end"]["by"], "clock");
+        let loops: serde_json::Value = serde_json::from_str(&saved("day/loops.json")).unwrap();
+        assert_eq!(loops["ended"], "2026-11-20T09:00+00:00");
+        let repeat = observe_current(&home, args, &side);
+        assert_eq!(repeat.code, Some(0), "{repeat:?}");
+        let events: Vec<_> = repeat
+            .events
+            .into_iter()
+            .filter(|row| row.contains("workday.end"))
+            .collect();
+        assert_eq!(events.len(), 1);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), first);
+        (
+            day,
+            saved("day/handoff-2026-11-20.json"),
+            saved("day/log-2026-11-20.md"),
+            output["wrap_up"].clone(),
+            events,
+        )
+    };
+    assert_eq!(measure(Side::Native), measure(Side::Python));
+}
+
+#[test]
 fn day_loop_refuses_unsupported_work_before_writing() {
     strict(NOW);
     for setup in [
