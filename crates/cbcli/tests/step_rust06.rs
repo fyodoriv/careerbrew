@@ -256,20 +256,29 @@ fn sync_export_with_another_zone_setting() {
         let (want, got) = both_bundles(&home, pin);
         assert_eq!(got, want);
     }
-    // No time at all, or one that is not a time, stays with Python.
+    // A live clock still writes a UTC stamp when a non-UTC zone is set.
     let path = bundle(&home);
     std::fs::remove_file(&path).unwrap();
     let args = ["sync", "export", path.as_str()];
-    for pin in [None, Some("not a time")] {
-        let got = observe_configured(&home, &args, &Side::Native, |cmd| {
-            match pin {
-                Some(pin) => cmd.env("CAREERBREW_NOW", pin),
-                None => cmd.env_remove("CAREERBREW_NOW"),
-            };
+    let live = |side| {
+        let outcome = observe_configured(&home, &args, &side, |cmd| {
+            cmd.env_remove("CAREERBREW_NOW");
         });
-        assert_eq!(got.code, Some(64), "{pin:?}: {}", got.stdout);
-        assert!(!Path::new(&path).exists(), "{pin:?}");
-    }
+        assert_eq!(outcome.code, Some(0), "{outcome:?}");
+        let mut payload: serde_json::Value =
+            serde_json::from_slice(&open_bundle(&home, &path)).unwrap();
+        let at = payload.as_object_mut().unwrap().remove("at").unwrap();
+        let stamp = chrono::DateTime::parse_from_rfc3339(at.as_str().unwrap()).unwrap();
+        assert_eq!(stamp.offset().local_minus_utc(), 0);
+        assert!((chrono::Utc::now().timestamp() - stamp.timestamp()).abs() < 10);
+        (outcome, payload)
+    };
+    assert_eq!(live(Side::Native), live(Side::Python));
+    let got = observe_configured(&home, &args, &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NOW", "not a time");
+    });
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    assert!(!Path::new(&path).exists());
 }
 
 /// Negative controls: the comparison sees a planted difference (two homes
@@ -442,6 +451,47 @@ fn sync_import_keeps_other_settings_in_order() {
         ],
         true,
     );
+}
+
+#[test]
+fn sync_import_checks_levels_in_a_weighted_ladder() {
+    strict(NOW);
+    import_case(
+        "import-weighted-ladder",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "ladder: synthetic-ladder\n"),
+            ("ladders/weighted.yaml", "id: synthetic-ladder\nlevels: [senior, staff]\ncompetencies:\n- {id: delivery, name: Delivery, weight: 0.5, signals: [], expect: {senior: Deliver, staff: Guide}}\n"),
+            ("in.cbsync", LEVEL_ONLY),
+        ],
+        true,
+    );
+}
+
+#[test]
+fn config_edits_preserve_a_saved_decimal() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "config-finite-decimal",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "synthetic_ratio: 1.5\nwork_start: '08:00'\n",
+            ),
+        ],
+    });
+    for args in [
+        &["config", "set", "work_start", "09:00"][..],
+        &["config", "unset", "work_start"],
+        &["telemetry", "off"],
+    ] {
+        assert_same(&home, args, true, "preserve saved decimal");
+        assert!(std::fs::read_to_string(home.data.join("settings.yaml"))
+            .unwrap()
+            .contains("synthetic_ratio: 1.5"));
+    }
 }
 
 /// Every Python error case, and every input this port does not write the

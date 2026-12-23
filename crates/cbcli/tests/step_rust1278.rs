@@ -270,6 +270,42 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
     assert_eq!(fs::read_link(pair_key(&h)).unwrap(), target);
 }
 
+#[test]
+fn pair_init_replaces_the_link_target_without_replacing_the_link() {
+    strict(NOW);
+    let h = init_home(
+        "pair-init-linked-key",
+        &[("pair-target", b"old pairing key")],
+    );
+    let key = pair_key(&h);
+    let target = h.home.join("pair-target");
+    let snapshot_key = h
+        ._dir
+        .path()
+        .join("snap")
+        .join("home")
+        .join(".config/careerbrew/pair.key");
+    fs::create_dir_all(snapshot_key.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, snapshot_key).unwrap();
+    let run = |side| {
+        let result = piped(&h, &["pair", "init"], side, b"");
+        assert_eq!(result["code"], 0, "{result:?}");
+        assert_eq!(fs::read_link(&key).unwrap(), target);
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let value = fs::read_to_string(&target).unwrap();
+        assert!(!value.contains("old pairing key"));
+        assert!(careerbrew_vault::seal(value.trim(), b"synthetic").is_ok());
+        result
+    };
+    let got = run(&Side::Native);
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, run(&Side::Python));
+    }
+}
+
 /// The bundles under the home folders `dirs`, and the lines that name them,
 /// without the wall-clock names.
 fn created(h: &Home, side: &Side, dirs: &[&str]) -> Value {
