@@ -1,0 +1,1 @@
+scripts/build-web.sh,keep-native,rust-00,Builds web/dist when the content of web/ changes; also the freshness check
