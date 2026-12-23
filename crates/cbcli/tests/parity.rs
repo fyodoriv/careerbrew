@@ -648,7 +648,6 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
     });
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("sample repo");
-    fs::create_dir(&repo).unwrap();
     let name = repo.to_str().unwrap();
     let scan = ["privacy", "scan", "--repo", name];
     let staged = ["privacy", "scan", "--repo", name, "--staged"];
@@ -658,7 +657,8 @@ fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
         assert!(!result.stdout.contains("SyntheticCanaryTerm"));
         result.stdout
     };
-    assert!(compare(&scan, 1, "no index").contains("scan-incomplete"));
+    assert!(compare(&scan, 1, "missing checkout").contains("scan-incomplete"));
+    fs::create_dir(&repo).unwrap();
     let git = |args: &[&str]| {
         let status = Command::new("git")
             .env_clear()
