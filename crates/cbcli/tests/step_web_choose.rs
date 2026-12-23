@@ -471,6 +471,12 @@ fn choose_and_unchoose_match_the_python_handler() {
             "{answer}"
         );
         assert_eq!(files(&damaged), before, "{path}: wrote");
-        assert!(events(&damaged).is_empty(), "{path}: logged");
     }
+    let rows = events(&damaged);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(
+        rows.iter()
+            .all(|row| row.contains("web.act") && row.contains("\"refused\"")),
+        "{rows:?}"
+    );
 }

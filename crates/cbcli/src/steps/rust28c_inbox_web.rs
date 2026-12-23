@@ -225,7 +225,11 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
-    let item = canon_j(plan.item(&id)?)?;
+    let item = plan.item(&id)?;
+    if decision == inbox::Action::Reopen {
+        super::real::readable_reopen(item)?;
+    }
+    let item = canon_j(item)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));
     }
