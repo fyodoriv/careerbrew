@@ -12,7 +12,7 @@
 //!   the work tools, watcher, task, goal and inbox files, and this prints
 //!   it; a shape that view leaves to Python refuses here too;
 //! - `work project list` for an empty home and active JSON rows on a pipe
-//!   without a plugin;
+//!   with plugin host limits and agent readers;
 //! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
 //!   project;
 //! - confirmation for `rules-set` and `remove`, plus saving or clearing rules;
@@ -143,10 +143,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !ctx.root.is_absolute() || (name == "drill.progress" && ctx.team_defaults_present()) {
         return None;
     }
+    // installed() can create a missing plugin folder when reading terms.
+    if name == "work.project.list" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+        return None;
+    }
     let terms = ctx.say_terms()?;
     let reads_business = matches!(
         name,
-        "work.project.rules" | "work.project.list" | "work.project.show" | "work.project.sync"
+        "work.project.rules" | "work.project.show" | "work.project.sync"
     ) || (name == "signals" && args.text("action") != Some("reset"));
     if reads_business
         && careerbrew_setup::plugins::effective_policy()
@@ -680,18 +684,29 @@ fn public_watch_row(row: &Canon) -> Option<Canon> {
     Some(Canon::Map(out))
 }
 
-fn project_watch_json(ctx: &Ctx, records: &Pairs) -> Option<Outcome> {
+fn project_watch_json(
+    ctx: &Ctx,
+    records: &Pairs,
+    allowed_hosts: Option<Vec<String>>,
+) -> Option<Outcome> {
     use careerbrew_projects::views::{Projects, Reading};
-    if ctx.terminal() || ctx.plugins_present() {
+    if ctx.terminal() {
         return None;
     }
     super::rust16::pin_clock(&ctx.root)?;
+    let mut agent_reads = Vec::new();
+    for plugin in careerbrew_setup::plugins::installed().ok()? {
+        // installed() validates agent_reads as a list of connector names.
+        agent_reads.extend(careerbrew_setup::value::strings(
+            plugin.manifest.get("agent_reads"),
+        ));
+    }
     let reading = Reading {
         data_root: ctx.root.clone(),
         home: std::env::var_os("HOME")?.into(),
         now: careerbrew_teacher::now_local(&ctx.root),
-        agent_reads: Vec::new(),
-        allowed_hosts: None,
+        agent_reads,
+        allowed_hosts,
     };
     let projects = Projects::read(records, &reading)?;
     let mut active = Vec::new();
@@ -706,6 +721,12 @@ fn project_watch_json(ctx: &Ctx, records: &Pairs) -> Option<Outcome> {
 }
 
 fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Use the same policy for field visibility and source classification.
+    // The full business view includes titles, updates and source status.
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    if policy.get("agent_may_read_business")?.as_bool()? {
+        return None;
+    }
     if args.flag("active") && args.flag("all") {
         return None;
     }
@@ -729,7 +750,20 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         {
             return None;
         }
-        return project_watch_json(ctx, plain_map(records)?);
+        let hosts = policy.get("allowed_hosts")?;
+        // Null permits every host. An empty list permits only loopback.
+        let allowed_hosts = if hosts.is_null() {
+            None
+        } else {
+            Some(
+                hosts
+                    .as_array()?
+                    .iter()
+                    .map(|host| host.as_str().map(str::to_owned))
+                    .collect::<Option<Vec<_>>>()?,
+            )
+        };
+        return project_watch_json(ctx, plain_map(records)?, allowed_hosts);
     }
     make_dirs(&ctx.root, &["work"])?;
     if args.flag("json") {

@@ -1596,28 +1596,72 @@ fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
 }
 
 #[test]
-fn populated_watch_list_defers_to_the_plugin_reader_on_a_pipe() {
+fn plugin_watch_list_uses_readers_host_policy_and_redaction_on_a_pipe() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "watch-agent-reader",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-policy-1249"],
+            &["plugin", "add", "tests/fixtures/plugin-1249-company"],
+        ],
         files: &[
             ZONE,
             PLAIN,
             (
                 "work/projects.yaml",
-                "projects:\n  demo:\n    sources: [{kind: repo, ref: sample/site}]\n",
+                "projects:
+  demo:
+    title: Private title
+    sources:
+    - {kind: repo, ref: sample/rehearsal, status: Private state}
+    - {kind: url, ref: 'https://outside.example.org/doc'}
+    - {kind: url, ref: 'https://sub.jira.example.com/item'}
+",
             ),
         ],
     });
     let args = ["work", "project", "list", "--json"];
-    assert_refused_unwritten(&home, &args, "plugin watch list");
-    let (seen, served) = compare_live(&home, &args, false, "plugin watch list");
-    assert!(!served);
+    let (seen, _) = compare_live(&home, &args, true, "plugin watch list");
     assert_eq!(seen.code, Some(0));
+    assert!(!seen.stdout.contains("Private"));
+    assert!(!seen.stdout.contains("rehearsal"));
     let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["sources"][0]["reader"], "agent");
+    let sources = &rows[0]["sources"];
+    assert_eq!(sources[0]["reader"], "agent");
+    assert_eq!(sources[0]["ref"], "sample/[REDACTED]");
+    assert_eq!(sources[1]["reader"], "you");
+    assert_eq!(sources[1]["reference"], true);
+    assert_eq!(sources[1]["stale"], false);
+    assert_eq!(sources[2]["reader"], "careerbrew");
+    assert_eq!(sources[2]["reference"], false);
+    assert_eq!(sources[2]["stale"], true);
+    plant(
+        &home,
+        "plugins/demo-route-policy/careerbrew-plugin.yaml",
+        "policy: [",
+    );
+    assert_refused_unwritten(&home, &args, "damaged plugin policy");
+}
+
+#[test]
+fn project_list_refuses_before_the_plugin_reader_can_create_a_folder() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "watch-missing-plugin",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", "projects: {demo: {sources: []}}"),
+        ],
+    });
+    plant(&home, "plugins.lock.json", r#"{"plugins":{"demo":{}}}"#);
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "list", "--json"],
+        "missing plugin folder",
+    );
 }
 
 #[test]
@@ -4168,6 +4212,7 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
     for args in [
         &["signals"][..],
         &["work", "project", "list"],
+        &["work", "project", "list", "--json"],
         &["work", "project", "rules", "alpha"],
         &["work", "project", "sync"],
     ] {

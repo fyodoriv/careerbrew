@@ -5254,12 +5254,12 @@ The restricted JSON list uses the Work page reader for active projects.
 Python handles prep projects so the JSON keeps their readiness gates.
 It selects the public fields of each row and source. The [command
 tests](../crates/cbcli/tests/step_rust24.rs) also repair a watch list and
-absorb a Pages URL that looks like an issue. The terminal, plugin,
-all-project and inactive listings still use Python for populated homes.
-The deletion target changed after review. Keep the Python Pages reader
-check while Python can still select a reader. With a GitHub plugin or an
-inactive filter, require exit 64 with zero native changes and compare the
-launcher with Python. A wrong reader or project blocks the port.
+absorb a Pages URL that looks like an issue.
+For active JSON on a pipe, the reader uses each installed plugin's
+`agent_reads` and the intersection of host permissions (#1698).
+The terminal, business grants, all-project and inactive listings still use Python for populated homes.
+Keep the Python Pages reader check while Python can still select a reader.
+A missing plugin folder or invalid policy must hand over before any write.
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
@@ -12079,3 +12079,11 @@ Python still handles a plugin roster, a policy grant to read business data or an
 
 A missing note clears its saved reference without counting a removed line.
 A read error or concurrent edit keeps the reference for a later attempt.
+
+### Native work project list --json with stored records (#1698)
+
+- **Hypothesis**: Rust can list projects in a plugin home with the same redaction without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a project, an installed plugin and a plugin term. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1698.
