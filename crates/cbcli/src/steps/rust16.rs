@@ -105,14 +105,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // Python can default work hours and wrap time from the selected team.
-    if ctx.plugins_present() && matches!(name, "day.wrap" | "day.loop" | "day.next" | "day.plan") {
-        let layers = ctx.team_layers()?;
-        if ["work_start", "work_end", "work_days", "work_wrap_minutes"]
-            .iter()
-            .any(|key| layers.contains_key(*key))
-        {
-            return None;
-        }
+    if matches!(name, "day.wrap" | "day.loop" | "day.next" | "day.plan") && team_work_hours(ctx)? {
+        return None;
     }
     // Python dates the PM lock by the team's work days.
     if name == "day.history"
@@ -249,6 +243,18 @@ pub(crate) fn out(stdout: String, code: i32) -> Outcome {
         code,
         emit_event: true,
     }
+}
+
+fn team_work_hours(ctx: &Ctx) -> Option<bool> {
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    let layers = ctx.team_layers()?;
+    Some(
+        ["work_start", "work_end", "work_days", "work_wrap_minutes"]
+            .iter()
+            .any(|key| layers.contains_key(*key)),
+    )
 }
 
 /// True when Python's `may_show_business()` is false for sure: no terminal

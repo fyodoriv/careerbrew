@@ -745,8 +745,8 @@ pub fn run_pass_with<'a>(
 /// The production clock can advance during a cycle. The tick runs under
 /// the same pass lock and can finish a clock transition without replaying work.
 pub struct PassFinish<'a> {
-    pub wall: &'a mut dyn FnMut() -> Result<DateTime<FixedOffset>>,
-    pub tick: &'a mut dyn FnMut(DateTime<FixedOffset>) -> Result<Value>,
+    pub wall: &'a mut dyn FnMut() -> DateTime<FixedOffset>,
+    pub tick: &'a mut dyn FnMut() -> Result<Value>,
 }
 
 pub(crate) fn run_pass_inner<'a>(
@@ -765,8 +765,8 @@ pub(crate) fn run_pass_inner<'a>(
         restart,
         repeat_dispatch,
         PassFinish {
-            wall: &mut || Ok(now()),
-            tick: &mut |at| end::tick(root, at, true),
+            wall: &mut now,
+            tick: &mut || end::tick(root, now(), true),
         },
     )
 }
@@ -861,7 +861,7 @@ fn execute_pass<'a>(
     }
     let seconds = (clock() - start).max(0.0);
     let (every, next_at, stale_now) = changing(root, |state| {
-        let at = (finish.wall)()?;
+        let at = (finish.wall)();
         if let Some(stored) = state["inputs"].as_object_mut() {
             for (k, v) in &fresh {
                 stored.insert(k.clone(), v.clone());
@@ -888,7 +888,7 @@ fn execute_pass<'a>(
             stale_at(state, iso_day(at.date_naive())),
         ))
     })?;
-    let clock_check = (finish.tick)((finish.wall)()?)?;
+    let clock_check = (finish.tick)()?;
     drop(held);
     let failed = results.iter().filter(|r| r["result"] == "failed").count()
         + usize::from(result_live["status"] == "failed");

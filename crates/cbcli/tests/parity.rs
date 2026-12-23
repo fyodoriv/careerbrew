@@ -29,6 +29,7 @@ fn editor_command_escapes_match_python_shlex() {
         "editor \"line\\\nnext\"",
         "editor line\\\nnext",
         r#"editor "a\"b\\c\q""#,
+        "editor\twide\u{a0}name\u{202f}with\u{2003}spaces\r\nnext",
     ];
     let home = prepare_setup(&Setup {
         id: "shlex-parity",

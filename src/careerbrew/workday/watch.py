@@ -511,7 +511,7 @@ if __name__ == "__main__":
     if action == "tick":
         from .end import tick
 
-        print(json.dumps(tick(datetime.fromisoformat(value))))
+        print(json.dumps(tick(datetime.fromisoformat(value) if value else None)))
     elif action == "resume":
         from ..cli import main
 

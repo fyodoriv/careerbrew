@@ -1,11 +1,13 @@
 //! CLI dispatch for a watch pass, a catch-up claim, and the self-rearming loop.
 
-use super::{check_wrap_clock, fail, out, pin_clock, read_loop_store, restore_now, Value};
+use super::{
+    check_wrap_clock, fail, out, pin_clock, pin_local_clock, read_loop_store, restore_now,
+    team_work_hours, Value,
+};
 use crate::args::Parsed;
 use crate::steps::{rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
-use chrono::{DateTime, FixedOffset};
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::os::unix::process::CommandExt;
@@ -21,6 +23,9 @@ struct Prepared {
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
 fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
+    if team_work_hours(ctx)? {
+        return None;
+    }
     let root = ctx.root.as_path();
     let state = read_loop_store(root)?;
     let state = careerbrew_setup::value::from_canon(&state);
@@ -124,6 +129,7 @@ fn stopped_feed(root: &Path) -> Result<Value> {
 impl Prepared {
     fn pass(self, root: &Path, pin: Option<&str>, restart: bool) -> Result<Value> {
         let start = Instant::now();
+        let started_at = now();
         watch::run_pass_with(
             root,
             || {
@@ -145,10 +151,17 @@ impl Prepared {
             watch::PassFinish {
                 wall: &mut || {
                     restore_now(pin);
-                    pin_clock(root).ok_or_else(unavailable)?;
-                    Ok(now())
+                    if pin_local_clock(root).is_some() {
+                        return now();
+                    }
+                    // A cycle can change the clock settings. Keep its receipt
+                    // using the last known clock plus the measured time.
+                    let elapsed = chrono::Duration::from_std(start.elapsed()).unwrap_or_default();
+                    let at = started_at + elapsed;
+                    restore_now(Some(&careerbrew_workexec::iso_auto(&at)));
+                    at
                 },
-                tick: &mut |at| tick(root, at),
+                tick: &mut || tick(root, pin),
             },
         )
     }
@@ -165,19 +178,33 @@ fn legacy_watch(action: &str, value: &str) -> Result<Command> {
 
 /// A transition can become due while a cycle runs. Finish just the clock
 /// step under the pass lock, leaving the completed cycles and claim alone.
-fn tick(root: &Path, at: DateTime<FixedOffset>) -> Result<Value> {
-    match end::tick(root, at, true) {
-        Err(error) if error.class == "NotPorted" => {
-            let output = legacy_watch("tick", &careerbrew_workexec::iso_auto(&at))?
-                .stdin(Stdio::null())
-                .output()?;
-            if !output.status.success() {
-                return Err(unavailable());
-            }
-            Ok(serde_json::from_slice(&output.stdout)?)
+fn tick(root: &Path, pin: Option<&str>) -> Result<Value> {
+    let receipt_clock = std::env::var("CAREERBREW_NOW").ok();
+    restore_now(pin);
+    let stamp = if pin_clock(root).is_some() {
+        let at = now();
+        match end::tick(root, at, true) {
+            Err(error) if error.class == "NotPorted" => careerbrew_workexec::iso_auto(&at),
+            result => return result,
         }
-        result => result,
+    } else {
+        // Python reads its original zone so a clock-change day still gets
+        // the right offset at wrap-up and at the end of the day.
+        restore_now(receipt_clock.as_deref());
+        String::new()
+    };
+    let mut child = legacy_watch("tick", &stamp)?;
+    if stamp.is_empty() {
+        match pin {
+            Some(pin) => child.env("CAREERBREW_NOW", pin),
+            None => child.env_remove("CAREERBREW_NOW"),
+        };
     }
+    let output = child.stdin(Stdio::null()).output()?;
+    if !output.status.success() {
+        return Err(unavailable());
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
 }
 
 fn resume(count: usize, pin: Option<&str>) -> Result<Value> {

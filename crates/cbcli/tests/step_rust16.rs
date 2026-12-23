@@ -551,7 +551,7 @@ fn day_loop_dispatch_matches_python() {
             ("day/loops.json", r#"{"next_at":"2026-11-20T08:54:59"}"#),
             (
                 "settings.yaml",
-                "work_steps:\n  - step: /example-cycle\n    cycle: /bin/sh -c 'test \"$CAREERBREW_WATCH_PHASE\" = skip'\n    watch: [file:~/synthetic-watch-input]\n",
+                "work_steps:\n  - step: /example-cycle\n    cycle: /bin/sh -c 'test \"$CAREERBREW_WATCH_PHASE\" = skip && test \"$1\" = \"screen\u{202f}shot\"' sample screen\u{202f}shot\n    watch: [file:~/synthetic-watch-input]\n",
             ),
         ],
     });
@@ -610,7 +610,12 @@ fn day_loop_dispatch_matches_python() {
     }
 }
 
-fn finish_test_watch_run(state: &std::path::Path, ended: &str, after_pass: impl FnOnce()) -> bool {
+fn finish_test_watch_run(
+    state: &std::path::Path,
+    passes: usize,
+    ended: &str,
+    after_pass: impl FnOnce(),
+) -> bool {
     use std::time::{Duration, Instant};
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
@@ -618,7 +623,8 @@ fn finish_test_watch_run(state: &std::path::Path, ended: &str, after_pass: impl 
             std::fs::read_to_string(state)
                 .ok()
                 .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                .is_some_and(|value| value.get("last").is_some())
+                .and_then(|value| value["passes"].as_array().map(Vec::len))
+                .is_some_and(|count| count >= passes)
         };
         let passed = ready();
         if passed || Instant::now() >= deadline {
@@ -640,7 +646,7 @@ fn finish_test_watch_run(state: &std::path::Path, ended: &str, after_pass: impl 
 }
 
 fn stop_test_watch_run(state: &std::path::Path) -> bool {
-    finish_test_watch_run(state, "2026-11-20T09:00+00:00", || {})
+    finish_test_watch_run(state, 1, "2026-11-20T09:00+00:00", || {})
 }
 
 fn watch_interpreter(home: &mut Home, body: &str) {
@@ -747,6 +753,7 @@ printf 'watch loop ended after %s pass(es)\n' "$4""#,
     let stop = std::thread::spawn(move || {
         finish_test_watch_run(
             &root.join("day/loops.json"),
+            1,
             "2026-11-19T09:00+00:00",
             || {
                 std::fs::write(root.join("work/live/state.json"), r#"{"running":true}"#).unwrap();
@@ -767,6 +774,111 @@ printf 'watch loop ended after %s pass(es)\n' "$4""#,
             .filter(|row| row.contains("workday.loop"))
             .count(),
         1
+    );
+}
+
+#[test]
+fn day_loop_real_python_continues_after_team_hours_change() {
+    strict(NOW);
+    const STEPS: &str = r#"timezone: Etc/UTC
+work_steps:
+  - step: /check-backend
+    cycle: /bin/sh -c 'if [ -f "$CAREERBREW_HOME/resume-child" ]; then echo python; else echo rust; fi >> "$CAREERBREW_HOME/cycle-backends"'
+"#;
+    let mut home = prepare_setup(&Setup {
+        id: "resume-team-hours",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[(".plaintext", ""), ("settings.yaml", STEPS)],
+    });
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$*" > "$CAREERBREW_HOME/resume-child"
+exec "$CB_TEST_PYTHON" "$@""#,
+    );
+    restore(&home);
+    let root = home.data.clone();
+    let stop = std::thread::spawn(move || {
+        let state = root.join("day/loops.json");
+        let native_pass = finish_test_watch_run(&state, 1, "2026-11-19T09:00+00:00", || {
+            std::fs::write(
+                root.join("settings.yaml"),
+                format!("{STEPS}selected_team: sample\n"),
+            )
+            .unwrap();
+        });
+        let resumed_pass = finish_test_watch_run(&state, 2, "2026-11-20T09:00+00:00", || {});
+        native_pass && resumed_pass
+    });
+    let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
+    assert!(stop.join().unwrap(), "{got:?}");
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, "watch loop ended after 2 pass(es)\n");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("resume-child")).unwrap(),
+        "-m careerbrew.workday.watch resume 1\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-backends")).unwrap(),
+        "rust\npython\n"
+    );
+}
+
+#[test]
+fn day_loop_saves_a_finished_cycle_when_the_new_clock_refuses() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "clock-refusal-after-cycle",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"next_at":"2026-11-01T08:00"}"#),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T09:00:00");
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$3" >> "$CAREERBREW_HOME/clock-child"
+exec "$CB_TEST_PYTHON" "$@""#,
+    );
+    restore(&home);
+    let step = r#"work_steps:
+  - step: /move-zone
+    cycle: /bin/sh -c 'echo once >> "$CAREERBREW_HOME/cycle-runs" && mv "$CAREERBREW_HOME/new-clock.yaml" "$CAREERBREW_HOME/settings.yaml"'
+    watch: [file:~/synthetic-watch-input]
+"#;
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        format!("timezone: Etc/UTC\n{step}"),
+    )
+    .unwrap();
+    std::fs::write(
+        home.data.join("new-clock.yaml"),
+        format!("timezone: America/New_York\n{step}"),
+    )
+    .unwrap();
+    let caught = observe_current(&home, &["day", "loop", "catch-up", "--json"], &Side::Native);
+    assert_eq!(caught.code, Some(1), "{caught:?}");
+    let caught: serde_json::Value = serde_json::from_str(&caught.stdout).unwrap();
+    assert_eq!(caught["pass"]["steps"][0]["result"], "ok");
+    assert_eq!(caught["pass"]["wrap_up"]["phase"], "work");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["last"]["at"], "2026-11-01T09:00-05:00");
+    assert!(saved["inputs"]["/move-zone"].is_string());
+    assert_eq!(saved["catchup"]["status"], "done");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("clock-child")).unwrap(),
+        "tick\n"
+    );
+
+    let following = observe_current(&home, &["day", "loop", "pass"], &Side::Python);
+    assert!(
+        following.stdout.contains("/move-zone unchanged"),
+        "{following:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("cycle-runs")).unwrap(),
+        "once\n"
     );
 }
 
