@@ -12830,3 +12830,10 @@ The native team feed reads inherited project priorities before it reports an
 empty feed. The plugin source fixture also compares a first feed cycle that
 needs a required source from the plugin, including the missing-coverage output
 and saved receipts.
+
+Draft #1909 records two hosted comparisons that passed in #1901
+(run 51429722801). The configured live cycle preserves the file-backed
+coverage receipt and fractional time. Team removal changes the local roster
+when an installed plugin also supplies members. The narrower rows for
+remaining live acquisition and populated plugin feed states stay open.
+The next draft has 12 open #1833 rows.
