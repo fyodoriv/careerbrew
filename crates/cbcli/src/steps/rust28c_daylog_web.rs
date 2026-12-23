@@ -136,6 +136,15 @@ fn grade_counts(ladder: &Value) -> Option<Option<[i64; 3]>> {
 
 /// The response body of `GET /api/daylog`, as Python's handler writes it.
 pub fn web_daylog() -> Option<String> {
+    run(false)
+}
+
+/// Every check of `web_daylog`, with no write: None where it would refuse.
+pub(super) fn ready() -> Option<()> {
+    run(true).map(|_| ())
+}
+
+fn run(dry: bool) -> Option<String> {
     let env = Env {
         columns: None,
         stdout_is_terminal: false,
@@ -144,6 +153,7 @@ pub fn web_daylog() -> Option<String> {
     let reg = Registry::load().ok()?;
     let root = env.caps.data_root()?;
     let ctx = Ctx {
+        reason: Default::default(),
         env: &env,
         root,
         reg: &reg,
@@ -164,13 +174,14 @@ pub fn web_daylog() -> Option<String> {
         Vec::new()
     };
     let wall = super::wall_now(&ctx)?;
+    let passed = std::cell::Cell::new(false);
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
         let settings = pm_report::Settings {
             title: &saved.title,
             via: saved.via,
             to: &saved.to,
-            // `planner` accepts no Slack source: the source lists are empty.
+            // Unread local notes do not configure a Slack source.
             slack_source: false,
             // `settings` accepts these values only.
             ladder: ("generic-swe", "senior"),
@@ -181,12 +192,19 @@ pub fn web_daylog() -> Option<String> {
         let J::Obj(report) = ordered(&pm.answer, PM_KEYS)? else {
             return None;
         };
+        if dry {
+            passed.set(true);
+            return None;
+        }
         // The first write of the run, and it leaves no event row.
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let (saved, (pm, grade, log, mut report)) =
-        daylog::save_today(&ctx, wall, false, &|_| false, check)??;
+    let saved = daylog::save_today(&ctx, wall, false, &|_| false, check);
+    if dry {
+        return passed.get().then(String::new);
+    }
+    let (saved, (pm, grade, log, mut report)) = saved??;
     // No refusal from here: Python would repeat the event rows.
     let updated = pm.updated_at(&ctx.root).unwrap_or_default();
     for (key, value) in &mut report {

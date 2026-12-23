@@ -23,7 +23,12 @@ if [[ "${1:-}" == --help ]]; then
 fi
 script_dir="$(dirname "$0")"
 if [[ -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run >/dev/null 2>&1; then
-  exec heavy-run "$script_dir/${0##*/}" "$@"
+  # The stories start Playwright: a browser run (heavy_run_browser_slots, dotfiles #887). A browser
+  # started inside the slot does not count by itself, so the outer run carries the flag.
+  browser_flag=()
+  heavy_usage="$(heavy-run 2>&1 || true)"
+  [[ "$heavy_usage" == *--browser* ]] && browser_flag=(--browser)
+  exec heavy-run ${browser_flag[@]+"${browser_flag[@]}"} "$script_dir/${0##*/}" "$@"
 fi
 cd "$script_dir/.."
 key="$(scripts/input-key.sh 2>/dev/null)" || key=""

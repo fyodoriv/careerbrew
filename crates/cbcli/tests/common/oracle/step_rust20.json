@@ -1010,7 +1010,7 @@
           "command\": \"cards.public-check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [],
-        "stdout": "public cards: 654 card(s), 0 problem(s)\n"
+        "stdout": "public cards: 662 card(s), 0 problem(s)\n"
       },
       "served": true,
       "start": "2f86847f486af826c22cf317e23ffb6ea920352795db3c6e3806648c453a3510"
@@ -1214,7 +1214,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325"
         ],
-        "stdout": "cards 654  new 654  due now 0  due today 0  reviewed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  backend dev                63 cards    0 due    63 new\n  ai engineering             60 cards    0 due    60 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+        "stdout": "cards 662  new 662  due now 0  due today 0  reviewed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
       },
       "served": true,
       "start": "6919facab0261d52020d870a87db7d9f0d7c20e5705bd225406ab61351d53e8f"
@@ -1237,7 +1237,7 @@
           "tutor/card-state.json 228 311a79c0b58cbbcf",
           "tutor/decks/mine.yaml 113 8367ccf673099915"
         ],
-        "stdout": "cards 655  new 654  due now 0  due today 1  reviewed today 1  retention (30 d) 0%  streak 1 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  backend dev                63 cards    0 due    63 new\n  ai engineering             60 cards    0 due    60 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+        "stdout": "cards 663  new 662  due now 0  due today 1  reviewed today 1  retention (30 d) 0%  streak 1 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
       },
       "served": true,
       "start": "47bf8898673494a84c2011f8b9a88971af21af2986334c4272755b60e7c04372"
@@ -1261,7 +1261,7 @@
           "tutor/decks/mine.yaml 900 37e31cf8e7689ee4",
           "tutor/decks/side.yaml 134 568731180df15b19"
         ],
-        "stdout": "cards 669  new 665  due now 1  due today 2  reviewed today 4  retention (30 d) 12%  streak 4 d  leeches 1\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  backend dev                63 cards    0 due    63 new\n  ai engineering             60 cards    0 due    60 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+        "stdout": "cards 677  new 673  due now 1  due today 2  reviewed today 4  retention (30 d) 12%  streak 4 d  leeches 1\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
       },
       "served": true,
       "start": "d96030b90fe34b6c0eb8a3f8c5d8dd9db3211a36842901c83737065797a3cac9"
@@ -1322,7 +1322,7 @@
           "tutor/card-reviews.jsonl 80 68b4eb8cc3410fe3",
           "tutor/decks/mine.yaml 900 37e31cf8e7689ee4"
         ],
-        "stdout": "cards 668  new 668  due now 0  due today 0  reviewed today 0  retention (30 d) 100%  streak 1 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  backend dev                63 cards    0 due    63 new\n  ai engineering             60 cards    0 due    60 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+        "stdout": "cards 676  new 676  due now 0  due today 0  reviewed today 0  retention (30 d) 100%  streak 1 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
       },
       "served": false,
       "start": "e91aa987ab4af2f5178f6de2bab8bb22bb7323cfc4e045164ed6cc9ad585a992"
@@ -3309,7 +3309,7 @@
           "plugins/demo-drill-rubric/careerbrew-plugin.yaml 149 7fd364776c0f4149",
           "plugins/demo-drill-rubric/rubric.yaml 107 e2f6f0f52da10e5e"
         ],
-        "stdout": "cards 654  new 654  due now 0  due today 0  reviewed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  backend dev                63 cards    0 due    63 new\n  ai engineering             60 cards    0 due    60 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
+        "stdout": "cards 662  new 662  due now 0  due today 0  reviewed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 cards    0 due   121 new\n  frontend dev               93 cards    0 due    93 new\n  system design              73 cards    0 due    73 new\n  web development            69 cards    0 due    69 new\n  ai engineering             68 cards    0 due    68 new\n  backend dev                63 cards    0 due    63 new\n  behavioural                46 cards    0 due    46 new\n  leadership                 29 cards    0 due    29 new\n  network                    24 cards    0 due    24 new\n  tech lead                  23 cards    0 due    23 new\n  leetcode                   20 cards    0 due    20 new\n  security                   16 cards    0 due    16 new\n"
       },
       "served": true,
       "start": "6e3b5a64f83a1772c003f6b6dad494eef55c1ce6e642554d06b7e97bf3990d83"
@@ -3442,7 +3442,7 @@
           "sensitive-terms.txt 123 c77bedc938994b3e",
           "tutor/decks/mine.yaml 113 8367ccf673099915"
         ],
-        "stdout": "[REDACTED] 655  new 655  due now 0  due today 0  [REDACTED]ed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 [REDACTED]    0 due   121 new\n  frontend dev               93 [REDACTED]    0 due    93 new\n  system design              73 [REDACTED]    0 due    73 new\n  web development            69 [REDACTED]    0 due    69 new\n  backend dev                63 [REDACTED]    0 due    63 new\n  ai engineering             60 [REDACTED]    0 due    60 new\n  behavioural                46 [REDACTED]    0 due    46 new\n  leadership                 29 [REDACTED]    0 due    29 new\n  network                    24 [REDACTED]    0 due    24 new\n  tech lead                  23 [REDACTED]    0 due    23 new\n  leetcode                   20 [REDACTED]    0 due    20 new\n  security                   16 [REDACTED]    0 due    16 new\n"
+        "stdout": "[REDACTED] 663  new 663  due now 0  due today 0  [REDACTED]ed today 0  retention (30 d) n/a  streak 0 d  leeches 0\n  computer science          121 [REDACTED]    0 due   121 new\n  frontend dev               93 [REDACTED]    0 due    93 new\n  system design              73 [REDACTED]    0 due    73 new\n  web development            69 [REDACTED]    0 due    69 new\n  ai engineering             68 [REDACTED]    0 due    68 new\n  backend dev                63 [REDACTED]    0 due    63 new\n  behavioural                46 [REDACTED]    0 due    46 new\n  leadership                 29 [REDACTED]    0 due    29 new\n  network                    24 [REDACTED]    0 due    24 new\n  tech lead                  23 [REDACTED]    0 due    23 new\n  leetcode                   20 [REDACTED]    0 due    20 new\n  security                   16 [REDACTED]    0 due    16 new\n"
       },
       "served": true,
       "start": "dd742038f5eb481c3f7f9f05f9e7b54b2cdbee3eebfb9f73bb98376a8cb15c83"
@@ -3490,7 +3490,7 @@
           "sensitive-terms.txt 123 c77bedc938994b3e",
           "tutor/decks/mine.yaml 113 8367ccf673099915"
         ],
-        "stdout": "public [REDACTED]: 654 card(s), 0 problem(s)\n"
+        "stdout": "public [REDACTED]: 662 card(s), 0 problem(s)\n"
       },
       "served": true,
       "start": "8a0518dedb04b54f93c1834a3ce35397dd2f3a8b5b31149794f4b6387628434d"
@@ -5069,5 +5069,5 @@
       "start": "6ef83d6202d2257e53481eaac62b65f921fd050f3f8c6fb32090ebbfdcd8eca5"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421"
 }

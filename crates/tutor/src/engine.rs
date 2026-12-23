@@ -291,7 +291,11 @@ pub fn add_gap_items(root: &Path, skills: &[String]) -> Result<Vec<String>> {
 }
 
 pub fn cards(root: &Path) -> Result<BTreeMap<String, CardState>> {
-    let raw = read_json(root, cards_path(), json!({}))?;
+    cards_from_json(&read_json(root, cards_path(), json!({}))?)
+}
+
+/// Decode the snapshot that the caller will check for a lossless round trip.
+pub fn cards_from_json(raw: &Value) -> Result<BTreeMap<String, CardState>> {
     let mut out = BTreeMap::new();
     for (id, value) in raw.as_object().into_iter().flatten() {
         out.insert(id.clone(), CardState::from_json(value)?);
@@ -350,6 +354,28 @@ pub fn next_item(
 ) -> Result<Option<Value>> {
     let (items, order) = ordered_items(root, repo_root, plugin)?;
     let cards = cards(root)?;
+    select_next(
+        &items,
+        &order,
+        &cards,
+        focus_topics,
+        at,
+        || goal_teaches_ai(root, at),
+        || attempts(root),
+    )
+}
+
+/// Choose from one snapshot. The CLI supplies validated records without
+/// opening the vault again. Due reviews need neither goals nor mastery.
+pub fn select_next(
+    items: &BTreeMap<String, Value>,
+    order: &[String],
+    cards: &BTreeMap<String, CardState>,
+    focus_topics: &[String],
+    at: DateTime<FixedOffset>,
+    teaches_ai: impl FnOnce() -> Result<bool>,
+    attempts: impl FnOnce() -> Result<Vec<Value>>,
+) -> Result<Option<Value>> {
     let mut due = cards
         .iter()
         .filter(|(id, card)| items.contains_key(*id) && card.due <= at)
@@ -366,7 +392,7 @@ pub fn next_item(
         .filter(|item| !cards.contains_key(&text(field(item, "id"))))
         .cloned()
         .collect::<Vec<_>>();
-    let teaches_ai = goal_teaches_ai(root, at)?;
+    let teaches_ai = teaches_ai()?;
     // The AI drills are a separate track: only its goal, or an explicit focus, gets them.
     if !teaches_ai {
         new.retain(|item| {
@@ -397,7 +423,7 @@ pub fn next_item(
     if new.is_empty() {
         return Ok(None);
     }
-    let mastery = mastery(root, repo_root, plugin, plugin, at)?;
+    let mastery = mastery_for(items, cards, attempts()?, at);
     new.sort_by(|left, right| {
         let left_topic = text(field(left, "topic"));
         let right_topic = text(field(right, "topic"));
@@ -425,6 +451,20 @@ pub fn next_item(
     Ok(Some(item))
 }
 
+/// The stable directory inode protects the schedule even across replacement.
+/// A first-grade caller must check eligibility while holding this same lock.
+pub struct LockedSchedule<'a> {
+    root: &'a Path,
+    _directory: std::fs::File,
+}
+
+pub fn lock_schedule(root: &Path) -> Result<LockedSchedule<'_>> {
+    Ok(LockedSchedule {
+        root,
+        _directory: careerbrew_vault::lock::acquire_parent(&root.join(cards_path()))?,
+    })
+}
+
 pub fn record(
     root: &Path,
     repo_root: &Path,
@@ -434,6 +474,27 @@ pub fn record(
     met: &[String],
     attempt: Attempt<'_>,
 ) -> Result<Value> {
+    record_locked(
+        lock_schedule(root)?,
+        repo_root,
+        plugin_knowledge,
+        plugin_rubrics,
+        item_id,
+        met,
+        attempt,
+    )
+}
+
+pub fn record_locked(
+    schedule: LockedSchedule<'_>,
+    repo_root: &Path,
+    plugin_knowledge: &Resources,
+    plugin_rubrics: &Resources,
+    item_id: &str,
+    met: &[String],
+    attempt: Attempt<'_>,
+) -> Result<Value> {
+    let root = schedule.root;
     let Attempt {
         seconds,
         at,
@@ -520,6 +581,7 @@ pub fn record(
         "tutor/readiness.jsonl",
         &[json!({"at": stamp_at(at), "readiness": readiness})],
     )?;
+    drop(schedule);
     emit(
         root,
         "tutor.attempt",
@@ -567,8 +629,18 @@ pub fn mastery(
     let items = items(root, repo_root, plugin_knowledge)?;
     let cards = cards(root)?;
     let _ = plugin_rubrics;
+    Ok(mastery_for(&items, &cards, attempts(root)?, at))
+}
+
+/// Compute topic scores from a single snapshot, without opening the vault.
+pub fn mastery_for(
+    items: &BTreeMap<String, Value>,
+    cards: &BTreeMap<String, CardState>,
+    attempts: Vec<Value>,
+    at: DateTime<FixedOffset>,
+) -> BTreeMap<String, Value> {
     let mut last_score = BTreeMap::new();
-    for attempt in attempts(root)? {
+    for attempt in attempts {
         last_score.insert(
             text(field(&attempt, "item")),
             field(&attempt, "score")
@@ -578,16 +650,16 @@ pub fn mastery(
     }
     let mut per_topic = BTreeMap::<String, Vec<f64>>::new();
     for (id, item) in items {
-        let value = match (cards.get(&id), last_score.get(&id)) {
+        let value = match (cards.get(id), last_score.get(id)) {
             (Some(card), Some(score)) => fsrs::retrievability(card, at) * score,
             _ => 0.0,
         };
         per_topic
-            .entry(text(field(&item, "topic")))
+            .entry(text(field(item, "topic")))
             .or_default()
             .push(value);
     }
-    Ok(per_topic
+    per_topic
         .into_iter()
         .map(|(topic, values)| {
             let score = careerbrew_projects::python_round(
@@ -596,7 +668,7 @@ pub fn mastery(
             );
             (topic, json!(score))
         })
-        .collect())
+        .collect()
 }
 
 pub fn readiness(
@@ -608,6 +680,11 @@ pub fn readiness(
     at: DateTime<FixedOffset>,
 ) -> Result<f64> {
     let mastery = mastery(root, repo_root, plugin_knowledge, plugin_rubrics, at)?;
+    Ok(readiness_for(&mastery, topics))
+}
+
+/// Use the same rounded topic scores for a chart and its readiness total.
+pub fn readiness_for(mastery: &BTreeMap<String, Value>, topics: &[String]) -> f64 {
     let keys = if topics.is_empty() {
         mastery.keys().cloned().collect::<Vec<_>>()
     } else {
@@ -618,16 +695,13 @@ pub fn readiness(
             .collect::<Vec<_>>()
     };
     if keys.is_empty() {
-        return Ok(0.0);
+        return 0.0;
     }
     let sum = keys
         .iter()
         .filter_map(|topic| mastery.get(topic).and_then(Value::as_f64))
         .sum::<f64>();
-    Ok(careerbrew_projects::python_round(
-        sum / keys.len() as f64,
-        3,
-    ))
+    careerbrew_projects::python_round(sum / keys.len() as f64, 3)
 }
 
 pub fn feedback(

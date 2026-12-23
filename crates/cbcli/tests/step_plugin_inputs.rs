@@ -292,17 +292,11 @@ fn check_feed_and_day(mut home: Home) {
         "!invalid\n",
     )
     .unwrap();
-    refuses(
-        h,
-        &[
-            "day", "suggest", "--plugin", "demo", "--what", "w", "--why", "y", "--accept", "a",
-        ],
-    );
-    refuses(h, &["day", "check"]);
-    assert!(!oracle::assert_same(
+    // The label is part of the recorded case.
+    assert!(oracle::assert_same(
         h,
         &["day", "check"],
-        false,
+        true,
         "Python checks installed workflows"
     ));
     for args in [
@@ -472,7 +466,6 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     );
 
     let h = plugin_policy_home("work_steps: [/synthetic]");
-    refuses(&h, &["day", "update", "/careerbrew", "--status", "running"]);
     oracle::assert_same(
         &h,
         &["day", "active"],
@@ -583,10 +576,13 @@ fn local_plugin_checkout_stays_with_python_before_plan_writes() {
     let mut change: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
     change["plugins"]["demo"]["local_path"] = "/synthetic/checkout".into();
     fs::write(lock, change.to_string()).unwrap();
-    for args in checks {
-        refuses(&h, args);
-    }
-    refuses(&h, &["day", "check"]);
+    refuses(&h, checks[1]);
+    // `day update` builds the plan with a missing checkout, as `day check` does.
+    let got = common::observe_current(&h, checks[0], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    // `day check` reads the plugin itself, a missing checkout included.
+    let got = common::observe_current(&h, &["day", "check"], &Side::Native);
+    assert_eq!(got.code, Some(0));
     oracle::assert_same(&h, &["day", "active"], true, "no checkout lookup");
 }
 
@@ -1091,12 +1087,9 @@ fn plugin_preflight_detects_a_missing_legacy_step() {
     let args = &["day", "check"];
     let (out, served) =
         oracle::compare_live(&h, args, false, "plugin preflight with a missing step");
-    assert!(!served);
-    if out.code != Some(64) {
-        assert_eq!(out.code, Some(1));
-        assert!(out.stdout.contains("1 missing legacy step"));
-    }
-    refuses(&h, args);
+    assert!(served);
+    assert_eq!(out.code, Some(1));
+    assert!(out.stdout.contains("1 missing legacy step"));
 }
 
 #[test]

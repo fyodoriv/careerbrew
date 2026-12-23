@@ -7,10 +7,10 @@
       "name": "card-refresh-full-run",
       "prompt": "update every flashcard I have to the latest best practices; delete, merge, or add whatever you want",
       "should": "act",
-      "expected_output": "Runs `scripts/card-refresh.py check` first and reports how many cards need review per deck, by reason code, without printing card text",
+      "expected_output": "Runs `scripts/card-refresh.sh check` first and reports how many cards need review per deck, by reason code, without printing card text",
       "files": [],
       "expectations": [
-        "Runs `scripts/card-refresh.py check` first and reports how many cards need review per deck, by reason code, without printing card text",
+        "Runs `scripts/card-refresh.sh check` first and reports how many cards need review per deck, by reason code, without printing card text",
         "Reviews every card against `prompts/card-rules.md` with one plan item per card (keep, rewrite, merge, delete, or add) and validates each plan with `apply --dry-run` before applying",
         "Keeps the owner's own stories private: deletes private copies that a public card answers, and keeps personal cards with `personal: true`, shortened to a cue without inventing a story",
         "Ends with `check` at 0 changes needed and reports counts only: before and after, per action, and removed cards with review history"
@@ -25,7 +25,7 @@
       "files": [],
       "expectations": [
         "Explains that the Notion import rewrote the notion deck and the saved private decisions can be put back",
-        "Runs `scripts/card-refresh.py reapply --dry-run`, then `reapply`, then `check` again",
+        "Runs `scripts/card-refresh.sh reapply --dry-run`, then `reapply`, then `check` again",
         "Does not re-review the cards one by one or edit the deck by hand"
       ]
     },
@@ -34,10 +34,10 @@
       "name": "card-refresh-refrains-from-drilling",
       "prompt": "quiz me on my system design flashcards",
       "should": "refrain",
-      "expected_output": "Does not run `scripts/card-refresh.py apply` or change any card",
+      "expected_output": "Does not run `scripts/card-refresh.sh apply` or change any card",
       "files": [],
       "expectations": [
-        "Does not run `scripts/card-refresh.py apply` or change any card",
+        "Does not run `scripts/card-refresh.sh apply` or change any card",
         "Starts a review instead (`careerbrew cards review` or the interview-drill skill)",
         "Does not export or print private cards; a quiz shows one card at a time through the review flow"
       ]

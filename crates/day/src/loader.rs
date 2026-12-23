@@ -134,6 +134,7 @@ const UNREAD: &[&str] = &[
     "checkup_artifact_url",
     "pro_data_url",
     "feed_keep_days",
+    "feed_tool_sources",
     "live_source_max_age_minutes",
     "live_open_links",
     "project_memory_sync",
@@ -369,8 +370,13 @@ fn plain_goals(root: &Path) -> Option<()> {
     Some(())
 }
 
-/// `goals.study_blocks(day)` for the seven days of the week plan.
-fn study_blocks(root: &Path, repo: &Path, day: i64) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
+/// `goals.study_blocks(day)` for the days of the week plan.
+fn study_blocks(
+    root: &Path,
+    repo: &Path,
+    day: i64,
+    days: i64,
+) -> Option<Vec<(i64, Vec<plan::Gate>)>> {
     plain_goals(root)?;
     let seams = careerbrew_teacher::seams::Seams {
         runner: Box::new(Unserved),
@@ -383,7 +389,7 @@ fn study_blocks(root: &Path, repo: &Path, day: i64) -> Option<Vec<(i64, Vec<plan
         return None;
     }
     let mut out = Vec::new();
-    for d in day..day + 7 {
+    for d in day..day + days {
         let date = chrono::NaiveDate::parse_from_str(&plan::iso_day(d), "%Y-%m-%d").ok()?;
         let blocks = careerbrew_teacher::goals::study_blocks(&teacher, Some(date)).ok()?;
         let blocks = blocks
@@ -449,7 +455,7 @@ fn plain_projects(file: &Canon) -> Option<()> {
 /// Python's week plan reads every day's gates: false when this port cannot.
 pub fn week_gates_read(root: &Path, day_plan: &DayPlan, planner: &plan::Planner) -> bool {
     !root.join(PROJECTS).exists()
-        || (day_plan.day.0..day_plan.day.0 + 7)
+        || (day_plan.day.0..day_plan.day.0 + day_plan.days)
             .all(|d| plan::load_gates(root, d, &planner.inputs, day_plan.now).is_some())
 }
 
@@ -463,13 +469,39 @@ fn has_sources(value: &serde_json::Value) -> bool {
     }
 }
 
-/// The local calendar files of the home; None refuses a source Python reads
-/// and this port cannot: a remote one, or a plugin's Outlook connector.
-fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> {
+/// None when a plugin's evidence source names Outlook, or cannot be read.
+/// The parsed values count, not the file text: YAML can escape a letter.
+pub fn no_plugin_outlook(store: &Store) -> Option<()> {
+    fn names_outlook(value: &Canon) -> bool {
+        match value {
+            Canon::Str(text) => text.contains("outlook"),
+            Canon::List(items) => items.iter().any(names_outlook),
+            Canon::Map(items) => items.iter().any(|(_, value)| names_outlook(value)),
+            _ => false,
+        }
+    }
     // No lock file means no plugin here.
     let plugins = careerbrew_setup::redaction::installed()?;
     for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
-        if std::fs::read_to_string(path).ok()?.contains("outlook") {
+        let source = store.read_yaml(&path, Canon::Null, false).ok()?;
+        if names_outlook(&source) {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// The local calendar files of the home; None refuses a source Python reads
+/// and this port cannot: a remote one, or a plugin's Outlook connector.
+fn calendar(root: &Path, store: &Store, day: i64, days: i64) -> Option<meetings::Calendar> {
+    no_plugin_outlook(store)?;
+    // An Outlook source is a calendar too (`connectors.graph_sources`), and
+    // this port cannot read it.
+    for (file, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        if outlook_source(store, &root.join(file), key)? {
             return None;
         }
     }
@@ -478,7 +510,31 @@ fn calendar(root: &Path, store: &Store, day: i64) -> Option<meetings::Calendar> 
     }
     let zone = careerbrew_tutor::local_zone(root);
     let home = std::env::var_os("HOME")?;
-    meetings::load(store, root, Path::new(&home), zone.name(), day..day + 7)
+    meetings::load(store, root, Path::new(&home), zone.name(), day..day + days)
+}
+
+/// Whether the list `key` of a source file names an Outlook source; None for
+/// a shape that Python reads another way.
+fn outlook_source(store: &Store, path: &Path, key: &str) -> Option<bool> {
+    let top = match store.read_yaml(path, Canon::Null, false).ok()? {
+        Canon::Null => return Some(false),
+        Canon::Map(top) => top,
+        _ => return None,
+    };
+    let rows = match field(&top, key) {
+        None => return Some(false),
+        Some(Canon::List(rows)) => rows,
+        Some(_) => return None,
+    };
+    for row in rows {
+        let Canon::Map(row) = row else {
+            return None;
+        };
+        if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 /// The planner over the task list and the home's other inputs. `repo` is the
@@ -493,17 +549,40 @@ pub fn planner(
     cfg_inputs: plan::Inputs,
     at: &DateTime<FixedOffset>,
 ) -> Option<plan::Planner> {
+    let (planner, sources) =
+        planner_with_sources(root, repo, store, day_plan, files, cfg_inputs, at)?;
+    // `day next` also reports stale project sources, which only the day log
+    // handles here.
+    (sources.is_none() || !day_plan.next_step).then_some(planner)
+}
+
+/// Also return the ordered project file when the caller needs to check sources.
+pub fn planner_with_sources(
+    root: &Path,
+    repo: Option<&Path>,
+    store: &Store,
+    day_plan: &DayPlan,
+    files: Files,
+    cfg_inputs: plan::Inputs,
+    at: &DateTime<FixedOffset>,
+) -> Option<(plan::Planner, Option<Canon>)> {
+    let mut sources = None;
     let tasks = if files.tasks {
         plan::load(root)?
     } else {
         Vec::new()
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
-    inputs.calendar = calendar(root, store, day_plan.day.0)?;
+    inputs.calendar = calendar(root, store, day_plan.day.0, day_plan.days)?;
+    if !day_plan.calendar_notes && !inputs.calendar.errors.is_empty() {
+        return None;
+    }
+    inputs.growth =
+        careerbrew_projects::growth::push(root, careerbrew_teacher::today(root)).ok()?;
     // Only the plan commands accept this file (`home`).
     if root.join(PROJECTS).exists() {
         let day = day_plan.day.0;
-        for d in day..day + 7 {
+        for d in day..day + day_plan.days {
             // Only `work focus` reads the later days, and it checks them
             // itself (`week_gates_read`).
             let gates = plan::load_gates(root, d, &inputs, day_plan.now);
@@ -522,18 +601,20 @@ pub fn planner(
         for (task, project) in careerbrew_projects::projects::task_projects(root).ok()? {
             inputs.projects.insert(task, project.as_str()?.to_string());
         }
-        // `day next` also reports stale project sources.
         if has_sources(&careerbrew_setup::value::from_canon(&every)) {
-            return None;
+            sources = Some(every);
         }
     }
     if root.join(GOALS).exists() {
         // After the prep gates, as `build` lists them.
-        for (d, blocks) in study_blocks(root, repo?, day_plan.day.0)? {
+        for (d, blocks) in study_blocks(root, repo?, day_plan.day.0, day_plan.days)? {
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
-    plan::Planner::new(tasks, day_plan.day.0, at, inputs)
+    Some((
+        plan::Planner::new(tasks, day_plan.day.0, at, inputs)?,
+        sources,
+    ))
 }
 
 pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
@@ -564,6 +645,14 @@ pub struct DayPlan {
     /// Local wall-clock microseconds since the epoch.
     pub now: i64,
     pub day: Day,
+    /// How many days, from `day`, the gates, study blocks and calendar cover.
+    pub days: i64,
+    /// The run also names stale project sources (`next_step`), which this
+    /// port does not: refuse a project that has sources.
+    pub next_step: bool,
+    /// False refuses a calendar that gives an error note before the planner,
+    /// whose gap reading makes the `work/` folder.
+    pub calendar_notes: bool,
 }
 
 impl DayPlan {
@@ -571,6 +660,9 @@ impl DayPlan {
         DayPlan {
             now,
             day: Day(now.div_euclid(DAY_US)),
+            days: 7,
+            next_step: true,
+            calendar_notes: true,
         }
     }
 }

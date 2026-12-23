@@ -12,7 +12,6 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 use sha2::Digest;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 pub const KINDS: &[&str] = &["chat", "tickets", "code", "mail", "calendar", "paging"];
@@ -284,31 +283,7 @@ pub fn save_state(root: &Path, state: &Value) -> Result<()> {
     write_json(root, "work/live/state.json", state)
 }
 
-pub struct CycleLock {
-    file: File,
-}
-
-impl CycleLock {
-    pub fn new(root: &Path) -> Result<Self> {
-        let path = root.join("work/live/.cycle.lock");
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let file = OpenOptions::new().append(true).create(true).open(path)?;
-        file.try_lock().map_err(|_| {
-            live_error(
-                "another live cycle is running (wait for it to finish, then run the next one)",
-            )
-        })?;
-        Ok(Self { file })
-    }
-}
-
-impl Drop for CycleLock {
-    fn drop(&mut self) {
-        let _ = self.file.unlock();
-    }
-}
+pub use careerbrew_feed::feed::CycleLock;
 
 pub fn start(root: &Path, text_: &str) -> Result<Value> {
     if !text_.is_empty() {

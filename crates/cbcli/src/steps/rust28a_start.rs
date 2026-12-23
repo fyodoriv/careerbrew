@@ -6,7 +6,9 @@
 //! still the same text as its example, or missing; `settings.yaml` may also
 //! set `serve_port`, `start_watch` and `start_web`), today's log and plan,
 //! the planner's own task list (`work/tasks.yaml`, plain tasks only), the
-//! watcher and web app state files, the event log and earlier run pages. In
+//! watcher and web app state files, the event log and earlier run pages. The
+//! owner may change `profile.yaml`, when no term it adds matches a text of
+//! this start. In
 //! that home the handoff, the promises and the stale sources are empty, the
 //! inbox holds at most one open goal proposal, the example profile adds no redaction term, run pages are on, and
 //! the step lines go to the page. So the run is: `cmd_init` when
@@ -16,19 +18,20 @@
 //! its two lines.
 //!
 //! `watch.start()`: a watcher that holds `day/watch.lock` gets `state: on`
-//! and a SIGUSR1; otherwise the binary writes `state: on`, starts the
-//! checkout's `python -m careerbrew.day.watch` (the watcher loop is still
-//! Python) in a new session with its output in `logs/watcher.log`, waits up
-//! to 5 s for its lock, and records its pid. `server.start_background()`:
+//! and a SIGUSR1; otherwise the binary writes `state: on`, starts the native
+//! loop (`__day-watch`) in a new session with its output in
+//! `logs/watcher.log`, waits up to 5 s for its lock, and records its pid. The
+//! loop's turns may still need the checkout's Python. `server.start_background()`:
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
-//! A terminal stdout still runs in Python.
+//! On a terminal the sign-in link prints first, as `cmd_start` says it. A
+//! start that could ask the one-time telemetry question runs in Python.
 //!
 //! Every other run returns None before its first write, and `rust28a`
 //! hands it over to Python:
-//! a refresh `rust29f_refresh` cannot plan, a terminal
-//! stdout (the telemetry question, the sign-in link), any other file in the
+//! a refresh `rust29f_refresh` cannot plan, a possible
+//! telemetry question, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
 //! adopted web token, a program on the web port, a tracked server that is
@@ -51,6 +54,11 @@ use std::time::Duration;
 
 #[path = "rust29f_refresh.rs"]
 mod refresh;
+
+#[path = "watch_loop.rs"]
+mod watch_loop;
+pub use watch_loop::run_watcher;
+pub(in super::super) use watch_loop::watch_on;
 
 const RUN: &str = "start";
 const TITLE: &str = "careerbrew: what matters now";
@@ -302,19 +310,17 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
     ]))
 }
 
-/// Serves the start, or None (nothing written) for `rust28a` to hand over.
-pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() || !super::super::rust18::same_repo() || !review_clock_ok() {
-        return None;
-    }
-    let root: PathBuf = ctx.root.clone();
-    let examples = examples()?;
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = vault.store();
-    // Each example file the home holds is still its example's text, so
-    // settings, profile and terms read as the defaults.
+/// Each example file the home holds is still its example's text, so
+/// settings, profile and terms read as the defaults. Returns the examples
+/// the home lacks, and whether the owner changed `profile.yaml`. None refuses.
+fn unedited(
+    store: &Store<'_>,
+    root: &Path,
+    examples: &[(String, String)],
+) -> Option<(Vec<(String, String)>, bool)> {
     let mut missing = Vec::new();
-    for (rel, text) in &examples {
+    let mut own_profile = false;
+    for (rel, text) in examples {
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
             missing.push((rel.clone(), text.clone()));
@@ -324,10 +330,38 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }
-        if rel != "settings.yaml" || !start_settings(&store, text)? {
+        // The owner's profile only adds redaction terms to a start.
+        if rel == "profile.yaml" {
+            own_profile = true;
+            continue;
+        }
+        if rel != "settings.yaml" || !start_settings(store, text)? {
             return None;
         }
     }
+    Some((missing, own_profile))
+}
+
+/// The files a served home may hold besides the ones `prepare_save` knows.
+fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
+    rel == ".plaintext"
+        || rel == ".settings.yaml.lock"
+        || STATE_FILES.contains(&rel)
+        || careerbrew_workexec::watch::is_loop_file(rel)
+        || examples.iter().any(|(name, _)| name == rel)
+        || report_file(rel)
+}
+
+/// Serves the start, or None (nothing written) for `rust28a` to hand over.
+pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if !super::super::rust18::same_repo() || !review_clock_ok() {
+        return None;
+    }
+    let root: PathBuf = ctx.root.clone();
+    let examples = examples()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let (missing, own_profile) = unedited(&store, &root, &examples)?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
@@ -341,14 +375,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
-    let known: Vec<&str> = examples.iter().map(|(rel, _)| rel.as_str()).collect();
-    let extra = |rel: &str| {
-        rel == ".plaintext"
-            || rel == ".settings.yaml.lock"
-            || STATE_FILES.contains(&rel)
-            || known.contains(&rel)
-            || report_file(rel)
-    };
+    let extra = |rel: &str| served_extra(&examples, rel);
     let saved = super::super::rust28c::prepare_save(ctx, &extra)?;
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
@@ -356,6 +383,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // What `watch.start()` and `server.start_background()` will do, checked
     // before any write.
     let watch_plan = if want_watch {
+        // As `day watch on`: with no clock here the loop would skip every
+        // turn, so Python, which falls back to UTC, starts its own.
+        super::super::rust18::py_now(ctx)?;
         Some(watch_ready(&store, &root)?)
     } else {
         None
@@ -375,6 +405,20 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => refresh::stored_goal(&store, &root)?,
     };
     let proposals = usize::from(goal.is_some());
+
+    // On a terminal: what `say` redacts in the link, and Python's telemetry
+    // question.
+    let (link_terms, missing_key) = if ctx.terminal() {
+        let missing = no_question()?;
+        let terms = if want_web {
+            Some(ctx.say_terms()?)
+        } else {
+            None
+        };
+        (terms, missing)
+    } else {
+        (None, false)
+    };
 
     // `runs.start`.
     let tomorrow = saved.tomorrow().to_owned();
@@ -489,6 +533,21 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.next.len(),
         run.next[0].command
     ))?;
+    // Python redacts each of these texts with the profile's terms. A start
+    // whose texts it would change stays with Python.
+    if own_profile {
+        let terms = ctx.say_terms()?;
+        let items = run.done.iter().chain(&run.blockers).chain(&run.next);
+        let fields =
+            items.flat_map(|i| [&i.id, &i.label, &i.detail, &i.evidence, &i.why, &i.command]);
+        let changes = fields.chain([&run.headline, &stdout]).any(|text| {
+            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            careerbrew_policy::outputs::redact(&joined, &terms) != joined
+        });
+        if changes {
+            return None;
+        }
+    }
     let when = format!(
         "{} {}, {}",
         now.format("%a %b"),
@@ -516,19 +575,20 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         run.done[watch_at].evidence = format!("state {state}");
     }
+    let mut link = String::new();
     if let Some(first) = new_token {
         if first && super::write_token(&vault, &root, "first").is_none() {
             return crash(ctx, "web");
         }
         match super::start_url(ctx) {
-            Ok(_) => {}
-            // Python's RuntimeError: the server it started did not answer.
-            Err(true) => {
-                return cli_error(
-                    ctx,
-                    &format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"),
-                );
+            Ok((_, url)) => {
+                if let Some(terms) = &link_terms {
+                    let line = format!("web app: {url}");
+                    link = careerbrew_policy::outputs::redact(&line, terms) + "\n";
+                }
             }
+            // Python's RuntimeError: the server it started did not answer.
+            Err(true) => return cli_error(ctx, &super::startup_message(port)),
             Err(false) => return crash(ctx, "web"),
         }
     }
@@ -573,6 +633,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
         }
     }
+    // Python's `key()` reports the Keychain secret it did not find.
+    if missing_key {
+        super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
     emit_fields(
         &root,
         "report.write",
@@ -585,11 +649,31 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ],
     );
     Some(Outcome {
-        stdout,
+        stdout: link + &stdout,
         stderr: String::new(),
         code: 0,
         emit_event: true,
     })
+}
+
+/// `telemetry.ask_on_start()` on a terminal stdout. None when it could ask:
+/// every stream is a terminal, no off switch is set and a key exists (saved
+/// answers, other files and limits are not read, so this hands over more
+/// often than Python asks). Otherwise whether the Keychain held no key.
+fn no_question() -> Option<bool> {
+    use super::super::rust24::{telemetry_env_off, telemetry_key, telemetry_keychain_key};
+    use std::io::IsTerminal;
+    if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
+        return Some(false);
+    }
+    if !telemetry_env_off()?.is_empty() {
+        return Some(false);
+    }
+    if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+        return (!telemetry_key()?.0).then_some(false);
+    }
+    let (has_key, missing) = telemetry_keychain_key()?;
+    (!has_key).then_some(missing)
 }
 
 /// The watcher and web app state files a served home may hold.
@@ -742,6 +826,10 @@ fn watch_running(root: &Path) -> Option<bool> {
 /// `watch.start()`'s checks: Some(running). A watcher that must start
 /// needs the checkout's Python (the loop is still Python).
 fn watch_ready(store: &Store<'_>, root: &Path) -> Option<bool> {
+    // Python words the refusal; nothing is written first (#1498).
+    if root.join(careerbrew_workexec::watch::LOOP_LOCK).is_dir() {
+        return None;
+    }
     let day = root.join("day");
     if std::fs::symlink_metadata(&day).is_ok_and(|m| !m.is_dir()) {
         return None;
@@ -803,20 +891,12 @@ extern "C" {
     fn setsid() -> i32;
 }
 
-/// `watch._signal(SIGUSR1)`: the recorded pid, when it is alive.
-fn wake_watcher(pairs: &[(Canon, Canon)]) {
-    let Some(Canon::Int(n)) = get_pair(pairs, "pid") else {
-        return;
-    };
-    let Some(pid) = n.to_string().parse::<i32>().ok().filter(|pid| *pid > 0) else {
-        return;
-    };
-    // SAFETY: kill only sends a signal; signal 0 checks that the pid lives.
-    unsafe {
-        if kill(pid, 0) == 0 {
-            let _ = kill(pid, SIGUSR1);
-        }
-    }
+/// `watch._signal(SIGUSR1)`.
+fn wake_watcher(root: &Path) {
+    careerbrew_workexec::watch::signal_loop(root, |pid| {
+        // SAFETY: kill only sends a signal; `pid` is positive, so no group.
+        let _ = unsafe { kill(pid, SIGUSR1) };
+    });
 }
 
 /// `state` as `cmd_start` shows it: `st.get("state", "on")`.
@@ -827,31 +907,41 @@ fn state_word(pairs: &[(Canon, Canon)]) -> String {
     }
 }
 
-/// `watch.start()`: wake a running watcher, or start the checkout's
-/// `python -m careerbrew.day.watch` and record its pid. Returns the state.
+/// `watch.start()`: wake a running watcher, or start the native loop and
+/// record its pid. Returns the state.
 fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> {
+    start_loop(store, root, running, watch_loop::loop_command(None)?)
+}
+
+/// `watch_start` with the command that runs the loop.
+fn start_loop(
+    store: &Store<'_>,
+    root: &Path,
+    running: bool,
+    mut cmd: std::process::Command,
+) -> Option<String> {
     use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
+    // The log opens first: a log that cannot open refuses before the state
+    // is saved.
+    let log = if running {
+        None
+    } else {
+        let logs = root.join("logs");
+        std::fs::create_dir_all(&logs).ok()?;
+        let file = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(logs.join("watcher.log"))
+            .ok()?;
+        Some((file.try_clone().ok()?, file))
+    };
     let st = update_state(store, root, vec![("state", key("on"))])?;
-    if running {
-        let now = read_state(store, root).unwrap_or_else(|| st.clone());
-        wake_watcher(&now);
+    let Some((err, log)) = log else {
+        wake_watcher(root);
         return Some(state_word(&st));
-    }
-    let python = super::python()?;
-    let logs = root.join("logs");
-    std::fs::create_dir_all(&logs).ok()?;
-    let log = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(logs.join("watcher.log"))
-        .ok()?;
-    let err = log.try_clone().ok()?;
-    let mut cmd = Command::new(python);
-    cmd.args(["-m", "careerbrew.day.watch"])
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err);
+    };
+    cmd.stdin(Stdio::null()).stdout(log).stderr(err);
     // SAFETY: setsid is async-signal-safe; it runs in the child between fork
     // and exec, as Python's `start_new_session=True` does.
     unsafe {
@@ -880,7 +970,7 @@ fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> 
 /// `web.json` token to adopt, a tracked server that does not answer while
 /// its pid still listens, any program on the port, a new token with a
 /// tracked port, or an unavailable launcher for a server that must start.
-fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
+pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
         .store()
@@ -908,11 +998,23 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
                 // The start renews it, so no ping can prove the server yet.
+                // A switch of server kind needs that proof: it is Python's,
+                // before any write.
                 if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
-                    return Some(false);
+                    let kind = get_pair(&pairs, "kind");
+                    return (!super::other_server(vault, ctx, kind, sport, spid)?).then_some(false);
                 }
             } else if sport != 0 && super::ping(sport, &tok, 2) {
-                return Some(false);
+                let kind = get_pair(&pairs, "kind");
+                if !super::other_server(vault, ctx, kind, sport, spid)? {
+                    return Some(false);
+                }
+                // Python cannot launch the CLI's own server, so the switch to it
+                // happens here; every other switch is Python's, before any write.
+                let proven = super::wanted_native(vault, ctx)?
+                    && sport == port16
+                    && super::starts_on_a_spare_port(vault, ctx, &tok);
+                return proven.then_some(false);
             }
             false
         }
@@ -926,7 +1028,10 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
         return None;
     }
-    if !super::listening_pids(port16).is_empty() {
+    // `lsof` may be missing from PATH; the bind sees a busy port anyway.
+    if !super::listening_pids(port16).is_empty()
+        || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
+    {
         return None;
     }
     super::background_serve_command(vault, ctx, port16)?;
