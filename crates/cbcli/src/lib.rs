@@ -7,6 +7,7 @@
 pub mod args;
 pub mod events;
 mod handover;
+pub mod handovers;
 pub mod help;
 pub mod pyyaml;
 pub mod registry;

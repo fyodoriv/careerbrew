@@ -206,6 +206,22 @@ limit.
 
 Compare the main metrics with the closest competitor in `docs/VISION.md` → Prior art.
 
+## Hand-over count
+
+The native program counts, on this machine only, how often a command stayed native and how often it went to Python (#1682).
+It writes one file per day in `~/.local/state/careerbrew/handovers/` (or under `XDG_STATE_HOME`), outside the data folder, and keeps 30 days.
+A line holds the command, the caller (`terminal`, `pipe`, `web`, `watcher`) and the side: no argument, path, text or id.
+Nothing sends it anywhere, and `CAREERBREW_EVENTS=off` stops it.
+
+Run `target/release/careerbrew-native __handovers` for the last 7 days, most frequent first.
+`scripts/doctor.sh` prints the summary line.
+
+The count does not include these calls:
+
+- a command that `config/native-routes.txt` routes to Python,
+- a run with `CAREERBREW_NATIVE=off` or with no built binary,
+- a web view that the native web server forwards to the Python server.
+
 ## Health check
 
 `scripts/doctor.sh` prints one `ok` or `FAIL` line per check, each with its fix.

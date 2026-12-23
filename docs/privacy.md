@@ -50,6 +50,7 @@ Anything an agent reads with its own tools (work chat, tickets, mail, links, int
 | Teach me card fixes (issue #846): each fixed card's question, previous answer, and fixed answer, reapplied on a deck rewrite until the answer changes at the source | `private/tutor/card-overrides.json` (encrypted at rest) | no |
 | Replay tasks and code tours | `private/learn/<project>/replay/<pr>/` holds a shared clone of a repo you staged, at a PR's parent (code, plaintext like the repo itself; the learned repo and its `.git` are never written). A numeric replay checkout with its own `.git/HEAD` is excluded from data encryption and plaintext counts; its sibling task record stays encrypted. An explicit `data decrypt` also opens any checkout files sealed by an older version. A tour is stored encrypted, and `learn tour export` writes a plaintext CodeTour file to `private/out/tours/` for your editor (delete it when done) | no |
 | Corporate plugins (installed copies) | `private/plugins/` | no |
+| Hand-over count (#1682): per day, the command name, the caller and whether Python ran it; no argument, path, text or id; kept 30 days, never sent | `~/.local/state/careerbrew/handovers/`, plaintext | no |
 | Backup key | `~/.config/careerbrew/backup.key` (mode 600) | no |
 | Secrets and API keys | `.env` or the OS keychain | no |
 

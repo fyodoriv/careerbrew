@@ -768,6 +768,8 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
     let argv = handoff_argv(name, args)?;
     let python = python()?;
+    // This process is replaced, so `main` cannot count the call (#1682).
+    crate::handovers::record(name, true);
     let mut child = Command::new(python);
     if std::env::var("CAREERBREW_NATIVE_REASON").as_deref() == Ok("1") {
         child
