@@ -1154,10 +1154,12 @@ impl State {
     }
 }
 
-/// Run a native POST so that it never runs twice. A panic or a "forward this"
+/// Run a native handler so that a saved change never runs twice. A panic or a "forward this"
 /// (None) before the first data write forwards. After that write both answer
 /// 500: the Python handler would repeat the change.
-fn once(run: impl FnOnce() -> Option<crate::views::Answer>) -> Option<crate::views::Answer> {
+pub(crate) fn once<T>(
+    run: impl FnOnce() -> Option<Result<T, (u16, String)>>,
+) -> Option<Result<T, (u16, String)>> {
     careerbrew_vault::write_mark::reset();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
         .ok()

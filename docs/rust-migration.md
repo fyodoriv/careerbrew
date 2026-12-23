@@ -12246,6 +12246,13 @@ Today, Week and the planner parts of Focus read team work hours and work
 days when personal settings omit them. The planner uses its existing
 preflight for team values it cannot apply.
 
+If a native dashboard rebuild has already written a record, the server
+returns an error when the rebuild cannot finish. It keeps the saved record
+and does not run the Python handler again.
+
+The Work dashboard uses the same repeated-wildcard priority matching as
+Today. A saved rank such as `sync**` still applies to matching tasks.
+
 ## Real hand-overs to Python (#1602)
 
 **Hypothesis.** Fewer than 15 command and reason pairs account for at
