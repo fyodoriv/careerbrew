@@ -81,7 +81,7 @@ pub(super) fn company_command(
 ) -> Option<Outcome> {
     if ctx
         .root
-        .join("plugins.lock.json")
+        .join(super::PLUGIN_LOCK)
         .symlink_metadata()
         .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
     {
