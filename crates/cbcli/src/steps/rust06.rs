@@ -203,9 +203,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    // Python expands a leading tilde for the safety check, but uses the
-    // original spelling for the write. Keep that spelling in Python.
-    if file.is_empty() || file.starts_with('~') || file.chars().any(char::is_control) {
+    if file.is_empty() || file.chars().any(char::is_control) {
         return None;
     }
     let root_text = ctx.root.to_str()?;
@@ -227,7 +225,9 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     if !personal(&store, &ctx.root)? {
         return None;
     }
-    let requested: PathBuf = Path::new(file).components().collect();
+    // Use the expanded destination for both the check and the write.
+    let expanded = crate::events::expand_user(file, Some(home.clone()))?;
+    let requested: PathBuf = Path::new(&expanded).components().collect();
     let dest = std::env::current_dir().ok()?.join(requested);
     let dest = careerbrew_vault::keyfile::file_destination(&dest).ok()?;
     if careerbrew_vault::keyfile::require_outside_data_root(&dest, &ctx.root).is_err() {

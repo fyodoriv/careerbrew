@@ -12281,6 +12281,7 @@ A single-line name or employer can be changed inside a multiline flow profile.
 Selecting a team preserves decimal settings and recomputes the update under the settings lock.
 Config show redacts each settings row as one message, including values with line breaks.
 Sync export accepts normalized relative paths and checks the resolved destination before saving the bundle.
+Rust expands a quoted home marker once for both the sync export check and write, correcting Python's use of two paths.
 Sync import reads ladders from nested files when a plugin provides the ladder directory.
 
 A corporate transition checks all job-hunt folders before cleanup.

@@ -267,6 +267,37 @@ fn sync_export_accepts_a_normalized_relative_bundle_path() {
     assert_eq!(run(&Side::Native), run(&Side::Python));
 }
 
+// Python checks the expanded path but writes with the original spelling.
+#[test]
+fn sync_export_fixes_pythons_tilde_check_write_mismatch() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-quoted-tilde",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", SETTINGS)],
+    });
+    restore(&home);
+    let cwd = home.home.join("working");
+    std::fs::create_dir(&cwd).unwrap();
+    let args = ["sync", "export", "~/bundle.enc"];
+    let got = observe_configured(&home, &args, &Side::Native, |cmd| {
+        cmd.current_dir(&cwd);
+    });
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert!(got.stdout.contains("~/bundle.enc"), "{got:?}");
+    assert!(cwd.read_dir().unwrap().next().is_none());
+    let saved = bundle(&home);
+    let observed = open_bundle(&home, &saved);
+    assert!(!observed.is_empty());
+    let absolute = ["sync", "export", saved.as_str()];
+    let wanted = observe(&home, &absolute, &Side::Python);
+    assert_eq!(got.code, wanted.code);
+    assert_eq!(got.files, wanted.files);
+    assert_eq!(got.events, wanted.events);
+    assert_eq!(got.stdout, wanted.stdout.replace(&saved, "~/bundle.enc"));
+    assert_eq!(observed, open_bundle(&home, &saved));
+}
+
 /// The bundle's `at` is UTC, also for a pinned local time outside UTC.
 #[test]
 fn sync_export_stamps_a_local_time_in_utc() {
