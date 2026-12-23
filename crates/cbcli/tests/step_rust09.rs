@@ -965,27 +965,13 @@ fn incomplete_plugin_install_refuses_without_writing() {
             ("work/feed/events.jsonl", "{\"id\":\"existing\"}\n"),
         ],
     );
-    let mut before = Vec::new();
-    walk(&h.data, &h.data, &mut before);
-    before.sort();
     for args in [
         &["work", "promo"][..],
         &["work", "review-ask", "https://example.com/test/repo/pull/1"],
         &["work", "feed", "pull"],
         &["work", "feed", "add", "/nonexistent/events.jsonl"],
     ] {
-        restore(&h);
-        let mut command = std::process::Command::new(BIN);
-        base(&mut command, &h);
-        let output = command.args(args).output().unwrap();
-        assert!(String::from_utf8_lossy(&output.stderr)
-            .contains("Restore the installed plugins before retrying"));
-        let observed = observation(&h, output);
-        assert_eq!(observed.code, Some(2), "{args:?}");
-        assert!(observed.stdout.is_empty());
-        assert!(observed.events.is_empty());
-        assert_eq!(observed.files, before);
-        assert!(!h.data.join("plugins").exists());
+        assert_refused_unwritten(&h, args, "missing plugin folder");
     }
 }
 

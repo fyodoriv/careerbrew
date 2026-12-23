@@ -1085,13 +1085,17 @@ fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                         || terms.iter().any(|term| term.contains('\n'))
                         || !plain(&state)
                         || sources.is_empty()
+                        // Python may have to republish or report a bad standup.
+                        || !absent(root, "work/standup.json")
                         || !live::plugin_files("team").ok()?.is_empty()
                     {
                         return None;
                     }
                     // The adapter is called only once. A failed cycle may
                     // have already stored events or advanced a receipt.
-                    return Some(match live::cycle(root, false) {
+                    super::rust09::populated::ready(ctx)?;
+                    let ingest = super::rust09::populated::Ingest(root);
+                    return Some(match live::cycle_with_ingest(root, false, &ingest) {
                         Ok(rec) => {
                             let (code, stdout) = cli::cycle_output(&rec, &sources);
                             Outcome {
@@ -1363,7 +1367,9 @@ fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
 fn populated_notify_check(ctx: &Ctx, wait: bool) -> Outcome {
     use careerbrew_live::notify;
     let run = || -> careerbrew_live::Result<String> {
-        let report = notify::run(&ctx.root, wait, None)?;
+        let report = notify::run_with_browser(&ctx.root, wait, None, &|view| {
+            super::rust28a::open_notification_view(ctx, view);
+        })?;
         let status = notify::status(&ctx.root)?;
         let count = &report["batched"];
         let reason = match report["reason"].as_str().unwrap_or_default() {
