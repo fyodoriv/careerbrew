@@ -1470,10 +1470,16 @@ fn day_dismiss_refuses_what_it_cannot_match() {
     }
 }
 
+fn answer_home(setup: &Setup) -> Home {
+    let mut home = prepare_setup(setup);
+    home.tty_stdin_for = Some(&["day", "answer"]);
+    home
+}
+
 #[test]
 fn day_answer_matches_python() {
     strict(NOW);
-    let home = prepare_setup(&INBOX_HOME);
+    let home = answer_home(&INBOX_HOME);
     for (id, text) in [
         ("note-eeee0000", "a synthetic answer"),
         ("plugin-b49eb357", "x"),
@@ -1485,7 +1491,7 @@ fn day_answer_matches_python() {
         assert_same(&home, &["day", "answer", id, text], true, "day.answer");
     }
     assert_same(
-        &prepare_setup(&INBOX_SEALED),
+        &answer_home(&INBOX_SEALED),
         &["day", "answer", "note-eeee0000", "x"],
         true,
         "day.answer sealed",
@@ -1498,7 +1504,7 @@ fn day_answer_refuses_what_it_cannot_match() {
     // A profile `say` cannot read, and an inbox with a float.
     for setup in [&INBOX_REDACTION, &INBOX_ODD] {
         native_refuses(
-            &prepare_setup(setup),
+            &answer_home(setup),
             &["day", "answer", "note-eeee0000", "x"],
             "day.answer",
         );

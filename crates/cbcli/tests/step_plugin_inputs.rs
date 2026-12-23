@@ -284,6 +284,7 @@ fn fake_notifier(h: &mut Home) {
 }
 
 fn check_feed_and_day(mut home: Home) {
+    home.tty_stdin_for = Some(&["day", "answer"]);
     fake_notifier(&mut home);
     let h = &home;
     let input = h.home.join("invalid.jsonl");
@@ -591,9 +592,10 @@ fn local_plugin_checkout_stays_with_python_before_plan_writes() {
 }
 
 fn team_home(defaults: &str) -> Home {
-    let h = plugin_policy_home(&format!(
+    let mut h = plugin_policy_home(&format!(
         "policy: {{agent_may_read_business: false}}\nteam_settings: teams.yaml\nsettings_defaults: {defaults}\nprovides: {{ladders: ladders}}"
     ));
+    h.tty_stdin_for = Some(&["day", "answer"]);
     let root = h._dir.path().join("snap/data");
     let plugin = root.join("plugins/demo");
     fs::write(plugin.join("teams.yaml"), "example: {}\n").unwrap();
@@ -811,9 +813,10 @@ fn inbox_with_terms(h: &Home) {
 #[test]
 fn direct_decisions_use_saved_items_even_with_team_priority() {
     common::strict(NOW);
-    let h = plugin_policy_home(
+    let mut h = plugin_policy_home(
         "team_settings: teams.yaml\nsettings_defaults:\n  project_priority: [alpha]",
     );
+    h.tty_stdin_for = Some(&["day", "answer"]);
     fs::write(
         h._dir.path().join("snap/data/plugins/demo/teams.yaml"),
         "example: {}\n",
@@ -903,7 +906,8 @@ fn day_render_redacts_the_summary_and_keeps_details_on_the_owner_page() {
 #[test]
 fn terms_in_inbox_arguments_and_saved_rows_are_redacted() {
     common::strict(NOW);
-    let h = output_home();
+    let mut h = output_home();
+    h.tty_stdin_for = Some(&["day", "answer"]);
     inbox_with_terms(&h);
     check_output(
         &h,

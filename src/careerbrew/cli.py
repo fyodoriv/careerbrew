@@ -3059,6 +3059,9 @@ def cmd_day_decide(a: argparse.Namespace) -> int:
     elif a.sub == "reopen":
         i = inbox.reopen(a.id)
     else:
+        if not (_owner_ui() or (sys.stdin is not None and sys.stdin.isatty()) or _test_owner()):
+            say("only you answer questions: use your own terminal or the web inbox")
+            return 1
         i = inbox.answer(a.id, a.text)
     say(f"{i['id']} {i['status']}")
     return 0

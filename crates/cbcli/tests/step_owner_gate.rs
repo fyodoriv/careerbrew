@@ -120,3 +120,68 @@ fn a_closed_stdin_cannot_answer_an_owner_question() {
         }
     }
 }
+
+fn check_saved_answer(home: &common::Home, result: &common::Observed) {
+    assert_eq!(result.code, Some(0), "{}", result.stdout);
+    assert_eq!(result.stdout.trim(), "q1 answered");
+    let inbox: serde_json::Value =
+        serde_json::from_slice(&fs::read(home.data.join("day/inbox.json")).unwrap()).unwrap();
+    assert_eq!(inbox["items"][0]["status"], "answered");
+    let tasks = fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
+    assert!(tasks.contains("delivery"));
+    assert_eq!(
+        result
+            .events
+            .iter()
+            .filter(|row| row.contains("day.inbox.answer"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn the_terminal_and_web_owner_can_still_answer_once() {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&QUESTION);
+    common::native_checkout(&mut home);
+    // The native task editor requires the block form written by safe_dump.
+    // Keep the compact form in the unattended case that used to fall back.
+    fs::write(
+        home._dir.path().join("snap/data/work/tasks.yaml"),
+        "tasks:\n- id: t1\n  title: Review\n",
+    )
+    .unwrap();
+    let closed = observe(&home, ANSWER, &Side::Native);
+    assert_eq!(closed.code, Some(1));
+    assert!(!closed
+        .events
+        .iter()
+        .any(|row| row.contains("day.inbox.answer")));
+    for side in [Side::Python, Side::Native, Side::Console] {
+        let result = common::observe_tty(&home, ANSWER, &side);
+        check_saved_answer(&home, &result);
+    }
+
+    // The web action enters cli.main with owner authority and no terminal.
+    common::restore(&home);
+    let mut cmd = std::process::Command::new(common::repo().join(".venv/bin/python"));
+    common::base(&mut cmd, &home);
+    let output = cmd
+        .args([
+            "-c",
+            r#"
+from careerbrew import actions
+result = actions.run("day.answer", {"id": "q1", "text": "delivery"})
+print(result["output"])
+raise SystemExit(result["exit"])
+"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    check_saved_answer(&home, &common::observation(&home, output));
+}

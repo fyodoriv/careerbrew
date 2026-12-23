@@ -2375,6 +2375,10 @@ fn day_decide(
     terms: &[String],
     started: std::time::Instant,
 ) -> Option<Outcome> {
+    if command == "day.answer" && !ctx.owner_input() {
+        let message = "only you answer questions: use your own terminal or the web inbox";
+        return Some(out(say_one(message, terms)?, 1));
+    }
     let id = args.text("id")?;
     let action = match command {
         "day.accept" => inbox::Action::Accept,

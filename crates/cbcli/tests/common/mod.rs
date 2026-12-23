@@ -76,6 +76,9 @@ pub struct Home {
     pub console_bin: PathBuf,
     /// Synthetic inputs before the setup commands change the home.
     pub fixture: String,
+    /// Only these arguments get terminal stdin. Keep stdout captured so
+    /// existing owner comparisons still check the same output bytes.
+    pub tty_stdin_for: Option<&'static [&'static str]>,
     /// Temporary values specific to this synthetic home, for portable records.
     pub aliases: Vec<(String, &'static str)>,
     /// Extra environment for every side (`with_env`).
@@ -383,6 +386,7 @@ fn prepare_with(
         path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
             .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
         console_bin: BIN.into(),
+        tty_stdin_for: None,
         fixture: serde_json::to_string(&(scenario.id, scenario.files, scenario.cli)).unwrap(),
         aliases: Vec::new(),
         env: Vec::new(),
@@ -514,6 +518,14 @@ pub fn observe_configured(
             cmd
         }
     };
+    let _master = home
+        .tty_stdin_for
+        .filter(|prefix| args.starts_with(prefix))
+        .map(|_| {
+            let (master, slave) = terminal_pair();
+            cmd.stdin(slave);
+            master
+        });
     configure(&mut cmd);
     observation(home, cmd.output().unwrap())
 }

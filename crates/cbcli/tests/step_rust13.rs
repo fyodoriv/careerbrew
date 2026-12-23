@@ -1680,7 +1680,8 @@ fn inbox_home() -> Home {
 #[test]
 fn day_decisions_match_python() {
     strict(NOW);
-    let home = inbox_home();
+    let mut home = inbox_home();
+    home.tty_stdin_for = Some(&["day", "answer"]);
     let served: &[(&str, &[&str])] = &[
         ("accept agent task", &["day", "accept", "agent-task-1"]),
         ("accept plugin task", &["day", "accept", "plugin-1"]),

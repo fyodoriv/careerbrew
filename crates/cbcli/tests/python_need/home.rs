@@ -35,6 +35,7 @@ pub fn snapshot(plugin: bool) -> Home {
         env: Vec::new(),
         aliases: Vec::new(),
         console_bin: common::BIN.into(),
+        tty_stdin_for: None,
         fixture: format!("census/{plugin}"),
         _dir: dir,
     };
