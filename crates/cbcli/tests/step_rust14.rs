@@ -821,7 +821,10 @@ fn configured_live_cycle_reports_missing_acquisition() {
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("work/live-sources.yaml", SOURCES_YAML),
+            (
+                "work/live-sources.yaml",
+                "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n",
+            ),
             ("work/live/state.json", STARTED_NO_SOURCES),
         ],
     });

@@ -472,7 +472,19 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !notify_inputs_ok(root) {
         return None;
     }
-    let view = careerbrew_live::notify::view(root).ok()?;
+    let view = if show_titles {
+        careerbrew_live::notify::view_with_suggestion_title(root, |item| {
+            let item = careerbrew_setup::value::to_canon(item);
+            let explained = careerbrew_day::inbox::explain(&item)
+                .map_err(|_| careerbrew_live::notify_error("could not explain the suggestion"))?;
+            Ok(string(&Canon::Map(explained), "what")
+                .unwrap_or_default()
+                .to_owned())
+        })
+    } else {
+        careerbrew_live::notify::view(root)
+    }
+    .ok()?;
     let view = careerbrew_setup::value::to_canon(&view);
     let status = get(&view, "status")?;
     let open = int(get(status, "open"))?;

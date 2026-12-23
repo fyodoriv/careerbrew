@@ -2059,6 +2059,13 @@ pub fn status(root: &Path) -> Result<Value> {
 }
 
 pub fn view(root: &Path) -> Result<Value> {
+    view_with_suggestion_title(root, |item| Ok(text(field(item, "text"))))
+}
+
+pub fn view_with_suggestion_title(
+    root: &Path,
+    suggestion_title: impl Fn(&Value) -> Result<String>,
+) -> Result<Value> {
     let every = feed::load(root)?;
     let feed_rows = every
         .iter()
@@ -2110,9 +2117,7 @@ pub fn view(root: &Path) -> Result<Value> {
         let (title, url, link_label, accept_label, actions) =
             if text(field(&row, "kind")) == "suggestion" {
                 let item = items.get(&text(field(&row, "item")));
-                let title = item
-                    .map(|item| text(field(item, "text")))
-                    .unwrap_or_default();
+                let title = item.map(&suggestion_title).transpose()?.unwrap_or_default();
                 let title = if item.is_some_and(|item| text(field(item, "kind")) == "plugin") {
                     format!(
                         "{title} (suggested by plugin {})",
