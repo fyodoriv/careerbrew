@@ -769,9 +769,7 @@ fn the_planner_views_answer_as_python_or_hand_over() {
             let dir = tempfile::tempdir().unwrap();
             make(&case, dir.path());
             let state = front(&vars(&case, dir.path()));
-            for path in ["/api/week?days=x"] {
-                assert_eq!(get(&state, path), None, "{path}");
-            }
+            assert_eq!(get(&state, "/api/week?days=x"), None);
         }
         check(&case, &paths);
     }
