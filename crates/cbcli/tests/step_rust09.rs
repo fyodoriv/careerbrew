@@ -1465,14 +1465,24 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
         "connectors: [{kind: pagerduty, token: 'env:CB_PULL_TEST'}]\n",
     )
     .unwrap();
-    let (mixed, _) = compare_live(
-        &h,
-        &["work", "feed", "pull"],
-        true,
-        "owner and plugin feed sources",
-    );
+    // Connector completion can race with another connector or its ingest.
+    // Keep file bytes and the relative order of every other event exact.
+    let observe_mixed = |side: &Side| {
+        let mut result = observe(&h, &["work", "feed", "pull"], side);
+        let (mut connectors, rest): (Vec<_>, Vec<_>) = result
+            .events
+            .into_iter()
+            .partition(|row| row.contains(r#""event": "connector.feed""#));
+        assert_eq!(connectors.len(), 2, "{connectors:?}");
+        connectors.sort();
+        result.events = connectors.into_iter().chain(rest).collect();
+        result
+    };
+    let mixed = observe_mixed(&Side::Python);
     assert_eq!(mixed.code, Some(0), "{mixed:?}");
     assert!(mixed.stdout.contains("pulled 2 source(s)"));
+    assert_eq!(observe_mixed(&Side::Native), mixed);
+    assert_eq!(observe_mixed(&Side::Console), mixed);
 }
 
 #[test]

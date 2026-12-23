@@ -839,7 +839,7 @@ pub fn lock_path(root: &Path) -> PathBuf {
     root.join("plugins.lock.json")
 }
 
-fn read_lock(ctx: &Context) -> Result<Value> {
+fn read_lock(ctx: &Context, create_key: bool) -> Result<Value> {
     let store = ctx.store();
     let value = store.read_json(
         &lock_path(&ctx.root),
@@ -847,7 +847,7 @@ fn read_lock(ctx: &Context) -> Result<Value> {
             careerbrew_vault::canon::Canon::Str("plugins".into()),
             careerbrew_vault::canon::Canon::Map(Vec::new()),
         )]),
-        true,
+        create_key,
     )?;
     Ok(value::from_canon(&value))
 }
@@ -865,9 +865,18 @@ pub fn lock_entries(lock: &Value) -> Result<&Map<String, Value>> {
 }
 
 pub fn lock(ctx: &Context) -> Result<Value> {
-    let value = read_lock(ctx)?;
+    let value = read_lock(ctx, true)?;
     lock_entries(&value)?;
     Ok(value)
+}
+
+/// Check installation metadata without creating a key or plugin directory.
+pub fn incomplete_installation(ctx: &Context) -> Result<bool> {
+    let lock = read_lock(ctx, false)?;
+    let root = ctx.root.join("plugins");
+    Ok(lock_entries(&lock)?
+        .keys()
+        .any(|name| !root.join(name).join(MANIFEST).is_file()))
 }
 
 fn save_lock(ctx: &Context, value: &Value) -> Result<()> {
@@ -1268,7 +1277,7 @@ pub fn installed_with_check(check: bool) -> Result<Vec<Installed>> {
 
 /// The plugins of one data root.
 pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
-    let lock = read_lock(ctx)?;
+    let lock = read_lock(ctx, true)?;
     let mut out = Vec::new();
     for (name, entry) in lock_entries(&lock)? {
         let root = plugins_dir(ctx)?.join(name);

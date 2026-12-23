@@ -2367,6 +2367,12 @@ pub fn task_record(
     status: &str,
     links: &[String],
 ) -> Result<Value> {
+    let links: Vec<_> = links
+        .iter()
+        .map(|link| careerbrew_projects::priorities::parse_link(link))
+        .filter(|link| link["url"].as_str().is_some_and(|url| !url.is_empty()))
+        .take(8)
+        .collect();
     let task = json!({
         "title": title,
         "impact": 3,
@@ -2378,7 +2384,7 @@ pub fn task_record(
         "source": source,
         "added_at": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
         "why": why.trim().chars().take(300).collect::<String>(),
-        "links": careerbrew_projects::priorities::links(&json!({"links": links})),
+        "links": links,
     });
     Ok(careerbrew_projects::priorities::insert_task(root, task)?)
 }

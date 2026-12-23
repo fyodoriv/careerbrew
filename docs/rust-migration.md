@@ -12876,10 +12876,11 @@ request. Notification actions that affect multiple records keep the inbox
 and task locks and stop locally on a write error. Task edits retain the saved
 YAML field order, and an already completed task leaves the suggestion open.
 
-The #1833 ledger has four open rows. Hosted Python comparisons covered
+The #1833 ledger has three open rows. Hosted Python comparisons covered
 terminal device sign-in, mixed mail and command sources, and live link
-opening with standup publication. The remaining rows cover standard input,
-plugin routes outside the proven cases, notification state that can lose an
+opening with standup publication. They also covered all five forms of
+standard input and replay on handover. The remaining rows cover plugin
+routes outside the proven cases, notification state that can lose an
 action, and incomplete plugin installs.
 
 The console launcher buffers piped input in memory for the work commands that
@@ -12901,5 +12902,7 @@ locally if it cannot finish after running a plugin command.
 The notification action reads the current inbox item while holding the queue
 lock. A stale feed-task suggestion remains open if its analysis changed.
 An accepted plugin task uses the same task and inbox locks as other proposed
-tasks. Feed and promotion commands leave an incomplete plugin install to
-Python before writing, including when its folder exists without its manifest.
+tasks. A link's display label is computed at read time unless the suggestion
+supplied its own label. Feed and promotion commands leave an incomplete
+plugin install to Python before writing, including when its folder exists
+without its manifest.

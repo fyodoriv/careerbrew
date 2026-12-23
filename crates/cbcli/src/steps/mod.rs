@@ -195,29 +195,13 @@ impl Ctx<'_> {
     /// An interrupted plugin install must be repaired before feed commands
     /// can safely apply plugin policy or write records.
     pub(super) fn incomplete_feed_plugins(&self) -> bool {
-        use careerbrew_setup::{plugins, value};
-        use careerbrew_vault::canon::Canon;
-
         if !self.plugins_present() {
             return false;
         }
         let Ok(vault) = careerbrew_vault::transfer::Context::from_env() else {
             return true;
         };
-        let Ok(raw) = vault
-            .store()
-            .read_json(&self.root.join(PLUGIN_LOCK), Canon::Null, false)
-        else {
-            return true;
-        };
-        let lock = value::from_canon(&raw);
-        let Ok(entries) = plugins::lock_entries(&lock) else {
-            return true;
-        };
-        let root = self.root.join("plugins");
-        entries
-            .keys()
-            .any(|name| !root.join(name).join(plugins::MANIFEST).is_file())
+        careerbrew_setup::plugins::incomplete_installation(&vault).unwrap_or(true)
     }
 
     /// True when a plugin may make `may_show_business()` true: its policy
