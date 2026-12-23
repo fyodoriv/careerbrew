@@ -1768,7 +1768,7 @@ fn click_command(nid: &str) -> String {
     }
     parts
         .into_iter()
-        .map(|part| format!("'{part}'"))
+        .map(|part| format!("'{}'", part.replace('\'', "'\"'\"'")))
         .collect::<Vec<_>>()
         .join(" ")
 }

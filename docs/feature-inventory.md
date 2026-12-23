@@ -396,6 +396,7 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 **Setup (3/5)** — Active feed or watched source and notification setup.
 
 - **Actions** — `notify.status`, `notify.check`, `notify.list`, `notify.act`, `notify.open`
+- **Native queue inputs** — Open feed asks and saved notification state. An unreadable queue stops actions before they change a record.
 - **Web views** — `notifications`
 - **Stories** — `US-62`
 

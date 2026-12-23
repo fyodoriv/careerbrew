@@ -189,7 +189,7 @@ fn notify_list_matches_python() {
 fn notify_list_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
     let homes = [
-        // A work feed decides which asks are open; it stays with Python.
+        // A work feed decides which asks are open.
         Setup {
             id: "notify-feed",
             cli: NOTIFY_ON,
@@ -217,16 +217,14 @@ fn notify_list_refuses_what_it_cannot_copy() {
     ];
     for setup in &homes {
         let home = prepare_setup(setup);
-        assert!(
-            !assert_same(
-                &home,
-                &["notify", "list"],
-                false,
-                &format!("{NOTIFY_LIST} {}", setup.id)
-            ),
-            "{} must refuse",
-            setup.id
+        let serves_feed = setup.id == "notify-feed";
+        let served = assert_same(
+            &home,
+            &["notify", "list"],
+            serves_feed,
+            &format!("{NOTIFY_LIST} {}", setup.id),
         );
+        assert_eq!(served, serves_feed, "{}", setup.id);
     }
 }
 
@@ -444,15 +442,17 @@ fn notify_act_refuses_what_it_cannot_copy() {
         // Accept and Dismiss of a suggestion decide the inbox item.
         &["notify", "act", "n-0001", "accept"][..],
         &["notify", "act", "n-0001", "dismiss"][..],
-        // Python's own errors: a closed row, an unknown id, a bad action.
+        // Closed rows and ordinary accept errors use the native queue lock.
         &["notify", "act", "n-0005", "dismiss"][..],
         &["notify", "act", "n-0004", "accept"][..],
         &["notify", "act", "n-0004", "open"][..],
     ] {
-        assert!(
-            !assert_same(&home, argv, false, &format!("{NOTIFY_ACT} refuse")),
-            "{argv:?} must refuse"
+        let terminal_error = matches!(
+            *argv,
+            ["notify", "act", "n-0005", "dismiss"] | ["notify", "act", "n-0004", "accept"]
         );
+        let served = assert_same(&home, argv, terminal_error, &format!("{NOTIFY_ACT} refuse"));
+        assert_eq!(served, terminal_error, "{argv:?}");
     }
     let redaction = prepare_setup(&Setup {
         id: "act-redaction",
@@ -814,6 +814,30 @@ fn work_live_cycle_refuses_a_running_feed() {
 }
 
 #[test]
+fn configured_live_cycle_reports_missing_acquisition() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "cycle-active-source",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+        ],
+    });
+    let args = ["work", "live", "cycle"];
+    let actual = observe(&home, &args, &Side::Native);
+    assert_eq!(actual.code, Some(1), "{actual:?}");
+    assert!(actual
+        .stdout
+        .contains("not_stored  chat: a required source is not healthy"));
+    assert!(actual
+        .files
+        .iter()
+        .any(|file| file.starts_with("work/live/cycles.jsonl ")));
+}
+
+#[test]
 fn work_live_status_without_sources_matches_python() {
     strict("2026-11-20T09:00:00");
     for (id, files) in [
@@ -909,7 +933,9 @@ fn enabled_idle_check_never_launches_the_notifier() {
         cli: NOTIFY_ON,
         files: &[("day/notifications.json", NOTIFICATIONS)],
     });
-    assert_refused(&busy, &["notify", "check"], "preserve pending queue");
+    let checked = observe(&busy, &["notify", "check"], &Side::Native);
+    assert_eq!(checked.code, Some(0), "{checked:?}");
+    assert!(checked.stdout.starts_with("checked: "));
 }
 
 #[test]
@@ -971,9 +997,8 @@ fn the_comparison_detects_planted_differences_in_wave_four() {
     assert_eq!(start.code, Some(2));
 }
 
-/// #697: `notify list --show` on a terminal shows titles, so the console
-/// script must hand it to Python even though the binary's own stdout is
-/// captured (`CAREERBREW_NATIVE_STDOUT_TTY`).
+/// #697: `notify list --show` on a terminal shows titles even when the
+/// console script captures native stdout.
 #[test]
 fn notify_list_show_on_a_terminal_through_the_console_script() {
     strict("2026-11-20T09:00:00");
@@ -989,8 +1014,7 @@ fn notify_list_show_on_a_terminal_through_the_console_script() {
         &["notify", "list", "--show"][..],
         &["notify", "list", "--all", "--show"],
     ] {
-        assert_refused_tty(&h, args, "notify list --show on a terminal");
-        assert_console_tty(&h, args, "notify list --show on a terminal");
+        assert_same_tty(&h, args, "notify list --show on a terminal");
         let want = observe_tty(&h, args, &Side::Python);
         assert!(!want.stdout.contains("titles hidden"), "{}", want.stdout);
     }

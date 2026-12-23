@@ -55,123 +55,126 @@ pub fn start_text(result: &Value) -> String {
 
 pub fn live_cycle(root: &Path) -> Value {
     match live::cycle(root, false) {
-        Ok(rec) => {
-            let stored = rec["sources"]
-                .as_object()
-                .into_iter()
-                .flat_map(|rows| rows.values())
-                .map(|row| {
-                    row["new"].as_i64().unwrap_or_default()
-                        + row["updated"].as_i64().unwrap_or_default()
-                })
-                .sum::<i64>();
-            let counts = &rec["counts"];
-            let verdicts = live::VERDICTS
-                .iter()
-                .filter(|verdict| counts[**verdict].as_i64().unwrap_or_default() > 0)
-                .map(|verdict| {
-                    format!(
-                        "{verdict}={}",
-                        counts[*verdict].as_i64().unwrap_or_default()
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            let mut out = format!(
-                "cycle {} {}: {stored} event(s) stored; verdicts: {}\n",
-                rec["n"].as_i64().unwrap_or_default(),
-                text(field(&rec, "status")),
-                if verdicts.is_empty() {
-                    "none".into()
-                } else {
-                    verdicts
-                }
-            );
-            let sources = match live::sources(root) {
-                Ok(sources) => sources,
-                Err(error) => return invocation(2, format!("error: {}\n", error.message)),
-            };
-            for source in sources {
-                let name = text(field(&source, "name"));
-                let row = &rec["sources"][&name];
-                let error_kind = text(field(row, "error_kind"));
-                let error = if matches!(error_kind.as_str(), "LiveError" | "FeedError") {
-                    text(field(row, "error"))
-                } else {
-                    format!("{error_kind} (details hidden: stdout is not a terminal)")
-                };
-                let state = if !text(field(row, "error")).is_empty() {
-                    format!("error: {error}")
-                } else if truthy(field(row, "pulled")) {
-                    format!(
-                        "{} item(s), {} new, {} updated, {} skipped",
-                        row["items"].as_i64().unwrap_or_default(),
-                        row["new"].as_i64().unwrap_or_default(),
-                        row["updated"].as_i64().unwrap_or_default(),
-                        row["skipped"].as_i64().unwrap_or_default()
-                    )
-                } else if truthy(field(row, "unchanged")) {
-                    "no new intake".into()
-                } else {
-                    "no fresh reply".into()
-                };
-                out.push_str(&format!(
-                    "  {name:<10} {state}; {}{}\n",
-                    text(field(row, "health")),
-                    if truthy(field(row, "unchanged")) {
-                        "; unchanged"
-                    } else {
-                        ""
-                    }
-                ));
+        Ok(rec) => match live::sources(root) {
+            Ok(sources) => {
+                let (exit, out) = cycle_output(&rec, &sources);
+                invocation(exit, out)
             }
-            for (index, followup) in rec["followups"]
+            Err(error) => invocation(2, format!("error: {}\n", error.message)),
+        },
+        Err(error) => invocation(2, format!("error: {}\n", error.message)),
+    }
+}
+
+pub fn cycle_output(rec: &Value, sources: &[Value]) -> (i32, String) {
+    let stored = rec["sources"]
+        .as_object()
+        .into_iter()
+        .flat_map(|rows| rows.values())
+        .map(|row| {
+            row["new"].as_i64().unwrap_or_default() + row["updated"].as_i64().unwrap_or_default()
+        })
+        .sum::<i64>();
+    let counts = &rec["counts"];
+    let verdicts = live::VERDICTS
+        .iter()
+        .filter(|verdict| counts[**verdict].as_i64().unwrap_or_default() > 0)
+        .map(|verdict| {
+            format!(
+                "{verdict}={}",
+                counts[*verdict].as_i64().unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut out = format!(
+        "cycle {} {}: {stored} event(s) stored; verdicts: {}\n",
+        rec["n"].as_i64().unwrap_or_default(),
+        text(field(&rec, "status")),
+        if verdicts.is_empty() {
+            "none".into()
+        } else {
+            verdicts
+        }
+    );
+    for source in sources {
+        let name = text(field(&source, "name"));
+        let row = &rec["sources"][&name];
+        let error_kind = text(field(row, "error_kind"));
+        let error = if matches!(error_kind.as_str(), "LiveError" | "FeedError") {
+            text(field(row, "error"))
+        } else {
+            format!("{error_kind} (details hidden: stdout is not a terminal)")
+        };
+        let state = if !text(field(row, "error")).is_empty() {
+            format!("error: {error}")
+        } else if truthy(field(row, "pulled")) {
+            format!(
+                "{} item(s), {} new, {} updated, {} skipped",
+                row["items"].as_i64().unwrap_or_default(),
+                row["new"].as_i64().unwrap_or_default(),
+                row["updated"].as_i64().unwrap_or_default(),
+                row["skipped"].as_i64().unwrap_or_default()
+            )
+        } else if truthy(field(row, "unchanged")) {
+            "no new intake".into()
+        } else {
+            "no fresh reply".into()
+        };
+        out.push_str(&format!(
+            "  {name:<10} {state}; {}{}\n",
+            text(field(row, "health")),
+            if truthy(field(row, "unchanged")) {
+                "; unchanged"
+            } else {
+                ""
+            }
+        ));
+    }
+    for (index, followup) in rec["followups"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        out.push_str(&format!(
+            "  event {:<3} {:<13} {:<8} {}: {}\n",
+            index + 1,
+            text(field(followup, "class")),
+            text(field(followup, "verdict")),
+            text(field(followup, "source")),
+            followup["actions"]
                 .as_array()
                 .into_iter()
                 .flatten()
-                .enumerate()
-            {
-                out.push_str(&format!(
-                    "  event {:<3} {:<13} {:<8} {}: {}\n",
-                    index + 1,
-                    text(field(followup, "class")),
-                    text(field(followup, "verdict")),
-                    text(field(followup, "source")),
-                    followup["actions"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|action| text(Some(action)))
-                        .collect::<Vec<_>>()
-                        .join("; ")
-                ));
-            }
-            for goal in rec["goals"].as_array().into_iter().flatten() {
-                out.push_str(&format!("  {}\n", listen::goal_line(goal, false)));
-            }
-            if rec.get("standup").is_some() {
-                out.push_str(&format!("  {}\n", live::standup_line(&rec["standup"])));
-            }
-            for source in rec["not_stored"].as_array().into_iter().flatten() {
-                out.push_str(&format!(
-                    "not_stored  {}: a required source is not healthy; the cycle failed\n",
-                    text(Some(source))
-                ));
-            }
-            for (index, action) in rec["actions"].as_array().into_iter().flatten().enumerate() {
-                out.push_str(&format!("next {}. {}\n", index + 1, text(Some(action))));
-            }
-            invocation(
-                if rec["not_stored"].as_array().is_none_or(Vec::is_empty) {
-                    0
-                } else {
-                    1
-                },
-                out,
-            )
-        }
-        Err(error) => invocation(2, format!("error: {}\n", error.message)),
+                .map(|action| text(Some(action)))
+                .collect::<Vec<_>>()
+                .join("; ")
+        ));
     }
+    for goal in rec["goals"].as_array().into_iter().flatten() {
+        out.push_str(&format!("  {}\n", listen::goal_line(goal, false)));
+    }
+    if rec.get("standup").is_some() {
+        out.push_str(&format!("  {}\n", live::standup_line(&rec["standup"])));
+    }
+    for source in rec["not_stored"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "not_stored  {}: a required source is not healthy; the cycle failed\n",
+            text(Some(source))
+        ));
+    }
+    for (index, action) in rec["actions"].as_array().into_iter().flatten().enumerate() {
+        out.push_str(&format!("next {}. {}\n", index + 1, text(Some(action))));
+    }
+    (
+        i32::from(
+            rec["not_stored"]
+                .as_array()
+                .is_some_and(|sources| !sources.is_empty()),
+        ),
+        out,
+    )
 }
 
 pub fn live_status(root: &Path, json_output: bool) -> Value {
