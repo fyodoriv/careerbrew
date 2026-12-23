@@ -161,7 +161,7 @@ pub(super) fn local_path(plugin: &Installed) -> &str {
 /// a source folder that is not an absolute path, a plugin folder reached
 /// through a symlink (Python calls its steps unresolved) or an `origin` other
 /// than `plugin:<name>` (Python matches steps by origin).
-fn plan_plugins(ctx: &Ctx) -> Option<Vec<Installed>> {
+pub(super) fn plan_plugins(ctx: &Ctx) -> Option<Vec<Installed>> {
     if !ctx.plugins_present() {
         return Some(Vec::new());
     }
@@ -1220,7 +1220,7 @@ fn start_ok(start: &serde_json::Map<String, Value>) -> bool {
 }
 
 /// `start.late`'s test: today's start record says the sign-in probe failed.
-fn signin_failed(root: &Path, day: chrono::NaiveDate) -> Option<bool> {
+pub(super) fn signin_failed(root: &Path, day: chrono::NaiveDate) -> Option<bool> {
     let rel = format!("day/work-{day}.json");
     if !root.join(&rel).exists() {
         return Some(false);
@@ -1422,8 +1422,12 @@ pub(super) fn plugin_steps(installed: &[Installed]) -> Vec<(String, Value)> {
 /// The lock files `plan.build` leaves: `pm_promises.view` opens the sent-day
 /// lock of the previous workday and the feed lock (both empty).
 pub(super) fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
+    lock_plan_inputs(root, &plan.prior)
+}
+
+pub(super) fn lock_plan_inputs(root: &Path, prior: &str) -> Option<()> {
     for (dir, name) in [
-        ("day", format!(".pm-sent-{}.lock", plan.prior)),
+        ("day", format!(".pm-sent-{prior}.lock")),
         ("work/feed", ".lock".to_owned()),
     ] {
         let dir = root.join(dir);

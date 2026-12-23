@@ -1872,9 +1872,18 @@ fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
         assert_eq!(piped.code, Some(0), "{piped:?}");
         assert!(piped.stdout.contains(marker), "{piped:?}");
         let seen = native_terminal(&home, args);
-        assert_eq!(seen.code, Some(64), "{seen:?}");
-        assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
-        assert!(seen.events.is_empty(), "{seen:?}");
+        if route == "signals" {
+            assert_eq!(seen.code, Some(0), "{seen:?}");
+            assert!(
+                seen.stdout.contains("leaves out the Alpha line"),
+                "{seen:?}"
+            );
+            assert!(!piped.stdout.contains("Alpha"), "{piped:?}");
+        } else {
+            assert_eq!(seen.code, Some(64), "{seen:?}");
+            assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
+            assert!(seen.events.is_empty(), "{seen:?}");
+        }
     }
 }
 

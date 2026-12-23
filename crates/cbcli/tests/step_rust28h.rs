@@ -86,8 +86,7 @@ fn start_shows_overdue_tasks_like_python() {
     assert_same(&h, ARGS, true, "start");
 }
 
-/// Python runs the rest: an edited example file, a file `init` does not
-/// write, and a start that would run the watcher.
+/// Python runs starts with edited examples or files that `init` does not write.
 #[test]
 fn start_refuses_what_it_cannot_match() {
     strict(NOW);
@@ -105,12 +104,6 @@ fn start_refuses_what_it_cannot_match() {
         &[PLAIN, ("goals.yaml", "goals: []\n")],
     );
     assert_refused(&other, ARGS, "start other file");
-    let watch = home("rust28h-watch", &[], &[PLAIN]);
-    assert_refused(
-        &watch,
-        &["start", "--no-web", "--no-refresh"],
-        "start watch",
-    );
 }
 
 #[test]
