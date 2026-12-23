@@ -369,7 +369,7 @@ build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-growth`, `unit-test-map`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
