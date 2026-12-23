@@ -1177,11 +1177,16 @@ pub fn open_view(
 /// `inbox.view()`: open items, their groups, and the expired suggestions.
 pub fn view(store: &Store, root: &Path, now: DateTime<Utc>) -> R<Canon> {
     let every = load(store, root)?.1;
-    let (items, grouped) = open_view(store, root, &every, now)?;
+    view_rows(store, root, &every, now)
+}
+
+/// Build the same inbox view from rows a caller has already loaded or changed.
+pub fn view_rows(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R<Canon> {
+    let (items, grouped) = open_view(store, root, every, now)?;
     Ok(map(vec![
         ("inbox", Canon::List(items)),
         ("groups", Canon::List(grouped)),
-        ("expired", Canon::List(expired_items(&every)?)),
+        ("expired", Canon::List(expired_items(every)?)),
     ]))
 }
 
@@ -1830,6 +1835,11 @@ impl<'s> Plan<'s> {
     }
 
     /// The decided item.
+    /// All inbox rows after the decision, before commit.
+    pub fn items(&self) -> &[Canon] {
+        &self.items
+    }
+
     pub fn item(&self, id: &str) -> Option<&Canon> {
         self.items.iter().find(|i| cstr(i, "id") == Some(id))
     }

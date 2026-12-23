@@ -209,11 +209,13 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
-    let item = plan.item(&id)?;
     if decision == inbox::Action::Reopen {
-        super::real::readable_reopen(item)?;
+        // The held lock covers the exact rows the view will read after reopen.
+        let view = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
+        careerbrew_web::views::canon_to_j(&view)?;
+        super::real::questions_in(&store, root, plan.items(), true)?;
     }
-    let item = canon_j(item)?;
+    let item = canon_j(plan.item(&id)?)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));
     }
