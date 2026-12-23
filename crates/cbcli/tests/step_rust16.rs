@@ -3536,6 +3536,99 @@ fn day_next_refuses_what_it_cannot_match() {
 }
 
 #[test]
+fn day_planner_uses_a_configured_outlook_calendar() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "outlook-day-planning",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors:\n- kind: outlook\n  token: env:CB_SYNTH_CALENDAR\n",
+            ),
+        ],
+    });
+    let fixtures = home._dir.path().join("http");
+    let graph = fixtures.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_calendarView.json"),
+        r#"{"value":[{"id":"meeting-1","subject":"Synthetic meeting","start":{"dateTime":"2026-11-20T08:30:00"},"end":{"dateTime":"2026-11-20T09:30:00"}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut home, "CB_SYNTH_CALENDAR", "synthetic");
+    let (next, _) = compare_live(&home, &["day", "next"], true, "Outlook meeting in progress");
+    assert!(next.stdout.contains("You are in a meeting"), "{next:?}");
+    assert_same(
+        &home,
+        &["day", "plan"],
+        true,
+        "Outlook busy block in day plan",
+    );
+}
+
+#[test]
+fn day_planner_uses_the_selected_promotion_level() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "day-plan-staff-target",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\ntarget_level: staff\n"),
+            ("work/tasks.yaml", "tasks:\n- {id: t1, title: Synthetic task, estimate_h: 1, competencies: [design]}\n"),
+        ],
+    });
+    for args in [&["day", "next"][..], &["day", "plan"]] {
+        assert_same(&home, args, true, "day planner staff target");
+    }
+}
+
+#[test]
+fn day_next_suggests_an_open_ask_or_a_note_for_shipped_work() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "next-ask-or-note",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("work/feed/events.jsonl", "{\"id\":\"review-1\",\"kind\":\"review\",\"actor\":\"other\",\"triage\":\"act\",\"title\":\"Review synthetic update\",\"url\":\"https://example.com/reviews/1\",\"at\":\"2026-11-20T08:30:00Z\"}\n"),
+        ],
+    });
+    let expected = compare_live(&home, &["day", "next"], true, "an open review request").0;
+    assert!(
+        expected.stdout.contains("Start reviewing this request"),
+        "{expected:?}"
+    );
+    let snap = home._dir.path().join("snap/data/day");
+    std::fs::create_dir_all(&snap).unwrap();
+    std::fs::write(
+        snap.join("2026-11-20.jsonl"),
+        "{\"id\":\"change-1\",\"kind\":\"commit\",\"title\":\"Synthetic update\"}\n",
+    )
+    .unwrap();
+    let expected = compare_live(
+        &home,
+        &["day", "next"],
+        true,
+        "shipped work before an open ask",
+    )
+    .0;
+    assert!(
+        expected.stdout.contains("You shipped work today"),
+        "{expected:?}"
+    );
+}
+
+#[test]
 fn day_plan_matches_python() {
     strict(NOW);
     assert_same(

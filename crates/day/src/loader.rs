@@ -206,6 +206,26 @@ pub fn settings_with_schedule(
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
 ) -> Option<Cfg> {
+    settings_for(store, root, wide, layers, grading, false)
+}
+
+/// Day planning reads the configured promotion ladder and its target level.
+pub fn day_planning_settings(
+    store: &Store,
+    root: &Path,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+) -> Option<Cfg> {
+    settings_for(store, root, true, layers, false, true)
+}
+
+fn settings_for(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
+    planning: bool,
+) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -234,8 +254,12 @@ pub fn settings_with_schedule(
         if !(matches!(
             key.as_str(),
             "work_start" | "work_end" | "work_days" | "project_priority" | "ladder"
-        ) || (grading && matches!(key.as_str(), "target_level" | "pm_report_title")))
+        ) || ((grading || planning) && key == "target_level")
+            || (grading && key == "pm_report_title"))
         {
+            if planning {
+                continue;
+            }
             return None;
         }
         pairs.push((Canon::Str(key), value));
@@ -269,7 +293,9 @@ pub fn settings_with_schedule(
                 }
                 cfg.inputs.days = days;
             }
+            "ladder" if planning => cfg.inputs.ladder = text()?.to_owned(),
             "ladder" if text()? == "generic-swe" => {}
+            "target_level" if planning => cfg.inputs.level = text()?.to_owned(),
             "target_level" if grading => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
@@ -551,14 +577,28 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    no_plugin_outlook(store)?;
-    let mut outlook = Vec::new();
-    for (file, key) in [
-        ("work/sources.yaml", "sources"),
-        ("work/connectors.yaml", "connectors"),
-    ] {
-        outlook.extend(outlook_sources(store, &root.join(file), key)?);
-    }
+    let outlook = if plan.refresh_outlook && careerbrew_setup::plugins::lock_path(root).exists() {
+        careerbrew_feed::sources::inventory(root)
+            .ok()?
+            .iter()
+            .filter(|row| row["kind"] == "outlook")
+            .map(careerbrew_setup::value::to_canon)
+            .map(|row| match row {
+                Canon::Map(entries) => Some(entries),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        no_plugin_outlook(store)?;
+        let mut rows = Vec::new();
+        for (file, key) in [
+            ("work/sources.yaml", "sources"),
+            ("work/connectors.yaml", "connectors"),
+        ] {
+            rows.extend(outlook_sources(store, &root.join(file), key)?);
+        }
+        rows
+    };
     if !plan.remote_calendars && !outlook.is_empty() {
         return None;
     }
@@ -574,6 +614,7 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
         zone.name(),
         plan.day.0..plan.day.0 + plan.days,
         plan.remote_calendars.then_some(outlook),
+        plan.refresh_outlook,
     )
 }
 
@@ -717,6 +758,8 @@ pub struct DayPlan {
     pub calendar_notes: bool,
     /// Read a configured Graph calendar while building the web planner.
     pub remote_calendars: bool,
+    /// This caller can return an error after a token refresh changes connector state.
+    pub refresh_outlook: bool,
 }
 
 impl DayPlan {
@@ -728,6 +771,7 @@ impl DayPlan {
             next_step: true,
             calendar_notes: true,
             remote_calendars: false,
+            refresh_outlook: false,
         }
     }
 }

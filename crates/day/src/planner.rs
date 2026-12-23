@@ -56,6 +56,9 @@ pub struct Task {
 /// What the planner reads besides the task list: the work hours and days
 /// (`settings.yaml`), yesterday's planned task ids and the estimate ratios.
 pub struct Inputs {
+    /// Effective promotion ladder and level used by the daily planner.
+    pub ladder: String,
+    pub level: String,
     /// `work_start` and `work_end`, minutes after local midnight.
     pub start_min: i64,
     pub end_min: i64,
@@ -315,6 +318,8 @@ fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
 impl Default for Inputs {
     fn default() -> Self {
         Inputs {
+            ladder: "generic-swe".into(),
+            level: "senior".into(),
             start_min: 9 * 60,
             end_min: 17 * 60 + 30,
             days: [true, true, true, true, true, false, false],
@@ -561,11 +566,15 @@ impl Planner {
         at: &chrono::DateTime<chrono::FixedOffset>,
         inputs: Inputs,
     ) -> Option<Planner> {
-        let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
-        let gp: BTreeMap<String, f64> = careerbrew_career::promo::gaps(&asm)
-            .into_iter()
-            .map(|g| (g.id, g.priority))
-            .collect();
+        let gp: BTreeMap<String, f64> =
+            match careerbrew_career::promo::assess(&inputs.ladder, &inputs.level, at) {
+                Ok(assessment) => careerbrew_career::promo::gaps(&assessment)
+                    .into_iter()
+                    .map(|gap| (gap.id, gap.priority))
+                    .collect(),
+                Err(error) if error.class == "LadderError" => BTreeMap::new(),
+                Err(_) => return None,
+            };
         let top = {
             let m = gp.values().copied().fold(None, |acc: Option<f64>, v| {
                 Some(acc.map_or(v, |a| a.max(v)))
@@ -598,7 +607,7 @@ impl Planner {
                 inputs.growth.is_some(),
             );
             let dims: Vec<String> = if tags.is_empty() {
-                careerbrew_career::ladder_grade::dims_of(&t.title, Some("generic-swe"))
+                careerbrew_career::ladder_grade::dims_of(&t.title, Some(&inputs.ladder))
                     .ok()?
                     .into_iter()
                     .map(|v| v.as_str().map(str::to_string))

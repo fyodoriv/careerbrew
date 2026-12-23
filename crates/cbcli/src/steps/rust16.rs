@@ -187,8 +187,25 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.accept-all" | "day.dismiss-all" => day_group(name, args, ctx, &terms),
         "day.handoff" => handoff(args, ctx, &terms),
         // Each step line is one `say` text.
-        "day.next" => super::said(day_next(ctx)?, &terms, Said::Lines),
-        "day.plan" => super::said(day_plan(args, ctx, started)?, &terms, Said::Lines),
+        "day.next" | "day.plan" => {
+            let outcome = if name == "day.next" {
+                day_next(ctx)
+            } else {
+                day_plan(args, ctx, started)
+            };
+            super::said(
+                outcome.or_else(|| {
+                    careerbrew_vault::write_mark::started().then(|| {
+                        fail(
+                            "could not complete the plan after reading the calendar",
+                            "US-24",
+                        )
+                    })
+                })?,
+                &terms,
+                Said::Lines,
+            )
+        }
         _ => None,
     }
 }
@@ -3868,11 +3885,29 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
 /// Study blocks can fill today's plan before the owner adds a first task.
 fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
+        || ["work/sources.yaml", "work/connectors.yaml"]
+            .into_iter()
+            .any(|rel| {
+                ctx.root.join(rel).exists() && !super::rust15::initial_list_ok(&ctx.root, rel)
+            })
+        || ctx.root.join("work/feed/events.jsonl").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
         || ctx.root.join(careerbrew_day::loader::PROJECTS).exists()
         || (ctx.root.join(careerbrew_day::meetings::FILE).exists()
             && !super::rust15::initial_list_ok(&ctx.root, careerbrew_day::meetings::FILE))
+        || (ctx.plugins_present()
+            && careerbrew_setup::redaction::installed()
+                .and_then(|plugins| {
+                    careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")
+                })
+                .is_some_and(|sources| !sources.is_empty()))
         || team_work_hours(ctx) == Some(true)
+        || ctx.team_layers().is_some_and(|layers| {
+            layers.contains_key("ladder") || layers.contains_key("target_level")
+        })
+        || super::rust18::peek_map_yaml(&ctx.root.join("settings.yaml")).is_some_and(|settings| {
+            settings.contains_key("ladder") || settings.contains_key("target_level")
+        })
 }
 
 /// `day next`: "Work hours are over" from a minute before work end, else
@@ -3880,7 +3915,8 @@ fn has_planner_inputs(ctx: &Ctx) -> bool {
 /// first when there is none): the only answers `next_step` gives in a
 /// home `planner_home` allows.
 fn day_next(ctx: &Ctx) -> Option<Outcome> {
-    if has_planner_inputs(ctx) {
+    let today = super::rust18::py_now(ctx)?.date_naive();
+    if has_planner_inputs(ctx) || ctx.root.join(format!("day/{today}.jsonl")).exists() {
         return super::rust28c::task_next(ctx);
     }
     let plan = plan_ctx(ctx, false)?;

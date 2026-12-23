@@ -89,19 +89,21 @@ enum Source {
     Graph(String),
 }
 
-fn graph_token(row: &Fields) -> Option<String> {
-    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
-        return None;
-    }
+fn graph_token(row: &Fields, network: &Transport, allowed: Option<&[String]>) -> Option<String> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
         _ => return None,
     }
-    let Canon::Str(reference) = field(row, "token")? else {
+    let Canon::Str(_) = field(row, "token")? else {
         return None;
     };
-    transport::secret(reference).ok()
+    let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row.clone()));
+    if cfg["auth"] == "device" {
+        // A refresh can rotate the credential before the calendar responds.
+        careerbrew_vault::write_mark::mark();
+    }
+    transport::outlook_bearer(network, &cfg, allowed).ok()
 }
 
 fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
@@ -161,6 +163,7 @@ pub fn load(
     zone: &str,
     days: std::ops::Range<i64>,
     outlook: Option<Vec<Fields>>,
+    refresh_outlook: bool,
 ) -> Option<Calendar> {
     let mut rows = configured(store, root)?;
     let remote = outlook.is_some();
@@ -218,6 +221,11 @@ pub fn load(
                 _ => return None,
             },
             "graph" if remote => {
+                if !refresh_outlook
+                    && matches!(field(&row, "auth"), Some(Canon::Str(auth)) if auth == "device")
+                {
+                    return None;
+                }
                 if allowed_hosts.is_none() {
                     let allowed = careerbrew_sources::allowed_hosts().ok()?;
                     careerbrew_sources::http::check_host(GRAPH_API, allowed.as_deref()).ok()?;
@@ -226,7 +234,8 @@ pub fn load(
                     }
                     allowed_hosts = Some(allowed);
                 }
-                sources.push(Source::Graph(graph_token(&row)?));
+                let allowed = allowed_hosts.as_ref()?.as_deref();
+                sources.push(Source::Graph(graph_token(&row, &network, allowed)?));
             }
             _ => return None,
         }

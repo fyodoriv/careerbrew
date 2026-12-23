@@ -1522,15 +1522,20 @@ pub fn open_asks(
 
 /// Select the open asks in a snapshot without creating the feed directory.
 pub fn open_asks_in(root: &Path, rows: &[Value], include_personal: bool) -> Result<Vec<Value>> {
+    let entries = careerbrew_projects::project_priority::entries(root)?;
+    Ok(open_asks_ranked(rows, include_personal, &entries))
+}
+
+/// Select the open asks with the caller's effective project priority.
+pub fn open_asks_ranked(rows: &[Value], include_personal: bool, entries: &[Value]) -> Vec<Value> {
     let rows = rows
         .iter()
         .filter(|row| field(row, "at").is_some_and(Value::is_string))
         .cloned()
         .collect::<Vec<_>>();
-    let entries = careerbrew_projects::project_priority::entries(root)?;
     let keys = rows
         .iter()
-        .map(|row| (text(field(row, "id")), thread_key(row, &entries)))
+        .map(|row| (text(field(row, "id")), thread_key(row, entries)))
         .collect::<BTreeMap<_, _>>();
     let mut answered = BTreeMap::<String, String>::new();
     for row in &rows {
@@ -1546,8 +1551,7 @@ pub fn open_asks_in(root: &Path, rows: &[Value], include_personal: bool) -> Resu
                 .or_insert(at);
         }
     }
-    Ok(rows
-        .into_iter()
+    rows.into_iter()
         .filter(|row| {
             let id = text(field(row, "id"));
             let key = keys.get(&id).cloned().unwrap_or_default();
@@ -1558,7 +1562,7 @@ pub fn open_asks_in(root: &Path, rows: &[Value], include_personal: bool) -> Resu
                 && !(!key.is_empty() && answered.get(&key).is_some_and(|answered| answered >= &at))
         })
         .map(as_reviewed)
-        .collect())
+        .collect()
 }
 
 /// An agent's stored review decides; the triage decides only without one.

@@ -1091,7 +1091,6 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
     if !readable {
         return None;
     }
-    own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
@@ -1103,7 +1102,8 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
         Some(serde_json::Value::Bool(on)) => *on,
         Some(_) => return None,
     };
-    let cfg = planner_settings(ctx, &store, false)?;
+    let cfg =
+        careerbrew_day::loader::day_planning_settings(&store, root, Some(ctx.team_layers()?))?;
     let now = local_now(root)?;
     let mut clock = DayPlan::new(now);
     if let Some(date) = date.filter(|date| !date.is_empty()) {
@@ -1118,13 +1118,24 @@ pub(super) fn task_plan(ctx: &Ctx, date: Option<&str>) -> Option<TaskPlan> {
     }
     // Standalone plans do not print project source freshness warnings.
     clock.next_step = false;
+    clock.days = 1;
+    clock.remote_calendars = true;
+    clock.refresh_outlook = true;
     let home = home(root, clock.day, true, true, &|rel| {
         rel == ".plaintext"
             || rel == PROJECTS
             || rel == GOALS
             || rel == meetings::FILE
+            || matches!(
+                rel,
+                "work/sources.yaml"
+                    | "work/connectors.yaml"
+                    | "work/feed/events.jsonl"
+                    | "work/feed/originals.jsonl"
+            )
             || planner_records(rel)
             || output_terms_file(rel)
+            || rel == format!("day/{0}.jsonl", clock.day)
     })?;
     let planner = planner(ctx, &store, &clock, &home, cfg.inputs, false)?;
     let day = clock.day.0;
@@ -1165,6 +1176,84 @@ fn planner_records(relative: &str) -> bool {
             .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
+fn next_without_task(
+    ctx: &Ctx,
+    planner: &plan::Planner,
+    today: &DayPlan,
+    window: i64,
+    show: bool,
+) -> Option<String> {
+    use careerbrew_day::results;
+    use careerbrew_feed::feed;
+    let day = today.day.to_string().parse().ok()?;
+    let results = results::load(&ctx.root, day).ok()?;
+    let shipped = results.iter().any(|row| {
+        matches!(
+            row["kind"].as_str(),
+            Some("commit" | "pr" | "jira" | "github")
+        )
+    });
+    if shipped && !results.iter().any(|row| row["kind"] == "note") {
+        return Some("next: You shipped work today with no note yet: record the impact with `careerbrew work note`.\n".into());
+    }
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let work_end = planner.inputs.end_min * 60_000_000;
+    let wall = today.now.rem_euclid(86_400_000_000);
+    let available = window.min((work_end - wall).div_euclid(60_000_000));
+    if available >= 5 {
+        let rows = feed::load(&ctx.root).ok()?;
+        let best = feed::open_asks_ranked(&rows, false, &planner.inputs.project_priority)
+            .into_iter()
+            .filter_map(|row| {
+                let review = matches!(
+                    row["kind"].as_str(),
+                    Some("review" | "review-request" | "review_request")
+                );
+                let minutes = if review { 10 } else { 5 };
+                let title = row["title"].as_str()?.to_owned();
+                let id = row["id"].as_str()?.to_owned();
+                let url = row["url"].as_str()?;
+                let at = careerbrew_workexec::parse_iso(row["at"].as_str()?)?;
+                let careerbrew_workexec::Stamp::Aware(at) = at else {
+                    return None;
+                };
+                if minutes > available
+                    || title.trim().is_empty()
+                    || id.is_empty()
+                    || at > now
+                    || url.contains('\\')
+                    || url
+                        .chars()
+                        .any(|c| c.is_whitespace() || !careerbrew_policy::text::is_printable(c))
+                    || careerbrew_sources::http::parse_url(url).is_err()
+                {
+                    return None;
+                }
+                Some((at, id, minutes, title, review))
+            })
+            .min_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+        if let Some((_, _, minutes, title, review)) = best {
+            if show && title.contains(['\n', '\r']) && !ctx.say_terms()?.is_empty() {
+                return None;
+            }
+            let action = if review {
+                "Start reviewing this request"
+            } else {
+                "Read and respond to this ask"
+            };
+            let title = if show {
+                format!(" — {title}")
+            } else {
+                String::new()
+            };
+            return Some(format!("next: {action} ({minutes} min).{title}\n"));
+        }
+    }
+    Some(format!(
+        "next: {window} min free and nothing fits: review a PR or clear your inbox.\n"
+    ))
+}
+
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout())
@@ -1172,17 +1261,29 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("day/plan.json")).ok()?;
-    let cfg = planner_settings(ctx, &store, false)?;
-    let today = DayPlan::new(wall_now(ctx)?);
+    let cfg =
+        careerbrew_day::loader::day_planning_settings(&store, &ctx.root, Some(ctx.team_layers()?))?;
+    let mut today = DayPlan::new(wall_now(ctx)?);
+    today.days = 1;
+    today.remote_calendars = true;
+    today.refresh_outlook = true;
+    let result_file = format!("day/{}.jsonl", today.day);
     let home = home(&ctx.root, today.day, true, true, &|rel| {
         rel == ".plaintext"
             || rel == PROJECTS
             || rel == GOALS
             || rel == meetings::FILE
+            || rel == result_file
+            || matches!(
+                rel,
+                "work/sources.yaml"
+                    | "work/connectors.yaml"
+                    | "work/feed/events.jsonl"
+                    | "work/feed/originals.jsonl"
+            )
             || planner_records(rel)
             || output_terms_file(rel)
     })?;
@@ -1230,12 +1331,11 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         Some(())
     };
     let Some(next) = parts.now_task else {
+        let line = next_without_task(ctx, &planner, &today, window, show)?;
         if save_plan().is_none() {
             return failure();
         }
-        return Some(report(format!(
-            "next: {window} min free and nothing fits: review a PR or clear your inbox.\n"
-        )));
+        return Some(report(line));
     };
     let (id, text, reason, title, kind) = if let plan::NextTask::Gate { index, free } = next {
         let gate = &planner.gates(today.day.0)[index];
