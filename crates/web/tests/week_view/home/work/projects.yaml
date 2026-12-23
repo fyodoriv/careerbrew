@@ -1,0 +1,9 @@
+projects:
+  loop:
+    kind: prep
+    event_on: '2026-11-24T14:00'
+    tasks: [t006]
+    sources:
+    - {kind: url, ref: 'https://example.com/post'}
+  release:
+    tasks: [t001, t006]

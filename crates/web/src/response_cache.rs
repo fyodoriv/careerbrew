@@ -2,10 +2,12 @@
 //! requests and the warmer share them until that server stops.
 
 use crate::{
-    day_views, focus_views, jobs_views, json, token, version, work_page, work_rest, work_views,
+    day_views, focus_views, jobs_views, json, plan_views, token, version, work_page, work_rest,
+    work_views,
 };
 use careerbrew_vault::transfer::Context;
 use std::collections::VecDeque;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -21,6 +23,7 @@ pub(crate) enum View {
     DayLog,
     /// The job search command center.
     Search,
+    Week,
     /// One of `focus_views::BLOCKS`.
     Focus(&'static str),
 }
@@ -31,6 +34,7 @@ impl View {
     const WORK: &str = "/api/work";
     const DAY_LOG: &str = "/api/daylog";
     const SEARCH: &str = "/api/jobs/search";
+    const WEEK: &str = "/api/week";
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
@@ -39,6 +43,7 @@ impl View {
             Self::WORK => Some(Self::Work),
             Self::DAY_LOG => Some(Self::DayLog),
             Self::SEARCH => Some(Self::Search),
+            Self::WEEK => Some(Self::Week),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
                 let block = focus_views::BLOCKS.iter().find(|b| **b == block)?;
@@ -50,20 +55,21 @@ impl View {
     fn clock(self, ctx: &Context) -> String {
         let now = token::local_now(ctx);
         match self {
-            Self::Asks | Self::DayLog => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
+            Self::Asks | Self::DayLog | Self::Week => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
             Self::Projects | Self::Work | Self::Search | Self::Focus(_) => {
                 now.date_naive().to_string()
             }
         }
     }
 
-    fn build(self, ctx: &Context) -> Option<Vec<u8>> {
+    fn build(self, ctx: &Context, dist: &Path, target: &str) -> Option<Vec<u8>> {
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx),
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
             Self::Search => jobs_views::search(ctx),
+            Self::Week => plan_views::week(ctx, dist, target),
             Self::Focus(block) => focus_views::block(ctx, block),
         }?;
         Some(json::dumps(&data).into_bytes())
@@ -81,6 +87,7 @@ pub(crate) struct ResponseCache {
     work_rebuild: Mutex<()>,
     daylog_rebuild: Mutex<()>,
     search_rebuild: Mutex<()>,
+    week_rebuild: Mutex<()>,
     focus_rebuild: Mutex<()>,
 }
 
@@ -104,11 +111,12 @@ impl ResponseCache {
         &self,
         ctx: &Context,
         view: View,
+        dist: &Path,
         target: &str,
     ) -> Option<(Vec<u8>, bool)> {
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if ttl.is_zero() {
-            return Some((view.build(ctx)?, false));
+            return Some((view.build(ctx, dist, target)?, false));
         }
         let lock = match view {
             View::Asks => &self.asks_rebuild,
@@ -116,10 +124,12 @@ impl ResponseCache {
             View::Work => &self.work_rebuild,
             View::DayLog => &self.daylog_rebuild,
             View::Search => &self.search_rebuild,
+            View::Week => &self.week_rebuild,
             View::Focus(_) => &self.focus_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
-        self.response(ctx, view, target, version::cache_version(&ctx.root), ttl)
+        let version = version::cache_version(&ctx.root);
+        self.response(ctx, view, (dist, target), version, ttl)
     }
 
     pub(crate) fn warm_if_changed(&self, ctx: &Context, last: &mut Option<String>) {
@@ -131,7 +141,13 @@ impl ResponseCache {
         *last = Some(version.clone());
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if !ttl.is_zero() {
-            let _ = self.response(ctx, View::Asks, View::ASKS, version.clone(), ttl);
+            let _ = self.response(
+                ctx,
+                View::Asks,
+                (Path::new(""), View::ASKS),
+                version.clone(),
+                ttl,
+            );
         }
         if let Ok(mut warmed) = self.warmed.lock() {
             *warmed = Some(version);
@@ -158,7 +174,7 @@ impl ResponseCache {
         &self,
         ctx: &Context,
         view: View,
-        target: &str,
+        (dist, target): (&Path, &str),
         version: String,
         ttl: Duration,
     ) -> Option<(Vec<u8>, bool)> {
@@ -175,7 +191,7 @@ impl ResponseCache {
             }
             entries.generation
         };
-        let body = view.build(ctx)?;
+        let body = view.build(ctx, dist, target)?;
         let mut entries = self.entries.lock().expect("response cache entries");
         // An action can clear the cache while this view is building.
         if entries.generation == generation {

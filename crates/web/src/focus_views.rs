@@ -36,13 +36,18 @@ pub fn block(ctx: &Context, id: &str) -> Option<J> {
         "quarter" | "year" | "company" => out.extend(ladder_block(ctx, id, &now)?),
         _ => return None,
     }
-    make_dirs(ctx, &["work"])?;
+    work_folder(ctx)?;
     Some(json::obj(out))
+}
+
+/// The folder Python's reads of the task list leave behind.
+pub(crate) fn work_folder(ctx: &Context) -> Option<()> {
+    make_dirs(ctx, &["work"])
 }
 
 /// `calendar.now()`. None for a pin or a zone Python reads another way: a
 /// pinned wall time that a clock change skips is one of them.
-fn clock(ctx: &Context) -> Option<DateTime<FixedOffset>> {
+pub(crate) fn clock(ctx: &Context) -> Option<DateTime<FixedOffset>> {
     if !crate::work_views::clock_ok(ctx) {
         return None;
     }
@@ -296,7 +301,7 @@ fn plain_ladder(ladder: &Value) -> bool {
 }
 
 /// The evidence rows and goals are ones Python can assess.
-fn plain_evidence(ctx: &Context) -> Option<()> {
+pub(crate) fn plain_evidence(ctx: &Context) -> Option<()> {
     let rows = ctx
         .store()
         .read_jsonl(&ctx.root.join("work/evidence.jsonl"), true)
