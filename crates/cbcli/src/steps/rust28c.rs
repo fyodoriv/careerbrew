@@ -151,8 +151,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let home = home(&ctx.root, day, true, true, &|rel| {
         (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
             || output_terms_file(rel)
-            // `day send` reads the Slack connector from these.
-            || (name == "day.send" && (rel == "work/connectors.yaml" || rel == "work/sources.yaml"))
+            // `day send` reads the Slack connector from this list. A source
+            // in `work/sources.yaml` keeps the command on Python.
+            || (name == "day.send" && rel == "work/connectors.yaml")
             // A plugin may set the title or the hours (team settings): Python.
             || (!focus
                 && !plugin_lock.exists()
