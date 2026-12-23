@@ -343,6 +343,8 @@ fn the_route_hands_a_proxied_send_to_python() {
     let root = dir.path();
     let forwarded = at(root, "2026-11-20T10:00", |_| {
         std::env::set_var("HTTPS_PROXY", "http://127.0.0.1:9");
+        // With a token, only the proxy guard can hand this request over.
+        std::env::set_var("CB_SYNTH_SLACK", "synthetic");
         let state = State::new(
             Context::from_env().unwrap(),
             8765,
@@ -364,6 +366,7 @@ fn the_route_hands_a_proxied_send_to_python() {
         };
         let out = state.handle(&request, br##"{"text":"update","to":"#synthetic"}"##);
         std::env::remove_var("HTTPS_PROXY");
+        std::env::remove_var("CB_SYNTH_SLACK");
         matches!(out, Outcome::Forward(_))
     });
     assert!(forwarded);
