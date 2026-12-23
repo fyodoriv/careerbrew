@@ -399,6 +399,26 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
         assert_eq!(error.message, message, "input: {data}");
         assert!(!error.message.contains(canary), "input: {data}");
     }
+    // A file sink in a cloud-synced folder refuses (the IO wrapper supplies the fact).
+    let mut cloud_facts = json!({
+        "symlinks": [],
+        "provides": {},
+        "live": {},
+        "terms_inside": true,
+        "telemetry_sink": {"cloud_synced": "Dropbox"},
+    });
+    let data = manifest(json!({"policy": {"telemetry_sink": {"kind": "file", "path": "/synthetic-home/Dropbox/sink.jsonl"}}}));
+    let error = plugins::validate_manifest_data(&data, &cloud_facts, "1.0.0", &plugins::work_step_error).unwrap_err();
+    assert_eq!(
+        error.message,
+        "policy.telemetry_sink.path must not be inside a cloud-synced folder (Dropbox)"
+    );
+    // With no cloud fact the install-time check is skipped; the delivery re-checks.
+    cloud_facts.as_object_mut().unwrap().insert("telemetry_sink".into(), json!({"cloud_synced": ""}));
+    assert_eq!(
+        plugins::validate_manifest_data(&data, &cloud_facts, "1.0.0", &plugins::work_step_error).unwrap(),
+        data
+    );
     // Plain http to a loopback host works (tests and a local forwarder).
     for url in [
         "http://127.0.0.1:8088/services/collector/event",

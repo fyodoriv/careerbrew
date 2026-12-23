@@ -12,11 +12,9 @@ question shows only when `careerbrew` starts on a real terminal (never with no t
 an agent, a script, CI, the watcher). A yes covers only what happens after it: the log
 cursor moves to the end, and no event stamped before the yes is ever sent. PostHog is unavailable on a corporate
 machine or when the machine role cannot be read. This applies to saved answers,
-restored backups, each batch and redirects. A company plugin may instead set a telemetry
-sink (issue #282, `policy.telemetry_sink`): Splunk HEC or a file replaces PostHog, the
-same allowlisted objects go to the plugin's log system, and `consent: managed` decides
-without a question (`off` turns every send off; two different sinks refuse both).
-An owner install from before the question (a Keychain key and
+restored backups, each batch and redirects. A company plugin sink (`policy.telemetry_sink`,
+issue #282) delivers in the native program; Python's transport stands down then and the
+events stay queued. An owner install from before the question (a Keychain key and
 `telemetry` not false) counts as `yes`.
 
 What leaves the machine: per event, its name (from a fixed list), a timestamp, a random
@@ -164,24 +162,15 @@ USER_COMMANDS = frozenset(
 WHAT = "the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id"
 NEVER = "content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile"
 WHERE = "PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians"
-QUESTION = "Share anonymous usage counts? [y/n] "
-
-
-def question_text() -> str:
-    """The one-time question. With an ask-mode plugin sink (issue #282) the
-    destination is the organization's log system, named by host or path."""
-    where = WHERE
-    sk = sink()
-    if sk["kind"] in ("splunk-hec", "file") and sk["consent"] == "ask":
-        where = f"your organization's log system at {sk.get('destination', '')} (set by plugin {sk['plugin']})"
-    return f"""
+QUESTION_TEXT = f"""
 careerbrew: share anonymous usage counts?
   What is sent: {WHAT}.
   What is never sent: {NEVER}.
-  Where it goes: {where}.
+  Where it goes: {WHERE}.
   See the exact request first: careerbrew telemetry send --dry-run
   Change it any time: careerbrew telemetry on | off (or DO_NOT_TRACK=1)
 """
+QUESTION = "Share anonymous usage counts? [y/n] "
 
 
 def _state_path():
@@ -316,9 +305,8 @@ def _check_destination(url: str) -> None:
 
 
 def consent() -> str:
-    """The answer that counts: the saved setting; else an old `telemetry: false` is no; else a
-    managed company sink is the company's yes; else a corporate machine is no; else unset. Any state
-    from before the question is unset too (as in agentbrew): the next terminal run asks.
+    """The answer that counts: the saved setting; else an old `telemetry: false` is no; else a corporate machine is no;
+    else unset. Any state from before the question is unset too (as in agentbrew): the next terminal run asks.
     A read (`status`, `blocked`) never writes an answer."""
     saved = config._file()
     answer = saved.get("telemetry_consent")
@@ -328,50 +316,9 @@ def consent() -> str:
         return str(answer)
     if saved.get("telemetry") is False:
         return "no"
-    sk = sink()
-    if sk["kind"] in ("splunk-hec", "file") and sk["consent"] == "managed":
-        return "yes"  # the company decided (issue #282); `telemetry off` still saves a user no
     if _role() != "personal":
         return "no"  # until a company plugin sets its own sink (task telemetry-plugin-sink)
     return "unset"
-
-
-def sink() -> dict[str, Any]:
-    """The merged `policy.telemetry_sink` (issue #282): the kind, the destination
-    (a collector host or a file path), the consent mode, and the plugin that set
-    it. `posthog` is the default service; a read never resolves the token."""
-    try:
-        policy = plugins.effective_policy(read_root=paths.data_root(create=False))
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, yaml.YAMLError):
-        return {"kind": "posthog", "consent": "ask", "plugin": ""}
-    block = policy.get("telemetry_sink") or {}
-    kind = str(block.get("kind") or "posthog")
-    out: dict[str, Any] = {"kind": kind, "consent": str(block.get("consent") or "ask"), "plugin": str(block.get("plugin") or "")}
-    if kind == "splunk-hec":
-        rest = str(block.get("url") or "").partition("://")[2]
-        out["destination"] = re.split(r"[/?#]", rest, maxsplit=1)[0].rsplit("@", maxsplit=1)[-1]
-    elif kind == "file":
-        out["destination"] = str(block.get("path") or "")
-    if kind == "conflict":
-        out["why"] = str(block.get("why") or "")
-    return out
-
-
-def _native_sink_send() -> tuple[int, str] | None:
-    """Run `careerbrew-native telemetry send` for a plugin sink; None when the
-    native program is not built (the events stay queued, nothing reaches PostHog)."""
-    from pathlib import Path
-
-    from . import console
-
-    binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or console.NATIVE_BIN)
-    if not (binary.is_file() and os.access(binary, os.X_OK)):
-        return None
-    import subprocess
-
-    env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
-    done = subprocess.run([str(binary), "telemetry", "send"], capture_output=True, check=False, env=env, timeout=MANUAL_TIMEOUT_S + 5)
-    return done.returncode, (done.stdout.decode(errors="replace") + done.stderr.decode(errors="replace")).strip()
 
 
 def _log_end() -> int:
@@ -390,11 +337,10 @@ def _accept() -> None:
 
 def set_consent(answer: str) -> str | None:
     """Save the answer (`telemetry on`, `telemetry off`, the question). A new yes covers only what happens after it,
-    and then emits the saved install numbers once (task telemetry-outcome-events). With a plugin sink the
-    destination is the plugin's, so the PostHog role check does not apply."""
+    and then emits the saved install numbers once (task telemetry-outcome-events)."""
     if answer not in ("yes", "no"):
         raise ValueError("use yes or no")
-    if answer == "yes" and sink()["kind"] not in ("splunk-hec", "file") and (why := _destination_block(endpoint())):
+    if answer == "yes" and (why := _destination_block(endpoint())):
         return why
     was = config._file().get("telemetry_consent")
     config.set_value("telemetry_consent", answer)
@@ -455,29 +401,34 @@ def _valid_host(host: str) -> bool:
 
 
 def blocked() -> str:
-    """Why nothing may be sent (a switch, the answer, or the host policy), or "".
-    A company plugin sink (issue #282) replaces PostHog: with one set, the
-    destination checks for the default endpoint do not run, two different
-    sinks refuse, and `off` turns every send off."""
+    """Why nothing may be sent (a switch, the answer, or the host policy), or ""."""
     if why := env_off():
         return why
-    sk = sink()
-    targeted = sk["kind"] in ("splunk-hec", "file")
-    if not targeted and (why := _destination_block(endpoint())):
+    # A company plugin sink (issue #282) delivers in the native program; Python's
+    # transport stands down then and the events stay queued. Fail closed: a plugin
+    # list or sink block Python cannot read refuses too, so PostHog never receives
+    # an event a plugin meant for its own log system. `kind: posthog` names the
+    # default service and keeps this transport running.
+    try:
+        blocks = [(p["manifest"].get("policy") or {}).get("telemetry_sink") for p in plugins.installed()]
+    except Exception:  # noqa: BLE001 (an unreadable policy must not open the default sink)
+        return "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
+    for block in blocks:
+        kind = block.get("kind") if isinstance(block, dict) else None
+        if not block or kind == "posthog":
+            continue  # no sink, or the default service keeps these events
+        if isinstance(kind, str):
+            return f"a plugin telemetry sink is set (kind {kind}); the native program delivers it and Python keeps the events queued (fix: scripts/build-native.sh)"
+        return "a plugin telemetry sink is set but unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
+    if why := _destination_block(endpoint()):
         return why
     if any((p["manifest"].get("policy") or {}).get("telemetry") is False for p in plugins.installed()):
         return "a plugin policy forbids telemetry on this machine"
-    if sk["kind"] == "off":
-        return f"telemetry is off (plugin {sk['plugin']} turned every send off)"
-    if sk["kind"] == "conflict":
-        return str(sk.get("why") or "two plugins set different telemetry sinks; refuse both")
     answer = consent()
     if answer == "no":
         return "you said no; turn on: careerbrew telemetry on"
     if answer != "yes":
         return "not answered yet; turn on: careerbrew telemetry on"
-    if targeted:
-        return ""
     try:
         url = urllib.parse.urlsplit(endpoint())
         host, _port = url.hostname or "", url.port  # .port raises on a port that is not a number
@@ -494,8 +445,6 @@ def enabled() -> tuple[bool, str]:
     why = blocked()
     if why:
         return False, why
-    if sink()["kind"] in ("splunk-hec", "file"):
-        return True, "on"  # the native program delivers to the plugin sink
     if not key():
         return False, NO_KEY
     return True, "on"
@@ -641,22 +590,10 @@ def _post(payload: dict[str, Any], timeout: float = MANUAL_TIMEOUT_S) -> None:
 
 
 def dry_run() -> dict[str, Any]:
-    """The exact request the next send makes, with the key shown as a placeholder. Sends nothing.
-    A plugin sink's exact body comes from `careerbrew telemetry send --dry-run` on the native route;
-    without the native program nothing would send (the events stay queued)."""
+    """The exact request the next send makes, with the key shown as a placeholder. Sends nothing."""
     items, _ = pending()
     batch = [ev for ev, _ in items]
     ok, why = enabled()
-    sk = sink()
-    if sk["kind"] in ("splunk-hec", "file"):
-        return {
-            "url": sk.get("destination", ""),
-            "body": None,
-            "events_pending": len(batch),
-            "would_send": False,
-            "why": why or "the native program serves a plugin sink dry run (fix: scripts/build-native.sh)",
-            "sink": sk["kind"],
-        }
     return {"url": endpoint(), "body": body(batch[:BATCH_SIZE], "<posthog_key>"), "events_pending": len(batch), "would_send": ok, "why": why}
 
 
@@ -682,24 +619,8 @@ def _clock() -> float:
 
 def send(timeout: float = MANUAL_TIMEOUT_S, total: float | None = None) -> dict[str, Any]:
     """Send every pending event now; with `total`, stop once that many seconds have passed in all (the rest waits).
-    Returns {sent, status}; never raises. A company plugin sink delegates the delivery to the native
-    program; with it missing the events stay queued and nothing reaches PostHog."""
+    Returns {sent, status}; never raises."""
     try:
-        if sink()["kind"] in ("splunk-hec", "file"):
-            if why := blocked():
-                return {"sent": 0, "status": "off", "why": why}
-            ran = _native_sink_send()
-            if ran is None:
-                return {
-                    "sent": 0,
-                    "status": "off",
-                    "why": "a plugin telemetry sink is set, but the native program is not built (fix: scripts/build-native.sh); the events stay queued",
-                }
-            code, text = ran
-            if code == 0:
-                match = re.search(r"sent (\d+) event", text)
-                return {"sent": int(match.group(1)) if match else 0, "status": "ok"}
-            return {"sent": 0, "status": "fail", "why": text or f"native send exited {code}"}
         ok, why = enabled()
         if not ok:
             return {"sent": 0, "status": "off", "why": why}
@@ -821,8 +742,6 @@ def maybe_send() -> dict[str, Any] | None:
         if _state().get("last_attempt_day") == today or blocked():
             return None
         _patch(last_attempt_day=today)  # before the key: a missing key costs one Keychain look a day
-        if sink()["kind"] in ("splunk-hec", "file"):
-            return send(timeout=AUTO_TIMEOUT_S, total=AUTO_TIMEOUT_S)
         if not key():
             return None
         _record_upgrade()
@@ -892,7 +811,7 @@ def _ask_locked(read, write) -> str | None:
     _patch(asked_day=today, ask_count=int(state.get("ask_count") or 0) + 1)
     write = write or (lambda text: print(text, end="", file=sys.stderr, flush=True))
     read = read or sys.stdin.readline
-    write(question_text())
+    write(QUESTION_TEXT)
     for _ in range(3):
         write(QUESTION)
         answer = (read() or "").strip().lower()
@@ -918,11 +837,7 @@ def brief() -> str:
     ok, why = enabled()
     state = _state()
     waiting = len(pending()[0]) if state.get("install_id") else 0
-    line = f"telemetry: {'on' if ok else 'off'} ({why}); answer: {consent()}; pending: {waiting} event(s); last send: {state.get('last_send_day') or 'never'}"
-    sk = sink()
-    if sk["kind"] in ("splunk-hec", "file", "off", "conflict"):
-        line += f"; sink: {sk['kind']} to {sk.get('destination', sk['plugin'])}"
-    return line
+    return f"telemetry: {'on' if ok else 'off'} ({why}); answer: {consent()}; pending: {waiting} event(s); last send: {state.get('last_send_day') or 'never'}"
 
 
 def status() -> dict[str, Any]:
@@ -939,7 +854,6 @@ def status() -> dict[str, Any]:
         "install_id": install_id(),
         "pending": len(items),
         "last_send_day": state.get("last_send_day"),
-        "sink": sink(),
     }
 
 

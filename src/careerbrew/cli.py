@@ -3210,9 +3210,6 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     say(f"consent: {st['consent']}{' since ' + st['consent_time'] if st['consent_time'] else ''}  key: {st['key_source']}")
     say(f"endpoint: {st['endpoint']}  install id: {st['install_id']} (random)")
     say(f"pending: {st['pending']} event(s); last send: {st['last_send_day'] or 'never'}")
-    sk = st["sink"]
-    if sk["kind"] in ("splunk-hec", "file", "off", "conflict"):
-        say(f"sink: {sk['kind']} to {sk.get('destination', sk.get('plugin', ''))} (set by plugin {sk.get('plugin', '')}; consent: {sk['consent']})")
     say("see exactly what would be sent: careerbrew telemetry send --dry-run")
     return 0
 

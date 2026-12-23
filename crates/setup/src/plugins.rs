@@ -241,7 +241,8 @@ fn check_telemetry_sink(policy: &Map<String, Value>, facts: &Value) -> Result<()
                     "policy.telemetry_sink.path must be absolute or start with ~",
                 ));
             }
-            let cloud = value::get(facts, "telemetry_sink.cloud_synced")
+            let cloud = value::get(facts, "telemetry_sink")
+                .and_then(|sink| value::get(sink, "cloud_synced"))
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             if !cloud.is_empty() {
@@ -560,7 +561,11 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
             );
         }
     }
-    if let Some(path) = value::get(data, "policy.telemetry_sink.path").and_then(Value::as_str) {
+    let sink_path = value::get(data, "policy")
+        .and_then(|policy| value::get(policy, "telemetry_sink"))
+        .and_then(|sink| value::get(sink, "path"))
+        .and_then(Value::as_str);
+    if let Some(path) = sink_path {
         // The cloud-synced check for a file sink (issue #282): the delivery
         // re-checks it at write time, so a context this probe cannot build
         // skips the early refusal instead of failing the install.

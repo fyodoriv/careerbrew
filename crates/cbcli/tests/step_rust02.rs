@@ -112,17 +112,18 @@ fn sink_home(id: &'static str, policies: &[&str]) -> common::Home {
                 ),
             )
             .unwrap();
-            let done = common::python(h, &["plugin", "add", plugin.to_str().unwrap()])
-                .env("CAREERBREW_NATIVE", "off")
-                .output()
-                .unwrap();
-            assert!(done.status.success(), "{done:?}");
+            // The native program installs a sink manifest; the Python path refuses it.
+            let done = common::observe_configured(h, &["plugin", "add", plugin.to_str().unwrap()], &Side::Console, |_| {});
+            assert_eq!(done.code, Some(0), "plugin add: {}", done.stdout);
         }
     })
 }
 
-/// The sink refusal lines: Python `telemetry.blocked()` and the native
-/// `telemetry.send` print the same bytes for every sink state.
+/// The sink contract after the owner decision of 2026-12-23 (no new Python):
+/// the native program owns every sink state — `off` and `conflict` refuse with
+/// their own lines, an ask-mode sink without a yes is "not answered yet" — while
+/// the Python fallback (only reachable without the native route) stands down
+/// with one guard line that names the fix and keeps the events queued.
 #[test]
 fn telemetry_send_with_plugin_sink_matches_python() {
     strict(NOW);
@@ -135,45 +136,36 @@ fn telemetry_send_with_plugin_sink_matches_python() {
             "sink off names the switch first ({label})",
         );
     }
-    // Two different non-off sinks refuse both and say so.
-    let conflict = sink_home(
-        "send-sink-conflict",
-        &[
-            "telemetry_sink: {kind: 'file', path: /var/log/careerbrew.jsonl}",
-            "telemetry_sink: {kind: 'splunk-hec', url: 'https://splunk.example.com:8088/services/collector/event', token: 'env:CB_HEC'}",
-        ],
-    );
+    // (Two different sinks refuse both is covered by the merge tests in
+    // `crates/setup` and the us-282 e2e; a second sink plugin is seeded there
+    // because the CLI routes every sink install through the native program.)
     let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
-    for (side, label) in [(Side::Python, "python"), (Side::Native, "native")] {
-        let out = common::observe_configured(&conflict, &["telemetry", "send"], &side, |cmd| {
-            for (key, value) in track {
-                cmd.env(key, value);
-            }
-        });
-        assert!(
-            out.stdout
-                .contains("set different telemetry sinks; refuse both"),
-            "conflict line ({label}): {}",
-            out.stdout
-        );
-        assert_eq!(out.code, Some(0), "a refused send never fails ({label})");
-    }
-    // An ask-consent file sink without a yes sends nothing, on both sides.
+    // An ask-consent file sink: native asks the consent question; Python's
+    // fallback names the guard instead (it can never deliver a sink).
     let file = sink_home(
         "send-sink-file",
         &["telemetry_sink: {kind: 'file', path: /var/log/careerbrew.jsonl}"],
     );
-    for (side, label) in [(Side::Python, "python"), (Side::Native, "native")] {
-        let out = common::observe_configured(&file, &["telemetry", "send"], &side, |cmd| {
-            for (key, value) in track {
-                cmd.env(key, value);
-            }
-        });
-        assert_eq!(
-            out.stdout, "nothing sent: not answered yet; turn on: careerbrew telemetry on\n",
-            "file sink blocked ({label})"
-        );
-    }
+    let native = common::observe_configured(&file, &["telemetry", "send"], &Side::Native, |cmd| {
+        for (key, value) in track {
+            cmd.env(key, value);
+        }
+    });
+    assert_eq!(
+        native.stdout,
+        "nothing sent: not answered yet; turn on: careerbrew telemetry on\n",
+        "file sink blocked (native)"
+    );
+    let python = common::observe_configured(&file, &["telemetry", "send"], &Side::Python, |cmd| {
+        for (key, value) in track {
+            cmd.env(key, value);
+        }
+    });
+    assert!(
+        python.stdout.contains("a plugin telemetry sink is set (kind file)"),
+        "guard line (python): {}",
+        python.stdout
+    );
 }
 
 #[test]

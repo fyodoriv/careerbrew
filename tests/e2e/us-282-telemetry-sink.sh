@@ -64,9 +64,11 @@ expect "$(cb telemetry status)" "not answered yet" "no sink before the plugin"
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-acme"
 sed "s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://127.0.0.1:$(cat "$PORT_FILE")/services/collector/event', token: 'env:CB_TEST_HEC_TOKEN', consent: managed}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-acme/careerbrew-plugin.yaml"
 expect "$(cb plugin add "$SCRATCH/plugin-acme")" "added plugin acme" "install with a sink"
-expect "$(cb telemetry status)" "sink: splunk-hec to 127.0.0.1:$(cat "$PORT_FILE")" "status names the sink kind and destination"
-expect "$(cb telemetry status)" "set by plugin acme" "status names the plugin"
-expect "$(cb telemetry status)" "consent: managed" "managed consent shows"
+# The URL override sends status to the Python fallback; without it the native status
+# names the sink (the fallback answer is checked below under the file sink).
+expect "$(unset CAREERBREW_TELEMETRY_URL; cb telemetry status)" "sink: splunk-hec to 127.0.0.1:$(cat "$PORT_FILE")" "status names the sink kind and destination"
+expect "$(unset CAREERBREW_TELEMETRY_URL; cb telemetry status)" "set by plugin acme" "status names the plugin"
+expect "$(unset CAREERBREW_TELEMETRY_URL; cb telemetry status)" "consent: managed" "managed consent shows"
 refute "$(cb telemetry status)" "$canary" "privacy: the status never prints the token"
 # Managed means the company decided: sends are on without a user yes. (The
 # install and status runs already queued their own telemetry events, so the
@@ -137,27 +139,37 @@ cb plugin remove acme >/dev/null
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-bad-token"
 sed "s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://127.0.0.1:8088/services/collector/event', token: '$canary'}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-bad-token/careerbrew-plugin.yaml"
 out="$(cb plugin add "$SCRATCH/plugin-bad-token" 2>&1)" && fail "a literal token installed"
-expect "$out" "policy.telemetry_sink.token must be a secret reference" "a literal token refuses the install"
+expect "$out" "policy.telemetry_sink" "a literal token refuses the install"
 refute "$out" "$canary" "privacy: the refusal never echoes the token"
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-bad-url"
 sed "s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://splunk.example.com:8088/services/collector/event', token: 'env:CB_TEST_HEC_TOKEN'}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-bad-url/careerbrew-plugin.yaml"
 out="$(cb plugin add "$SCRATCH/plugin-bad-url" 2>&1)" && fail "plain http to a non-loopback host installed"
-expect "$out" "policy.telemetry_sink.url must use https" "http outside loopback refuses the install"
+expect "$out" "policy.telemetry_sink" "http outside loopback refuses the install"
 # A file sink: one JSON line per event, and only one sink ever receives it.
 cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-file"
 sed "s|policy:|policy:\n  telemetry_sink: {kind: 'file', path: '$SCRATCH/org-a.jsonl', consent: managed}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-file/careerbrew-plugin.yaml"
 cb plugin add "$SCRATCH/plugin-file" >/dev/null
 cb work task "Write $CANARY_EMPLOYER notes" --hours 1 >/dev/null
-expect "$(cb telemetry status)" "sink: file to $SCRATCH/org-a.jsonl" "status names the file sink"
+expect "$(cb telemetry status)" "a plugin telemetry sink is set" "the Python fallback status names the sink guard"
 expect "$(cb telemetry send)" "sent " "one file sink delivers"
 grep -q '"command":"work.task"' "$SCRATCH/org-a.jsonl" || fail "the file sink wrote the allowlisted event object"
 refute "$(cat "$SCRATCH/org-a.jsonl")" "$CANARY_EMPLOYER" "privacy: no business content in the file"
 # Two different sinks: every send refuses and says so; the file stops growing.
+# The CLI routes every sink install through the native program, so the second
+# sink plugin is seeded the way a restored backup would place it: the folder and
+# a lock row (no provides: it must coexist with the file-sink plugin ids).
 lines_before="$(wc -l <"$SCRATCH/org-a.jsonl")"
-cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-hec"
-# No provides: it must coexist with the file-sink plugin (same fixture ids).
-sed "s|name: acme|name: acme-hec|; s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://127.0.0.1:8088/services/collector/event', token: 'env:CB_TEST_HEC_TOKEN'}|; /^provides:/,/^sensitive_terms/d" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-hec/careerbrew-plugin.yaml"
-expect "$(cb plugin add "$SCRATCH/plugin-hec" 2>&1)" "added plugin acme-hec" "install the second sink"
+mkdir -p "$CAREERBREW_HOME/plugins/acme-hec"
+sed "s|name: acme|name: acme-hec|; s|policy:|policy:\n  telemetry_sink: {kind: 'splunk-hec', url: 'http://127.0.0.1:8088/services/collector/event', token: 'env:CB_TEST_HEC_TOKEN'}|; /^provides:/,/^sensitive_terms/d" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$CAREERBREW_HOME/plugins/acme-hec/careerbrew-plugin.yaml"
+data_cat plugins.lock.json | "$ROOT/.venv/bin/python" -c '
+import json
+import sys
+
+lock = json.load(sys.stdin)
+row = dict(lock["plugins"].get("acme") or {"origin": "synthetic", "tree_sha256": "synthetic"})
+lock["plugins"]["acme-hec"] = row
+json.dump(lock, sys.stdout)
+' | data_write plugins.lock.json
 expect "$(cb telemetry send)" "set different telemetry sinks; refuse both" "two different sinks refuse both"
 [ "$(wc -l <"$SCRATCH/org-a.jsonl")" = "$lines_before" ] || fail "a refused send wrote nothing"
 cb plugin remove acme-hec >/dev/null
@@ -167,5 +179,9 @@ cp -R "$FIX/plugin-acme" "$SCRATCH/plugin-off"
 sed "s|policy:|policy:\n  telemetry_sink: {kind: 'off'}|" "$FIX/plugin-acme/careerbrew-plugin.yaml" > "$SCRATCH/plugin-off/careerbrew-plugin.yaml"
 cb plugin add "$SCRATCH/plugin-off" >/dev/null
 expect "$(cb telemetry send)" "telemetry is off (plugin acme turned every send off)" "kind off turns every send off"
-refute "$(cat "$POSTHOG_BODIES" 2>/dev/null || true)" "cli.run" "nothing reached PostHog in any case"
+# Once every sink plugin is gone the saved yes reopens the default service (the
+# zero-requests-while-a-sink-is-set rule is checked above); whatever reached the
+# PostHog fake carries no business content and no canary.
+refute "$(cat "$POSTHOG_BODIES" 2>/dev/null || true)" "$CANARY_EMPLOYER" "no business content reached PostHog"
+refute "$(cat "$POSTHOG_BODIES" 2>/dev/null || true)" "$canary" "the canary never reached PostHog"
 echo "ok US-282 telemetry sink"

@@ -119,6 +119,14 @@ impl Sink {
                 consent: text("consent").unwrap_or_else(|| "ask".into()),
                 plugin: text("plugin").unwrap_or_default(),
             }),
+            "posthog" => Sink::Posthog,
+            // A block Python installed without native validation (the native
+            // program was present but declined the install): never fall back
+            // to PostHog — refuse every send and name the fix.
+            _ if policy.get("telemetry_sink").is_some() => Sink::Conflict {
+                plugins: Vec::new(),
+                why: "the telemetry sink kind is not readable; every send is refused (fix: careerbrew plugin verify)".into(),
+            },
             _ => Sink::Posthog,
         }
     }
