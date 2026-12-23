@@ -1,0 +1,2 @@
+xtask/tests/fixtures/capture/actions-reference-pm-send-again-v26.json,keep-native,rust-00,Frozen action catalog with the --again flag of day send
+xtask/tests/fixtures/capture/http-reference-pm-send-again-v26.json,keep-native,rust-00,Frozen HTTP answers with the --again flag of day send

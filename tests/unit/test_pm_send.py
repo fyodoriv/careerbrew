@@ -199,3 +199,26 @@ def test_a_failed_write_after_the_post_still_reads_as_sent(slack, monkeypatch):
     with pytest.raises(daylog.AlreadySentError):
         daylog.send_pm("synthetic")
     assert len(posts) == 1
+
+
+def test_the_web_route_refuses_the_destination_the_page_no_longer_has(slack, monkeypatch):
+    from careerbrew import server
+
+    posts = _fake_slack(monkeypatch)
+    with pytest.raises(server.ApiError, match="destination is now #billing-pm") as caught:
+        server.post("/api/pm/send", {"text": "synthetic", "to": "#old-channel"})
+    assert caught.value.status == 400 and posts == []
+
+
+def test_a_failed_event_write_changes_neither_the_result_nor_the_receipt(slack, monkeypatch):
+    posts = _fake_slack(monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise OSError("synthetic disk full")
+
+    monkeypatch.setattr(daylog.events, "emit", broken)
+    sent = daylog.send_pm("synthetic")
+    assert sent["via"] == "slack" and "warning" not in sent
+    with pytest.raises(daylog.AlreadySentError, match="already sent"):
+        daylog.send_pm("synthetic")
+    assert len(posts) == 1
