@@ -87,8 +87,8 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
 
 /// `careerbrew open [--view V]`, `careerbrew open --report R` and
 /// `careerbrew notify open [id]`. A notification id is marked read before
-/// the browser opens. Every refusal comes before that write; the web app
-/// starts first, so a server that cannot start leaves it unread.
+/// the browser opens, also when the web app then fails to start, as in Python.
+/// Every refusal comes before that write.
 fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let notify = name == "notify.open";
     let id = if notify { args.text("id") } else { None };
@@ -106,14 +106,15 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Prepare the error path before starting a child. Reading terms after
     // the wait could fail and send a second start to Python.
     let terms = ctx.say_terms()?;
-    let (port, url) = match started(ctx, name, &view, &terms)? {
+    let (port, url) = match started(ctx, &view)? {
         Ok(found) => found,
-        Err((error, held)) => {
+        Err(why) => {
             // Python marks the notification read before it finds the port held.
-            if let Some(id) = id.filter(|_| held) {
-                careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
+            if let Some(id) = id {
+                // Nothing is handed over after this mark.
+                let _ = careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None);
             }
-            return Some(error);
+            return Some(start_error(ctx, name, &why, &terms));
         }
     };
     if notify {
@@ -158,9 +159,9 @@ fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
     };
     let page = format!("{root}/out/reports/{id}.html");
     let url = if checkout_root()?.join("web/dist/index.html").is_file() {
-        match started(ctx, "open", &format!("reports/{id}"), &terms)? {
+        match started(ctx, &format!("reports/{id}"))? {
             Ok((_, url)) => url,
-            Err((error, _)) => return Some(error),
+            Err(why) => return Some(start_error(ctx, "open", &why, &terms)),
         }
     } else {
         // `Path.as_uri` escapes every other character: Python does that.
@@ -202,32 +203,19 @@ fn notify_open(
 
 /// The running web app's port and address for `view`. A start that failed or
 /// a port another program holds is an error to print, not a refusal: Python
-/// would start a second server. The flag is true for the held port.
-fn started(
-    ctx: &Ctx,
-    name: &str,
-    view: &str,
-    terms: &[String],
-) -> Option<Result<(i64, String), (Outcome, bool)>> {
+/// would start a second server.
+fn started(ctx: &Ctx, view: &str) -> Option<Result<(i64, String), String>> {
     let mut failed = None;
     if let Some(found) = running_url(ctx, view, &mut failed) {
         return Some(Ok(found));
     }
-    let (why, held) = match failed? {
-        Failed::Start(why) => (why, false),
-        Failed::Refused(why) => (why, true),
-    };
-    let mut error = super::rust14::cli_error(ctx, name, "runtimeerror", &why);
-    error.stdout = crate::say_lines(&error.stdout, terms);
-    Some(Err((error, held)))
+    Some(Err(failed?))
 }
 
-/// Why there is no running web app, when the command ends here.
-enum Failed {
-    /// The new server did not answer, or a write before it failed.
-    Start(String),
-    /// The port cannot be used.
-    Refused(String),
+fn start_error(ctx: &Ctx, name: &str, why: &str, terms: &[String]) -> Outcome {
+    let mut error = super::rust14::cli_error(ctx, name, "runtimeerror", why);
+    error.stdout = crate::say_lines(&error.stdout, terms);
+    error
 }
 
 fn startup_message(port: i64) -> String {
@@ -237,14 +225,13 @@ fn startup_message(port: i64) -> String {
 /// Err holds the error to print; with none, Python runs the command.
 pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Option<String>> {
     let mut failed = None;
-    running_url(ctx, "", &mut failed)
-        .ok_or_else(|| failed.map(|(Failed::Start(why) | Failed::Refused(why))| why))
+    running_url(ctx, "", &mut failed).ok_or(failed)
 }
 
 /// Reuse the tracked server or start one under `day/web.lock`. `failed` says
 /// why the command ends here; it is set before the first write, so a later
 /// failure cannot retry.
-fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<Failed>) -> Option<(i64, String)> {
+fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
     // Every refusal that can be known comes before the first write.
@@ -291,13 +278,14 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<Failed>) -> Option<(i6
     // `server._token`: a token past `web_token_max_days` is renewed first.
     // A running server reads the new one from the file.
     let stored = if expired {
-        // A hand-over comes before the first write: with no tracked server
-        // listening, one must be able to start.
-        if !(sport != 0 && spid != 0 && listening_pids(sport).contains(&spid)) {
-            let port16 = u16::try_from(port).ok()?;
-            background_serve_command(&vault, ctx, port16)?;
-        }
-        Some(write_token(&vault, &ctx.root, "age")?)
+        // A hand-over comes before the first write: a server must be able to
+        // start. The port is checked later, with the holder of that port.
+        let port16 = u16::try_from(port).ok()?;
+        background_serve_command(&vault, ctx, port16)?;
+        let tok = write_token(&vault, &ctx.root, "age")?;
+        // The token is written: from here a failure is an error, not a hand-over.
+        *failed = Some(startup_message(i64::from(port16)));
+        Some(tok)
     } else {
         stored
     };
@@ -323,11 +311,11 @@ fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<Failed>) -> Option<(i6
         let command = background_serve_command(&vault, ctx, port16)?;
         let kind = wanted_kind(&vault, ctx)?;
         if let Err(why) = clear_port(ctx, port16) {
-            *failed = Some(Failed::Refused(why));
+            *failed = Some(why);
             return None;
         }
         // From the token write onward a retry can repeat a side effect.
-        *failed = Some(Failed::Start(startup_message(i64::from(port16))));
+        *failed = Some(startup_message(i64::from(port16)));
         let tok = match stored {
             Some(tok) => tok,
             None => write_token(&vault, &ctx.root, "first")?,
