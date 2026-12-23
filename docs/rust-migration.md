@@ -12630,3 +12630,4 @@ Both pairing commands save a complete mode-0600 key before replacing the old fil
 A blocked pairing destination stops before a write and before reading a key from a pipe.
 Pair join follows an existing key link only when the resolved file is outside the data root.
 Unusable receipt encryption reports the Python recovery message and records the same error class.
+The missing-key recovery names the configured key path and leaves the ciphertext in place.

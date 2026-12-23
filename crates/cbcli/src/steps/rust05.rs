@@ -568,7 +568,7 @@ fn receipt_error(ctx: &Ctx, command: &str, error: ReceiptError) -> Outcome {
             let message = if vault.key_file.is_file() {
                 format!("cannot decrypt a data file: the key at {key} is not the one it was written with (fix: restore the key from your password manager)")
             } else {
-                "backup key missing but encrypted data exists (fix: restore the key from your password manager)".to_owned()
+                format!("the key at {key} is missing but data files are encrypted (fix: restore the key from your password manager)")
             };
             if let Some(outcome) = ctx.python_error(command, "vaulterror", &message) {
                 return outcome;
