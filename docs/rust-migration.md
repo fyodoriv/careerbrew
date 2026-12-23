@@ -12586,3 +12586,18 @@ Receipt commands report validation errors or name the receipt file and the key t
 They check the receipt and lock before starting a write, and a read cannot create a key.
 Both pairing commands save a complete mode-0600 key before replacing the old file.
 A blocked pairing destination stops before a write and before reading a key from a pipe.
+
+## Backup and sync on configured homes (#1834)
+
+- **Hypothesis**: Local corporate backups and settings transfers can run natively with the same effects as Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-transfers -f part=native-cli` and compare synthetic archives, settings, output and exit codes.
+- **Success**: 0 differences on supported fixtures, 0 writes into prohibited destinations and 0 settings outside the sync allowlist transferred.
+- **Pivot**: At 1 difference or prohibited write, keep the corresponding input class open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+Corporate backup creation checks cloud locations before applying the plugin's target list.
+Corporate restore verifies the archive, checks each member against the job-hunt policy and marks a fresh local destination before writing records.
+A bad archive or a blocked destination stops with recovery instructions.
+Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
+Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
+The import rejects corporate exports and payloads that carry personal data.

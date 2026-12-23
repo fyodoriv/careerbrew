@@ -81,21 +81,27 @@ fn sync_export_answers_an_unpaired_home_and_refuses_the_other_errors() {
         cli: &[&["pair", "init"], &["machine", "set", "corporate"]],
         files: &[],
     });
-    assert!(!export(&corporate, &bundle(&corporate), false));
+    assert!(export(&corporate, &bundle(&corporate), true));
     let paired = prepare_setup(&Setup {
         id: "sync-inside",
         cli: &[&["pair", "init"]],
         files: &[("settings.yaml", SETTINGS)],
     });
     let inside = paired.data.join("bundle.enc").display().to_string();
-    assert!(!export(&paired, &inside, false));
-    // A setting whose JSON form this port does not write goes to Python.
+    assert!(export(&paired, &inside, true));
+    // Preserve a saved JSON-compatible setting even if import would ignore it.
     let float = prepare_setup(&Setup {
         id: "sync-float",
         cli: &[&["pair", "init"]],
         files: &[("settings.yaml", "target_level: 2.5\n")],
     });
-    assert!(!export(&float, &bundle(&float), false));
+    assert!(export(&float, &bundle(&float), true));
+    let path = bundle(&float);
+    let args = ["sync", "export", &path];
+    observe(&float, &args, &Side::Python);
+    let want = open_bundle(&float, &path);
+    observe(&float, &args, &Side::Native);
+    assert_eq!(open_bundle(&float, &path), want);
 }
 
 /// With terms to redact, the export line comes out as Python writes it.
@@ -432,29 +438,29 @@ fn sync_import_keeps_other_settings_in_order() {
 /// Every Python error case, and every input this port does not write the
 /// way PyYAML would, refuses before any write.
 #[test]
-fn sync_import_refuses_what_python_must_run() {
+fn sync_import_preserves_used_settings_and_reports_denied_bundles() {
     strict(NOW);
     // A bundle from the same role, a payload besides settings, another
     // pairing key, and a changed token: Python prints `error:`.
     import_case(
         "import-same-role",
         &[(".plaintext", ""), ("in.cbsync", SAME_ROLE)],
-        false,
+        true,
     );
     import_case(
         "import-extra",
         &[(".plaintext", ""), ("in.cbsync", EXTRA)],
-        false,
+        true,
     );
     import_case(
         "import-wrong-key",
         &[(".plaintext", ""), ("in.cbsync", WRONG_KEY)],
-        false,
+        true,
     );
     import_case(
         "import-tampered",
         &[(".plaintext", ""), ("in.cbsync", TAMPERED)],
-        false,
+        true,
     );
     // A setting PyYAML writes as a number, a quoted word and a user ladder
     // folder.
@@ -465,7 +471,7 @@ fn sync_import_refuses_what_python_must_run() {
             ("settings.yaml", "work_hours: 8\n"),
             ("in.cbsync", FULL),
         ],
-        false,
+        true,
     );
     import_case(
         "import-quoted-setting",
@@ -474,7 +480,7 @@ fn sync_import_refuses_what_python_must_run() {
             ("settings.yaml", "theme: 'yes'\n"),
             ("in.cbsync", FULL),
         ],
-        false,
+        true,
     );
     import_case(
         "import-user-ladders",
@@ -483,7 +489,7 @@ fn sync_import_refuses_what_python_must_run() {
             ("ladders/readme.txt", "synthetic\n"),
             ("in.cbsync", FULL),
         ],
-        false,
+        true,
     );
     // A personal machine refuses every bundle; an unpaired one cannot read it.
     let personal = prepare_setup(&Setup {
@@ -492,10 +498,10 @@ fn sync_import_refuses_what_python_must_run() {
         files: &[("in.cbsync", FULL)],
     });
     let file = personal.data.join("in.cbsync").display().to_string();
-    assert!(!assert_same(
+    assert!(assert_same(
         &personal,
         &["sync", "import", &file],
-        false,
+        true,
         "sync.import"
     ));
     let unpaired = prepare_setup(&Setup {
@@ -564,13 +570,20 @@ fn sync_import_negative_controls() {
         &["sync", "import", &path(&refused)],
         &Side::Native,
     );
-    assert_eq!(after.code, Some(64));
+    assert_eq!(after.code, Some(2));
     assert_eq!(before.files, after.files);
     assert!(!after
         .files
         .iter()
         .any(|line| line.starts_with("settings.yaml")));
-    assert!(after.events.is_empty());
+    assert_eq!(
+        after,
+        observe(
+            &refused,
+            &["sync", "import", &path(&refused)],
+            &Side::Python
+        )
+    );
 }
 
 // ---------- "backup.restore" ----------
@@ -814,10 +827,10 @@ fn backup_restore_refuses_what_python_must_run() {
     }
     let dest = home.home.join("restored").display().to_string();
     let bad_text = bad.display().to_string();
-    assert!(!assert_same(
+    assert!(assert_same(
         &home,
         &["backup", "restore", &bad_text, &dest],
-        false,
+        true,
         "backup.restore"
     ));
     // A link on a member's path in the folder: Python refuses.
@@ -826,7 +839,7 @@ fn backup_restore_refuses_what_python_must_run() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink("../elsewhere", &path).unwrap();
     }
-    assert!(!restore_case(&home, &dest, false));
+    assert!(restore_case(&home, &dest, true));
     // A corporate machine checks job-hunt members and marks the folder.
     let corporate = prepare_setup(&Setup {
         id: "restore-corporate",
@@ -834,14 +847,17 @@ fn backup_restore_refuses_what_python_must_run() {
         files: &[(".plaintext", ""), ("work/sources.yaml", "sources: []\n")],
     });
     let dest = corporate.home.join("restored").display().to_string();
-    assert!(!restore_case(&corporate, &dest, false));
+    assert!(restore_case(&corporate, &dest, true));
+    let args = ["backup", "restore", &backup_path(&corporate), &dest];
+    observe(&corporate, &args, &Side::Python);
+    let expected = tree(Path::new(&dest));
     let native = observe(
         &corporate,
         &["backup", "restore", &backup_path(&corporate), &dest],
         &Side::Native,
     );
-    assert_eq!(native.code, Some(64));
-    assert!(!corporate.home.join("restored").exists());
+    assert_eq!(native.code, Some(0));
+    assert_eq!(tree(Path::new(&dest)), expected);
 }
 
 /// With terms to redact, both restore lines come out as Python writes them.
@@ -1082,10 +1098,6 @@ fn backup_create_refuses_what_python_must_run() {
             ][..],
         ),
         (
-            "create-corporate",
-            &[(".plaintext", ""), ("machine.yaml", "role: corporate\n")][..],
-        ),
-        (
             "create-link",
             &[
                 (".plaintext", ""),
@@ -1180,4 +1192,43 @@ fn plugin_allows_only_the_named_backup_destination() {
     assert_eq!(got.events, want.events);
     assert_eq!(files, archive);
     assert!(!skipped.exists());
+}
+
+#[test]
+fn corporate_backups_stay_local() {
+    strict(NOW);
+    let local = prepare_setup(&Setup {
+        id: "corporate-local-backup",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: corporate\n"),
+            ("work/notes.md", "synthetic work record"),
+        ],
+    });
+    let (python, expected) = created(&local, &Side::Python);
+    let (native, actual) = created(&local, &Side::Native);
+    assert_eq!(native.code, python.code);
+    assert_eq!(native.events, python.events);
+    assert_eq!(actual, expected);
+
+    let cloud = prepare_setup(&Setup {
+        id: "corporate-cloud-backup",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: corporate\n"),
+            (
+                "settings.yaml",
+                "backup_targets: [~/Dropbox/synthetic-backups]\n",
+            ),
+        ],
+    });
+    assert!(assert_same(
+        &cloud,
+        &["backup", "create"],
+        true,
+        "corporate cloud target"
+    ));
+    assert!(!cloud.home.join("Dropbox").exists());
 }
