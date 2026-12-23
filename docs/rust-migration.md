@@ -10974,3 +10974,11 @@ when it creates a fresh scratch folder itself. US-37 marks its separate
 browser home before it starts Playwright. Never restore real records
 into a test folder. A marker stays beside the folder when its contents
 are replaced.
+
+### Owner input for day answer (#1618)
+
+- **Hypothesis**: Checking owner input before the decision keeps an unattended answer from changing an open question or its task.
+- **Measurement**: Run the hosted native-cli part with an open competency question, closed stdin and an unmarked synthetic home. Compare the inbox, task and answer events for Python and Rust. Repeat with a terminal and the web owner action.
+- **Success**: Both unattended calls refuse with 0 changed decision records and 0 answer events. Each authorized call saves 1 answer.
+- **Pivot**: Stop on 1 unauthorized write or 1 documented owner flow that can no longer answer.
+- **Anchor**: The Python decision dispatcher in `src/careerbrew/cli.py` and the owner checks in PR 1578 (2026).
