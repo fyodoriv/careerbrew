@@ -12377,3 +12377,20 @@ Imported meeting notes keep an empty signal even when the author writes that a p
 Groups, links and agent tasks are served, piped and on a terminal with no plugin.
 `--group <id>` shows one group.
 Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.
+
+## The work feed with stored events (#1730)
+
+`work feed show` stays with Python when a plugin or the saved team sets the ask hours, the work hours or the ranked projects and `settings.yaml` does not.
+It also stays with Python when the time zone cannot be read.
+
+`work feed show` and `work feed links` now run natively when events are stored.
+`open_asks` now follows the agent review of an event, as Python does.
+The live feed and notifications share it.
+
+Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored row with another shape, because the plugin policy and those readings are not ported.
+
+- **Hypothesis**: the two commands need no Python on a normal day.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_feed_read` on hosted CI.
+- **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
+- **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
+- **Anchor**: census `config/python-need.csv`.

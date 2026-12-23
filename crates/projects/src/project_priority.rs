@@ -181,7 +181,8 @@ pub fn ticket_projects(entries: &[Value]) -> BTreeSet<String> {
         .collect()
 }
 
-fn tracker_prefixes(link: &str) -> BTreeSet<String> {
+/// The project prefixes of the tracker links (`/browse/PROJ-1`) in `link`.
+pub fn tracker_prefixes(link: &str) -> BTreeSet<String> {
     Regex::new(r"/browse/([A-Z][A-Z0-9]+)-\d+\b")
         .expect("tracker regex")
         .captures_iter(link)

@@ -152,15 +152,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.feed.analyze" => one(feed_analyze(args, ctx)?),
         "work.feed.pending" => one(feed_pending(ctx)?),
         "work.feed.rules" => lines(rules(ctx)?),
-        "work.feed.show" => one(no_events(ctx, NO_EVENTS)?),
-        "work.feed.links" => one(no_events(
-            ctx,
-            if args.flag("pending") {
-                "no kept event with links to research"
-            } else {
-                "no kept event has links"
-            },
-        )?),
+        "work.feed.show" => feed_show(args, ctx, &terms),
+        "work.feed.links" => feed_links(args, ctx, &terms),
         "work.feed.open" => open(args, ctx, &terms),
         // The JSON text is one `say` text over several lines.
         "work.team.list" if args.flag("json") => one(team_list(args, ctx)?),
@@ -281,15 +274,258 @@ fn rules(ctx: &Ctx) -> Option<Outcome> {
     done(out)
 }
 
-/// `work feed show` and `work feed links` before any event is stored:
-/// `feed.load()` reads no file and returns no rows.
-fn no_events(ctx: &Ctx, line: &str) -> Option<Outcome> {
+/// The stored feed events, and whether this run prints business text.
+/// None refuses a plugin terminal, a terminal that is not UTF-8 and a row
+/// that Python could read or print another way.
+fn feed_rows(ctx: &Ctx) -> Option<(Vec<serde_json::Value>, bool)> {
+    let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     let root = &ctx.root;
-    if !absent(&root.join("work/feed/events.jsonl")) {
+    let path = root.join("work/feed/events.jsonl");
+    let rows = if absent(&path) {
+        Vec::new()
+    } else {
+        use careerbrew_setup::value::from_canon;
+        vault_context()?
+            .store()
+            .read_jsonl(&path, false)
+            .ok()?
+            .iter()
+            .map(from_canon)
+            .collect()
+    };
+    if !rows.iter().all(printable_event) {
         return None;
     }
     make_dirs(root, &["work", "feed"])?;
-    done(format!("{line}\n"))
+    Some((rows, show))
+}
+
+/// The fields `work feed show` and `links` read: each one is one line.
+fn printable_event(row: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    let line = |v: &Value| v.as_str().is_some_and(|s| !s.contains(['\n', '\r']));
+    let lines = |v: &Value| match v {
+        Value::Null => true,
+        Value::Array(items) => items.iter().all(line),
+        _ => false,
+    };
+    ["id", "at", "triage", "source", "title"]
+        .iter()
+        .all(|key| line(&row[*key]))
+        && chrono::DateTime::parse_from_rfc3339(row["at"].as_str().unwrap_or("")).is_ok()
+        && lines(&row["links"])
+        && lines(&row["team"])
+        && row.get("agent_analysis").is_none_or(|a| {
+            a["needs_user"].is_boolean() && line(&a["summary"]) && line(&a["project"])
+        })
+}
+
+/// Whether a plugin or the saved team sets a value the summary reads and
+/// `settings.yaml` does not. The summary reads that file only.
+fn layered_feed_setting(
+    ctx: &Ctx,
+    settings: &serde_json::Map<String, serde_json::Value>,
+) -> Option<bool> {
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    let team = match settings.get("selected_team") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(name) => Some(careerbrew_day::inbox::ctext(name.as_str()?)),
+    };
+    let layers =
+        careerbrew_setup::team_settings::layers(&vault_context()?, team.as_ref(), false).ok()?;
+    Some(
+        [
+            "feed_ask_overdue_hours",
+            "project_priority",
+            "work_days",
+            "work_end",
+            "work_start",
+        ]
+        .iter()
+        .any(|key| layers.contains_key(*key) && !settings.contains_key(*key)),
+    )
+}
+
+/// `work feed show`: counts by triage and source, and with `--show` the
+/// events, one line each.
+fn feed_show(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use careerbrew_feed::feed;
+    let top = usize::try_from(args.int("top").unwrap_or(50)).ok()?;
+    let (rows, show) = feed_rows(ctx)?;
+    if rows.is_empty() {
+        return done(say_text(NO_EVENTS, terms));
+    }
+    let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
+    if top == 0
+        || settings
+            .get("feed_ask_overdue_hours")
+            .is_some_and(|hours| !hours.is_i64())
+        || layered_feed_setting(ctx, &settings)?
+    {
+        return None;
+    }
+    // The summary counts work hours in this zone. Python reports a zone that
+    // cannot be read.
+    careerbrew_career::when::zone(&careerbrew_career::clock::zone_name(&ctx.root)?).ok()?;
+    let summary = feed::summary(&ctx.root, &rows).ok()?;
+    let triage = ["act", "fyi", "noise", "mine"]
+        .map(|key| format!("{key}={}", summary["triage"][key]))
+        .join(", ");
+    let sources = summary["sources"]
+        .as_object()?
+        .iter()
+        .map(|(key, n)| (key.as_str(), n.to_string()))
+        .collect::<std::collections::BTreeMap<_, _>>()
+        .into_iter()
+        .map(|(key, n)| format!("{key}={n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut out = say_text(
+        &format!(
+            "work feed: {} event(s): {triage}; open asks={} ({} waiting over {} work hours); evidence={}; personal={} (kept out of evidence, the day log, project memory, and the PM update)",
+            summary["events"],
+            summary["open_asks"],
+            summary["open_asks_overdue"],
+            summary["overdue_hours"],
+            summary["evidence"],
+            summary["personal"],
+        ),
+        terms,
+    );
+    out.push_str(&say_text(&format!("by source: {sources}"), terms));
+    if !args.flag("show") {
+        out.push_str(&say_text(
+            "titles: careerbrew work feed show --show [--open] [--triage act] (to your terminal)",
+            terms,
+        ));
+        return done(out);
+    }
+    if !show {
+        out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
+        return done(out);
+    }
+    let personal = args.flag("personal");
+    let pick = if args.flag("open") {
+        feed::open_asks(&ctx.root, Some(&rows), personal).ok()?
+    } else {
+        rows
+    };
+    let wanted = |key: &str, row: &serde_json::Value| {
+        args.text(key)
+            .filter(|want| !want.is_empty())
+            .is_none_or(|want| row[key] == want)
+    };
+    let pick = pick
+        .iter()
+        .filter(|row| {
+            (personal || !truthy_field(row, "personal"))
+                && wanted("triage", row)
+                && wanted("source", row)
+        })
+        .collect::<Vec<_>>();
+    for row in &pick[pick.len().saturating_sub(top)..] {
+        let text = |key: &str| row[key].as_str();
+        let at: String = text("at")?.chars().take(16).collect();
+        let mark = if truthy_field(row, "personal") {
+            " personal"
+        } else {
+            ""
+        };
+        out.push_str(&say_text(
+            &format!(
+                "- {} [{}] {:<9} {}  ({}){mark}",
+                at.replace('T', " "),
+                text("triage")?,
+                text("source")?,
+                text("title")?,
+                text("id")?,
+            ),
+            terms,
+        ));
+    }
+    done(out)
+}
+
+/// `work feed links`: the kept events with links, and the links to research.
+fn feed_links(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use careerbrew_feed::feed::needs_research;
+    let top = usize::try_from(args.int("top").unwrap_or(50)).ok()?;
+    let (rows, show) = feed_rows(ctx)?;
+    let pending = args.flag("pending");
+    let rows = rows
+        .iter()
+        .filter(|row| {
+            if pending {
+                !needs_research(row).is_empty()
+            } else {
+                row["links"]
+                    .as_array()
+                    .is_some_and(|links| !links.is_empty())
+                    && row["triage"] != "noise"
+                    && !truthy_field(row, "personal")
+            }
+        })
+        .collect::<Vec<_>>();
+    if rows.is_empty() {
+        let none = if pending {
+            "no kept event with links to research"
+        } else {
+            "no kept event has links"
+        };
+        return done(say_text(none, terms));
+    }
+    if top == 0 {
+        return None;
+    }
+    let open: usize = rows.iter().map(|row| needs_research(row).len()).sum();
+    let mut out = say_text(
+        &format!(
+            "{} kept event(s) with links; {open} link(s) not researched yet",
+            rows.len()
+        ),
+        terms,
+    );
+    for row in &rows[rows.len().saturating_sub(top)..] {
+        let todo = needs_research(row);
+        let team = row["team"]
+            .as_array()
+            .filter(|team| show && !team.is_empty())
+            .map(|team| {
+                let names = team.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>();
+                format!("  team: {}", names.join(", "))
+            })
+            .unwrap_or_default();
+        out.push_str(&say_text(
+            &format!(
+                "- {}  {} link(s), {} to research{team}",
+                row["id"].as_str()?,
+                row["links"].as_array().map_or(0, Vec::len),
+                todo.len()
+            ),
+            terms,
+        ));
+        for url in todo.iter().filter(|_| show) {
+            out.push_str(&say_text(&format!("    {url}"), terms));
+        }
+    }
+    if !show {
+        out.push_str(&say_text(&format!("links hidden: {HIDDEN}"), terms));
+    }
+    out.push_str(&say_text(
+        "research one event: careerbrew work feed research <id> <file.json> (a list of {url, summary} or {url, opened: false, reason}, one per link)",
+        terms,
+    ));
+    done(out)
+}
+
+/// Python's `row.get(key)` as a condition.
+fn truthy_field(row: &serde_json::Value, key: &str) -> bool {
+    careerbrew_career::truthy(row.get(key))
 }
 
 /// `work feed open` checks `may_show_business()` before it reads anything.
