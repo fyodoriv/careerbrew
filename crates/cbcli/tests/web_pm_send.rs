@@ -254,6 +254,34 @@ fn what_python_must_do_is_handed_over() {
 }
 
 #[test]
+fn an_unavailable_delivery_record_refuses_without_a_send_or_write() {
+    for file in [
+        "day/pm-sending-2026-11-20.json",
+        "day/pm-sending-2026-11-19.json",
+    ] {
+        let dir = home([
+            (".plaintext", ""),
+            ("settings.yaml", SETTINGS),
+            ("work/connectors.yaml", SLACK),
+            (file, r#"{"synthetic": "incomplete"}"#),
+        ]);
+        let mut before = Map::new();
+        files(dir.path(), dir.path(), &mut before);
+
+        let mut calls = 0;
+        let (status, message) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
+        assert_eq!(status, 409);
+        assert!(message.contains("PM delivery record"), "{message}");
+        assert_eq!(calls, 0);
+
+        let mut after = Map::new();
+        files(dir.path(), dir.path(), &mut after);
+        assert_eq!(after, before);
+        assert!(events(dir.path()).is_empty());
+    }
+}
+
+#[test]
 fn a_send_across_midnight_is_recorded_on_the_day_it_arrived() {
     let dir = home([
         (".plaintext", ""),

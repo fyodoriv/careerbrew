@@ -278,6 +278,59 @@ fn two_accepts_at_once_both_land() {
     assert_eq!(tasks.matches("status: proposed").count(), 2, "{tasks}");
 }
 
+#[test]
+fn a_waiting_decision_checks_the_replaced_inbox_before_writing() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    let path = home.data().join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let child = home.start(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({}));
+
+    // Wait until the child opens the lock it will block on.
+    #[cfg(target_os = "linux")]
+    {
+        let fds = format!("/proc/{}/fd", child.id());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let opened = std::fs::read_dir(&fds)
+                .unwrap()
+                .flatten()
+                .any(|fd| std::fs::read_link(fd.path()).is_ok_and(|target| target == path));
+            if opened {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the child did not reach the inbox lock"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let mut inbox: Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
+            .unwrap();
+    let unrelated = inbox["items"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|item| item["id"] == "question-synthetic")
+        .unwrap();
+    unrelated["status"] = json!("unknown-synthetic-state");
+    home.write("day/inbox.json", &inbox.to_string());
+    let before = home.files();
+    drop(lock);
+
+    let output = child.wait_with_output().unwrap();
+    let (status, message) = served(&output);
+    assert_eq!(status, 409);
+    assert!(message.contains("reload Today"), "{message}");
+    assert_eq!(home.files(), before);
+    assert_eq!(home.events(), json!([]));
+}
+
 /// The plain home with one member of its group changed.
 fn with_member(record: &Value, id: &str, change: impl Fn(&mut Value)) -> Home {
     let home = Home::new(record, "plain");

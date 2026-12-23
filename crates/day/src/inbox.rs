@@ -1886,11 +1886,24 @@ pub fn decide<'s>(
     id: &str,
     action: Action<'_>,
 ) -> R<Plan<'s>> {
+    decide_checked(store, root, now, id, action, |_| Ok(()))
+}
+
+/// Decide against the locked inbox after the caller checks the current item.
+pub fn decide_checked<'s>(
+    store: &'s Store<'s>,
+    root: &Path,
+    now: &str,
+    id: &str,
+    action: Action<'_>,
+    check: impl FnOnce(Option<&Canon>) -> R<()>,
+) -> R<Plan<'s>> {
     // Python checks an empty answer before it takes the inbox lock.
     if matches!(action, Action::Answer(text) if join_words(text).is_empty()) {
         return inbox_error("give an answer".to_owned());
     }
     let mut plan = Plan::open(store, root, now)?;
+    check(plan.item(id))?;
     match action {
         Action::Accept => plan.accept(id)?,
         Action::Dismiss => plan.dismiss(id)?,
@@ -1922,6 +1935,32 @@ pub fn decide_group<'s>(
     group: &str,
     accept: bool,
     shown: &[String],
+    emit: &mut dyn FnMut(&Event),
+) -> R<(Group, Result<(), ErrorKind>)> {
+    decide_group_checked(
+        store,
+        root,
+        now,
+        utc,
+        group,
+        accept,
+        shown,
+        |_| Ok(()),
+        emit,
+    )
+}
+
+/// Decide the confirmed group members after the caller checks them under the lock.
+#[allow(clippy::too_many_arguments)]
+pub fn decide_group_checked<'s>(
+    store: &'s Store<'s>,
+    root: &Path,
+    now: &str,
+    utc: DateTime<Utc>,
+    group: &str,
+    accept: bool,
+    shown: &[String],
+    check: impl FnOnce(&[&Canon]) -> R<()>,
     emit: &mut dyn FnMut(&Event),
 ) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root, now)?;
@@ -1956,6 +1995,11 @@ pub fn decide_group<'s>(
             "none of the {count} suggestions you confirmed is still open in group {group}: look again (careerbrew day inbox)"
         ));
     }
+    let current = members
+        .iter()
+        .filter_map(|id| plan.item(id))
+        .collect::<Vec<_>>();
+    check(&current)?;
     // A first pass in memory, so that every refusal comes before any write.
     for id in &members {
         plan.member(id, accept)?;

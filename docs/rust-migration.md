@@ -12564,3 +12564,13 @@ The day-log rebuild accepts expired inbox suggestions and skips them when
 collecting open questions. The web reopen action uses the shared locked inbox
 decision, writes the keep flag, clears expiry fields and rebuilds the log.
 The `web.python_handoff` event tracks requests that still use Python.
+
+
+### Dashboard writes after a wait or failure (#1831)
+
+Inbox decisions read the rebuild inputs and confirm the current suggestions
+under the inbox lock. A request that waited for another writer checks the
+saved state it will act on. If the native day-log child cannot finish after a
+write, the web server stops with an error. A clean refusal can still hand off.
+An unreadable or malformed PM delivery record returns HTTP 409 before the
+server attempts to send. The owner can check the earlier delivery first.

@@ -244,15 +244,24 @@ pub fn decide(
             "Slack is not connected (fix: careerbrew connect slack, with a user token that has chat:write)",
         );
     };
-    let token = secret(&reference)?;
     let day = today(ctx);
-    // Python words the failure of a mark file it cannot read.
     for marked in [&day, &pm_learn::day_before(&day).ok()?] {
-        let marks = pm_learn::send_marks(&ctx.root, marked).ok()?;
-        if !marks.values().all(Value::is_object) {
-            return None;
+        let readable = pm_learn::send_marks(&ctx.root, marked).is_ok_and(|marks| {
+            marks.values().all(|attempts| {
+                attempts
+                    .as_object()
+                    .is_some_and(|attempts| attempts.values().all(Value::is_boolean))
+            })
+        });
+        if !readable {
+            return Some(Err((
+                409,
+                "the PM delivery record is unavailable; check the earlier send before you retry"
+                    .into(),
+            )));
         }
     }
+    let token = secret(&reference)?;
     // `json.dumps`: non-ASCII goes as `\uXXXX`.
     let sent = json::dumps(&json::obj(vec![
         ("channel", json::s(target.as_str())),

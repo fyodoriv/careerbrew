@@ -221,20 +221,28 @@ pub fn overview_get(ctx: &Context) -> Option<J> {
 
 // ---------- /api/daylog ----------
 
-/// `daylog_view()`, today's log rebuilt. The planner loader is in the CLI, so
-/// the `careerbrew-native` beside this binary builds it. None (no such binary,
-/// or it refuses) hands the request to Python.
-pub(crate) fn daylog_get(ctx: &Context) -> Option<Vec<u8>> {
+/// The CLI beside this binary holds the planner. Only its clean refusal
+/// forwards. A failed or lost answer can follow a saved file.
+pub(crate) fn daylog_get(ctx: &Context) -> Option<Result<Vec<u8>, (u16, String)>> {
     let native = std::env::current_exe()
         .ok()?
         .with_file_name("careerbrew-native");
-    let out = std::process::Command::new(native)
+    let child = std::process::Command::new(native)
         .arg("__web-daylog")
         .env("CAREERBREW_HOME", &ctx.root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
-    out.status.success().then_some(out.stdout)
+    match child.wait_with_output() {
+        Ok(out) if out.status.success() => Some(Ok(out.stdout)),
+        Ok(out) if out.status.code() == Some(64) => None,
+        _ => Some(Err((
+            500,
+            "the rebuild did not finish; check the day log before you retry".into(),
+        ))),
+    }
 }
 
 /// `POST /api/inbox/*` and `/api/inbox-group/*`, by the `careerbrew-native`
@@ -352,7 +360,9 @@ fn week_day(year: &str, week: &str, day: Option<&str>) -> Option<NaiveDate> {
 /// `daylog_view(day)` preserves the decoded label and reads the canonical filename.
 pub fn daylog_day_get(ctx: &Context, day: &str) -> Option<Answer> {
     if day.is_empty() {
-        return None;
+        return Some(
+            daylog_get(ctx)?.map(|body| J::Raw(String::from_utf8_lossy(&body).into_owned())),
+        );
     }
     let Some((day, date)) =
         crate::acts::unquote(day).and_then(|day| iso_day(&day).map(|date| (day, date)))
