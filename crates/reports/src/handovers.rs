@@ -87,8 +87,23 @@ fn drop_old(folder: &std::path::Path, today: NaiveDate) {
     }
 }
 
-/// The report for the last `REPORT_DAYS` days; `line_only` keeps the summary.
-pub fn report(line_only: bool) -> String {
+/// The calls of the last `REPORT_DAYS` days.
+pub struct Summary {
+    pub calls: u64,
+    pub handed: u64,
+    /// Commands that went to Python, most frequent first.
+    pub commands: Vec<(String, u64)>,
+}
+
+impl Summary {
+    /// The percent of calls that stayed native. Rounded down, so 100 means
+    /// that no call went to Python.
+    pub fn share(&self) -> Option<u64> {
+        (self.calls > 0).then(|| (self.calls - self.handed) * 100 / self.calls)
+    }
+}
+
+pub fn summary() -> Summary {
     let today = Local::now().date_naive();
     let mut calls = 0u64;
     let mut python: BTreeMap<String, u64> = BTreeMap::new();
@@ -110,19 +125,28 @@ pub fn report(line_only: bool) -> String {
             }
         }
     }
-    if calls == 0 {
-        return format!("Hand-overs: no calls counted in the last {REPORT_DAYS} days.\n");
+    let handed = python.values().sum();
+    let mut commands: Vec<_> = python.into_iter().collect();
+    commands.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Summary {
+        calls,
+        handed,
+        commands,
     }
-    let handed: u64 = python.values().sum();
-    // Rounded down, so 100% means that no call went to Python.
-    let share = (calls - handed) * 100 / calls;
+}
+
+/// The report as text; `line_only` keeps the summary.
+pub fn report(line_only: bool) -> String {
+    let found = summary();
+    let Some(share) = found.share() else {
+        return format!("Hand-overs: no calls counted in the last {REPORT_DAYS} days.\n");
+    };
     let mut out = format!(
-        "Hand-overs: {share}% of {calls} calls stayed native in the last {REPORT_DAYS} days; {handed} went to Python.\n"
+        "Hand-overs: {share}% of {} calls stayed native in the last {REPORT_DAYS} days; {} went to Python.\n",
+        found.calls, found.handed
     );
     if !line_only {
-        let mut rows: Vec<_> = python.into_iter().collect();
-        rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        for (command, count) in rows {
+        for (command, count) in found.commands {
             out.push_str(&format!("{count:>5}  {command}\n"));
         }
     }

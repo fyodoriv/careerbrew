@@ -461,6 +461,14 @@ fn serve_launches_native_only_when_opted_in_with_a_built_front() {
             "python:-m\npython:careerbrew\npython:serve\npython:--port\npython:8799\n".to_owned()
         };
         assert_eq!(result.stdout, portable(expected, &home.aliases));
+        // The count is written before the `exec`, on both sides (#1682).
+        let counted: String =
+            std::fs::read_dir(home.home.join(".local/state/careerbrew/handovers"))
+                .expect("hand-over count")
+                .map(|day| std::fs::read_to_string(day.expect("day file").path()).expect("day"))
+                .collect();
+        let side = if expected_native { "native" } else { "python" };
+        assert_eq!(counted, format!("serve\tpipe\t{side}\n"));
     }
 }
 

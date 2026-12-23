@@ -6,7 +6,7 @@
 //! script runs it in Python and logs `cli.native_unsupported`.
 pub mod args;
 pub mod events;
-pub mod handovers;
+pub use careerbrew_reports::handovers;
 pub mod help;
 pub mod pyyaml;
 pub mod registry;

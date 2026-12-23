@@ -113,6 +113,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),
     get("/api/tab-key", Native),
     get("/api/ping", Native),
+    get("/api/handovers", Native),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
@@ -764,6 +765,9 @@ impl State {
                 ("ok", J::Bool(true)),
                 ("warm", json::s(self.response_cache.warm_state(&self.ctx))),
             ])),
+            // This machine's hand-overs to Python (#1682). Python has no such
+            // route: the count exists for the native program only.
+            "/api/handovers" => Some(handovers_get()),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
@@ -1296,6 +1300,24 @@ pub fn run(listener: TcpListener, state: Arc<State>) {
         let state = Arc::clone(&state);
         std::thread::spawn(move || serve_one(&state, stream));
     }
+}
+
+/// Counts and command names only.
+fn handovers_get() -> J {
+    let found = careerbrew_reports::handovers::summary();
+    let number = |value: u64| J::Int(i64::try_from(value).unwrap_or(i64::MAX));
+    let commands = found.commands.iter().take(10).map(|(command, count)| {
+        json::obj(vec![
+            ("command", json::s(command.clone())),
+            ("count", number(*count)),
+        ])
+    });
+    json::obj(vec![
+        ("calls", number(found.calls)),
+        ("handed", number(found.handed)),
+        ("share", found.share().map_or(J::Null, number)),
+        ("commands", J::List(commands.collect())),
+    ])
 }
 
 #[cfg(test)]
