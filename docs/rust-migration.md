@@ -12198,6 +12198,14 @@ If the day log cannot be read then, the answer is 500 and says the decision is s
 
 ## Input handover ledger (#1828)
 
+### Remaining setup and transfer inputs (#1834)
+
+- **Hypothesis**: Native setup and transfer handlers can serve more routine inputs while preserving Python output, stored data and the allowed destinations.
+- **Measurement**: Compare synthetic fixtures with Python in hosted `native-cli`. Use `cargo xtask handover-ledger` to check the preserved baseline and count the remaining ports.
+- **Success**: At most 6 open ports for #1834 and 0 output, file or event differences on promoted inputs.
+- **Pivot**: At 1 difference or a write before handover, keep the affected input open.
+- **Anchor**: Input handover ledger and setup contract (#1834, 2026).
+
 [The handover ledger](../config/handover-ledger.csv) records which inputs
 still need Python after the first native port. The dependency census probes
 one argument list per command. Use the ledger to track the branches those
