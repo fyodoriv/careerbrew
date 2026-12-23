@@ -529,7 +529,7 @@ fn live_sessions_with_handoffs_still_count_at_the_cap() {
     let refused = sessions::open_session(&root, "sample-14", "session-14").unwrap_err();
     assert!(
         refused.message.contains("13 of 13 sessions are live"),
-        {refused:?}
+        "{refused:?}"
     );
     assert_eq!(sessions::load(&root).unwrap(), before);
     sessions::end(&root, "session-1", false).unwrap();
