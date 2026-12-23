@@ -20,7 +20,7 @@ fn the_business_grant_controls_piped_agent_and_claim_details() {
                 (
                     "work/agents/events.jsonl",
                     concat!(
-                        r#"{"at":"2026-11-20T08:55:00+00:00","agent":"helper","run":"helper","status":"running","title":"Synthetic activity title","url":"https://example.com/activity/7","project":""}"#,
+                        r#"{"at":"2026-11-20T08:55:00+00:00","agent":"helper","run":"helper","status":"running","title":"Synthetic résumé title","url":"https://example.com/activity/7","project":""}"#,
                         "\n"
                     ),
                 ),
@@ -38,7 +38,7 @@ fn the_business_grant_controls_piped_agent_and_claim_details() {
         );
         assert_eq!(activity.code, Some(0));
         assert!(activity.stdout.contains("helper"));
-        for value in ["Synthetic activity title", "https://example.com/activity/7"] {
+        for value in ["Synthetic résumé title", "https://example.com/activity/7"] {
             assert_eq!(activity.stdout.contains(value), grant, "{id}: {value}");
         }
 
@@ -52,4 +52,26 @@ fn the_business_grant_controls_piped_agent_and_claim_details() {
         assert!(claims.stdout.contains("sess-1"));
         assert_eq!(claims.stdout.contains("file:synthetic-claim.md"), grant);
     }
+}
+
+#[test]
+fn a_unicode_agent_event_title_is_saved_as_python_saves_it() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "unicode-activity-event",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    assert_same(
+        &home,
+        &[
+            "work",
+            "agent",
+            "event",
+            "helper",
+            "Synthetic résumé review",
+        ],
+        true,
+        "agent event title",
+    );
 }

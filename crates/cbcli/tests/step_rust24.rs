@@ -839,6 +839,20 @@ fn work_project_quiz_and_gate_match_python() {
         &["work", "project", "gate", "prepper", "tool"],
         "work.project.gate real write",
     );
+    let linked = shown_home(
+        "prep-existing-marks",
+        "projects:\n  prepper:\n    kind: prep\n    event_on: '2026-12-31'\n    sources: [{kind: doc, ref: notes.md}]\n    gates: {tool: '2026-11-18T12:00:00+00:00'}\n    quizzes: [{at: '2026-11-18T12:00:00+00:00', asked: 2, missed: 1}]\n",
+    );
+    same(
+        &linked,
+        &quiz("prepper"),
+        "requiz a prep project with saved sources",
+    );
+    same(
+        &linked,
+        &["work", "project", "gate", "prepper", "links", "notes.md"],
+        "mark a saved prep source read",
+    );
 }
 
 #[test]
@@ -1741,15 +1755,15 @@ fn project_since_reports_only_what_the_saved_rows_can_answer() {
         "host policy",
     );
     native_tty_refusal(&home, &all, "a terminal can read the checked repo");
-    assert_refused_unwritten(
+    same(
         &home,
         &["work", "project", "check", "local", "--since"],
-        "local change time",
+        "missing document and no allowed live reader",
     );
-    assert_refused_unwritten(
+    same(
         &home,
         &["work", "project", "check", "alpha", "other", "--since"],
-        "possible alias",
+        "unresolved source selector",
     );
 }
 
@@ -5254,4 +5268,69 @@ fn project_paths_resolve_home_aliases_and_existing_symlink_folders() {
         "research log through a symlink folder",
     );
     assert!(home.home.join("actual/alpha-research-log.md").is_file());
+}
+
+#[test]
+fn project_since_compares_local_file_times_without_stamping() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "since-local-times",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            ("new.md", "Synthetic notes\n"),
+            ("old.md", "Synthetic notes\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    sources:\n    - {kind: doc, ref: new.md, checked_at: '2020-01-01T00:00:00+00:00'}\n    - {kind: memory, ref: old.md, checked_at: '2099-01-01T00:00:00+00:00'}\n",
+            ),
+        ],
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "project", "check", "alpha", "--since"],
+        true,
+        "local file change times",
+    );
+    assert!(seen.stdout.contains("read these 1 of 2"), "{seen:?}");
+}
+
+#[test]
+fn a_new_quiet_project_matches_python_except_for_the_generated_id() {
+    strict(NOW);
+    let home = shown_home("quiet-start", "projects: {alpha: {sources: []}}");
+    let args = [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--quiet-until",
+        "2026-12-04",
+    ];
+    let observe_quiet = |side: &Side| {
+        let seen = observe(&home, &args, side);
+        let path = home.data.join("work/projects.yaml");
+        let yaml = std::fs::read_to_string(path).unwrap();
+        let id = yaml
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("quiet_generation: "))
+            .unwrap()
+            .trim_matches('\'');
+        assert_eq!(id.len(), 32);
+        assert!(id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        (
+            seen.code,
+            seen.stdout,
+            seen.files
+                .into_iter()
+                .filter(|file| !file.starts_with("work/projects.yaml "))
+                .collect::<Vec<_>>(),
+            seen.events,
+            mask_uuid(&yaml, id),
+        )
+    };
+    let expected = observe_quiet(&Side::Python);
+    assert_eq!(expected.0, Some(0));
+    assert_eq!(observe_quiet(&Side::Native), expected);
 }

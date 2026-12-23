@@ -1185,7 +1185,7 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
     };
     let mut out =
         format!("{name}: what changed since each source's last check (nothing stamped)\n");
-    let mut todo = 0;
+    let (mut todo, mut tracked, mut changed_count) = (0, 0, 0);
     for index in targets {
         let row = plain_map(&sources[index])?;
         let Canon::Str(reference) = get(row, "ref")? else {
@@ -1203,38 +1203,53 @@ fn project_since(ctx: &Ctx, name: &str, wanted: Option<&str>) -> Option<Outcome>
             _ if reference.contains("://") => return None,
             _ => false,
         };
+        let checked = get(row, "checked_at").filter(|value| truthy(value));
         let (state, detail) = if marked {
             ("reference", "skipped: marked as a reference".to_owned())
-        } else if !get(row, "checked_at").is_some_and(truthy) {
-            ("never read", "never checked".to_owned())
-        } else if kind == "url" {
-            (
-                "unknown",
-                "why: a url source has no change date: read it".to_owned(),
-            )
-        } else if !ctx.terminal() && !matches!(kind.as_str(), "memory" | "doc") {
-            (
-                "unknown",
-                format!("why: {}", careerbrew_memory::research::READING_OFF),
-            )
+        } else if let Some(checked) = checked {
+            let Canon::Str(stamp) = checked else {
+                return None;
+            };
+            let file_changed = careerbrew_memory::research::file_change(
+                &ctx.root,
+                kind,
+                reference,
+                Some(stamp),
+            );
+            if let Some(changed) = file_changed {
+                stamp_secs(stamp)?;
+                let when = format!("since {} UTC", stamp.get(..16)?.replace('T', " "));
+                if changed {
+                    ("changed", format!("1 change(s) {when}"))
+                } else {
+                    ("unchanged", when)
+                }
+            } else if kind == "url" {
+                ("unknown", "why: a url source has no change date: read it".to_owned())
+            } else if !ctx.terminal() {
+                ("unknown", format!("why: {}", careerbrew_memory::research::READING_OFF))
+            } else {
+                return None;
+            }
         } else {
-            return None;
+            ("never read", "never checked".to_owned())
         };
-        todo += usize::from(!marked);
+        tracked += usize::from(state != "reference");
+        todo += usize::from(matches!(state, "changed" | "never read" | "unknown"));
+        changed_count += usize::from(state == "changed");
         out.push_str(&format!("  {state:<10} {kind:<8} {reference}  {detail}\n"));
     }
-    // Only unread and unknown rows count as tracked on this path.
     if todo == 0 {
-        out.push_str("nothing changed in 0 source(s): no read needed now\n");
+        out.push_str(&format!("nothing changed in {tracked} source(s): no read needed now\n"));
     } else {
-        out.push_str(&format!("read these {todo} of {todo} (changed, never read, unknown), then stamp each one you read: careerbrew work project check {name} <ref> --status \"<one line>\"\n"));
+        out.push_str(&format!("read these {todo} of {tracked} (changed, never read, unknown), then stamp each one you read: careerbrew work project check {name} <ref> --status \"<one line>\"\n"));
     }
     emit_json(
         ctx,
         "work.project",
         &[
             ("action", quoted("since")),
-            ("count", "0".into()),
+            ("count", changed_count.to_string()),
             ("status", quoted("ok")),
         ],
     );
@@ -1246,22 +1261,26 @@ fn checked_references(
     name: &str,
     wanted: Option<&str>,
 ) -> Option<Result<Vec<usize>, String>> {
-    if let Some(wanted) = wanted.filter(|value| !value.is_empty()) {
-        return Some(match reference_targets(sources, wanted)? {
-            Ok(indices) if !indices.is_empty() => Ok(indices),
-            Ok(_) => Err(format!(
+    if let Some(wanted) = wanted {
+        match reference_targets(sources, wanted)? {
+            Ok(indices) if !indices.is_empty() => return Some(Ok(indices)),
+            Ok(_) if wanted.is_empty() => {}
+            Ok(_) => return Some(Err(format!(
                 "{name} has no source {wanted} (see `careerbrew work project show {name}`)"
-            )),
-            Err(message) => Err(message.into()),
-        });
+            ))),
+            Err(message) => return Some(Err(message.into())),
+        }
+        return Some(Err(no_sources(name)));
     }
     Some(if sources.is_empty() {
-        Err(format!(
-            "{name} has no sources yet (fix: `careerbrew work project source {name} <kind> <ref>`)"
-        ))
+        Err(no_sources(name))
     } else {
         Ok((0..sources.len()).collect())
     })
+}
+
+fn no_sources(name: &str) -> String {
+    format!("{name} has no sources yet (fix: `careerbrew work project source {name} <kind> <ref>`)")
 }
 
 fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -2210,36 +2229,6 @@ fn links_of(record: &Canon) -> Option<Vec<String>> {
             .collect(),
         Some(_) => None,
     }
-}
-
-/// True when `projects.graph_problems` finds nothing; None when a record
-/// holds a parent or links Python would read differently.
-fn graph_clean(every: &[(String, Canon)]) -> Option<bool> {
-    let names: Vec<&str> = every.iter().map(|(n, _)| n.as_str()).collect();
-    let record = |name: &str| every.iter().find(|(n, _)| n == name).map(|(_, r)| r);
-    for (name, rec) in every {
-        let parent = parent_of(rec)?;
-        if parent == *name || (!parent.is_empty() && !names.contains(&parent.as_str())) {
-            return Some(false);
-        }
-        for link in links_of(rec)? {
-            if link == *name || !names.contains(&link.as_str()) {
-                return Some(false);
-            }
-        }
-    }
-    for (name, rec) in every {
-        let mut chain = vec![name.clone()];
-        let mut cur = parent_of(rec)?;
-        while names.contains(&cur.as_str()) && !chain.contains(&cur) {
-            chain.push(cur.clone());
-            cur = parent_of(record(&cur)?)?;
-        }
-        if chain.contains(&cur) && chain.last() != Some(&cur) {
-            return Some(false);
-        }
-    }
-    Some(true)
 }
 
 /// Normal calendar days with an optional local start time.
@@ -4051,12 +4040,6 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         |store| {
             let mut every = load_projects(store, &ctx.root)?;
-            let fields = match add_record(
-                &every, name, stale, title, group, parent, links, kind, event_on,
-            )? {
-                Err(message) => return Some(Change::Error(message)),
-                Ok(fields) => fields,
-            };
             let words: Vec<_> = name.split('-').filter(|word| !word.is_empty()).collect();
             let parent = if parent == "none" { "" } else { parent.trim() };
             let mut overlap = false;
@@ -4073,6 +4056,13 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 overlap |= existing.split('-').any(|word| words.contains(&word))
                     || (!parent.is_empty() && (existing == parent || shown_text(record, "parent")? == parent));
             }
+            let fields = match add_record(
+                &every, name, stale, title, group, parent, links, kind, event_on,
+            )? {
+                Err(_) if overlap => return None,
+                Err(message) => return Some(Change::Error(message)),
+                Ok(fields) => fields,
+            };
             let days = parse_days(stale)?.ok()?;
             let memory = memory.as_ref()?;
             // `projects.add`: notes of its own are the project's first source.
@@ -4372,7 +4362,7 @@ fn age_text(age: Option<i64>) -> Option<String> {
         None => Some("never checked".into()),
         Some(tenths) => Some(format!(
             "{}d ago",
-            fmt_g(&format!("{}.{}", tenths / 10, tenths % 10))?
+            fmt_g(&(tenths as f64 / 10.0).to_string())?
         )),
     }
 }

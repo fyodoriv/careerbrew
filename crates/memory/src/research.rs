@@ -288,7 +288,8 @@ pub fn after(stamp: &str, since: Option<&str>) -> bool {
     }
 }
 
-fn file_change(root: &Path, kind: &str, reference: &str, since: Option<&str>) -> Option<bool> {
+/// Whether a local document or memory file changed since its last check.
+pub fn file_change(root: &Path, kind: &str, reference: &str, since: Option<&str>) -> Option<bool> {
     if !matches!(kind, "doc" | "memory") {
         return None;
     }

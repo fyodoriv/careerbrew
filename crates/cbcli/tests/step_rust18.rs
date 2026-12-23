@@ -301,11 +301,6 @@ fn same_owned(home: &Home, args: &[String], label: &str) {
     same(home, &args, label);
 }
 
-fn refused_owned(home: &Home, args: &[String], label: &str) {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    refused(home, &args, label);
-}
-
 #[test]
 fn ladder_import_matches_python() {
     strict(NOW);
