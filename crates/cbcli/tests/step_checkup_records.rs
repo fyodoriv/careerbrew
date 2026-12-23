@@ -97,3 +97,61 @@ fn an_unchecked_repository_with_an_agent_reader_stays_in_python() {
         "pass  project sources fresh (0 stale; 1 more the agent reads itself (agent_reads))"
     ));
 }
+
+#[test]
+fn a_half_tenth_age_leaves_the_stalest_source_to_python() {
+    strict("2026-11-30T09:00:00");
+    let h = home(&[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+        (
+            "work/projects.yaml",
+            "projects:
+  garden:
+    sources:
+    - {kind: repo, ref: first, checked_at: '2026-11-23T04:12:00+00:00'}
+    - {kind: repo, ref: second, checked_at: '2026-11-23T03:00:00+00:00'}
+",
+        ),
+    ]);
+    let args = ["checkup", "--offline"];
+    assert_refused_unwritten(&h, &args, "age on a rounding boundary");
+    // Python rounds both 7.20 and 7.25 to 7.2 and keeps the file order.
+    let out = observe(&h, &args, &Side::Python);
+    assert!(out.stdout.contains("2 stale; stalest: garden repo first"));
+}
+
+#[test]
+fn an_unchecked_url_outside_allowed_hosts_is_a_reference() {
+    strict("2026-11-30T09:00:00");
+    let setup = Setup {
+        id: "checkup-host-policy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/projects.yaml",
+                "projects: {garden: {sources: [{kind: url, ref: 'https://example.net/doc'}]}}\n",
+            ),
+        ],
+    };
+    let mut h = prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+        let plugin = h.home.join("policy-plugin");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(plugin.join("careerbrew-plugin.yaml"),
+            "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  allowed_hosts: [example.org]\n").unwrap();
+        let done = python(h, &["plugin", "add", plugin.to_str().unwrap()])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+    });
+    synthetic_index(&mut h);
+    fake_tools(&mut h, &[("sysctl", "echo 0")]);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let args = ["checkup", "--offline"];
+    assert_refused_unwritten(&h, &args, "URL subject to host policy");
+    let out = observe(&h, &args, &Side::Python);
+    assert!(out.stdout.contains("pass  project sources fresh (0 stale)"));
+}
