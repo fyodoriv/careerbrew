@@ -294,6 +294,7 @@ __pycache__/
 !/crates/cbcli/tests/web_backend.rs
 !/crates/cbcli/tests/handover.rs
 !/crates/cbcli/tests/day_next_urgent.rs
+!/crates/cbcli/tests/open_report.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/day_end.json

@@ -435,8 +435,7 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     );
     assert_refused(&h, &["open"], "open with no python");
     assert!(!h.data.join("day/web-token.json").exists());
-    // A run page, and a notification id the store does not hold.
-    assert_refused(&h, &["open", "--report", "latest"], "open --report");
+    // A notification id the store does not hold.
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
 }
 

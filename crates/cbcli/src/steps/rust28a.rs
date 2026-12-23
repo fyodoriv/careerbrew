@@ -85,14 +85,15 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// Report pages still need Python. A notification id is marked read before
+/// `careerbrew open [--view V]`, `careerbrew open --report R` and
+/// `careerbrew notify open [id]`. A notification id is marked read before
 /// the browser opens. Every refusal comes before that write; the web app
 /// starts first, so a server that cannot start leaves it unread.
 fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let notify = name == "notify.open";
     let id = if notify { args.text("id") } else { None };
-    if !notify && args.text("report").is_some() {
-        return None;
+    if let Some(report) = args.text("report").filter(|r| !notify && !r.is_empty()) {
+        return open_report(ctx, report);
     }
     if let Some(id) = id {
         super::rust14::readable(ctx, id)?;
@@ -105,13 +106,9 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Prepare the error path before starting a child. Reading terms after
     // the wait could fail and send a second start to Python.
     let terms = ctx.say_terms()?;
-    let mut failed_port = None;
-    let Some((port, url)) = running_url(ctx, &view, &mut failed_port) else {
-        let port = failed_port?;
-        let mut error =
-            super::rust14::cli_error(ctx, name, "runtimeerror", &startup_message(i64::from(port)));
-        error.stdout = crate::say_lines(&error.stdout, &terms);
-        return Some(error);
+    let (port, url) = match started(ctx, name, &view, &terms)? {
+        Ok(found) => found,
+        Err(error) => return Some(error),
     };
     if notify {
         return notify_open(ctx, id, &view, &url);
@@ -130,6 +127,52 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     outcome(format!("{shown}\n"), 0)
 }
 
+/// `careerbrew open --report R`: the run page through the web app when it is
+/// built, else the page file. None refuses a page folder or a path that could
+/// read differently from Python.
+fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
+    use crate::registry::Json;
+    let terms = ctx.say_terms()?;
+    let say = |text: String, code| outcome(super::say_text(&text, &terms), code);
+    serve_port(&Context::from_env().ok()?)?;
+    let root = super::unowned::shown_root(ctx)?;
+    let pages = super::unowned::summaries(&super::unowned::reports_folder(ctx))?;
+    // `report.resolve`: `latest`, a page id, or a run name (its newest page).
+    let text = |page: &Json, key: &str| page.get(key).and_then(Json::as_str).map(str::to_owned);
+    let found = pages.iter().find(|page| {
+        wanted == "latest"
+            || text(&page.json, "id").as_deref() == Some(wanted)
+            || text(&page.json, "run").as_deref() == Some(wanted)
+    });
+    let Some(id) = found.and_then(|page| text(&page.json, "id")) else {
+        return say(
+            format!("no run page {wanted} (see: careerbrew report list)"),
+            1,
+        );
+    };
+    let page = format!("{root}/out/reports/{id}.html");
+    let url = if checkout_root()?.join("web/dist/index.html").is_file() {
+        match started(ctx, "open", &format!("reports/{id}"), &terms)? {
+            Ok((_, url)) => url,
+            Err(error) => return Some(error),
+        }
+    } else {
+        // `Path.as_uri` escapes every other character: Python does that.
+        let plain = |c: char| c.is_ascii_alphanumeric() || "/_.-~".contains(c);
+        if !page.chars().all(plain) {
+            return None;
+        }
+        format!("file://{page}")
+    };
+    if !server::open_browser(&url) {
+        return say(
+            format!("could not open a browser here; open {page} on the machine with your desktop"),
+            1,
+        );
+    }
+    say(format!("opened run page {id} in your browser ({page})"), 0)
+}
+
 fn notify_open(ctx: &Ctx, id: Option<&str>, view: &str, url: &str) -> Option<Outcome> {
     if let Some(id) = id {
         careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
@@ -142,6 +185,25 @@ fn notify_open(ctx: &Ctx, id: Option<&str>, view: &str, url: &str) -> Option<Out
         );
     }
     outcome(format!("opened the web app in your browser: #/{view}\n"), 0)
+}
+
+/// The running web app's port and address for `view`. A new server that failed
+/// is an error to print, not a refusal: Python would start a second one.
+fn started(
+    ctx: &Ctx,
+    name: &str,
+    view: &str,
+    terms: &[String],
+) -> Option<Result<(i64, String), Outcome>> {
+    let mut failed_port = None;
+    if let Some(found) = running_url(ctx, view, &mut failed_port) {
+        return Some(Ok(found));
+    }
+    let port = failed_port?;
+    let mut error =
+        super::rust14::cli_error(ctx, name, "runtimeerror", &startup_message(i64::from(port)));
+    error.stdout = crate::say_lines(&error.stdout, terms);
+    Some(Err(error))
 }
 
 fn startup_message(port: i64) -> String {

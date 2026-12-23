@@ -7763,6 +7763,10 @@ and `notify open <id>`. If a newly launched child exits or fails to answer
 in 20 seconds, Rust stops it and clears `day/web.json`. It prints the
 redacted error, records one `cli.error` and exits 2 without starting a
 second server (#743).
+that listens but answers slowly, `web_server` native, no checkout Python,
+a server that does not answer in 20 s (the child is stopped and
+`day/web.json` cleared first), and `notify open <id>`. `open --report` is
+native since 2026-12-22 (`crates/cbcli/tests/open_report.rs`).
 Tests: `open_and_notify_open_start_the_web_app_when_it_is_not_running` in
 `step_rust28a.rs` stops the server between runs and compares stdout, exit
 code and the browser link with Python; with `CAREERBREW_NATIVE_PYTHON` set

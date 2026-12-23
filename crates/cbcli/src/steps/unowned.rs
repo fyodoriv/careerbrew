@@ -273,7 +273,7 @@ fn round_trips(value: &Json) -> bool {
 }
 
 pub(crate) struct Summary {
-    json: Json,
+    pub(crate) json: Json,
     pub(crate) seq: i64,
     pub(crate) at: String,
 }
