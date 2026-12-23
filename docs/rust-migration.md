@@ -11161,3 +11161,18 @@ Gap until #1499: only the native CLI serves in-process. With
   the separate `web-component` front only.
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
+
+## A day plan with a task list (#1710)
+
+`day plan` with a task list now runs natively with run pages on, in an encrypted home, and on a terminal.
+The native run writes the run page that Python writes.
+A terminal with no plugin prints the task titles.
+
+Not ported yet: a title of more than one line on a terminal, and a terminal that is not UTF-8, because the redaction of those is not ported.
+Not ported yet: a plugin home on a terminal, because the plugin policy for task titles is not ported.
+
+- **Hypothesis**: `day plan` with a task list needs no Python on a normal day.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust28c` on hosted CI.
+- **Success**: the encrypted, run-page and terminal cases match Python.
+- **Pivot**: a case that needs a module that is not ported stays not ported yet, with the module named.
+- **Anchor**: census `config/python-need.csv`.
