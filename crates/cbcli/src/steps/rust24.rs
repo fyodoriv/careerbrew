@@ -5139,15 +5139,20 @@ fn pm_signals(store: &Store, root: &Path) -> Option<Vec<PmSignal>> {
     Some(out)
 }
 
-/// The pinned `calendar.now_utc()` in microseconds, when Python reads it
-/// for sure; None otherwise.
+/// The clock used by signal weights and their saved reset stamps.
 fn signal_now(store: &Store) -> Option<i128> {
     let settings = careerbrew_vault::settings::read_settings(store).ok()?;
     let settings = plain_map(&settings)?;
     if !clock_safe(settings) {
         return None;
     }
-    pinned_utc(settings).map(|secs| i128::from(secs) * 1_000_000)
+    match std::env::var("CAREERBREW_NOW") {
+        Ok(pin) if !pin.is_empty() => pinned_utc(settings).map(|secs| i128::from(secs) * 1_000_000),
+        Ok(_) | Err(std::env::VarError::NotPresent) => {
+            Some(i128::from(chrono::Utc::now().timestamp_micros()))
+        }
+        Err(_) => None,
+    }
 }
 
 /// `isoformat(timespec="seconds")` of a UTC time.
@@ -5398,10 +5403,15 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
         }
         data.retain(|(k, _)| !matches!(k, Canon::Str(k) if *k == key));
         data.push((Canon::Str(key), Canon::Str(stamp)));
-        store.prepare_write_key().ok()?;
-        store
-            .write_json(&ctx.root.join("day/pm-resets.json"), &Canon::Map(data))
-            .ok()?;
+        if store
+            .prepare_write_key()
+            .and_then(|()| {
+                store.write_json(&ctx.root.join("day/pm-resets.json"), &Canon::Map(data))
+            })
+            .is_err()
+        {
+            return said("error: could not save the PM signal reset\n".to_owned(), 2);
+        }
         return signals_reset_done(ctx, kind, source, i64::try_from(had).ok()?, true);
     }
     let counts = inbox_counts(store, &ctx.root, Some(now))?;
@@ -5426,10 +5436,16 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
             .collect(),
     );
     let top = Canon::Map(vec![(Canon::Str("resets".to_owned()), map)]);
-    store.prepare_write_key().ok()?;
-    store
-        .write_json(&ctx.root.join("day/signal-resets.json"), &top)
-        .ok()?;
+    if store
+        .prepare_write_key()
+        .and_then(|()| store.write_json(&ctx.root.join("day/signal-resets.json"), &top))
+        .is_err()
+    {
+        return said(
+            "error: could not save the inbox signal reset\n".to_owned(),
+            2,
+        );
+    }
     signals_reset_done(ctx, kind, source, n, false)
 }
 
