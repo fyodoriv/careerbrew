@@ -12595,5 +12595,6 @@ Inbox decisions read the rebuild inputs and confirm the current suggestions
 under the inbox lock. A request that waited for another writer checks the
 saved state it will act on. If the native day-log child cannot finish after a
 write, the web server stops with an error. A clean refusal can still hand off.
-An unreadable or malformed PM delivery record returns HTTP 409 before the
-server attempts to send. The owner can check the earlier delivery first.
+An unreadable or malformed PM delivery record returns HTTP 503 before the
+server attempts to send. The page asks for a second send only when the server
+reports a duplicate with HTTP 409.
