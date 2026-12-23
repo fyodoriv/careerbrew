@@ -1902,6 +1902,14 @@ pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
 ) -> Option<Vec<(Canon, Canon)>> {
+    read_projects(store, path, false)
+}
+
+fn read_projects(
+    store: &careerbrew_vault::store::Store,
+    path: &Path,
+    allow_flow: bool,
+) -> Option<Vec<(Canon, Canon)>> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
@@ -1909,10 +1917,14 @@ pub(super) fn projects_load(
         return Some(Vec::new());
     };
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    // Tags and aliases do not round-trip. Ordinary punctuation in saved text does.
-    if crate::pyyaml::safe_dump(&data)? != text {
+    let data = if crate::pyyaml::safe_dump(&data)? == text {
+        data
+    } else if allow_flow {
+        // The edit parser accepts flow maps and rejects duplicate keys, anchors and tags.
+        careerbrew_vault::json_yaml::settings_for_sync(&text).ok()?
+    } else {
         return None;
-    }
+    };
     let top = map_or_empty(Some(&data))?;
     let projects = map_or_empty(pget(&top, "projects").ok()?)?;
     // Distinct text names: `records().get(name)` then finds the one entry.
@@ -2022,12 +2034,12 @@ struct PromiseFiles {
     projects: Vec<(Canon, Canon)>,
 }
 
-fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
+fn promise_files(ctx: &Ctx, allow_flow: bool) -> Option<PromiseFiles> {
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = projects_load(&context.store(), &path)?;
+    let projects = read_projects(&context.store(), &path, allow_flow)?;
     Some(PromiseFiles {
         context,
         path,
@@ -2035,13 +2047,14 @@ fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
     })
 }
 
-/// Saves `{"projects": projects}` as `projects._save` does. The text is
-/// built before the lock is taken, so a refusal never follows a write.
-fn promise_save(files: &PromiseFiles, projects: Vec<(Canon, Canon)>) -> Option<()> {
+/// Save the ledger while the caller holds its lock.
+fn promise_save(
+    files: &PromiseFiles,
+    projects: Vec<(Canon, Canon)>,
+) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let text =
         crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(projects))]))?;
-    let _lock = projects_lock(&files.path)?;
-    files.context.store().write_text(&files.path, &text).ok()
+    Some(files.context.store().write_text(&files.path, &text))
 }
 
 fn with_project(
@@ -2061,11 +2074,32 @@ fn with_project(
 
 fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     let name = args.text("name")?;
-    let files = promise_files(ctx)?;
-    let mut p = match promise_record(&files.projects, name) {
+    let files = promise_files(ctx, false)?;
+    if let Err(outcome) = promise_record(&files.projects, name) {
+        return outcome;
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = projects_load(&files.context.store(), &files.path)?;
+    let p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
+    if promise_save(
+        &files,
+        with_project(&projects, name, closed_promise(p, how)?),
+    )?
+    .is_err()
+    {
+        return Some(fail("could not close the promise", "US-99"));
+    }
+    promise_event(ctx, how);
+    Some(out(
+        format!("promise {name} {how}: it left Commitments and the handoff\n"),
+        0,
+    ))
+}
+
+fn closed_promise(mut p: Vec<(Canon, Canon)>, how: &str) -> Option<Vec<(Canon, Canon)>> {
     // `{**{k: v for k, v in promise.items() if k not in (...)}, "closed": how}`.
     let mut promise = map_or_empty(pget(&p, "promise").ok()?)?;
     promise.retain(
@@ -2074,12 +2108,7 @@ fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     pset(&mut promise, "closed", ckey(how));
     pset(&mut p, "promise", Canon::Map(promise));
     pset(&mut p, "archived_at", Canon::Str(utc_stamp()));
-    promise_save(&files, with_project(&files.projects, name, p))?;
-    promise_event(ctx, how);
-    Some(out(
-        format!("promise {name} {how}: it left Commitments and the handoff\n"),
-        0,
-    ))
+    Some(p)
 }
 
 /// The characters `str.split()` and `str.strip()` treat as whitespace.
@@ -2095,16 +2124,28 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !PROMISE_STEPS.contains(&which) {
         return None;
     }
-    let files = promise_files(ctx)?;
-    let mut p = match promise_record(&files.projects, name) {
+    let files = promise_files(ctx, false)?;
+    let before = match promise_record(&files.projects, name) {
+        Ok(p) => p,
+        Err(outcome) => return outcome,
+    };
+    let closed = || {
+        fail(
+            &format!("{name} is closed (open it again: careerbrew work project unarchive {name})"),
+            "US-99",
+        )
+    };
+    if ptruthy(pget(&before, "archived_at").ok()?)? {
+        return Some(closed());
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = projects_load(&files.context.store(), &files.path)?;
+    let mut p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
     if ptruthy(pget(&p, "archived_at").ok()?)? {
-        return Some(fail(
-            &format!("{name} is closed (open it again: careerbrew work project unarchive {name})"),
-            "US-99",
-        ));
+        return Some(closed());
     }
     // `projects.label(text, "a step note", UPDATE_MAX)`, then the empty
     // check: both raise inside `locked()`, which has made the lock file.
@@ -2127,7 +2168,6 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return None,
     };
     if let Some(problem) = problem {
-        projects_lock(&files.path)?;
         return Some(fail(&problem, "US-99"));
     }
     pset(&mut steps, which, Canon::Str(at.clone()));
@@ -2149,7 +2189,9 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let keep = updates.len().saturating_sub(UPDATES_KEPT);
     updates.drain(..keep);
     pset(&mut p, "updates", Canon::List(updates));
-    promise_save(&files, with_project(&files.projects, name, p))?;
+    if promise_save(&files, with_project(&projects, name, p))?.is_err() {
+        return Some(fail("could not save the promise step", "US-99"));
+    }
     promise_event(ctx, which);
     Some(out(
         format!("promise {name}: {which} recorded; next: {next}\n"),
@@ -2516,7 +2558,9 @@ fn promise_add_record(
     let mut every = projects;
     every.push((ckey(&name), record));
     let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
-    context.store().write_text(path, &text).ok()?;
+    if context.store().write_text(path, &text).is_err() {
+        return Some(fail("could not save the promise", "US-99"));
+    }
     promise_event(ctx, "add");
     Some(out(
         format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
@@ -3374,39 +3418,37 @@ fn handoff_promise_done(
     if !ctx.plugins_present() {
         ctx.terminal_write()?;
     }
-    let files = promise_files(ctx)?;
-    let projects = match promise_record(&files.projects, name) {
-        Ok(mut p) => {
-            let mut promise = map_or_empty(pget(&p, "promise").ok()?)?;
-            promise.retain(
-                |(k, _)| !matches!(k, Canon::Str(k) if k == "pm_removed" || k == "manual_kept_day"),
-            );
-            pset(&mut promise, "closed", ckey("done"));
-            pset(&mut p, "promise", Canon::Map(promise));
-            pset(&mut p, "archived_at", Canon::Str(utc_stamp()));
-            let projects = with_project(&files.projects, name, p);
-            // `promise_save` dumps again; check it can before any write.
-            crate::pyyaml::safe_dump(&Canon::Map(vec![(
-                ckey("projects"),
-                Canon::Map(projects.clone()),
-            )]))?;
-            Some(projects)
-        }
-        Err(Some(_)) => None,
-        Err(None) => return None,
-    };
+    let files = promise_files(ctx, true)?;
+    if matches!(promise_record(&files.projects, name), Err(None)) {
+        return None;
+    }
     if !matches!(
         careerbrew_vault::lock::with_lock(path, || handoff_load(store, path)),
         Ok(Some(_))
     ) {
         return handoff_fail("could not check the handoff");
     }
-    let Some(projects) = projects else {
-        return handoff_fail(&format!(
+    let missing = || {
+        handoff_fail(&format!(
             "no promise {name} (see: careerbrew work promise list)"
-        ));
+        ))
     };
-    if promise_save(&files, projects).is_none() {
+    if promise_record(&files.projects, name).is_err() {
+        return missing();
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
+    let p = match promise_record(&projects, name) {
+        Ok(p) => p,
+        Err(Some(_)) => return missing(),
+        Err(None) => return None,
+    };
+    if promise_save(
+        &files,
+        with_project(&projects, name, closed_promise(p, "done")?),
+    )?
+    .is_err()
+    {
         return handoff_fail("could not close the promise");
     }
     promise_event(ctx, "done");
@@ -3804,9 +3846,12 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     }
     let store = plan.context.store();
     let path = root.join(&rel);
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     if !stored_plan(&store, &path)? {
         let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
-        store.write_text_if_changed(&path, &text).ok()?;
+        if store.write_text_if_changed(&path, &text).is_err() {
+            return Some(fail("could not save the plan", "US-24"));
+        }
         plan_event(ctx, DAY_PLAN_EVENT, "");
     }
     Some(out(
@@ -3881,11 +3926,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         };
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
-        if context
-            .store()
-            .write_json_if_changed(&path, &record)
-            .is_err()
-        {
+        if replace_plan(&context.store(), &path, &record)?.is_err() {
             return Some(out(
                 "error: could not save the plan (breaks US-24)\n".into(),
                 1,
@@ -3896,7 +3937,10 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         if let Some((run, terms, now)) = page {
             // The page holds the step lines.
             let Some(page_output) = finish_page(root, &run, &terms, now) else {
-                return Some(out("error: could not write the plan page (breaks US-24)\n".into(), 1));
+                return Some(out(
+                    "error: could not write the plan page (breaks US-24)\n".into(),
+                    1,
+                ));
             };
             line = page_output;
         }
@@ -3926,7 +3970,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         return None;
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
-    let text = empty_plan(&day, free);
+    let record = careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?;
     // The page's terms and time, read and checked before the first write.
     let pages = if plan.run_pages_off {
         None
@@ -3935,14 +3979,15 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     } else {
         return None;
     };
-    plan.context
-        .store()
-        .write_text_if_changed(&path, &text)
-        .ok()?;
+    if replace_plan(&plan.context.store(), &path, &record)?.is_err() {
+        return Some(fail("could not save the plan", "US-24"));
+    }
     plan_event(ctx, DAY_PLAN_EVENT, "");
     if let Some((terms, now)) = pages {
         let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
-        let text = finish_page(root, &run, &terms, now)?;
+        let Some(text) = finish_page(root, &run, &terms, now) else {
+            return Some(fail("could not write the plan page", "US-24"));
+        };
         return Some(plan_output(ctx, started, text));
     }
     Some(plan_output(
@@ -3953,6 +3998,21 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             focus(free)
         ),
     ))
+}
+
+/// Keep the stored blocks when the only change is when they would start.
+fn replace_plan(
+    store: &careerbrew_vault::store::Store,
+    path: &Path,
+    plan: &Canon,
+) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
+    let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
+    let saved = store.read_json(path, Canon::Null, false).ok()?;
+    Some(if careerbrew_day::planner::same_plan(&saved, plan)? {
+        Ok(())
+    } else {
+        store.write_json(path, plan)
+    })
 }
 
 /// `report.finish`: writes the page, logs it, and returns the two lines.

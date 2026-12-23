@@ -243,7 +243,24 @@ pub fn keys(title: &str, repo: &str, link: &str, project: &str, entries: &[Value
 
 fn compile_pattern(pattern: &str) -> std::result::Result<glob::Pattern, glob::PatternError> {
     let mut joined = String::with_capacity(pattern.len());
-    for ch in pattern.to_lowercase().chars() {
+    let lower = pattern.to_lowercase();
+    let mut chars = lower.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '[' {
+            // fnmatch treats an open bracket as text unless a class has a closing bracket.
+            let rest = chars.as_str();
+            let members = rest.strip_prefix('!').unwrap_or(rest);
+            let tail = members.strip_prefix(']').unwrap_or(members);
+            if let Some(end) = tail.find(']') {
+                let len = rest.len() - tail.len() + end + 1;
+                joined.push('[');
+                joined.push_str(&rest[..len]);
+                chars = rest[len..].chars();
+            } else {
+                joined.push_str("[[]");
+            }
+            continue;
+        }
         if ch != '*' || !joined.ends_with('*') {
             joined.push(ch);
         }

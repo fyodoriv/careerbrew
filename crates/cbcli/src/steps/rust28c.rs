@@ -171,8 +171,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Only a local-default PM send can use the full preview.
     let send_owner = name == "day.send" && !hidden && local_defaults();
     let served = if owner {
-            std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-                && super::unowned::utf8_stdout()
+        std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && super::unowned::utf8_stdout()
     } else {
         hidden || send_owner
     };
@@ -634,7 +633,6 @@ fn grade_saved_day(
     if pm.remember(&ctx.root).is_err() {
         return failure("could not keep the draft for grading");
     }
-    grade_event(ctx, &tagged);
     finish_grade(
         args,
         ctx,
@@ -1116,6 +1114,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("day/plan.json")).ok()?;
     let (today, home, planner, parts) = today_focus(ctx, &store)?;
     let errors = planner.inputs.calendar.errors.len();
     let window = match planner.moment(today.day.0, today.now) {
@@ -1186,7 +1185,11 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             _ => gate.reason.clone(),
         };
         let title = if show && matches!(home.plan, Plan::Kept(..)) {
-            home.block_titles.iter().find(|(id, _)| *id == gate.id)?.1.as_str()
+            home.block_titles
+                .iter()
+                .find(|(id, _)| *id == gate.id)?
+                .1
+                .as_str()
         } else {
             &gate.title
         };
@@ -1227,7 +1230,9 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     };
     // The caller redacts line by line. Python passes each message as a whole.
     let title = if show { title } else { "" };
-    if [id, &reason, title].iter().any(|text| text.contains(['\n', '\r']))
+    if [id, &reason, title]
+        .iter()
+        .any(|text| text.contains(['\n', '\r']))
         && !ctx.say_terms()?.is_empty()
     {
         return None;
@@ -1331,6 +1336,10 @@ fn focus_writes(
     // The write comes first: a failed one must leave no row.
     if let Some((canon, _)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
+        let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+        if path.exists() {
+            return None;
+        }
         store.write_json_if_changed(&path, canon).ok()?;
     }
     calendar_errors(ctx, errors, 1);
@@ -1439,7 +1448,10 @@ fn focus_tasks(
     // No workday at all refuses, before a write.
     let reads = week_reads(planner, day_plan)?;
     if focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts).is_none() {
-        return Some(super::rust16::fail("could not save the focus plan", "US-24"));
+        return Some(super::rust16::fail(
+            "could not save the focus plan",
+            "US-24",
+        ));
     }
     calendar_errors(ctx, planner.inputs.calendar.errors.len(), reads);
     emit(

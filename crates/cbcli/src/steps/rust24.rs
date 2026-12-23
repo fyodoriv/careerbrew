@@ -5379,20 +5379,21 @@ fn pm_label_days(rows: &[Pairs], key: &str) -> usize {
 
 /// `signals.reset(kind, source)` and its line in either home.
 fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<Outcome> {
-    if !printable(kind) || !printable(source) {
+    let pm = SIGNAL_PM_KINDS.contains(&kind);
+    let pm_label =
+        pm && super::unowned::utf8_stdout() && !source.chars().any(|ch| odd_char(ch) || ch == '\n');
+    if !printable(kind) || !(printable(source) || pm_label) {
         return None;
     }
     let now = signal_now(store)?;
     let stamp = utc_iso_seconds(now)?;
-    if SIGNAL_PM_KINDS.contains(&kind) {
+    if pm {
         let rows = pm_rows(store, &ctx.root)?;
-        let mut data = pm_resets(store, &ctx.root)?;
         let key = careerbrew_day::pm_learn::norm(source);
-        if !printable(&key) {
-            return None;
-        }
-        let had = pm_label_days(&rows, &key);
-        make_dirs(&ctx.root, &["day"])?;
+        let had = i64::try_from(pm_label_days(&rows, &key)).ok()?;
+        let path = ctx.root.join("day/pm-resets.json");
+        let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
+        let mut data = pm_resets(store, &ctx.root)?;
         if had == 0 {
             return cli_error(
                 ctx,
@@ -5405,18 +5406,17 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
         data.push((Canon::Str(key), Canon::Str(stamp)));
         if store
             .prepare_write_key()
-            .and_then(|()| {
-                store.write_json(&ctx.root.join("day/pm-resets.json"), &Canon::Map(data))
-            })
+            .and_then(|()| store.write_json(&path, &Canon::Map(data)))
             .is_err()
         {
             return said("error: could not save the PM signal reset\n".to_owned(), 2);
         }
-        return signals_reset_done(ctx, kind, source, i64::try_from(had).ok()?, true);
+        return signals_reset_done(ctx, kind, source, had, true);
     }
+    let path = ctx.root.join("day/signal-resets.json");
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let counts = inbox_counts(store, &ctx.root, Some(now))?;
     let mut resets = signal_resets(store, &ctx.root)?;
-    make_dirs(&ctx.root, &["day"])?;
     let Some((_, had)) = counts.iter().find(|((k, s), _)| k == kind && s == source) else {
         return cli_error(
             ctx,
@@ -5438,7 +5438,7 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
     let top = Canon::Map(vec![(Canon::Str("resets".to_owned()), map)]);
     if store
         .prepare_write_key()
-        .and_then(|()| store.write_json(&ctx.root.join("day/signal-resets.json"), &top))
+        .and_then(|()| store.write_json(&path, &top))
         .is_err()
     {
         return said(

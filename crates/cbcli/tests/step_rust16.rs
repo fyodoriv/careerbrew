@@ -2791,11 +2791,12 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
-    // The read-only handoff accepts a project file written in flow style.
+    // Handoff reads and promise closure accept a project file in flow style.
     let flow = prepare_setup(&PROMISES_FLOW);
     for args in [
         &["day", "handoff", "show"][..],
         &["day", "handoff", "show", "--json"],
+        &["day", "handoff", "done", "promise-aaaa1111"],
     ] {
         assert_same(&flow, args, true, label);
     }
@@ -2842,6 +2843,44 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
+}
+
+#[test]
+fn closing_a_handoff_promise_keeps_a_writer_update() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = home.data.join("work/projects.yaml");
+    let held = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&projects))
+        .unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args(["day", "handoff", "done", "promise-aaaa1111"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let handoff_lock =
+        careerbrew_vault::lock::lock_path(&home.data.join("day/handoff-2026-11-20.json"));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !handoff_lock.exists() {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the handoff did not take its lock");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let updated = PROJECTS_YAML.replace("Review the synthetic plan", "Updated by another writer");
+    std::fs::write(&projects, updated).unwrap();
+    drop(held);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let saved = std::fs::read_to_string(projects).unwrap();
+    assert!(saved.contains("title: Updated by another writer"));
+    assert!(saved.contains("closed: done"));
 }
 
 /// Negative control: an added item and a missing id print, exit and write

@@ -3254,6 +3254,25 @@ fn signals_reset_on_the_real_clock_matches_python() {
     }
 }
 
+#[test]
+fn a_saved_pm_lesson_with_a_unicode_label_can_be_reset() {
+    strict(NOW);
+    let home = signals_home("signals-unicode-pm-label", false, false);
+    plant(
+        &home,
+        "day/pm-edits.jsonl",
+        &PM_EDITS.replace("Alpha", "Café"),
+    );
+    same(
+        &home,
+        &["signals", "reset", "cut", "Café"],
+        "reset the saved PM label",
+    );
+    let saved = std::fs::read_to_string(home.data.join("day/pm-resets.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert!(saved["café"].is_string());
+}
+
 /// Negative control: decisions and no decisions differ, and a reset
 /// writes the resets file.
 #[test]

@@ -777,6 +777,9 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         }
         _ => Vec::new(),
     };
+    if !project_priority::patterns_supported(&ranked_projects) {
+        return None;
+    }
     let linked = if ranked_projects.is_empty() {
         Map::new()
     } else {
@@ -1182,10 +1185,11 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     )?;
     let notes_path = ctx.root.join("work/standup-notes.json");
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
+    let window = when::iso(&w.range.start);
     let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
-    } else if current["window"] == when::iso(&w.range.start) {
-        current
+    } else if current["window"] == window {
+        current.clone()
     } else {
         Value::Null
     };
@@ -1195,10 +1199,6 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     {
         return None;
     }
-    let clear_notes = !careerbrew_career::truthy(notes.get("talk"))
-        && !careerbrew_career::truthy(notes.get("extra"))
-        && !notes["proof"].is_object()
-        && (save_notes || notes_path.is_file());
     let report = assembly::report(&ctx.root, &cfg, &w, &saved, &notes)?;
     for dir in ["work", "work/feed", "out"] {
         standup_dir_ok(&ctx.root.join(dir))?;
@@ -1380,6 +1380,18 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
             return Some(("error: could not prepare the standup folders\n".into(), 1));
         }
     }
+    let Ok(_notes_lock) = careerbrew_vault::lock::acquire_parent(&notes_path) else {
+        return Some(("error: could not check standup notes\n".into(), 1));
+    };
+    if save_notes {
+        let latest = careerbrew_career::read_json(&notes_path, Value::Null);
+        if !latest.is_ok_and(|latest| latest == current) {
+            return Some((
+                "error: standup notes changed while preparing the report; retry\n".into(),
+                1,
+            ));
+        }
+    }
     for (path, value, fields) in [
         (&rows_path, &saved, row_fields),
         (&notes_path, &notes, note_fields),
@@ -1391,11 +1403,20 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
             standup_emit(ctx, fields);
         }
     }
-    if clear_notes
-        && std::fs::remove_file(&notes_path)
-            .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
-    {
-        return Some(("error: could not clear expired standup notes\n".into(), 1));
+    if notes_path.is_file() {
+        let Ok(latest) = careerbrew_career::read_json(&notes_path, Value::Null) else {
+            return Some(("error: could not check standup notes\n".into(), 1));
+        };
+        let empty = latest["window"] != window
+            || (!careerbrew_career::truthy(latest.get("talk"))
+                && !careerbrew_career::truthy(latest.get("extra"))
+                && !latest["proof"].is_object());
+        if empty
+            && std::fs::remove_file(&notes_path)
+                .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+        {
+            return Some(("error: could not clear expired standup notes\n".into(), 1));
+        }
     }
     if std::fs::write(&page, html).is_err() {
         return Some(("error: could not write standup page\n".into(), 1));

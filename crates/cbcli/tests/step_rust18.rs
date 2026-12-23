@@ -590,7 +590,7 @@ fn work_standup_saved_work_and_input_fallback() {
             ("work/standup-notes.json", "{}"),
         ],
     });
-    refused(
+    same(
         &notes,
         &["work", "standup"],
         "work.standup agent notes file",
@@ -726,6 +726,48 @@ fn standup_clears_notes_from_the_previous_window() {
     });
     same(&home, &["work", "standup"], "standup clears expired notes");
     assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn standup_cleanup_keeps_notes_saved_while_building_the_report() {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-concurrent-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/standup.json", ROWS),
+            ("work/standup-notes.json", "{}"),
+        ],
+    });
+    let path = home.data.join("work/standup-notes.json");
+    let lock = careerbrew_vault::lock::acquire_parent(&path).unwrap();
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, &home);
+    let mut child = cmd
+        .args(["work", "standup"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !home.data.join("out").is_dir() {
+        if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("the standup did not reach report publication");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let notes = r#"{"window":"2026-11-19T10:00:00+00:00","talk":{"Export":["A new note"]},"extra":[],"proof":null}"#;
+    std::fs::write(&path, notes).unwrap();
+    drop(lock);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(std::fs::read_to_string(path).unwrap(), notes);
 }
 
 #[test]

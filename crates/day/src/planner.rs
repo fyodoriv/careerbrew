@@ -249,6 +249,69 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
+/// `planner._same_plan`: the same work, even when the clock moved both ends
+/// of every block. None for a saved time this cannot read as Python does.
+pub fn same_plan(saved: &Canon, plan: &Canon) -> Option<bool> {
+    let (Canon::Map(saved), Canon::Map(plan)) = (saved, plan) else {
+        return Some(false);
+    };
+    for key in [
+        "day",
+        "unplaced",
+        "meetings",
+        "calendar_connected",
+        "calendar_errors",
+    ] {
+        if field(saved, key) != field(plan, key) {
+            return Some(false);
+        }
+    }
+    let (Some(Canon::List(old)), Some(Canon::List(new))) =
+        (field(saved, "schedule"), field(plan, "schedule"))
+    else {
+        return Some(false);
+    };
+    if old.len() != new.len() {
+        return Some(false);
+    }
+    for (old, new) in old.iter().zip(new) {
+        let Canon::Map(old_fields) = old else {
+            return Some(false);
+        };
+        if field(old_fields, "start").is_none() || field(old_fields, "end").is_none() {
+            return Some(false);
+        }
+        if work(old)? != work(new)? {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// A block without its two times, keys sorted, and its length in seconds.
+fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
+    let Canon::Map(pairs) = block else {
+        return None;
+    };
+    let at = |key: &str| {
+        let Canon::Str(text) = field(pairs, key)? else {
+            return None;
+        };
+        chrono::DateTime::parse_from_str(text, "%Y-%m-%dT%H:%M%:z").ok()
+    };
+    let mut fields = Vec::new();
+    for (key, value) in pairs {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        if key != "start" && key != "end" {
+            fields.push((key.as_str(), value));
+        }
+    }
+    fields.sort_by_key(|(key, _)| *key);
+    Some((fields, (at("end")? - at("start")?).num_seconds()))
+}
+
 impl Default for Inputs {
     fn default() -> Self {
         Inputs {
