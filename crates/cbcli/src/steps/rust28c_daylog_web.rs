@@ -182,8 +182,7 @@ fn run(dry: bool) -> Option<String> {
             via: saved.via,
             to: &saved.to,
             slack_source,
-            // `settings` accepts these values only.
-            ladder: ("generic-swe", "senior"),
+            ladder: (&saved.promotion.0, &saved.promotion.1),
         };
         let pm =
             pm_report::draft(&ctx.root, &saved.day, &settings, &saved.ranked, &workday).ok()?;

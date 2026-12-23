@@ -692,6 +692,11 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_populated_views.json
 !/crates/cbcli/tests/fixtures/web_plugin_daylog.json
 !/crates/cbcli/tests/fixtures/web_inbox_group_after_dismiss.json
+!/crates/cbcli/tests/fixtures/web_replacement_ladder.json
+!/crates/cbcli/tests/fixtures/web_promotion_daylog.json
+!/crates/cbcli/tests/fixtures/web_team_standup.json
+!/crates/cbcli/tests/fixtures/web_interview_unicode.json
+!/crates/cbcli/tests/fixtures/web_inbox_existing_source.json
 !/crates/cbcli/tests/fixtures/web_pm_send.json
 !/crates/cbcli/tests/step_day_send.rs
 !/crates/cbcli/tests/fixtures/day_send.json

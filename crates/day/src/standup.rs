@@ -18,6 +18,7 @@ pub struct StandupCfg {
     pub tz: String,
     pub proof_minutes: i64,
     pub me: Vec<String>,
+    ranked: Vec<Value>,
 }
 
 /// The window `standup.window` returns, as the report prints it.
@@ -41,7 +42,14 @@ fn strings(value: Option<&Value>) -> Option<Vec<String>> {
 /// `standup.window`'s settings, or None for a value Python could read
 /// another way or crash on.
 pub fn cfg(root: &Path) -> Option<StandupCfg> {
-    let settings = read_map_yaml(&root.join("settings.yaml"))?;
+    let mut settings = read_map_yaml(&root.join("settings.yaml"))?;
+    for (key, (value, _)) in careerbrew_career::strategy::team_layers(root)? {
+        if key.starts_with("standup_") || key == "project_priority" {
+            settings
+                .entry(key)
+                .or_insert_with(|| careerbrew_setup::value::from_canon(&value));
+        }
+    }
     let falsy = |key: &str| !careerbrew_career::truthy(settings.get(key));
     let days: Vec<i64> = match settings.get("standup_days") {
         None => vec![0, 1, 2, 3, 4],
@@ -94,9 +102,13 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
     } else {
         strings(settings.get("standup_me"))?
     };
-    if !falsy("project_priority") {
-        strings(settings.get("project_priority"))?;
-    }
+    let ranked = if falsy("project_priority") {
+        Vec::new()
+    } else {
+        let priority = settings.get("project_priority")?;
+        strings(Some(priority))?;
+        careerbrew_projects::project_priority::entries_from(priority)
+    };
     let tz = if falsy("standup_tz") {
         zone_name(root)?
     } else {
@@ -118,6 +130,7 @@ pub fn cfg(root: &Path) -> Option<StandupCfg> {
         tz,
         proof_minutes,
         me,
+        ranked,
     })
 }
 
@@ -233,7 +246,7 @@ pub fn report(
             notes,
             evidence: &jsonl(&root.join("work/evidence.jsonl"))?,
             feed: &jsonl(&root.join("work/feed/events.jsonl"))?,
-            ranked: &careerbrew_projects::project_priority::entries(root).ok()?,
+            ranked: &cfg.ranked,
             me: &cfg.me,
         },
     )

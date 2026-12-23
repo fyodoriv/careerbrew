@@ -249,6 +249,45 @@ fn ranked_and_empty_project_accepts_match_python() {
 }
 
 #[test]
+fn accepting_an_attached_source_matches_python() {
+    let record = fixture();
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
+    let home = Home::new(&record, "plain");
+    let route = case["route"].as_str().unwrap();
+    for (name, text) in case["before"].as_object().unwrap() {
+        home.write(name, text.as_str().unwrap());
+    }
+    let (status, answer) = served(&home.post(route, &json!({})));
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(answer, case["answer"].as_str().unwrap());
+    assert_eq!(home.files(), case["files"]);
+    assert_eq!(home.events(), case["events"]);
+}
+
+#[test]
+fn an_unattached_source_hands_over_unwritten() {
+    let record = fixture();
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_inbox_existing_source.json")).unwrap();
+    let home = Home::new(&record, "plain");
+    home.write(
+        "day/inbox.json",
+        case["before"]["day/inbox.json"].as_str().unwrap(),
+    );
+    home.write(
+        "work/projects.yaml",
+        "projects:\n  sample: {title: Sample, tasks: [], sources: []}\n",
+    );
+    forwards(
+        &home,
+        case["route"].as_str().unwrap(),
+        &json!({}),
+        "the source still needs attaching",
+    );
+}
+
+#[test]
 fn an_open_priority_bracket_is_literal_during_acceptance() {
     let record = fixture();
     let home = Home::new(&record, "plain");

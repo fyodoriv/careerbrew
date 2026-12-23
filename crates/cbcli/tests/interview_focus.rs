@@ -55,8 +55,8 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
     .unwrap();
     // Each original case adds one company to the base catalog. Pooling all
     // three would change the frequencies used to build the default loop.
-    let install = |id: &str, extra: &str| {
-        let contents = format!("id: {id}\nname: {id}\nloop:\n  - step: recruiter-screen\n  - step: system-design\n{extra}");
+    let install = |id: &str, name: &str, extra: &str| {
+        let contents = format!("id: {id}\nname: {name}\nloop:\n  - step: recruiter-screen\n  - step: system-design\n{extra}");
         fs::write(plugin.join("company-rounds.yaml"), contents).unwrap();
         careerbrew_setup::plugins::add(&plugin, false).unwrap();
     };
@@ -67,7 +67,7 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
     let ctx = Ctx::from_env(&repo, seams).unwrap();
     let vault = Context::from_env().unwrap();
     let partial = "sample-partial";
-    install(partial, "");
+    install(partial, partial, "");
     let sourced = ["recruiter-screen", "system-design"];
     let (_, known, steps) = interview::loop_for(&vault, &base, partial, 3).unwrap();
     assert!(known);
@@ -111,7 +111,7 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
             ]),
         ),
     ] {
-        install(id, extra);
+        install(id, id, extra);
         let rounds = interview::rounds(&vault, &base, id).unwrap();
         assert!(rounds.uncovered.is_empty());
         assert!(!guide(&root, id).contains("Partial loop"));
@@ -127,15 +127,45 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
 
     install(
         "sample-web",
+        "sample-web",
         "complete: true\naliases: [Sample Relay Ltd.]\n",
     );
-    let path = "/api/interviews/Sample-Relay";
     let state = careerbrew_web::server::State::new(
         vault,
         8765,
         Some("synthetic".into()),
         repo.join("web/dist"),
     );
+    let expected = include_str!("fixtures/web_interview_alias.json");
+    assert_eq!(
+        detail(&state, "/api/interviews/Sample-Relay"),
+        serde_json::from_str::<Value>(expected).unwrap()
+    );
+
+    install(
+        "équipe-relay",
+        "Équipe Relay",
+        "complete: true\naliases: [Équipe des Routes Ltd.]\n",
+    );
+    fs::create_dir_all(root.join("prep")).unwrap();
+    fs::write(
+        root.join("prep/stale.json"),
+        r#"{"équipe relay":{"reason":"Synthetic loop changed"}}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("prep/équipe-relay.json"),
+        r#"{"runs":[{"score":73}]}"#,
+    )
+    .unwrap();
+    let expected: Value =
+        serde_json::from_str(include_str!("fixtures/web_interview_unicode.json")).unwrap();
+    for (route, body) in expected.as_object().unwrap() {
+        assert_eq!(detail(&state, route), *body, "{route}");
+    }
+}
+
+fn detail(state: &careerbrew_web::server::State, path: &str) -> Value {
     let request = careerbrew_web::http::Request {
         method: "GET".into(),
         target: path.into(),
@@ -149,7 +179,5 @@ fn only_study_focus_fills_the_gaps_in_a_partial_loop() {
         panic!("{path} handed over");
     };
     assert_eq!(answer.status, 200);
-    let body: Value = serde_json::from_slice(&answer.body).unwrap();
-    let expected = include_str!("fixtures/web_interview_alias.json");
-    assert_eq!(body, serde_json::from_str::<Value>(expected).unwrap());
+    serde_json::from_slice(&answer.body).unwrap()
 }

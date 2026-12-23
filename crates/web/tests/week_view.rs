@@ -278,7 +278,7 @@ fn cases() -> Vec<Case> {
         case("one-work-day", Same).file("settings.yaml", format!("{HOURS}work_days: [4]\n")),
         // Plugins and added knowledge.
         team(case("team-plugin", Same)),
-        case("ladder-plugin", Python)
+        case("ladder-plugin", Same)
             .file("plugins.lock.json", LOCK)
             .file(
                 MANIFEST,
@@ -288,7 +288,7 @@ fn cases() -> Vec<Case> {
         case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // Other inputs that the port does not serve.
         case("selected-team", Same).file("settings.yaml", selected.clone()),
-        case("missing-ladder", Python).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
+        case("missing-ladder", Same).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
         case("bad-link", Python).file(
             "work/tasks.yaml",
             "tasks:\n- {id: a, title: A, links: [1]}\n",

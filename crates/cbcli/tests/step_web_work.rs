@@ -336,6 +336,44 @@ fn work_answers_as_python_on_every_home() {
             queued_promise_close(&home);
         }
     }
+    team_standup();
+}
+
+fn team_standup() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/web_team_standup.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    for (name, text) in fixture["files"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    clock(PINNED, "UTC");
+    let state = State::new(
+        Context::from_env().unwrap(),
+        PORT,
+        Some(TOKEN.to_owned()),
+        "web/dist".into(),
+    );
+    let (body, _) = get_at(&state, "/api/standup").unwrap();
+    let expected = fixture["answer"]
+        .as_str()
+        .unwrap()
+        .replace("<data-root>", root.to_str().unwrap());
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        serde_json::from_str::<Value>(&expected).unwrap()
+    );
+    for (name, text) in fixture["files"].as_object().unwrap() {
+        assert_eq!(
+            std::fs::read_to_string(root.join(name)).unwrap(),
+            text.as_str().unwrap()
+        );
+    }
 }
 
 fn stored_inputs(home: &Home) {
