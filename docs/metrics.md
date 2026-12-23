@@ -23,9 +23,15 @@ Installs that answered yes send content-free counts (US-89, [`observability.md`]
 
 ## README proof
 
-`scripts/metrics.sh proof` measures the README's claims and writes `docs/proof/metrics.json` (value, unit, date, data kind, command, and a history per metric). It runs `cargo xtask proof collect`, then `cargo xtask proof render` and `cargo xtask proof check`. The final command fails if the README differs from the report or a required field is missing. Run it after a green `scripts/check.sh`, so the e2e results are fresh. Counts and rates only: never anything from `private/`. Real-use (field) totals are left out unless you set `PROOF_FIELD=1`, which is for your own copy: the committed file holds no machine's real use.
+`docs/proof/metrics.json` holds the README's claims (value, unit, date, data kind, command, and a history per metric), and the README Proof section is written from it. Every committed number comes from hosted CI and names its run id and runner OS. Refresh them (weekly, [`RECURRING.md`](../RECURRING.md)):
 
-Freshness on 2026-11-16: every number in `docs/proof/metrics.json` and the README Proof section keeps its old date (2026-10-26). A refresh needs a green local `scripts/check.sh` and `scripts/e2e.sh`, and local test runs are now blocked (tests run on hosted CI only, [`ci.md`](ci.md)). Field telemetry: the owner's manual check on 2026-11-17 00:36Z found 29 events sent and 29 counted. To reproduce: run `careerbrew telemetry send`, then a PostHog HogQL `count()` grouped by `distinct_id` with `created_at` in the send window, through `/api/projects/<id>/query/` ([`telemetry-tiles.md`](telemetry-tiles.md)).
+1. `gh workflow run ci.yml --ref <branch> -f part=proof`: one Linux job runs every story, then `scripts/metrics.sh proof print` puts the report in its log. A red story, a failed command or a missing input fails the job.
+2. `scripts/metrics.sh proof <run-id>`: takes a report only from a run that succeeded, renders and checks copies, then replaces `docs/proof/metrics.json` and the README section together, or neither.
+3. Commit both files.
+
+`cargo xtask proof check` fails if the README differs from the report or a required field is missing. The multi-day gate pass rate is gone (issue #310): one hosted run holds no record of earlier days. Counts and rates only: never anything from `private/`. `scripts/metrics.sh proof` with no argument still collects on your own computer, and `PROOF_FIELD=1` adds your real-use totals there: that copy is yours, do not commit it.
+
+Field telemetry: the owner's manual check on 2026-11-17 00:36Z found 29 events sent and 29 counted. To reproduce: run `careerbrew telemetry send`, then a PostHog HogQL `count()` grouped by `distinct_id` with `created_at` in the send window, through `/api/projects/<id>/query/` ([`telemetry-tiles.md`](telemetry-tiles.md)).
 
 ## Capability coverage (build metric)
 

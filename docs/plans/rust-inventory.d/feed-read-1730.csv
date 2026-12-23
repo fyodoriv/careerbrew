@@ -1,0 +1,1 @@
+crates/cbcli/tests/step_feed_read.rs,keep-native,rust-00,native CLI parity cases for work feed show and links with stored events: piped and terminal; with and without sensitive terms
