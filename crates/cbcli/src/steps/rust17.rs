@@ -270,11 +270,12 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
             } else {
                 "%Y-%m-%dT%H:%M:%S%.f"
             };
+            // Python attaches the zone with fold=0 when the local hour repeats.
             Some(
                 NaiveDateTime::parse_from_str(text, format)
                     .ok()?
                     .and_local_timezone(zone)
-                    .single()?,
+                    .earliest()?,
             )
         };
         if at.is_some_and(|local| !(1..=9999).contains(&local.year())) {
@@ -694,9 +695,10 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => careerbrew_workday::today().to_string(),
     };
     let file = args.text("file")?;
-    if file.is_empty() || file.starts_with('~') {
+    if file.is_empty() {
         return None;
     }
+    let file = crate::events::expand_user(file, std::env::var("HOME").ok())?;
     // `Path.read_text(encoding="utf-8")`: a read or decode error is
     // Python's to report.
     let bytes = std::fs::read(file).ok()?;

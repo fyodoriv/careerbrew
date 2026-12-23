@@ -3057,7 +3057,7 @@ fn evidence_ok(evidence: &str) -> Option<bool> {
     let Some(rest) = evidence.strip_prefix("https://") else {
         return Some(false);
     };
-    if !evidence.is_ascii() || evidence.contains(['[', ']']) {
+    if !evidence.is_ascii() {
         return None;
     }
     // `str.isspace` on ASCII: `\t` to `\r`, `\x1c` to `\x1f` and the space.
@@ -3072,6 +3072,14 @@ fn evidence_ok(evidence: &str) -> Option<bool> {
     // the host follows the last `@` and ends at the first `:`.
     let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
     let host = netloc.rsplit('@').next().unwrap_or("");
+    if netloc.contains(['[', ']']) {
+        let (address, tail) = host.strip_prefix('[')?.split_once(']')?;
+        if tail.contains(['[', ']']) || !(tail.is_empty() || tail.starts_with(':')) {
+            return None;
+        }
+        address.parse::<std::net::Ipv6Addr>().ok()?;
+        return Some(true);
+    }
     Some(!host.split(':').next().unwrap_or("").is_empty())
 }
 

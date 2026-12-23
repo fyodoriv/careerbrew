@@ -1914,6 +1914,7 @@ fn route302_question_stamp() {
     });
     for (label, evidence) in [
         ("stamped", "https://example.com/evidence/1"),
+        ("IPv6 evidence", "https://[2001:db8::1]:443/evidence"),
         ("plain http", "http://example.com/evidence/1"),
         ("no host", "https://"),
         ("port only", "https://user@:443/evidence"),
@@ -1932,7 +1933,7 @@ fn route302_question_stamp() {
         true,
         "no matching question",
     );
-    // `urlsplit` raises on a bracketed host: Python prints its own error.
+    // `urlsplit` raises for a malformed bracketed host.
     assert!(!assert_same(
         &asked,
         &stamp(ASKED_ID, "https://[::1/evidence"),

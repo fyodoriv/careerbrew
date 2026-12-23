@@ -110,6 +110,56 @@ fn day_results_shows_titles_with_minute_precision_timestamps() {
     );
 }
 
+#[test]
+fn day_results_orders_the_first_occurrence_of_an_ambiguous_local_time() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-repeated-hour",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/New_York\n"),
+            (
+                "day/2026-11-01.jsonl",
+                concat!(
+                    r#"{"kind":"note","id":"second","title":"Second occurrence","at":"2026-11-01T01:05:00-05:00"}"#,
+                    "\n",
+                    r#"{"kind":"note","id":"first","title":"First occurrence","at":"2026-11-01T01:30:00"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show", "--date", "2026-11-01"];
+    common::assert_same_tty(&home, &args, "repeated local hour");
+    assert!(common::native_terminal(&home, &args)
+        .stdout
+        .contains("- 01:30 [note] First occurrence\n- 01:05 [note] Second occurrence"));
+}
+
+#[test]
+fn day_pm_sent_expands_a_home_relative_file() {
+    strict(NOW);
+    let home = prepare_setup(&EMPTY);
+    let snapshot_home = home
+        .home
+        .parent()
+        .unwrap()
+        .with_file_name("snap")
+        .join("home");
+    std::fs::write(
+        snapshot_home.join("sent.txt"),
+        "Tomorrow\n- Synthetic follow-up\n",
+    )
+    .unwrap();
+    common::assert_same(
+        &home,
+        &["day", "pm-sent", "~/sent.txt"],
+        true,
+        "home-relative sent PM update",
+    );
+}
+
 fn checked_pair(home: &Home, side: Side) -> Observed {
     let mut got = common::observe_tty(home, PAIR, &side);
     assert_eq!(got.code, Some(0));
