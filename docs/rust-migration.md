@@ -7296,6 +7296,10 @@ The extra reinstall case reads the prior lock through the vault before staging.
 On Linux, all four reinstalls matched Python. Both sealed locks stayed encrypted,
 and both key failures left the prior lock and installed files in place.
 
+The focused suite also checks one reinstall without a pinned clock.
+It must exit 0, preserve the first install time and save a UTC timestamp
+within the run. Stop on one fallback or one timestamp outside that interval.
+
 #### Machine and review redaction checks (#1282)
 
 - **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
