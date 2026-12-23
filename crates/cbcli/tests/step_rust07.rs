@@ -1197,3 +1197,44 @@ fn init_and_machine_set_match_python_in_a_plugin_home() {
         "no origin in lock",
     );
 }
+
+#[test]
+fn signed_plugin_release_add_refresh_and_update_match_python() {
+    strict(NOW);
+    let mut signed = signed_home::snapshot(true);
+    signed.path.push_str(":/usr/bin:/bin");
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &signed.data,
+            std::path::Path::new(&signed.key),
+            create,
+        )
+    };
+    let store = careerbrew_vault::store::Store::new(&signed.data, true, &keys);
+    let release = store
+        .read_text(&signed.data.join("plugins.lock.json"), None, false)
+        .unwrap()
+        .unwrap();
+    let release: serde_json::Value = serde_json::from_str(&release).unwrap();
+    let entry = &release["plugins"]["demo"];
+    let source = format!("{}@v1", entry["source"].as_str().unwrap());
+    let signer = entry["signer"].as_str().unwrap();
+    let fresh = prepare_setup(&Setup {
+        id: "signed-release-add",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    assert!(assert_same(
+        &fresh,
+        &["plugin", "add", &source, "--signer", signer],
+        true,
+        "signed release add"
+    ));
+    for args in [
+        &["plugin", "refresh"][..],
+        &["plugin", "update", "demo", "v1"],
+        &["plugin", "update", "demo", "no-release"],
+    ] {
+        assert!(assert_same(&signed, args, true, "signed release install"));
+    }
+}

@@ -12577,4 +12577,8 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-plugin-sources -f part=native-cli` on synthetic local Git repositories and release tags.
 - **Success**: 0 plugin file or metadata differences for supported releases and 0 changes to the installed plugin on a verification failure.
 - **Pivot**: At 1 mismatch or unverified install, keep the affected input class open.
-- **Anchor**: https://github.com/fyodoriv/careerbrew/issues/1834
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+The Git installer checks an SSH-signed annotated tag against the trusted signer before selecting its commit.
+Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
+A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.

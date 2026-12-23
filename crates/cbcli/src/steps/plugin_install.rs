@@ -47,7 +47,7 @@ fn absent(path: &Path) -> bool {
 /// Every entry under `dir` (relative to `base`), each folder before its
 /// contents, leaving out `.git` as `ignore_patterns(".git")` does. None on a
 /// link, a special file or a non-UTF-8 name.
-fn tree(base: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
+fn tree(base: &Path, dir: &Path, include_git: bool, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
     let mut entries: Vec<PathBuf> = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
         entries.push(entry.ok()?.path());
@@ -55,14 +55,14 @@ fn tree(base: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
     entries.sort();
     for path in entries {
         let name = path.file_name()?.to_str()?;
-        if name == ".git" {
+        if name == ".git" && !include_git {
             continue;
         }
         let relative = path.strip_prefix(base).ok()?.to_path_buf();
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
             out.push((relative, true));
-            tree(base, &path, out)?;
+            tree(base, &path, include_git, out)?;
         } else if meta.is_file() {
             out.push((relative, false));
         } else {
@@ -110,15 +110,16 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
     if !empty_lock(ctx, &store)? {
         return None;
     }
-    prepare_source(ctx, &store, source, allow_exec, None)
+    prepare_source(ctx, &store, source, allow_exec, None, false)
 }
 
-fn prepare_source(
+pub(super) fn prepare_source(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
     source: &str,
     allow_exec: bool,
     refresh: Option<(&str, &str)>,
+    include_git: bool,
 ) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
     if !expanded.starts_with('/') || !expanded.is_ascii() {
@@ -135,7 +136,7 @@ fn prepare_source(
         return None;
     }
     let mut entries = Vec::new();
-    tree(&source_path, &source_path, &mut entries)?;
+    tree(&source_path, &source_path, include_git, &mut entries)?;
     let manifest_path = source_path.join(careerbrew_setup::plugins::MANIFEST);
     if !std::fs::symlink_metadata(&manifest_path).ok()?.is_file() {
         return None;
@@ -160,6 +161,9 @@ fn prepare_source(
         }
     }
     let plugins = ctx.root.join("plugins");
+    if !absent(&plugins) && !std::fs::symlink_metadata(&plugins).ok()?.is_dir() {
+        return None;
+    }
     match refresh {
         Some((expected, _)) if name != expected || local_text != source => return None,
         None if !absent(&plugins.join(&name)) => return None,
@@ -173,10 +177,11 @@ fn prepare_source(
             return None;
         }
     }
-    if refresh.is_some() && manifest.get("team_settings").is_some() {
-        return None;
-    }
-    let settings_text = settings_after(ctx, store, &manifest)?;
+    let settings_text = if manifest.get("team_settings").is_some() {
+        None
+    } else {
+        settings_after(ctx, store, &manifest)?
+    };
     Some(Prepared {
         source: source_path,
         entries,
@@ -274,6 +279,25 @@ impl Prepared {
 
     /// The writes of `plugins.add`, in Python's order.
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
+        self.apply_source(ctx, "local-folder", s(&self.local_text), std::iter::empty())
+    }
+
+    pub(super) fn apply_git(
+        &self,
+        ctx: &Ctx,
+        source: &str,
+        release_fields: impl Iterator<Item = (Canon, Canon)>,
+    ) -> Option<()> {
+        self.apply_source(ctx, source, Canon::Null, release_fields)
+    }
+
+    fn apply_source(
+        &self,
+        ctx: &Ctx,
+        source: &str,
+        local: Canon,
+        release_fields: impl Iterator<Item = (Canon, Canon)>,
+    ) -> Option<()> {
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
         let store = vault.store();
         let plugins = ctx.root.join("plugins");
@@ -326,11 +350,11 @@ impl Prepared {
         }
         let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
         let now = install_stamp();
-        let entry = Canon::Map(vec![
+        let mut entry = vec![
             (s("name"), s(&self.name)),
             (s("version"), s(&self.version)),
-            (s("source"), s("local-folder")),
-            (s("local_path"), s(&self.local_text)),
+            (s("source"), s(source)),
+            (s("local_path"), local),
             (s("tree_sha256"), s(&tree_sha)),
             (s("installed_at"), s(&now)),
             (
@@ -341,10 +365,11 @@ impl Prepared {
             (s("extends"), Canon::Null),
             (s("commands"), Canon::List(Vec::new())),
             (s("origin"), s(&format!("plugin:{}", self.name))),
-        ]);
+        ];
+        entry.extend(release_fields);
         let lock = Canon::Map(vec![(
             s("plugins"),
-            Canon::Map(vec![(s(&self.name), entry)]),
+            Canon::Map(vec![(s(&self.name), Canon::Map(entry))]),
         )]);
         store
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
@@ -385,7 +410,7 @@ pub(super) fn serve_refresh(
     allow_exec: bool,
     first: &str,
 ) -> Option<Outcome> {
-    let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)))?;
+    let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), false)?;
     prepared.terms_after(ctx)?;
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.

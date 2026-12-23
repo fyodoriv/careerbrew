@@ -56,16 +56,42 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "plugin.update" => check_release(ctx, args.text("name")?),
+        "plugin.update" => check_release(ctx, args.text("name")?, args.text("tag")?),
         "settings.team" => select_team(ctx, args.text("name")?),
         "init" => init(ctx),
         "machine.set" => machine_set(args.text("role")?, args, ctx),
         "plugin.refresh" => plugin_refresh(ctx),
         "machine.split-plugin-evidence" => split_plugin_evidence(args.flag("dry_run"), ctx),
-        "plugin.add" if args.text("signer").is_some() => None,
+        "plugin.add" if args.text("signer").is_some() => {
+            let source = args.text("source")?;
+            let signer = args.text("signer")?;
+            let Some((url, tag)) = source.rsplit_once('@').filter(|(url, _)| !url.is_empty())
+            else {
+                return ctx.python_error(
+                    "plugin.add",
+                    "pluginerror",
+                    "missing release tag (fix: use <git-url>@<tag> with --signer)",
+                );
+            };
+            super::plugin_git::install(
+                ctx,
+                name,
+                url,
+                args.flag("allow_exec"),
+                None,
+                Some(super::plugin_git::Release { tag, signer }),
+            )
+        }
         "plugin.add" => plugin_add(args, ctx)
             .or_else(|| super::plugin_install::serve_add(args, ctx))
-            .or_else(|| missing_source(args, ctx)),
+            .or_else(|| missing_source(args, ctx))
+            .or_else(|| {
+                let source = args.text("source")?;
+                if !source.contains("://") && !source.contains(':') {
+                    return None;
+                }
+                super::plugin_git::install(ctx, name, source, args.flag("allow_exec"), None, None)
+            }),
         "plugin.remove" => plugin_remove(args, ctx),
         _ => None,
     }
@@ -857,40 +883,6 @@ fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .map(|(_, value)| value)
 }
 
-/// Python's _fetch_release cannot authenticate a local release without
-/// a signer and Git's SSH verifier. Never infer a successful verification.
-fn signed_refresh_error(ctx: &Ctx, source: &str, tag: &str, signer: &str) -> Option<Outcome> {
-    use super::rust28b::start::which;
-    if !source.starts_with("file:///") || !Path::new(signer).is_absolute() {
-        return None;
-    }
-    let valid = tag
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_alphanumeric)
-        && tag
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"._/-".contains(&c));
-    if valid && Path::new(signer).is_file() {
-        // Git adds its own exec directory to PATH. A relative PATH entry
-        // could resolve differently in Python's temporary checkout.
-        let path = std::env::var_os("PATH")?;
-        if std::env::split_paths(&path).any(|p| !p.is_absolute()) || which("ssh-keygen").is_some() {
-            return None;
-        }
-        let git = std::process::Command::new(which("git")?)
-            .arg("--exec-path")
-            .output()
-            .ok()?;
-        let dir = Path::new(std::str::from_utf8(&git.stdout).ok()?.trim_end());
-        if !git.status.success() || !dir.is_absolute() || !absent(&dir.join("ssh-keygen"))? {
-            return None;
-        }
-    }
-    ctx.python_error("plugin.refresh", "pluginerror",
-        "release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)")
-}
-
 /// Refresh only a single local installation. Check the old copy before
 /// replacing it: an edited tree or a legacy command needs Python's checks.
 fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
@@ -914,19 +906,34 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if entry_get(&entry, "tag").is_some() {
-        if !matches!(entry_get(&entry, "local_path")?, Canon::Null) {
-            return None;
-        }
-        text("tag_oid")?;
-        return signed_refresh_error(ctx, text("source")?, text("tag")?, text("signer")?);
+    let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {
+        return None;
+    };
+    if matches!(entry_get(&entry, "local_path")?, Canon::Null) {
+        let release = if entry_get(&entry, "tag").is_some() {
+            Some(super::plugin_git::Release {
+                tag: text("tag")?,
+                signer: text("signer")?,
+            })
+        } else {
+            None
+        };
+        return super::plugin_git::install(
+            ctx,
+            "plugin.refresh",
+            text("source")?,
+            *allow_exec,
+            Some(super::plugin_git::Existing {
+                name: &name,
+                first: text("first_installed_at").or_else(|| text("installed_at"))?,
+                pin: text("tag_oid"),
+            }),
+            release,
+        );
     }
     if text("source")? != "local-folder" {
         return None;
     }
-    let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {
-        return None;
-    };
     let first = text("first_installed_at")?;
     let source = text("local_path")?;
     let plugins = ctx.root.join("plugins");
@@ -1353,15 +1360,38 @@ fn checked_plugins(
     Some(installed)
 }
 
-fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
+fn check_release(ctx: &Ctx, name: &str, tag: &str) -> Option<Outcome> {
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let installed = checked_plugins(ctx, &vault)?;
-    if installed
+    if let Some(plugin) = installed
         .iter()
-        .any(|p| p.name == name && p.entry.get("tag").is_some())
+        .find(|p| p.name == name && p.entry.get("tag").is_some())
     {
-        // Python verifies the release signature and the pinned object id.
-        return None;
+        let entry = &plugin.entry;
+        let text = |key: &str| entry.get(key)?.as_str();
+        let pin = if text("tag")? == tag {
+            Some(text("tag_oid")?)
+        } else {
+            None
+        };
+        return super::plugin_git::install(
+            ctx,
+            "plugin.update",
+            text("source")?,
+            entry
+                .get("exec_allowed")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false),
+            Some(super::plugin_git::Existing {
+                name,
+                first: text("first_installed_at").or_else(|| text("installed_at"))?,
+                pin,
+            }),
+            Some(super::plugin_git::Release {
+                tag,
+                signer: text("signer")?,
+            }),
+        );
     }
     plugin_error(
         ctx,
