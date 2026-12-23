@@ -1423,12 +1423,36 @@ pub fn open_asks(
             let id = text(field(row, "id"));
             let key = keys.get(&id).cloned().unwrap_or_default();
             let at = text(field(row, "at"));
-            text(field(row, "triage")) == "act"
+            needs_user(row)
                 && text(field(row, "ask_mark")).is_empty()
                 && (include_personal || !truthy(field(row, "personal")))
                 && !(!key.is_empty() && answered.get(&key).is_some_and(|answered| answered >= &at))
         })
+        .map(reviewed)
         .collect())
+}
+
+/// `feed._needs_user`: the agent review of an event wins over its triage.
+fn needs_user(row: &Value) -> bool {
+    match field(row, "agent_analysis") {
+        Some(analysis) => truthy(field(analysis, "needs_user")),
+        None => text(field(row, "triage")) == "act",
+    }
+}
+
+/// An open ask carries the title and project of its agent review.
+fn reviewed(mut row: Value) -> Value {
+    let Some(analysis) = field(&row, "agent_analysis").cloned() else {
+        return row;
+    };
+    if let Some(map) = row.as_object_mut() {
+        for (to, from) in [("title", "summary"), ("project", "project")] {
+            if let Some(value) = analysis.get(from) {
+                map.insert(to.to_owned(), value.clone());
+            }
+        }
+    }
+    row
 }
 
 pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
