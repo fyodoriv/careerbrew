@@ -637,6 +637,37 @@ fn day_plan_rows_match_python() {
 }
 
 /// One test: the views read the data folder from the process environment.
+/// An open review request.
+const ASK: &str = "{\"id\": \"e1\", \"source\": \"github\", \"kind\": \"review_request\", \
+                   \"at\": \"2026-11-20T12:00:00+00:00\", \"title\": \"Synthetic review\", \
+                   \"actor\": \"teammate\", \"triage\": \"act\", \
+                   \"url\": \"https://github.example.com/o/r/pull/1\"}\n";
+
+/// No task fits and a review is asked: Python recommends it, so `now` goes to
+/// Python before it keeps a plan or logs a row.
+fn an_open_ask_is_forwarded() {
+    let case = case("now-open-ask", Want::NowPython)
+        .file("work/tasks.yaml", "tasks: []\n")
+        .file("work/projects.yaml", "projects: {}\n")
+        .file("work/feed/events.jsonl", ASK);
+    let dir = tempfile::tempdir().unwrap();
+    let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
+    make(&case, &ours);
+    make(&case, &theirs);
+    let want = python(VIEWS, &vars(&case, &theirs), &["/api/focus/now"]);
+    assert!(want[0].contains("Synthetic review"), "{want:?}");
+    let mut env = vars(&case, &ours);
+    env.retain(|(key, _)| *key != "CAREERBREW_EVENTS");
+    std::env::remove_var("CAREERBREW_EVENTS");
+    let state = front(&env);
+    let data = ours.join("data");
+    assert_eq!(get(&state, "/api/focus/now"), None);
+    assert!(!data.join(TODAY).exists(), "a plan was kept");
+    assert_eq!(plan_rows(&data), 0);
+    let asked = fs::read_to_string(data.join("work/feed/events.jsonl")).unwrap();
+    assert_eq!(asked, ASK);
+}
+
 #[test]
 fn the_planner_views_answer_as_python_or_hand_over() {
     for case in cases() {
@@ -658,4 +689,5 @@ fn the_planner_views_answer_as_python_or_hand_over() {
         check(&case, &paths);
     }
     day_plan_rows_match_python();
+    an_open_ask_is_forwarded();
 }
