@@ -1100,6 +1100,7 @@ fn project_prd(args: &Parsed) -> Option<Outcome> {
 /// What one `@_writes` writer does with the records it loaded.
 #[derive(PartialEq)]
 enum Change {
+    PermissionDenied,
     /// `ProjectError` with its message: nothing is saved.
     Error(String),
     /// The `projects.yaml` text `_save` writes, the lines `cmd_work_project`
@@ -1136,23 +1137,34 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
             // Only create a key under the lock. A trace receipt can fail
             // after the atomic rename. Check the committed text under this
             // same lock and never ask the launcher to repeat a write.
-            if store
+            if let Err(error) = store
                 .prepare_write_key()
                 .and_then(|()| store.write_text(&file, yaml))
-                .is_err()
-                && store
+            {
+                if matches!(error, careerbrew_vault::atomic::StoreError::Io(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
+                {
+                    return Some(Change::PermissionDenied);
+                }
+                if store
                     .read_text(&file, None, false)
                     .ok()
                     .flatten()
                     .as_deref()
                     != Some(yaml.as_str())
-            {
-                return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
+                {
+                    return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
+                }
             }
         }
         Some(again)
     })??;
     match done {
+        Change::PermissionDenied => cli_error(
+            ctx,
+            "work.project",
+            "permissionerror",
+            "permission denied saving work/projects.yaml",
+        ),
         Change::Error(message) => project_error(ctx, &message),
         Change::Save { out, event, .. } => {
             if let Some(fields) = event {

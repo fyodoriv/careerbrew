@@ -163,6 +163,8 @@ A confirmed `work project remove` deletes the record and keeps its notes,
 tasks and priority entry. Resolve parent and link references first.
 Use `work project rules-set` with `--yes` and either `--text` or `--clear`
 to replace a project's standing instructions.
+If another writer saves while `data edit work/projects.yaml` is open,
+the editor refuses the stale save. Reopen the file and apply the edit again.
 
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
 - **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`
