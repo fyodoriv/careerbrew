@@ -3188,3 +3188,59 @@ fn day_inbox_with_an_open_task_matches_python() {
     same(&home, &["day", "inbox"], "day.inbox with open tasks");
     assert_same_tty(&home, &["day", "inbox"], "open tasks on a terminal");
 }
+
+const FOUR_TASKS: &str = "tasks:
+- id: t1
+  title: Synthetic first task
+- id: t2
+  title: Synthetic second task
+- id: t3
+  title: Synthetic third task
+- id: t4
+  title: Synthetic fourth task
+";
+
+/// Writes the four tasks and a fifth, as an `add` between two refreshes.
+fn add_a_fifth_task(home: &Home) {
+    let tasks = format!("{FOUR_TASKS}- id: t5\n  title: Synthetic fifth task\n");
+    std::fs::write(home._dir.path().join("snap/data/work/tasks.yaml"), tasks).unwrap();
+}
+
+/// Three dismissed competency questions mute the kind: Python keeps the
+/// fourth question and asks nothing new. The native inbox hands that over.
+#[test]
+fn day_inbox_after_dismissed_questions_stays_with_python() {
+    strict(NOW);
+    let files = &[ZONE, PLAIN, ("work/tasks.yaml", FOUR_TASKS)];
+    let fifth = "competency-16fd8d12";
+    // Without a decision, the native inbox asks the fifth question too.
+    let open = prepare_setup(&Setup {
+        id: "inbox-questions-open",
+        cli: &[&["day", "inbox"]],
+        files,
+    });
+    add_a_fifth_task(&open);
+    same(&open, &["day", "inbox"], "day.inbox with a fifth question");
+    assert!(observe(&open, &["day", "inbox"], &Side::Native)
+        .stdout
+        .contains(fifth));
+    let muted = prepare_setup(&Setup {
+        id: "inbox-questions-muted",
+        cli: &[
+            &["day", "inbox"],
+            &["day", "dismiss", "competency-06b97753"],
+            &["day", "dismiss", "competency-b7570a0e"],
+            &["day", "dismiss", "competency-0ecc731e"],
+        ],
+        files,
+    });
+    add_a_fifth_task(&muted);
+    refused(
+        &muted,
+        &["day", "inbox"],
+        "day.inbox after three dismissals",
+    );
+    let python = observe(&muted, &["day", "inbox"], &Side::Python).stdout;
+    assert!(python.contains("competency-7c2b4931"), "{python}");
+    assert!(!python.contains(fifth), "{python}");
+}
