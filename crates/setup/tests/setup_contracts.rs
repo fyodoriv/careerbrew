@@ -407,16 +407,24 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
         "terms_inside": true,
         "telemetry_sink": {"cloud_synced": "Dropbox"},
     });
-    let data = manifest(json!({"policy": {"telemetry_sink": {"kind": "file", "path": "/synthetic-home/Dropbox/sink.jsonl"}}}));
-    let error = plugins::validate_manifest_data(&data, &cloud_facts, "1.0.0", &plugins::work_step_error).unwrap_err();
+    let data = manifest(
+        json!({"policy": {"telemetry_sink": {"kind": "file", "path": "/synthetic-home/Dropbox/sink.jsonl"}}}),
+    );
+    let error =
+        plugins::validate_manifest_data(&data, &cloud_facts, "1.0.0", &plugins::work_step_error)
+            .unwrap_err();
     assert_eq!(
         error.message,
         "policy.telemetry_sink.path must not be inside a cloud-synced folder (Dropbox)"
     );
     // With no cloud fact the install-time check is skipped; the delivery re-checks.
-    cloud_facts.as_object_mut().unwrap().insert("telemetry_sink".into(), json!({"cloud_synced": ""}));
+    cloud_facts
+        .as_object_mut()
+        .unwrap()
+        .insert("telemetry_sink".into(), json!({"cloud_synced": ""}));
     assert_eq!(
-        plugins::validate_manifest_data(&data, &cloud_facts, "1.0.0", &plugins::work_step_error).unwrap(),
+        plugins::validate_manifest_data(&data, &cloud_facts, "1.0.0", &plugins::work_step_error)
+            .unwrap(),
         data
     );
     // Plain http to a loopback host works (tests and a local forwarder).
