@@ -11,13 +11,14 @@ xtask `rust25` record compares the two. It never touches port 8765 or owner data
 `--forward <web-component>` instead starts the Python server and the native
 server (with its Python handler) as separate processes on free ports in the
 same data root, sends every case to both, and prints one JSON line per case
-with both answers.
+with both answers. Neither Python process runs the cache warmer (#1777).
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shlex
 import socket
 import stat
 import subprocess
@@ -28,7 +29,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "fixtures" / "web" / "rust25-cases.json"
-SEEDED, DIST, BROWSER = ".rust25-seeded", ".rust25-dist", ".rust25-browser"
+SEEDED, DIST, BROWSER, HANDLER = ".rust25-seeded", ".rust25-dist", ".rust25-browser", ".rust25-python"
 
 
 def fixture() -> dict[str, Any]:
@@ -278,10 +279,10 @@ def _wait(port: int, token: str, proc: subprocess.Popen[bytes], seconds: float =
     raise SystemExit("rust25 oracle: a server did not answer its ping in time")
 
 
-# The change version hashes the data root, and either server's cache warmer may
-# write there between the two reads. Ask again until both reads see one state.
-# Both servers share one data root, and a cache warmer may write between the two
-# reads, so every /api/changes answer (its version) can differ by timing alone.
+# The change version hashes the data root. Both servers share one, and the native
+# front's cache warmer or a request's own write can land between the two reads, so
+# every /api/changes answer can differ by timing alone. Ask again until both
+# reads see one state.
 RACY_PATHS = ("/api/changes",)
 RACY_TRIES = 10
 
@@ -315,6 +316,15 @@ def _ask_each(root: Path, case: dict[str, Any], token: str, py_port: int, rs_por
     return answers
 
 
+def python_handler(root: Path) -> Path:
+    """The `--python` of the native front: its `-m careerbrew serve --port 0` child starts as `--serve-python` does."""
+    script = root / HANDLER
+    serve = shlex.join([sys.executable, "-I", "-B", str(Path(__file__)), "--serve-python"])
+    script.write_text(f'#!/bin/sh\nexec {serve} "$5"\n')
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    return script
+
+
 def run_forward(candidate: str) -> str:
     """Both servers as processes in one data root; every case goes to both."""
     root = home()
@@ -328,7 +338,7 @@ def run_forward(candidate: str) -> str:
         [sys.executable, "-I", "-B", str(Path(__file__)), "--serve-python", str(py_port)], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
     )
     rs = subprocess.Popen(  # noqa: S603
-        [candidate, "serve", "--port", str(rs_port), "--python", sys.executable, "--dist", str(root / DIST)], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+        [candidate, "serve", "--port", str(rs_port), "--python", str(python_handler(root)), "--dist", str(root / DIST)], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
     )
     out = []
     try:
@@ -354,10 +364,21 @@ def run_forward(candidate: str) -> str:
     return "".join(f"{x}\n" for x in out)
 
 
+class NoWarmer:
+    """In place of `server.Warmer`: that rebuilds the PM view and writes the shown draft, which can land between the two saves of one case (#1777)."""
+
+    def __init__(self, cache: object) -> None:
+        pass
+
+    def start(self) -> None:
+        pass
+
+
 def serve_python(port: int) -> None:
     from careerbrew import server
 
-    # The same entry point as `careerbrew serve` (with its cache warmer), over the synthetic dist.
+    # The same entry point as `careerbrew serve`, over the synthetic dist and with no cache warmer.
+    server.Warmer = NoWarmer  # type: ignore[assignment,misc]
     server.DIST = home() / DIST
     server.run(port)
 
