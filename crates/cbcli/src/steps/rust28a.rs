@@ -654,6 +654,8 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
     let argv = handoff_argv(name, args)?;
     let python = python()?;
+    // This process is replaced, so `main` cannot count the call (#1682).
+    crate::handovers::record(name, true);
     let _failed = Command::new(python)
         .arg("-m")
         .arg("careerbrew")
