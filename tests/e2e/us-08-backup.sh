@@ -115,8 +115,11 @@ out="$(HOME="$SCRATCH/fresh-home" CAREERBREW_HOME="$SCRATCH/fresh-vault" "$nativ
 expect "$out" "${f##*/}" "discover the verified snapshot on a machine with no vault ID"
 mkdir "$SCRATCH/fresh-config-vault"
 printf 'synthetic phrase\n' > "$SCRATCH/fresh-config-vault/sensitive-terms.txt"
-out="$(HOME="$SCRATCH/fresh-home" CAREERBREW_HOME="$SCRATCH/fresh-config-vault" "$native" backup verify)"
-expect "$out" "${f##*/}" "redaction settings alone do not block fresh-machine discovery"
+: > "$SCRATCH/fresh-config-vault/.plaintext"
+for attempt in 1 2; do
+  out="$(HOME="$SCRATCH/fresh-home" CAREERBREW_HOME="$SCRATCH/fresh-config-vault" "$native" backup verify)"
+  expect "$out" "${f##*/}" "fresh-machine discovery works with setup files on attempt $attempt"
+done
 mkdir "$SCRATCH/other-vault"
 printf 'unbacked vault\n' > "$SCRATCH/other-vault/note.txt"
 for file in '' "$f"; do
