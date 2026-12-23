@@ -281,6 +281,8 @@ The native handoff can read existing promise links in project files written in Y
 
 A native late catch-up that another pass already completed stays current.
 
+`careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links.
+
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Questions** — `day question list --all` includes closed questions. Piped JSON hides command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.

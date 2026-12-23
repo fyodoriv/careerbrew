@@ -1140,10 +1140,11 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            if name.starts_with('~') || !Path::new(name).is_file() {
+            let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
+            if name == "-" || !Path::new(&path).is_file() {
                 return None;
             }
-            let text = std::fs::read_to_string(name).ok()?;
+            let text = std::fs::read_to_string(path).ok()?;
             // JSON is also YAML. Use the same loader for both input forms.
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
             if !super::rust16::plain_canon(&data) {

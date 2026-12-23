@@ -184,6 +184,28 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
 
     a_home_with_tasks_is_served_for_work_focus();
     strict("2026-11-30T10:00:00");
+    let permitted = prepare_setup(&Setup {
+        id: "rust28c-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: item, title: Synthetic task, status: open, estimate_h: 1}]\n",
+            ),
+            (
+                "day/pm-2026-11-30.md",
+                "Today:\n- Shipped a synthetic fix.\n",
+            ),
+        ],
+    });
+    for args in [
+        &["work", "focus"][..],
+        &["day", "pm-grade", "--json", "--record"],
+    ] {
+        assert_same(&permitted, args, true, "explicit plugin business grant");
+    }
     let plugin_plan = prepare_setup(&Setup {
         id: "rust28c-installed-plugin",
         cli: &[&[

@@ -680,7 +680,7 @@ impl Planner {
         self.reason_text(r, true)
     }
 
-    /// Fallback tasks outside the saved plan omit the promotion gaps.
+    /// The fallback calls `_reason(t, {})`, with no named promotion gaps.
     pub fn fallback_reason(&self, r: &Ranked) -> String {
         self.reason_text(r, false)
     }
@@ -699,11 +699,11 @@ impl Planner {
                 self.inputs.project_priority.len()
             ));
         }
-        if include_gaps && r.promo_bonus != 0.0 {
+        if r.promo_bonus != 0.0 {
             let gaps: Vec<&str> = t
                 .competencies
                 .iter()
-                .filter(|c| self.gp.contains_key(c.as_str()))
+                .filter(|c| include_gaps && self.gp.contains_key(c.as_str()))
                 .map(String::as_str)
                 .collect();
             bits.push(format!("closes promotion gap {}", gaps.join(",")));

@@ -67,6 +67,29 @@ fn a_task_day_plan_writes_the_same_run_page() {
 
 /// The first run writes a run page. The second run reads the same home.
 #[test]
+fn a_day_plan_with_saved_project_sources_matches_python() {
+    let _clock = pinned();
+    let home = prepare_setup(&Setup {
+        id: "rust28c-plan-project-sources",
+        cli: &[],
+        files: &[
+            ("settings.yaml", "run_pages: false\n"),
+            ("work/tasks.yaml", PLAN_TASK_LIST),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    tasks: []\n    sources: [{kind: url, ref: 'https://example.com/notes', checked_at: null}]\n",
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["day", "plan"],
+        true,
+        "plan with saved project sources",
+    );
+}
+
+#[test]
 fn a_second_task_day_plan_in_the_same_home_is_served() {
     let _clock = pinned();
     let home = prepare_setup(&Setup {

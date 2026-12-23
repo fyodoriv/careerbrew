@@ -1529,6 +1529,24 @@ const PROMISES: Setup = Setup {
     files: &[(".plaintext", ""), ("work/projects.yaml", PROJECTS_YAML)],
 };
 
+#[test]
+fn saved_promise_text_with_punctuation_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&PROMISES);
+    let projects = PROJECTS_YAML.replace("Send the synthetic report", "Send the report & notes!");
+    std::fs::write(
+        home._dir.path().join("snap/data/work/projects.yaml"),
+        projects,
+    )
+    .unwrap();
+    for args in [
+        &["work", "promise", "done", "promise-aaaa1111"][..],
+        &["day", "handoff", "done", "promise-aaaa1111"],
+    ] {
+        assert_same(&home, args, true, "punctuation in a saved promise title");
+    }
+}
+
 const PROMISES_REDACTION: Setup = Setup {
     id: "promises-redaction",
     cli: &[],

@@ -458,6 +458,12 @@ fn a_team_plan_for_another_date_matches_python() {
 #[test]
 fn a_teams_project_priority_matches_python() {
     team_matches("project_priority: ['alpha=*task*']", "");
+    let home = team_home("project_priority: ['alpha=*task*']", "", true);
+    common::assert_same_tty(
+        &home,
+        &["day", "next"],
+        "the next task title on an owner's terminal with a team",
+    );
 }
 
 #[test]

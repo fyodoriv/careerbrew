@@ -101,7 +101,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if name != "day.handoff" && ctx.plugins_grant_business() {
+    if !matches!(name, "day.handoff" | "day.next" | "day.plan") && ctx.plugins_grant_business() {
         return None;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
@@ -1895,18 +1895,6 @@ fn map_or_empty(value: Option<&Canon>) -> Option<Vec<(Canon, Canon)>> {
     }
 }
 
-/// True when PyYAML could read `text` in a way this module does not model:
-/// anchors, aliases, tags, merge keys, directives, complex keys, a BOM or a
-/// carriage return.
-fn odd_projects_yaml(text: &str) -> bool {
-    text.contains(['&', '*', '!', '\r', '\u{feff}'])
-        || text.contains("<<")
-        || text.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with('%') || line.starts_with('?')
-        })
-}
-
 /// What `projects._load()` returns, as pairs. Refuse a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
@@ -1920,11 +1908,8 @@ pub(super) fn projects_load(
     let Some(text) = store.read_text(path, None, false).ok()? else {
         return Some(Vec::new());
     };
-    if odd_projects_yaml(&text) {
-        return None;
-    }
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    // The parse is trusted only when it dumps back to the same bytes.
+    // Tags and aliases do not round-trip. Ordinary punctuation in saved text does.
     if crate::pyyaml::safe_dump(&data)? != text {
         return None;
     }
@@ -2200,10 +2185,8 @@ fn json_truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `store.read_jsonl(path)` as objects, read the way Python reads it; None
-/// (refuse) for a line separator `str.splitlines` splits on and this
-/// reader does not, a line either side could parse differently, or a row
-/// that is not an object.
+/// Read feed objects with Python's line boundaries. Refuse a row if its
+/// value could parse differently or is not an object.
 fn feed_rows(store: &careerbrew_vault::store::Store, path: &Path) -> Option<Vec<Value>> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;

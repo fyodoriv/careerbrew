@@ -3209,27 +3209,49 @@ fn signals_refuses_what_it_cannot_prove() {
 
 #[test]
 fn signals_reset_on_the_real_clock_matches_python() {
+    strict(NOW);
     let mut home = signals_home("signals-real-clock", false, true);
     common::with_env(&mut home, "CAREERBREW_NOW", "");
-    let args = ["signals", "reset", "cut", "Alpha"];
-    let measure = |side| {
-        let before = chrono::Utc::now().timestamp();
-        let mut result = observe(&home, &args, &side);
-        let after = chrono::Utc::now().timestamp();
-        assert_eq!(result.code, Some(0), "{result:?}");
-        let path = home.data.join("day/pm-resets.json");
-        let mut saved: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        let stamp = chrono::DateTime::parse_from_rfc3339(saved["alpha"].as_str().unwrap()).unwrap();
-        assert_eq!(stamp.offset().local_minus_utc(), 0);
-        assert!((before..=after).contains(&stamp.timestamp()));
-        saved["alpha"] = "invocation time".into();
-        result
-            .files
-            .retain(|file| !file.starts_with("day/pm-resets.json "));
-        (result, saved)
-    };
-    assert_eq!(measure(Side::Native), measure(Side::Python));
+    let decided = (chrono::Utc::now() - chrono::Duration::minutes(1))
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let item = signal_item(
+        "p1",
+        "plugin",
+        "dismissed",
+        &decided,
+        ", \"origin\": \"plugin:alpha\"",
+    );
+    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    for (args, relative, field) in [
+        (
+            ["signals", "reset", "cut", "Alpha"],
+            "day/pm-resets.json",
+            "/alpha",
+        ),
+        (
+            ["signals", "reset", "plugin", "plugin:alpha"],
+            "day/signal-resets.json",
+            "/resets/plugin|plugin:alpha",
+        ),
+    ] {
+        let measure = |side| {
+            let before = chrono::Utc::now().timestamp();
+            let mut result = observe(&home, &args, &side);
+            let after = chrono::Utc::now().timestamp();
+            assert_eq!(result.code, Some(0), "{result:?}");
+            let mut saved: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(home.data.join(relative)).unwrap()).unwrap();
+            let field = saved.pointer_mut(field).unwrap();
+            let stamp = chrono::DateTime::parse_from_rfc3339(field.as_str().unwrap()).unwrap();
+            assert_eq!(stamp.offset().local_minus_utc(), 0);
+            assert!((before..=after).contains(&stamp.timestamp()));
+            *field = "invocation time".into();
+            let prefix = format!("{relative} ");
+            result.files.retain(|file| !file.starts_with(&prefix));
+            (result, saved)
+        };
+        assert_eq!(measure(Side::Native), measure(Side::Python));
+    }
 }
 
 /// Negative control: decisions and no decisions differ, and a reset

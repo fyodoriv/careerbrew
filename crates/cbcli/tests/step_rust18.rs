@@ -680,6 +680,18 @@ fn standup_json_inputs_save_one_report() {
     assert!(html.contains("Shipped &lt;today&gt;"));
     assert!(html.contains("Checked status"));
     assert!(html.contains("merged"));
+    let snap = home.home.parent().unwrap().with_file_name("snap");
+    let snap_home = snap.join(home.home.file_name().unwrap());
+    std::fs::copy(
+        snap.join("data/rows.json"),
+        snap_home.join("standup-rows.json"),
+    )
+    .unwrap();
+    same(
+        &home,
+        &["work", "standup", "--rows", "~/standup-rows.json"],
+        "standup loads a home-relative row file",
+    );
     assert_refused(
         &home,
         &[
