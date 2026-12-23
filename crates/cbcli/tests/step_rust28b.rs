@@ -962,6 +962,7 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
         json(),
         serde_json::json!([
             {"check":"dependencies","ok":true},
+            {"check":"native program","ok":true},
             {"check":"launcher","ok":true},
             {"check":"plugins","ok":true},
             {"check":"agent commands","ok":false,"detail":"exit code 1\nMemory sync skipped"}
@@ -969,7 +970,7 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     );
     assert_eq!(
         std::fs::read_to_string(h.home.join("seen")).unwrap(),
-        "uv\nbash\nuv\nagentbrew\n"
+        "uv\nbash\nbash\nuv\nagentbrew\n"
     );
 
     std::fs::remove_file(h._dir.path().join("launcher-bin/careerbrew")).unwrap();
@@ -977,6 +978,7 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
         json(),
         serde_json::json!([
             {"check":"dependencies","ok":true},
+            {"check":"native program","ok":true},
             {"check":"launcher","ok":false,"detail":"exit code 0\nlauncher not ready"}
         ])
     );
