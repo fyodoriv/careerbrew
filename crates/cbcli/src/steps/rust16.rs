@@ -2876,11 +2876,8 @@ fn dict_of(value: &Canon) -> Option<&[(Canon, Canon)]> {
     }
 }
 
-/// Every promise record (`kind: promise`) as `promises.open_list(
-/// business=True, include_closed=True)` reads it. None (refuse) for a
-/// project file that is not exactly `safe_dump` of what it parses to, or a
-/// record Python would read differently or fail on (`handoff_items` adds a
-/// text title).
+/// Read promise links for the handoff. Formatting differences in the
+/// project file are safe here because this path never rewrites it.
 fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
@@ -2888,16 +2885,10 @@ fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
-    let Some(text) = store.read_text(&path, None, true).ok()? else {
+    let Some(text) = store.read_text(&path, None, false).ok()? else {
         return Some(Vec::new());
     };
-    if odd_projects_yaml(&text) {
-        return None;
-    }
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    if crate::pyyaml::safe_dump(&data)? != text {
-        return None;
-    }
     let top = falsy_or_map(Some(&data))?;
     let projects = falsy_or_map(pget(top, "projects").ok()?)?;
     let mut rows = Vec::new();

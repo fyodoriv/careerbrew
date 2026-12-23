@@ -1908,12 +1908,14 @@ fn day_handoff_refuses_what_it_cannot_match() {
         &["day", "handoff", "show"],
         label,
     );
-    // A project file `safe_dump` would not write back.
-    native_refuses(
-        &prepare_setup(&PROMISES_FLOW),
-        &["day", "handoff", "show"],
-        label,
-    );
+    // The read-only handoff accepts a project file written in flow style.
+    let flow = prepare_setup(&PROMISES_FLOW);
+    for args in [
+        &["day", "handoff", "show"][..],
+        &["day", "handoff", "show", "--json"],
+    ] {
+        assert_same(&flow, args, true, label);
+    }
     // A file name `date.fromisoformat` reads another way, and a float.
     let odd = Setup {
         id: "handoff-odd",

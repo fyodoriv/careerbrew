@@ -385,9 +385,13 @@ fn work_plan_matches_python() {
                 "timezone: Etc/UTC\nproject_priority: [synthetic]\n",
             ),
             TASKS,
+            (
+                "work/projects.yaml",
+                "projects: {synthetic: {tasks: [t1, t5]}}\n",
+            ),
         ],
     });
-    refused(&ranked, &["work", "plan"], "work.plan project priority");
+    same(&ranked, &["work", "plan"], "work.plan project priority");
     let old = prepare_setup(&Setup {
         id: "plan-old-link",
         cli: &[],
@@ -569,13 +573,24 @@ fn work_standup_saved_work_and_input_fallback() {
     let input = prepare_setup(&Setup {
         id: "standup-input",
         cli: &[],
-        files: &[ZONE, PLAIN, ("rows.json", "[]")],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("rows.json", "[]"),
+            ("rows.yaml", "rows:\n- title: Synthetic rollout\n  mine: true\n  project: synthetic\n  url: https://example.com/synthetic\n"),
+        ],
     });
     let file = input.data.join("rows.json").display().to_string();
     same(
         &input,
         &["work", "standup", "--rows", &file],
         "work.standup --rows",
+    );
+    let file = input.data.join("rows.yaml").display().to_string();
+    same(
+        &input,
+        &["work", "standup", "--rows", &file],
+        "work.standup YAML row with a project and source link",
     );
 }
 

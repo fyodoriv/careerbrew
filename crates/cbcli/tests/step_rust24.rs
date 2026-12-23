@@ -4196,7 +4196,7 @@ fn telemetry_status_and_on_obey_the_plugin_denial() {
 }
 
 #[test]
-fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
+fn plugin_business_grant_shows_signals_and_defers_project_views() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-business-grant",
@@ -4210,7 +4210,17 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
     });
     for args in [
         &["signals"][..],
-        &["work", "project", "list"],
+        &["signals", "--json"],
+        &["signals", "reset", "cut", "Alpha"],
+    ] {
+        same(
+            &home,
+            args,
+            "signals with an explicit business reading grant",
+        );
+    }
+    for args in [
+        &["work", "project", "list"][..],
         &["work", "project", "list", "--json"],
         &["work", "project", "rules", "alpha"],
         &["work", "project", "sync"],

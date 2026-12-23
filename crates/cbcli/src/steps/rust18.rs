@@ -757,12 +757,22 @@ fn py_max(values: impl Iterator<Item = f64>) -> f64 {
 }
 
 /// `priorities.rank(gap_priorities)` for tasks whose fields Rust reads as
-/// Python does, with no `project_priority` setting (so no project bonus).
+/// Python does.
 fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
+    use careerbrew_projects::{project_priority, projects};
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    if careerbrew_career::truthy(settings.get("project_priority")) {
-        return None;
+    if let Some(value) = settings
+        .get("project_priority")
+        .filter(|v| careerbrew_career::truthy(Some(v)))
+    {
+        strings(Some(value))?;
     }
+    let ranked_projects = project_priority::entries(&ctx.root).ok()?;
+    let linked = if ranked_projects.is_empty() {
+        Map::new()
+    } else {
+        projects::task_projects(&ctx.root).ok()?
+    };
     let lid = target(ctx)?.0;
     let day = when::strftime(&py_now(ctx)?, "%Y-%m-%d");
     let today = civil_days(&day)??;
@@ -776,8 +786,8 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     };
     let mut out = Vec::new();
     let mut soon = Vec::new();
-    for task in &tasks {
-        let task = task.as_object()?;
+    for task_value in &tasks {
+        let task = task_value.as_object()?;
         // `_migrate` rewrites an old `link`; that path stays Python.
         if task.contains_key("link") {
             return None;
@@ -857,12 +867,22 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         let impact = py_num(task.get("impact"), 3.0)?;
         let estimate = py_estimate(task)?;
         let size = if estimate > 0.25 { estimate } else { 0.25 };
-        let score = (impact + urgency + bonus + grown) / size.sqrt();
+        let project_bonus = match project_priority::of_task(task_value, &linked, &ranked_projects) {
+            Some(project) => project_priority::bonus(
+                usize::try_from(project["rank"].as_u64()?).ok()?,
+                ranked_projects.len(),
+            ),
+            None => 0.0,
+        };
+        let score = (impact + urgency + bonus + project_bonus + grown) / size.sqrt();
         if !score.is_finite() || !bonus.is_finite() {
             return None;
         }
         soon.push((
-            py::round((impact + urgency + goal_off) / size.sqrt(), 2),
+            py::round(
+                (impact + urgency + goal_off + project_bonus) / size.sqrt(),
+                2,
+            ),
             due_soon,
         ));
         out.push(Ranked {
@@ -1002,8 +1022,8 @@ fn emit_counts(ctx: &Ctx, event: &str, texts: &[(&str, &str)], counts: &[(&str, 
 
 // ---------- work standup ----------
 //
-// Build reports for non-terminal callers. Inputs outside the JSON subset and
-// cases that could display business text stay with Python.
+// Build reports from validated standup inputs. Unsupported row shapes and
+// output visibility still use the CLI's fallback.
 
 /// `standup.CSS`, byte for byte.
 const STANDUP_CSS: &str = r#"
@@ -1115,12 +1135,12 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
                 return None;
             }
             let text = std::fs::read_to_string(name).ok()?;
-            let data: Value = serde_json::from_str(&text).ok()?;
-            // The reference loader is YAML, even on a JSON file.
-            if careerbrew_setup::value::yaml_read(&text).ok()? != data {
+            // JSON is also YAML. Use the same loader for both input forms.
+            let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+            if !super::rust16::plain_canon(&data) {
                 return None;
             }
-            inputs[key] = data;
+            inputs[key] = careerbrew_setup::value::from_canon(&data);
         }
     }
     let save_notes = ["talk", "extra", "proof"]

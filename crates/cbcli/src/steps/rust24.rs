@@ -151,7 +151,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let reads_business = matches!(
         name,
         "work.project.rules" | "work.project.show" | "work.project.sync"
-    ) || (name == "signals" && args.text("action") != Some("reset"));
+    );
     if reads_business
         && careerbrew_setup::plugins::effective_policy()
             .ok()?
@@ -4743,20 +4743,59 @@ fn pm_resets(store: &Store, root: &Path) -> Option<Pairs> {
         .then_some(resets)
 }
 
-/// `signals.pm_summary()` as the number of rows per kind: cut, rename,
-/// part, added (their sources and effects are hidden).
-fn pm_counts(store: &Store, root: &Path) -> Option<[usize; 4]> {
+struct PmSignal {
+    kind: &'static str,
+    source: String,
+    effect: String,
+}
+
+/// `signals.pm_summary()`, in Python's order.
+fn pm_signals(store: &Store, root: &Path) -> Option<Vec<PmSignal>> {
     pm_rows(store, root)?;
     pm_resets(store, root)?;
-    let learned = careerbrew_day::pm_learn::rules(root, None).ok()?;
-    let len = |key: &str| -> Option<usize> {
-        let value = &learned[key];
-        value
-            .as_array()
-            .map(Vec::len)
-            .or_else(|| value.as_object().map(|map| map.len()))
+    let (learned, rename_order) =
+        careerbrew_day::pm_learn::rules_with_rename_order(root, None).ok()?;
+    let mut out = Vec::new();
+    let mut push = |kind, source: &str, effect| {
+        out.push(PmSignal {
+            kind,
+            source: source.to_owned(),
+            effect,
+        });
     };
-    Some([len("cut")?, len("rename")?, len("parts")?, len("added")?])
+    for label in learned["cut"].as_array()? {
+        let label = label.as_str()?;
+        push(
+            "cut",
+            label,
+            format!("the PM update leaves out the {label} line: you cut it"),
+        );
+    }
+    for old in &rename_order {
+        let new = learned["rename"][old].as_str()?;
+        push(
+            "rename",
+            old,
+            format!("the PM update writes {old} as {new}: you renamed it"),
+        );
+    }
+    for pair in learned["parts"].as_array()? {
+        let label = pair[0].as_str()?;
+        let part = pair[1].as_str()?;
+        push(
+            "part",
+            label,
+            format!("the PM update leaves {part} out of the {label} line: you cut it"),
+        );
+    }
+    for (hint, days) in learned["added"].as_object()? {
+        push(
+            "added",
+            hint,
+            format!("you add {hint} lines the draft misses ({days} days)"),
+        );
+    }
+    Some(out)
 }
 
 /// The pinned `calendar.now_utc()` in microseconds, when Python reads it
@@ -4832,10 +4871,16 @@ fn signal_effect(row: &InboxRow) -> String {
 }
 
 fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
     let action = args.text("action");
-    // A reset writes; on a terminal it stays Python.
-    if !matches!(action, None | Some("reset")) || (show && action == Some("reset")) {
+    if !matches!(action, None | Some("reset")) {
+        return None;
+    }
+    let show = ctx.terminal()
+        || careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let vault = vault_context()?;
@@ -4856,7 +4901,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let now = signal_now(&store);
     let counts = inbox_counts(&store, &ctx.root, now)?;
-    let pm = pm_counts(&store, &ctx.root)?;
+    let pm = pm_signals(&store, &ctx.root)?;
     let mut inbox = Vec::new();
     for ((kind, source), c) in &counts {
         if !printable(kind) || (show && !printable(source)) {
@@ -4876,17 +4921,8 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             changes: value < 1.0 || muted,
         });
     }
-    let pm_kinds: Vec<&str> = ["cut", "rename", "part", "added"]
-        .iter()
-        .zip(pm)
-        .flat_map(|(kind, n)| std::iter::repeat_n(*kind, n))
-        .collect();
-    // A PM lesson's line names a label: Python writes the full form.
-    if show && !pm_kinds.is_empty() {
-        return None;
-    }
     make_dirs(&ctx.root, &["day"])?;
-    let total = inbox.len() + pm_kinds.len();
+    let total = inbox.len() + pm.len();
     let mut out = String::new();
     if args.flag("json") {
         if total == 0 {
@@ -4923,9 +4959,27 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 row.muted
             ));
         }
-        for kind in &pm_kinds {
+        for row in &pm {
+            let source = if show {
+                row.source.as_str()
+            } else {
+                "(hidden)"
+            };
+            let effect = if show {
+                row.effect.as_str()
+            } else {
+                HIDDEN_EFFECT
+            };
+            let json_string = |text| {
+                let mut out = String::new();
+                crate::render::py_string(text, &mut out);
+                out
+            };
             blocks.push(format!(
-                "  {{\n    \"signal\": \"pm\",\n    \"kind\": \"{kind}\",\n    \"source\": \"(hidden)\",\n    \"effect\": \"{HIDDEN_EFFECT}\"\n  }}"
+                "  {{\n    \"signal\": \"pm\",\n    \"kind\": \"{}\",\n    \"source\": {},\n    \"effect\": {}\n  }}",
+                row.kind,
+                json_string(source),
+                json_string(effect),
             ));
         }
         out.push_str("[\n");
@@ -4936,7 +4990,7 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if total == 0 {
         return said("no decisions yet: accept, dismiss, or answer items in the inbox (careerbrew day inbox, or Today in the web app)\n".to_owned(), 0);
     }
-    let changing = inbox.iter().filter(|row| row.changes).count() + pm_kinds.len();
+    let changing = inbox.iter().filter(|row| row.changes).count() + pm.len();
     out.push_str(&format!(
         "{total} signal(s) from your decisions; {changing} change what careerbrew does now\n"
     ));
@@ -4951,8 +5005,9 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             row.kind, row.accepted, row.dismissed
         ));
     }
-    for _ in &pm_kinds {
-        out.push_str(&format!("- PM update  {HIDDEN_EFFECT}\n"));
+    for row in &pm {
+        let effect = if show { &row.effect } else { HIDDEN_EFFECT };
+        out.push_str(&format!("- PM update  {effect}\n"));
     }
     said(out, 0)
 }
