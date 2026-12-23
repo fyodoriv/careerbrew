@@ -1,6 +1,6 @@
 //! The job search measure of US-116 (`jobs/search.py`), shared by the CLI
 //! and the web server. None: Python must answer.
-use crate::career_ops::{company_key, tracker_paths};
+use crate::career_ops::{application_text, company_key, tracker_paths};
 use crate::clock::{py_now, zone_name};
 use crate::py::py_string;
 use crate::stored::py_round;
@@ -440,6 +440,15 @@ pub struct App {
 }
 
 pub fn applications(io: &Io) -> Option<Vec<App>> {
+    applications_with(io, application_text)
+}
+
+/// The profession route reads company names with Python's whitespace rules.
+pub fn applications_utf8(io: &Io) -> Option<Vec<App>> {
+    applications_with(io, |_| true)
+}
+
+fn applications_with(io: &Io, accepts_company: impl Fn(&str) -> bool) -> Option<Vec<App>> {
     let rows = io
         .read_jsonl(&io.jobs("applications.jsonl")?)?
         .into_iter()
@@ -448,10 +457,18 @@ pub fn applications(io: &Io) -> Option<Vec<App>> {
             _ => None,
         })
         .collect::<Option<Vec<_>>>()?;
-    application_metrics(&io.root, &rows)
+    application_metrics_with(&io.root, &rows, accepts_company)
 }
 
 pub(crate) fn application_metrics(root: &Path, rows: &[Vec<(Canon, Canon)>]) -> Option<Vec<App>> {
+    application_metrics_with(root, rows, application_text)
+}
+
+fn application_metrics_with(
+    root: &Path,
+    rows: &[Vec<(Canon, Canon)>],
+    accepts_company: impl Fn(&str) -> bool,
+) -> Option<Vec<App>> {
     rows.iter()
         .map(|row| {
             let day = local_day(root, get(row, "at"))?;
@@ -462,7 +479,7 @@ pub(crate) fn application_metrics(root: &Path, rows: &[Vec<(Canon, Canon)>]) -> 
             let company = match get(row, "company") {
                 None => String::new(),
                 Some(v) if falsy(v) => String::new(),
-                Some(Canon::Str(s)) if application_text(s) => company_key(s),
+                Some(Canon::Str(s)) if accepts_company(s) => company_key(s),
                 _ => return None,
             };
             Some(App {

@@ -15,6 +15,7 @@ use std::collections::hash_map::RandomState;
 use std::fs::OpenOptions;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -116,6 +117,14 @@ fn stage_bytes(
 /// locks. If the second rename fails, recover the first file without writing
 /// its old contents back onto a full disk.
 pub(crate) fn write_pair(first: (&Path, &[u8]), second: (&Path, &[u8])) -> std::io::Result<()> {
+    write_pair_with_link(first, second, |from, to| std::fs::hard_link(from, to))
+}
+
+fn write_pair_with_link(
+    first: (&Path, &[u8]),
+    second: (&Path, &[u8]),
+    link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let stage = |(path, bytes): (&Path, &[u8])| {
         let temp = stage_bytes(path, bytes, |_| Ok(()))?;
         OpenOptions::new().write(true).open(&temp.0)?.sync_all()?;
@@ -124,9 +133,13 @@ pub(crate) fn write_pair(first: (&Path, &[u8]), second: (&Path, &[u8])) -> std::
     let staged_first = stage(first)?;
     let staged_second = stage(second)?;
     let backup = tmp_for(first.0);
-    let backup = match std::fs::hard_link(first.0, &backup) {
+    let backup = match link(first.0, &backup) {
         Ok(()) => Some(Staged(backup)),
         Err(e) if e.kind() == ErrorKind::NotFound => None,
+        // Some FAT drivers report EPERM for an unsupported hard link.
+        Err(e) if e.kind() == ErrorKind::Unsupported || e.raw_os_error() == Some(libc::EPERM) => {
+            Some(copy_backup(first.0, backup)?)
+        }
         Err(e) => return Err(e),
     };
     std::fs::rename(&staged_first.0, first.0)?;
@@ -143,6 +156,19 @@ pub(crate) fn write_pair(first: (&Path, &[u8]), second: (&Path, &[u8])) -> std::
         return Err(error);
     }
     Ok(())
+}
+
+fn copy_backup(from: &Path, to: PathBuf) -> std::io::Result<Staged> {
+    let mut old = std::fs::File::open(from)?;
+    let mut copy = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&to)?;
+    let backup = Staged(to);
+    std::io::copy(&mut old, &mut copy)?;
+    copy.sync_all()?;
+    Ok(backup)
 }
 
 /// Why a store write failed.
@@ -333,6 +359,34 @@ mod tests {
             assert!(inputs.is_dir());
             assert_eq!(leftovers(&dir), 0);
         }
+    }
+
+    #[test]
+    fn a_copy_backup_saves_and_restores_when_hard_links_are_unavailable() {
+        let dir = scratch("pair-copy");
+        let report = dir.join("report.json");
+        let inputs = dir.join("settings.yaml");
+        std::fs::write(&report, b"old report").unwrap();
+        write_pair_with_link(
+            (&report, b"new report"),
+            (&inputs, b"new settings"),
+            |_, _| Err(std::io::Error::from(ErrorKind::Unsupported)),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&report).unwrap(), b"new report");
+        assert_eq!(std::fs::read(&inputs).unwrap(), b"new settings");
+        assert_eq!(leftovers(&dir), 0);
+
+        let directory = dir.join("invalid-settings-target");
+        std::fs::create_dir(&directory).unwrap();
+        assert!(write_pair_with_link(
+            (&report, b"another report"),
+            (&directory, b"another setting"),
+            |_, _| Err(std::io::Error::from_raw_os_error(libc::EPERM)),
+        )
+        .is_err());
+        assert_eq!(std::fs::read(&report).unwrap(), b"new report");
+        assert_eq!(leftovers(&dir), 0);
     }
 
     #[test]

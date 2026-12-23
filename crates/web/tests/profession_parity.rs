@@ -519,6 +519,32 @@ fn a_wrong_key_emits_both_profession_error_events() {
 }
 
 #[test]
+fn the_python_source_reader_reports_a_wrong_profile_key() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, _mock, packet) = fixture();
+    let front = State::new(ctx.clone(), PORT, Some(TOKEN.into()), "web/dist".into());
+    front.handler_on_demand(python());
+
+    let profile = data.join("profile.yaml");
+    ctx.store()
+        .write_text(&profile, "name: Synthetic Profile\n")
+        .unwrap();
+    let before = fs::read(&profile).unwrap();
+    assert!(before.starts_with(careerbrew_vault::MAGIC));
+    let other_key = base64::engine::general_purpose::URL_SAFE.encode([1; 32]);
+    fs::write(&ctx.key_file, other_key).unwrap();
+
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 500, "{body}");
+    assert!(body.contains("cannot decrypt a data file"), "{body}");
+    assert_eq!(event(&data, "web.api", "error")["error"], "vaulterror");
+    event(&data, "web.act", "error");
+    assert_eq!(fs::read(profile).unwrap(), before);
+    assert!(!data.join("jobs/profession.yaml").exists());
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
+}
+
+#[test]
 fn the_history_readers_keep_python_rows_and_columns() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (_tmp, data, ctx, front, packet) = fixture();
@@ -535,21 +561,27 @@ fn the_history_readers_keep_python_rows_and_columns() {
     );
     write(
         &data,
+        "career-ops/reports/01-first.md",
+        "Evaluation\u{2028}#\u{a0}First\u{a0}Company Inc.\u{a0}—\u{a0}Engineer\r",
+    );
+    write(
+        &data,
         "career-ops/data/applications.md",
-        "\u{1f}| # | Date | Company | Status | Notes |\r\n\
-         |---|---|---|---|---|\u{2028}\
-         | 01 | 2026-12-01 | Tracked\0Company | Applied | before\u{b}after |\r",
+        "\u{1f}| # | Date | Company | Status | Report | Notes |\r\n\
+         |---|---|---|---|---|---|\u{2028}\
+         | 01 | 2026-12-01 | Tracked\0Company | Applied | [01](reports/01-first.md) | before\u{b}after |\r",
     );
     write(&data, "career-ops/data/status-log.tsv",
         "junk\u{1c}\u{1f}01\t2026-12-02\u{1f}\tApplied\tOnline\u{1f}Assessment\tmanual\tbefore\u{c}after\n\
          01\t2026-12-03\tAssessment\tInterview\tmanual\tnote\u{1e}");
     let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
     assert_eq!(status, 200, "{body}");
+    assert_eq!(ask(&front, "GET", None), (200, body));
     let path = data.join(packet["path"].as_str().unwrap());
     let saved = ctx.store().read_text(&path, None, true).unwrap().unwrap();
     let report: Value = serde_json::from_str(&saved).unwrap();
     assert_eq!(
         report["private"]["funnel"],
-        json!({"applied": 3, "screen": 2, "onsite": 1, "offer": 0})
+        json!({"applied": 2, "screen": 1, "onsite": 1, "offer": 0})
     );
 }

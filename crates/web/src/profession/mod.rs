@@ -437,8 +437,8 @@ fn funnel(ctx: &Context) -> ApiResult<[i64; 4]> {
         ctx,
         root: ctx.root.clone(),
     };
-    let mut apps = search::applications(&io).ok_or_else(error)?;
-    let reports = career_ops::report_files(&ctx.root).ok_or_else(error)?;
+    let mut apps = search::applications_utf8(&io).ok_or_else(error)?;
+    let reports = career_ops::report_files_utf8(&ctx.root).ok_or_else(error)?;
     for row in career_ops::tracker_stages_utf8(&ctx.root, &reports).ok_or_else(error)? {
         apps.push(search::App {
             company: career_ops::company_key(&row.company),
@@ -672,12 +672,14 @@ fn save(
 
 const SOURCE_READER: &str = r#"
 import json, sys
-from careerbrew import privacy
+from careerbrew import privacy, vault
 from careerbrew.jobs import career_ops, profession
 try:
     result = {"report": profession.collect(*json.load(sys.stdin))}
 except privacy.PrivacyError:
     result = {"error": "privacy"}
+except vault.VaultError:
+    result = {"error": "vault"}
 except profession.ProfessionError as exc:
     result = {"error": str(exc)}
 except career_ops.CareerOpsError as exc:
@@ -717,6 +719,9 @@ fn public_facts(ctx: &Context, python: &Path, request: &Value) -> ApiResult<Valu
     let mut reply: Map<String, Value> =
         serde_json::from_slice(&output.stdout).map_err(|_| error())?;
     if let Some(message) = reply.get("error").and_then(Value::as_str) {
+        if message == "vault" {
+            return Err(storage_error(ctx, StoreError::Vault));
+        }
         return Err(refuse(match message {
             "privacy" => "blocked: the public job search contains a sensitive term",
             "give 1 to 5 meanings, each with a name"
