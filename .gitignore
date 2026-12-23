@@ -704,6 +704,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_saved_activity.json
 !/crates/cbcli/tests/fixtures/web_locked_decision_views.json
 !/crates/cbcli/tests/fixtures/web_interview_unicode.json
+!/crates/cbcli/tests/fixtures/web_interview_ambiguous.json
 !/crates/cbcli/tests/fixtures/web_inbox_existing_source.json
 !/crates/cbcli/tests/fixtures/web_inbox_mixed_proposals.json
 !/crates/cbcli/tests/fixtures/web_pm_send.json

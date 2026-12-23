@@ -241,7 +241,7 @@ GET /api/standup;GET /api/promises,Read remaining supported Standup windows or o
 GET /api/focus/stale,Show stale project sources with a query or fragment directly after the host.,crates/web/src/focus_views.rs::block,normal,done,#1900
 GET /api/focus/stale,Show stale project sources with IPv6 or non-ASCII hosts.,crates/web/src/focus_views.rs::block,normal,done,#1900
 GET /api/interviews/*,Open a saved interview guide by a company alias and show its tip and trap citations.,crates/web/src/jobs_views.rs::read,normal,done,#1900
-GET /api/jobs;GET /api/jobs/search;GET /api/interviews/*,"Read a saved job-switch plan, a posting with unsupported career-ops history, or a guide with a non-ASCII or ambiguous company name.",crates/web/src/jobs_views.rs::read;crates/web/src/jobs_views.rs::search,normal,port,#1831
+GET /api/jobs;GET /api/jobs/search;GET /api/interviews/*,"Read a saved job-switch plan, a posting with unsupported career-ops history, or a guide with a non-ASCII or ambiguous company name.",crates/web/src/jobs_views.rs::read;crates/web/src/jobs_views.rs::search,normal,done,#1923
 GET /api/week,Build Week with a supported Outlook calendar from an installed plugin.,crates/web/src/plan_views.rs::week;crates/day/src/loader.rs::calendar,normal,done,#1900
 GET /api/today;GET /api/week;GET /api/focus;GET /api/focus/*,"Read Outlook calendar events with device sign-in or a proxy, or plan with a replacement ladder outside the native reader.",crates/day/src/meetings.rs::load;crates/web/src/plan_views.rs::load,normal,port,#1831
 GET /api/feed/health,Read configured live sources whose adapters the native health reader cannot inspect.,crates/web/src/views.rs::feed_health_get;crates/web/src/views.rs::configured_health,normal,done,#1923

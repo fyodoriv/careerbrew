@@ -821,6 +821,7 @@ impl Know<'_> {
     // ---------- GET /api/interviews/<company> ----------
 
     fn interview_detail(&self, raw: &str) -> Option<Answer> {
+        let started = Instant::now();
         let company = raw.trim_matches(is_space);
         if company.is_empty() {
             return Some(Err((
@@ -829,6 +830,27 @@ impl Know<'_> {
             )));
         }
         let cs = self.companies()?;
+        let selected = match find_company(&cs, company)? {
+            CompanyMatch::Found(record) => Some(record),
+            CompanyMatch::Missing => None,
+            CompanyMatch::Ambiguous(ids) => {
+                crate::server::emit(
+                    &self.ctx.root,
+                    "web.api",
+                    vec![
+                        ("status", s("error")),
+                        ("route", s("interviews.company")),
+                        ("error", s("ValueError")),
+                        ("ms", Canon::Int(started.elapsed().as_millis().into())),
+                    ],
+                );
+                let message = format!(
+                    "server error: Ambiguous company. Choose an id from {}",
+                    ids.join(", ")
+                );
+                return Some(Err((500, message.chars().take(300).collect())));
+            }
+        };
         let all_steps = self.steps()?;
         let step_base = |id: &str| -> Option<Pairs> {
             match get(&all_steps, id) {
@@ -839,7 +861,7 @@ impl Know<'_> {
         };
         let mut info: Pairs = Vec::new();
         let mut ai_shared: Option<Canon> = None;
-        match find_company(&cs, company)? {
+        match selected {
             Some(c) => {
                 let mut rows = Vec::new();
                 let steps = loop_steps(c)?;
@@ -1137,12 +1159,18 @@ fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
     out
 }
 
-/// `interview.find_company(name)`. Python names the options when a match is ambiguous.
-fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a Pairs>> {
+enum CompanyMatch<'a> {
+    Found(&'a Pairs),
+    Missing,
+    Ambiguous(Vec<&'a str>),
+}
+
+/// `interview.find_company(name)` prefers a saved id, then an exact name.
+fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<CompanyMatch<'a>> {
     let key = casefold(name);
     let key = key.trim_matches(is_space);
     if let Some((_, company)) = cs.iter().find(|(id, _)| id == key) {
-        return Some(Some(company));
+        return Some(CompanyMatch::Found(company));
     }
     let normalized = |value: &str| {
         careerbrew_career::career_ops::company_key(value)
@@ -1160,7 +1188,7 @@ fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a 
             _ => return None,
         };
         if key == folded {
-            exact.push(company);
+            exact.push((id.as_str(), company));
         }
         let aliases = match get(company, "aliases") {
             Some(Canon::List(aliases)) => aliases.as_slice(),
@@ -1173,15 +1201,18 @@ fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a 
                     .iter()
                     .any(|alias| matches!(alias, Canon::Str(alias) if normalized(alias) == wanted)))
         {
-            matches.push(company);
+            matches.push((id.as_str(), company));
         }
     }
     let preferred = if exact.is_empty() { matches } else { exact };
     match preferred.as_slice() {
-        [company] => Some(Some(company)),
-        [] => Some(None),
-        // Python names the possible companies in its error.
-        _ => None,
+        [(_, company)] => Some(CompanyMatch::Found(company)),
+        [] => Some(CompanyMatch::Missing),
+        _ => {
+            let mut ids: Vec<_> = preferred.into_iter().map(|(id, _)| id).collect();
+            ids.sort_unstable();
+            Some(CompanyMatch::Ambiguous(ids))
+        }
     }
 }
 
@@ -1207,9 +1238,21 @@ mod tests {
                 (s("loop"), Canon::List(vec![])),
             ],
         )];
-        assert!(find_company(&cs, " ACME ").unwrap().is_some());
-        assert!(find_company(&cs, "acme corp").unwrap().is_some());
-        assert!(find_company(&cs, "Caf\u{e9}").unwrap().is_none());
-        assert!(find_company(&cs, "\u{212a}acme").unwrap().is_none());
+        assert!(matches!(
+            find_company(&cs, " ACME ").unwrap(),
+            CompanyMatch::Found(_)
+        ));
+        assert!(matches!(
+            find_company(&cs, "acme corp").unwrap(),
+            CompanyMatch::Found(_)
+        ));
+        assert!(matches!(
+            find_company(&cs, "Caf\u{e9}").unwrap(),
+            CompanyMatch::Missing
+        ));
+        assert!(matches!(
+            find_company(&cs, "\u{212a}acme").unwrap(),
+            CompanyMatch::Missing
+        ));
     }
 }

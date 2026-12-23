@@ -1,0 +1,19 @@
+{
+  "route": "/api/interviews/Shared%20Synthetic%20Relay",
+  "files": {
+    "plugins.lock.json": "{\"plugins\": {\"sample-ambiguous\": {\"name\": \"sample-ambiguous\", \"origin\": \"plugin:sample-ambiguous\", \"version\": \"1\"}}}",
+    "plugins/sample-ambiguous/careerbrew-plugin.yaml": "name: sample-ambiguous\nversion: '1'\nprovides: {knowledge: [company-z.yaml, company-a.yaml]}\n",
+    "plugins/sample-ambiguous/company-z.yaml": "id: sample-z\nname: Synthetic Z\naliases: [Shared Synthetic Relay]\nloop: [{step: recruiter-screen}]\n",
+    "plugins/sample-ambiguous/company-a.yaml": "id: sample-a\nname: Synthetic A\naliases: [Shared Synthetic Relay]\nloop: [{step: recruiter-screen}]\n"
+  },
+  "status": 500,
+  "answer": {
+    "error": "server error: Ambiguous company. Choose an id from sample-a, sample-z"
+  },
+  "event": {
+    "error": "valueerror",
+    "event": "web.api",
+    "route": "interviews.company",
+    "status": "error"
+  }
+}

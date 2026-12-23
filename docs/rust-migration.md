@@ -12875,3 +12875,5 @@ A memory question for a regular project can use a file path in the native Inbox.
 Closing a saved task can read a numeric text estimate and migrate a legacy link. The request compares the selected task under the write lock and returns 409 if it changed while waiting.
 
 A saved Standup time with no offset uses the calendar zone. Commitments format a typed due date as the same date string as Python, then use that string for the due-day sort and overdue flag.
+
+The interview guide resolves a saved id directly and reports sorted ids when several companies share the requested name. Career-ops history inputs outside the native reader remain in the saved Jobs and source history row.
