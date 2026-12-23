@@ -6,11 +6,14 @@ use careerbrew_web::server::{self, Outcome, Owner, State};
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const ROUTE: &str = "/api/jobs/profession";
 const PORT: u16 = 4173;
 const TOKEN: &str = "synthetic-token";
+
+static ENV: Mutex<()> = Mutex::new(());
 
 fn ask(front: &State, method: &str, body: Option<&Value>) -> (u16, String) {
     let body = body.map(Value::to_string).unwrap_or_default();
@@ -36,11 +39,7 @@ fn write(root: &Path, name: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-#[test]
-fn profession_replies_match_python_and_only_new_searches_spawn_a_reader() {
-    for method in ["GET", "POST"] {
-        assert_eq!(server::owner(method, ROUTE), Some(Owner::Native));
-    }
+fn fixture() -> (tempfile::TempDir, PathBuf, Context, State, Value) {
     let packet: Value = serde_json::from_str(include_str!("fixtures/profession.json")).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let data = tmp.path().join("data");
@@ -76,9 +75,19 @@ cat "$here/source"
 
     let ctx = Context::from_env().unwrap();
     let front = || State::new(ctx.clone(), PORT, Some(TOKEN.into()), "web/dist".into());
-    let local = front();
-    let with_reader = front();
-    with_reader.handler_on_demand(reader);
+    let front = front();
+    front.handler_on_demand(reader);
+    (tmp, data, ctx, front, packet)
+}
+
+#[test]
+fn profession_replies_match_python_and_only_new_searches_spawn_a_reader() {
+    for method in ["GET", "POST"] {
+        assert_eq!(server::owner(method, ROUTE), Some(Owner::Native));
+    }
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (tmp, data, ctx, with_reader, packet) = fixture();
+    let local = State::new(ctx.clone(), PORT, Some(TOKEN.into()), "web/dist".into());
     let report_path = packet["path"].as_str().unwrap();
 
     for case in packet["cases"].as_array().unwrap() {
@@ -156,4 +165,69 @@ cat "$here/source"
         ask(&local, "POST", Some(&json!({"action": "check"}))).0,
         403
     );
+}
+
+#[test]
+fn a_new_check_counts_accented_application_history() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, front, packet) = fixture();
+    write(
+        &data,
+        "jobs/applications.jsonl",
+        concat!(
+            r#"{"at":"2026-12-01","company":"Société Exemple","stage":"applied"}"#,
+            "\n",
+            r#"{"at":"2026-12-02","company":"SOCIÉTÉ EXEMPLE Inc.","stage":"screen"}"#,
+            "\n",
+        ),
+    );
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 200, "{body}");
+    let path = data.join(packet["path"].as_str().unwrap());
+    let saved = ctx.store().read_text(&path, None, true).unwrap().unwrap();
+    let report: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        report["private"]["funnel"],
+        json!({"applied": 1, "screen": 1, "onsite": 0, "offer": 0})
+    );
+    assert_eq!(report["private"]["pay_floor"], 150_000.0);
+}
+
+#[test]
+fn a_failed_check_keeps_the_existing_inputs_and_report() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, _ctx, front, packet) = fixture();
+    let input = "jobs/profession.yaml";
+    let old_report = "jobs/profession/2026-11-01-damaged.json";
+    write(&data, input, "pay_floor: 100000.0\n");
+    write(&data, old_report, "{");
+    let before = fs::read(data.join(input)).unwrap();
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(fs::read(data.join(input)).unwrap(), before);
+    assert_eq!(fs::read(data.join(old_report)).unwrap(), b"{");
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
+}
+
+#[test]
+fn a_posting_deduplicates_when_anywhere_in_differs_only_in_case() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (tmp, data, ctx, front, packet) = fixture();
+    let mut public = packet["public"].clone();
+    let mut first = public["rows"][0].clone();
+    let mut second = first.clone();
+    first["title"] = json!("AI Engineer — Anywhere in Canada");
+    second["title"] = json!("AI Engineer — Anywhere In Canada");
+    second["id"] = json!("duplicate-posting");
+    public["rows"] = json!([first, second]);
+    for rows in public["samples"].as_object_mut().unwrap().values_mut() {
+        *rows = json!([]);
+    }
+    write(tmp.path(), "source", &json!({"report": public}).to_string());
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 200, "{body}");
+    let path = data.join(packet["path"].as_str().unwrap());
+    let saved = ctx.store().read_text(&path, None, true).unwrap().unwrap();
+    let report: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(report["result"]["checks"]["education"]["found"], 1);
 }

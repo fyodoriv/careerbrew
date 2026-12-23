@@ -2,7 +2,7 @@
 
 use super::model::{Meaning, Private, Report, Row, Sample};
 use super::rules::{self, Country, ASK_FIRST, LEVELS, WRONG_MAX};
-use careerbrew_career::career_ops;
+use careerbrew_career::career_ops::company_key;
 use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -114,10 +114,6 @@ impl Check {
         let slack = 1.0 - self.share_low.unwrap_or_default();
         ((share - slack).max(0.0), (share + slack).min(1.0))
     }
-}
-
-fn company_key(name: &str) -> String {
-    career_ops::company_key(&rules::casefold(name))
 }
 
 fn jobs<'a>(rows: impl Iterator<Item = &'a Row>, country: &Country) -> Rows<'a> {

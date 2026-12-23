@@ -453,7 +453,7 @@ pub fn applications(io: &Io) -> Option<Vec<App>> {
         let company = match get(&pairs, "company") {
             None => String::new(),
             Some(v) if falsy(v) => String::new(),
-            Some(Canon::Str(s)) if s.is_ascii() => company_key(s),
+            Some(Canon::Str(s)) => company_key(s),
             _ => return None,
         };
         out.push(App {

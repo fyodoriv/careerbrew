@@ -165,24 +165,44 @@ fn load(ctx: &Context, all: &[PathBuf], reference: &str, post: bool) -> ApiResul
     } else if reference != "latest" {
         return Ok(None);
     }
-    let mut newest: Option<(String, Value)> = None;
-    for path in all {
-        let value = read(ctx, path, post)?;
+    latest(ctx, all, post, None)
+}
+
+fn latest(
+    ctx: &Context,
+    paths: &[PathBuf],
+    post: bool,
+    replacement: Option<(&Path, &Value)>,
+) -> ApiResult<Option<Value>> {
+    let mut newest: Option<(&Path, Value)> = None;
+    let read_path = |path: &Path| match replacement {
+        Some((pending, value)) if path == pending => Ok(value.clone()),
+        _ => read(ctx, path, post),
+    };
+    for path in paths
+        .iter()
+        .map(PathBuf::as_path)
+        .chain(replacement.map(|(path, _)| path))
+    {
+        let value = read_path(path)?;
         let at = value
             .get("at")
             .ok_or_else(|| field_error(&value, "at", post))?;
         let at = at
             .as_str()
             .ok_or_else(|| bad_input("invalid profession report date", post))?;
-        if newest.as_ref().is_none_or(|(old, _)| at > old.as_str()) {
-            newest = Some((at.to_owned(), value));
+        if newest.as_ref().is_none_or(|(old_path, old)| {
+            let old_at = old["at"].as_str().unwrap();
+            at > old_at || (at == old_at && path < *old_path)
+        }) {
+            newest = Some((path, value));
         }
     }
-    if let Some(path) = all
+    if let Some(path) = paths
         .iter()
         .find(|path| path.file_stem().is_some_and(|stem| stem == "latest"))
     {
-        return read(ctx, path, post).map(Some);
+        return read_path(path).map(Some);
     }
     Ok(newest.map(|(_, value)| value))
 }
@@ -216,10 +236,15 @@ pub fn request_fields(raw: &[u8]) -> ApiResult<Vec<(String, J)>> {
 fn state(ctx: &Context, post: bool) -> Answer {
     let me = answer_me(&yaml(ctx, INPUTS)?)?;
     let all = paths(ctx)?;
-    let Some(value) = load(ctx, &all, "latest", post)? else {
+    let value = latest(ctx, &all, post, None)?;
+    response(me, value.as_ref(), post)
+}
+
+fn response(me: J, value: Option<&Value>, post: bool) -> Answer {
+    let Some(value) = value else {
         return Ok(view::response(me, J::Null));
     };
-    let report = report(&value, post)?;
+    let report = report(value, post)?;
     let computed = compute::compute(&report).map_err(|message| bad_input(&message, post))?;
     let sample_order = value["samples"]
         .as_object()
@@ -233,73 +258,70 @@ fn state(ctx: &Context, post: bool) -> Answer {
     ))
 }
 
-fn write_inputs(ctx: &Context, fields: &[(String, J)]) -> ApiResult<()> {
-    let path = ctx.root.join(INPUTS);
-    lock::with_lock(&path, || {
-        let mut saved = yaml(ctx, INPUTS)?;
-        for (key, value) in fields {
-            if !view::WEB_INPUTS.contains(&key.as_str()) {
-                return Err(refuse(format!(
-                    "use one of: {}",
-                    view::WEB_INPUTS.join(", ")
-                )));
-            }
-            let text = py_text(value);
-            let text = text.trim();
-            if text.is_empty() {
-                saved.retain(|(k, _)| *k != Canon::Str(key.clone()));
-            } else {
-                let value = match key.as_str() {
-                    "education" => {
-                        let level = text.to_lowercase();
-                        if !rules::LEVELS.contains(&level.as_str()) {
-                            return Err(refuse(format!(
-                                "education must be one of: {}",
-                                rules::LEVELS.join(", ")
-                            )));
-                        }
-                        Canon::Str(level)
-                    }
-                    "currency" => {
-                        let currency = text.to_uppercase();
-                        if currency.len() != 3 || !currency.bytes().all(|c| c.is_ascii_uppercase())
-                        {
-                            return Err(refuse(
-                                "currency must be a three-letter code, such as CAD",
-                            ));
-                        }
-                        Canon::Str(currency)
-                    }
-                    _ => {
-                        let number: f64 = text
-                            .replace('_', "")
-                            .parse()
-                            .map_err(|_| refuse(format!("{key} must be a number")))?;
-                        if !(0.0 < number && number < 100_000_000.0) {
-                            return Err(refuse(format!("{key} must be above 0")));
-                        }
-                        Canon::Float(number)
-                    }
-                };
-                let key = Canon::Str(key.clone());
-                match saved.iter_mut().find(|(k, _)| *k == key) {
-                    Some((_, current)) => *current = value,
-                    None => saved.push((key, value)),
-                }
-            }
-            // Python saves each supplied input in order, including before a
-            // refused search or a subsequent invalid input.
-            ctx.store()
-                .write_yaml(&path, &Canon::Map(saved.clone()))
-                .map_err(|error| storage_error(ctx, error))?;
+fn input_edits(fields: &[(String, J)]) -> ApiResult<Vec<(Canon, Option<Canon>)>> {
+    let mut edits = Vec::new();
+    for (key, value) in fields {
+        if !view::WEB_INPUTS.contains(&key.as_str()) {
+            return Err(refuse(format!(
+                "use one of: {}",
+                view::WEB_INPUTS.join(", ")
+            )));
         }
-        Ok(())
-    })
-    .map_err(|error| server_error(&error.to_string()))?
+        let text = py_text(value);
+        let text = text.trim();
+        let value = if text.is_empty() {
+            None
+        } else {
+            Some(match key.as_str() {
+                "education" => {
+                    let level = text.to_lowercase();
+                    if !rules::LEVELS.contains(&level.as_str()) {
+                        return Err(refuse(format!(
+                            "education must be one of: {}",
+                            rules::LEVELS.join(", ")
+                        )));
+                    }
+                    Canon::Str(level)
+                }
+                "currency" => {
+                    let currency = text.to_uppercase();
+                    if currency.len() != 3 || !currency.bytes().all(|c| c.is_ascii_uppercase()) {
+                        return Err(refuse("currency must be a three-letter code, such as CAD"));
+                    }
+                    Canon::Str(currency)
+                }
+                _ => {
+                    let number: f64 = text
+                        .replace('_', "")
+                        .parse()
+                        .map_err(|_| refuse(format!("{key} must be a number")))?;
+                    if !(0.0 < number && number < 100_000_000.0) {
+                        return Err(refuse(format!("{key} must be above 0")));
+                    }
+                    Canon::Float(number)
+                }
+            })
+        };
+        edits.push((Canon::Str(key.clone()), value));
+    }
+    Ok(edits)
 }
 
-fn private_inputs(ctx: &Context) -> ApiResult<Value> {
-    let input = yaml(ctx, INPUTS)?;
+fn apply_inputs(input: &mut Vec<(Canon, Canon)>, edits: Vec<(Canon, Option<Canon>)>) {
+    for (key, value) in edits {
+        let previous = input.iter().position(|(name, _)| *name == key);
+        match (previous, value) {
+            (Some(index), Some(value)) => input[index].1 = value,
+            (None, Some(value)) => input.push((key, value)),
+            (Some(index), None) => {
+                input.remove(index);
+            }
+            (None, None) => {}
+        }
+    }
+}
+
+fn private_inputs(ctx: &Context, input: &[(Canon, Canon)]) -> ApiResult<Value> {
     let profile = yaml(ctx, "profile.yaml")?;
     let preferences = yaml(ctx, "jobs/preferences-2027.yaml")?;
     let settings = ctx
@@ -320,7 +342,7 @@ fn private_inputs(ctx: &Context) -> ApiResult<Value> {
         .unwrap_or(search::HOURS_PER_WEEK);
     let mut out = json!({"hours_application": 2.0, "weeks": 26.0, "hours_week": hours});
     let mut origin = json!({"hours_application": "assumption", "weeks": "assumption", "hours_week": "job-search settings"});
-    if search::get(&input, "current_total").is_none() {
+    if search::get(input, "current_total").is_none() {
         if let Some(pay) = search::get(&preferences, "current_pay_cad_year") {
             let values = match pay {
                 Canon::List(items) => items.as_slice(),
@@ -352,7 +374,7 @@ fn private_inputs(ctx: &Context) -> ApiResult<Value> {
         "country",
         "place",
     ] {
-        if let Some(value) = search::get(&input, key)
+        if let Some(value) = search::get(input, key)
             .filter(|v| !matches!(v, Canon::Null) && **v != Canon::Str(String::new()))
         {
             let value = crate::acts::canon_j(value)
@@ -475,7 +497,7 @@ fn mapping<'a>(body: &'a [(String, J)], name: &str) -> ApiResult<&'a [(String, J
 pub fn post(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> Answer {
     match field(body, "action") {
         Some(J::Str(action)) if action == "label" => label(ctx, body)?,
-        Some(J::Str(action)) if action == "check" => check(ctx, python, body)?,
+        Some(J::Str(action)) if action == "check" => return check(ctx, python, body),
         _ => return Err(refuse("send action check or label")),
     }
     state(ctx, true)
@@ -510,15 +532,12 @@ fn label(ctx: &Context, body: &[(String, J)]) -> ApiResult<()> {
         let mut kept = value["labels"].as_array().cloned().unwrap_or_default();
         kept.retain(|entry| entry[0] != rule || !rows.iter().any(|r| entry[1] == r.row.id));
         value["labels"] = Value::Array(kept);
-        save(ctx, &folder, value)
+        save(ctx, &folder, value, None)
     }).map_err(|error| server_error(&error.to_string()))?
 }
 
-fn check(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> ApiResult<()> {
-    let inputs = mapping(body, "me")?;
-    if !inputs.is_empty() {
-        write_inputs(ctx, inputs)?;
-    }
+fn check(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> Answer {
+    let edits = input_edits(mapping(body, "me")?)?;
     let from = text(body, "from", "");
     let to = text(body, "to", "");
     let country = text(body, "country", "CA").to_uppercase();
@@ -554,78 +573,117 @@ fn check(ctx: &Context, python: Option<&Path>, body: &[(String, J)]) -> ApiResul
     // values are in the request or in the reader's response.
     let request = json!([from, to, country, place, meanings, fresh]);
     let mut value = public_facts(ctx, python, &request)?;
-    value["private"] = private_inputs(ctx)?;
+    let folder = ctx.root.join(FOLDER);
+    let inputs_path = ctx.root.join(INPUTS);
+    lock::with_lock(&inputs_path, || {
+        let mut inputs = yaml(ctx, INPUTS)?;
+        let write_inputs = !edits.is_empty();
+        apply_inputs(&mut inputs, edits);
+        value["private"] = private_inputs(ctx, &inputs)?;
+        lock::with_exact_lock(&folder.join(".reports.lock"), || {
+            finish_check(ctx, &folder, &inputs_path, inputs, write_inputs, value)
+        })
+        .map_err(|error| server_error(&error.to_string()))?
+    })
+    .map_err(|error| server_error(&error.to_string()))?
+}
+
+fn finish_check(
+    ctx: &Context,
+    folder: &Path,
+    inputs_path: &Path,
+    inputs: Vec<(Canon, Canon)>,
+    write_inputs: bool,
+    mut value: Value,
+) -> Answer {
     let new = report(&value, true)?;
     new.validate().map_err(|error| bad_input(error, true))?;
+    let report_path = report_path(folder, &new.id)?;
     let country = rules::country(&new.question.country).unwrap();
     let seed = new
         .id
         .rsplit_once('-')
         .ok_or_else(|| server_error("invalid profession report id"))?
         .1;
-    let folder = ctx.root.join(FOLDER);
-    lock::with_exact_lock(&folder.join(".reports.lock"), || {
-        let mut kept = IndexMap::new();
-        for path in paths(ctx)?.into_iter().filter(|p| {
-            p.file_stem()
-                .and_then(|s| s.to_str())
-                .is_some_and(|s| s.ends_with(seed))
-        }) {
-            let older = read(ctx, &path, true)?;
-            let previous = report(&older, true)?;
-            compute::compute(&previous).map_err(|message| bad_input(&message, true))?;
-            for entry in older["labels"].as_array().into_iter().flatten() {
-                let [rule, id, claim, label] = serde_json::from_value::<[String; 4]>(entry.clone())
-                    .map_err(|_| bad_input("invalid saved profession label", true))?;
-                kept.insert((rule, id, claim), label);
-            }
-            let old_country = rules::country(&previous.question.country).unwrap();
-            for (rule, rows) in &previous.samples {
-                for row in rows.iter().filter(|sample| !sample.label.is_empty()) {
-                    kept.insert(
-                        (
-                            rule.clone(),
-                            row.row.id.clone(),
-                            view::claim(rule, &row.row, old_country),
-                        ),
-                        row.label.clone(),
-                    );
-                }
-            }
+    let all = paths(ctx)?;
+    let mut kept = IndexMap::new();
+    for path in all.iter().filter(|p| {
+        p.file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.ends_with(seed))
+    }) {
+        let older = read(ctx, path, true)?;
+        let previous = report(&older, true)?;
+        compute::compute(&previous).map_err(|message| bad_input(&message, true))?;
+        for entry in older["labels"].as_array().into_iter().flatten() {
+            let [rule, id, claim, label] = serde_json::from_value::<[String; 4]>(entry.clone())
+                .map_err(|_| bad_input("invalid saved profession label", true))?;
+            kept.insert((rule, id, claim), label);
         }
-        value["labels"] = json!(kept
-            .iter()
-            .map(|((rule, id, claim), label)| [rule, id, claim, label])
-            .collect::<Vec<_>>());
-        for (rule, rows) in &new.samples {
-            let raw = value["samples"][rule].as_array_mut().unwrap();
-            for (sample, item) in rows.iter().zip(raw) {
-                let key = (
-                    rule.clone(),
-                    sample.row.id.clone(),
-                    view::claim(rule, &sample.row, country),
+        let old_country = rules::country(&previous.question.country).unwrap();
+        for (rule, rows) in &previous.samples {
+            for row in rows.iter().filter(|sample| !sample.label.is_empty()) {
+                kept.insert(
+                    (
+                        rule.clone(),
+                        row.row.id.clone(),
+                        view::claim(rule, &row.row, old_country),
+                    ),
+                    row.label.clone(),
                 );
-                item["label"] = json!(kept.get(&key).map_or("", String::as_str));
             }
         }
-        save(ctx, &folder, value)
-    })
-    .map_err(|error| server_error(&error.to_string()))?
+    }
+    value["labels"] = json!(kept
+        .iter()
+        .map(|((rule, id, claim), label)| [rule, id, claim, label])
+        .collect::<Vec<_>>());
+    for (rule, rows) in &new.samples {
+        let raw = value["samples"][rule].as_array_mut().unwrap();
+        for (sample, item) in rows.iter().zip(raw) {
+            let key = (
+                rule.clone(),
+                sample.row.id.clone(),
+                view::claim(rule, &sample.row, country),
+            );
+            item["label"] = json!(kept.get(&key).map_or("", String::as_str));
+        }
+    }
+    // Choose and compute the response before either record is written.
+    let visible = latest(ctx, &all, true, Some((&report_path, &value)))?;
+    let answer = response(answer_me(&inputs)?, visible.as_ref(), true)?;
+    let inputs = write_inputs.then_some((inputs_path, inputs));
+    save(ctx, folder, value, inputs)?;
+    Ok(answer)
 }
 
-fn save(ctx: &Context, folder: &Path, mut value: Value) -> ApiResult<()> {
-    let report = report(&value, true)?;
-    let computed = compute::compute(&report).map_err(|message| bad_input(&message, true))?;
-    if report.id.is_empty() || report.id.contains(['/', '\\']) || report.id.starts_with('.') {
+fn report_path(folder: &Path, id: &str) -> ApiResult<PathBuf> {
+    if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
         return Err(server_error("invalid profession report id"));
     }
+    Ok(folder.join(format!("{id}.json")))
+}
+
+fn save(
+    ctx: &Context,
+    folder: &Path,
+    mut value: Value,
+    inputs: Option<(&Path, Vec<(Canon, Canon)>)>,
+) -> ApiResult<()> {
+    let report = report(&value, true)?;
+    let computed = compute::compute(&report).map_err(|message| bad_input(&message, true))?;
+    let path = report_path(folder, &report.id)?;
     value["result"] = computed.stored_result();
-    ctx.store()
-        .write_text(
-            &folder.join(format!("{}.json", report.id)),
-            &serde_json::to_string_pretty(&value)
-                .map_err(|_| server_error("invalid profession report"))?,
-        )
+    let stored = serde_json::to_string_pretty(&value)
+        .map_err(|_| server_error("invalid profession report"))?;
+    let store = ctx.store();
+    if let Some((path, inputs)) = inputs {
+        store
+            .write_yaml(path, &Canon::Map(inputs))
+            .map_err(|error| storage_error(ctx, error))?;
+    }
+    store
+        .write_text(&path, &stored)
         .map_err(|error| storage_error(ctx, error))?;
     crate::server::emit(
         &ctx.root,

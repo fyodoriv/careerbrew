@@ -332,18 +332,18 @@ pub const LEGAL: &[&str] = &[
     "pty",
 ];
 
-/// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
+/// `strategy.company_key`: case folded, spaces folded, and a
 /// trailing legal form dropped ("Acme Inc." is "acme").
 pub fn company_key(name: &str) -> String {
     // Python's `str.split` also splits on U+001C to U+001F.
-    let mut key = name
+    let spaced = name
         .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
+        .join(" ");
+    let mut key = careerbrew_tutor::casefold(&spaced)
         .trim_end_matches('.')
-        .to_string();
+        .to_owned();
     loop {
         let short = drop_legal(&key)
             .trim_end_matches([' ', ',', '.'])

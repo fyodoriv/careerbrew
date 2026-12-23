@@ -162,12 +162,15 @@ static TITLE_LOCATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&patterns.join("|")).unwrap()
 });
 
+// Python applies re.I to the " in" exception as well as "anywhere".
+static ANYWHERE_IN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^ [iİı]n").unwrap());
 static TITLE_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_+#]+").unwrap());
 
 pub fn title_key(title: &str) -> String {
     let stripped = TITLE_LOCATION.replace_all(title, |m: &regex::Captures<'_>| {
         let word = m.get(0).unwrap();
-        if word.as_str().eq_ignore_ascii_case("anywhere") && title[word.end()..].starts_with(" in")
+        if word.as_str().eq_ignore_ascii_case("anywhere")
+            && ANYWHERE_IN.is_match(&title[word.end()..])
         {
             return word.as_str().to_owned();
         }
