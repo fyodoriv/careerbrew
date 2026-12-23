@@ -24,7 +24,12 @@ def test_gate_queue(tmp_path: Path, name: str, args: list[str], queue: str):
     env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "HOME": str(tmp_path), "QUEUE_LOG": str(log)}
     if queue != "absent":
         wrapper = tmp_path / "heavy-run"
-        wrapper.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$QUEUE_LOG"\nexport HEAVY_RUN_HELD=1\nexec "$@"\n')
+        # With no arguments heavy-run prints its usage, like the real one: the scripts read it to see --browser.
+        wrapper.write_text(
+            '#!/bin/sh\n[ $# -gt 0 ] || { echo "Usage: heavy-run [--browser] <command...>" >&2; exit 2; }\n'
+            'printf "%s\\n" "$@" >> "$QUEUE_LOG"\nexport HEAVY_RUN_HELD=1\n'
+            '[ "$1" != --browser ] || shift\nexec "$@"\n'
+        )
         wrapper.chmod(0o755)
     if queue == "held":
         env["HEAVY_RUN_HELD"] = "1"
@@ -32,7 +37,9 @@ def test_gate_queue(tmp_path: Path, name: str, args: list[str], queue: str):
     assert result.returncode == 1
     assert ("web/node_modules is missing" if name == "check" else "no tests/e2e") in result.stderr
     if queue == "available":
-        assert log.read_text().splitlines() == [str(script), *args]
+        # The e2e script starts browsers, so it queues as a browser run; the fast gate starts none.
+        browser = ["--browser"] if name == "e2e" else []
+        assert log.read_text().splitlines() == [*browser, str(script), *args]
     else:
         assert not log.exists()
 
