@@ -313,6 +313,7 @@ fn setup_run(home: &Home, now: &str, owner: bool, args: &[&str]) -> String {
     let mut cmd = oracle::setup_command(home, args);
     cmd.env("CAREERBREW_NOW", now);
     if owner {
+        common::mark_test_owner(&home.data);
         cmd.env("CAREERBREW_TEST_OWNER", "1");
     }
     let done = cmd.output().unwrap();

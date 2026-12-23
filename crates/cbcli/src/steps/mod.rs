@@ -17,6 +17,7 @@
 //! unless it applies the same redaction. A module that redacts reads the
 //! terms first (`Ctx::say_terms`) and passes its outcome to `said`.
 use crate::args::Parsed;
+use crate::handover::refuse;
 use crate::registry::{Json, Registry};
 use crate::{Env, Outcome};
 use std::path::PathBuf;
@@ -59,7 +60,7 @@ macro_rules! declare_steps {
 
 step_modules!(declare_steps);
 
-const PLUGIN_LOCK: &str = "plugins.lock.json";
+pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.
@@ -67,17 +68,52 @@ pub struct Ctx<'a> {
     pub env: &'a Env,
     pub root: PathBuf,
     pub reg: &'a Registry,
+    // One invocation only. A served command never emits this hint.
+    reason: std::cell::Cell<Option<&'static str>>,
 }
 
 impl Ctx<'_> {
+    fn guard(&self, failed: bool, reason: &'static str) -> bool {
+        if failed {
+            self.reason.set(Some(reason));
+        }
+        failed
+    }
+
+    /// Fixtures mark one home beside its records so a backup cannot carry
+    /// this permission. Match cli._test_owner without creating either path.
+    fn owner_input(&self) -> bool {
+        use std::io::IsTerminal;
+        if std::io::stdin().is_terminal() {
+            return true;
+        }
+        if std::env::var("CAREERBREW_TEST_OWNER").as_deref() != Ok("1") {
+            return false;
+        }
+        let Some(name) = self.root.file_name().and_then(|s| s.to_str()) else {
+            return false;
+        };
+        !self.root.with_file_name(name).is_symlink()
+            && self
+                .root
+                .with_file_name(format!(".{name}.careerbrew-test-owner"))
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.len() == 0)
+    }
+
     pub fn team_defaults_present(&self) -> bool {
-        careerbrew_career::strategy::team_defaults_present(&self.root)
+        self.guard(
+            careerbrew_career::strategy::team_defaults_present(&self.root),
+            "team",
+        )
     }
 
     /// The team layers of the saved settings
     /// (`careerbrew_career::strategy::team_layers`).
     pub fn team_layers(&self) -> Option<careerbrew_setup::team_settings::Layers> {
-        careerbrew_career::strategy::team_layers(&self.root)
+        let layers = careerbrew_career::strategy::team_layers(&self.root);
+        self.guard(layers.is_none(), "team");
+        layers
     }
 
     /// The terms Python's `say` redacts (`privacy.sensitive_terms()`), for a
@@ -85,7 +121,9 @@ impl Ctx<'_> {
     /// write: None means that a source could read differently from Python,
     /// and Python must run the whole command.
     pub fn say_terms(&self) -> Option<Vec<String>> {
-        crate::say_terms(&self.root)
+        let terms = crate::say_terms(&self.root);
+        self.guard(terms.is_none(), "redaction");
+        terms
     }
 
     /// `cli.main` on an error it catches: `error: <message>` as `say` prints
@@ -122,11 +160,14 @@ impl Ctx<'_> {
     /// grants reading, or Rust cannot read the policy. A command that uses
     /// a plugin only for this and for its terms refuses on this alone.
     pub fn plugins_grant_business(&self) -> bool {
-        self.plugins_present()
-            && careerbrew_setup::plugins::effective_policy()
-                .ok()
-                .and_then(|policy| policy.get("agent_may_read_business")?.as_bool())
-                != Some(false)
+        self.guard(
+            self.plugins_present()
+                && careerbrew_setup::plugins::effective_policy()
+                    .ok()
+                    .and_then(|policy| policy.get("agent_may_read_business")?.as_bool())
+                    != Some(false),
+            "policy",
+        )
     }
 
     /// Python's `cli.may_show_business()` in a home with no plugin: the
@@ -134,7 +175,26 @@ impl Ctx<'_> {
     /// lock, where the plugin's policy decides, so the command refuses. Off a
     /// terminal each caller keeps its own plugin check.
     pub fn shows_business(&self) -> Option<bool> {
-        shows_business(self.terminal(), self.plugins_present())
+        let shown = shows_business(self.terminal(), self.plugins_present());
+        self.guard(shown.is_none(), "terminal");
+        shown
+    }
+
+    /// Check terminal writes before reading plugin policy or taking a lock.
+    /// Off a terminal each writer keeps its existing policy and output.
+    pub fn terminal_write(&self) -> Option<bool> {
+        if !self.shows_business()? {
+            return Some(false);
+        }
+        if !unowned::utf8_stdout() {
+            return None;
+        }
+        let machine = careerbrew_setup::machine::info().ok()?;
+        match machine.as_object()?.get("role") {
+            None => Some(true), // machine.role() defaults to personal
+            Some(role) if matches!(role.as_str(), Some("personal" | "corporate")) => Some(true),
+            _ => None,
+        }
     }
 
     /// Python's `sys.stdout.isatty()`, the terminal half of
@@ -249,15 +309,6 @@ pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
     None
 }
 
-fn refuse(name: &str) -> Outcome {
-    Outcome {
-        stdout: String::new(),
-        stderr: format!("native: unsupported {name}\n"),
-        code: crate::UNSUPPORTED,
-        emit_event: false,
-    }
-}
-
 /// Runs a step command, or returns None when `args` names none.
 pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let (name, take) = command_of(args)?;
@@ -266,7 +317,7 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         .iter()
         .find(|row| row.get("name").and_then(Json::as_str) == Some(name))
     else {
-        return Some(refuse(name));
+        return Some(refuse(name, "registry"));
     };
     if args.len() == take && env.columns.as_deref() == Some("80") {
         if let Some(stderr) = crate::args::missing_required(reg, row, name) {
@@ -279,10 +330,10 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
         }
     }
     let Some(root) = env.caps.data_root() else {
-        return Some(refuse(name));
+        return Some(refuse(name, "home"));
     };
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
-        return Some(refuse(name));
+        return Some(refuse(name, "home"));
     }
     let parsed = match crate::args::parse_command(reg, name, &args[take..]) {
         Some(Ok(parsed)) => parsed,
@@ -298,11 +349,19 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
                 emit_event: false,
             });
         }
-        _ => return Some(refuse(name)),
+        _ => return Some(refuse(name, "arguments")),
     };
     let step = STEPS.iter().find(|step| step.commands.contains(&name))?;
-    let ctx = Ctx { env, root, reg };
-    Some((step.run)(name, &parsed, &ctx).unwrap_or_else(|| refuse(name)))
+    let ctx = Ctx {
+        env,
+        root,
+        reg,
+        reason: Default::default(),
+    };
+    Some(
+        (step.run)(name, &parsed, &ctx)
+            .unwrap_or_else(|| refuse(name, ctx.reason.get().unwrap_or("handler"))),
+    )
 }
 
 #[cfg(test)]

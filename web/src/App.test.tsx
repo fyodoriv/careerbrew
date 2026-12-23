@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 
@@ -94,7 +94,8 @@ describe("sidebar navigation (issue #311)", () => {
     fireEvent.click(link, { metaKey: true });
     expect(window.location.hash).toBe("#/review");
     expect(screen.getByRole("heading", { level: 1, name: "Review" })).toBeInTheDocument();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load metrics");
+    // The Review page has two blocks, and each one shows its own error.
+    await waitFor(() => expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("Could not load metrics"))).toBe(true));
   });
 
   it("still follows Back and Forward hash changes", async () => {

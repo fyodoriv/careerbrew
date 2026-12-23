@@ -214,6 +214,7 @@ export interface Action { name: string; command: string; help: string; args: Act
 export interface ActionResult { action: string; argv: string[]; exit: number; output: string }
 export interface Metric { metric: string; value: number | null; status: Status; success: number; pivot: number; question: string; action: string; higher_is_better: boolean }
 export interface Review { metrics: Metric[] }
+export interface Handovers { calls: number; handed: number; share: number | null; commands: { command: string; count: number }[] }
 // A run page's content-free summary (`careerbrew report latest --json`); the page itself comes from /api/reports/<id>.
 export interface RunItem { id: string; label: string; evidence?: string; why?: string; command: string }
 export interface RunSummary { id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }
@@ -238,6 +239,15 @@ export interface TeachReply { message: string; next: Step; result?: SubmitResult
 export interface Teach { step: Step; summary: TeachSummary; rules_version: string }
 export interface Goal { id?: string; kind: string; title: string; date?: string | null; company?: string | null; topics?: string[]; minutes_per_day?: number }
 export interface Goals { queue: Goal[]; long_term: { id?: string; text: string; by?: string | null }[]; upcoming: Goal | null; history: Goal[]; focus: { why: string; activities: string[] }; days_left: number | null; kinds: string[]; plan?: Plan }
+export interface GrowthReport {
+  error?: string;
+  goal: { title: string; minutes_per_day?: number } | null;
+  share?: { now: number | null; now_why: string | null; open: number | null; open_why: string | null; target: number };
+  tasks?: { id: string; title?: string; area: string }[];
+  areas?: { id: string; title: string; lesson: boolean; solved: number; exercises: number; done_tasks: number }[];
+  moves?: { area: string; move: string; benefit: string; first_step: string }[];
+  push?: { bonus: number; why: string };
+}
 export interface Improvement { signal: string; ref: string; proposal: string; auto?: string }
 
 const TOKEN_KEY = "careerbrew-token";
@@ -313,6 +323,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | undefined)?.error ?? res.statusText);
   if (body === undefined) throw new ApiError(res.status, "the server sent a response that is not valid JSON");
   return body as T;
+}
+
+// Python's HTTP server names itself in the `Server` header of every answer; the Rust server does not send that name.
+async function servedByPython(): Promise<boolean> {
+  const res = await fetch("/api/ping", { headers: { "X-Careerbrew-Token": sessionStorage.getItem(TOKEN_KEY) ?? "" } });
+  return /\bPython\//.test(res.headers.get("Server") ?? "");
 }
 
 // A GET view whose path keys the page's cache of the last answer (issue #142).
@@ -393,6 +409,12 @@ export const api = {
   config: view<{ settings: Setting[] }>("/api/config"),
   setConfig: (key: string, value: string) => call<{ settings: Setting[] }>("/api/config", { method: "POST", body: JSON.stringify({ key, value }) }),
   review: view<Review>("/api/review"),
+  // Only the Rust web server has this route, so the page never asks a Python server for it: a 404 there would
+  // show as an error in the browser console.
+  handovers: Object.assign(
+    async (): Promise<Handovers | null> => (await servedByPython() ? null : call<Handovers>("/api/handovers")),
+    { key: "/api/handovers" },
+  ),
   reports: view<{ reports: RunSummary[] }>("/api/reports"),
   report: (id: string) => call<{ summary: RunSummary; html: string }>(`/api/reports/${encodeURIComponent(id)}`),
   setup: view<Setup>("/api/setup"),
@@ -411,6 +433,7 @@ export const api = {
   teachFeedback: (text: string, step: string) => call<unknown>("/api/teach/feedback", { method: "POST", body: JSON.stringify({ text, step }) }),
   improvements: view<{ improvements: Improvement[] }>("/api/teach/improvements"),
   goals: view<Goals>("/api/goals"),
+  growth: view<GrowthReport>("/api/growth"),
   saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"] }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body) }),
   chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string> }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
   unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string> }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),

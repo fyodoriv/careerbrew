@@ -388,16 +388,27 @@ fn tutor_data_and_odd_rows_refuse() {
         &["jobs", "metric", "hours-total"],
         "metric compact date",
     );
+}
+
+#[test]
+fn corporate_search_commands_return_the_role_error_before_writes() {
+    strict(NOW);
     let corporate = prepare_setup(&Setup {
         id: "rust28f-corporate",
         cli: &[&["machine", "set", "corporate"]],
         files: &[ZONE, PLAIN],
     });
-    refused(
-        &corporate,
+    for args in [
+        &["jobs", "search-start"][..],
+        &["jobs", "hours", "2"],
         &["jobs", "metric", "hours-total"],
-        "metric corporate",
-    );
+        &["jobs", "week"],
+        &["jobs", "plan", "--json"],
+    ] {
+        let (out, _) = compare_live(&corporate, args, true, "corporate job search");
+        assert_eq!(out.code, Some(2), "{args:?}");
+        assert!(out.stdout.contains("personal-only"), "{args:?}");
+    }
 }
 
 #[test]

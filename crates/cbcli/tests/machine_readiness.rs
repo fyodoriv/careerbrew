@@ -165,6 +165,8 @@ fn encrypt_without_a_key_forwards_without_changing_files() {
         .env("CAREERBREW_HOME", &data)
         .env("CAREERBREW_KEY_FILE", &key)
         .env("TZ", "UTC")
+        // The hand-over count would land under HOME (#1682).
+        .env("XDG_STATE_HOME", "/dev/null")
         .args(["data", "encrypt"])
         .output()
         .unwrap();

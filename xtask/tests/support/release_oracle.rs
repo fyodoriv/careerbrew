@@ -13,6 +13,12 @@ use std::{
 
 const PIN: &str = "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0";
 const SUITE: &str = env!("CARGO_CRATE_NAME");
+// The recorded receipt answers came from these bytes of the retired
+// `scripts/browser-test-receipts.sh` and `.py`, which PIN still holds.
+const RECEIPT_SOURCES: [&str; 2] = [
+    "9846cefbeac8abda6470cd6e6c767188e89747ddf32f83327624b43fe64bb210",
+    "5e6e5866313ebbccf51e03cde1897aa7239e5f7fb70408d91ed65afb28fee974",
+];
 
 pub fn recording() -> bool {
     std::env::var_os("CB_RELEASE_REFERENCE").is_some()
@@ -128,13 +134,6 @@ fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-pub fn receipt_sources(root: &Path) -> [String; 2] {
-    ["sh", "py"].map(|ext| {
-        let path = root.join(format!("scripts/browser-test-receipts.{ext}"));
-        digest(&fs::read(path).unwrap())
-    })
-}
-
 pub fn signature(root: &Path, args: &[&str], paths: &[&str], generator: &str) -> String {
     let mut files = json!({});
     fixture_files(root, root, &mut files);
@@ -144,17 +143,17 @@ pub fn signature(root: &Path, args: &[&str], paths: &[&str], generator: &str) ->
     }
     files.sort_all_objects();
     // The receipt fixtures contain reports, with no Git history.
-    if matches!(SUITE, "browser_test_receipts" | "native_dispatch") {
+    if SUITE == "browser_test_receipts" {
         assert!(!root.join(".git").exists());
-        // Sign the scripts that produced the old answer. Replay reads the
-        // current checkout so changing either script invalidates the case.
-        let checkout = if recording() {
-            pinned()
-        } else {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
-        };
-        let scripts = receipt_sources(&checkout);
-        return digest(&serde_json::to_vec(&(args, paths, generator, files, scripts)).unwrap());
+        if recording() {
+            let pinned = ["sh", "py"].map(|ext| {
+                let path = pinned().join(format!("scripts/browser-test-receipts.{ext}"));
+                digest(&fs::read(path).unwrap())
+            });
+            assert_eq!(pinned, RECEIPT_SOURCES, "the pin holds other scripts");
+        }
+        let inputs = (args, paths, generator, files, RECEIPT_SOURCES);
+        return digest(&serde_json::to_vec(&inputs).unwrap());
     }
     // A dirty work tree, the index and HEAD~1 can each be different inputs.
     let git = |argv: &[&str]| {

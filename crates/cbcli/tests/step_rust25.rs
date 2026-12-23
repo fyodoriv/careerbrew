@@ -2188,3 +2188,63 @@ fn indie_run_with_a_plugin_refuses_on_a_corporate_machine() {
         common::assert_refused_unwritten(&h, args, "indie run on a corporate machine");
     }
 }
+
+#[test]
+fn review_prints_story_metrics_with_a_plugin() {
+    strict(NOW);
+    const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    const INSTALL: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-acme"]];
+    let fresh = prepare_setup(&Setup {
+        id: "review-plugin-empty",
+        cli: INSTALL,
+        files: &[PLAIN, SETTINGS],
+    });
+    let check = |home: &Home, must_serve, label: &str| {
+        let (result, _) = common::compare_live(home, &["review"], must_serve, label);
+        assert_eq!(result.code, Some(0));
+        result.stdout
+    };
+    let empty = check(&fresh, true, "review before the first task");
+    for metric in [
+        "loops_sourced",
+        "prep_score",
+        "interview_followup",
+        "plugin_setup_minutes",
+        "watcher_cpu_ms",
+        "suggestion_follow_rate",
+        "plan_done_rate",
+    ] {
+        assert!(
+            empty
+                .lines()
+                .any(|line| line.split_whitespace().eq(["no-data", metric, "None"])),
+            "{empty}"
+        );
+    }
+
+    // Populated homes can still go to Python. Check the shipped console
+    // command now and require the same answer when Rust takes over.
+    let populated = prepare_setup(&Setup {
+        id: "review-plugin-with-plan",
+        cli: INSTALL,
+        files: &[
+            PLAIN, SETTINGS,
+            ("work/tasks.yaml", "tasks:\n- id: t001\n  title: one\n  status: done\n  done_at: '2026-11-19T15:00:00+00:00'\n"),
+            ("day/suggestions.jsonl", concat!(
+                "{\"kind\":\"task\",\"task\":\"t001\",\"at\":\"2026-11-19T14:00:00+00:00\"}\n",
+                "{\"plugin\":\"acme\",\"ref\":\"doc-1\",\"at\":\"2026-11-19T14:05:00+00:00\"}\n")),
+            ("day/plan-2026-11-19.json", r#"{"schedule":[{"task":"t001"},{"task":"t009"}]}"#),
+        ],
+    });
+    let rows = check(&populated, false, "review after a mixed suggestion log");
+    for fields in [
+        ["KEEP", "suggestion_follow_rate", "1.0"],
+        ["WATCH", "plan_done_rate", "0.5"],
+    ] {
+        assert!(
+            rows.lines()
+                .any(|line| line.split_whitespace().take(3).eq(fields)),
+            "{rows}"
+        );
+    }
+}

@@ -160,7 +160,7 @@ pub fn load() -> Result<Vec<Entry>> {
 }
 
 /// What the person graded, apart from the answer text (`answer_sha` covers it).
-fn case_sha(case: &Value) -> String {
+pub fn case_sha(case: &Value) -> String {
     let graded = ["input", "should", "expect"].map(|key| field(case, key).cloned());
     sha16(&json!(graded).to_string())
 }

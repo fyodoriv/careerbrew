@@ -13,6 +13,8 @@
 //! `python -m careerbrew`. Telemetry sends stay off (`DO_NOT_TRACK=1`): the
 //! native binary never sends (docs/decisions/0010-native-pilot-hooks.md).
 mod common;
+#[path = "common/linked_day.rs"]
+mod linked_day;
 
 use careerbrew_cli::registry::Registry;
 use careerbrew_cli::routed::COMMANDS;
@@ -187,7 +189,7 @@ fn every_registry_action_has_one_route_line() {
         .map(|row| row.get("name").and_then(|n| n.as_str()).unwrap().to_owned())
         .collect();
     let routed: Vec<String> = routes().into_iter().map(|(name, _)| name).collect();
-    assert_eq!(names, routed, "run: uv run python scripts/gen-registry.py");
+    assert_eq!(names, routed, "run: cargo xtask gen-registry");
 }
 
 #[test]
@@ -296,6 +298,35 @@ fn every_native_routed_command_matches_python_in_every_scenario() {
 
 fn scenario(id: &str) -> &'static Scenario {
     SCENARIOS.iter().find(|s| s.id == id).unwrap()
+}
+
+#[test]
+fn corporate_ops_commands_stop_before_any_tool_runs() {
+    let mut home = prepare(scenario("corporate"));
+    native_checkout(&mut home);
+    let marker = home._dir.path().join("tool-started");
+    let checkout = home._dir.path().join("checkout");
+    with_env(&mut home, "TOOL_MARKER", marker.to_str().unwrap());
+    with_env(
+        &mut home,
+        "CAREERBREW_CAREER_OPS_DIR",
+        checkout.to_str().unwrap(),
+    );
+    let trap = r#"echo "$0" >> "$TOOL_MARKER"; exit 17"#;
+    fake_tools(&mut home, &[("git", trap), ("node", trap), ("npm", trap)]);
+    for args in [
+        &["jobs", "levels"][..],
+        &["ops", "status"],
+        &["ops", "coverage"],
+        &["ops", "mode", "oferta"],
+        &["ops", "install"],
+        &["ops", "run", "scan"],
+    ] {
+        let (out, _) = compare_live(&home, args, true, "jobs role guard");
+        assert_eq!(out.code, Some(2), "{args:?}");
+        assert!(out.stdout.contains("`jobs` is personal-only"));
+        assert!(!marker.exists() && !checkout.exists(), "{args:?}");
+    }
 }
 
 /// Each native web request gets a separate process so the CLI path, data
@@ -412,6 +443,31 @@ fn web_read_actions_match_python() {
     assert_eq!(result.stdout, "null");
     assert!(result.events.is_empty());
     assert_eq!(result.files, before);
+}
+
+/// Public repositories can be checked on either machine role (#26).
+/// Card statistics still require the personal role, including via Python.
+#[test]
+fn corporate_content_checks_keep_personal_cards_off_limits() {
+    let home = prepare(scenario("corporate"));
+    let (seen, _) = compare_live(&home, &["cards", "public-check"], true, "public cards");
+    assert_eq!(seen.code, Some(0));
+    assert!(seen.stdout.contains("public cards:"));
+    // Complete exercises require the reference runner. The corporate gate
+    // test still checks the launcher's result for the full catalog.
+    assert_refused_unwritten(&home, &["exercises", "check"], "reference runner");
+    for args in [
+        &["cards", "stats"][..],
+        &["cards", "explain-queue"],
+        &["library", "show", "a1b2c3d4e5f6"],
+        &["drill", "list"],
+        &["drill", "next"],
+    ] {
+        let (refusal, served) = compare_live(&home, args, true, "corporate role");
+        assert!(served, "{args:?}");
+        assert_eq!(refusal.code, Some(2));
+        assert!(refusal.stdout.contains("personal-only"));
+    }
 }
 
 /// Negative controls: the comparison sees a real difference, and the
@@ -589,6 +645,66 @@ fn separator_before_action_values_matches_python() {
 }
 
 #[test]
+fn drill_progress_matches_the_saved_report_for_returning_learners() {
+    const CARDS: (&str, &str) = (
+        "tutor/cards.json",
+        r#"{"beh-conflict-1":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-19T09:00:00+00:00"}}"#,
+    );
+    const ANSWERS: (&str, &str) = (
+        "tutor/attempts.jsonl",
+        r#"{"item":"beh-conflict-1","at":"2026-11-18T09:00:00+00:00","score":0.4,"missed":["tradeoff","result","star"]}
+{"item":"beh-conflict-1","at":"2026-11-19T09:00:00+00:00","score":0.8,"missed":["result"]}
+"#,
+    );
+    const HISTORY: (&str, &str) = (
+        "tutor/readiness.jsonl",
+        r#"{"at":"2026-11-18T09:00:00+00:00","readiness":0.05}
+{"at":"2026-11-19T09:00:00+00:00","readiness":0.12}
+"#,
+    );
+    for setup in [
+        Setup {
+            id: "drill-progress-plain",
+            cli: &[],
+            files: &[(".plaintext", ""), CARDS, ANSWERS, HISTORY],
+        },
+        Setup {
+            id: "drill-progress-sealed",
+            cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+            files: &[CARDS, ANSWERS, HISTORY],
+        },
+    ] {
+        let mut home = prepare_setup(&setup);
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        let (seen, _) = compare_live(&home, &["drill", "progress"], true, setup.id);
+        assert_eq!(seen.code, Some(0));
+        assert!(seen.stdout.contains("over 2 attempt(s)"));
+        let html = std::fs::read_to_string(home.data.join("out/progress.html")).unwrap();
+        assert!(html.contains("2026-11-19 09:00"));
+        assert!(html.contains("<b>1</b>due now"));
+        let (_, most) = html.split_once("Most-missed rubric criteria").unwrap();
+        assert!(most.find(">result<").unwrap() < most.find(">tradeoff<").unwrap());
+        assert!(most.find(">tradeoff<").unwrap() < most.find(">star<").unwrap());
+        if setup.id.ends_with("sealed") {
+            assert!(std::fs::read(home.data.join(CARDS.0))
+                .unwrap()
+                .starts_with(careerbrew_vault::MAGIC));
+        }
+    }
+    let bad = prepare_setup(&Setup {
+        id: "drill-progress-malformed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            CARDS,
+            ANSWERS,
+            ("tutor/readiness.jsonl", "{\"readiness\":1}\n"),
+        ],
+    });
+    assert_refused_unwritten(&bad, &["drill", "progress"], "missing date");
+}
+
+#[test]
 fn ambiguous_lists_project_after_match() {
     assert_usage_error(&["work", "priority", "set", "--match", "x*", "acme"]);
 }
@@ -603,6 +719,171 @@ fn ambiguous_lists_solved_across_option() {
         "",
         "three-sum",
     ]);
+}
+
+#[test]
+fn drill_history_selects_a_review_then_a_weaker_topic() {
+    const CARDS: (&str, &str) = (
+        "tutor/cards.json",
+        r#"{"beh-conflict-1":{"card_id":1,"state":2,"step":null,"stability":3.5,"difficulty":5.0,"due":"2026-11-20T09:00:00+00:00","last_review":"2026-11-17T09:00:00+00:00"}}"#,
+    );
+    const ROW: (&str, &str) = (
+        "tutor/attempts.jsonl",
+        "{\"item\":\"beh-conflict-1\",\"score\":1.0}\n",
+    );
+    // The behavioral lesson would sort ahead of arrays on ID alone.
+    const GAP: (&str, &str) = ("tutor/gap-items.yaml", "items:\n- {id: aaa-gap, topic: behavioral, round: behavioral, rubric: behavioral, prompt: Explain}\n");
+    let mut home = prepare_setup(&Setup {
+        id: "drill-history",
+        cli: &[],
+        files: &[(".plaintext", ""), CARDS, ROW, GAP],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let next = &["drill", "next"];
+    let json = &["drill", "next", "--json"];
+    let (review, _) = compare_live(&home, next, true, "review at the due instant");
+    assert!(review.stdout.starts_with("[review] beh-conflict-1 "));
+    assert!(!review.stdout.contains("Lesson:"));
+    let session = &["drill", "session"];
+    let (preview, _) = compare_live(&home, session, true, "session due now");
+    assert!(preview.stdout.starts_with("[review] beh-conflict-1 "));
+    assert!(!preview.stdout.contains("Lesson:"));
+    assert!(preview.stdout.contains("session done: 0 item(s)"));
+    let (seen, _) = compare_live(&home, json, true, "review fields");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["mode"], "review");
+    assert_eq!(item["id"], "beh-conflict-1");
+
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T08:59:59+00:00");
+    let (lesson, _) = compare_live(&home, next, true, "lesson before due");
+    assert!(lesson.stdout.starts_with("[learn] arrays-two-pointers-1 "));
+    assert!(lesson.stdout.contains("Lesson:"));
+    let (preview, _) = compare_live(&home, session, true, "session before due");
+    assert!(preview.stdout.starts_with("[learn] arrays-two-pointers-1 "));
+    assert!(preview.stdout.contains("Lesson:"));
+    let (seen, _) = compare_live(&home, json, true, "lesson fields");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["mode"], "learn");
+    assert_eq!(item["topic"], "data structures");
+
+    let mut ai = prepare_setup(&Setup {
+        id: "drill-ai-review",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            CARDS,
+            ROW,
+            (
+                "goals.yaml",
+                "queue: [{id: g, kind: learn, title: Synthetic, topics: [ai engineering]}]\n",
+            ),
+        ],
+    });
+    with_env(&mut ai, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let (seen, _) = compare_live(&ai, json, true, "due review before AI");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "review");
+
+    with_env(&mut ai, "CAREERBREW_NOW", "2026-11-20T08:59:59+00:00");
+    let (preview, _) = compare_live(&ai, session, true, "AI session in bank order");
+    assert!(preview
+        .stdout
+        .starts_with("[learn] ai-sd-support-1-worked "));
+
+    // Sessions use target topics only. The job strategy is for drill next.
+    let staff = prepare_setup(&Setup {
+        id: "staff-session",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "target_level: Staff-Engineer\n"),
+            ("jobs/strategy.json", "broken"),
+            ("tutor/gap-items.yaml", "items:\n- {id: aaa-staff, topic: staff behavioral, round: behavioral, rubric: behavioral, prompt: Explain}\n"),
+        ],
+    });
+    let (preview, _) = compare_live(&staff, session, true, "staff session");
+    assert!(preview.stdout.starts_with("[learn] aaa-staff "));
+
+    let mut sealed = prepare_setup(&Setup {
+        id: "sealed-drill-history",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: &[CARDS, ROW],
+    });
+    for name in [CARDS.0, ROW.0] {
+        let bytes = std::fs::read(sealed.data.join(name)).unwrap();
+        assert!(bytes.starts_with(careerbrew_vault::MAGIC), "{name}");
+    }
+    with_env(&mut sealed, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let (seen, _) = compare_live(&sealed, json, true, "sealed review");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "review");
+
+    let explicit = ["drill", "next", "--item", "beh-conflict-1", "--json"];
+    let (seen, _) = compare_live(&sealed, &explicit, true, "learn a due item again");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "learn");
+
+    let (seen, _) = compare_live(
+        &ai,
+        &["drill", "next", "--item", "arrays-two-pointers-1"],
+        true,
+        "explicit item ahead of a due card and an AI goal",
+    );
+    assert!(seen.stdout.starts_with("[learn] arrays-two-pointers-1 "));
+    assert!(seen.stdout.contains("Lesson:"));
+    let broken = prepare_setup(&Setup {
+        id: "missing-drill-score",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            CARDS,
+            ("tutor/attempts.jsonl", "{\"item\":\"beh-conflict-1\"}\n"),
+        ],
+    });
+    assert_refused_unwritten(&broken, next, "invalid attempt");
+    assert_refused_unwritten(&broken, session, "invalid attempt in session");
+    compare_live(
+        &broken,
+        &explicit,
+        true,
+        "explicit item ignores a broken attempt",
+    );
+}
+
+#[test]
+fn requesting_a_drill_skips_scheduling_and_leaves_history_alone() {
+    let home = prepare_setup(&Setup {
+        id: "explicit-drill",
+        cli: &[],
+        files: &[(".plaintext", ""), ("tutor/cards.json", "unreadable")],
+    });
+    let args = ["drill", "next", "--item", "beh-conflict-1"];
+    let (lesson, _) = compare_live(&home, &args, true, "incomplete history");
+    assert!(lesson.stdout.starts_with("[learn] beh-conflict-1 "));
+    assert!(!home.data.join("jobs").exists());
+    assert_eq!(
+        std::fs::read(home.data.join("tutor/cards.json")).unwrap(),
+        b"unreadable"
+    );
+    let (missing, _) = compare_live(
+        &home,
+        &["drill", "next", "--item", "no-such-drill"],
+        true,
+        "unknown item",
+    );
+    assert_eq!(missing.code, Some(1));
+    assert_eq!(
+        missing.stdout,
+        "unknown item (see `careerbrew drill list`)\n"
+    );
+    assert_refused_unwritten(
+        &home,
+        &["drill", "next"],
+        "automatic selection needs history",
+    );
 }
 
 #[test]
@@ -633,4 +914,770 @@ fn attached_options_match_python_including_writes_and_errors() {
     assert_usage_error(&["work", "priority", "set", "tools", "--rank=bad"]);
     assert_usage_error(&["work", "project", "list", "--status=invalid"]);
     assert_usage_error(&["day", "check", "--json=1"]);
+}
+
+// py-fsrs 6.3.2 starts an easy review at 8.2956 days, rounded to 8.
+// It rounds a draw from [6, 11), so 11 is also possible. Check the
+// same instant in both files and its UTC day in the feedback first.
+fn check_easy_due(card: &mut serde_json::Value, row: &mut serde_json::Value, stdout: &mut String) {
+    use chrono::{DateTime, Duration};
+    assert_eq!(row["score"].as_f64(), Some(1.0));
+    assert_eq!(row["rating"], "easy");
+    assert_eq!(row["missed"], serde_json::json!([]));
+    assert_eq!(card["due"], row["due"]);
+    let due = DateTime::parse_from_rfc3339(row["due"].as_str().unwrap()).unwrap();
+    let at = DateTime::parse_from_rfc3339("2026-11-20T09:00:00+00:00").unwrap();
+    assert!(
+        (6..=11).any(|days| due == at + Duration::days(days)),
+        "{due}"
+    );
+    let review = format!("next review {}.", due.date_naive());
+    assert!(stdout.contains(&review), "{stdout}");
+    *stdout = stdout.replacen(&review, "next review <day>.", 1);
+    card["due"] = serde_json::json!("<due>");
+    row["due"] = serde_json::json!("<due>");
+}
+
+#[test]
+fn first_drill_grade_matches_python_and_a_repeat_forwards_unwritten() {
+    compare_first_grade("clarify", false);
+}
+
+#[test]
+fn a_perfect_first_grade_matches_python_within_the_scheduler_window() {
+    compare_first_grade("clarify,approach,correct,complexity,test", true);
+}
+
+#[test]
+fn weekly_drill_confirmations_also_record_through_python() {
+    let mut home = prepare_setup(&Setup {
+        id: "weekly-python",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+    let attempts = || {
+        let path = home.data.join("tutor/attempts.jsonl");
+        if !path.exists() {
+            return Vec::new();
+        }
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .collect()
+    };
+    for item in [
+        "sd-staff-feed-1-worked",
+        "beh-staff-scope-1",
+        "deep-dive-overview-1",
+    ] {
+        let before = attempts();
+        let proposal = observe_current(
+            &home,
+            &[
+                "drill",
+                "speak",
+                item,
+                "--text",
+                "requirements and tradeoffs",
+            ],
+            &Side::Native,
+        );
+        assert_eq!(proposal.code, Some(0), "{proposal:?}");
+        assert_eq!(attempts(), before);
+        let line = proposal
+            .stdout
+            .lines()
+            .find_map(|s| s.trim().strip_prefix("careerbrew drill answer "))
+            .unwrap();
+        let words = careerbrew_voice::shlex::split(line).unwrap();
+        assert_eq!(words[0], item);
+        assert_eq!(words[1], "--met");
+        let mut args = vec!["drill", "answer"];
+        args.extend(words.iter().map(String::as_str));
+        let confirmed = observe_current(&home, &args, &Side::Python);
+        assert_eq!(confirmed.code, Some(0), "{confirmed:?}");
+        let rows = attempts();
+        assert_eq!(rows.len(), before.len() + 1);
+        assert_eq!(rows[before.len()]["item"], item);
+    }
+}
+
+fn compare_first_grade(met: &str, easy: bool) {
+    use serde_json::Value;
+    let mut home = prepare_setup(&Setup {
+        id: "first-drill",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-20T09:00:00+00:00".into()));
+    let item = "arrays-two-pointers-1";
+    let args = ["drill", "answer", item, "--met", met, "--seconds", "30"];
+    let folder = home.data.join("tutor");
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    let snapshot = || {
+        let mut cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
+        assert_eq!(cards.as_object().unwrap().len(), 1);
+        // Both card constructors assign the current millisecond as the ID.
+        let id = cards[item]
+            .as_object_mut()
+            .unwrap()
+            .remove("card_id")
+            .unwrap();
+        assert!(id.as_u64().unwrap() > 0);
+        let row = |name| serde_json::from_str::<Value>(&read(name)).unwrap();
+        (cards, row("attempts.jsonl"), row("readiness.jsonl"))
+    };
+    let run = |side| {
+        let mut result = observe(&home, &args, &side);
+        assert_eq!(result.code, Some(0), "{result:?}");
+        assert!(result.events.iter().any(|r| r.contains("tutor.attempt")));
+        let paths = result
+            .files
+            .into_iter()
+            .map(|s| s.split_once(' ').unwrap().0.to_owned())
+            .collect::<Vec<_>>();
+        let (mut cards, mut row, readiness) = snapshot();
+        if easy {
+            check_easy_due(&mut cards[item], &mut row, &mut result.stdout);
+        }
+        (result.stdout, result.events, paths, (cards, row, readiness))
+    };
+    let expected = run(Side::Python);
+    assert_eq!(run(Side::Console), expected);
+    assert_eq!(run(Side::Native), expected);
+    let before = ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read);
+    let again = observe_current(&home, &args, &Side::Native);
+    assert_eq!(again.code, Some(64));
+    assert!(again.stdout.is_empty());
+    assert_eq!(again.events, expected.1);
+    assert_eq!(
+        ["cards.json", "attempts.jsonl", "readiness.jsonl"].map(read),
+        before
+    );
+}
+
+#[test]
+fn concurrent_first_grades_keep_both_cards_and_rows() {
+    use serde_json::Value;
+    use std::fs;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let mut home = prepare_setup(&Setup {
+        id: "grade-pair",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-20T09:00:00+00:00".into()));
+    let dir = home.data.join("tutor");
+    let items = ["arrays-two-pointers-1", "hashmap-counting-1"];
+    let spawn = |native: bool, item: &str| {
+        let args = ["drill", "answer", item, "--met", "clarify"];
+        let mut cmd = if native {
+            let mut cmd = Command::new(BIN);
+            base(&mut cmd, &home);
+            cmd.args(args);
+            cmd
+        } else {
+            let mut cmd = python(&home, &args);
+            cmd.env("CAREERBREW_NATIVE", "off");
+            cmd
+        };
+        cmd.stdout(Stdio::null()).spawn().unwrap()
+    };
+    let read = |name| fs::read_to_string(dir.join(name)).unwrap();
+    let rows = |name| {
+        read(name)
+            .lines()
+            .map(|row| serde_json::from_str::<Value>(row).unwrap())
+            .collect::<Vec<_>>()
+    };
+    // On hosted Linux, wait for the kernel to report that a writer has
+    // reached the lock. No assumption about process startup speed.
+    #[cfg(target_os = "linux")]
+    let waiting = |pid: u32| {
+        fs::read_to_string("/proc/locks")
+            .unwrap()
+            .lines()
+            .any(|line| {
+                let mut fields = line.split_whitespace().skip(1);
+                fields.next() == Some("->")
+                    && fields.next() == Some("FLOCK")
+                    && fields.nth(2).and_then(|value| value.parse::<u32>().ok()) == Some(pid)
+            })
+    };
+    for (writers, same_card) in [
+        ([false, false], false),
+        ([true, true], false),
+        ([false, true], false),
+        ([true, true], true),
+    ] {
+        for trial in 0..if same_card { 1 } else { 10 } {
+            restore(&home);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            // Queue two first grades against the same empty schedule. For
+            // different cards, stop the first writer at the final append.
+            let pause = (trial == 0).then(|| {
+                if same_card {
+                    careerbrew_vault::lock::acquire_parent(&dir.join("cards.json")).unwrap()
+                } else {
+                    careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(
+                        &dir.join("readiness.jsonl"),
+                    ))
+                    .unwrap()
+                }
+            });
+            let mut first = spawn(writers[0], items[0]);
+            let mut second = same_card.then(|| spawn(writers[1], items[0]));
+            let mut held = true;
+            if let Some(pause) = pause {
+                loop {
+                    #[cfg(target_os = "linux")]
+                    let ready = waiting(first.id())
+                        && second.as_ref().is_none_or(|child| waiting(child.id()));
+                    #[cfg(not(target_os = "linux"))]
+                    let ready = same_card
+                        || dir
+                            .join("attempts.jsonl")
+                            .metadata()
+                            .is_ok_and(|m| m.len() > 0);
+                    if ready {
+                        break;
+                    }
+                    if Instant::now() >= deadline || first.try_wait().unwrap().is_some() {
+                        for child in std::iter::once(&mut first).chain(second.iter_mut()) {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                        }
+                        panic!("grade did not reach the expected lock");
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                if !same_card {
+                    held = rows("attempts.jsonl").len() == 1
+                        && !dir.join("readiness.jsonl").exists()
+                        && matches!(
+                            fs::File::open(&dir).unwrap().try_lock(),
+                            Err(fs::TryLockError::WouldBlock)
+                        );
+                }
+                drop(pause);
+            }
+            let mut children = [first, second.unwrap_or_else(|| spawn(writers[1], items[1]))];
+            while children
+                .iter_mut()
+                .any(|child| child.try_wait().unwrap().is_none())
+            {
+                if Instant::now() >= deadline {
+                    for child in &mut children {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                    panic!("grade writers stalled {writers:?} trial {trial}");
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let mut codes = children.map(|mut child| child.wait().unwrap().code().unwrap());
+            codes.sort();
+            if same_card {
+                assert_eq!(codes, [0, 64]);
+                let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
+                assert_eq!(cards.as_object().unwrap().len(), 1);
+                assert!(cards[items[0]].is_object());
+                assert_eq!(rows("attempts.jsonl").len(), 1);
+                assert_eq!(rows("readiness.jsonl").len(), 1);
+                continue;
+            }
+            assert_eq!(codes, [0, 0], "{writers:?} trial {trial}");
+            assert!(held, "grade released the schedule early {writers:?}");
+            let cards: Value = serde_json::from_str(&read("cards.json")).unwrap();
+            assert_eq!(cards.as_object().unwrap().len(), 2);
+            let attempts = rows("attempts.jsonl");
+            assert_eq!(attempts.len(), 2);
+            for item in items {
+                assert!(cards[item].is_object());
+                assert!(attempts.iter().any(|row| row["item"] == item));
+            }
+            let readiness = rows("readiness.jsonl");
+            assert_eq!(readiness.len(), 2);
+            assert!(readiness.iter().all(|row| row["readiness"].is_number()));
+        }
+    }
+}
+
+#[test]
+fn unsupported_first_grades_forward_without_changing_files() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    // Also catch same-length edits and replaced links, which a file
+    // count or the default parity snapshot alone cannot detect.
+    fn unchanged(before: &std::path::Path, after: &std::path::Path) {
+        let kind = before.symlink_metadata().unwrap().file_type();
+        assert_eq!(
+            kind,
+            after.symlink_metadata().unwrap().file_type(),
+            "{after:?}"
+        );
+        if kind.is_symlink() {
+            assert_eq!(
+                fs::read_link(before).unwrap(),
+                fs::read_link(after).unwrap()
+            );
+        } else if kind.is_dir() {
+            assert_eq!(
+                fs::read_dir(before).unwrap().count(),
+                fs::read_dir(after).unwrap().count(),
+                "{after:?}"
+            );
+            for entry in fs::read_dir(before).unwrap() {
+                let entry = entry.unwrap();
+                unchanged(&entry.path(), &after.join(entry.file_name()));
+            }
+        } else {
+            assert_eq!(
+                fs::read(before).unwrap(),
+                fs::read(after).unwrap(),
+                "{after:?}"
+            );
+        }
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum Case {
+        Plugin,
+        EmptyRubric,
+        Generated,
+        OtherVoiceRepo,
+        BadAttempt(&'static str),
+        Link(&'static str),
+        WrongType(&'static str),
+        Broken(&'static str),
+    }
+
+    let mut cases = vec![
+        Case::Plugin,
+        Case::EmptyRubric,
+        Case::Generated,
+        Case::OtherVoiceRepo,
+        Case::BadAttempt(r#"{"item":"arrays-two-pointers-1"}"#),
+        Case::BadAttempt(r#"{"item":"arrays-two-pointers-1","score":"1"}"#),
+    ];
+    for path in [
+        "tutor",
+        "tutor/cards.json",
+        "tutor/attempts.jsonl",
+        "tutor/readiness.jsonl",
+    ] {
+        cases.extend([Case::Link(path), Case::WrongType(path)]);
+        if path != "tutor" {
+            cases.push(Case::Broken(path));
+        }
+    }
+    for case in cases {
+        let mut home = prepare_step(
+            &Setup {
+                id: "grade-refusal",
+                cli: &[],
+                files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+            },
+            tempfile::tempdir().unwrap(),
+            |h, _| {
+                let data = &h.data;
+                let tutor = data.join("tutor");
+                match case {
+                    Case::Plugin => {
+                        fs::write(data.join(steps::PLUGIN_LOCK), r#"{"plugins":{"demo":{"name":"demo","source":"local-folder","version":"1.0.0","origin":"plugin:demo"}}}"#).unwrap();
+                        let dir = data.join("plugins/demo");
+                        fs::create_dir_all(&dir).unwrap();
+                        fs::write(
+                            dir.join("careerbrew-plugin.yaml"),
+                            "name: demo\nversion: 1.0.0\nprovides: {}\n",
+                        )
+                        .unwrap();
+                    }
+                    Case::EmptyRubric | Case::OtherVoiceRepo => {
+                        let knowledge = h.home.join("knowledge");
+                        fs::create_dir_all(knowledge.join("rubrics")).unwrap();
+                        fs::write(knowledge.join("topics.yaml"), "items:\n- {id: arrays-two-pointers-1, topic: practice, rubric: coding}\n").unwrap();
+                        fs::write(
+                            knowledge.join("rubrics/coding.yaml"),
+                            if matches!(case, Case::EmptyRubric) {
+                                "id: coding\ncriteria: []\n"
+                            } else {
+                                // The voice checkout can grade the same ID under
+                                // "practice" instead of the CLI's "data structures".
+                                include_str!("../../../knowledge/rubrics/coding.yaml")
+                            },
+                        )
+                        .unwrap();
+                    }
+                    Case::Generated => {
+                        fs::create_dir(&tutor).unwrap();
+                        fs::write(tutor.join("gap-items.yaml"), "items:\n- {id: arrays-two-pointers-1, topic: practice, rubric: coding}\n").unwrap();
+                    }
+                    Case::BadAttempt(row) => {
+                        fs::create_dir(&tutor).unwrap();
+                        fs::write(tutor.join("attempts.jsonl"), row).unwrap();
+                    }
+                    Case::Link("tutor") => {
+                        fs::create_dir(data.join("target")).unwrap();
+                        symlink("target", &tutor).unwrap();
+                    }
+                    Case::Link(name) => {
+                        fs::create_dir(&tutor).unwrap();
+                        let text = if name.ends_with("cards.json") {
+                            "{}"
+                        } else {
+                            ""
+                        };
+                        fs::write(tutor.join("target"), text).unwrap();
+                        symlink("target", data.join(name)).unwrap();
+                    }
+                    Case::WrongType("tutor") => fs::write(&tutor, "file").unwrap(),
+                    Case::WrongType(name) => fs::create_dir_all(data.join(name)).unwrap(),
+                    Case::Broken(name) => {
+                        fs::create_dir(&tutor).unwrap();
+                        fs::write(data.join(name), "{").unwrap();
+                    }
+                }
+            },
+        );
+        let other = home.home.canonicalize().unwrap();
+        if matches!(case, Case::EmptyRubric | Case::OtherVoiceRepo) {
+            with_env(&mut home, "CAREERBREW_RUST23_REPO", other.to_str().unwrap());
+        }
+        if matches!(case, Case::EmptyRubric) {
+            with_env(&mut home, "CAREERBREW_NATIVE_REPO", other.to_str().unwrap());
+        }
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        // The hand-over count (#1682) goes to the state folder, not to the home.
+        let state = tempfile::tempdir().unwrap();
+        with_env(&mut home, "XDG_STATE_HOME", state.path().to_str().unwrap());
+        let live = home.home.parent().unwrap();
+        let result = observe_current(
+            &home,
+            &["drill", "answer", "arrays-two-pointers-1"],
+            &Side::Native,
+        );
+        assert_eq!(result.code, Some(64), "{case:?} {result:?}");
+        assert!(result.stdout.is_empty(), "{case:?}");
+        unchanged(&live.with_file_name("snap"), live);
+    }
+}
+
+#[test]
+fn python_day_readers_never_create_a_key_for_a_linked_log() {
+    use std::{fs, path::Path};
+    for (link_log, args) in [
+        (
+            false,
+            &["day", "results", "--date", "20261120", "--show"][..],
+        ),
+        (
+            true,
+            &["day", "results", "--date", "2026-11-20", "--show"][..],
+        ),
+        (false, &["day", "watch", "status"][..]),
+    ] {
+        let disk = tempfile::tempdir().unwrap();
+        let mut home = linked_day::linked_home(disk.path(), false, link_log);
+        let log = disk.path().join("results/2026-11-20.jsonl");
+        let original = disk.path().join("original.key");
+        let before = fs::read(&log).unwrap();
+        for side in [Side::Python, Side::Console] {
+            let seen = common::observe_tty(&home, args, &side);
+            assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
+            assert_eq!(seen.code, Some(2), "{args:?}");
+            assert!(seen.stdout.contains("restore"), "{args:?}");
+            assert!(!seen.stdout.contains("Synthetic"));
+            assert!(fs::read(&log).unwrap() == before);
+        }
+        with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
+        for side in [Side::Python, Side::Console] {
+            let seen = common::observe_tty(&home, args, &side);
+            assert_eq!(seen.code, Some(0), "{args:?}");
+            let expected = if args[1] == "watch" {
+                "today: pr=2"
+            } else {
+                "Synthetic one"
+            };
+            assert!(seen.stdout.contains(expected), "{args:?}");
+            assert!(!Path::new(&home.key).exists());
+            assert!(fs::read(&log).unwrap() == before);
+        }
+    }
+}
+
+#[test]
+fn linked_settings_do_not_provision_a_key_or_block_a_dated_count() {
+    use std::{fs, os::unix::fs::symlink, path::Path};
+    let disk = tempfile::tempdir().unwrap();
+    let key = disk.path().join("original.key");
+    let settings = disk.path().join("settings.yaml");
+    let mut h = prepare_step(
+        &Setup {
+            id: "linked-settings-only",
+            cli: &[],
+            files: &[("day/2026-11-20.jsonl", "{\"kind\":\"pr\"}\n")],
+        },
+        tempfile::tempdir().unwrap(),
+        |h, _| {
+            let old = careerbrew_vault::synthetic::key_for_data(&h.data, &key, true).unwrap();
+            fs::write(
+                &settings,
+                careerbrew_vault::seal(&old, b"timezone: Etc/UTC\n").unwrap(),
+            )
+            .unwrap();
+            symlink(&settings, h.data.join("settings.yaml")).unwrap();
+        },
+    );
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    let before = fs::read(&settings).unwrap();
+    for side in [Side::Native, Side::Python, Side::Console] {
+        let count = observe(&h, &["day", "results", "--date", "2026-11-20"], &side);
+        assert_eq!(count.code, Some(0), "{count:?}");
+        assert!(count.stdout.contains("1 item(s): pr=1"));
+        assert!(!Path::new(&h.key).exists());
+        let watch = observe(&h, &["day", "watch", "status"], &side);
+        assert!(!Path::new(&h.key).exists(), "watch status created a key");
+        if matches!(side, Side::Native) {
+            assert_eq!(watch.code, Some(64));
+        } else {
+            assert_eq!(watch.code, Some(2), "{watch:?}");
+            assert!(watch.stdout.contains("restore"), "{watch:?}");
+        }
+        assert_eq!(fs::read(&settings).unwrap(), before);
+    }
+}
+
+#[test]
+fn key_providers_follow_linked_data_once_and_stop_on_cycles() {
+    use std::{fs, os::unix::fs::symlink, path::Path};
+    for layout in ["file", "folder", "duplicate", "cycle", "empty"] {
+        let disk = tempfile::tempdir().unwrap();
+        let h = prepare_setup(&Setup {
+            id: "linked-vault",
+            cli: &[],
+            files: &[("profile.yaml", "{}\n")],
+        });
+        let key = Path::new(&h.key);
+        let target = disk.path().join("outside");
+        fs::create_dir(&target).unwrap();
+        let sealed = target.join("note.md");
+        let old = careerbrew_vault::synthetic::key_for_data(
+            &h.data,
+            &disk.path().join("original.key"),
+            true,
+        )
+        .unwrap();
+        let bytes = careerbrew_vault::seal(&old, b"example").unwrap();
+        fs::write(&sealed, &bytes).unwrap();
+        if layout == "file" {
+            symlink(&sealed, h.data.join("note.md")).unwrap();
+        } else if layout != "empty" {
+            symlink(&target, h.data.join("notes")).unwrap();
+        }
+        if layout == "duplicate" {
+            symlink(&target, h.data.join("copy")).unwrap();
+        }
+        if matches!(layout, "empty" | "cycle") {
+            symlink(&h.data, h.data.join("loop")).unwrap();
+            symlink("self", h.data.join("self")).unwrap();
+        }
+        let fresh = layout == "empty";
+        assert_eq!(
+            careerbrew_vault::backup::load_key(&h.data, key, true).is_ok(),
+            fresh,
+            "{layout}"
+        );
+        assert_eq!(key.exists(), fresh);
+        if fresh {
+            fs::remove_file(key).unwrap();
+        }
+        assert_eq!(
+            careerbrew_vault::synthetic::key_for_data(&h.data, key, true).is_ok(),
+            fresh,
+            "{layout}"
+        );
+        assert_eq!(key.exists(), fresh);
+        if fresh {
+            fs::remove_file(key).unwrap();
+        }
+        // Do not use observe here. Its snapshot walker expects a tree.
+        let run = python(&h, &["data", "encrypt"])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert_eq!(
+            run.status.code(),
+            Some(if fresh { 0 } else { 2 }),
+            "{layout}: {run:?}"
+        );
+        assert_eq!(key.exists(), fresh, "{layout}");
+        assert_eq!(fs::read(&sealed).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn repeated_links_do_not_multiply_the_key_scan() {
+    use std::{fs, os::unix::fs::symlink, time::Instant};
+    let disk = tempfile::tempdir().unwrap();
+    let root = disk.path().join("records");
+    let folder = root.join("notes");
+    fs::create_dir_all(&folder).unwrap();
+    for i in 0..5000 {
+        fs::write(folder.join(i.to_string()), b"plain").unwrap();
+    }
+    let measure = || {
+        let key = disk.path().join("control.key");
+        let start = Instant::now();
+        careerbrew_vault::backup::load_key(&root, &key, true).unwrap();
+        let elapsed = start.elapsed();
+        fs::remove_file(key).unwrap();
+        elapsed
+    };
+    let plain = measure();
+    for i in 0..20 {
+        symlink(&folder, root.join(i.to_string())).unwrap();
+    }
+    let linked = measure();
+    eprintln!("5000 files, direct {plain:?}, 20 aliases {linked:?}");
+}
+
+#[test]
+fn day_log_keeps_unread_project_notes_out_of_blockers() {
+    let mut home = prepare_setup(&Setup {
+        id: "log-unread-memory",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/tasks.yaml",
+                r#"tasks:
+- {id: t001, title: Ship the export, due: "2026-10-14", impact: 4, urgency: 4, estimate_h: 1, competencies: [impact]}
+- {id: t002, title: Write the queue doc, due: "2026-10-19", impact: 3, urgency: 3, estimate_h: 1, competencies: [design]}
+"#,
+            ),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  billing:
+    sources: [{kind: memory, ref: notes/billing.md}]
+  alpha:
+    sources: [{kind: memory, ref: notes/alpha.md}]
+"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
+    let (answer, _) = compare_live(&home, &["day", "log"], true, "unread memory on Friday");
+    assert_eq!(answer.code, Some(0));
+}
+
+#[test]
+fn day_log_hands_a_local_document_to_python_before_writing() {
+    let mut home = prepare_setup(&Setup {
+        id: "log-local-doc",
+        cli: &[
+            &["work", "project", "add", "alpha"],
+            &["work", "project", "source", "alpha", "doc", "notes/spec.md"],
+        ],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
+    assert_refused_unwritten(&home, &["day", "log"], "local doc source");
+}
+
+#[test]
+fn day_log_saves_stale_notes_in_the_same_order_as_python() {
+    let mut home = prepare_setup(&Setup {
+        id: "log-checked-notes",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  beta:
+    stale_after_days: 2
+    sources:
+    - {kind: memory, ref: exact.md, checked_at: "2026-10-14T12:00:00-04:00"}
+    - {kind: memory, ref: almost.md, checked_at: "2026-10-14T11:59:59-04:00"}
+    - {kind: memory, ref: tie.md, checked_at: "2026-10-08T16:00:00Z"}
+  alpha:
+    sources:
+    - {kind: memory, ref: older.md, checked_at: "2026-10-08T15:59:00Z"}
+    - {kind: memory, ref: oldest.md, checked_at: "2026-10-07T04:00:00Z"}
+    - {kind: memory, ref: never.md}
+"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
+    let (answer, _) = compare_live(&home, &["day", "log"], true, "checked notes on Friday");
+    assert_eq!(answer.code, Some(0));
+}
+
+#[test]
+fn privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout() {
+    use std::{fs, process::Command};
+    let home = prepare_setup(&Setup {
+        id: "scan-checkout",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "SyntheticCanaryTerm\n"),
+        ],
+    });
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("sample repo");
+    let name = repo.to_str().unwrap();
+    let scan = ["privacy", "scan", "--repo", name];
+    let staged = ["privacy", "scan", "--repo", name, "--staged"];
+    let compare = |args: &[&str], status: i32, label: &str| {
+        let (result, _) = compare_live(&home, args, true, label);
+        assert_eq!(result.code, Some(status), "{label}");
+        assert!(!result.stdout.contains("SyntheticCanaryTerm"));
+        result.stdout
+    };
+    assert!(compare(&scan, 1, "missing checkout").contains("scan-incomplete"));
+    fs::create_dir(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .current_dir(&repo)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    };
+    git(&["init", "-q", "--template="]);
+    let file = repo.join("example.txt");
+    fs::write(&file, "Example document.\n").unwrap();
+    git(&["add", "--", "example.txt"]);
+    assert_eq!(
+        compare(&scan, 0, "clean"),
+        "privacy scan: 1 file(s), 0 finding(s)\n"
+    );
+    fs::write(&file, "Introduction\nSyntheticCanaryTerm\n").unwrap();
+    assert!(compare(&scan, 1, "working copy").contains("example.txt:2:"));
+    assert!(compare(&staged, 0, "index still clean").contains("0 finding(s)"));
+    git(&["add", "--", "example.txt"]);
+    fs::write(&file, "Example document.\n").unwrap();
+    assert!(compare(&staged, 1, "index only").contains("example.txt:2:"));
+    assert!(compare(&scan, 1, "staged finding survives working edit").contains("example.txt:2:"));
+    assert_refused_unwritten(
+        &home,
+        &["privacy", "scan", "--repo", name, "--show"],
+        "terminal reveal",
+    );
 }

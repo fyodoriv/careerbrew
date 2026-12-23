@@ -232,7 +232,7 @@ def _arg(a: argparse.Action) -> dict[str, Any] | None:
     }
 
 
-# The generated action registry (rust-03): scripts/gen-registry.py writes it from the parser walk
+# The generated action registry (rust-03): `cargo xtask gen-registry` writes it from the parser walk
 # below, and crates/cbcli/tests/step_registry.rs fails when it drifts. `careerbrew actions`, the web
 # app's Actions view, and the native pilot binary all read this one file.
 REGISTRY = Path(__file__).resolve().parents[2] / "crates" / "cbcli" / "registry" / "registry.json"

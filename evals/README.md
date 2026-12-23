@@ -40,8 +40,11 @@ evals/run.sh report         # after the last grade: write .metrics/evals/report.
 The judge never runs while you grade. Before you start, write down what makes an answer wrong.
 `report` and `agreement` give no verdict until all 60 are graded.
 `show` and `label` of a frozen case use the same native path as `grade`, and `grade pass|fail` records the case shown last.
+If the question, expected behavior, criteria or answer changed, run `grade` again and read the new case before grading.
 A case whose answer is refused twice moves to the end of the queue by itself. The report still needs all 60.
 `EVALS_LLM=1 evals/run.sh` leaves the frozen cases out: it prints no verdict for them and counts no label of them.
+The wrapper passes their IDs in `EVALS_SKIP`. The native `eval-cases --cli` runner also accepts this whitespace-separated list.
+It checks every label and counts all cases before it excludes the listed IDs from model requests and agreement.
 Claude Code answers these cases (`judge.frozen_answer_model` in `config/models.yaml`), because the coding agent is what runs the skills for users.
 The judge stays on the local route.
 Commit `evals/labels.jsonl`. Publish a result only after the owner says yes.
@@ -84,6 +87,10 @@ own call). Code: `src/careerbrew/judge.py`.
 - **Trust**: judged failures fail the run only once the judge agrees with your
   labels on at least 85% of at least 20 labeled cases. Until then they are
   listed with `[judge not trusted yet]`. Below 70%, switch to code graders.
+- When `CAREERBREW_HOME` names a folder, `evals/run.sh` runs ordinary `show`,
+  `label` and `agreement` commands in Rust even with `EVALS_FROZEN=off`.
+  Use `EVALS_BIN` to select a built `eval-cases` binary. The wrapper otherwise
+  uses Cargo. The regression run without arguments still uses Python.
 - **Label** (you, the owner): `evals/run.sh show` prints the next unlabeled
   case, its criteria, and its answer. Read it, then run
   `evals/run.sh label <case> pass` (it meets every criterion) or `... fail`.

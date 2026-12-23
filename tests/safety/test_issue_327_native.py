@@ -32,7 +32,6 @@ SOURCE_PATHS = (
     "hooks/pre-push",
     "lefthook.yml",
     "INSTALL.md",
-    "tests/unit/test_install_prompt.py",
 )
 TOOLS = {"bash": "/bin/bash", "sh": "/bin/sh", "env": "/usr/bin/env", "dirname": "/usr/bin/dirname", "mkdir": "/bin/mkdir", "chmod": "/bin/chmod", "cp": "/bin/cp"}
 

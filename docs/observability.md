@@ -24,7 +24,8 @@ reading user data. Built in from the first commit, not added later.
 |---|---|---|
 | `check.step` | each step of `scripts/check.sh` | `name`, `seconds`, `ok` |
 | `cli.run`, `cli.error` | every command | `command`, `status` / `error` (exception class, lowercase), `via` (where it ran: `cli` a terminal, `ui` the web app's Actions, `agent` an agent's shell, read from `CLAUDECODE` or `CODEX_SANDBOX`); `cli.run` also `ms` (duration) and, for an action that replaces manual work, `saves` (its id in `time_saved.ACTIONS`; read by `careerbrew metrics time-saved` and `metrics field`) |
-| `cli.native_fallback`, `cli.native_unsupported` | the console script's route prelude (rust-03) found an action routed to `careerbrew-native` but no executable binary, or one that cannot start (`fallback`), or the binary refused the argv with exit 64 (`unsupported`); either way the command then runs in Python | `command` (the route-table action id, such as `actions`), `via`; never the binary path or the argv |
+| `cli.native_fallback`, `cli.native_unsupported` | The console could not launch the binary, the native command refused with exit 64, or it delegated execution to Python | `command`, `via`, fixed `reason` from [the local report](#python-hand-overs) |
+| `web.python_handoff` | The native web server wrote a request to the Python handler | `command` from the static route table and fixed `reason`. No request values. |
 | `web.timing` | the web app shows a PM update, a standup, or a suggestion (`open`), and on Copy, Send, or Accept (`POST /api/timing`) | `saves` (`pm_update`, `standup`, `inbox`), `step` (`open`, `copy`, `send`, `accept`), `seconds` (open: the wait for the data; the others: your visible-tab time since the open, or since the last Accept); read by `careerbrew metrics time-saved` |
 | `workday.update` | `careerbrew day update` wrote a `/work` status row (US-94) | `status` (the row's status), `needs_you` (true or false), `error_class` (a failed row's class, absent on other rows; US-100), `step_kind` (`builtin` for careerbrew's own step, else `workflow`), `seconds` (the run time, sent only on the move from `running` to done, blocked, or failed), `changed` (false on an edit that keeps the status); a timeout that moves a running row sends one too; never the step name or its text |
 | `workday.verify` | `careerbrew day update <step> --status done` ran the step's `verify` command (US-100) | `ok` (true or false); never the command, its output, or the step name |
@@ -43,6 +44,7 @@ reading user data. Built in from the first commit, not added later.
 | `web.act` | the owner clicked a web control that changes data (a POST that passed the token and host check, to a route in `telemetry.WEB_ACTS`; never the page's own timing beacon) | `route` (a name from `telemetry.WEB_ACTS`, such as `promises.done`, `inbox.accept`, or `actions.run`; the id in the path never), `status` (`ok`, `refused`, or `error` when an unhandled exception answered 500, issue #840), `ms`; an action run from the web app also logs its own `cli.run` with `via` `ui` |
 | `web.view` | the web app served a view, at most once per view per day in one server process (US-89) | `route` (a name from `telemetry.VIEW_ROUTES`, such as `today` or `interviews.company`; a company or page name in the path is never part of it), `story` |
 | `careerbrew.week` | at most once per ISO week, for the last finished week, just before the watcher's daily send (US-89) | `days_active` (days with a user-run command), `cards_reviewed`, `exercises_solved` (distinct exercises), `work_days_started`, `evidence_items` (counts only; a count that cannot be read is left out), `story` |
+| `growth.idea`, `growth.day` | `careerbrew work growth --propose` put one idea in the inbox; `careerbrew day end` kept the day's counts for a `grow` goal (US-133) | `status`; `ai_h`, `hours`, `target` (numbers); never a title |
 | `jobs.strategy`, `jobs.application` | job-hunt steps (career-ops scans and scores jobs) | `status`, `tier` |
 | `jobs.profession` | a profession-switch report was saved (US-131) | `rows`, `meanings`, `rules`, `checked` |
 | `jobs.scan.daily` | the day watcher ran career-ops's scan for the day, with `jobs_scan_daily` on (US-126, issue #644) | `status` (`ok`, `failed`), `error` (`not-installed`, `timeout`, `cannot-start`, `no-receipt`), `added` (new postings that passed the filters), `story`; never a URL or a company |
@@ -204,6 +206,24 @@ limit.
 
 Compare the main metrics with the closest competitor in `docs/VISION.md` → Prior art.
 
+## Hand-over count
+
+The native program counts, on this machine only, how often a command stayed native and how often it went to Python (#1682).
+It writes one file per day in `~/.local/state/careerbrew/handovers/` (or under `XDG_STATE_HOME`), outside the data folder, and keeps 30 days.
+A line holds the command, the caller (`terminal`, `pipe`, `web`, `watcher`) and the side: no argument, path, text or id.
+Nothing sends it anywhere, and `CAREERBREW_EVENTS=off` stops it.
+
+Run `target/release/careerbrew-native __handovers` for the last 7 days, most frequent first.
+The Review view of the web app shows the same count with the 10 most frequent commands, on the Rust web server only (`web_server: native`).
+`scripts/doctor.sh` prints the summary line.
+
+The count does not include these calls:
+
+- a command that `config/native-routes.txt` routes to Python,
+- a run with `CAREERBREW_NATIVE=off` or with no built binary,
+- a web view that the native web server forwards to the Python server,
+- a web program that `careerbrew open` starts from `CAREERBREW_WEB_BIN`: it is not counted as `serve`.
+
 ## Health check
 
 `scripts/doctor.sh` prints one `ok` or `FAIL` line per check, each with its fix.
@@ -249,7 +269,7 @@ gives them git pathspecs that leave out notes no code reads (`TASKS.md`,
 hashes only the matching files. So a notes-only change re-runs the doc steps
 and `unit` (which reads every file). End-to-end and web type checks still run;
 other eligible steps can reuse a pass. `scripts/check.sh inputs <step>...` prints a step's pathspecs.
-`tests/unit/test_gate_inputs.py` greps every code file such a step runs for a
+`xtask/tests/gate_inputs.rs` greps every code file such a step runs for a
 left-out path and for walks over the whole repo, and fails on any hit not on its
 reviewed list. This check does not qualify external runtime inputs. A cached step logs
 `check.step` with `cached: true`, as before. `.metrics/e2e-results.json` still
@@ -327,3 +347,35 @@ generated report. The public report never needs an account or a machine label.
 - **Success**: 0 lost refusals, 0 hidden failures, 3 of 3 native failures observed, 0 surviving fixture groups and 491 to 489 tracked Python files from `00a3c0297`.
 - **Pivot**: Keep the affected module for 1 missed invalidation, refusal, cleanup or evidence check.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+
+## Python hand-overs
+
+Run `careerbrew metrics field --handovers` with native routing enabled.
+The Rust binary reads the local event log without updating the field report
+or sending anything. It shows two tables sorted by count, then by command
+and reason. Each covers the preceding 7 or 28 days up to the current UTC
+second. The lower boundary is exclusive. The clock matches event stamps.
+An empty window shows a total of 0.
+
+| Reason | What ran in Python |
+|---|---|
+| `arguments`, `registry`, `route` | The parser, registry lookup or command dispatch could not serve the input. |
+| `home`, `redaction`, `team`, `policy`, `terminal` | A data root, output, team settings, business access or terminal check declined the command. |
+| `handler` | The command handler declined without a more specific guard. |
+| `stream`, `delegate` | A command sharing the console streams refused, or the native process replaced itself with Python. |
+| `binary`, `legacy` | The binary could not start, or the refusal had no recognized reason. |
+| `webroute`, `webguard`, `unmapped` | Python owns the route, the native handler declined it, or the server forwarded an unknown route. |
+
+The table only prints names from the compiled routing tables. For example,
+`web.post.inbox.item` groups all inbox records. Unknown forwarded routes
+share `web.other`. No path parameter, query, argument or body is a label.
+Malformed rows, future timestamps and unrecognized names or reason words
+are skipped. Older CLI refusals without a reason appear under `legacy`.
+
+A hand-over counts once at dispatch, even if Python then fails.
+A native answer, a direct Python invocation, a disabled native route and
+a web request with no reachable handler do not count. Logging off leaves
+no observations. A failed hand-over log write also leaves a gap and
+does not stop dispatch. Starting the Rust CLI directly skips the console
+counter. A zero only describes the recorded window.
