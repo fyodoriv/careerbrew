@@ -147,6 +147,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "work.project.list" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
         return None;
     }
+    if matches!(name, "telemetry.status" | "telemetry.on") {
+        if let Some(out) = super::rust02::company_command(name, false, false, ctx) {
+            return Some(out);
+        }
+    }
     let terms = ctx.say_terms()?;
     if matches!(name, "work.project.quiz" | "work.project.gate") {
         return project_prep(name, args, ctx, &terms);
@@ -5047,7 +5052,7 @@ struct SignalCounts {
 type SignalKey = (String, String);
 
 /// `store.read_json(path, {}) or {}` as a map; None for another shape.
-fn json_map(store: &Store, path: &Path) -> Option<Pairs> {
+pub(super) fn json_map(store: &Store, path: &Path) -> Option<Pairs> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
@@ -5819,7 +5824,7 @@ pub(super) fn telemetry_keychain_key() -> Option<(bool, bool)> {
 }
 
 /// `uuid.uuid4().hex`.
-fn random_install_id() -> Option<String> {
+pub(super) fn random_install_id() -> Option<String> {
     use std::io::Read;
     let mut bytes = [0u8; 16];
     std::fs::File::open("/dev/urandom")
@@ -5931,10 +5936,10 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     said(out, 0)
 }
 
-/// Python's _log_end counts complete event lines in bytes.
+/// Skip all bytes written before consent, including an incomplete row.
 fn consent_offset(log: &Path) -> Option<usize> {
-    match std::fs::read(log) {
-        Ok(bytes) => Some(bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1)),
+    match std::fs::metadata(log) {
+        Ok(meta) => usize::try_from(meta.len()).ok(),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
         Err(_) => None,
     }
@@ -5970,6 +5975,8 @@ pub(super) fn posthog_destination(variable: &str) -> bool {
             host == "posthog.com" || host.ends_with(".posthog.com")
         })
 }
+
+pub(super) const CORPORATE_POSTHOG_REFUSAL: &str = "PostHog is disabled on corporate machines";
 
 /// The outer None hands uncertain YAML to Python. Only an absent file
 /// or an explicit personal role permits PostHog.
@@ -6007,9 +6014,7 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     };
     Some(match get(fields, "role") {
         Some(Canon::Str(role)) if role == "personal" => None,
-        Some(Canon::Str(role)) if role == "corporate" => {
-            Some("PostHog is disabled on corporate machines")
-        }
+        Some(Canon::Str(role)) if role == "corporate" => Some(CORPORATE_POSTHOG_REFUSAL),
         _ => Some(NO_ROLE),
     })
 }

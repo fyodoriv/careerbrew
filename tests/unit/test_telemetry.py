@@ -680,6 +680,7 @@ def test_with_consent_unset_neither_outcome_event_leaves(endpoint, home):
 def test_the_week_event_carries_only_numbers_and_no_planted_name(fake, home, monkeypatch):
     from careerbrew.work import evidence
 
+    telemetry._patch(telemetry_consent_time="2000-01-01T00:00:00Z")
     monkeypatch.setattr(telemetry, "_week_bounds", lambda today: (today - timedelta(days=3), today + timedelta(days=4), "2026-W46"))
     monkeypatch.setattr(evidence, "load", lambda: [{"at": events.stamp(), "title": f"Shipped {CANARY} launch", "project": "PROJECTZEBRA"}])
     _log({"event": "cli.run", "command": "day.log", "status": "ok"})
@@ -695,6 +696,7 @@ def test_the_week_event_carries_only_numbers_and_no_planted_name(fake, home, mon
 
 
 def test_the_week_event_is_recorded_once_even_when_the_send_fails(fake, home, monkeypatch):
+    telemetry._patch(telemetry_consent_time="2000-01-01T00:00:00Z")
     monkeypatch.setattr(telemetry, "_week_bounds", lambda today: (today - timedelta(days=3), today + timedelta(days=4), "2026-W46"))
     fake.status = 500
     assert telemetry.maybe_send()["status"] == "fail"
@@ -705,8 +707,9 @@ def test_the_week_event_is_recorded_once_even_when_the_send_fails(fake, home, mo
     assert sum(e["event"] == "careerbrew.week" for e in fake.events()) == 1
 
 
-def test_a_week_that_ended_before_the_yes_is_never_recorded(fake, home):
-    telemetry.maybe_send()  # the real last finished week ended before today's yes
+def test_a_week_that_began_before_the_yes_is_never_recorded(fake, home, monkeypatch):
+    monkeypatch.setattr(telemetry, "_week_bounds", lambda today: (today - timedelta(days=3), today + timedelta(days=4), "2026-W46"))
+    telemetry.maybe_send()
     assert not any(e["event"] == "careerbrew.week" for e in fake.events())
 
 
