@@ -373,6 +373,8 @@ Project priority is a core setting, not plugin content: a plugin skill ranks pro
 
 After you edit a local plugin folder, run `careerbrew plugin refresh` to reinstall it. The folder path stays in the private lock.
 
+`careerbrew plugin add <folder>` can also reinstall a local plugin with a name-and-version manifest in an encrypted home. It keeps the original install time and leaves the installed copy and lock intact if the key cannot open the lock.
+
 The native refresh handles one local plugin when its installed copy matches the lock. It keeps the first install time and the previous execution permission. It reads the new plugin’s sensitive terms before printing the result. Git sources, dependencies, team settings, agent commands and edited installations use the existing Python refresh.
 
 To set up a corporate laptop from scratch, follow [corporate-machine.md](corporate-machine.md).

@@ -22,6 +22,7 @@
 //! - `POST /api/pm/draft`: `daylog.save_pm_draft`, when no project is ranked,
 //!   no plugin is installed and every PR and ticket in the text is a link.
 //!   Anything else is Python's, which also words the refusal.
+//! - `POST /api/pm/send`: `daylog.send_pm`, in `pm_send.rs`.
 //!
 //! Rare shapes (rust-29m): a text number, a bool or a float where Python
 //! calls `int()` or `float()`, and the `ValueError` or `TypeError` text it
@@ -72,6 +73,7 @@ pub fn post(ctx: &Context, path: &str, body: &Value) -> Option<Answer> {
         ["", "api", "teach", "draft"] => teach_draft(ctx, body),
         ["", "api", "teach", "feedback"] => teach_feedback(ctx, body),
         ["", "api", "pm", "draft"] => pm_draft(ctx, body),
+        ["", "api", "pm", "send"] => crate::pm_send::post(ctx, body),
         _ => None,
     }
 }
@@ -439,7 +441,7 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
 /// False when Python's reference check can see a line or a number that
 /// `unlinked_refs` cannot: `splitlines` breaks at more characters than
 /// `lines`, and `\d` matches digits outside ASCII.
-fn reads_like_python(text: &str) -> bool {
+pub(crate) fn reads_like_python(text: &str) -> bool {
     let line_break = |c| matches!(c, '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}');
     !text.contains(line_break)
         && !text.replace("\r\n", "").contains('\r')
