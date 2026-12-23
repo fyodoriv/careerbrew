@@ -560,6 +560,7 @@ dependencies = [
  "careerbrew-exercises",
  "careerbrew-feed",
  "careerbrew-learn",
+ "careerbrew-live",
  "careerbrew-memory",
  "careerbrew-policy",
  "careerbrew-projects",

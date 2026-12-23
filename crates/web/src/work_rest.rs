@@ -53,15 +53,14 @@ pub fn posts(path: &str) -> bool {
 /// The answer of one served POST; None forwards the request.
 pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     match target(path)? {
-        ("promises", name, how) => promise_close(ctx, name, how),
-        ("notifications", id, action) => notify_act(ctx, id, action),
+        ("promises", name, how) => promise_close(ctx, &crate::acts::unquote(name)?, how),
+        ("notifications", id, action) => notify_act(ctx, &crate::acts::unquote(id)?, action),
         _ => None,
     }
 }
 
 /// `(route, name, action)` for a served POST path. Python reads the name as
-/// `path.split("/")[3]` and unquotes it; a name with an escape, outside
-/// printable ASCII, or a path with more parts goes to Python.
+/// `path.split("/")[3]` and unquotes it before looking up an existing target.
 fn target(path: &str) -> Option<(&str, &str, &str)> {
     let parts: Vec<&str> = path.split('/').collect();
     let ["", "api", route, name, action] = parts.as_slice() else {
@@ -75,7 +74,7 @@ fn target(path: &str) -> Option<(&str, &str, &str)> {
     let plain_name = !name.is_empty()
         && name
             .bytes()
-            .all(|b| (0x21..0x7f).contains(&b) && b != b'%' && b != b'?' && b != b'#');
+            .all(|b| (0x21..0x7f).contains(&b) && b != b'?' && b != b'#');
     (known && plain_name).then_some((*route, *name, *action))
 }
 
@@ -352,34 +351,26 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
-    // The answer is the Commitments view: it must be one this front builds.
-    crate::work_views::promises(ctx)?;
     make_dirs(ctx, &["work"])?;
-    let (_, projects) = load_projects(ctx)?;
-    // `promises._get(name)`.
-    let found = match mget(&projects, name) {
-        None => false,
-        Some(p) if !truthy(p) => false,
-        Some(Canon::Map(p)) => matches!(mget(p, "kind"), Some(Canon::Str(k)) if k == "promise"),
-        Some(_) => return None,
-    };
-    if !found {
-        return Some(Err((
-            400,
-            format!("no promise {name} (see: careerbrew work promise list)"),
-        )));
-    }
-    let archived_at = iso_seconds(crate::token::now(ctx).with_timezone(&Utc).fixed_offset());
     let path = ctx.root.join(PROJECTS);
-    // `projects.close_promise` under `projects.locked()`: load again, change, save.
-    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<()> {
+    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<Result<(), String>> {
+        crate::work_views::promises(ctx)?;
         let (_, mut projects) = load_projects(ctx)?;
         let slot = projects
             .iter_mut()
-            .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))?;
-        let Canon::Map(p) = &mut slot.1 else {
-            return None;
+            .find(|(k, _)| matches!(k, Canon::Str(k) if k == name));
+        let missing = || {
+            Some(Err(format!(
+                "no promise {name} (see: careerbrew work promise list)"
+            )))
         };
+        let Some((_, Canon::Map(p))) = slot else {
+            return missing();
+        };
+        if !matches!(mget(p, "kind"), Some(Canon::Str(k)) if k == "promise") {
+            return missing();
+        }
+        let archived_at = iso_seconds(crate::token::now(ctx).with_timezone(&Utc).fixed_offset());
         let mut promise: Pairs = match mget(p, "promise") {
             None => Vec::new(),
             Some(Canon::Map(pr)) => pr
@@ -397,10 +388,13 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
         set(p, "archived_at", text(&archived_at));
         let written =
             pyyaml::safe_dump(&Canon::Map(vec![(text("projects"), Canon::Map(projects))]))?;
-        ctx.store().write_text(&path, &written).ok()
+        ctx.store().write_text(&path, &written).ok()?;
+        Some(Ok(()))
     })
-    .ok()?;
-    saved?;
+    .ok()??;
+    if let Err(message) = saved {
+        return Some(Err((400, message)));
+    }
     emit(
         ctx,
         "work.promise",
@@ -478,9 +472,6 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
-    // The answer is the notifications view: it must be one this front builds
-    // (no suggestion, so `accept` never reaches the inbox).
-    crate::views::notifications_get(ctx)?;
     let values = effective_values(ctx)?;
     let snooze_minutes = value_of(&values, "notify_snooze_minutes")?.as_i64()?;
     let now = crate::token::local_now(ctx);
@@ -495,6 +486,7 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
     let outcome = careerbrew_vault::lock::with_exact_lock(
         &ctx.root.join("day/notifications.lock"),
         || -> Option<Result<(), String>> {
+            crate::views::notifications_get(ctx)?;
             let (mut items, popups) = notify_state(ctx)?;
             for item in &items {
                 let Some(Canon::Str(_)) = mget(item, "id") else {
@@ -516,7 +508,7 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
             let Some(Canon::Str(kind)) = mget(r, "kind") else {
                 return None;
             };
-            if kind == "suggestion" {
+            if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
                 return None;
             }
             let open = OPEN.contains(&status.as_str());

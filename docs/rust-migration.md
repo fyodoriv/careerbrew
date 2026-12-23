@@ -12574,3 +12574,10 @@ saved state it will act on. If the native day-log child cannot finish after a
 write, the web server stops with an error. A clean refusal can still hand off.
 An unreadable or malformed PM delivery record returns HTTP 409 before the
 server attempts to send. The owner can check the earlier delivery first.
+
+
+Configured source health uses the shared Rust reader for validated receipts.
+Notifications resolve titles and actions against current feed and inbox
+records. Agent activity reads the published event fields and leaves out
+extra record metadata. The native promise and notice controls decode the
+target id and verify the current record under its write lock.

@@ -7,8 +7,12 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 fn get(state: &State, target: &str) -> (u16, Value) {
+    request(state, "GET", target)
+}
+
+fn request(state: &State, method: &str, target: &str) -> (u16, Value) {
     let request = Request {
-        method: "GET".into(),
+        method: method.into(),
         target: target.into(),
         headers: vec![
             ("Host".into(), "127.0.0.1:4173".into()),
@@ -58,6 +62,18 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         ),
     );
     write("settings.yaml", "timezone: Etc/UTC\n");
+    write(
+        "work/live-sources.yaml",
+        "sources:\n- name: synthetic\n  kind: chat\n  adapter: file\n  inbox: /nonexistent/synthetic-inbox.json\n",
+    );
+    write(
+        "work/agents/events.jsonl",
+        "{\"agent\":\"synthetic\",\"run\":\"work\",\"status\":\"running\",\"at\":\"2026-11-20T09:59:00+00:00\",\"title\":\"Synthetic run\",\"metadata\":{\"request_count\":1}}\n",
+    );
+    write(
+        "day/notifications.json",
+        r#"{"items":[{"id":"synthetic","source":"synthetic","kind":"feed","key":"synthetic","headline":"Synthetic update","why":"Review requested","next":"Review","priority":2,"priority_why":"Synthetic","count":1,"at":"2026-11-20T09:45:00+00:00","status":"new","snooze_until":"","resolved":"","refs":["open"]}],"popups":[]}"#,
+    );
     std::env::set_var("HOME", home.path());
     std::env::set_var("CAREERBREW_HOME", &root);
     std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
@@ -133,5 +149,38 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
             }],
             "total":1,"limit":1000,"events":3,"overdue_hours":8,"closed_today":1
         })
+    );
+    let (status, health) = get(&state, "/api/feed/health");
+    assert_eq!(status, 200);
+    assert_eq!(health["mode"], "adapter");
+    assert_eq!(health["sources"][0]["name"], "synthetic");
+    assert!(health["sources"][0].get("inbox").is_none());
+
+    let (status, agents) = get(&state, "/api/agents");
+    assert_eq!(status, 200);
+    assert_eq!(agents["groups"][0]["runs"][0]["title"], "Synthetic run");
+    assert!(agents["groups"][0]["runs"][0].get("metadata").is_none());
+
+    let (status, notices) = get(&state, "/api/notifications");
+    assert_eq!(status, 200);
+    assert_eq!(notices["items"][0]["title"], "Synthetic ask");
+    assert_eq!(notices["items"][0]["id"], "synthetic");
+    let (status, _) = request(&state, "POST", "/api/notifications/%73ynthetic/read");
+    assert_eq!(status, 200);
+    let held: Value =
+        serde_json::from_slice(&std::fs::read(root.join("day/notifications.json")).unwrap())
+            .unwrap();
+    assert_eq!(held["items"][0]["status"], "read");
+
+    write(
+        "work/projects.yaml",
+        "projects:\n  synthetic: {kind: project, title: Synthetic title}\n",
+    );
+    let before = std::fs::read(root.join("work/projects.yaml")).unwrap();
+    let (status, _) = request(&state, "POST", "/api/promises/%73ynthetic/done");
+    assert_eq!(status, 400);
+    assert_eq!(
+        std::fs::read(root.join("work/projects.yaml")).unwrap(),
+        before
     );
 }

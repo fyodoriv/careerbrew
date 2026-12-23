@@ -15,6 +15,7 @@ careerbrew-purevec = { path = "../purevec" }
 careerbrew-vault = { path = "../vault" }
 careerbrew-day = { path = "../day" }
 careerbrew-feed = { path = "../feed" }
+careerbrew-live = { path = "../live" }
 careerbrew-career = { path = "../career" }
 careerbrew-policy = { path = "../policy" }
 careerbrew-reports = { path = "../reports" }
