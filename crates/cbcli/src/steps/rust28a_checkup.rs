@@ -668,17 +668,20 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         headline: format!("checkup: {}/{total} passed", total - bad),
         terms: &terms,
     };
-    match finish_checks(ctx, &checks, &rows, pages, &kept, &root_text) {
-        None if runs => Some(not_finished(ctx, "the run page could not be written")),
-        done => done,
-    }
+    // Coverage and the checkup event are already saved, even without
+    // plugin commands. A retry would compute the delta against this run.
+    const MESSAGE: &str = "the run page could not be written";
+    Some(
+        match finish_checks(ctx, &checks, &rows, pages, &kept, &root_text) {
+            Ok(Some(page)) => page,
+            Ok(None) => not_finished(ctx, MESSAGE),
+            Err(error) => not_finished(ctx, &format!("{MESSAGE}: {error}")),
+        },
+    )
 }
 
-/// A run that started plugin commands and then could not finish (a
-/// command that did not start, a page it could not write): Python raises
-/// an `OSError` there. It is answered natively, with one `cli.error` row
-/// and exit 1, and never handed over, so no plugin command runs twice.
-/// (Python's traceback text is not copied.)
+/// A plugin launch or report write failed after the run changed the home.
+/// Report one error and exit 1 without retrying or printing a traceback.
 fn not_finished(ctx: &Ctx, message: &str) -> Outcome {
     let _ = careerbrew_feed::emit(
         &ctx.root,

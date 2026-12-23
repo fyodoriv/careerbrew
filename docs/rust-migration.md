@@ -7694,9 +7694,11 @@ pings it for up to 20 s, then opens the link. The server stays Python
 (`web_server` python); only the command is native. They still refuse
 (exit 64) in rare cases, and Python runs them: an expired, unreadable or
 per-run token, any program already listening on the port, a tracked pid
-that listens but answers slowly, `web_server` native, no checkout Python,
-a server that does not answer in 20 s (the child is stopped and
-`day/web.json` cleared first), `open --report`, and `notify open <id>`.
+that listens but answers slowly, an unavailable launcher, `open --report`
+and `notify open <id>`. If a newly launched child exits or fails to answer
+in 20 seconds, Rust stops it and clears `day/web.json`. It prints the
+redacted error, records one `cli.error` and exits 2 without starting a
+second server (#743).
 Tests: `open_and_notify_open_start_the_web_app_when_it_is_not_running` in
 `step_rust28a.rs` stops the server between runs and compares stdout, exit
 code and the browser link with Python; with `CAREERBREW_NATIVE_PYTHON` set
@@ -11593,6 +11595,53 @@ reason for each row and split the work by reason.
 **Anchor.** Fowler (2024),
 [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
+## One checkup after a page write fails (#741)
+
+After `checkup` saves coverage and logs the run, a failed page write
+ends the command with exit 1 and a single `cli.error`. This applies even
+without plugins. Rust includes the operating system's reason for a failed
+write, without printing the file name. The dated files already
+written remain on disk. A failure updating `latest.html` can leave
+the previous latest report in place.
+
+**Hypothesis.** Keeping the report failure in Rust prevents a duplicate
+checkup and preserves the coverage change from the start of the run.
+
+**Measurement.** In hosted `native-cli`, make `latest.html` a directory
+in a synthetic home. Inspect the events and the dated report in both
+offline and source-free online mode.
+
+**Success.** One checkup and one error per run, one collection online,
+zero collections offline, exit 1 and the original coverage change.
+
+**Pivot.** Stop at one retry, one changed delta or one extra event.
+
+**Anchor.** The 2026 Python `checkup.coverage_step` and `checkup.run`
+write coverage and the event before the CLI asks for a report.
+
+## A single server start on failure (#743)
+
+After Rust selects a launcher, failures saving the token, starting the
+server or saving its pid end the command with exit 2. If the state write
+fails, Rust stops the child and waits for it to exit. The browser receives
+the original view. The confirmation on the terminal hides sensitive terms.
+
+**Hypothesis.** When a new server exits or stops answering, keeping the
+failure in Rust prevents a second start by Python for both `open` commands.
+
+**Measurement.** In hosted `native-cli`, use a synthetic front that logs
+each launch. Compare the result with Python and time the failed start.
+Check the exit code, error event, browser calls and saved server state.
+
+**Success.** One launch, exit 2, one matching error event, no browser
+call and less than 25 seconds for a 20-second wait.
+
+**Pivot.** Stop on one extra launch, one output mismatch or one wait
+of 25 seconds or more.
+
+**Anchor.** Python's `server.start_background` and `cli.main` (2026),
+tracked in issue #743.
+
 ## The Rust web server inside the CLI (#1470)
 
 With `web_server: native`, `careerbrew-native` is the web server for `serve`,
@@ -11766,3 +11815,11 @@ are replaced.
 `day inbox` prints a goal suggestion's full lines on a terminal (#1420). Any other open suggestion there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
 
 `work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).
+
+### Launch and report errors after a write (#743, #741)
+
+- **Hypothesis**: Ending hand-over eligibility before saving the token also prevents a retry when starting the child or recording its pid fails. The browser can open the full view without printing a sensitive term. Checkup can retain the OS error without starting a second run.
+- **Measurement**: Run the hosted native-cli part on the combined branch. Break the executable, the state write and the latest page in separate synthetic homes. Compare browser and console output with a synthetic term.
+- **Success**: Each failed launch gives exit 2, 1 error, 0 running children and 0 retries. Only the browser sees the term. The failed checkup prints 1 OS reason.
+- **Pivot**: Stop on 1 repeat, 1 leaked term or 1 missing error.
+- **Anchor**: The launch and checkup reviews in PRs 1630 and 1632 (2026).
