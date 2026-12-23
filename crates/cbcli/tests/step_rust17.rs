@@ -191,7 +191,7 @@ fn results_leave_week_dates_to_python() {
     strict(NOW);
     let home = prepare_setup(&EMPTY);
     let args = ["day", "results", "--date", "2026-W47-4"];
-    assert!(!common::assert_same(&home, &args, false, "week date"));
+    common::assert_refused_unwritten(&home, &args, "week date");
 }
 
 #[test]

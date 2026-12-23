@@ -242,7 +242,31 @@ fn stop_web(h: &Home) {
     let state: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
     if let Some(pid) = state["pid"].as_i64().filter(|pid| *pid > 1) {
         // SAFETY: the pid is the server this census just started.
-        unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+        let pid = pid as libc::pid_t;
+        if unsafe { libc::kill(pid, libc::SIGTERM) } != 0 {
+            return;
+        }
+        // The next case replaces the whole home. Wait for the server to stop
+        // writing before it can race that cleanup.
+        for _ in 0..100 {
+            // SAFETY: signal 0 only checks whether the process still exists.
+            if unsafe { libc::kill(pid, 0) } != 0 {
+                return;
+            }
+            #[cfg(target_os = "linux")]
+            if fs::read_to_string(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|stat| {
+                    stat.rsplit_once(") ")
+                        .map(|(_, tail)| tail.starts_with("Z "))
+                })
+                == Some(true)
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("the census web server did not stop after SIGTERM");
     }
 }
 

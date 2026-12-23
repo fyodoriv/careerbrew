@@ -179,9 +179,14 @@ fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn results(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(Outcome, bool)> {
-    let show = args.flag("show") && ctx.business_visibility()?;
+    let visible = if ctx.terminal() {
+        ctx.shows_business()?
+    } else {
+        args.flag("show") && ctx.business_visibility()?
+    };
+    let show = args.flag("show") && visible;
     // Python cannot print a stored kind where stdout is not UTF-8.
-    if show && !super::unowned::utf8_stdout() {
+    if visible && !super::unowned::utf8_stdout() {
         return None;
     }
     let root = ctx.root.as_path();

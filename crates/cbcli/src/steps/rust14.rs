@@ -1543,7 +1543,11 @@ fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
 
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    let show = ctx.business_visibility()?;
+    let show = if ctx.terminal() {
+        ctx.shows_business()?
+    } else {
+        ctx.business_visibility()?
+    };
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;

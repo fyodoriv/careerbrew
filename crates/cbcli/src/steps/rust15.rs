@@ -90,7 +90,12 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let recheck = name == "day.question.recheck";
-    let show_questions = recheck && ctx.business_visibility()?;
+    let show_questions = recheck
+        && if ctx.terminal() {
+            ctx.terminal_write()?
+        } else {
+            ctx.business_visibility()?
+        };
     if show_questions && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -919,6 +924,9 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         _ => return None,
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if context.missing_key_with_sealed_data() {
+        return None;
+    }
     let store = context.store();
     let base = day_number(&today)?;
     let day = careerbrew_workday::day(&today).ok()?;
@@ -932,9 +940,10 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             || !sortable(&file)
             || get(&file, "questions").is_some_and(|questions| {
                 !list(Some(questions)).is_some_and(|items| {
+                    let mut ids = std::collections::BTreeSet::new();
                     items
                         .iter()
-                        .all(|q| string(q, "id").is_some_and(|id| !id.is_empty()))
+                        .all(|q| string(q, "id").is_some_and(|id| !id.is_empty() && ids.insert(id)))
                 })
             })
         {
@@ -2113,8 +2122,10 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let proof = if let (Some("done"), Some((step, command))) = (status, proof) {
         super::rust28b::day::rest::probe_ok(command)?;
         let origin = step["from"].as_str()?;
-        let allowed = careerbrew_workexec::gate::may_run(root, origin).ok()?;
-        Some((origin, command, allowed))
+        if !careerbrew_workexec::gate::may_run(root, origin).ok()? {
+            return None;
+        }
+        Some(command)
     } else {
         None
     };
@@ -2132,13 +2143,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         verify: None,
     };
     let mut verify_failure = None;
-    if let Some((origin, command, allowed)) = proof {
-        if !allowed {
-            return Some(workday_fail(
-                &format!("the verify of {name} comes from {origin}, which may not run commands: careerbrew plugin add <src> --allow-exec"),
-                "US-100",
-            ));
-        }
+    if let Some(command) = proof {
         let (ok, why) = careerbrew_workexec::gate::run_verify(command);
         if careerbrew_workday::emit(root, "workday.verify", serde_json::json!({"ok": ok})).is_err()
         {
