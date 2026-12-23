@@ -1026,8 +1026,8 @@ fn notion_reimport_keeps_saved_review_history_and_store_rows() {
         cli: &[],
         files: Box::leak(files.into_boxed_slice()),
     });
-    let run = |args| {
-        let out = observe_current(&h, args, &Side::Native);
+    let run = |args: &[&str]| {
+        let out = common::observe_current(&h, args, &common::Side::Native);
         assert_eq!(out.code, Some(0), "{out:?}");
     };
     run(&["import", "notion"]);
