@@ -578,7 +578,7 @@ fn web_bases(store: &Store, root: &Path) -> R<(String, String)> {
     ] {
         rows.extend_from_slice(list(&yaml(store, root, file)?, key)?);
     }
-    if root.join("plugins.lock.json").exists() {
+    if careerbrew_setup::plugins::lock_path(root).exists() {
         rows = careerbrew_feed::sources::inventory(root)
             .map_err(|_| Stop::Refuse("an installed plugin source this reader cannot read"))?
             .iter()
@@ -637,7 +637,7 @@ impl Context {
     fn new(store: &Store, root: &Path) -> R<Self> {
         let rank_error = Stop::Refuse("a project_priority setting this reader cannot read");
         let mut ranked = project_priority::entries(root).map_err(|_| rank_error.clone())?;
-        if root.join("plugins.lock.json").exists() {
+        if careerbrew_setup::plugins::lock_path(root).exists() {
             let settings = yaml(store, root, "settings.yaml")?;
             if get(&settings, "project_priority").is_none() {
                 if let Some((priority, _)) = careerbrew_career::strategy::team_layers(root)
