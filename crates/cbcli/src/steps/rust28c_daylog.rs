@@ -12,7 +12,7 @@ use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, project_priority, projects};
 use careerbrew_vault::canon::Canon;
-use chrono::{Datelike, NaiveDate};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -70,7 +70,7 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
 
 /// Never-read notes tie for oldest. Keep Python's file order and check
 /// every source, including those beyond the five displayed in the log.
-fn housekeeping(file: &Canon) -> Option<Vec<String>> {
+fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
         return None;
@@ -82,24 +82,35 @@ fn housekeeping(file: &Canon) -> Option<Vec<String>> {
         if careerbrew_day::truthy(project.get("archived_at")) {
             continue;
         }
+        let limit = match project.get("stale_after_days") {
+            None => 7,
+            Some(value) => value.as_u64()?,
+        };
         for source in project["sources"].as_array()? {
             if source["reference"] == true {
                 continue;
             }
             let path = source["ref"].as_str()?;
-            if source["kind"] != "memory"
-                || path.is_empty()
-                || path.contains("://")
-                || careerbrew_day::truthy(source.get("checked_at"))
-            {
+            if source["kind"] != "memory" || path.is_empty() || path.contains("://") {
                 return None;
             }
-            if notes.len() < 5 {
-                notes.push(format!("{name}: memory {path} not read for ever"));
-            }
+            let (rank, age) = if careerbrew_day::truthy(source.get("checked_at")) {
+                let checked = DateTime::parse_from_rfc3339(source["checked_at"].as_str()?).ok()?;
+                let elapsed = (now - checked).num_microseconds()? as f64 / 1_000_000.0 / 86_400.0;
+                // Compare the exact age. Python only rounds for display and sorting.
+                if elapsed <= limit as f64 {
+                    continue;
+                }
+                let days = careerbrew_reports::py_round(elapsed, 1);
+                (days, format!("{days:.1} days"))
+            } else {
+                (f64::INFINITY, "ever".to_owned())
+            };
+            notes.push((rank, format!("{name}: memory {path} not read for {age}")));
         }
     }
-    Some(notes)
+    notes.sort_by(|a, b| b.0.total_cmp(&a.0));
+    Some(notes.into_iter().take(5).map(|(_, line)| line).collect())
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one
@@ -138,6 +149,7 @@ pub(in crate::steps) fn save_today<T>(
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
     })?;
+    let now = careerbrew_teacher::now_local(root);
     let (planner, sources) = careerbrew_day::loader::planner_with_sources(
         root,
         crate::steps::rust21::repo().as_deref(),
@@ -145,10 +157,10 @@ pub(in crate::steps) fn save_today<T>(
         &today,
         home.files,
         cfg.inputs,
-        &careerbrew_teacher::now_local(root),
+        &now,
     )?;
     let notes = match sources {
-        Some(file) => housekeeping(&file)?,
+        Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
     if root.join(PROJECTS).exists() && !week_gates_read(&ctx.root, &today, &planner) {

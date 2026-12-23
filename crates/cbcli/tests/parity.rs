@@ -1315,3 +1315,34 @@ fn day_log_hands_a_local_document_to_python_before_writing() {
     with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
     assert_refused_unwritten(&home, &["day", "log"], "local doc source");
 }
+
+#[test]
+fn day_log_saves_stale_notes_in_the_same_order_as_python() {
+    let mut home = prepare_setup(&Setup {
+        id: "log-checked-notes",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  beta:
+    stale_after_days: 2
+    sources:
+    - {kind: memory, ref: exact.md, checked_at: "2026-10-14T12:00:00-04:00"}
+    - {kind: memory, ref: almost.md, checked_at: "2026-10-14T11:59:59-04:00"}
+    - {kind: memory, ref: tie.md, checked_at: "2026-10-08T16:00:00Z"}
+  alpha:
+    sources:
+    - {kind: memory, ref: older.md, checked_at: "2026-10-08T15:59:00Z"}
+    - {kind: memory, ref: oldest.md, checked_at: "2026-10-07T04:00:00Z"}
+    - {kind: memory, ref: never.md}
+"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
+    let (answer, _) = compare_live(&home, &["day", "log"], true, "checked notes on Friday");
+    assert_eq!(answer.code, Some(0));
+}

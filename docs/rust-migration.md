@@ -11008,7 +11008,9 @@ Unread local memory notes appear under Housekeeping in project file order (#1652
 The log shows the first five and skips archived projects and reference-only notes.
 The PM draft leaves them out. Blockers and risks still come from open tasks.
 A local `doc` source also needs a reader, even when its path looks like a memory note.
-Python handles checked notes, remote sources, ranked project priorities, remote calendars and settings or files the planner cannot read.
+Previously read local notes follow unread notes when their exact age exceeds the project limit (#1702).
+The log sorts them by age rounded to one decimal day and keeps file order for ties.
+Python handles dates without an offset, remote sources, ranked project priorities, remote calendars and settings or files the planner cannot read.
 Rust hands these over before writing. Other planner commands still hand over homes with project sources.
 A clock pin whose offset is not the local one stays with Python, which keeps that offset.
 `day log --date` for a day with no kept log and `day end` stay with Python.
