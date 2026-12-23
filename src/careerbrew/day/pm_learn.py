@@ -32,7 +32,7 @@ import difflib
 import fcntl
 import re
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from .. import calendar, events, paths, store
@@ -99,6 +99,39 @@ def _sent_lock(day: str):
             yield
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def _sending_path(day: str):
+    return paths.sub("day", f"pm-sending-{day}.json")
+
+
+def mark_send(day: str, target: str, text: str, again: bool) -> tuple[str, str, bool | None]:
+    """Write the "sending" mark of one attempt before its post: returns the update's key and the attempt. With an earlier
+    attempt of the same update today or the day before (a send around midnight) and no `again`, nothing is written and
+    the third value says whether one of them finished (False: it may have gone out). Otherwise it is None."""
+    key = store.digest("pm-sending-v1", target, text.strip())
+    before = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+    with _sent_lock(day):
+        marks = store.read_json(_sending_path(day), {})
+        mine = marks.get(key, {})
+        earlier = [*store.read_json(_sending_path(before), {}).get(key, {}).values(), *mine.values()]
+        if earlier and not again:
+            return key, "", any(earlier)
+        attempt = str(max(map(int, mine), default=0) + 1)
+        store.write_json(_sending_path(day), {**marks, key: {**mine, attempt: False}})
+    return key, attempt, None
+
+
+def settle_send(day: str, key: str, attempt: str, sent: bool) -> None:
+    """Mark one attempt as done, or drop its mark, and only its own, when Slack refused it."""
+    with _sent_lock(day):
+        marks = store.read_json(_sending_path(day), {})
+        mine = marks.pop(key, {})
+        if sent:
+            mine[attempt] = True
+        else:
+            mine.pop(attempt, None)
+        store.write_json(_sending_path(day), {**marks, key: mine} if mine else marks)
 
 
 def save_sent(day: str, text: str, *, receipt: dict[str, str] | None = None) -> None:
