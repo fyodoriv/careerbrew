@@ -851,6 +851,81 @@ fn open_replaces_an_untracked_careerbrew_server() {
     assert_eq!(events.matches("\"web.untracked\"").count(), 1, "{events}");
 }
 
+/// A tracked server that answers after 3 s keeps its place, as in Python.
+#[test]
+fn open_waits_for_a_slow_tracked_server() {
+    use std::io::{Read, Write};
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in held.incoming() {
+            let Ok(mut stream) = stream else {
+                continue;
+            };
+            std::thread::spawn(move || {
+                let _ = stream.read(&mut [0u8; 4096]);
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                let _ =
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
+            });
+        }
+    });
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    let mut h = rust_home("rust28a-slow", files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let state = format!("{{\"pid\": {}, \"port\": {port}}}", std::process::id());
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert_eq!(out.links.len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
+        state
+    );
+}
+
+/// A tracked server that never answers is stopped and replaced.
+#[test]
+fn open_replaces_a_tracked_server_that_stops_answering() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    let mut h = rust_home("rust28a-hung", files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let mut hung = Command::new(BIN);
+    hung.args(["serve", "--port", &port.to_string()]);
+    base(&mut hung, &h);
+    let mut hung = Child(hung.stdout(std::process::Stdio::null()).spawn().unwrap());
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let pid = hung.0.id();
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(
+        h.data.join("day/web.json"),
+        format!("{{\"pid\": {pid}, \"port\": {port}}}"),
+    )
+    .unwrap();
+    // Stopped, it still holds the port and answers nothing.
+    let stopped = Command::new("/bin/kill")
+        .args(["-STOP", &pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(stopped.success());
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(hung.0.try_wait().unwrap().is_some(), "the hung server runs");
+    assert_eq!(out.links.len(), 1);
+}
+
 /// A foreground `serve` on a taken port: Python takes over where there is
 /// one; with none the port is named. No token is written either way.
 #[test]

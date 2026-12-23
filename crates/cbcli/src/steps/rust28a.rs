@@ -218,20 +218,29 @@ fn running_url_into(ctx: &Ctx, view: &str, failed: &mut Failed) -> Option<(i64, 
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
-    let reused = stored
-        .as_ref()
-        .filter(|tok| sport != 0 && ping(sport, tok, 2));
+    // A busy machine can make the tracked server slow: while its pid still
+    // listens, wait as long as Python does, so open tabs keep their server.
+    let reused = stored.as_ref().filter(|tok| {
+        sport != 0
+            && (ping(sport, tok, 2)
+                || (spid != 0 && listening_pids(sport).contains(&spid) && ping(sport, tok, 10)))
+    });
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
-        // Python waits longer for a slow tracked pid: Python does that.
-        if sport != 0 && spid != 0 && listening_pids(sport).contains(&spid) {
-            return None;
-        }
         let port16 = u16::try_from(port).ok()?;
         // Every refusal that can be known comes before a stop or a write.
         background_serve_command(&vault, ctx, port16)?;
-        if let Err(why) = clear_port(ctx, port16) {
+        // The port setting changed: stop the old server too.
+        if sport != 0
+            && sport != port16
+            && listening_pids(sport).contains(&spid)
+            && runs_serve(spid)
+        {
+            stop_servers(ctx, &[spid], sport);
+        }
+        let tracked = if sport == port16 { spid } else { 0 };
+        if let Err(why) = clear_port(ctx, port16, tracked) {
             *failed = Failed::Refused(why);
             return None;
         }
@@ -352,8 +361,9 @@ fn start_server(
 }
 
 /// `server.stop_untracked(port)`: stops the careerbrew servers of this user on
-/// `port` that nothing tracks. Err says why the port stays taken.
-fn clear_port(ctx: &Ctx, port: u16) -> Result<(), String> {
+/// `port` that nothing tracks, and the `tracked` one that no longer answers
+/// (0 for none). Err says why the port stays taken.
+fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
     let own = i64::from(std::process::id());
     let holders: Vec<i64> = listening_pids(port)
         .into_iter()
@@ -364,9 +374,9 @@ fn clear_port(ctx: &Ctx, port: u16) -> Result<(), String> {
         // SAFETY: getuid has no preconditions.
         let user = unsafe { libc::getuid() }.to_string();
         let mine = lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
-        let (ours, others): (Vec<i64>, Vec<i64>) = holders
-            .into_iter()
-            .partition(|pid| answers && mine.contains(pid) && runs_serve(*pid));
+        let (ours, others): (Vec<i64>, Vec<i64>) = holders.into_iter().partition(|pid| {
+            (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid)
+        });
         if !others.is_empty() {
             let pids: Vec<String> = others.iter().map(i64::to_string).collect();
             return Err(format!(
@@ -374,20 +384,25 @@ fn clear_port(ctx: &Ctx, port: u16) -> Result<(), String> {
                 pids.join(", ")
             ));
         }
-        stop_pids(&ours, port);
-        emit_fields(
-            &ctx.root,
-            "web.untracked",
-            &[
-                ("status", Canon::Str("stopped".into())),
-                ("count", Canon::Int(ours.len().into())),
-            ],
-        );
+        stop_servers(ctx, &ours, port);
     }
     // `lsof` may be missing from PATH, or the holder another user's.
     std::net::TcpListener::bind(("127.0.0.1", port))
         .map(drop)
         .map_err(|_| start_failed(port))
+}
+
+/// Stops these careerbrew servers and writes Python's `web.untracked` row.
+fn stop_servers(ctx: &Ctx, pids: &[i64], port: u16) {
+    stop_pids(pids, port);
+    emit_fields(
+        &ctx.root,
+        "web.untracked",
+        &[
+            ("status", Canon::Str("stopped".into())),
+            ("count", Canon::Int(pids.len().into())),
+        ],
+    );
 }
 
 /// Python's message for a server that did not answer on `port`.

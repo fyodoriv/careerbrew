@@ -31,7 +31,7 @@
 //! stdout (the telemetry question, the sign-in link), any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
-//! adopted web token, a tracked server that is slow, and no checkout Python
+//! adopted web token, and no checkout Python
 //! when a watcher or server must start.
 use crate::args::Parsed;
 use crate::registry::Json;
@@ -873,10 +873,9 @@ fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> 
 
 /// `server.start_background()`'s checks before any write: Some(true) when
 /// the first token must be written. None refuses (Python runs it): an
-/// expired token (Python writes a new one), an unreadable token file, a
-/// `web.json` token to adopt, a tracked server that does not answer while
-/// its pid still listens, any program on the port, a new token with a
-/// tracked port, or an unavailable launcher for a server that must start.
+/// unreadable token file, a
+/// `web.json` token to adopt, a new token with a tracked port, or an
+/// unavailable launcher for a server that must start.
 fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
@@ -920,9 +919,6 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             true
         }
     };
-    if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
-        return None;
-    }
     super::background_serve_command(vault, ctx, port16)?;
     Some(first)
 }

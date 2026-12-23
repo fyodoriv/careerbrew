@@ -7907,9 +7907,8 @@ one needs the checkout's Python; the usual second run (a running watcher, a
 tracked server that answers) needs none. Python still runs: the refresh
 (`watch.run_cycle`: the feed, evidence, memory, calendar, mail and changes
 sources, then the inbox, the log, PM learning and notifications), so a plain
-`careerbrew` with no flags still hands over; an expired or adopted token; a
-program on the port; a slow tracked server; and no checkout Python for a
-child. A server it started that exits or does not answer in 20 s prints
+`careerbrew` with no flags still hands over; an adopted token; and no checkout
+Python for a child. A server it started that exits or does not answer in 20 s prints
 Python's `error: the web app did not start ...` line (exit 2, a `cli.error`
 row); every other refusal is checked before the first write, and a write
 that fails after it ends the run (exit 1, a `cli.error` row) instead of
@@ -11182,4 +11181,10 @@ The native CLI stops a careerbrew server that nothing tracks, as `server.stop_un
 It stops it only when it belongs to this user, its command line is a careerbrew `serve`, and it answers as one.
 For any other program it prints Python's message and exits 2.
 A foreground `serve` stops nothing, as in Python.
+
+#### A slow tracked web server (#1499)
+
+While the tracked server still listens, the native CLI waits up to 10 s for its answer, as Python does.
+After that it stops that server and starts a new one.
+If `serve_port` changed, it stops the old server too.
 `cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.
