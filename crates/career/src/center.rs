@@ -1178,7 +1178,10 @@ fn next_actions(
             )
         };
         out.push(J::Map(action(
-            &format!("follow-up-{}", careerbrew_tutor::casefold(&live_job.company)),
+            &format!(
+                "follow-up-{}",
+                careerbrew_tutor::casefold(&live_job.company)
+            ),
             &format!("Follow up with {}", live_job.company),
             &format!(
                 "{} with no change for {} days",
