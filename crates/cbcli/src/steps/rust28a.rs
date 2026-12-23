@@ -207,7 +207,10 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
             return None;
         }
         let port16 = u16::try_from(port).ok()?;
-        if !listening_pids(port16).is_empty() {
+        // lsof may be missing from PATH; the bind sees a busy port anyway.
+        if !listening_pids(port16).is_empty()
+            || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
+        {
             return None;
         }
         let tok = match stored {
@@ -487,24 +490,132 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if let Some(mut front) = native_serve_command(port, ctx) {
         let _ = front.exec();
     }
-    handoff("serve", args)
+    serve_here(port, ctx);
+    handoff("serve", args).or_else(|| cannot_serve(port, ctx))
+}
+
+/// The Rust server could not start and no interpreter takes over: say why,
+/// for a web app that is not built (Python's words) or a taken port.
+fn cannot_serve(port: i64, ctx: &Ctx) -> Option<Outcome> {
+    let vault = Context::from_env().ok()?;
+    let wanted = vault.root == ctx.root && rust_server(&token::settings(&vault)?)?;
+    if !wanted {
+        return None;
+    }
+    if !checkout_root()?.join("web/dist/index.html").is_file() {
+        return outcome(
+            "web app not built: cd web && npm ci && npm run build\n".into(),
+            1,
+        );
+    }
+    server::bind(u16::try_from(port).ok()?)
+        .is_err()
+        .then_some(())?;
+    outcome(
+        format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
+        1,
+    )
+}
+
+/// Whether the saved settings name the Rust server. An unset `web_server` is
+/// Python (#1499 changes that). None refuses a value Python must report.
+fn rust_server(saved: &Canon) -> Option<bool> {
+    match field(saved, "web_server") {
+        None | Some(Canon::Null) => Some(false),
+        Some(Canon::Str(value)) if value == "native" => Some(true),
+        Some(Canon::Str(value)) if value == "python" => Some(false),
+        Some(_) => None,
+    }
+}
+
+/// A saved `web_server: native` with `CAREERBREW_WEB_BIN` set names a
+/// separate front, which then has to work, as in Python.
+fn front_named(saved: &Canon) -> bool {
+    matches!(field(saved, "web_server"), Some(Canon::Str(value)) if value == "native")
+        && std::env::var_os("CAREERBREW_WEB_BIN").is_some_and(|bin| !bin.is_empty())
+}
+
+/// `careerbrew serve` in this process (`server.run`). It returns only when
+/// Python must serve: `web_server` python, team defaults, a named front that
+/// does not run, or a port this process cannot take (Python prints that
+/// error).
+fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
+    use std::io::IsTerminal;
+
+    let vault = Context::from_env().ok()?;
+    if vault.root != ctx.root || ctx.team_defaults_present() {
+        return None;
+    }
+    let saved = token::settings(&vault)?;
+    if !rust_server(&saved)? || front_named(&saved) {
+        return None;
+    }
+    let dist = checkout_root()?.join("web/dist");
+    if !dist.join("index.html").is_file() {
+        return None;
+    }
+    let listener = server::bind(u16::try_from(port).ok()?).ok()?;
+    let port = listener.local_addr().ok()?.port();
+    let pinned = std::env::var("CAREERBREW_SERVE_TOKEN")
+        .ok()
+        .filter(|t| !t.is_empty());
+    // A background start holds day/web.lock while it waits for this server:
+    // read the token it wrote, and take the lock only to make a new one.
+    let stored = token::stored_token(&vault)
+        .filter(|(_, created)| token::now(&vault) < token::expires(&vault, *created));
+    let state = std::sync::Arc::new(server::State::new(vault, port, pinned.clone(), dist));
+    let tok = match pinned.or(stored.map(|(tok, _)| tok)) {
+        Some(tok) => tok,
+        None => {
+            let tok = state.web_token();
+            // A token that was not saved signs nobody in: Python says why.
+            token::stored_token(&state.ctx)?;
+            tok
+        }
+    };
+    if let Some(python) = python() {
+        state.handler_on_demand(python);
+    }
+    let base = format!("http://127.0.0.1:{port}/");
+    let mut out = std::io::stdout();
+    // The sign-in link with its token: only in your own terminal.
+    let first = if out.is_terminal() {
+        format!("careerbrew web app: {base}#token={tok}")
+    } else {
+        format!("careerbrew web app: {base} (sign in with `careerbrew open`; the link with its token prints only in a terminal)")
+    };
+    let _ = writeln!(
+        out,
+        "{first}\nlocal only (127.0.0.1); the token stays until `careerbrew web rotate-token` or web_token_max_days. Ctrl-C stops it."
+    )
+    .and_then(|()| out.flush());
+    // Python ends with 0 on Ctrl-C and by the signal on SIGTERM.
+    server::exit_on_signals(&[2]);
+    state.start_asks_warmer();
+    server::run(listener, state);
+    std::process::exit(0)
 }
 
 fn background_serve_command(vault: &Context, ctx: &Ctx, port: u16) -> Option<Command> {
     let saved = token::settings(vault)?;
-    let use_native = match field(&saved, "web_server") {
-        None | Some(Canon::Null) => false,
-        Some(Canon::Str(value)) if value == "python" => false,
-        Some(Canon::Str(value)) if value == "native" => true,
-        Some(_) => return None,
-    };
-    if use_native {
-        native_serve_command(i64::from(port), ctx)
+    let port_text = port.to_string();
+    let mut command = if rust_server(&saved)? && !ctx.team_defaults_present() {
+        if front_named(&saved) {
+            return native_serve_command(i64::from(port), ctx);
+        }
+        // This binary is the server (`serve_here`). With no built web app
+        // Python starts instead.
+        if !checkout_root()?.join("web/dist/index.html").is_file() {
+            return None;
+        }
+        Command::new(std::env::current_exe().ok()?)
     } else {
         let mut python = Command::new(python()?);
-        python.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
-        Some(python)
-    }
+        python.args(["-m", "careerbrew"]);
+        python
+    };
+    command.args(["serve", "--port", &port_text]);
+    Some(command)
 }
 
 fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {

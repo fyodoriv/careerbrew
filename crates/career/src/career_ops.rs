@@ -116,6 +116,121 @@ pub struct ReportFile {
     pub text: String,
 }
 
+// career_ops._score. Reject non-ASCII numerals we cannot classify.
+fn score(text: &str) -> Option<Option<f64>> {
+    let text: String = text
+        .replace("**", "")
+        .chars()
+        .map(|c| match c {
+            '０'..='９' => (b'0' + (c as u32 - '０' as u32) as u8) as char,
+            '．' | ',' | '，' => '.',
+            _ => c,
+        })
+        .collect();
+    let Some((number, rest)) = text.trim().split_once('/') else {
+        return Some(None);
+    };
+    // A prose prefix rules out a score before any Unicode number check.
+    if !number.starts_with(char::is_numeric) {
+        return Some(None);
+    }
+    let number = number.trim_end();
+    let Some(rest) = rest.trim_start().strip_prefix('5') else {
+        return Some(None);
+    };
+    if !number.is_ascii() || rest.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
+        return None;
+    }
+    if rest
+        .strip_prefix('.')
+        .unwrap_or(rest)
+        .starts_with(|c: char| c.is_ascii_digit())
+        || !number
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Some(None);
+    }
+    Some(number.parse::<f64>().ok().filter(|v| *v <= 5.0))
+}
+
+impl ReportFile {
+    /// The last score field in the report header, out of five.
+    /// The outer None leaves unsupported numerals to Python.
+    pub fn score(&self) -> Option<Option<f64>> {
+        match self
+            .text
+            .lines()
+            .rev()
+            .find_map(|line| line.strip_prefix("**Score:**").filter(|s| !s.is_empty()))
+        {
+            Some(value) => score(value),
+            None => Some(None),
+        }
+    }
+}
+
+/// One numbered entry in the applications table.
+pub struct TrackerRow<'a> {
+    pub num: String,
+    pub date: &'a str,
+    pub company: &'a str,
+    pub status: &'a str,
+    pub report: &'a str,
+    score: &'a str,
+}
+
+impl TrackerRow<'_> {
+    /// Read the raw score only when requested. Stage history uses no scores.
+    pub fn score(&self) -> Option<Option<f64>> {
+        score(self.score)
+    }
+}
+
+/// Resolve the tracker columns by header, ignoring dividers and unnumbered rows.
+pub fn tracker_rows(text: &str) -> Option<Vec<TrackerRow<'_>>> {
+    let mut rows = Vec::new();
+    let mut header = std::collections::BTreeMap::new();
+    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
+        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
+        if header.is_empty() {
+            for (i, cell) in cells.iter().enumerate() {
+                let mut name = cell.to_ascii_lowercase();
+                if name == "#" {
+                    name = "num".into()
+                }
+                if [
+                    "num", "date", "company", "role", "score", "status", "report", "notes",
+                ]
+                .contains(&name.as_str())
+                {
+                    header.insert(name, i);
+                }
+            }
+            continue;
+        }
+        let col = |name: &str| {
+            header
+                .get(name)
+                .and_then(|&i| cells.get(i))
+                .copied()
+                .unwrap_or("")
+        };
+        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
+            continue;
+        };
+        rows.push(TrackerRow {
+            num,
+            date: col("date"),
+            company: col("company"),
+            status: col("status"),
+            report: col("report"),
+            score: col("score"),
+        });
+    }
+    Some(rows)
+}
+
 /// The inputs of `career_ops.reports()`: every `reports/*.md` file named
 /// `{digits}-…` whose first 40 lines hold a heading with a company. None
 /// where Python would crash (a `*.md` entry that is no plain file, or a
@@ -264,7 +379,7 @@ pub fn tracker_paths(root: &Path) -> [PathBuf; 2] {
 }
 
 /// One stage a tracker row reached (`career_ops.applications`).
-pub struct TrackerRow {
+pub struct TrackerStage {
     pub company: String,
     pub report: String,
     pub stage: String,
@@ -273,7 +388,7 @@ pub struct TrackerRow {
 
 /// The tracker's rows, dated by the status ledger (`career_ops.applications`).
 /// A report link takes precedence over the tracker company.
-pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRow>> {
+pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
     let Some(path) = tracker_paths(root).into_iter().find(|p| p.is_file()) else {
         return Some(Vec::new());
     };
@@ -302,36 +417,9 @@ pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRo
         return None;
     }
     let mut apps = Vec::new();
-    let mut header = BTreeMap::new();
-    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
-        if header.is_empty() {
-            for (i, cell) in cells.iter().enumerate() {
-                let mut name = cell.to_ascii_lowercase();
-                if name == "#" {
-                    name = "num".into()
-                }
-                if [
-                    "num", "date", "company", "role", "score", "status", "report", "notes",
-                ]
-                .contains(&name.as_str())
-                {
-                    header.insert(name, i);
-                }
-            }
-            continue;
-        }
-        let col = |name: &str| {
-            header
-                .get(name)
-                .and_then(|&i| cells.get(i))
-                .copied()
-                .unwrap_or("")
-        };
-        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
-            continue;
-        };
-        let Some(now) = stage(col("status")) else {
+    for row in tracker_rows(&text)? {
+        let num = row.num;
+        let Some(now) = stage(row.status) else {
             continue;
         };
         let events = history.entry(num.clone()).or_default();
@@ -346,14 +434,14 @@ pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRo
         {
             continue;
         }
-        let id = link_id(col("report"))?;
+        let id = link_id(row.report)?;
         let company = match reports.iter().rev().find(|r| r.id == id) {
             Some(r) => r.company.clone(),
-            None if matches!(col("company"), "" | "?") => format!("? #{num}"),
-            None => col("company").to_owned(),
+            None if matches!(row.company, "" | "?") => format!("? #{num}"),
+            None => row.company.to_owned(),
         };
         let mut push = |stage: &str, at: &str| {
-            apps.push(TrackerRow {
+            apps.push(TrackerStage {
                 company: company.clone(),
                 report: id.clone(),
                 stage: stage.into(),
@@ -361,7 +449,7 @@ pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRo
             })
         };
         let mut last = None;
-        let mut date = col("date");
+        let mut date = row.date;
         for (at, _, to) in events.iter() {
             date = date.max(at);
             if let Some(s) = to {
@@ -417,6 +505,13 @@ fn link_id(link: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reconcile_reply_aliases_count_as_a_screen() {
+        assert_eq!(stage("respondida"), Some("screen"));
+        assert_eq!(stage("Contestada"), Some("screen"));
+        assert_eq!(stage("evaluado"), None);
+    }
 
     /// Each line with the `_heading(line).group(1).strip()` Python 3.12
     /// printed for it (None: no `_HEADS` kind matches).
@@ -524,7 +619,7 @@ mod tests {
              3\tday-05\tEvaluated\tDiscarded\tmanual\t\n\
              5\tday-09\tResponded\tRejected\tmanual\t\n",
         );
-        let rows: Vec<_> = tracker_rows(root.path(), &[])
+        let rows: Vec<_> = tracker_stages(root.path(), &[])
             .unwrap()
             .into_iter()
             .map(|row| [row.company, row.report, row.stage, row.at])

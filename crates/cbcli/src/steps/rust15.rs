@@ -2419,7 +2419,12 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let hours = args.int("window_hours")?;
     if hours < 1 {
-        return None;
+        return Some(cli_error(
+            ctx,
+            "day.active",
+            "valueerror",
+            "--window-hours must be a positive whole number",
+        ));
     }
     pin_clock(&ctx.root)?;
     let now = careerbrew_teacher::now_local(&ctx.root);
@@ -2428,8 +2433,18 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut active = false;
     if get(&data, "end").is_none() {
         if let Some(at) = get(&data, "start").and_then(|s| string(s, "at")) {
-            // Leave other ISO forms to datetime.fromisoformat.
-            iso(at)??;
+            // An aware ISO timestamp needs a four-digit year and more
+            // than a date. A parsed local time without an offset is inactive.
+            // Leave other ISO spellings to datetime.fromisoformat.
+            if at
+                .as_bytes()
+                .get(..4)
+                .is_none_or(|year| !year.iter().all(u8::is_ascii_digit))
+                || day_form(at)
+                || iso(at)?.is_none()
+            {
+                return Some(out(String::new(), 1));
+            }
             let start = chrono::DateTime::parse_from_rfc3339(at).ok()?;
             let elapsed = now.signed_duration_since(start);
             active = start.date_naive() == day

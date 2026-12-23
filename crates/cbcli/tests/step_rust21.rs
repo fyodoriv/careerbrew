@@ -690,6 +690,7 @@ const LONG_SPENT: &[(&str, &str)] = &[
 /// refuse it. A claim after today's time is spent is still refused.
 #[test]
 fn teach_complete_recognises_a_long_step() {
+    strict(NOW);
     let cases = [
         (
             "long-card",
@@ -717,12 +718,12 @@ fn teach_complete_recognises_a_long_step() {
         ),
     ];
     for (id, now, files, step, seconds, code) in cases {
-        strict(now);
-        let home = prepare_setup(&Setup {
+        let mut home = prepare_setup(&Setup {
             id,
             cli: &[],
             files,
         });
+        common::with_env(&mut home, "CAREERBREW_NOW", now);
 
         let args = [
             "teach",
@@ -735,6 +736,7 @@ fn teach_complete_recognises_a_long_step() {
         ];
         let seen = common::observe(&home, &args, &common::Side::Native);
 
+        assert_eq!(common::pinned_now().as_deref(), Some(NOW), "{id}");
         assert_eq!(seen.code, Some(code), "{id}: {}", seen.stdout);
     }
 }
