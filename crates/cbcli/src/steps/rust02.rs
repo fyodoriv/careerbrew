@@ -87,9 +87,8 @@ pub(super) fn company_command(
     {
         return None;
     }
-    let terms = ctx.say_terms();
-    let result =
-        company(ctx, name, dry, terms.is_some()).unwrap_or_else(|why| Some((why.into(), 1)));
+    let mut terms = None;
+    let result = company(ctx, name, dry, &mut terms).unwrap_or_else(|why| Some((why.into(), 1)));
     let (message, code) = result?;
     let (stdout, code) = if dry {
         let preview = match serde_json::from_str::<serde_json::Value>(&message) {
@@ -110,16 +109,9 @@ pub(super) fn company_command(
         code,
         emit_event: !dry,
     };
-    if dry {
-        Some(out)
-    } else {
-        let Some(terms) = terms else {
-            return Some(Outcome {
-                stdout: "telemetry stopped: the plugin policy could not be read\n".into(),
-                ..out
-            });
-        };
-        super::said(out, &terms, super::Said::Lines)
+    match terms {
+        Some(terms) if !dry => super::said(out, &terms, super::Said::Lines),
+        _ => Some(out),
     }
 }
 
@@ -127,7 +119,7 @@ fn company(
     ctx: &Ctx,
     name: &str,
     dry: bool,
-    privacy_readable: bool,
+    terms: &mut Option<Vec<String>>,
 ) -> Result<Option<(String, i32)>, &'static str> {
     use std::os::fd::AsRawFd;
     let mut sent = 0;
@@ -174,6 +166,12 @@ fn company(
     loop {
         let policy = careerbrew_setup::plugins::effective_policy()
             .map_err(|_| "the plugin policy could not be read")?;
+        if terms.is_none() {
+            *terms = Some(
+                ctx.say_terms()
+                    .ok_or("the telemetry privacy settings could not be read")?,
+            );
+        }
         let selected = Sink::from_policy(&policy);
         let hec = match selected {
             Sink::Posthog if initial.is_none() => return Ok(None),
@@ -209,9 +207,6 @@ fn company(
         let allowed = careerbrew_sources::allowed_hosts_from_policy(&policy)
             .map_err(|_| "the host policy could not be read")?;
         let permitted = careerbrew_sources::http::host_allowed(&url.host, allowed.as_deref());
-        if !privacy_readable {
-            return Err("the telemetry privacy settings could not be read");
-        }
         let vault = rust24::vault_context().ok_or("the telemetry store could not be opened")?;
         let store = vault.store();
         let settings = super::rust05::editable_settings(&ctx.root, &store)
