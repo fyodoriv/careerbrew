@@ -86,14 +86,22 @@ pub struct Home {
 /// native runs alike, so a command that shells out sees fixed output on
 /// every side. Each body is a `/bin/sh` script; it sees the tool's argv.
 pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
-    use std::os::unix::fs::PermissionsExt;
     let bin = home._dir.path().join("fake-bin");
     std::fs::create_dir_all(&bin).unwrap();
+    let text = home._dir.path().join("fake-tool.txt");
     for (name, body) in tools {
-        let path = bin.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&text, format!("#!/bin/sh\n{body}\n")).unwrap();
+        // Another process writes the script. A child that a parallel test
+        // starts could hold our own write handle, and Linux then refuses to
+        // run the script ("Text file busy").
+        let done = Command::new("/usr/bin/install")
+            .args(["-m", "755"])
+            .args([&text, &bin.join(name)])
+            .status()
+            .unwrap();
+        assert!(done.success());
     }
+    std::fs::remove_file(&text).unwrap();
     home.path = format!("{}:{}", bin.display(), home.path);
 }
 
