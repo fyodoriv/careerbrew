@@ -1925,6 +1925,36 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
 }
 
 #[test]
+fn promise_scan_refuses_a_damaged_feed_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-damaged-feed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/feed/events.jsonl", "{invalid json}\n"),
+            ("work/feed/originals.jsonl", FEED_ORIGINALS),
+        ],
+    });
+    native_refuses(&home, &["work", "promise", "scan"], "malformed saved feed");
+}
+
+#[test]
+fn promise_add_refuses_a_damaged_ledger_before_taking_the_lock() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "promise-damaged-ledger",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/projects.yaml", "projects: [\n")],
+    });
+    native_refuses(
+        &home,
+        &["work", "promise", "add", "Send the synthetic report"],
+        "malformed promise ledger",
+    );
+}
+
+#[test]
 fn work_promise_add_errors_match_python() {
     strict(NOW);
     let label = "work.promise.add";
@@ -1971,15 +2001,16 @@ fn work_promise_add_errors_match_python() {
 fn work_promise_add_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.add";
-    // An error `say` may redact, and a quote `repr` may escape.
+    // An unreadable profile still stops a writer before taking its lock.
     refuses(
         &prepare_setup(&PROMISES_REDACTION),
         &["work", "promise", "add", "x", "--due", "tomorrow"],
         label,
     );
-    refuses(
+    assert_same(
         &prepare_setup(&PLAIN),
         &["work", "promise", "add", "x", "--due", "it's"],
+        true,
         label,
     );
     assert_same(
@@ -3877,15 +3908,40 @@ fn terminal_session_lists_keep_order_and_long_or_broken_handoffs() {
 }
 
 #[test]
-fn terminal_promise_lists_refuse_control_characters() {
+fn promises_match_python_on_a_clock_change_day() {
+    strict(NOW);
+    let mut home = prepare_setup(&PROMISES);
+    std::fs::write(
+        home._dir.path().join("snap/data/settings.yaml"),
+        "timezone: America/New_York\n",
+    )
+    .unwrap();
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-01T10:20:00");
+    for args in [
+        &["work", "promise", "list", "--json"][..],
+        &[
+            "work",
+            "promise",
+            "step",
+            "promise-aaaa1111",
+            "research",
+            "Read the synthetic note",
+        ],
+        &["work", "promise", "done", "promise-aaaa1111"],
+    ] {
+        assert_same(&home, args, true, "local promise date at clock change");
+    }
+}
+
+#[test]
+fn terminal_promise_lists_match_python_with_pasted_whitespace() {
     strict(NOW);
     for (id, title, to) in [
         ("tty-promise-break", "\"Synthetic\\npromise\"", "Sam"),
         ("tty-promise-tab", "Synthetic", "\"Sam\\tExample\""),
     ] {
         let home = list_home(id, &[tty_promise(title, to, "", "")]);
-        assert_refused_tty(&home, &["work", "promise", "list"], id);
-        // JSON escapes them, so that form is served.
+        assert_same_tty(&home, &["work", "promise", "list"], id);
         assert_same_tty(&home, &["work", "promise", "list", "--json"], id);
     }
 }

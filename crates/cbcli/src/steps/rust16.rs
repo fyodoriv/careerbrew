@@ -2048,7 +2048,7 @@ struct PromiseFiles {
 
 fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
     let root = ctx.root.as_path();
-    pin_clock(root)?;
+    pin_local_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
     let projects = read_projects(&context.store(), &path, true)?;
@@ -2246,7 +2246,7 @@ fn feed_rows(store: &careerbrew_vault::store::Store, path: &Path) -> Option<Vec<
         return None;
     }
     let text = store
-        .read_text(path, Some(""), true)
+        .read_text(path, Some(""), false)
         .ok()?
         .unwrap_or_default();
     let mut rows = Vec::new();
@@ -2319,7 +2319,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
             }
         }
         if !pending.is_empty() {
-            pin_clock(root)?;
+            pin_local_clock(root)?;
             let settings =
                 careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
             let layers = ctx.team_layers()?;
@@ -2332,9 +2332,6 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
                 .as_ref()
                 .map(project_priority::entries_from)
                 .unwrap_or_default();
-            if !project_priority::patterns_supported(&entries) {
-                return None;
-            }
             let _lock = projects_lock(&path)?;
             let mut projects = read_projects(&store, &path, true)?;
             for (name, row, found) in pending {
@@ -2486,7 +2483,7 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else if let Some(day) = iso_date(due.trim_matches(py_space)) {
         day
     } else {
-        let shown = simple_repr(due)?;
+        let shown = careerbrew_policy::approvals::py_repr(due);
         return Some(fail(
             &format!("the due day looks like 2026-11-03, not {shown}"),
             "US-99",
@@ -2496,7 +2493,7 @@ fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return Some(fail("a promise's link is an http(s) link", "US-99"));
     }
     let root = ctx.root.as_path();
-    pin_clock(root)?;
+    pin_local_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
     promise_add_record(args, ctx, title, &due_day, &context, &path)
@@ -2529,8 +2526,10 @@ fn promise_add_record(
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
     let made_at = local_stamp();
+    let store = context.store();
+    read_projects(&store, path, true)?;
     let _lock = projects_lock(path)?;
-    let projects = read_projects(&context.store(), path, true)?;
+    let projects = read_projects(&store, path, true)?;
     // `name_for(f"manual:{made_at}:{title}:{n}")`, the first name not taken.
     let mut n = 0u32;
     let name = loop {
