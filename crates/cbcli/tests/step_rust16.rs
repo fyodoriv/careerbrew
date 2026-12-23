@@ -1317,9 +1317,10 @@ const FEED_EVENTS: &str = concat!(
 
 const FEED_ORIGINALS: &str = concat!(
     "{\"id\": \"ev-1\", \"text\": \"I'll send the synthetic report tomorrow\"}\n",
-    "{\"id\": \"ev-2\", \"text\": \"\"}\n",
+    "{\"id\": \"ev-2\", \"text\": \"I can review it next weekend\"}\n",
     "{\"id\": \"ev-3\", \"text\": \"I will look at it today\"}\n",
     "{\"id\": \"ev-4\", \"text\": \"I'll call home tomorrow\"}\n",
+    "{\"id\": \"ev-6\", \"text\": \"I can review it tomorrowish\"}\n",
 );
 
 /// `name_for("ev-1")` is tracked already; `safe_dump` writes exactly this.
