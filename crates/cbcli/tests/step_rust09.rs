@@ -429,26 +429,32 @@ fn work_priority_refuses_what_it_does_not_port() {
         cli: &[&["config", "set", "project_priority", "acme=[ab]*"]],
         files: &[(".plaintext", "")],
     });
-    for home in [&projects, &results, &ticket, &bracket] {
+    for home in [&projects, &results, &ticket] {
         for (words, label) in [
             (
                 vec!["work", "priority", "show"],
-                "work.priority.show: refused",
+                "work.priority.show: populated",
             ),
             (
                 vec!["work", "priority", "set", "zeta"],
-                "work.priority.set: refused",
+                "work.priority.set: populated",
             ),
         ] {
-            assert!(!check(home, &words, false, label), "{label}: served");
+            check(home, &words, true, label);
         }
     }
-    assert!(!check(
+    for words in [
+        &["work", "priority", "show"][..],
+        &["work", "priority", "set", "zeta"],
+    ] {
+        assert!(!check(&bracket, words, false, "bracket glob"));
+    }
+    check(
         &projects,
         &["work", "priority", "remove", "notes"],
-        false,
-        "work.priority.remove: refused"
-    ));
+        true,
+        "work.priority.remove: populated",
+    );
 }
 
 /// Negative control: two rankings differ in stdout and settings.yaml.
@@ -1193,10 +1199,8 @@ fn draft_refuses_a_remote_business_route_before_connecting() {
     assert_remote_business_refused(&["work", "linkedin"]);
 }
 
-/// A team-aware plugin that defaults `project_priority` gives the priority
-/// commands a value only Python reads.
 #[test]
-fn work_priority_refuses_a_plugin_priority_default() {
+fn work_priority_reads_and_overrides_a_plugin_priority_default() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "work-plugin-priority",
@@ -1212,7 +1216,13 @@ fn work_priority_refuses_a_plugin_priority_default() {
             ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
         ],
     });
-    assert_refused(&home, &["work", "priority", "show"], "plugin default");
+    for words in [
+        &["work", "priority", "show"][..],
+        &["work", "priority", "set", "notes", "--rank", "1"],
+        &["work", "priority", "remove", "parsers"],
+    ] {
+        check(&home, words, true, "plugin default");
+    }
 }
 
 #[test]
