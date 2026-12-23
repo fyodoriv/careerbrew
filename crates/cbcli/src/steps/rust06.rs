@@ -172,7 +172,7 @@ fn bundle_json(value: &Canon) -> Option<String> {
 }
 
 fn read_pairing_key(path: &Path) -> Option<String> {
-    if !std::fs::symlink_metadata(path).ok()?.is_file() {
+    if !std::fs::metadata(path).ok()?.is_file() {
         return None;
     }
     let raw = std::fs::read_to_string(path).ok()?;
@@ -472,12 +472,11 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let plugins = super::machine_facts::plugins()?;
     let ladders = super::machine_facts::ladders(ctx, &plugins)?;
     let levels_of = |id: &str| ladders.get(id)?.get("levels")?.as_array();
-    let Some(mut pairs) = super::rust05::editable_settings(&ctx.root, &store) else {
-        return ctx.python_error(
-            "sync.import",
-            "valueerror",
-            "could not read settings.yaml; check the settings file and local data key",
-        );
+    let settings = store.read_text(&ctx.root.join("settings.yaml"), Some(""), false).ok()??;
+    let mut pairs = match careerbrew_vault::json_yaml::settings_for_sync(&settings).ok()? {
+        Canon::Map(items) => items,
+        Canon::Null => Vec::new(),
+        _ => super::rust05::editable_settings(&ctx.root, &store)?,
     };
     let mut applied: Vec<(&str, String)> = Vec::new();
     if let Some(ladder) = text_of("ladder").filter(|id| levels_of(id).is_some()) {
@@ -734,6 +733,7 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         path => Some(format!("{}/{path}", cwd.to_str()?)),
     };
     let shown = dest;
+    let shown_file = file;
     let file = absolute(file)?;
     let file = file.as_str();
     let dest = absolute(&crate::events::expand_user(
@@ -766,6 +766,16 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         Role::Personal
     };
     let backup = Path::new(file);
+    if matches!(std::fs::metadata(backup), Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+        if shown_file.contains(['\'', '\\']) || shown_file.chars().any(char::is_control) {
+            return None;
+        }
+        return ctx.python_error(
+            "backup.restore",
+            "filenotfounderror",
+            &format!("[Errno 2] No such file or directory: '{shown_file}'"),
+        );
+    }
     let Ok(bytes) = std::fs::metadata(backup).and_then(|meta| {
         if meta.is_file() {
             std::fs::read(backup)

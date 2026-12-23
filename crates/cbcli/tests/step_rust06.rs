@@ -404,6 +404,15 @@ fn sync_import_counts_ignored_settings() {
 fn sync_import_keeps_other_settings_in_order() {
     strict(NOW);
     import_case(
+        "import-float-setting",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "synthetic_ratio: 1.5\n"),
+            ("in.cbsync", FULL),
+        ],
+        true,
+    );
+    import_case(
         "import-merge",
         &[
             (".plaintext", ""),
@@ -826,6 +835,13 @@ fn backup_restore_refuses_what_python_must_run() {
         std::fs::write(&path, &bytes).unwrap();
     }
     let dest = home.home.join("restored").display().to_string();
+    let missing = home.home.join("missing.cbk").display().to_string();
+    assert!(assert_same(
+        &home,
+        &["backup", "restore", &missing, &dest],
+        true,
+        "missing backup archive"
+    ));
     let bad_text = bad.display().to_string();
     assert!(assert_same(
         &home,
