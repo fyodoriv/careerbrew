@@ -96,7 +96,9 @@ impl Backups<'_> {
             return Err(error(PASSWORD));
         }
         if explicit.is_none() && !password.exists() {
-            let new_repositories = create && paths.iter().all(|path| !path.join("config").exists());
+            let new_repositories = create
+                && paths.iter().all(|path| !path.join("config").exists())
+                && backup::latest(paths)?.is_none();
             backup::load_key(&ctx.root, &password, new_repositories)
                 .map_err(|_| error("restore the vault backup key from your password manager"))?;
         }
@@ -117,6 +119,17 @@ impl Backups<'_> {
 
     pub fn create(&self) -> Result<String, TransferError> {
         let ctx = self.context;
+        if require_outside_data_root(&ctx.key_file, &ctx.root).is_err()
+            || require_outside_data_root(
+                &ctx.home.join(".config/careerbrew/backup-state"),
+                &ctx.root,
+            )
+            .is_err()
+        {
+            return Err(error(
+                "keep the vault backup key and backup state outside the vault",
+            ));
+        }
         let configured = ctx.configured_targets()?;
         let paths = self.allowed_paths(configured)?;
         if paths.is_empty() {

@@ -47,6 +47,13 @@ expect "$out" "use an absolute path or ~/" "named-user destination is refused"
   export RESTIC_PASSWORD_FILE="$CAREERBREW_KEY_FILE"
   restic --no-cache -r "$CAREERBREW_CLIENT_HOME/Backups/careerbrew" snapshots >/dev/null
 )
+mkdir "$SCRATCH/old-backups" "$SCRATCH/legacy-home"
+printf note > "$SCRATCH/legacy-home/note.txt"
+printf synthetic > "$SCRATCH/old-backups/careerbrew-legacy.cbk"
+out="$(env -u RESTIC_PASSWORD_FILE HOME="$CAREERBREW_CLIENT_HOME" RESTIC_REPOSITORY="$SCRATCH/old-backups" \
+  CAREERBREW_HOME="$SCRATCH/legacy-home" CAREERBREW_KEY_FILE="$SCRATCH/lost-vault-key" "$native" backup create || true)"
+expect "$out" "restore the vault backup key" "existing archives prevent replacement of a lost key"
+[ ! -e "$SCRATCH/lost-vault-key" ] || fail "backup replaced a missing historical key"
 out="$(RESTIC_PASSWORD_FILE="$SCRATCH/absent-password" cb backup create || true)"
 expect "$out" "set RESTIC_PASSWORD_FILE" "missing password has a next step"
 refute "$out" "$SCRATCH/absent-password" "password path stays private"

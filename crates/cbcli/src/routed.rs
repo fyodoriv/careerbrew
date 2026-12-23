@@ -194,8 +194,10 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
             }
         }
     }
-    if let Err(error) = context.configured_targets() {
-        return failed(&redact(&error.message));
+    if files.is_empty() {
+        if let Err(error) = context.configured_targets() {
+            return failed(&redact(&error.message));
+        }
     }
     let Ok(_signals) = snapshots::Signals::install() else {
         return failed("cannot install backup interruption handlers");

@@ -218,7 +218,7 @@ folder. It checks the file header once per target and stops at cycles.
 A sealed file means you need to restore the original key. The check does
 not add linked files to a backup or change which files encryption rewrites.
 
-Install restic 0.20.0 and put it on `PATH`. With no extra settings, `careerbrew backup create` uses `~/Backups/careerbrew` and the vault backup key. Set `RESTIC_REPOSITORY` to override the local target, or set `backup_targets` or `CAREERBREW_BACKUP_DIRS` for multiple repositories. Set `RESTIC_PASSWORD_FILE` to use a different credential. Keep both credentials outside the vault and its repositories and save them in your password manager.
+Install restic 0.20.0 and put it on `PATH`. With no extra settings, `careerbrew backup create` uses `~/Backups/careerbrew` and the vault backup key. Set `RESTIC_REPOSITORY` to override the local target, or set `backup_targets` or `CAREERBREW_BACKUP_DIRS` for multiple repositories. Set `RESTIC_PASSWORD_FILE` to use a different credential. Keep both credentials outside the vault and its repositories and save them in your password manager. If an existing repository or archive used the vault key, restore that key before continuing.
 
 Careerbrew refuses a missing or empty vault. It initializes a new repository in an empty target or alongside existing careerbrew archives. It compares the staged restore with the original file list, sizes, and content before marking the snapshot verified. It keeps the ten latest verified snapshots for this vault. Two vaults can share a repository. Each vault location has its own ID in the user's local backup state. Cache folders, staging folders, links, and the machine role stay out of snapshots.
 

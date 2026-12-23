@@ -608,6 +608,8 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         "20261223T000000Z",
     )
     .unwrap();
+    // Archive recovery must work even when active settings are damaged.
+    std::fs::write(home.data.join("settings.yaml"), "invalid: [").unwrap();
     for (label, archive) in [
         ("python", Path::new(python_archive.trim())),
         ("rust", rust_archives[0].as_path()),
