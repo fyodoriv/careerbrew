@@ -765,7 +765,7 @@ day.render,tty,native,handled
 day.reopen,tty,native,handled
 day.results,tty,native,handled
 day.run,tty,native,handled
-day.send,tty,python,exit-64
+day.send,tty,native,handled
 day.sessions-page,tty,native,handled
 day.start,tty,native,handled
 day.suggest,tty,native,handled

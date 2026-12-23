@@ -41,10 +41,21 @@ pub struct Message {
     again: bool,
 }
 
-pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
-    let network = Transport::from_env();
+/// A send that may go over this machine's own network.
+pub struct Live {
+    pub message: Message,
+    allowed: Option<Vec<String>>,
+}
+
+/// False when a source or connector list does not read as Python reads it.
+pub fn lists_read(ctx: &Context) -> bool {
+    slack_token(ctx).is_some()
+}
+
+/// `decide` with this machine's proxy, host policy and secrets.
+fn decide_live(ctx: &Context, body: &Map<String, Value>) -> Option<Result<Live, (u16, String)>> {
     let route = Route {
-        proxied: network.proxied("slack.com"),
+        proxied: Transport::from_env().proxied("slack.com"),
         allowed: careerbrew_sources::allowed_hosts().ok(),
     };
     let secret = |reference: &str| transport::secret(reference).ok();
@@ -53,17 +64,36 @@ pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         Err(refusal) => return Some(Err(refusal)),
     };
     let allowed = route.allowed.flatten();
+    Some(Ok(Live { message, allowed }))
+}
+
+/// A send that passed every check, for the command: None leaves it, refusals
+/// included, to Python.
+pub fn prepare(ctx: &Context, body: &Map<String, Value>) -> Option<Live> {
+    decide_live(ctx, body)?.ok()
+}
+
+/// Post a prepared update to Slack.
+pub fn send_live(ctx: &Context, live: &Live) -> Result<Sent, Failure> {
+    let network = Transport::from_env();
     let mut send = |url: &str, token: &str, sent: &str| {
         network
             .post_text(
                 url,
                 &[("Authorization", format!("Bearer {token}"))],
                 sent,
-                allowed.as_deref(),
+                live.allowed.as_deref(),
             )
             .map_err(|error| error.message)
     };
-    Some(deliver(ctx, &message, &mut send))
+    send_marked(ctx, &live.message, &mut send)
+}
+
+pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
+    Some(match decide_live(ctx, body)? {
+        Ok(live) => answer(&live.message.target, send_live(ctx, &live)),
+        Err(refusal) => Err(refusal),
+    })
 }
 
 /// `str.strip` takes U+001C..U+001F, and `trim` does not.
@@ -238,14 +268,72 @@ pub fn decide(
     }))
 }
 
-/// Send a decided message, then learn from it. A failure answers; nothing
-/// forwards from here.
+/// A send that reached Slack.
+pub struct Sent {
+    pub to: String,
+    pub ts: String,
+    /// False: the message is out, and its receipt was not saved.
+    pub saved: bool,
+}
+
+/// Why nothing, or nothing known, was sent.
+pub enum Failure {
+    /// The send could not be marked, so it was not made.
+    Mark,
+    /// An earlier attempt is marked and nobody asked for another.
+    Already(String),
+    /// Slack could not be reached, or refused.
+    Send(String),
+    /// The answer is not JSON.
+    Json,
+    /// The answer is JSON and not an object: this Python type.
+    NotObject(&'static str),
+}
+
+/// What the owner reads after a failed receipt write.
+pub const NOT_SAVED: &str = "sent, but the receipt was not saved";
+
+/// Python's words for an answer that is not JSON.
+pub const NOT_JSON: &str = "Expecting value: line 1 column 1 (char 0)";
+
+/// `send_marked` as the web route answers it.
 pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
-    let failed = |text: String| Err((400, text));
+    answer(&message.target, send_marked(ctx, message, send))
+}
+
+fn answer(target: &str, sent: Result<Sent, Failure>) -> Answer {
+    let sent = match sent {
+        Ok(sent) => sent,
+        Err(Failure::Mark) => {
+            return Err((500, "server error: the send could not be marked".into()))
+        }
+        Err(Failure::Already(text)) => return Err((409, text)),
+        Err(Failure::Send(text)) => return Err((400, text)),
+        Err(Failure::Json) => return Err((400, format!("bad request: {NOT_JSON}"))),
+        Err(Failure::NotObject(kind)) => {
+            return Err((
+                400,
+                format!("bad request: '{kind}' object has no attribute 'get'"),
+            ))
+        }
+    };
+    let mut out = vec![
+        ("via", json::s("slack")),
+        ("to", json::s(target)),
+        ("ts", J::Str(sent.ts)),
+    ];
+    if !sent.saved {
+        out.push(("warning", json::s(NOT_SAVED)));
+    }
+    Ok(json::obj(vec![("sent", json::obj(out))]))
+}
+
+/// Mark, send, then learn from it. Nothing forwards from here.
+pub fn send_marked(ctx: &Context, message: &Message, send: Sender) -> Result<Sent, Failure> {
     careerbrew_vault::write_mark::mark();
     let (day, text) = (message.day.as_str(), message.text.as_str());
     let Ok(mark) = pm_learn::mark_send(&ctx.root, day, &message.target, text, message.again) else {
-        return Err((500, "server error: the send could not be marked".into()));
+        return Err(Failure::Mark);
     };
     if let Some(finished) = mark.earlier {
         let done = if finished {
@@ -256,14 +344,17 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
                 message.target
             )
         };
-        return Err((
-            409,
-            format!("{done}; confirm to send it again (nothing was sent now)"),
-        ));
+        return Err(Failure::Already(format!(
+            "{done}; confirm to send it again (nothing was sent now)"
+        )));
     }
     let raw = match send(URL, &message.token, &message.body) {
         Ok(raw) => raw,
-        Err(error) => return failed(format!("Slack could not be reached: {error}")),
+        Err(error) => {
+            return Err(Failure::Send(format!(
+                "Slack could not be reached: {error}"
+            )))
+        }
     };
     // Python's `json.loads` error reaches the handler's bad-input answer.
     let answer = match serde_json::from_slice::<Value>(&raw) {
@@ -278,11 +369,9 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
                 Value::Number(n) if n.is_f64() => "float",
                 _ => "int",
             };
-            return failed(format!(
-                "bad request: '{kind}' object has no attribute 'get'"
-            ));
+            return Err(Failure::NotObject(kind));
         }
-        Err(_) => return failed("bad request: Expecting value: line 1 column 1 (char 0)".into()),
+        Err(_) => return Err(Failure::Json),
     };
     if answer.get("ok").and_then(Value::as_bool) != Some(true) {
         let _ = pm_learn::settle_send(&ctx.root, day, &mark.key, &mark.attempt, false);
@@ -290,9 +379,9 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
             .get("error")
             .and_then(Value::as_str)
             .unwrap_or("unknown");
-        return failed(format!(
+        return Err(Failure::Send(format!(
             "Slack refused the message: {error} (fix: check pm_slack and that the token has chat:write)"
-        ));
+        )));
     }
     let held = |name: &str| answer.get(name).and_then(Value::as_str).unwrap_or("");
     let receipt = pm_learn::Receipt {
@@ -320,16 +409,14 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
         "day.pm.send",
         &[("status", "ok"), ("source_kind", "slack")],
     );
-    let mut sent = vec![
-        ("via", json::s("slack")),
-        ("to", json::s(message.target.as_str())),
-        ("ts", J::Str(receipt.ts.to_owned())),
-    ];
-    if saved.is_err() {
-        sent.push(("warning", json::s("sent, but the receipt was not saved")));
-    } else if pm_learn::learn_sent(&ctx.root, &arrived, &ProsePromises).is_err() {
-        // The lesson is extra: a failure here never fails a send that worked.
+    let saved = saved.is_ok();
+    // The lesson is extra: a failure here never fails a send that worked.
+    if saved && pm_learn::learn_sent(&ctx.root, &arrived, &ProsePromises).is_err() {
         learning_failed();
     }
-    Ok(json::obj(vec![("sent", json::obj(sent))]))
+    Ok(Sent {
+        to: message.target.clone(),
+        ts: receipt.ts.to_owned(),
+        saved,
+    })
 }
