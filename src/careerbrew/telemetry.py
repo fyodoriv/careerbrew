@@ -12,7 +12,9 @@ question shows only when `careerbrew` starts on a real terminal (never with no t
 an agent, a script, CI, the watcher). A yes covers only what happens after it: the log
 cursor moves to the end, and no event stamped before the yes is ever sent. PostHog is unavailable on a corporate
 machine or when the machine role cannot be read. This applies to saved answers,
-restored backups, each batch and redirects. A corporate sink must be named in the plugin policy. An owner install from before the question (a Keychain key and
+restored backups, each batch and redirects. A company plugin sink (`policy.telemetry_sink`,
+issue #282) delivers in the native program; Python's transport stands down then and the
+events stay queued. An owner install from before the question (a Keychain key and
 `telemetry` not false) counts as `yes`.
 
 What leaves the machine: per event, its name (from a fixed list), a timestamp, a random
@@ -402,6 +404,16 @@ def blocked() -> str:
     """Why nothing may be sent (a switch, the answer, or the host policy), or ""."""
     if why := env_off():
         return why
+    # A company plugin sink (issue #282) delivers in the native program; Python's
+    # transport stands down then and the events stay queued. Fail closed: an
+    # unreadable plugin list or a block that is not a readable `kind: posthog`
+    # refuses too, so PostHog never receives an event meant for a company log system.
+    try:
+        blocks = [(p["manifest"].get("policy") or {}).get("telemetry_sink") for p in plugins.installed()]
+    except Exception:  # noqa: BLE001 (an unreadable policy must not open the default sink)
+        return "the plugin policy is unreadable, so telemetry stays off (fix: careerbrew plugin verify)"
+    if any(block and not (isinstance(block, dict) and block.get("kind") == "posthog") for block in blocks):
+        return "a plugin telemetry sink is set; the native program delivers it and Python keeps the events queued (fix: scripts/build-native.sh)"
     if why := _destination_block(endpoint()):
         return why
     if any((p["manifest"].get("policy") or {}).get("telemetry") is False for p in plugins.installed()):

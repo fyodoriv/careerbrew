@@ -414,6 +414,9 @@ def _install_staged(source: str, allow_exec: bool, staging: Path, release: dict[
     except PluginError:
         shutil.rmtree(staging, ignore_errors=True)
         raise
+    if (manifest.get("policy") or {}).get("telemetry_sink"):
+        shutil.rmtree(staging, ignore_errors=True)
+        raise PluginError("policy.telemetry_sink installs through the native program only (fix: build it with scripts/build-native.sh, then retry `careerbrew plugin add`)")
     name = manifest["name"]
     if expected_name and name != expected_name:
         raise PluginError("release names a different plugin (fix: select a tag of the installed plugin)")
