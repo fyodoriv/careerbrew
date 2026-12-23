@@ -1701,6 +1701,23 @@ def native_binary() -> Path | None:
     return Path(value) if value else None
 
 
+def wanted_kind() -> str:
+    """The web server a start launches, "native" or "python": the rule of the Rust CLI's `wanted_kind` (#1499).
+
+    A team plugin, or a web app that is not built, means python also with `web_server` native.
+    """
+    from . import config_io, plugins, team_settings
+
+    if config.get("web_server") != "native" or not dist_exists():
+        return "python"
+    try:
+        team_settings.layers(config_io.read_settings().get("selected_team"))  # raises where the Rust CLI reads "team"
+        team = plugins.lock_path().is_file() and any("team_settings" in p["manifest"] for p in plugins.installed())
+    except (plugins.PluginError, ValueError):
+        return "python"
+    return "python" if team else "native"
+
+
 def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """The command line and extra environment that serve the web app on `port`.
 
@@ -1710,7 +1727,7 @@ def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """
     import sys
 
-    if config.get("web_server") != "native":
+    if wanted_kind() != "native":
         return [sys.executable, "-m", "careerbrew", "serve", "--port", str(port)], {}
     binary = native_binary()
     if binary is None or not (binary.is_file() and os.access(binary, os.X_OK)):
@@ -1734,7 +1751,7 @@ def start_background(port: int) -> str:
     with _web_lock():
         token = _token()
         st = store.read_json(web_state_path(), {}) or {}
-        kind = "native" if config.get("web_server") == "native" else "python"
+        kind = wanted_kind()
         old, sport = 0, 0
         if st.get("port"):
             sport = int(st["port"])

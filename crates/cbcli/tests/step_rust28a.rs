@@ -82,6 +82,32 @@ impl Drop for Server {
     }
 }
 
+/// `Server` for the Rust server: it stops a tracked pid only when that pid
+/// runs `careerbrew-native serve` on the test's port, never a seeded one.
+struct RustServer(PathBuf, u16);
+
+impl Drop for RustServer {
+    fn drop(&mut self) {
+        let pid = tracked_pid(&self.0);
+        if command_line(&pid).contains(&format!("careerbrew-native serve --port {}", self.1)) {
+            let _ = Command::new("/bin/kill").arg(&pid).output();
+        }
+    }
+}
+
+/// The command line of `pid`. The Linux runner has no `ps`; macOS has no
+/// `/proc`.
+fn command_line(pid: &str) -> String {
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
+        Err(_) => Command::new("/bin/ps")
+            .args(["-o", "command=", "-p", pid])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default(),
+    }
+}
+
 struct Run {
     code: Option<i32>,
     stdout: String,
@@ -772,28 +798,108 @@ fn open_starts_the_rust_server_over_an_old_pid() {
         ],
     );
     let browser = fake_browser(&h.home);
-    // Stops the tracked server, also when a check below fails.
-    let _server = Server::of(&h);
+    // Stops the started server, also when a check below fails.
+    let _server = RustServer(h.data.clone(), port);
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let pid = tracked_pid(&h.data);
     assert!(!pid.is_empty() && pid != "999999", "{pid}");
     // The command line Python's `is_careerbrew_server` must know as ours.
-    // The Linux runner has no `ps`; macOS has no `/proc`.
-    let seen = match std::fs::read(format!("/proc/{pid}/cmdline")) {
-        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
-        Err(_) => {
-            let out = Command::new("/bin/ps")
-                .args(["-o", "command=", "-p", &pid])
-                .output()
-                .unwrap();
-            String::from_utf8_lossy(&out.stdout).into_owned()
-        }
-    };
+    let seen = command_line(&pid);
     assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
     assert!(get(port, "/api/ping").0.contains("200"));
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);
+}
+
+/// `web_server python` over a running Rust server: the native CLI leaves it to
+/// Python, which replaces it, and reuses it again once the setting is back.
+#[test]
+fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-switch",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    // `lsof` names the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    let pid = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"native\""), "{state}");
+    let settings = h.data.join("settings.yaml");
+    std::fs::write(
+        &settings,
+        format!("serve_port: {port}\nweb_server: python\n"),
+    )
+    .unwrap();
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(64));
+    std::fs::write(&settings, &*setting).unwrap();
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    assert_eq!(tracked_pid(&h.data), pid);
+}
+
+/// With a team plugin both CLIs start the Python server, also under
+/// `web_server native`: a plain `open` saves that kind, not the setting.
+#[test]
+fn open_with_team_defaults_saves_the_kind_that_runs() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-team",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
+        ],
+    );
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    let browser = fake_browser(&h.home);
+    let _server = Server::of(&h);
+    let first = run(&h, &browser, &["open"], true);
+    assert_eq!(first.code, Some(0), "{}", first.stdout);
+    let pid = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"python\""), "{state}");
+    let seen = command_line(&pid);
+    assert!(!seen.contains("careerbrew-native serve"), "{seen}");
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    assert_eq!(tracked_pid(&h.data), pid);
+}
+
+/// `open --view` prints the view through `say`, which redacts the terms.
+#[test]
+fn open_redacts_the_view_it_names() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-redact",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            ("sensitive-terms.txt", "cinderholt\n"),
+        ],
+    );
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open", "--view", "cinderholt"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(out.stdout.contains("#/[REDACTED]"), "{}", out.stdout);
+    assert!(!out.stdout.contains("cinderholt"), "{}", out.stdout);
 }
 
 /// A port another program holds is Python's to explain; nothing is written.
@@ -807,6 +913,7 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
     for path in [h.path.clone(), "/nonexistent".to_owned()] {
         h.path = path;
         assert_refused(&h, &["open"], "busy port");
+        assert_refused(&h, &["start", "--no-watch", "--no-refresh"], "busy port");
         assert!(!h.data.join("day/web-token.json").exists());
         assert!(!h.data.join("day/web.json").exists());
     }
@@ -970,48 +1077,40 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     }
 }
 
-/// A plain `open` does not keep the server `web_server` no longer names: it
-/// hands over before any write, and Python replaces that server (#1499).
+/// `web_server native` over a tracked Python server: Python cannot launch the
+/// CLI's own server, so the native `open` stops it and starts the new one.
 #[test]
-fn open_hands_over_when_the_tracked_server_is_the_other_kind() {
+fn open_replaces_a_tracked_python_server_with_the_rust_one() {
     let port = free_port();
-    let settings = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
-    let files: &'static [(&'static str, &'static str)] = Box::leak(
-        vec![
-            ("settings.yaml", &*settings),
-            PLAIN,
-            (
-                "day/web-token.json",
-                r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#,
-            ),
-        ]
-        .into_boxed_slice(),
+    let setting = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-replace",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
     );
-    let mut h = prepare_setup(&Setup {
-        id: "native-open-other-kind",
-        cli: &[],
-        files,
-    });
     let child = server::launcher(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
-    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
-    // The hand-over needs `lsof` to name the server that holds the port.
+    // `lsof` names the server that holds the port.
     with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let browser = fake_browser(&h.home);
-    let _server = Server::of(&h);
-    let first = run(&h, &browser, &["open"], true);
-    assert_eq!(first.code, Some(0), "{}", first.stdout);
+    let _python = Server::of(&h);
+    let _rust = RustServer(h.data.clone(), port);
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    let old = tracked_pid(&h.data);
     let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
     assert!(state.contains("\"kind\": \"python\""), "{state}");
 
     std::fs::write(
         h.data.join("settings.yaml"),
-        format!("{settings}web_server: native\n"),
+        format!("{setting}web_server: native\n"),
     )
     .unwrap();
     let again = run(&h, &browser, &["open"], true);
-    assert_eq!(again.code, Some(64), "{}", again.stdout);
-    assert!(again.links.is_empty());
-    let after = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
-    assert_eq!(after, state);
+    assert_eq!(again.code, Some(0), "{}", again.stdout);
+    let new = tracked_pid(&h.data);
+    assert_ne!(new, old);
+    let seen = command_line(&new);
+    assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"native\""), "{state}");
+    assert!(get(port, "/api/ping").0.contains("200"));
 }

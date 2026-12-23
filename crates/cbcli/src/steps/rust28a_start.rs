@@ -947,7 +947,7 @@ fn start_loop(
 /// `web.json` token to adopt, a tracked server that does not answer while
 /// its pid still listens, any program on the port, a new token with a
 /// tracked port, or an unavailable launcher for a server that must start.
-fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
+pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
         .store()
@@ -977,9 +977,16 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
                 return None;
             }
             if sport != 0 && super::ping(sport, &tok, 2) {
-                // A server of another kind is Python's to replace: refuse before any write.
                 let kind = get_pair(&pairs, "kind");
-                return (!super::other_server(vault, kind, sport, spid)).then_some(false);
+                if !super::other_server(vault, ctx, kind, sport, spid)? {
+                    return Some(false);
+                }
+                // Python cannot launch the CLI's own server, so the switch to it
+                // happens here; every other switch is Python's, before any write.
+                let proven = super::wanted_native(vault, ctx)?
+                    && sport == port16
+                    && super::starts_on_a_spare_port(vault, ctx, &tok);
+                return proven.then_some(false);
             }
             false
         }
@@ -993,7 +1000,10 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
         return None;
     }
-    if !super::listening_pids(port16).is_empty() {
+    // `lsof` may be missing from PATH; the bind sees a busy port anyway.
+    if !super::listening_pids(port16).is_empty()
+        || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
+    {
         return None;
     }
     super::background_serve_command(vault, ctx, port16)?;
