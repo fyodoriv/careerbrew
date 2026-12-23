@@ -41,7 +41,7 @@
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
 //! crash on, or on a corporate role for `indie`. The watcher and refresh
-//! check (`snapshot_check`) still refuses with an installed plugin.
+//! check (`snapshot_check`) serves an unchanged plugin baseline.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -2738,7 +2738,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
 /// The check `changes.check(fetch=False)` makes when nothing changed:
 /// Some((the stored snapshot text, the text to store)), written by the
 /// caller only when they differ. None for a change (Python pivots), a
-/// plugin, or a snapshot Python would read another way.
+/// snapshot Python would read another way.
 pub(crate) fn snapshot_check(
     root: &std::path::Path,
     vault: &careerbrew_vault::transfer::Context,
@@ -2747,16 +2747,14 @@ pub(crate) fn snapshot_check(
         root: root.to_path_buf(),
         vault,
     };
-    // This snapshot port does not hash plugin trees or pivot their changes.
-    if !careerbrew_setup::redaction::installed()?.is_empty() {
-        return None;
-    }
-    let ladders = ladder_hashes(files, &[])?;
-    let companies = company_hashes(&[])?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let ladders = ladder_hashes(files, &plugins)?;
+    let companies = company_hashes(&plugins)?;
+    let trees = plugin_hashes(&plugins)?;
     let none: Vec<(String, String)> = Vec::new();
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),
-        ("plugins", &none),
+        ("plugins", &trees),
         ("companies", &companies.hashes),
         ("pages", &none),
     ];

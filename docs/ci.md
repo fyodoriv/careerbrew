@@ -230,8 +230,7 @@ Baseline 326da8b3b uses script commands in the opt-in runner. The hosted migrati
 
 The first comparison found that CLI coverage still depends on the actual
 arguments. The reference passed 67 CLI cases. The native runner completed
-45 and reported 23 failures, including unsupported invocations. Keep
-`CHECK_EVALS=1` on the current script unless the caller selects the probe.
+45 and reported 23 failures, including unsupported invocations. The native CLI probe stays available to track this coverage. The regression wrapper uses Rust for orchestration and calls the normal app CLI for fixtures.
 
 - **Hypothesis**: A separate `native-evals` step can expose missing CLI coverage without changing the default eval runner. Neither eval path can reuse a previous success when external inputs change.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps` compares command selection, current-build artifacts, failure propagation and old cache entries on isolated fixtures. Run the probe with synthetic labels to confirm it reports the outstanding CLI failures.
@@ -244,7 +243,7 @@ the same Rust checks as the [opt-in Git hooks](privacy.md#native-hook-checks-303
 For `leaks`, select an existing absolute `CAREERBREW_HOME` and supply the
 existing key when encrypted. This step always checks current terms.
 
-With `CHECK_EVALS=1`, select `evals` for the reference script. To test the
+With `CHECK_EVALS=1`, select `evals` for the regression wrapper. To test the
 native CLI alone, run this probe from the repository root.
 
 ```bash
@@ -1692,3 +1691,17 @@ lets unaffected suites keep their original provenance. Run
 Require both reviewed revisions to pass replay validation and zero unknown
 or abbreviated revisions to pass. Keep the single recording revision if
 any check fails. The input checks apply to every revision.
+
+### Public readiness cutover prediction (#1803)
+
+- **Hypothesis**: The native runner can replace the readiness Python entry point while preserving all 22 surface verdicts and failing closed on unreadable inputs.
+- **Measurement**: The hosted `xtask` part runs `public_readiness_faults` and `public_readiness` on synthetic trees. Compare each status, count and note with the recorded Python answers.
+- **Success**: 100% of recorded rows agree, 0 disclosures, and 1 Python readiness entry point removed.
+- **Pivot**: Keep any check on its old runner if 1 mismatch persists after 2 fixes or any input failure returns a pass.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
+It builds the tool for the host before loading the owner pattern and keeps the pattern off command lines and out of child environments.
+S10 reads local Cargo sources, the web lock and package metadata from the checkout’s `.venv` without starting Python.
+The export accepts a parent alias such as the system temporary directory. It rejects a symlink destination and a parent alias into the checkout.
+S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.

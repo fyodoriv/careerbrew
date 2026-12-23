@@ -186,7 +186,7 @@ pub fn editor_argv(text: &str) -> Result<Vec<String>, CliError> {
                     quote = Quote::Double;
                     started = true;
                 }
-                c if c.is_whitespace() => {
+                ' ' | '\t' | '\r' | '\n' => {
                     if started {
                         out.push(std::mem::take(&mut word));
                         started = false;
