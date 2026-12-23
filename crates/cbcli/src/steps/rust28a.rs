@@ -87,8 +87,8 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
 
 /// `careerbrew open [--view V]`, `careerbrew open --report R` and
 /// `careerbrew notify open [id]`. A notification id is marked read before
-/// the browser opens. Every refusal comes before that write; the web app
-/// starts first, so a server that cannot start leaves it unread.
+/// the browser opens, also when the web app then fails to start, as in Python.
+/// Every refusal comes before that write.
 fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let notify = name == "notify.open";
     let id = if notify { args.text("id") } else { None };
@@ -106,9 +106,15 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Prepare the error path before starting a child. Reading terms after
     // the wait could fail and send a second start to Python.
     let terms = ctx.say_terms()?;
-    let (port, url) = match started(ctx, name, &view, &terms)? {
+    let (port, url) = match started(ctx, &view)? {
         Ok(found) => found,
-        Err(error) => return Some(error),
+        Err(why) => {
+            if let Some(id) = id {
+                // The start already wrote, so this never ends in a hand-over.
+                let _ = careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None);
+            }
+            return Some(start_error(ctx, name, &why, &terms));
+        }
     };
     if notify {
         return notify_open(ctx, id, &view, &url, &terms);
@@ -152,9 +158,9 @@ fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
     };
     let page = format!("{root}/out/reports/{id}.html");
     let url = if checkout_root()?.join("web/dist/index.html").is_file() {
-        match started(ctx, "open", &format!("reports/{id}"), &terms)? {
+        match started(ctx, &format!("reports/{id}"))? {
             Ok((_, url)) => url,
-            Err(error) => return Some(error),
+            Err(why) => return Some(start_error(ctx, "open", &why, &terms)),
         }
     } else {
         // `Path.as_uri` escapes every other character: Python does that.
@@ -196,21 +202,18 @@ fn notify_open(
 
 /// The running web app's port and address for `view`. A new server that failed
 /// is an error to print, not a refusal: Python would start a second one.
-fn started(
-    ctx: &Ctx,
-    name: &str,
-    view: &str,
-    terms: &[String],
-) -> Option<Result<(i64, String), Outcome>> {
+fn started(ctx: &Ctx, view: &str) -> Option<Result<(i64, String), String>> {
     let mut failed_port = None;
     if let Some(found) = running_url(ctx, view, &mut failed_port) {
         return Some(Ok(found));
     }
-    let port = failed_port?;
-    let mut error =
-        super::rust14::cli_error(ctx, name, "runtimeerror", &startup_message(i64::from(port)));
+    Some(Err(startup_message(i64::from(failed_port?))))
+}
+
+fn start_error(ctx: &Ctx, name: &str, why: &str, terms: &[String]) -> Outcome {
+    let mut error = super::rust14::cli_error(ctx, name, "runtimeerror", why);
     error.stdout = crate::say_lines(&error.stdout, terms);
-    Some(Err(error))
+    error
 }
 
 fn startup_message(port: i64) -> String {
