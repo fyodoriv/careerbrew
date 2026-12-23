@@ -411,11 +411,6 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     set(t, "done_at", Canon::Str(done_at.clone()));
     let planned = shown(get(t, "estimate_h")?)?;
     let ratio = MAX_RATIO.min(actual / estimate(t)?.max(0.25));
-    // A ratio exactly halfway between two 3-place decimals: Python's
-    // `round` and the formatter must agree on the tie, so leave it.
-    if (ratio * 16.0).fract() == 0.0 && (ratio * 1000.0).fract() != 0.0 {
-        return None;
-    }
     let value = careerbrew_projects::python_round(ratio, 3);
     float_repr(value)?;
     let actual_text = float_repr(actual)?;
@@ -714,19 +709,14 @@ mod impact {
 /// `work priority show`, `set` and `remove`: `cmd_work_priority` over
 /// `project_priority` and the `project_priority` setting (`config`).
 ///
-/// They serve only these inputs, and refuse the rest before any write:
-/// - the shared settings reader accepts the mapping;
-/// - `project_priority` is absent, null, or a list of printable ASCII texts;
-/// - every argument is printable ASCII, and a project name the validator
-///   rejects holds no quote or backslash (its error prints its `repr`);
-/// - the summary reads supported task and project records and ASCII globs
-///   without bracket classes or repeated `*`.
+/// Read supported settings and work records before saving a priority change.
 mod priority {
     use super::super::rust05::{edit_setting, editable_settings};
     use super::super::rust10::work::{self, get, plain, quote, served, Pairs};
     use super::super::Ctx;
     use crate::args::{Parsed, Value};
     use crate::Outcome;
+    use careerbrew_policy::text::{is_printable, is_space};
     use careerbrew_setup::value::from_canon;
     use careerbrew_vault::canon::Canon;
     use serde_json::{json, Map, Value as Json};
@@ -774,6 +764,10 @@ mod priority {
         }
     }
 
+    fn pattern_text(text: &str) -> bool {
+        plain(text) || (super::super::unowned::utf8_stdout() && text.chars().all(is_printable))
+    }
+
     /// `project_priority.entries()`, rank order.
     fn entries(raw: Option<&Canon>) -> Option<Vec<Entry>> {
         let raw = match raw {
@@ -784,7 +778,7 @@ mod priority {
         let mut out = Vec::new();
         for item in raw {
             let Canon::Str(text) = item else { return None };
-            if !plain(text) {
+            if !pattern_text(text) {
                 return None;
             }
             out.push(entry_of(text));
@@ -810,21 +804,25 @@ mod priority {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
     }
 
-    /// `config._priority(v)` for printable ASCII: the stored list, or the
+    /// `config._priority(v)` for printable text: the stored list, or the
     /// `ValueError` text (None when its `repr` would need escapes).
     fn validate(v: &str) -> Option<Result<Vec<String>, String>> {
         let mut out: Vec<String> = Vec::new();
-        for raw in v.split(',').map(|x| x.trim_matches(' ')) {
+        for raw in v.split(',').map(|x| x.trim_matches(is_space)) {
             if raw.is_empty() {
                 continue;
             }
             let (name, eq, pats) = match raw.split_once('=') {
-                Some((name, pats)) => (name.trim_matches(' '), true, pats.trim_matches(' ')),
+                Some((name, pats)) => (
+                    name.trim_matches(is_space),
+                    true,
+                    pats.trim_matches(is_space),
+                ),
                 None => (raw, false, ""),
             };
             let globs: Vec<&str> = pats
                 .split('|')
-                .map(|g| g.trim_matches(' '))
+                .map(|g| g.trim_matches(is_space))
                 .filter(|g| !g.is_empty())
                 .collect();
             if !good_name(name) {
@@ -845,7 +843,10 @@ mod priority {
                     "project {name}: no pattern after '=' (fix: {name}=PROJ-* or just {name})"
                 )));
             }
-            if globs.iter().any(|g| g.contains([' ', '=']) || g.len() > 80) {
+            if globs
+                .iter()
+                .any(|g| g.contains(is_space) || g.contains('=') || g.chars().count() > 80)
+            {
                 return Some(Err(format!(
                     "project {name}: a pattern has no spaces or '=' and at most 80 characters"
                 )));
@@ -867,7 +868,7 @@ mod priority {
         if entries
             .iter()
             .flat_map(|entry| &entry.globs)
-            .any(|glob| !plain(glob) || glob.contains('[') || glob.contains("**"))
+            .any(|glob| !pattern_text(glob))
         {
             return None;
         }
@@ -902,6 +903,9 @@ mod priority {
             .iter()
             .map(|entry| json!({"name":entry.name, "match":entry.globs}))
             .collect();
+        if !careerbrew_projects::project_priority::patterns_supported(&ranked) {
+            return None;
+        }
         let clock = work::clock(&settings.pairs)?;
         let today = careerbrew_career::when::strftime(&clock.at, "%Y-%m-%d");
         let day = ctx.root.join("day");
@@ -1017,7 +1021,7 @@ mod priority {
     fn set(args: &Parsed, ctx: &Ctx, settings: &Settings, es: Vec<Entry>) -> Option<Outcome> {
         let project = args.text("project")?;
         let globs = args.list("match");
-        if !plain(project) || globs.iter().any(|g| !plain(g)) {
+        if !plain(project) || globs.iter().any(|g| !pattern_text(g)) {
             return None;
         }
         let rank = match args.get("rank") {

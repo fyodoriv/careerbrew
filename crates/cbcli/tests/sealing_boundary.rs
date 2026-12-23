@@ -399,10 +399,9 @@ fn checkup_reports_plaintext_only_when_encryption_is_on() {
     }
 }
 
-/// The store can only compare the text of a path that does not exist yet,
-/// so a folder it could misread goes to Python before any write.
+/// A folder alias that resolves inside the vault must still seal the log.
 #[test]
-fn a_folder_with_dot_dot_or_a_symlink_writes_no_log() {
+fn existing_folder_aliases_keep_the_log_sealed() {
     let home = home();
     let notes = home.root.join("work/notes");
     std::fs::create_dir_all(&notes).unwrap();
@@ -410,16 +409,53 @@ fn a_folder_with_dot_dot_or_a_symlink_writes_no_log() {
     let link = home.base.join("link");
     std::os::unix::fs::symlink(&notes, &link).unwrap();
     let dotted = format!("{}/work/../work/notes/", home.root.display());
-    for path in [dotted, format!("{}/", link.display())] {
-        for args in [
-            ["work", "project", "memory", "synthetic", path.as_str()].as_slice(),
-            &["work", "project", "add", "other", "--memory", path.as_str()],
-        ] {
-            let (code, text) = home.run(args);
-            assert_eq!(code, Some(64), "{args:?}: {text}");
-        }
+    home.ok(&["work", "project", "memory", "synthetic", &dotted]);
+    home.ok(&[
+        "work",
+        "project",
+        "add",
+        "other",
+        "--memory",
+        link.to_str().unwrap(),
+    ]);
+
+    for name in ["synthetic", "other"] {
+        let file = notes.join(format!("{name}-research-log.md"));
+        assert!(sealed(&file), "{name}");
+        assert!(home
+            .read(&file)
+            .starts_with(&format!("# {name} research log\n")));
     }
-    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
+    assert_eq!(
+        home.memory_of("synthetic"),
+        format!("{dotted}synthetic-research-log.md")
+    );
+    assert_eq!(
+        home.memory_of("other"),
+        format!("{}/other-research-log.md", link.display())
+    );
+}
+
+/// The missing target of a folder symlink must not be created by Rust.
+#[test]
+fn a_dangling_folder_alias_leaves_the_project_and_target_unwritten() {
+    let home = home();
+    home.ok(&["work", "project", "add", "synthetic"]);
+    let target = home.root.join("work/missing");
+    let link = home.base.join("link");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let folder = format!("{}/", link.display());
+    let records = home.root.join("work/projects.yaml");
+    let before = std::fs::read(&records).unwrap();
+    for args in [
+        &["work", "project", "memory", "synthetic", &folder][..],
+        &["work", "project", "add", "other", "--memory", &folder],
+    ] {
+        let (code, text) = home.run(args);
+        assert_eq!(code, Some(64), "{args:?}: {text}");
+    }
+    assert_eq!(std::fs::read(&records).unwrap(), before);
+    assert!(!target.exists());
 }
 
 /// A relative folder belongs to Python. The checkout is the working folder,

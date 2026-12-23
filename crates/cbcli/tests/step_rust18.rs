@@ -301,11 +301,6 @@ fn same_owned(home: &Home, args: &[String], label: &str) {
     same(home, &args, label);
 }
 
-fn refused_owned(home: &Home, args: &[String], label: &str) {
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    refused(home, &args, label);
-}
-
 #[test]
 fn ladder_import_matches_python() {
     strict(NOW);
@@ -352,10 +347,10 @@ fn ladder_import_matches_python() {
         &import_args(&home, "bad.yaml"),
         "ladder.import invalid ladder",
     );
-    refused_owned(
+    same_owned(
         &home,
         &import_args(&home, "star.yaml"),
-        "ladder.import glob keyword (alias syntax)",
+        "ladder.import glob keyword",
     );
     same_owned(
         &home,
@@ -1313,4 +1308,93 @@ fn a_settings_file_that_cannot_be_read_refuses() {
     ] {
         refused(&home, args, "settings cannot be read");
     }
+}
+
+#[test]
+fn importing_a_windows_ladder_preserves_the_record() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "import-windows",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    let source = home._dir.path().join("windows.yaml");
+    std::fs::write(
+        &source,
+        format!("\u{feff}{}", IMPORT_LADDER.replace('\n', "\r\n")),
+    )
+    .unwrap();
+    let (seen, _) = compare_live(
+        &home,
+        &["ladder", "import", source.to_str().unwrap()],
+        true,
+        "Windows ladder with UTF-8 BOM and CRLF",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(seen
+        .files
+        .iter()
+        .any(|file| file.starts_with("ladders/imported-ladder.yaml ")));
+}
+
+#[test]
+fn goal_weight_and_scalar_ladder_examples_match_python() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "goal-weighted-ladder",
+            cli: &[],
+            files: &[
+                ZONE,
+                (".plaintext", ""),
+                (
+                    "goals.yaml",
+                    "long_term: [{text: Improve synthetic craft}]\n",
+                ),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            std::fs::create_dir_all(home.data.join("ladders")).unwrap();
+            std::fs::write(
+                home.data.join("ladders/synthetic-ladder.yaml"),
+                USER_LADDER.replace("[a synthetic launch]", "'é!'"),
+            )
+            .unwrap();
+        },
+    );
+    let (levels, _) = compare_live(
+        &home,
+        &[
+            "ladder",
+            "levels",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+            "--json",
+        ],
+        true,
+        "scalar ladder examples",
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&levels.stdout).unwrap();
+    assert_eq!(
+        parsed["dimensions"][0]["looks_like"],
+        serde_json::json!(["é", "!"])
+    );
+    let (gaps, _) = compare_live(
+        &home,
+        &[
+            "work",
+            "gaps",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+        ],
+        true,
+        "goal-weighted gaps",
+    );
+    // Weight 2 divided by default effort 2, with a 1.5 goal boost.
+    assert!(gaps.stdout.contains("priority 1.5"), "{gaps:?}");
 }

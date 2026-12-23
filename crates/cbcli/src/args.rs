@@ -267,7 +267,21 @@ pub(crate) fn parse_command(
             if word.starts_with('-') && !signed_limit {
                 return None;
             }
-            let value = value_of(spec, word)?;
+            let accepts_prd_exponent = name == "work.project.prd"
+                && flag == "--slot"
+                && word
+                    .split_once(['e', 'E'])
+                    .is_some_and(|(mantissa, exponent)| {
+                        let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+                        is_number(mantissa)
+                            && !exponent.is_empty()
+                            && exponent.bytes().all(|byte| byte.is_ascii_digit())
+                    });
+            let value = if accepts_prd_exponent {
+                Value::Number(word.to_owned())
+            } else {
+                value_of(spec, word)?
+            };
             if spec.many {
                 let (Some(Value::List(items)), Value::Text(text)) =
                     (values.get_mut(spec.name), value)
