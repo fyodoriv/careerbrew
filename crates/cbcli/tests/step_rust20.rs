@@ -613,7 +613,7 @@ fn drill_next_matches_python() {
         files: &[GAPS, GAP_ITEMS],
     });
     assert_same(&encrypted, &["drill", "next"], true, "drill.next encrypted");
-    let refused: [(&str, Files, &[&str]); 6] = [
+    let cases: [(&str, Files, &[&str]); 6] = [
         (
             "next-cards",
             &[("tutor/cards.json", "{}")],
@@ -643,8 +643,14 @@ fn drill_next_matches_python() {
             &["drill", "next"],
         ),
     ];
-    for (id, files, args) in refused {
-        refuses(
+    // Preserve the order of the pinned cases. Only the corporate error is native.
+    for (id, files, args) in cases {
+        let check = if id == "next-corp" {
+            role_error
+        } else {
+            refuses
+        };
+        check(
             &Setup {
                 id,
                 cli: &[],
@@ -791,6 +797,15 @@ fn cards_explain_queue_matches_python() {
         true,
         "cards.explain-queue empty json",
     );
+    role_error(
+        &Setup {
+            id: "eq-corp",
+            cli: &[],
+            files: &[CORPORATE],
+        },
+        &["cards", "explain-queue"],
+        "eq-corp",
+    );
     // Shapes Python reads differently or crashes on: refused natively.
     type Case = (
         &'static str,
@@ -798,7 +813,6 @@ fn cards_explain_queue_matches_python() {
         &'static [&'static str],
     );
     let refused: &[Case] = &[
-        ("eq-corp", &[CORPORATE], &["cards", "explain-queue"]),
         ("eq-terms", &[ODD_PROFILE], &["cards", "explain-queue"]),
         (
             "eq-negative",
