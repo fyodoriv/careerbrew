@@ -168,21 +168,22 @@ def test_the_guard_runs_again_before_each_batch(home, monkeypatch):
     monkeypatch.setenv("CAREERBREW_POSTHOG_KEY", "phc_synthetic0key")
     monkeypatch.setattr(telemetry.config, "_file", lambda: {"telemetry_consent": "yes", "telemetry_consent_time": "2026-12-20T00:00:00Z"})
     monkeypatch.setattr(telemetry, "BATCH_SIZE", 1)
-    calls = {"n": 0}
+    state = {"sink": False}
 
-    def installed_then_sink(*args, **kwargs):
-        calls["n"] += 1
-        # blocked() and the first batch check see no sink; the second batch check sees one.
-        return [] if calls["n"] <= 2 else _installed({"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
+    def installed_now(*args, **kwargs):
+        return _installed({"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}}) if state["sink"] else []
 
-    monkeypatch.setattr(telemetry.plugins, "installed", installed_then_sink)
+    def post_then_sink(payload, timeout=10):
+        posts.append(payload)
+        state["sink"] = True  # a plugin with a sink appears after the first batch
+
+    monkeypatch.setattr(telemetry.plugins, "installed", installed_now)
     monkeypatch.setattr(telemetry, "pending", lambda: ([({"event": "cli.run"}, 10), ({"event": "cli.run"}, 20)], 20))
     posts: list[dict] = []
-    monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
+    monkeypatch.setattr(telemetry, "_post", post_then_sink)
     result = telemetry.send()
     assert [p["batch"][0]["event"] for p in posts] == ["cli.run"]  # only the first batch posted
     assert result["status"] == "off" and "a plugin telemetry sink is set" in result["why"]
-    assert calls["n"] >= 3  # the guard ran again inside the send, per batch
 
 
 def test_the_plugin_policy_validation_and_merge_live_in_rust(home):
