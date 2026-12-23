@@ -107,13 +107,35 @@ fn today_bullets(text: &str) -> Vec<String> {
     bullets(&format!("Tomorrow\n{}", lines.join("\n")))
 }
 
-fn workday(day: NaiveDate, settings: &Value, direction: i64) -> ProjectResult<String> {
+/// Personal work days take precedence over the selected team's defaults.
+fn effective_work_days(root: &Path, settings: &Value) -> Result<Option<Value>> {
+    if let Some(days) = settings.get("work_days") {
+        return Ok(Some(days.clone()));
+    }
+    if !careerbrew_setup::plugins::lock_path(root).exists() {
+        return Ok(None);
+    }
+    let ctx = careerbrew_feed::context()?;
+    if ctx.root != root {
+        return Err(unsupported().into());
+    }
+    let team = settings
+        .get("selected_team")
+        .map(careerbrew_setup::value::to_canon);
+    let defaults = careerbrew_setup::team_settings::layers(&ctx, team.as_ref(), false)
+        .map_err(|_| unsupported())?;
+    Ok(defaults
+        .get("work_days")
+        .map(|(days, _)| careerbrew_setup::value::from_canon(days)))
+}
+
+fn workday(day: NaiveDate, days: Option<&Value>, direction: i64) -> ProjectResult<String> {
     for offset in 1..=7 {
         let date = day
             .checked_add_signed(Duration::days(direction * offset))
             .ok_or_else(unsupported)?;
         let weekday = date.weekday().num_days_from_monday();
-        let active = match settings.get("work_days") {
+        let active = match days {
             Some(Value::Array(days)) => days.contains(&json!(weekday)),
             None => weekday < 5,
             _ => return Err(unsupported()),
@@ -308,6 +330,7 @@ impl PromiseRecorder for WithWriter {
     fn record(&self, root: &Path, day: &str, text: &str, revision: &str) -> Result<()> {
         let date = crate::iso_day(day)?;
         let settings = careerbrew_feed::read_yaml(root, "settings.yaml", json!({}))?;
+        let days = effective_work_days(root, &settings)?;
         let mut tomorrow = BTreeMap::new();
         for title in bullets(text) {
             tomorrow.entry(identity(&title)?).or_insert(title);
@@ -315,8 +338,8 @@ impl PromiseRecorder for WithWriter {
         let sent = SentDay {
             day,
             revision,
-            prior: workday(date, &settings, -1)?,
-            due: workday(date, &settings, 1)?,
+            prior: workday(date, days.as_ref(), -1)?,
+            due: workday(date, days.as_ref(), 1)?,
             today: today_bullets(text)
                 .iter()
                 .map(|title| identity(title))
