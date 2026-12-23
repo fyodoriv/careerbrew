@@ -100,7 +100,7 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 <a name="backup"></a>
 ### Encrypted backup and machine pairing
 
-**Foundation · Rank 5.** `careerbrew backup verify`, `careerbrew sync export`. [Workflow guide](privacy.md).
+**Foundation · Rank 5.** `careerbrew backup create` writes a verified restic snapshot. Pairing shares permitted settings through `careerbrew sync export`. [Workflow guide](privacy.md#backups).
 
 **Setup (4/5)** — Backup key or trusted pairing material and second machine if needed.
 

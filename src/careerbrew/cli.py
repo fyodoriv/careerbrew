@@ -29,9 +29,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
+from . import __version__, config, connectors, events, keyfile, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
-from .console import AGENT_ENV, _native_route  # the agent env vars and the rust-03 route prelude
+from .console import AGENT_ENV, NATIVE_BIN, _native_route  # the agent env vars and the rust-03 route prelude
 from .jobs import strategy
 from .tutor import engine as tutor
 from .work import evidence, linkedin, priorities, promo
@@ -2065,7 +2065,7 @@ def cmd_day_pm_grade(a: argparse.Namespace) -> int:
 # ---------- data at rest ----------
 def cmd_data_status(_a: argparse.Namespace) -> int:
     st = vault.status()
-    say(f"encryption at rest: {'on' if st['enabled'] else 'off'} · {st['sealed']} of {st['files']} file(s) encrypted · key: {backup.key_path()}")
+    say(f"encryption at rest: {'on' if st['enabled'] else 'off'} · {st['sealed']} of {st['files']} file(s) encrypted · key: {keyfile.key_path()}")
     if st["enabled"] and st["plaintext"]:
         say(f"{st['plaintext']} file(s) still plaintext: run `careerbrew data encrypt`")
     return 0
@@ -2074,7 +2074,7 @@ def cmd_data_status(_a: argparse.Namespace) -> int:
 def cmd_data_encrypt(_a: argparse.Namespace) -> int:
     n = vault.encrypt_all()
     events.emit("data.encrypt", status="on", items=n)
-    say(f"encrypted {n} file(s); encryption at rest is on. Keep the key ({backup.key_path()}) in your password manager: without it the data cannot be opened")
+    say(f"encrypted {n} file(s); encryption at rest is on. Keep the key ({keyfile.key_path()}) in your password manager: without it the data cannot be opened")
     return 0
 
 
@@ -2215,26 +2215,22 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
 
 
 # ---------- backup / plugin / privacy / review ----------
-def cmd_backup_create(_a: argparse.Namespace) -> int:
-    for p in backup.create():
-        say(f"backup written and verified: {p}")
-    return 0
+def cmd_backup_native(a: argparse.Namespace) -> int:
+    import subprocess
 
-
-def cmd_backup_verify(a: argparse.Namespace) -> int:
-    p = Path(a.file) if a.file else backup.latest()
-    if p is None:
-        say("no backup found (run `careerbrew backup create`)")
-        return 1
-    say(f"ok: {p.name} decrypts, hash matches, {backup.verify(p)} file(s)")
-    return 0
-
-
-def cmd_backup_restore(a: argparse.Namespace) -> int:
-    n = backup.restore(Path(a.file), Path(a.dest))
-    say(f"restored {n} file(s) to {a.dest}")
-    say("the machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`")
-    return 0
+    binary = os.environ.get("CAREERBREW_NATIVE_BIN") or str(NATIVE_BIN)
+    files = [getattr(a, key) for key in ("file", "dest") if getattr(a, key, None) is not None]
+    env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_VIA": ran_via()}
+    try:
+        done = subprocess.run([binary, "backup", a.sub, "--", *files], env=env, capture_output=True, text=True, check=False)  # noqa: S603 (configured native binary)
+    except OSError:
+        done = None
+    if done is None or done.returncode == 64:
+        print("error: build the native backup command with scripts/build-native.sh")
+        return 2
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
+    return done.returncode
 
 
 def cmd_plugin_add(a: argparse.Namespace) -> int:
@@ -5553,9 +5549,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--keys", action="store_true", help="key names and value types only, never a value")
 
     bk = sub.add_parser("backup", help="encrypted backups").add_subparsers(dest="sub", required=True)
-    add(bk, "create", cmd_backup_create, "write and verify an encrypted backup")
-    add(bk, "verify", cmd_backup_verify, "verify a backup (latest by default)").add_argument("file", nargs="?")
-    sp = add(bk, "restore", cmd_backup_restore, "restore a backup into a folder")
+    add(bk, "create", cmd_backup_native, "write and verify an encrypted backup")
+    add(bk, "verify", cmd_backup_native, "verify a backup (latest by default)").add_argument("file", nargs="?")
+    sp = add(bk, "restore", cmd_backup_native, "restore a backup into a folder")
     sp.add_argument("file")
     sp.add_argument("dest")
 
@@ -5965,6 +5961,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("invalid data set arguments")
         parser.error("unrecognized arguments: " + " ".join(unknown))
     name = f"{args.cmd or 'start'}.{getattr(args, 'sub', '') or ''}".rstrip(".")  # a bare run has cmd None (subparser default): `start`
+    if args.fn is cmd_backup_native:
+        return cmd_backup_native(args)
     started = time.monotonic()
     try:
         if name not in REPO_CHECKS:

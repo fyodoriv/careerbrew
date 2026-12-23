@@ -413,11 +413,18 @@ fn cross_direction(
     );
     environment.insert("CAREERBREW_EVENTS".into(), "off".into());
     environment.insert("CAREERBREW_ENCRYPT".into(), "on".into());
+    // Python makes and reads the old archive format only in the test oracle.
+    let legacy = format!(
+        "import sys; sys.path.insert(0, {:?}); from pathlib import Path; \
+         from tests.oracles import legacy_archive as old; _, action, *rest = sys.argv[1:]; \
+         getattr(old, action)(*map(Path, rest))",
+        root.to_string_lossy()
+    );
     let (creator, create_args, restorer, restore_args): (&Path, Vec<&str>, &Path, Vec<&str>) =
         if python_creates {
             (
                 python,
-                vec!["-I", "-B", "-m", "careerbrew"],
+                vec!["-I", "-B", "-c", legacy.as_str()],
                 candidate,
                 vec![],
             )
@@ -426,7 +433,7 @@ fn cross_direction(
                 candidate,
                 vec![],
                 python,
-                vec!["-I", "-B", "-m", "careerbrew"],
+                vec!["-I", "-B", "-c", legacy.as_str()],
             )
         };
     let source_mode = std::fs::metadata(data.join("work/note.md"))

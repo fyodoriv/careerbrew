@@ -488,7 +488,7 @@ fn jsonl_text(rows: &[Canon]) -> Result<String, StoreError> {
     Ok(out)
 }
 
-const TERMS_FILE: &str = "sensitive-terms.txt";
+pub(crate) const TERMS_FILE: &str = "sensitive-terms.txt";
 
 /// Python's `vault._canonical`: a URL-safe base64 text with its padding at
 /// the end only, as Fernet writes a token.

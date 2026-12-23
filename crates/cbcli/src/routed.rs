@@ -13,8 +13,13 @@
 //! - the domain handler returns an error (Python prints its own `error:`
 //!   line and exit 2).
 //!
-//! Every routed command is read-only, so a refusal never follows a write.
-use crate::{events, handover::refuse, say, say_terms, Env, Outcome};
+//! Backup commands return a final status and never hand over after running.
+use crate::{args, events, handover::refuse, registry::Registry, say, say_terms, Env, Outcome};
+use careerbrew_vault::{
+    snapshots::{self, Backups},
+    transfer::Context,
+};
+use std::path::Path;
 
 /// The routed commands, as route-table keys. The parity test fails when a
 /// `native` route in `config/native-routes.txt` is not listed here.
@@ -40,6 +45,9 @@ fn plain_path(path: &str) -> bool {
 /// The route-table key an argv names, when it is one of `COMMANDS` in its
 /// bare form (exactly two words, no flag).
 pub fn command_of(args: &[String]) -> Option<&'static str> {
+    if let Some(name) = backup_command(args) {
+        return Some(name);
+    }
     let [group, sub] = args else {
         return None;
     };
@@ -48,9 +56,32 @@ pub fn command_of(args: &[String]) -> Option<&'static str> {
 }
 
 /// Runs a routed command, or returns None when `args` names none.
+pub const BACKUP_WRITERS: &[&str] = &["backup.create", "backup.restore"];
+
 const NO_BACKUP: &str = "no backup found (run `careerbrew backup create`)";
 
-pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
+    if let Some(name) = backup_command(args) {
+        let rest = &args[2..];
+        if rest.is_empty() && env.columns.as_deref() == Some("80") {
+            let row = reg
+                .rows
+                .iter()
+                .find(|row| row.get("name").and_then(|value| value.as_str()) == Some(name))?;
+            if let Some(stderr) = args::missing_required(reg, row, name) {
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr,
+                    code: 2,
+                    emit_event: false,
+                });
+            }
+        }
+        let Some(files) = backup_files(name, rest) else {
+            return Some(refuse(name, "arguments"));
+        };
+        return Some(run_backup(name, files, env));
+    }
     let name = command_of(args)?;
     let Some(root) = env.caps.data_root() else {
         return Some(refuse(name, "home"));
@@ -65,7 +96,7 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         "plugin.list" => careerbrew_setup::cli::cmd_plugin_list().map(|out| (out, 0)),
         "plugin.verify" => careerbrew_setup::cli::cmd_plugin_verify(),
         "connectors.list" => careerbrew_setup::cli::cmd_connectors_list().map(|out| (out, 0)),
-        "data.status" | "backup.verify" => {
+        "data.status" => {
             // `data status` prints the key path. Python prints it through
             // `pathlib`, which folds `//`, `/./` and a trailing `/`; a path
             // in that form goes to Python.
@@ -78,16 +109,8 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
             let Ok(ctx) = careerbrew_vault::transfer::Context::from_env() else {
                 return Some(refuse(name, "home"));
             };
-            let out = if name == "data.status" {
-                ctx.cmd_data_status()
-            } else {
-                ctx.cmd_backup_verify(None)
-            };
-            return Some(match out {
+            return Some(match ctx.cmd_data_status() {
                 Ok(stdout) => said(name, &root, stdout, 0),
-                Err(error) if error.message == NO_BACKUP => {
-                    said(name, &root, format!("{NO_BACKUP}\n"), 1)
-                }
                 Err(_) => refuse(name, "handler"),
             });
         }
@@ -97,6 +120,168 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         Ok((stdout, code)) => said(name, &root, stdout, code),
         Err(_) => refuse(name, "handler"),
     })
+}
+
+fn backup_command(args: &[String]) -> Option<&'static str> {
+    let [group, verb, ..] = args else { return None };
+    match (group.as_str(), verb.as_str()) {
+        ("backup", "create") => Some("backup.create"),
+        ("backup", "verify") => Some("backup.verify"),
+        ("backup", "restore") => Some("backup.restore"),
+        _ => None,
+    }
+}
+
+fn backup_files<'a>(name: &str, rest: &'a [String]) -> Option<&'a [String]> {
+    let files = if rest.first().is_some_and(|word| word == "--") {
+        &rest[1..]
+    } else if rest.iter().any(|word| word.starts_with('-')) {
+        return None;
+    } else {
+        rest
+    };
+    matches!(
+        (name, files.len()),
+        ("backup.create", 0) | ("backup.verify", 0 | 1) | ("backup.restore", 2)
+    )
+    .then_some(files)
+}
+
+fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
+    fn failed(message: &str) -> Outcome {
+        Outcome {
+            stdout: format!("error: {message}\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: false,
+        }
+    }
+
+    if !std::env::var_os("HOME").is_some_and(|home| Path::new(&home).is_absolute()) {
+        return failed("set HOME to your absolute home folder before running backup");
+    }
+    for path in files.iter().map(std::ffi::OsString::from).chain(
+        [
+            "CAREERBREW_HOME",
+            "CAREERBREW_KEY_FILE",
+            "RESTIC_PASSWORD_FILE",
+        ]
+        .into_iter()
+        .filter_map(std::env::var_os),
+    ) {
+        if let Err(error) = snapshots::validate_path(Path::new(&path)) {
+            return failed(&error.message);
+        }
+    }
+
+    if let Err(error) = snapshots::validate_repository_env() {
+        return failed(&error.message);
+    }
+    // The ordinary route creates the vault root. A failed backup preflight
+    // must leave even a missing root untouched.
+    let Some(root) = env.caps.home.as_ref() else {
+        return failed("set CAREERBREW_HOME to the vault folder");
+    };
+    let Ok(context) = Context::from_env() else {
+        return failed("set CAREERBREW_HOME to the vault folder");
+    };
+    if context.root != *root {
+        return failed("set CAREERBREW_HOME to the vault folder");
+    }
+    let terms = if env.caps.via == "ui" {
+        Vec::new()
+    } else {
+        let Some(terms) = say_terms(root) else {
+            return failed("check the vault and plugin redaction settings before running backup");
+        };
+        terms
+    };
+    let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
+    let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
+        return failed("check the installed plugin policy before running backup");
+    };
+    let allowed = policy["backup_targets"].as_array().map(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect::<Vec<_>>()
+    });
+    let backup = Backups {
+        context: &context,
+        allowed: allowed.as_deref(),
+    };
+    if let Some(allowed) = &allowed {
+        for path in allowed {
+            if let Err(error) = snapshots::validate_path(Path::new(path)) {
+                return failed(&error.message);
+            }
+        }
+    }
+    if files.is_empty() {
+        if let Err(error) = context.configured_targets() {
+            return failed(&redact(&error.message));
+        }
+    }
+    let Ok(_signals) = snapshots::Signals::install() else {
+        return failed("cannot install backup interruption handlers");
+    };
+    if let Err(error) = snapshots::sweep(&context.home) {
+        return failed(&redact(&error.message));
+    }
+    let mut completed = String::new();
+    let result = match (name, files) {
+        ("backup.create", _) => backup
+            .create(&mut completed)
+            .map(|()| Some(std::mem::take(&mut completed))),
+        ("backup.verify", _) => backup.verify(files.first().map(Path::new)),
+        ("backup.restore", [file, dest]) => {
+            backup.restore(Path::new(file), Path::new(dest)).map(Some)
+        }
+        _ => unreachable!(),
+    };
+    if snapshots::signal() != 0 {
+        return Outcome {
+            stdout: redact(&completed),
+            stderr: "error: backup interrupted\n".into(),
+            code: 128 + snapshots::signal(),
+            emit_event: false,
+        };
+    }
+    match result {
+        Ok(output) => {
+            let code = i32::from(output.is_none());
+            Outcome {
+                stdout: redact(&output.unwrap_or_else(|| format!("{NO_BACKUP}\n"))),
+                stderr: String::new(),
+                code,
+                emit_event: true,
+            }
+        }
+        Err(error) if error.class == "ResticMissing" => Outcome {
+            stdout: String::new(),
+            stderr: redact(&format!("error: {}\n", error.message)),
+            code: 2,
+            emit_event: false,
+        },
+        Err(error) => {
+            if matches!(name, "backup.verify" | "backup.restore") {
+                use careerbrew_vault::canon::Canon;
+                let _ = careerbrew_feed::emit(
+                    root,
+                    "cli.error",
+                    vec![
+                        ("command", Canon::Str(name.into())),
+                        ("error", Canon::Str(error.class.to_ascii_lowercase())),
+                        ("via", Canon::Str(env.caps.via.into())),
+                    ],
+                );
+            }
+            let mut outcome = failed(&error.message);
+            completed.push_str(&outcome.stdout);
+            outcome.stdout = redact(&completed);
+            outcome
+        }
+    }
 }
 
 /// The outcome of a handler that printed `stdout`, with each line redacted

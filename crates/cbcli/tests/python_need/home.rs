@@ -232,6 +232,8 @@ fn pings(h: &Home, port: &u16) -> bool {
 }
 
 /// Stops a web app a command left running, so the next one finds the port free.
+/// Waits for its end: a server that still writes makes the next `restore` fail
+/// with "Directory not empty".
 fn stop_web(h: &Home) {
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
