@@ -3360,7 +3360,9 @@ fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
     }
 }
 
-/// A plugin still limits the terminal reads without native policy support.
+/// Most terminal reads still refuse with a plugin. The claim and agent reads
+/// match Python, and data show uses the visibility policy and redacts the
+/// private terms of the plugin.
 #[test]
 fn terminal_reads_follow_plugin_support() {
     strict(NOW);
@@ -3376,13 +3378,24 @@ fn terminal_reads_follow_plugin_support() {
         &["day", "history"],
         &["signals"],
         &["day", "results", "--date", "2026-11-20"],
-        &["data", "show", "work/team.yaml"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
     }
     for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
         assert_same_tty(&plugin, args, "plugin terminal work record");
     }
+    let term = concat!("PROJECT", "ZEBRA");
+    std::fs::write(
+        plugin._dir.path().join("snap/data/work/team.yaml"),
+        format!("team:\n- name: {term}\n"),
+    )
+    .unwrap();
+    let args = ["data", "show", "work/team.yaml"];
+    assert_same_tty(&plugin, &args, "plugin terms in terminal data show");
+    let shown = observe_tty(&plugin, &args, &Side::Native);
+    assert_eq!(shown.code, Some(0));
+    assert!(shown.stdout.contains("[REDACTED]"));
+    assert!(!shown.stdout.contains(term));
 }
 
 // Keep the process-wide clock, key and data folder out of sibling tests.

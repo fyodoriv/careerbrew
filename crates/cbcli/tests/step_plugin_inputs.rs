@@ -228,7 +228,9 @@ fn refuses(h: &Home, args: &[&str]) {
 #[test]
 fn grant_and_unreadable_policy_defer_before_writing() {
     let h = policy("policy:\n  agent_may_read_business: true");
-    refuses(&h, &["data", "show", "work/note.txt"]);
+    let result = common::observe(&h, &["data", "show", "work/note.txt"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert_eq!(result.stdout, "synthetic business note\n");
     refuses(&h, &["work", "proofs", "list"]);
     for args in [
         &["work", "feed", "open", "ev-1"][..],

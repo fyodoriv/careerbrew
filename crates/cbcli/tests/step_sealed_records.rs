@@ -110,16 +110,53 @@ fn an_unreadable_record_stays_intact() {
             let key = fs::read_to_string(&other.key).unwrap();
             let before = careerbrew_vault::seal(key.trim(), b"old record").unwrap();
             let path = h.data.join(files.last().unwrap());
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(&path, &before).unwrap();
+            let snapshot = h._dir.path().join("snap/data").join(files.last().unwrap());
+            fs::create_dir_all(snapshot.parent().unwrap()).unwrap();
+            fs::write(&snapshot, &before).unwrap();
             if missing {
-                fs::remove_file(&h.key).unwrap();
+                fs::remove_file(h._dir.path().join("snap").join("home/backup.key")).unwrap();
             }
-            let got = common::observe_current(&h, &args, &common::Side::Native);
-            assert_eq!(got.code, Some(64), "{args:?}");
-            assert!(got.stdout.is_empty() && got.events.is_empty());
-            assert_eq!(fs::read(path).unwrap(), before);
+            let got = common::observe(&h, &args, &common::Side::Native);
+            assert_eq!(fs::read(&path).unwrap(), before);
             assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
+            if args[0] == "data" {
+                assert_eq!(got.code, Some(1), "{args:?}");
+                assert_eq!(
+                    got.stdout,
+                    "profile update failed; check the profile and encryption key, then use the editor if needed\n",
+                );
+                let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+                let rows: Vec<_> = events
+                    .lines()
+                    .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                    .collect();
+                assert_eq!(rows.len(), 2);
+                assert_eq!(rows[0]["event"], "data.set");
+                assert_eq!(rows[0]["status"], "fail");
+                assert_eq!(rows[1]["event"], "cli.run");
+                assert_eq!(rows[1]["command"], "data.set");
+                assert_eq!(rows[1]["status"], "fail");
+                assert!(!h.data.join(".profile-set.lock").exists());
+                // The replay runs without a virtual environment. The normal
+                // gate also compares the same restored snapshot with Python.
+                if common::repo().join(".venv/bin/python").is_file() {
+                    let mut want = common::observe(&h, &args, &common::Side::Python);
+                    assert_eq!(fs::read(&path).unwrap(), before);
+                    assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
+                    // Python creates an empty lock before it reads the profile.
+                    // Rust can reject this input before creating the lock.
+                    let lock = common::file_line(".profile-set.lock", b"");
+                    let lock_index = want.files.iter().position(|file| *file == lock).unwrap();
+                    want.files.remove(lock_index);
+                    assert_eq!(got.code, want.code, "{args:?}");
+                    assert_eq!(got.stdout, want.stdout, "{args:?}");
+                    assert_eq!(got.files, want.files, "{args:?}");
+                    assert_eq!(got.events, want.events, "{args:?}");
+                }
+            } else {
+                assert_eq!(got.code, Some(64), "{args:?}");
+                assert!(got.stdout.is_empty() && got.events.is_empty());
+            }
             if files.len() > 1 {
                 assert!(!h.data.join(&files[0]).exists());
             }

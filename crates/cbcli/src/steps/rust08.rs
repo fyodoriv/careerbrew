@@ -9,8 +9,6 @@
 //!   stdin is a terminal and stdout is redirected;
 //!   `pair join` with no key on a terminal (Python shows a hidden prompt);
 //! - a key path inside the data folder, relative, or not plain;
-//! - a key path or a folder above it that is not a file or folder, or that
-//!   this user cannot write (`access`, and the owner for an older key);
 //! - `pair join` with no key when `PYTHONIOENCODING` or the locale's codeset
 //!   leaves open how Python decodes stdin;
 //! - a redaction source that could read differently from Python
@@ -21,9 +19,9 @@ use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
-use std::io::{IsTerminal, Read, Write};
+use std::io::{IsTerminal, Read};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -54,6 +52,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 const CORPORATE_LINE: &str = "export level: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.";
+const KEY_RECOVERY: &str =
+    "could not save the pairing key; check that its location is a writable file outside the data folder, then retry";
 
 /// True when `pathlib.Path` prints `path` unchanged (a private copy of the
 /// `routed` rule).
@@ -108,18 +108,10 @@ fn writable_shape(path: &Path) -> bool {
 
 /// The checks both commands share, before any write: the key path, its
 /// shape, and that it lies outside the data folder.
-fn checked_key_path(ctx: &Ctx) -> Option<PathBuf> {
-    let root_text = ctx.root.to_str()?;
-    if !root_text.starts_with('/') {
-        return None;
-    }
-    let path = key_path()?;
-    path.to_str()?;
-    careerbrew_vault::keyfile::require_outside_data_root(&path, &ctx.root).ok()?;
-    if !writable_shape(&path) {
-        return None;
-    }
-    Some(path)
+fn key_path_is_writable(path: &Path, ctx: &Ctx) -> bool {
+    careerbrew_vault::keyfile::require_outside_data_root(path, &ctx.root).is_ok()
+        && writable_shape(path)
+        && can_write(path)
 }
 
 /// `machine.role() == "corporate"`, or None when Python could fail or read
@@ -169,15 +161,19 @@ fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
-    let path = checked_key_path(ctx)?;
+    let path = key_path()?;
+    if !ctx.root.is_absolute() || !key_path_is_writable(&path, ctx) {
+        return super::said(super::recovery(KEY_RECOVERY), terms, Said::One);
+    }
     let corporate = corporate(ctx)?;
-    // Nothing is written before this point. A failed write is left to
-    // Python, which makes the same folders and prints its own error.
     let written = format!(
         "pairing key written to {} (not printed: stdout is not a terminal). Copy it to your password manager yourself.",
         path.to_str()?
     );
-    let key = careerbrew_vault::sync::pair_init(&path, &ctx.root).ok()?;
+    let key = match careerbrew_vault::sync::pair_init(&path, &ctx.root) {
+        Ok(key) => key,
+        Err(_) => return super::said(super::recovery(KEY_RECOVERY), terms, Said::One),
+    };
     // One `say` call per text, each redacted on its own.
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, terms));
     let mut stdout = String::new();
@@ -339,32 +335,33 @@ fn can_write(path: &Path) -> bool {
     }
 }
 
-/// `sync._write_key`: the folders and the text, in a file of mode 600. An
-/// older file gets the mode before it gets the key.
-fn write_key(path: &Path, key: &str) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .open(path)?;
-    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    file.set_len(0)?;
-    file.write_all(key.as_bytes())
-}
-
 fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
     let piped = given.is_empty();
     // Every refusal comes before the read: Python could not read again.
     if piped && std::io::stdin().is_terminal() {
         return None;
     }
-    let path = checked_key_path(ctx)?;
-    if !can_write(&path) {
-        return None;
+    let path = key_path()?;
+    let destination = match std::fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_symlink() => std::fs::canonicalize(&path).ok()?,
+        _ => path.clone(),
+    };
+    if !ctx.root.is_absolute()
+        || careerbrew_vault::keyfile::require_outside_data_root(&destination, &ctx.root).is_err()
+        || !writable_shape(&destination)
+    {
+        return Some(super::recovery(KEY_RECOVERY));
+    }
+    if !can_write(&destination) {
+        let shown = path.to_str()?;
+        if shown.contains(['\'', '\\']) || shown.chars().any(char::is_control) {
+            return None;
+        }
+        return ctx.python_error(
+            "pair.join",
+            "permissionerror",
+            &format!("[Errno 13] Permission denied: '{shown}'"),
+        );
     }
     let mode = match piped {
         true => Some(stdin_mode()?),
@@ -386,8 +383,8 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
             "not a valid pairing key (fix: copy it exactly from `pair init`)",
         );
     }
-    if write_key(&path, &key).is_err() {
-        return failed("oserror", "could not write the pairing key");
+    if careerbrew_vault::sync::write_key(&destination, &ctx.root, &key).is_err() {
+        return Some(super::recovery(KEY_RECOVERY));
     }
     served("paired\n".to_owned())
 }

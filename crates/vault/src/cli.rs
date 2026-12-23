@@ -359,7 +359,7 @@ pub fn cmd_data_show_with_host(
         emit("hidden", None)?;
         return Ok(output);
     }
-    let text = match store.read_text(&target, Some(""), true) {
+    let text = match store.read_text(&target, Some(""), false) {
         Ok(text) => text.unwrap_or_default(),
         Err(crate::atomic::StoreError::Utf8) => {
             return Ok(Outcome::line(1, format!("{rel} is not a text file")))
