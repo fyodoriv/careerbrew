@@ -230,6 +230,42 @@ fn an_empty_plugin_lock_allows_native_dismiss() {
 }
 
 #[test]
+fn ranked_and_empty_project_accepts_match_python() {
+    let record = fixture();
+    let cases = record["ranked_accepts"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let home = Home::new(&record, "plain");
+        for (path, content) in case["before"].as_object().unwrap() {
+            home.write(path, content.as_str().unwrap());
+        }
+        let (status, answer) = served(&home.post(case["path"].as_str().unwrap(), &json!({})));
+        assert_eq!(json!(status), case["status"], "{name}: {answer}");
+        assert_eq!(answer, case["answer"].as_str().unwrap(), "{name}");
+        assert_eq!(home.files(), case["files"], "{name}");
+        assert_eq!(home.events(), case["events"], "{name}");
+    }
+}
+
+#[test]
+fn an_unsupported_priority_pattern_forwards_before_writing() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    home.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority: ['sync=sync[']\n",
+    );
+    forwards(
+        &home,
+        &format!("/api/inbox/{}/accept", ids[0]),
+        &json!({}),
+        "a priority pattern the native planner cannot read",
+    );
+}
+
+#[test]
 fn what_python_must_do_is_forwarded_unwritten() {
     let record = fixture();
     let (ids, _) = plain(&record);
@@ -258,10 +294,6 @@ fn what_python_must_do_is_forwarded_unwritten() {
             kind,
         );
     }
-    let home = Home::new(&record, "plain");
-    home.write("work/projects.yaml", "projects: {}\n");
-    let accept = format!("/api/inbox/{}/accept", ids[0]);
-    forwards(&home, &accept, &json!({}), "a home with projects");
     let home = Home::new(&record, "plain");
     forwards(
         &home,

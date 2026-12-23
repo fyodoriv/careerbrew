@@ -4,8 +4,7 @@
 //! route, for the data shapes it reads the same way here:
 //!
 //! - `GET /api/feed/asks` using the shared work feed reader;
-//! - `GET /api/indie` with no live bet (none, or only killed ones), the saved
-//!   goal, and income rows that each name a month and an amount;
+//! - `GET /api/indie` with saved goals and bets whose checkout is gone;
 //! - `POST /api/promises/<name>/done|dropped` (`promises.close`), then the
 //!   Commitments view;
 //! - `POST /api/notifications/<id>/<action>` (`notify.act` from the browser)
@@ -25,6 +24,8 @@ use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
 use serde_json::Value;
 
 use crate::acts::pyyaml;
+
+mod indie;
 
 type Pairs = Vec<(Canon, Canon)>;
 
@@ -227,64 +228,36 @@ pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
 
 // ---------- GET /api/indie ----------
 
-/// `indie_dashboard.board()` with no live bet: no project rows, empty totals,
-/// and progress toward the saved income goal.
+/// `indie_dashboard.board()` over the saved records, with no refresh.
 fn indie(ctx: &Context) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
     }
     make_dirs(ctx, &["indie"])?;
-    jsonl(ctx, "indie/measures.jsonl")?;
-    jsonl(ctx, "indie/days.jsonl")?;
+    let measures = jsonl(ctx, "indie/measures.jsonl")?;
+    let days = jsonl(ctx, "indie/days.jsonl")?;
     let bets = read_stored(ctx, "indie/bets.yaml", true)?;
-    match &bets {
-        Canon::Null => {}
-        Canon::Map(top) if unique(top) => match mget(top, "bets") {
-            None => {}
-            Some(Canon::Map(all)) if unique(all) => {
-                for (_, b) in all {
-                    let Canon::Map(b) = b else { return None };
-                    if !unique(b)
-                        || !matches!(mget(b, "state"), Some(Canon::Str(s)) if s == "killed")
-                    {
-                        return None;
-                    }
-                }
-            }
-            Some(_) => return None,
-        },
-        Canon::Map(_) => return None,
-        other if !truthy(other) => {}
-        _ => return None,
-    }
+    let income = jsonl(ctx, "indie/income.jsonl")?;
     let at = crate::token::local_now(ctx);
-    let goal = indie_goal(ctx, at)?;
+    let (projects, totals, unknown) =
+        indie::board(at.date_naive(), &bets, &measures, &days, &income, || {
+            jsonl(ctx, "indie/facts.jsonl")
+        })?;
+    let goal = indie_goal(ctx, at, &income)?;
+    let count = i64::try_from(projects.len()).ok()?;
     emit(
         ctx,
         "indie.dashboard",
         vec![
-            ("projects", int(0)),
-            ("cached", int(0)),
-            ("unknown", int(0)),
+            ("projects", int(count)),
+            ("cached", int(count)),
+            ("unknown", int(unknown)),
             ("refresh", int(0)),
         ],
     );
-    let totals = json::obj(vec![
-        ("projects", J::Int(0)),
-        ("users", J::Null),
-        ("mrr", J::Null),
-        ("revenue", J::Null),
-        ("open_source", J::Int(0)),
-        ("ci_green", J::Int(0)),
-        ("rust", J::Int(0)),
-        ("open_tasks", J::Int(0)),
-        ("outcomes", J::Int(0)),
-        ("agent_hours", J::Null),
-        ("needs_you", J::Int(0)),
-    ]);
     Some(json::obj(vec![
         ("generated_at", json::s(iso_seconds(at))),
-        ("projects", J::List(Vec::new())),
+        ("projects", J::List(projects)),
         ("totals", totals),
         ("cache_hours", J::Num("6.0".into())),
         ("goal", goal),
@@ -304,7 +277,7 @@ fn indie_amount(value: &Canon) -> Option<f64> {
 }
 
 /// `indie.progress`: only percentages leave this reader.
-fn indie_goal(ctx: &Context, at: DateTime<FixedOffset>) -> Option<J> {
+fn indie_goal(ctx: &Context, at: DateTime<FixedOffset>, income: &[Canon]) -> Option<J> {
     let goal = read_stored(ctx, "indie/goal.yaml", true)?;
     let goal = match &goal {
         Canon::Map(goal) if unique(goal) => goal.as_slice(),
@@ -322,15 +295,15 @@ fn indie_goal(ctx: &Context, at: DateTime<FixedOffset>) -> Option<J> {
         _ => return None,
     };
     let mut months = std::collections::BTreeMap::new();
-    for row in jsonl(ctx, "indie/income.jsonl")? {
+    for row in income {
         let Canon::Map(row) = row else { return None };
-        if !unique(&row) {
+        if !unique(row) {
             return None;
         }
-        let Canon::Str(month) = mget(&row, "month")? else {
+        let Canon::Str(month) = mget(row, "month")? else {
             return None;
         };
-        let amount = mget(&row, "amount")?;
+        let amount = mget(row, "amount")?;
         // Preserve the existing no-goal route for large integers it never displays.
         let amount = if target == 0.0 && matches!(amount, Canon::Int(_)) {
             0.0

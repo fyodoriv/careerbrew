@@ -188,6 +188,15 @@ fn hhmm(text: &str) -> Option<i64> {
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
 /// refuses a setting this port does not serve or an odd value.
 pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
+    planner_settings(store, root, wide, false)
+}
+
+/// Planner settings for authenticated web views, including project ranking.
+pub fn web_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    planner_settings(store, root, true, true)
+}
+
+fn planner_settings(store: &Store, root: &Path, wide: bool, web: bool) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -248,6 +257,21 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             "pm_slack" if wide => cfg.slack = text()?.to_string(),
             "timezone" if wide && zone_ok(text()?) => {}
             "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
+            "project_priority" if web => {
+                let Canon::List(items) = value else {
+                    return None;
+                };
+                if !items.iter().all(|item| matches!(item, Canon::Str(_))) {
+                    return None;
+                }
+                use careerbrew_projects::project_priority;
+                let entries =
+                    project_priority::entries_from(careerbrew_setup::value::from_canon(value));
+                if !project_priority::patterns_supported(&entries) {
+                    return None;
+                }
+                cfg.inputs.project_priority = entries;
+            }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
         }
@@ -619,10 +643,34 @@ pub fn planner_with_sources(
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
-    Some((
-        plan::Planner::new(tasks, day_plan.day.0, at, inputs)?,
-        sources,
-    ))
+    let mut project_bonuses = std::collections::BTreeMap::new();
+    let entries = &inputs.project_priority;
+    if !entries.is_empty() && files.tasks {
+        let linked = inputs
+            .projects
+            .iter()
+            .map(|(id, project)| (id.clone(), serde_json::Value::String(project.clone())))
+            .collect();
+        for task in careerbrew_projects::priorities::load(root).ok()? {
+            if let Some(project) =
+                careerbrew_projects::project_priority::of_task(&task, &linked, entries)
+            {
+                let rank = project["rank"].as_u64()?.try_into().ok()?;
+                let bonus = careerbrew_projects::project_priority::bonus(rank, entries.len());
+                project_bonuses.insert(
+                    task["id"].as_str()?.to_owned(),
+                    plan::ProjectRank {
+                        name: project["name"].as_str()?.to_owned(),
+                        rank,
+                        bonus,
+                    },
+                );
+            }
+        }
+    }
+    let planner =
+        plan::Planner::with_project_bonuses(tasks, day_plan.day.0, at, inputs, &project_bonuses)?;
+    Some((planner, sources))
 }
 
 pub fn plan_time(root: &Path, wall: i64) -> Option<String> {

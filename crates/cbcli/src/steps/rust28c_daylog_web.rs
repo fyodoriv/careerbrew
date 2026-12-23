@@ -186,7 +186,8 @@ fn run(dry: bool) -> Option<String> {
             // `settings` accepts these values only.
             ladder: ("generic-swe", "senior"),
         };
-        let pm = pm_report::draft(&ctx.root, &saved.day, &settings, &[], &workday).ok()?;
+        let pm =
+            pm_report::draft(&ctx.root, &saved.day, &settings, &saved.ranked, &workday).ok()?;
         let grade = grade_counts(&pm.answer["ladder"])?;
         let log = ordered(&saved.day, LOG_KEYS)?;
         let J::Obj(report) = ordered(&pm.answer, PM_KEYS)? else {
@@ -200,7 +201,7 @@ fn run(dry: bool) -> Option<String> {
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_today(&ctx, wall, false, &|_| false, check);
+    let saved = daylog::save_today(&ctx, wall, false, true, &|_| false, check);
     if dry {
         return passed.get().then(String::new);
     }

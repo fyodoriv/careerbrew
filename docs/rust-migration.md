@@ -8086,6 +8086,11 @@ goal and groups recorded income by month. The dashboard shows percentages
 for the last two complete months and the count of months with records.
 It keeps the income amounts in local storage.
 
+**Indie bets with missing checkouts (#1831):** The owner's Indie web view
+reads saved bets, measurements, income, and session hours when every live
+checkout is missing. It flags the missing folders and keeps the saved records
+intact. A live checkout still uses the existing handover for repository facts.
+
 **Standup view (#1280):** the native web front answers `GET /api/standup`
 (`crates/web/src/standup_view.rs`). The settings, window and stored inputs
 moved from the CLI binary to `crates/day/src/standup.rs`, so
@@ -12678,7 +12683,9 @@ It sends the value to the Keychain tool through stdin without including the valu
 
 Saved day-log links decode before date validation. Calendar dates and ISO week
 dates select the same canonical filename as Python while preserving the input
-label in the response. Overview validates installed manifests and returns the
+label in the response. The CLI's `web_daylog_links` fixture compares these
+responses with Python, including missing logs and invalid week days.
+Overview validates installed manifests and returns the
 lock's name, version and base plugin fields. Inbox uses the same plugin source
 inventory as the work feed and resolves inherited project ranks.
 
@@ -12727,6 +12734,15 @@ the notice is resolved and the inbox stays the same.
 Job selection stages the updated choices and strategy snapshot together.
 If the snapshot path is blocked, the response names the strategy record
 to check and the saved choices stay intact.
+
+The web planner and daily log use the saved project ranking when scoring
+open tasks. Consecutive wildcards match as a single wildcard, as in Python.
+The native planner hands over a pattern it cannot read before an inbox
+decision saves a plan. The inbox fixture compares the full response, saved
+files, and events for ranked projects and for an empty project map.
+
+The web day log takes its five oldest housekeeping entries from the same
+stale source reader as Focus.
 
 Native PM delivery dates Tomorrow promises using the selected team's work
 days when personal settings do not supply them.
