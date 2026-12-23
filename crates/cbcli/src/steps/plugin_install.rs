@@ -409,7 +409,11 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if allow_exec { "True" } else { "False" }
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
-    prepared.apply(ctx)?;
+    if prepared.apply(ctx).is_none() {
+        return Some(super::recovery(
+            "could not finish installing the plugin; check the installed copy and settings before retrying",
+        ));
+    }
     super::unowned::ok(text, 0)
 }
 

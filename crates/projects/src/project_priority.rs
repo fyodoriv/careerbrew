@@ -188,11 +188,23 @@ pub fn ticket_projects(entries: &[Value]) -> BTreeSet<String> {
 
 /// The project prefixes of the tracker links (`/browse/PROJ-1`) in `link`.
 pub fn tracker_prefixes(link: &str) -> BTreeSet<String> {
-    Regex::new(r"/browse/([A-Z][A-Z0-9]+)-\d+\b")
+    Regex::new(r"/browse/([A-Z][A-Z0-9]+)-\d+")
         .expect("tracker regex")
         .captures_iter(link)
+        .filter(|found| {
+            let end = found.get(0).expect("whole match").end();
+            !link[end..].chars().next().is_some_and(python_word)
+        })
         .map(|found| found[1].to_owned())
         .collect()
+}
+
+// Python's re word class includes alphanumerics and underscores, but not
+// combining marks. Keep regex matching and boundary checks separate.
+fn python_word(ch: char) -> bool {
+    static WORD: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"[\p{L}\p{N}_]").expect("Python word character"));
+    WORD.is_match(ch.encode_utf8(&mut [0; 4]))
 }
 
 fn ticket_matches(
@@ -200,10 +212,19 @@ fn ticket_matches(
     named: &BTreeSet<String>,
     linked: &BTreeSet<String>,
 ) -> Vec<(String, String)> {
-    let ticket = Regex::new(r"\b([A-Z][A-Z0-9]+)-(\d+)\b").expect("ticket regex");
+    let ticket = Regex::new(r"([A-Z][A-Z0-9]+)-(\d+)").expect("ticket regex");
     ticket
         .captures_iter(value)
         .filter_map(|found| {
+            let key = found.get(0)?;
+            if value[..key.start()]
+                .chars()
+                .next_back()
+                .is_some_and(python_word)
+                || value[key.end()..].chars().next().is_some_and(python_word)
+            {
+                return None;
+            }
             let prefix = found[1].to_owned();
             let accepted = if named.is_empty() {
                 (!STANDARDS.contains(&prefix.as_str())
@@ -241,14 +262,73 @@ pub fn keys(title: &str, repo: &str, link: &str, project: &str, entries: &[Value
     out.into_iter().map(|value| value.to_lowercase()).collect()
 }
 
-fn compile_pattern(pattern: &str) -> std::result::Result<glob::Pattern, glob::PatternError> {
-    let mut joined = String::with_capacity(pattern.len());
-    for ch in pattern.to_lowercase().chars() {
-        if ch != '*' || !joined.ends_with('*') {
-            joined.push(ch);
+/// Compile the fnmatch syntax Python uses for configured priority keys.
+fn compile_pattern(pattern: &str) -> std::result::Result<Regex, regex::Error> {
+    use std::fmt::Write;
+
+    let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
+    let mut regex = String::from(r"(?s:\A");
+    let mut cursor = 0;
+    while let Some(&ch) = pattern.get(cursor) {
+        cursor += 1;
+        match ch {
+            '*' => {
+                regex.push_str(".*");
+                while pattern.get(cursor) == Some(&'*') {
+                    cursor += 1;
+                }
+            }
+            '?' => regex.push('.'),
+            '[' => {
+                let negated = pattern.get(cursor) == Some(&'!');
+                let start = cursor + usize::from(negated);
+                let search = start + usize::from(pattern.get(start) == Some(&']'));
+                let close = pattern.get(search..).and_then(|tail| {
+                    tail.iter()
+                        .position(|&ch| ch == ']')
+                        .map(|offset| search + offset)
+                });
+                let Some(close) = close else {
+                    regex.push_str(r"\[");
+                    continue;
+                };
+                let mut class = String::new();
+                let mut at = start;
+                while at < close {
+                    let first = pattern[at];
+                    if at + 2 < close && pattern[at + 1] == '-' {
+                        let last = pattern[at + 2];
+                        if first <= last {
+                            write!(
+                                &mut class,
+                                r"\x{{{:x}}}-\x{{{:x}}}",
+                                first as u32, last as u32
+                            )
+                            .expect("write to string");
+                        }
+                        at += 3;
+                    } else {
+                        write!(&mut class, r"\x{{{:x}}}", first as u32).expect("write to string");
+                        at += 1;
+                    }
+                }
+                cursor = close + 1;
+                if class.is_empty() {
+                    regex.push_str(if negated { "." } else { r"[\s&&\S]" });
+                } else {
+                    regex.push('[');
+                    if negated {
+                        regex.push('^');
+                    }
+                    regex.push_str(&class);
+                    regex.push(']');
+                }
+            }
+            literal => write!(&mut regex, r"\x{{{:x}}}", literal as u32).expect("write to string"),
         }
     }
-    glob::Pattern::new(&joined)
+    regex.push_str(r"\z)");
+    Regex::new(&regex)
 }
 
 /// The native planner must use the whole ranking or hand it over.
@@ -263,7 +343,7 @@ pub fn matching(keys: &[String], entries: &[Value]) -> Option<Value> {
     for entry in entries {
         for pattern in crate::strings(field(entry, "match")) {
             if let Ok(pattern) = compile_pattern(&pattern) {
-                if keys.iter().any(|key| pattern.matches(key)) {
+                if keys.iter().any(|key| pattern.is_match(key)) {
                     return Some(entry.clone());
                 }
             }

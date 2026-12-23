@@ -549,7 +549,7 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 let Canon::Str(item) = mget(r, "item")? else {
                     return None;
                 };
-                match decide_notice(ctx, &stamp, item, action)? {
+                match decide_notice(ctx, item, action)? {
                     Ok(stale) => stale,
                     Err(failure) => return Some(Err(failure)),
                 }
@@ -621,12 +621,7 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
 }
 
 /// A native inbox decision. True means the inbox already held a decision.
-fn decide_notice(
-    ctx: &Context,
-    stamp: &str,
-    id: &str,
-    action: &str,
-) -> Option<Result<bool, (u16, String)>> {
+fn decide_notice(ctx: &Context, id: &str, action: &str) -> Option<Result<bool, (u16, String)>> {
     let action = if action == "accept" {
         inbox::Action::Accept
     } else {
@@ -650,7 +645,8 @@ fn decide_notice(
         }
         Ok(())
     };
-    let decision = inbox::decide_checked(&store, &ctx.root, stamp, id, action, check);
+    let clock = || Ok(iso_seconds(crate::token::local_now(ctx)));
+    let decision = inbox::decide_checked(&store, &ctx.root, clock, id, action, check);
     if stale {
         return Some(Ok(true));
     }

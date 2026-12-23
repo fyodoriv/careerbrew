@@ -187,6 +187,14 @@ fn day_results_refuses_what_it_cannot_match() {
 }
 
 #[test]
+fn results_leave_week_dates_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&EMPTY);
+    let args = ["day", "results", "--date", "2026-W47-4"];
+    common::assert_refused_unwritten(&home, &args, "week date");
+}
+
+#[test]
 fn damaged_results_report_recovery_without_rewriting_the_log() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -1797,11 +1805,9 @@ fn results_sort_by_instant_and_keep_undated_rows_private_on_a_pipe() {
 }
 
 #[test]
-fn results_defer_local_gaps_folds_and_dates_outside_python_years() {
+fn results_defer_dates_outside_python_years() {
     strict(NOW);
     for (zone, at) in [
-        ("America/Toronto", "2026-11-01T01:30:00"),
-        ("America/Toronto", "2026-03-08T02:30:00"),
         ("Etc/GMT-14", "9999-12-30T23:30:00-23:59"),
         ("Etc/GMT+12", "0001-01-02T00:30:00+23:59"),
     ] {

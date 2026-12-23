@@ -9,9 +9,8 @@
 //! Each `say` text is redacted as Python does it (`Said`); the terms are
 //! read before any write.
 //!
-//! Readers refuse (exit 64, Python runs it) when Python could
-//! show business text under a plugin policy, when the
-//! clock is a form the two sides read differently (`rust16::pin_clock`),
+//! Readers refuse (exit 64, Python runs it) when the clock
+//! is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
 //! `step`) are served by `rust16`.
@@ -53,24 +52,19 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
-    let reads_business = name == "day.results" && args.flag("show");
-    if reads_business
-        && careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?
-    {
-        return None;
-    }
     let json = args.flag("json");
     match name {
         // The readers print one `say` text per row: the guarded form.
         "day.results" => {
-            let result = results(args, ctx)?;
+            let (result, shown) = results(args, ctx, &terms)?;
             if result.code != 0 {
                 return Some(result);
             }
-            let result = super::said(result, &terms, Said::Unknown)?;
+            let result = if shown {
+                result
+            } else {
+                super::said(result, &terms, Said::Unknown)?
+            };
             if !ctx.root.join("day").is_dir() {
                 super::rust24::make_dirs(&ctx.root, &["day"])?;
             }
@@ -184,10 +178,15 @@ fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+fn results(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(Outcome, bool)> {
+    let visible = if ctx.terminal() {
+        ctx.shows_business()?
+    } else {
+        args.flag("show") && ctx.business_visibility()?
+    };
+    let show = args.flag("show") && visible;
     // Python cannot print a stored kind where stdout is not UTF-8.
-    if show && !super::unowned::utf8_stdout() {
+    if visible && !super::unowned::utf8_stdout() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -215,27 +214,33 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             careerbrew_vault::atomic::StoreError::Vault
             | careerbrew_vault::atomic::StoreError::NoKey,
         ) if !vault.key_file.try_exists().ok()? => {
-            return missing_results_key(ctx);
+            return Some((missing_results_key(ctx)?, false));
         }
-        Err(_) => return Some(results_recovery()),
+        Err(_) => return Some((results_recovery(), false)),
     };
     let Some((count, summary)) = result_summary(&rows) else {
-        return Some(results_recovery());
+        return Some((results_recovery(), false));
     };
     let mut stdout = format!(
         "results of {day}: {} item(s): {}\n",
         count,
         if summary.is_empty() { "none" } else { &summary }
     );
-    if show && args.flag("show") {
+    if show {
         if args.text("date").is_some() {
             super::rust16::zone_settings(root)?;
         }
-        result_titles(&rows, careerbrew_tutor::local_zone(root), &mut stdout)?;
+        stdout = super::say_text(stdout.strip_suffix('\n')?, terms);
+        result_titles(
+            &rows,
+            careerbrew_tutor::local_zone(root),
+            terms,
+            &mut stdout,
+        )?;
     } else if args.flag("show") {
         stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
-    Some(out(stdout, 0))
+    Some((out(stdout, 0), show))
 }
 
 fn results_recovery() -> Outcome {
@@ -245,34 +250,33 @@ fn results_recovery() -> Outcome {
     )
 }
 
-fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Option<()> {
-    use chrono::{DateTime, Datelike, NaiveDateTime};
+fn result_titles(
+    rows: &[Canon],
+    zone: chrono_tz::Tz,
+    terms: &[String],
+    stdout: &mut String,
+) -> Option<()> {
+    use careerbrew_workexec::{parse_iso, Stamp};
+    use chrono::{Datelike, Offset};
     let mut timed = Vec::with_capacity(rows.len());
     for row in rows {
         let Canon::Map(pairs) = row else { return None };
         let text = stored_text(lookup(pairs, "at").ok()?)?;
-        // Python puts undated rows first. Defer unfamiliar date forms and
-        // ambiguous local times before printing anything.
+        // Python puts undated rows first and uses fold=0 for a repeated hour.
         let at = if !text.bytes().any(|c| c.is_ascii_digit()) {
             None
-        } else if super::rust16::stamp_form(text)? {
-            Some(
-                DateTime::parse_from_rfc3339(text)
-                    .ok()?
-                    .with_timezone(&zone),
-            )
         } else {
-            let format = if text.len() == 16 {
-                "%Y-%m-%dT%H:%M"
-            } else {
-                "%Y-%m-%dT%H:%M:%S%.f"
-            };
-            Some(
-                NaiveDateTime::parse_from_str(text, format)
-                    .ok()?
-                    .and_local_timezone(zone)
-                    .single()?,
-            )
+            Some(match parse_iso(text)? {
+                Stamp::Aware(at) => at.with_timezone(&zone).fixed_offset(),
+                Stamp::Naive(at) => match at.and_local_timezone(zone).earliest() {
+                    Some(local) => local.fixed_offset(),
+                    None => {
+                        // Python's fold=0 keeps the wall time and uses the offset before the gap.
+                        let (_, prior) = chrono_tz::GapInfo::new(&at, &zone)?.begin?;
+                        at.and_local_timezone(prior.fix()).single()?
+                    }
+                },
+            })
         };
         if at.is_some_and(|local| !(1..=9999).contains(&local.year())) {
             return None;
@@ -287,7 +291,13 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
             Some(Canon::Str(title)) => title.as_str(),
             _ => return None,
         };
-        if kind.chars().chain(title.chars()).any(char::is_control) {
+        if kind.chars().any(char::is_control)
+            || title.char_indices().any(|(i, c)| match c {
+                '\n' | '\t' => false,
+                '\r' => !title[i + 1..].starts_with('\n'),
+                _ => c.is_control(),
+            })
+        {
             return None;
         }
         timed.push((at, kind, title));
@@ -297,7 +307,10 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
         let when = at
             .map(|t| t.format("%H:%M").to_string())
             .unwrap_or_default();
-        stdout.push_str(&format!("- {when} [{kind}] {title}\n"));
+        stdout.push_str(&super::say_text(
+            &format!("- {when} [{kind}] {title}"),
+            terms,
+        ));
     }
     Some(())
 }
@@ -698,9 +711,10 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => careerbrew_workday::today().to_string(),
     };
     let file = args.text("file")?;
-    if file.is_empty() || file.starts_with('~') {
+    if file.is_empty() {
         return None;
     }
+    let file = crate::events::expand_user(file, std::env::var("HOME").ok())?;
     // `Path.read_text(encoding="utf-8")`: a read or decode error is
     // Python's to report.
     let bytes = std::fs::read(file).ok()?;

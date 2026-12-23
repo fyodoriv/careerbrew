@@ -856,7 +856,15 @@ fn work_commands_refuse_what_they_do_not_port() {
         ),
     ];
     for (words, label) in &refused {
-        check(&home, words, false, label);
+        check(
+            &home,
+            words,
+            matches!(
+                *label,
+                "work.claim.take: held by another session" | "work.agent.event: a non-ASCII title"
+            ),
+            label,
+        );
     }
     let unknown = vec![
         "work",
