@@ -12624,6 +12624,7 @@ It sends the value to the Keychain tool through stdin without including the valu
 - **Anchor**: Setup and storage handover inventory (2026), issue #1834.
 
 The Git installer checks an SSH-signed annotated tag against the trusted signer before selecting its commit.
+The installer uses the shared plugin lock path when it locks the data directory.
 Refresh checks the stored tag object ID again. A moved tag fails before the installed copy changes.
 A fresh Git-backed install and reinstallation of one compatible plugin reuse the local installer and keep the original installation timestamp.
 
