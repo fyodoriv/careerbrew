@@ -542,9 +542,9 @@ and hyphens, up to 64 characters in total.
 <a name="metrics"></a>
 ### Opt-in team and field signals
 
-**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md).
+**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md). A company plugin can send anonymous counts to Splunk HEC (US-282, [plugin contract](plugins.md)).
 
 **Setup (3/5)** — Consent and role/policy eligibility.
 
 - **Actions** — `telemetry.status`, `telemetry.on`, `telemetry.off`, `telemetry.send`, `telemetry.users`, `telemetry.record-install`, `metrics.field`
-- **Stories** — `US-54`, `US-89`
+- **Stories** — `US-54`, `US-89`, `US-282`

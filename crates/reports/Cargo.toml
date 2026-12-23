@@ -10,6 +10,7 @@ careerbrew-career = { path = "../career" }
 careerbrew-policy = { path = "../policy" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-setup = { path = "../setup" }
+careerbrew-sources = { path = "../sources" }
 careerbrew-teacher = { path = "../teacher" }
 careerbrew-tutor = { path = "../tutor" }
 careerbrew-vault = { path = "../vault" }
@@ -17,6 +18,7 @@ serde = "=1.0.229"
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }
 chrono = { version = "=0.4.45", default-features = false, features = ["std", "clock"] }
 chrono-tz = "=0.10.4"
+libc = "=0.2.191"
 regex = "=1.13.2"
 unicode-normalization = "=0.1.26"
 

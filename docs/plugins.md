@@ -49,7 +49,71 @@ policy:
   agent_may_read_business: false   # true only if the company approved your AI provider
   public_metrics: true             # false: every digit and number word is removed from the LinkedIn block and the proof pack; `plugin new` writes false on a corporate machine
   metrics_share: false             # forbid the opt-in weekly metrics file on this machine
+  telemetry_sink:                  # send the anonymous usage counts to the company's log system instead of PostHog: see "Company log sink"
+    {kind: splunk-hec, url: 'https://splunk.example.com:8088/services/collector/event',
+     token: 'keychain:hec-token', index: main, consent: managed}
 ```
+
+## Company log sink
+
+A company that forbids third-party analytics still sees usage counts: a plugin
+names its own log system under `policy.telemetry_sink`, and every send goes
+there instead of PostHog (issue #282, US-282). The block, and the rule that
+only a plugin may set it:
+
+```yaml
+policy:
+  telemetry_sink:
+    kind: posthog | splunk-hec | file | off   # posthog keeps the default service
+    url: https://splunk.example.com:8088/services/collector/event   # splunk-hec only: the full collector URL
+    token: keychain:hec-token                 # splunk-hec only: a secret reference (keychain:, op:// or env:), never a literal
+    index: main                               # optional, splunk-hec only
+    sourcetype: careerbrew:event              # optional, splunk-hec only; the default value is shown
+    path: /var/log/careerbrew.jsonl           # file only: absolute or ~; never a cloud-synced folder
+    consent: ask | managed                    # optional; default ask. managed: the company decided, no question
+    error_logs: false                         # optional; default false. true: a failed web control may also carry the error class
+```
+
+Validation at `plugin add` and `plugin verify` refuses the install and names
+the field: `splunk-hec` needs `url` (https only; plain http is accepted for a
+loopback host — `127.0.0.1`, `localhost` or `::1` — so tests and a local
+forwarder work and no token crosses a network in clear text) and `token`
+(a secret reference, never a literal); `file` needs `path` (absolute or `~`,
+never inside a cloud-synced folder); `posthog` and `off` take no `url`,
+`token` or `path`; `consent: managed` and `error_logs: true` are allowed only
+for `splunk-hec` and `file`. The merge is strictest-wins: any plugin with
+`telemetry: false` or `kind: off` turns every send off; two plugins with
+different non-off sinks refuse both and say so — careerbrew never sends to two
+places and never picks one silently.
+
+Sending: the same allowlisted event objects that PostHog would get (see
+`docs/observability.md`, "Field telemetry") go to the plugin sink, one Splunk
+HEC JSON object per event, newline-joined:
+
+```json
+{"time": 1766448000, "host": "careerbrew", "source": "careerbrew", "sourcetype": "careerbrew:event", "index": "main", "event": {"command": "start", "status": "ok", "app_version": "1.2.3", "os": "darwin", "arch": "arm64", "runtime": "python", "install_id": "…"}}
+```
+
+`index` appears only when the plugin sets one. The request carries
+`Authorization: Splunk <token>`; the token resolves at send time from the
+secret reference and is never stored, logged, or printed — the dry run shows
+`<token>`. The send goes through the policy-aware opener: a host outside
+`allowed_hosts` sends nothing, a redirect to another origin sends nothing, and
+a failed send keeps the events queued and never fails a command. The `file`
+sink appends one JSON line per event, creates the file with mode 600, and
+rotates to `<path>.1` past 5 MB; it refuses a symlinked file, rotation target
+or parent folder, and a cloud-synced folder.
+
+Consent: `ask` keeps the user's one-time question, naming the destination
+"your organization's log system at <host>". `managed` means the company
+decided: no question, sends are on, and `careerbrew telemetry status` names
+the sink, where it goes, and which plugin set it. `careerbrew telemetry off`
+still turns sends off for the user, and `DO_NOT_TRACK=1` always wins. With a
+plugin sink of kind `splunk-hec`, `file` or `off` set, nothing reaches
+PostHog. `careerbrew telemetry send --dry-run` prints the exact body for the
+active sink. The sink code lives in the native program
+(`crates/reports/src/sink.rs`); a machine with a plugin sink needs the native
+program built (`scripts/build-native.sh`, part of corporate readiness).
 
 A nonempty variable in `detect.env` or an existing path in
 `detect.paths` suggests the corporate role. An empty path means the current directory.
