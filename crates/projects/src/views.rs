@@ -789,13 +789,16 @@ pub fn rank(
     let mut out = Vec::new();
     for task in tasks {
         let pairs = map(task)?;
-        // `_migrate` rewrites an old `link`; Python does that.
-        if get(pairs, "link").is_some() {
-            return None;
-        }
         if get(pairs, "status").is_some() && text(pairs, "status") != Some("open") {
             continue;
         }
+        let migrated;
+        let pairs = if get(pairs, "link").is_some() {
+            migrated = migrate_rank_link(pairs)?;
+            migrated.as_slice()
+        } else {
+            pairs
+        };
         let Some(Canon::Str(id)) = get(pairs, "id") else {
             return None;
         };
@@ -901,4 +904,36 @@ pub fn rank(
             })
             .collect(),
     )
+}
+
+/// Read the old single task link in the order used by `priorities._migrate`.
+fn migrate_rank_link(pairs: &[(Canon, Canon)]) -> Option<Vec<(Canon, Canon)>> {
+    let mut task = pairs.to_vec();
+    let old = match get(pairs, "link")? {
+        Canon::Null => String::new(),
+        Canon::Str(old) => old.split_whitespace().collect::<Vec<_>>().join(" "),
+        _ => return None,
+    };
+    task.retain(|(key, _)| key != &s("link"));
+    if old.is_empty() {
+        return Some(task);
+    }
+    let links = match get(pairs, "links") {
+        None | Some(Canon::Null) => &[][..],
+        Some(Canon::List(links)) => links.as_slice(),
+        _ => return None,
+    };
+    let duplicate = links.iter().any(|link| match link {
+        Canon::Str(url) => *url == old,
+        Canon::Map(fields) => text(fields, "url") == Some(old.as_str()),
+        _ => false,
+    });
+    if !duplicate {
+        let first = row(vec![("label", s("")), ("url", s(&crate::chars(&old, 300)))]);
+        let kept = std::iter::once(first)
+            .chain(links.iter().cloned())
+            .collect();
+        set(&mut task, "links", Canon::List(kept));
+    }
+    Some(task)
 }

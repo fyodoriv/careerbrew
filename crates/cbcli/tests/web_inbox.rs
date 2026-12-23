@@ -331,6 +331,20 @@ fn two_accepts_at_once_both_land() {
 
 #[test]
 fn a_waiting_decision_checks_the_replaced_inbox_before_writing() {
+    waiting_decision("question-synthetic", |item| {
+        item["status"] = json!("unknown-synthetic-state");
+    });
+}
+
+#[test]
+fn a_waiting_decision_refuses_a_valid_replacement_of_its_target() {
+    waiting_decision("", |item| {
+        item["text"] = json!("A different valid suggestion");
+        item["data"]["task"] = json!("t003");
+    });
+}
+
+fn waiting_decision(id: &str, replace: impl FnOnce(&mut Value)) {
     let record = fixture();
     let (ids, _) = plain(&record);
     let home = Home::new(&record, "plain");
@@ -363,13 +377,13 @@ fn a_waiting_decision_checks_the_replaced_inbox_before_writing() {
     let mut inbox: Value =
         serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
             .unwrap();
-    let unrelated = inbox["items"]
+    let changed = inbox["items"]
         .as_array_mut()
         .unwrap()
         .iter_mut()
-        .find(|item| item["id"] == "question-synthetic")
+        .find(|item| item["id"] == if id.is_empty() { ids[0].as_str() } else { id })
         .unwrap();
-    unrelated["status"] = json!("unknown-synthetic-state");
+    replace(changed);
     home.write("day/inbox.json", &inbox.to_string());
     let before = home.files();
     drop(lock);

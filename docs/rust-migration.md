@@ -12253,6 +12253,12 @@ and does not run the Python handler again.
 
 The Work dashboard uses the same repeated-wildcard priority matching as
 Today. A saved rank such as `sync**` still applies to matching tasks.
+Work displays a legacy single task link without rewriting the task.
+Standup reads saved timestamps with a UTC suffix and fractional seconds.
+
+Inbox decisions compare the selected rows again under the inbox lock.
+If a selected row changed while the request waited, Today asks the user
+to reload and review the suggestion again before saving a decision.
 
 ## Real hand-overs to Python (#1602)
 

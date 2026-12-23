@@ -144,18 +144,28 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         })
     };
     let submitted_revision = revision();
+    let submitted = inbox::load(&store, root).ok()?.1;
+    let selected = if group { shown.as_slice() } else { std::slice::from_ref(&id) };
     let check = |items: &[&careerbrew_vault::canon::Canon]| {
         // The inbox lock covers the preflight and the decision. A writer that
         // finished while this request waited may have changed the rebuild input.
         let unavailable = Stop::Refuse("the day log cannot be rebuilt for this inbox decision");
+        let changed = || Stop::Raise {
+            class: "InboxChanged",
+            message: "the inbox changed while this request waited; reload Today and review the suggestion again".into(),
+        };
+        if selected.iter().any(|id| {
+            let has_id = |item: &careerbrew_vault::canon::Canon| cstr(item, "id") == Some(id);
+            submitted.iter().find(|item| has_id(item))
+                != items.iter().copied().find(|item| has_id(item))
+        }) {
+            return Err(changed());
+        }
         if daylog_web::ready().is_none() {
-            return Err(if revision() != submitted_revision {
-                Stop::Raise {
-                    class: "InboxChanged",
-                    message: "the inbox changed while this request waited; reload Today and review the suggestion again".into(),
-                }
-            } else {
+            return Err(if revision() == submitted_revision {
                 unavailable
+            } else {
+                changed()
             });
         }
         let changes_log = items
@@ -225,12 +235,10 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
-    if decision == inbox::Action::Reopen {
-        // The held lock covers the exact rows the view will read after reopen.
-        let view = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
-        careerbrew_web::views::canon_to_j(&view)?;
-        super::real::questions_in(&store, root, plan.items(), true)?;
-    }
+    // The held lock covers the exact inbox rows the view will read on commit.
+    let preview = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
+    careerbrew_web::views::canon_to_j(&preview)?;
+    super::real::questions_in(&store, root, plan.items(), true)?;
     let item = canon_j(plan.item(&id)?)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));
