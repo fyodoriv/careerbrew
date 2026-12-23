@@ -676,11 +676,20 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
     assert_eq!(item["id"], "beh-conflict-1");
     assert_eq!(item["mode"], "review");
 
-    assert_refused_unwritten(
-        &home,
-        &["drill", "next", "--item", "beh-conflict-1"],
-        "explicit item with history",
+    let explicit = ["drill", "next", "--item", "beh-conflict-1", "--json"];
+    let (seen, _) = compare_live(&sealed, &explicit, true, "learn a due item again");
+    let item: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+    assert_eq!(item["id"], "beh-conflict-1");
+    assert_eq!(item["mode"], "learn");
+
+    let (seen, _) = compare_live(
+        &ai,
+        &["drill", "next", "--item", "arrays-two-pointers-1"],
+        true,
+        "explicit item ahead of a due card and an AI goal",
     );
+    assert!(seen.stdout.starts_with("[learn] arrays-two-pointers-1 "));
+    assert!(seen.stdout.contains("Lesson:"));
     let broken = prepare_setup(&Setup {
         id: "missing-drill-score",
         cli: &[],
@@ -691,6 +700,45 @@ fn drill_history_selects_a_review_then_a_weaker_topic() {
         ],
     });
     assert_refused_unwritten(&broken, next, "invalid attempt");
+    compare_live(
+        &broken,
+        &explicit,
+        true,
+        "explicit item ignores a broken attempt",
+    );
+}
+
+#[test]
+fn requesting_a_drill_skips_scheduling_and_leaves_history_alone() {
+    let home = prepare_setup(&Setup {
+        id: "explicit-drill",
+        cli: &[],
+        files: &[(".plaintext", ""), ("tutor/cards.json", "unreadable")],
+    });
+    let args = ["drill", "next", "--item", "beh-conflict-1"];
+    let (lesson, _) = compare_live(&home, &args, true, "incomplete history");
+    assert!(lesson.stdout.starts_with("[learn] beh-conflict-1 "));
+    assert!(!home.data.join("jobs").exists());
+    assert_eq!(
+        std::fs::read(home.data.join("tutor/cards.json")).unwrap(),
+        b"unreadable"
+    );
+    let (missing, _) = compare_live(
+        &home,
+        &["drill", "next", "--item", "no-such-drill"],
+        true,
+        "unknown item",
+    );
+    assert_eq!(missing.code, Some(1));
+    assert_eq!(
+        missing.stdout,
+        "unknown item (see `careerbrew drill list`)\n"
+    );
+    assert_refused_unwritten(
+        &home,
+        &["drill", "next"],
+        "automatic selection needs history",
+    );
 }
 
 #[test]
