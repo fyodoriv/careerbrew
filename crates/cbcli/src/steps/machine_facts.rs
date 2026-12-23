@@ -239,11 +239,7 @@ fn read_ladder(context: &Context, path: &Path) -> Option<Value> {
         Canon::Null => json!({}),
         value => value::from_canon(&value),
     };
-    let data = careerbrew_career::promo::validate_ladder(&data).ok()?;
-    if has_float(&data) {
-        return None;
-    }
-    Some(data)
+    careerbrew_career::promo::validate_ladder(&data).ok()
 }
 
 /// `promo.ladders()`: base, plugin, then user ladders by id, each with its
@@ -251,6 +247,22 @@ fn read_ladder(context: &Context, path: &Path) -> Option<Value> {
 pub(super) fn ladders(
     ctx: &Ctx,
     plugins: &[Installed],
+) -> Option<std::collections::BTreeMap<String, Value>> {
+    read_ladders(ctx, plugins, false)
+}
+
+/// Sync only reads the ladder ID and levels; it does not render its weights.
+pub(super) fn ladders_for_sync(
+    ctx: &Ctx,
+    plugins: &[Installed],
+) -> Option<std::collections::BTreeMap<String, Value>> {
+    read_ladders(ctx, plugins, true)
+}
+
+fn read_ladders(
+    ctx: &Ctx,
+    plugins: &[Installed],
+    allow_weights: bool,
 ) -> Option<std::collections::BTreeMap<String, Value>> {
     let context = Context::from_env().ok()?;
     let mut found: Vec<(String, PathBuf)> = Vec::new();
@@ -288,6 +300,9 @@ pub(super) fn ladders(
     let mut out = std::collections::BTreeMap::new();
     for (origin, path) in found {
         let mut data = read_ladder(&context, &path)?;
+        if !allow_weights && has_float(&data) {
+            return None;
+        }
         let id = data.get("id")?.as_str()?.to_owned();
         data["origin"] = Value::String(origin);
         out.insert(id, data);

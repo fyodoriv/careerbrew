@@ -653,55 +653,97 @@ test "$line" = "add-generic-password -U -s synth-service -a synth-user -w fixtur
 "#,
         )],
     );
-    let (mut master, slave) = terminal_pair();
-    let mut command = Command::new(BIN);
-    base(&mut command, &home);
-    command
-        .args(["secret", "set", "synth-service"])
-        .env("USER", "synth-user")
-        .stdin(slave.try_clone().unwrap())
-        .stdout(slave.try_clone().unwrap())
-        .stderr(Stdio::from(slave.try_clone().unwrap()));
-    // SAFETY: this closure calls only async-signal-safe libc operations on
-    // the child's stdin to give it the synthetic terminal.
-    unsafe {
-        command.pre_exec(|| {
-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    let mut child = command.spawn().unwrap();
-    drop(command);
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        // SAFETY: tcgetattr initializes the termios for the open PTY.
-        let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
-        assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
-        if attrs.c_lflag & libc::ECHO == 0 {
-            break;
+    let args = ["secret", "set", "synth-service"];
+    let read_terminal = |mut command: Command, code, answer| {
+        common::restore(&home);
+        let (mut master, slave) = terminal_pair();
+        command
+            .env("USER", "synth-user")
+            .stdin(slave.try_clone().unwrap())
+            .stdout(slave.try_clone().unwrap())
+            .stderr(Stdio::from(slave.try_clone().unwrap()));
+        // SAFETY: this closure calls only async-signal-safe libc operations on
+        // the child's stdin to give it the synthetic terminal.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
         }
-        if std::time::Instant::now() >= deadline {
+        let mut child = command.spawn().unwrap();
+        drop(command);
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            // SAFETY: tcgetattr initializes the termios for the open PTY.
+            let mut attrs = unsafe { std::mem::zeroed::<libc::termios>() };
+            assert_eq!(unsafe { libc::tcgetattr(slave.as_raw_fd(), &mut attrs) }, 0);
+            if attrs.c_lflag & libc::ECHO == 0 {
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("the secret prompt did not disable terminal echo");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        master.write_all(b"fixture-only-value\n").unwrap();
+        drop(slave);
+        let status = child.wait_timeout(Duration::from_secs(5)).unwrap();
+        if status.is_none() {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("the secret prompt did not disable terminal echo");
         }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    master.write_all(b"fixture-only-value\n").unwrap();
-    drop(slave);
-    let status = child.wait_timeout(Duration::from_secs(5)).unwrap();
-    if status.is_none() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    assert_eq!(status.and_then(|status| status.code()), Some(0));
-    let mut output = String::new();
-    if let Err(error) = master.read_to_string(&mut output) {
-        assert_eq!(error.raw_os_error(), Some(libc::EIO));
-    }
-    assert!(output.contains("value for synth-service (input hidden): "));
-    assert!(output.contains("stored as keychain:synth-service"));
-    assert!(!output.contains("fixture-only-value"));
+        assert_eq!(status.and_then(|status| status.code()), Some(code));
+        let mut output = String::new();
+        if let Err(error) = master.read_to_string(&mut output) {
+            assert_eq!(error.raw_os_error(), Some(libc::EIO));
+        }
+        assert!(output.contains("value for synth-service (input hidden): "));
+        assert!(output.contains(answer), "{output:?}");
+        assert!(!output.contains("fixture-only-value"));
+        let events: Vec<_> = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+            .unwrap()
+            .lines()
+            .map(common::normalize)
+            .collect();
+        let mut files = Vec::new();
+        common::walk(&home.data, &home.data, &mut files);
+        files.sort();
+        (output, events, files)
+    };
+
+    let compare = |code, answer| {
+        let mut native = Command::new(BIN);
+        base(&mut native, &home);
+        native.args(args);
+        let got = read_terminal(native, code, answer);
+        // Recorded replay has no Python. The regular hosted suite runs both.
+        if common::repo().join(".venv/bin/python").is_file() {
+            let mut python = common::python(&home, &args);
+            python.env("CAREERBREW_NATIVE", "off");
+            assert_eq!(got, read_terminal(python, code, answer));
+        }
+    };
+    compare(0, "stored as keychain:synth-service");
+
+    let saved = home._dir.path().join("snap/data");
+    let plugin = saved.join("plugins/acme");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(
+        plugin.join("careerbrew-plugin.yaml"),
+        "name: acme\nversion: '1'\npolicy:\n  secret_backends: [op]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        saved.join("plugins.lock.json"),
+        r#"{"plugins":{"acme":{}}}"#,
+    )
+    .unwrap();
+    compare(
+        2,
+        "secret backend keychain is not allowed by plugin policy (allowed: ['op'])",
+    );
 }

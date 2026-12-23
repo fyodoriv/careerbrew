@@ -422,19 +422,7 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let sources = super::super::rust28b2_collect::evidence_sources(root, &store, &plan.installed)?;
     let is_kind = |source: &Canon, wanted| matches!(super::get(source, "kind"), Some(Canon::Str(kind)) if kind == wanted);
     let slack_source = sources.iter().any(|(_, source)| is_kind(source, "slack"));
-    let outlook = sources
-        .into_iter()
-        .filter(|(_, source)| is_kind(source, "outlook"))
-        .map(|(_, source)| match source {
-            Canon::Map(fields) => Some(fields),
-            _ => None,
-        })
-        .collect::<Option<_>>()?;
     let refresh_started = Arc::new(AtomicBool::new(false));
-    let outlook = careerbrew_day::loader::Outlook {
-        sources: outlook,
-        refresh_started: Arc::clone(&refresh_started),
-    };
     let mut claim_failed = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
@@ -496,7 +484,14 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     };
     let file_ok =
         |rel: &str| end_file_ok(rel) || configured_file(rel) || (by_clock && clock_loop_file(rel));
-    let saved = daylog::save_for_end(ctx, wall, cfg, outlook, &file_ok, check);
+    let saved = daylog::save_for_end(
+        ctx,
+        wall,
+        cfg,
+        Arc::clone(&refresh_started),
+        &file_ok,
+        check,
+    );
     if claim_failed || (saved.is_none() && refresh_started.load(Ordering::Relaxed)) {
         return failed();
     }

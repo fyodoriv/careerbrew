@@ -1,0 +1,4 @@
+{
+  "/api/overview": "{\"role\": \"personal\", \"plugins\": [{\"name\": \"sample\", \"version\": \"1.0.0\", \"extends\": null}], \"watcher\": {\"state\": \"off\", \"running\": false, \"reloads\": 0, \"today\": {}}}",
+  "/api/inbox": "{\"inbox\": [{\"id\": \"synthetic-proposal\", \"status\": \"open\", \"type\": \"proposal\", \"kind\": \"new-task\", \"text\": \"Review the sample\", \"why\": \"Synthetic assignment\", \"data\": {\"title\": \"Sync plan\"}, \"what\": \"New task: Sync plan\", \"accept\": \"Adds this task to Week (priority 3, value 3, 1 hour, source: proposal), so the planner can schedule it.\", \"dismiss\": \"Nothing changes; this suggestion is hidden and does not come back. No task is added.\", \"added_by\": \"careerbrew: Jira, a ticket assigned to you\", \"links\": [], \"lands\": {\"label\": \"Week\", \"url\": \"#/week\"}, \"project\": \"sync\", \"priority\": 1}], \"groups\": [], \"expired\": []}"
+}

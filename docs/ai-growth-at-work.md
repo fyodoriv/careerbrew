@@ -35,6 +35,8 @@ It opens one session named `AI lessons` and keeps it all day.
 Each step is short: a lesson, an exercise, a card or a drill.
 You give the answers. The agent never answers for you.
 `/work teach` starts the lesson at any time.
+You get one drill a week. After the last AI exercise you get one a day, through all of system design.
+A repeat and a new drill take turns. No other subject starts.
 
 ## 4. The three morning lines
 

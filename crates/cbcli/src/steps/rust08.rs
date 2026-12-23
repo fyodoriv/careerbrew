@@ -162,7 +162,8 @@ fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return None;
     }
     let path = key_path()?;
-    if !ctx.root.is_absolute() || !key_path_is_writable(&path, ctx) {
+    let destination = careerbrew_vault::keyfile::file_destination(&path).ok()?;
+    if !ctx.root.is_absolute() || !key_path_is_writable(&destination, ctx) {
         return super::said(super::recovery(KEY_RECOVERY), terms, Said::One);
     }
     let corporate = corporate(ctx)?;
@@ -170,7 +171,7 @@ fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         "pairing key written to {} (not printed: stdout is not a terminal). Copy it to your password manager yourself.",
         path.to_str()?
     );
-    let key = match careerbrew_vault::sync::pair_init(&path, &ctx.root) {
+    let key = match careerbrew_vault::sync::pair_init(&destination, &ctx.root) {
         Ok(key) => key,
         Err(_) => return super::said(super::recovery(KEY_RECOVERY), terms, Said::One),
     };
@@ -342,10 +343,7 @@ fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let path = key_path()?;
-    let destination = match std::fs::symlink_metadata(&path) {
-        Ok(meta) if meta.is_symlink() => std::fs::canonicalize(&path).ok()?,
-        _ => path.clone(),
-    };
+    let destination = careerbrew_vault::keyfile::file_destination(&path).ok()?;
     if !ctx.root.is_absolute()
         || careerbrew_vault::keyfile::require_outside_data_root(&destination, &ctx.root).is_err()
         || !writable_shape(&destination)

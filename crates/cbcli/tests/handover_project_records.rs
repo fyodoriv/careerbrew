@@ -140,22 +140,7 @@ fn two_waiting_agent_writers_keep_both_events() {
 
     // Both children must open the lock while the parent still holds it.
     // At that point, the old implementation has read the same empty log twice.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let waiting = loop {
-        if writers.iter_mut().all(|child| {
-            fs::read_dir(format!("/proc/{}/fd", child.id()))
-                .into_iter()
-                .flatten()
-                .filter_map(Result::ok)
-                .any(|fd| fs::read_link(fd.path()).ok().as_ref() == Some(&lock_path))
-        }) {
-            break true;
-        }
-        if std::time::Instant::now() >= deadline {
-            break false;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    };
+    let waiting = wait_for_lock(&lock_path, &writers);
     drop(lock);
     let statuses = writers.each_mut().map(|child| child.wait().unwrap().code());
     assert!(waiting, "both writers must reach the same lock");
@@ -169,4 +154,83 @@ fn two_waiting_agent_writers_keep_both_events() {
         .collect();
     agents.sort_unstable();
     assert_eq!(agents, ["first", "second"]);
+}
+
+#[cfg(target_os = "linux")]
+fn wait_for_lock(path: &Path, children: &[std::process::Child]) -> bool {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        if children.iter().all(|child| {
+            fs::read_dir(format!("/proc/{}/fd", child.id()))
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .any(|fd| fs::read_link(fd.path()).is_ok_and(|held| held == path))
+        }) {
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_waiting_claim_rechecks_the_expiry_under_the_lock() {
+    let home = used_home();
+    let root = home.path().join("data");
+    let path = root.join("work/sessions.json");
+    let lock_path = careerbrew_vault::lock::lock_path(&path);
+    let lock = careerbrew_vault::lock::acquire_exact(&lock_path).unwrap();
+    let now = chrono::Utc::now();
+    let expires = now + chrono::Duration::seconds(6);
+    let days = now.date_naive();
+    fs::write(root.join("work/projects.yaml"), "projects: {sample: {}}\n").unwrap();
+    let row = |id: &str| {
+        serde_json::json!({
+            "day": days.to_string(), "ended": "", "id": id, "project": "sample",
+            "started": now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+        })
+    };
+    fs::write(
+        &path,
+        serde_json::json!({
+            "sessions": [row("holder"), row("waiter")],
+            "claims": [{
+                "resource": "file:notes.md", "session": "holder",
+                "at": now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+                "until": expires.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+            }],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut child = [native(&root)
+        .env_remove("CAREERBREW_NOW")
+        .args([
+            "work",
+            "claim",
+            "take",
+            "file:notes.md",
+            "--session",
+            "waiter",
+        ])
+        .spawn()
+        .unwrap()];
+    let waited_before_expiry = wait_for_lock(&lock_path, &child) && chrono::Utc::now() < expires;
+    if let Ok(wait) = (expires - chrono::Utc::now()).to_std() {
+        std::thread::sleep(wait + std::time::Duration::from_millis(100));
+    }
+    drop(lock);
+    let status = child[0].wait().unwrap();
+    assert!(
+        waited_before_expiry,
+        "claim command must wait on the lock before expiry"
+    );
+    assert!(status.success(), "{status:?}");
+    let records: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(records["claims"][0]["session"], "waiter");
 }

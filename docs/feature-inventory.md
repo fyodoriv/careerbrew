@@ -62,7 +62,7 @@ With a study goal and no tasks yet, `day plan` and `day next` can schedule study
 
 Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
-The native planner and work focus use the selected team's work hours and days when there is no personal override.
+The native planner and work focus use the selected team's work hours, work days, and project priorities when there is no personal override.
 
 The native PM grade uses the selected team's target level on the generic ladder and keeps the command's usual output visibility.
 
@@ -176,7 +176,7 @@ The native LinkedIn draft uses the plugin’s public metrics policy.
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
 
-Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default.
+Native priority commands use saved project links and daily work results in their counts. A saved ranking takes precedence over a plugin or team default. The native ranking accepts simple bracket classes and repeated stars.
 `work project source --remove` prints a command that restores the last source removed from that project.
 On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
@@ -189,7 +189,7 @@ to replace a project's standing instructions.
 If another writer saves while `data edit work/projects.yaml` is open,
 the editor refuses the stale save. Reopen the file and apply the edit again.
 
-`work project check <name> --since` lists sources to read without changing their check times.
+`work project check <name> --since` lists sources to read without changing their check times. For a local document or memory source it checks the file timestamp.
 Rust can report unread sources, explicit references and remote sources when reading is off.
 
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
@@ -231,7 +231,7 @@ A dated count of plaintext results works even when linked settings need a key.
 
 `careerbrew work project update` keeps the latest 20 changes per project.
 The [native command](rust-migration.md#native-project-updates-1538-303) saves printable ASCII updates in plain and encrypted homes.
-Native project commands list populated records, report prep readiness, and apply saved gate and quiz results under the project lock. See [project tracking](integrations.md).
+Native project commands list populated records, respect business-read grants for lists and standing rules, and edit parent links and prep dates. They report prep readiness and apply gate and quiz results under the project lock. See [project tracking](integrations.md).
 
 **Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
@@ -251,7 +251,7 @@ Native gap and level views use the effective ladder and level from the selected 
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
 - **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
-- **Native ladder inputs** — Installed plugin ladders and inherited promotion settings.
+- **Native ladder inputs** — Installed plugin ladders, inherited promotion settings, and imports with Windows line endings.
 - **Web views** — `work`
 - **Stories** — `US-09`, `US-28`
 - **Skills** — `careerbrew-promo-research`
@@ -277,9 +277,13 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
-The native handoff can read existing promise links in project files written in YAML flow style. Work plans and the daily schedule use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
+The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Promise writers accept checked flow-style project files and can record a step or close a promise while a plugin is installed. A manual promise accepts compact and ISO week dates. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. Work plans also use the team's promotion target and show titles when the plugin policy allows them. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window. The `--show` flag includes failed proof titles and agent reasons when business text is visible.
 
 A native late catch-up that another pass already completed stays current.
+
+`careerbrew day next` can name a task that fits outside the saved plan. A terminal or an explicit plugin policy grant can show task titles, handoff text, focus details, and PM grade hints. A dated plan can use projects that have saved source links. Day next and Work focus list the oldest tracked sources before their planning advice.
+An explicit PM email preview uses the owner's recipient and the team's subject and opens as a draft in the mail app.
+A dated plan keeps its saved blocks when the work and duration stay the same. Closing a handoff promise preserves other project updates, and standup keeps notes saved while it builds the report.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
