@@ -1038,6 +1038,132 @@ fn a_second_task_gets_another_id() {
     assert_ne!(got.stdout, want.stdout);
 }
 
+#[test]
+fn concurrent_task_proposals_keep_their_ids_and_inbox_items() {
+    strict(NOW);
+    let home = plain("task-concurrent", &[]);
+    let work = home.data.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let version = || careerbrew_web::version::files_version(&home.data, &["work"]);
+    let empty = version();
+    let lock = work.join(".tasks.yaml.lock");
+    std::fs::write(&lock, "").unwrap();
+    assert_eq!(version(), empty);
+    let titles = ["Synthetic first task", "Synthetic second task"];
+    let children = titles.map(|title| {
+        let mut command = std::process::Command::new(BIN);
+        base(&mut command, &home);
+        command
+            .args(["work", "task", title, "--why", "Synthetic reason"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    });
+    let ids = children.map(|child| {
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        text.strip_prefix("proposed ")
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .to_owned()
+    });
+    assert_ne!(ids[0], ids[1]);
+
+    let text = std::fs::read_to_string(work.join("tasks.yaml")).unwrap();
+    let tasks = careerbrew_setup::value::yaml_read(&text).unwrap();
+    let tasks = tasks["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 2);
+    let inbox = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    let inbox: serde_json::Value = serde_json::from_str(&inbox).unwrap();
+    let items = inbox["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    for (id, title) in ids.iter().zip(titles) {
+        assert!(tasks
+            .iter()
+            .any(|task| task["id"] == id.as_str() && task["title"] == title));
+        assert!(items.iter().any(|item| item["data"]["task"] == id.as_str()));
+    }
+    let populated = version();
+    assert_ne!(populated, empty);
+    std::fs::write(lock, "unexpected lock contents").unwrap();
+    assert_ne!(version(), populated);
+}
+
+#[test]
+fn proposal_and_task_set_wait_for_the_same_task_file() {
+    use std::fs::OpenOptions;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    const SEED: &str = "tasks:\n- id: t001\n  title: Synthetic seed\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n";
+    let home = prepare_setup(&Setup {
+        id: "task-cross-writer",
+        cli: &[],
+        files: &[PLAIN, ("work/tasks.yaml", SEED)],
+    });
+    let path = home.data.join("work/tasks.yaml");
+    let lock = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(home.data.join("work/.tasks.yaml.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+
+    let spawn = |args: &[&str]| {
+        let mut command = Command::new(BIN);
+        base(&mut command, &home);
+        command.args(args).stdout(Stdio::piped()).spawn().unwrap()
+    };
+    let mut change = spawn(&["work", "task-set", "t001", "--impact", "5"]);
+    let mut proposal = spawn(&["work", "task", "Synthetic proposal", "--why", "Review"]);
+    let inbox = home.data.join("day/inbox.lock");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    // The proposal takes the inbox lock first. The edit only takes the task lock.
+    let reached_inbox = loop {
+        if let Ok(file) = std::fs::File::open(&inbox) {
+            if matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+                break true;
+            }
+        }
+        if proposal.try_wait().unwrap().is_some() || Instant::now() >= deadline {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    std::thread::sleep(Duration::from_millis(300));
+    let proposal_waited = proposal.try_wait().unwrap().is_none();
+    let change_waited = change.try_wait().unwrap().is_none();
+    let before = std::fs::read_to_string(&path).unwrap();
+    // The prior lock holder adds a change both commands must read after acquiring it.
+    std::fs::write(&path, SEED.replace("urgency: 3", "urgency: 4")).unwrap();
+    drop(lock);
+
+    for child in [proposal, change] {
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    assert!(
+        reached_inbox && proposal_waited,
+        "proposal skipped the task lock"
+    );
+    assert!(change_waited, "task-set skipped the task lock");
+    assert_eq!(before, SEED, "a task writer saved before it held the lock");
+
+    let text = std::fs::read_to_string(path).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&text).unwrap();
+    let tasks = saved["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 2);
+    assert_eq!(tasks[0]["id"], "t001");
+    assert_eq!(tasks[0]["impact"], 5);
+    assert_eq!(tasks[0]["urgency"], 4);
+    assert_eq!(tasks[1]["id"], "t002");
+    assert_eq!(tasks[1]["title"], "Synthetic proposal");
+}
+
 // ---------- wave 9: "work.promo" (its ladder errors) ----------
 
 #[test]

@@ -238,6 +238,33 @@ fn a_replay_checkout_is_not_counted_or_rewritten() {
 }
 
 #[test]
+fn bulk_transitions_keep_plain_logs_and_restore_data_bytes() {
+    let home = home();
+    let files = [
+        ("jobs/example.json", "{\"synthetic\": 1}\n", true),
+        ("logs/events.jsonl", "{}\n", false),
+        ("out/summary.md", "Synthetic report\n", false),
+    ];
+    for (rel, text, _) in files {
+        let path = home.root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    for (args, encrypting) in [
+        (&["data", "encrypt"][..], true),
+        (&["data", "decrypt", "--yes"][..], false),
+        (&["data", "encrypt"][..], true),
+    ] {
+        home.ok(args);
+        for (rel, text, sealable) in files {
+            let path = home.root.join(rel);
+            assert_eq!(sealed(&path), sealable && encrypting, "{rel}");
+            assert_eq!(home.read(&path), text, "{rel}");
+        }
+    }
+}
+
+#[test]
 fn decrypt_recovers_a_replay_that_was_sealed_before() {
     let home = home();
     let (_, [code, _, head]) = checkout(&home);

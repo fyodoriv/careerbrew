@@ -2,7 +2,6 @@ path,disposition,task,reason
 .cargo/config.toml,keep-native,rust-00,Native migration workspace source or build configuration
 Cargo.lock,keep-native,rust-00,Native migration workspace source or build configuration
 Cargo.toml,keep-native,rust-00,Native migration workspace source or build configuration
-evals/run.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 evals/run.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 hooks/pre-commit,port,rust-27,Executable hook/bootstrap; native tool must retain original policy and exit semantics
 hooks/pre-push,port,rust-27,Executable hook/bootstrap; native tool must retain original policy and exit semantics
@@ -776,7 +775,6 @@ tests/unit/test_rust_vault_base64_parity.py,port,rust-27,Synthetic Python and Ru
 xtask/tests/store_supervisor.rs,keep-native,rust-00,Synthetic store supervisor ownership and pipe controls
 xtask/tests/support/store_supervisor.rs,keep-native,rust-00,Synthetic-only store test supervisor
 xtask/src/bin/store_supervisor_fixture.rs,keep-native,rust-00,Synthetic fixed worker ownership fixture
-scripts/public-readiness.py,port,rust-27,Port the public-readiness surface checks with their count-only output
 scripts/public-readiness.sh,port,rust-27,Port the public-readiness entry point and its private pattern loading
 scripts/visual-pictures.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_redirect_host_policy.py,port,rust-27,Check a redirect obeys the host policy and keeps a token on its origin

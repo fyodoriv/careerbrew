@@ -478,3 +478,63 @@ fn project_approval_notes_stay_distinct_and_hidden_in_the_watch_list() {
         error.message
     );
 }
+
+#[test]
+fn release_reply_follows_the_latest_deploy_and_preserves_approval() {
+    let start = json!({"ts": "1", "text": "Deploy started."});
+    let rollback = json!({"ts": "2", "text": "Rolled back."});
+    let restart = json!({"ts": "3", "text": "Deploying again with the fix."});
+    for (messages, expected, keep) in [
+        (vec![start.clone()], "ack", true),
+        (vec![rollback.clone(), start.clone()], "reply", true),
+        (vec![restart, rollback, start.clone()], "ack", true),
+    ] {
+        let thread = drafts::messages(&json!({"messages": messages})).unwrap();
+        let reply = drafts::fit(&thread, Some("LGTM, thanks!"), None, None).unwrap();
+        assert_eq!(reply["kind"], expected, "{thread:?}");
+        assert_eq!(reply["keep_draft"], keep, "{thread:?}");
+    }
+
+    let thread = drafts::messages(&json!({"messages": [start]})).unwrap();
+    for (reason, valid) in [("x".repeat(200), true), ("x".repeat(201), false)] {
+        let result = drafts::fit(&thread, None, None, Some(&reason));
+        if valid {
+            assert_eq!(result.unwrap()["kind"], "stop");
+        } else {
+            assert!(result.is_err());
+        }
+    }
+}
+
+#[test]
+fn live_sessions_with_handoffs_still_count_at_the_cap() {
+    let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let (root, _restore) = sealed_home(scratch.path());
+    careerbrew_sessions::set_setting(&root, "work_session_cap", 13).unwrap();
+    for number in 1..=14 {
+        let project = format!("sample-{number}");
+        careerbrew_projects::projects::add(&root, &project, Default::default()).unwrap();
+        if number <= 13 {
+            let id = format!("session-{number}");
+            assert_eq!(
+                sessions::open_session(&root, &project, &id).unwrap()["id"],
+                id
+            );
+        }
+    }
+
+    sessions::write_handoff(&root, "session-1", "Continue the sample tomorrow", "").unwrap();
+    let before = sessions::load(&root).unwrap();
+    let refused = sessions::open_session(&root, "sample-14", "session-14").unwrap_err();
+    assert!(
+        refused.message.contains("13 of 13 sessions are live"),
+        "{refused:?}"
+    );
+    assert_eq!(sessions::load(&root).unwrap(), before);
+    sessions::end(&root, "session-1", false).unwrap();
+    assert_eq!(
+        sessions::open_session(&root, "sample-14", "session-14").unwrap()["id"],
+        "session-14"
+    );
+}
