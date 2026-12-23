@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PIN = "3efe58ea1e5fe4496008083a61e96b90eed124d4"
 EVENTS = ("day.inbox.suggest", "work.session", "workday.start", "workday.end", "report.write", "cli.error")
-FIELDS = ("event", "status", "source_kind", "checkouts", "traps", "signin", "command")
+FIELDS = ("event", "status", "source_kind", "checkouts", "traps", "signin", "command", "action", "ended", "stale")
 NOW = "2026-11-05T09:40:00+00:00"
 DAY = NOW[:10]
 GIT = {
@@ -134,6 +134,66 @@ def inputs():
     swept = {**home, "work/sessions.json": json.dumps({"sessions": sessions, "claims": []})}
     first.append(case("start-old-session", ["start"], swept))
     first.append(case("start-json-old-session", ["start", "--json"], swept))
+    # The handed-off session stays open while its agent runs, and while it
+    # holds a claim.
+    handed = {**home, "work/sessions.json": json.dumps({"sessions": sessions[:1], "claims": []})}
+    run = {"at": f"{DAY}T09:30:00+00:00", "agent": "claude-code", "run": "sess-done", "status": "running", "title": "Review", "url": "", "project": "Sample"}
+    first.append(case("start-session-agent-runs", ["start"], {**handed, "work/agents/events.jsonl": json.dumps(run) + "\n"}))
+    claim = {"resource": "pr:demo/demo#1", "session": "sess-done", "at": f"{DAY}T09:00:00+00:00", "until": f"{DAY}T12:00:00+00:00"}
+    claimed = {**home, "work/sessions.json": json.dumps({"sessions": sessions[:1], "claims": [claim]})}
+    first.append(case("start-session-claim", ["start"], claimed))
+    # A clean preflight, so only the failed sign-in probe keeps the browser
+    # step of the operator turn out of `ready`. A passed probe lets it in.
+    clean = {
+        **failed,
+        "plugins/demo/careerbrew-plugin.yaml": json.dumps({**manifest, "work_steps": [{**steps[0], "operatorTurn": True}, steps[1]]}),
+        "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead the mail.\n",
+        "../src/Agentfile.yaml": "workSteps: []\n",
+    }
+    signed_in = {**clean, "settings.yaml": clean["settings.yaml"].replace("/usr/bin/false", "/usr/bin/true")}
+    done = json.dumps(
+        {
+            "at": "",
+            "attempt": 0,
+            "ended": "",
+            "error_class": "",
+            "link": "",
+            "needs_you": "",
+            "next": "",
+            "retry": False,
+            "seconds": None,
+            "started": "",
+            "status": "done",
+            "step": "/careerbrew",
+            "summary": "",
+            "timed_out": False,
+            "verify": "",
+        },
+        sort_keys=True,
+    )
+    edit = [f"day/work-{DAY}.json", '"rows": []', f'"rows": [{done}]']
+    for name, files in (("check-browser-waits-for-signin", clean), ("check-browser-after-signin", signed_in)):
+        first.append(case(name, ["check", "--json"], files, before=morning, edit=edit))
+    # Yesterday's question from the plugin, rechecked by a command. The plugin
+    # was added without `--allow-exec`, so the command must not run.
+    question = {
+        "id": "q-demo",
+        "step": "/demo-notes",
+        "text": "Is the demo page up?",
+        "options": [],
+        "pick": "",
+        "createdAt": "2026-11-04T09:00:00+00:00",
+        "recheck": "/usr/bin/touch <base>/marker",
+        "source": "plugin:demo",
+        "closed": "",
+        "closedAt": "",
+    }
+    asked = {
+        **home,
+        "day/work-2026-11-04.json": json.dumps({"day": "2026-11-04", "handled": {}, "rows": [], "questions": [question]}),
+        "day/handoff-2026-11-04.json": json.dumps({"items": [{"id": "q-demo", "section": "questions", "text": "Is the demo page up?", "question": "q-demo"}]}),
+    }
+    first.append(case("start-plugin-recheck", ["start", "--json"], asked))
     seeded = {**home, "day/suggestions.jsonl": rows}
     first.append(case("suggest-again", suggest, seeded))
     return first
@@ -209,6 +269,11 @@ def answer(tree, scratch, case):
     day = [sys.executable, "-m", "careerbrew", "day"]
     for step in case.get("before", []):
         subprocess.run([*day, *step], cwd=tree, env=env, capture_output=True, check=True)
+    if "edit" in case:
+        name, old, new = case["edit"]
+        text = (home / name).read_text()
+        assert text.count(old) == 1, f"{case['name']}: {old}"
+        (home / name).write_text(text.replace(old, new))
     command = [*day, *case["args"]]
     if case.get("terminal"):
         code, stdout = on_terminal(command, cwd=tree, env=env)
