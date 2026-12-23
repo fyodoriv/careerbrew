@@ -349,6 +349,32 @@ fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -
     Some(Ok(answer))
 }
 
+/// A goal sent without `set_at` under a stored title keeps that goal's date,
+/// so an edit never restarts a `grow` ramp.
+fn kept_since(goal: &Value, stored: &[Canon]) -> Value {
+    let key = |title: &str| {
+        careerbrew_tutor::casefold(&title.split_whitespace().collect::<Vec<_>>().join(" "))
+    };
+    let mut goal = goal.clone();
+    let title = goal.get("title").and_then(Value::as_str).map(key);
+    if !truthy_json(goal.get("set_at")) {
+        let since = stored
+            .iter()
+            .find(|g| text_of(g, "title").map(key) == title)
+            .and_then(|g| text_of(g, "set_at"));
+        if let (Some(since), Some(fields)) = (since, goal.as_object_mut()) {
+            fields.insert("set_at".into(), Value::String(since.to_owned()));
+        }
+    }
+    goal
+}
+
+fn truthy_json(value: Option<&Value>) -> bool {
+    value
+        .and_then(Value::as_str)
+        .is_some_and(|text| !text.is_empty())
+}
+
 /// `goals.set_queue`.
 fn set_queue(
     ctx: &Context,
@@ -360,7 +386,7 @@ fn set_queue(
 ) -> Option<Answer> {
     let mut rows = queue
         .iter()
-        .map(|goal| clean(teacher, goal).map(Canon::Map))
+        .map(|goal| clean(teacher, &kept_since(goal, &data.queue)).map(Canon::Map))
         .collect::<Option<Vec<_>>>()?;
     let mut titles = HashSet::new();
     for row in &rows {

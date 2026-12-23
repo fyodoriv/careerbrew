@@ -326,6 +326,8 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
+    rows.extend(machine_facts::native_problem());
+
     let mut checks_rows = Vec::new();
     for row in &rows {
         checks_rows.push(CheckRow {

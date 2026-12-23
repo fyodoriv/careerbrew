@@ -386,6 +386,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "chrono-tz",
  "glob",
  "regex",
  "serde_json",
@@ -420,6 +421,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "unicode-normalization",
 ]
 
 [[package]]

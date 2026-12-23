@@ -385,7 +385,7 @@
             ".approvals.json.lock 0 cbf29ce484222325",
             "approvals.json 317"
           ],
-          "stdout": "approval 8d79f6a3 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show 8d79f6a3` and act only if approved.\n"
+          "stdout": "approval 0a62efc6 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show 0a62efc6` and act only if approved.\n"
         }
       },
       "start": "20cd1afc32c209464308ff72caa776a595170efcb41da3089408464427fc05cb"
@@ -411,7 +411,7 @@
             ".approvals.json.lock 0 cbf29ce484222325",
             "approvals.json 657"
           ],
-          "stdout": "approval 6351bde2 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show 6351bde2` and act only if approved.\nthe owner's notes on past requests (follow them):\n  - rejected: Synthetic deploy · ask later\n"
+          "stdout": "approval eaaa8670 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show eaaa8670` and act only if approved.\nthe owner's notes on past requests (follow them):\n  - rejected: Synthetic deploy · ask later\n"
         }
       },
       "start": "48a691f61c67863944b4b4983ec008693bc380b9e228b9561dc107577a43b3a7"
@@ -1351,5 +1351,5 @@
       "start": "8b26bfa1df43b7e52e0413debc23259d623ad115391220feb72169a776098aa6"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421"
 }
