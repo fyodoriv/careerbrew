@@ -220,9 +220,141 @@ struct GitSource {
 enum Want {
     Gh(Source),
     Git(GitSource),
-    Command,
+    Command(CommandSource),
     /// A connector (rust-29b): its kind and its map.
     Connector(String, Canon),
+}
+
+struct CommandSource {
+    origin: String,
+    argv: Option<Vec<String>>,
+    root: PathBuf,
+}
+
+fn command_source(
+    item: &Canon,
+    origin: &str,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<CommandSource> {
+    let name = origin.split_once(':').map_or(origin, |(_, name)| name);
+    let plugin = plugins.iter().find(|plugin| plugin.name == name);
+    let origin = origin.to_owned();
+    let Some(plugin) = plugin else {
+        return Some(CommandSource {
+            origin,
+            argv: None,
+            root: PathBuf::new(),
+        });
+    };
+    let argv = if careerbrew_setup::redaction::exec_allowed(plugin)? {
+        let Canon::Str(command) = get(item, "run")? else {
+            return None;
+        };
+        let argv = shlex::split(command)?;
+        if argv.first().is_none_or(String::is_empty) {
+            return None;
+        }
+        Some(argv)
+    } else {
+        None
+    };
+    Some(CommandSource {
+        origin,
+        argv,
+        root: plugin.root.clone(),
+    })
+}
+
+fn collect_command(src: &CommandSource, changed: &mut bool) -> Result<Vec<Canon>, String> {
+    let Some(argv) = &src.argv else {
+        return Err(format!(
+            "command sources from {} need `careerbrew plugin add <src> --allow-exec`",
+            src.origin
+        ));
+    };
+    // A plugin command can write files on its own. Never repeat it through
+    // the Python launcher, even when the command returns invalid data.
+    *changed = true;
+    let mut command = Command::new(&argv[0]);
+    command
+        .args(&argv[1..])
+        .current_dir(&src.root)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let (status, bytes) = crate::review_inventory::capture_bounded(
+        command,
+        std::time::Instant::now() + std::time::Duration::from_secs(120),
+        false,
+        careerbrew_sources::http::MAX_RESPONSE_BYTES as usize,
+    )
+    .map_err(|error| format!("plugin command failed: {error}"))?;
+    if !status.success() {
+        use std::os::unix::process::ExitStatusExt;
+        let code = status
+            .code()
+            .or_else(|| status.signal().map(|signal| -signal))
+            .unwrap_or(1);
+        return Err(format!("plugin command failed: exit {code}"));
+    }
+    let text = String::from_utf8(bytes).map_err(|_| "plugin command output is not UTF-8")?;
+    let name = src
+        .origin
+        .split_once(':')
+        .map_or(src.origin.as_str(), |(_, name)| name);
+    let mut rows = Vec::new();
+    for line in universal(&text)
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+    {
+        let mut row = careerbrew_vault::json_yaml::json_read(line)
+            .map_err(|_| "plugin command output is not valid JSON")?;
+        let id = match get(&row, "id") {
+            Some(Canon::Str(id)) => id.clone(),
+            Some(Canon::Int(id)) => id.to_string(),
+            _ => return Err(key_error("id")),
+        };
+        let title = match get(&row, "title") {
+            Some(Canon::Str(title)) => title.as_str(),
+            _ => "",
+        };
+        let mut tags: std::collections::BTreeSet<String> = tags_for(title).into_iter().collect();
+        if let Some(Canon::List(values)) = get(&row, "tags") {
+            for value in values {
+                let Canon::Str(tag) = value else {
+                    return Err("plugin command tags must be text".into());
+                };
+                tags.insert(tag.clone());
+            }
+        }
+        let Canon::Map(fields) = &mut row else {
+            return Err("plugin command row is not an object".into());
+        };
+        use careerbrew_vault::canon::insert;
+        if !fields
+            .iter()
+            .any(|(key, _)| *key == Canon::Str("kind".into()))
+        {
+            fields.push((Canon::Str("kind".into()), Canon::Str("external".into())));
+        }
+        insert(
+            fields,
+            Canon::Str("id".into()),
+            Canon::Str(format!("{name}:{id}")),
+        );
+        insert(
+            fields,
+            Canon::Str("tags".into()),
+            Canon::List(tags.into_iter().map(Canon::Str).collect()),
+        );
+        insert(
+            fields,
+            Canon::Str("origin".into()),
+            Canon::Str(src.origin.clone()),
+        );
+        rows.push(row);
+    }
+    Ok(rows)
 }
 
 fn source(item: &Canon, origin: &str) -> Option<Source> {
@@ -1063,7 +1195,7 @@ pub(super) fn work_collect(ctx: &Ctx) -> Option<Outcome> {
     collect(ctx, &mut refreshed).or_else(|| {
         refreshed.then(|| Outcome {
             stdout: String::new(),
-            stderr: "error: collection stopped after checking Outlook sign-in. Check the connector and collection inputs before retrying.\n".into(),
+            stderr: "error: collection could not finish after an external operation. Check the connector and collection inputs before retrying.\n".into(),
             code: 2,
             emit_event: false,
         })
@@ -1107,10 +1239,6 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
         }
     }
     items.extend(plugin_sources(&store, &plugins)?);
-    // `collect_command` looks the origin up by plugin name.
-    let user_plugin = plugins
-        .iter()
-        .any(|p| p.entry.get("name").and_then(|n| n.as_str()) == Some("user"));
     let mut wanted = Vec::new();
     for (origin, item) in &items {
         if !matches!(item, Canon::Map(_)) {
@@ -1122,9 +1250,7 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
         match kind.as_str() {
             "gh" => wanted.push(Want::Gh(source(item, origin)?)),
             "git" => wanted.push(Want::Git(git_source(item, origin)?)),
-            // `collect_command` for a user source: no plugin of that name
-            // may run commands. A plugin's own command source goes to Python.
-            "command" if origin == "user" && !user_plugin => wanted.push(Want::Command),
+            "command" => wanted.push(Want::Command(command_source(item, origin, &plugins)?)),
             other if super::rust29b_connectors::KINDS.contains(&other) => {
                 wanted.push(Want::Connector(other.to_owned(), item.clone()));
             }
@@ -1218,13 +1344,7 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
                 "git",
                 collect_git(src, root, &store, &mut cache_writes, &mut cache_dir)?,
             ),
-            Want::Command => (
-                "command",
-                Err(
-                    "command sources from user need `careerbrew plugin add <src> --allow-exec`"
-                        .to_owned(),
-                ),
-            ),
+            Want::Command(src) => ("command", collect_command(src, refreshed)),
             Want::Connector(kind, cfg) => {
                 let conn = conn.as_mut()?;
                 let result = conn.run(cfg, kind, refreshed);

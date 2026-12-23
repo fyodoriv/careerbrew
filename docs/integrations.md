@@ -260,7 +260,9 @@ The scan and watcher read the Outlook inbox and the Fastmail mailbox with the in
 
 Outlook and Fastmail scans read up to five pages of 100 messages per account. A service can return fewer messages per page. IMAP reads up to the newest 200 matching messages. If more mail remains in the window, the summary marks the scan as partial and prints `(cut at N)` beside each affected account. The cutoff counts messages before the scan removes your own copies.
 
-`mail scan` reads only the message id, sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. A message with no subject, sender, or date (JMAP and Graph send `null`) reads as empty text and counts as `other`; it never stops the scan or hides another account (issue #801). Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
+`mail scan` can read IMAP and Graph accounts in the same scan. The IMAP
+session opens the mailbox read-only. `mail scan` reads only the message id,
+sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. A message with no subject, sender, or date (JMAP and Graph send `null`) reads as empty text and counts as `other`; it never stops the scan or hides another account (issue #801). Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
 
 ## Calendar and the day
 

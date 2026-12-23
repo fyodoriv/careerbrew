@@ -838,14 +838,15 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
                 None => &[][..],
                 value => list(value)?,
             };
-            let item = items
-                .iter()
-                .find(|item| string(item, "id") == Some(item_id))?;
-            careerbrew_live::notify::cli_inbox_action(
-                &careerbrew_setup::value::from_canon(item),
-                action,
-            )
-            .then_some(())?;
+            if let Some(item) = items.iter().find(|item| {
+                string(item, "id") == Some(item_id) && string(item, "status") == Some("open")
+            }) {
+                careerbrew_live::notify::cli_inbox_action(
+                    &careerbrew_setup::value::from_canon(item),
+                    action,
+                )
+                .then_some(())?;
+            }
         }
     } else {
         super::rust16::pin_naive_clock(root)?;

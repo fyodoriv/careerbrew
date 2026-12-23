@@ -7,9 +7,10 @@ use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 /// `PULL_TIMEOUT_SECONDS`: the time limit of one source in a pull.
 const PULL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -824,6 +825,31 @@ pub fn pull(root: &Path, components: &dyn ComponentProvider) -> Result<Value> {
     pull_configured(root, &inventory(root)?, components)
 }
 
+struct SourceRead {
+    deadline: Instant,
+    items: mpsc::Receiver<Result<Vec<Value>>>,
+}
+
+impl SourceRead {
+    fn start(transport: &Transport, cfg: &Value) -> Self {
+        let transport = transport.within(PULL_TIMEOUT);
+        let deadline = Instant::now() + PULL_TIMEOUT;
+        let cfg = cfg.clone();
+        let (send, items) = mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            let result = read(&transport, &cfg);
+            let _ = send.send(unless_late(transport.expired(), result));
+        });
+        Self { deadline, items }
+    }
+
+    fn finish(self) -> Result<Vec<Value>> {
+        self.items
+            .recv_timeout(self.deadline.saturating_duration_since(Instant::now()))
+            .unwrap_or_else(|_| Err(FeedError::new("TimeoutError", "source read timed out")))
+    }
+}
+
 /// Use exactly the source set checked before the first connector call.
 pub fn pull_configured(
     root: &Path,
@@ -831,24 +857,42 @@ pub fn pull_configured(
     components: &dyn ComponentProvider,
 ) -> Result<Value> {
     let transport = Transport::from_env();
+    let selected: Vec<_> = config
+        .iter()
+        .filter_map(|cfg| {
+            let kind = cfg["kind"].as_str()?;
+            ["slack", "pagerduty", "outlook"]
+                .contains(&kind)
+                .then_some((kind, cfg))
+        })
+        .collect();
+    let mut queued = BTreeMap::<_, VecDeque<_>>::new();
+    for (kind, cfg) in &selected {
+        queued.entry(*kind).or_default().push_back(*cfg);
+    }
+    // Independent kinds read in parallel. Repeated kinds and all writes
+    // follow configuration order.
+    let mut active: BTreeMap<_, _> = queued
+        .iter_mut()
+        .filter_map(|(kind, queue)| {
+            queue
+                .pop_front()
+                .map(|cfg| (*kind, SourceRead::start(&transport, cfg)))
+        })
+        .collect();
     let mut not_stored: Vec<String> = Vec::new();
-    let mut stats = json!({"sources": 0, "new": 0, "updated": 0, "errors": 0, "reasons": []});
-    for cfg in config {
-        let kind = text(field(cfg, "kind"));
-        if !["slack", "pagerduty", "outlook"].contains(&kind.as_str()) {
-            continue;
-        }
-        stats["sources"] = json!(stats["sources"].as_i64().unwrap_or_default() + 1);
-        let source = transport.within(PULL_TIMEOUT);
-        let items = read(&source, cfg);
-        let items = unless_late(source.expired(), items);
+    let mut stats =
+        json!({"sources": selected.len(), "new": 0, "updated": 0, "errors": 0, "reasons": []});
+    for (kind, cfg) in selected {
+        let source = active.remove(kind).expect("one source read per kind");
+        let items = source.finish();
         match items.and_then(|items| {
             crate::feed::ingest(
                 root,
                 &items,
                 &text(field(cfg, "origin")).pipe_empty("user"),
-                &kind,
-                std::slice::from_ref(&kind),
+                kind,
+                &[kind.to_owned()],
                 components,
             )
         }) {
@@ -864,11 +908,11 @@ pub fn pull_configured(
             }
             Err(error) => {
                 if error.class == "TimeoutError" {
-                    if !not_stored.contains(&kind) {
-                        not_stored.push(kind.clone());
+                    if !not_stored.iter().any(|name| name == kind) {
+                        not_stored.push(kind.to_owned());
                     }
                 } else {
-                    crate::feed::note_failure(root, &kind)?;
+                    crate::feed::note_failure(root, kind)?;
                 }
                 stats["errors"] = json!(stats["errors"].as_i64().unwrap_or_default() + 1);
                 let reason = redacted_reason(root, &error)?;
@@ -880,12 +924,15 @@ pub fn pull_configured(
                     root,
                     "work.feed.error",
                     vec![
-                        ("source_kind", Canon::Str(kind)),
+                        ("source_kind", Canon::Str(kind.to_owned())),
                         ("error", Canon::Str(error.class.into())),
                         ("story", Canon::Str("us-61".into())),
                     ],
                 )?;
             }
+        }
+        if let Some(next) = queued.get_mut(kind).and_then(VecDeque::pop_front) {
+            active.insert(kind, SourceRead::start(&transport, next));
         }
     }
     for kind in &not_stored {

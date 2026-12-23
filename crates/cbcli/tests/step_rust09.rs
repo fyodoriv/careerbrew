@@ -1446,6 +1446,27 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
     let feed = std::fs::read_to_string(h.data.join("work/feed/events.jsonl")).unwrap();
     assert!(feed.contains("plugin:example-plugin"));
     assert!(!feed.contains("synthetic-access"));
+
+    let snap = h._dir.path().join("snap/data");
+    std::fs::write(
+        snap.join("plugins/example-plugin/careerbrew-plugin.yaml"),
+        "name: example-plugin\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\npolicy: {agent_may_read_business: false, allowed_connectors: [outlook, pagerduty]}\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(snap.join("work")).unwrap();
+    std::fs::write(
+        snap.join("work/connectors.yaml"),
+        "connectors: [{kind: pagerduty, token: 'env:CB_PULL_TEST'}]\n",
+    )
+    .unwrap();
+    let (mixed, _) = compare_live(
+        &h,
+        &["work", "feed", "pull"],
+        true,
+        "owner and plugin feed sources",
+    );
+    assert_eq!(mixed.code, Some(0), "{mixed:?}");
+    assert!(mixed.stdout.contains("pulled 2 source(s)"));
 }
 
 #[test]

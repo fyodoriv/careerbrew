@@ -12858,8 +12858,9 @@ without retrying the writes in Python.
 The inbox accepts installed proof files and inherited priorities. It reads
 assignments from the first installed Jira source when plugin policy permits.
 An assignment already named in an open task does not create a proposal.
-Feed pull accepts one configured plugin source, including an existing
-Outlook sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
+Feed pull reads distinct configured connector kinds in parallel. It stores
+their results in configuration order, including plugin sources with an
+existing Outlook sign-in. Mail scan reads plugin Outlook through the Graph metadata reader
 and keeps job-hunt writes disabled on corporate homes.
 
 Notification status, checks, and lists use installed team defaults when no
@@ -12885,3 +12886,11 @@ The console launcher buffers piped input in memory for the work commands that
 accept `-`. Native handlers for feed add, analyze and research, live start,
 and review checking use the same validation as their file or inline forms.
 When Rust hands over before a write, Python receives the same input bytes.
+
+Outlook device sign-in streams the browser prompt to the owner's terminal.
+It checks the connector and proxy policy before asking for the code. The
+refresh token goes to the Keychain, and the connector file keeps its reference.
+Mail scan can combine Graph with a read-only IMAP session. It examines the
+mailbox and fetches only the selected headers. Command evidence sources run
+only for an installed plugin with execution permission. Collection stops
+locally if it cannot finish after running a plugin command.

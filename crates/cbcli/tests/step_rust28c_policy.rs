@@ -91,7 +91,12 @@ fn connect_with_references_and_enterprise_guidance_matches_python() {
         let (observed, _) = compare_live(&h, &args, true, "secret reference and guidance");
         assert!(!observed.stdout.contains("synthetic-token-value"));
     }
-    assert_refused(&h, &["connect", "outlook"], "initial device sign-in");
+    for args in [
+        &["connect", "outlook"][..],
+        &["connect", "outlook", "--client-id", "demo-client"],
+    ] {
+        assert_same(&h, args, true, "device sign-in from a pipe");
+    }
 }
 
 /// "plugin.new" argument errors: no plugin name, unknown tools.
@@ -685,6 +690,220 @@ fn configured_graph_mail_read_matches_python() {
     assert_eq!(want.code, Some(0));
     assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
     assert!(!want.stdout.contains("Synthetic greeting"));
+}
+
+#[test]
+fn configured_imap_and_graph_read_only_mail_matches_python() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "mixed-imap-graph-mail",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mail = format!(
+        "accounts:\n- {{kind: imap, name: demo-imap, host: 127.0.0.1, port: {port}, starttls: false, user: 'env:SYNTHETIC_IMAP', password: 'env:SYNTHETIC_IMAP'}}\n- {{kind: graph, name: demo-graph, token: 'env:SYNTHETIC_GRAPH'}}\n"
+    );
+    std::fs::write(home._dir.path().join("snap/data/mail.yaml"), mail).unwrap();
+    with_env(&mut home, "SYNTHETIC_IMAP", "synthetic-imap");
+    with_env(&mut home, "SYNTHETIC_GRAPH", "synthetic-graph");
+    let fixtures = home._dir.path().join("http-fixtures");
+    std::fs::create_dir_all(fixtures.join("graph.microsoft.com")).unwrap();
+    std::fs::write(
+        fixtures.join("graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[{"id":"graph-demo","subject":"Synthetic notice","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    listener.set_nonblocking(true).unwrap();
+    let server = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let mut stream = loop {
+                match listener.accept() {
+                    Ok((stream, _)) => break stream,
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::WouldBlock
+                            && Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(error) => panic!("IMAP fixture was not contacted: {error}"),
+                }
+            };
+            stream.set_nonblocking(false).unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            stream.write_all(b"* OK synthetic IMAP ready\r\n").unwrap();
+            loop {
+                let mut request = String::new();
+                assert!(reader.read_line(&mut request).unwrap() > 0);
+                let (tag, command) = request.trim_end().split_once(' ').unwrap();
+                let upper = command.to_ascii_uppercase();
+                let action = upper.split_whitespace().next().unwrap();
+                let reply = match action {
+                    "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n".to_owned(),
+                    "LOGIN" => {
+                        assert!(command.contains("synthetic-imap"));
+                        String::new()
+                    }
+                    "EXAMINE" => "* FLAGS (\\Seen)\r\n* 1 EXISTS\r\n".to_owned(),
+                    "SEARCH" => {
+                        assert!(upper.contains("SINCE 23-NOV-2026"), "{command}");
+                        "* SEARCH 1\r\n".to_owned()
+                    }
+                    "FETCH" => {
+                        assert!(
+                            upper.contains(
+                                "BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)]"
+                            ),
+                            "{command}"
+                        );
+                        let headers = "Message-ID: <imap-demo@example.com>\r\nFrom: sam@example.com\r\nSubject: Synthetic notice\r\nDate: Sun, 29 Nov 2026 10:00:00 +0000\r\n\r\n";
+                        format!("* 1 FETCH (BODY[HEADER.FIELDS (MESSAGE-ID FROM SUBJECT DATE)] {{{}}}\r\n{headers})\r\n", headers.len())
+                    }
+                    "LOGOUT" => "* BYE synthetic IMAP closed\r\n".to_owned(),
+                    _ => panic!("unexpected IMAP command: {command}"),
+                };
+                write!(stream, "{reply}{tag} OK {action} complete\r\n").unwrap();
+                if action == "LOGOUT" {
+                    break;
+                }
+            }
+        }
+    });
+    let (want, _) = compare_live(&home, &["mail", "scan"], true, "mixed IMAP and Graph mail");
+    assert_eq!(want.code, Some(0), "{want:?}");
+    assert!(
+        want.stdout.contains("2 message(s) from 2 account(s)"),
+        "{want:?}"
+    );
+    assert!(!want.stdout.contains("partial scan"), "{want:?}");
+    server.join().unwrap();
+}
+
+#[test]
+fn plugin_command_collection_requires_and_obeys_execution_permission() {
+    strict(NOW);
+    for (lock, count) in [
+        (
+            r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo","exec_allowed":true}}}"#,
+            1,
+        ),
+        (
+            r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo","exec_allowed":false}}}"#,
+            0,
+        ),
+    ] {
+        let home = prepare_setup(&Setup {
+            id: "plugin-command-collection",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+                (
+                    "plugins/demo/careerbrew-plugin.yaml",
+                    "name: demo\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\n",
+                ),
+                (
+                    "plugins/demo/sources.yaml",
+                    "sources: [{kind: command, run: 'sh ./source.sh'}]\n",
+                ),
+                (
+                    "plugins/demo/source.sh",
+                    concat!(
+                        r#"touch "$CAREERBREW_HOME/work/command-ran""#,
+                        "\n",
+                        r#"printf '%s
+' '{"id":"e1","title":"Synthetic result","at":"2026-11-29T10:00:00Z","tags":["quality"]}'"#,
+                        "\n",
+                    ),
+                ),
+                ("work/fixture.txt", "synthetic"),
+            ],
+        });
+        std::fs::write(home._dir.path().join("snap/data/plugins.lock.json"), lock).unwrap();
+        let (want, _) = compare_live(
+            &home,
+            &["work", "collect"],
+            true,
+            "plugin command execution policy",
+        );
+        assert!(
+            want.stdout.contains(&format!("evidence: {count} new")),
+            "{want:?}"
+        );
+        assert_eq!(home.data.join("work/command-ran").exists(), count == 1);
+    }
+}
+
+#[test]
+fn outlook_device_sign_in_on_a_terminal_matches_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "outlook-terminal-device",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\noutlook_client_id: demo-client\n",
+            ),
+            ("work/outlook-auth.json", r#"{"reconnect":true}"#),
+        ],
+    });
+    let fixtures = home._dir.path().join("http-fixtures");
+    let login = fixtures.join("login.microsoftonline.com");
+    std::fs::create_dir_all(&login).unwrap();
+    std::fs::write(
+        login.join("organizations_oauth2_v2.0_devicecode.json"),
+        r#"{"device_code":"synthetic-device-private","user_code":"DEMO-2026","verification_uri":"https://microsoft.com/devicelogin","expires_in":120,"interval":1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        login.join("organizations_oauth2_v2.0_token.json"),
+        r#"{"access_token":"synthetic-access","refresh_token":"synthetic-refresh","expires_in":3600}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    fake_tools(
+        &mut home,
+        &[(
+            "security",
+            r#"test "$1" = "-i" || exit 1
+           read -r command
+           case "$command" in
+               *careerbrew.outlook.refresh*synthetic-refresh*) touch "$CAREERBREW_HOME/keychain-wrote-fixture" ;;
+               *) exit 1 ;;
+           esac"#,
+        )],
+    );
+    let args = ["connect", "outlook", "--no-verify"];
+    assert_same_tty(&home, &args, "device sign-in and Keychain receipt");
+    let result = observe_tty(&home, &args, &Side::Native);
+    assert_eq!(result.code, Some(0), "{result:?}");
+    assert!(result.stdout.contains("DEMO-2026"));
+    assert!(!result.stdout.contains("synthetic-device-private"));
+    assert!(!result.stdout.contains("synthetic-refresh"));
+    assert!(home.data.join("keychain-wrote-fixture").exists());
+    let saved = std::fs::read_to_string(home.data.join("work/connectors.yaml")).unwrap();
+    assert!(saved.contains("keychain:careerbrew.outlook.refresh"));
+    assert!(!saved.contains("synthetic-refresh"));
 }
 
 #[test]

@@ -735,6 +735,120 @@ pub fn store_keychain(service: &str, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// The browser prompt and private polling code from Microsoft's device flow.
+pub struct OutlookDevice {
+    pub verification_uri: String,
+    pub user_code: String,
+    pub expires: Duration,
+    interval: Duration,
+    device_code: String,
+}
+
+pub fn outlook_device_start(
+    transport: &Transport,
+    client: &str,
+    tenant: &str,
+    allowed: Option<&[String]>,
+) -> Result<OutlookDevice> {
+    let flow = transport.within(Duration::from_secs(30)).post_form(
+        &outlook_form_url(tenant, "devicecode"),
+        &[("client_id", client), ("scope", SCOPES)],
+        allowed,
+    )?;
+    let read = |key| flow[key].as_str().filter(|value| !value.is_empty());
+    let missing = || {
+        SourceError::connector(format!(
+        "outlook: Microsoft gave no device code ({}) (fix: check outlook_client_id and outlook_tenant; the app registration must allow public client flows)",
+        read("error").unwrap_or("no answer"),
+    ))
+    };
+    let seconds = |key, default| {
+        let value = flow[key]
+            .as_f64()
+            .filter(|value| *value != 0.0)
+            .unwrap_or(default);
+        Duration::try_from_secs_f64(value)
+            .ok()
+            .filter(|duration| *duration <= Duration::from_secs(3600))
+            .ok_or_else(|| {
+                SourceError::connector("outlook: Microsoft returned invalid device code timing")
+            })
+    };
+    Ok(OutlookDevice {
+        device_code: read("device_code").ok_or_else(missing)?.to_owned(),
+        user_code: read("user_code").ok_or_else(missing)?.to_owned(),
+        verification_uri: read("verification_uri")
+            .unwrap_or("https://microsoft.com/devicelogin")
+            .to_owned(),
+        expires: seconds("expires_in", 900.0)?,
+        interval: seconds("interval", 5.0)?,
+    })
+}
+
+pub struct OutlookTokens {
+    pub access: String,
+    pub refresh: String,
+}
+
+pub fn outlook_device_poll(
+    transport: &Transport,
+    client: &str,
+    tenant: &str,
+    flow: OutlookDevice,
+    allowed: Option<&[String]>,
+) -> Result<OutlookTokens> {
+    let deadline = Instant::now() + flow.expires;
+    let mut interval = flow.interval;
+    let url = outlook_form_url(tenant, "token");
+    let fields = [
+        ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+        ("client_id", client),
+        ("device_code", flow.device_code.as_str()),
+    ];
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let answer = transport
+            .within(remaining.min(Duration::from_secs(30)))
+            .post_form(&url, &fields, allowed);
+        match answer {
+            Ok(answer) => match careerbrew_setup::oauth::classify_poll(&answer).as_str() {
+                "done" => {
+                    let access = answer["access_token"].as_str().ok_or_else(|| {
+                        SourceError::connector(
+                            "outlook: Microsoft answered with an invalid access token",
+                        )
+                    })?;
+                    let refresh = answer["refresh_token"].as_str().ok_or_else(|| {
+                        SourceError::connector(
+                            "outlook: Microsoft answered with an invalid refresh token",
+                        )
+                    })?;
+                    return Ok(OutlookTokens {
+                        access: access.to_owned(),
+                        refresh: refresh.to_owned(),
+                    });
+                }
+                "slow" => interval += Duration::from_secs(5),
+                "wait" => {}
+                message => return Err(SourceError::connector(message)),
+            },
+            Err(error) if matches!(error.class, "URLError" | "OSError" | "TimeoutError") => {}
+            Err(error) => return Err(error),
+        }
+        if Instant::now() + interval > deadline {
+            return Err(SourceError::connector("outlook: sign-in did not finish: the code expired (fix: run `careerbrew connect outlook` again)"));
+        }
+        std::thread::sleep(interval);
+    }
+}
+
+fn outlook_form_url(tenant: &str, leaf: &str) -> String {
+    format!(
+        "{LOGIN}/{}/oauth2/v2.0/{leaf}",
+        form_encode(tenant).replace('+', "%20")
+    )
+}
+
 /// Access tokens by refresh-token reference, for one process.
 fn access_tokens() -> &'static Mutex<HashMap<String, (String, Instant)>> {
     static TOKENS: OnceLock<Mutex<HashMap<String, (String, Instant)>>> = OnceLock::new();
@@ -779,10 +893,7 @@ pub fn outlook_bearer(
     if tenant.is_empty() {
         tenant = careerbrew_setup::oauth::DEFAULT_TENANT.to_owned();
     }
-    let url = format!(
-        "{LOGIN}/{}/oauth2/v2.0/token",
-        form_encode(&tenant).replace('+', "%20")
-    );
+    let url = outlook_form_url(&tenant, "token");
     let refresh = secret(&reference)?;
     let answer = transport.post_form(
         &url,

@@ -509,6 +509,35 @@ fn accepting_an_already_done_task_notification_matches_python() {
 }
 
 #[test]
+fn notification_for_a_removed_inbox_item_resolves_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-removed-inbox-item",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", r#"{"items":[]}"#),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "notification whose suggestion is gone",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert!(want
+        .stdout
+        .contains("the suggestion is already decided in the inbox"));
+    let queue: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(home.data.join("day/notifications.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(queue["items"][2]["resolved"], "decided");
+}
+
+#[test]
 fn invalid_notification_queue_explains_recovery_before_writing() {
     strict("2026-11-20T09:00:00+00:00");
     const QUEUE: &str = r#"{"items":[{"id":"synthetic"}]}"#;
