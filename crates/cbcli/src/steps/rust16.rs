@@ -3578,7 +3578,13 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
     if has_planner_inputs(ctx) && args.text("date").is_none() {
-        let (day, record, n) = super::rust28c::task_plan(ctx)?;
+        let super::rust28c::TaskPlan {
+            day,
+            record,
+            tasks,
+            titles,
+            pages,
+        } = super::rust28c::task_plan(ctx)?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -3596,7 +3602,17 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
                 ""
             };
             let reason = item["reason"].as_str()?;
-            line.push_str(&format!("  {start}-{end}  {task}  (title hidden; run in your terminal){carry}  ({reason})\n"));
+            let title = if titles {
+                // One `say` text is redacted as a whole: keep it one line.
+                item["title"]
+                    .as_str()
+                    .filter(|t| !t.contains(['\n', '\r']))?
+            } else {
+                "(title hidden; run in your terminal)"
+            };
+            line.push_str(&format!(
+                "  {start}-{end}  {task}  {title}{carry}  ({reason})\n"
+            ));
         }
         let unplaced = data["unplaced"]
             .as_array()?
@@ -3609,6 +3625,18 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         for error in errors {
             line.push_str(&format!("  calendar error {}\n", error.as_str()?));
         }
+        // The page, its terms and its time, checked before the first write.
+        let root = ctx.root.as_path();
+        let page = if !pages {
+            None
+        } else if careerbrew_day::page::writable(root) {
+            // The page carries the run's time: pin it as `plan_ctx` does.
+            pin_clock(root)?;
+            let run = careerbrew_day::page::day_plan(&data)?;
+            Some((run, ctx.say_terms()?, careerbrew_workday::now()))
+        } else {
+            return None;
+        };
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
         if context
@@ -3622,7 +3650,11 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             ));
         }
         super::rust28c::calendar_errors(ctx, errors.len(), 1);
-        super::rust28c::plan_event(ctx, meetings, n);
+        super::rust28c::plan_event(ctx, meetings, tasks);
+        if let Some((run, terms, now)) = page {
+            // The page holds the step lines.
+            line = finish_page(root, &run, &terms, now)?;
+        }
         return Some(plan_output(ctx, started, line));
     }
     let plan = plan_ctx(ctx, false)?;
@@ -3664,27 +3696,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         .ok()?;
     plan_event(ctx, DAY_PLAN_EVENT, "");
     if let Some((terms, now)) = pages {
-        let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
         let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
-        let written =
-            careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)?;
-        super::unowned::emit_fields(
-            root,
-            "report.write",
-            &[
-                ("command", Canon::Str(run.run.into())),
-                ("status", Canon::Str(written.status.into())),
-                ("done", super::unowned::canon_int(run.done.len())),
-                ("blockers", super::unowned::canon_int(run.blockers.len())),
-                ("next", super::unowned::canon_int(run.next.len())),
-            ],
-        );
-        let line = format!("{} (agents: careerbrew report latest --json)", written.line);
-        let text = format!(
-            "{}\n{}\n",
-            redact(&format!("page: {}", written.page.display())),
-            redact(&line)
-        );
+        let text = finish_page(root, &run, &terms, now)?;
         return Some(plan_output(ctx, started, text));
     }
     Some(plan_output(
@@ -3694,6 +3707,34 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             "plan for {day}: 0 meeting(s), {free} free min, {} focus min, estimates x1.0\n",
             focus(free)
         ),
+    ))
+}
+
+/// `report.finish`: writes the page, logs it, and returns the two lines.
+fn finish_page(
+    root: &std::path::Path,
+    run: &careerbrew_day::page::Run,
+    terms: &[String],
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Option<String> {
+    let redact = |text: &str| careerbrew_policy::outputs::redact(text, terms);
+    let written = careerbrew_day::page::write(root, run, now, crate::events::version(), &redact)?;
+    super::unowned::emit_fields(
+        root,
+        "report.write",
+        &[
+            ("command", Canon::Str(run.run.into())),
+            ("status", Canon::Str(written.status.into())),
+            ("done", super::unowned::canon_int(run.done.len())),
+            ("blockers", super::unowned::canon_int(run.blockers.len())),
+            ("next", super::unowned::canon_int(run.next.len())),
+        ],
+    );
+    let line = format!("{} (agents: careerbrew report latest --json)", written.line);
+    Some(format!(
+        "{}\n{}\n",
+        redact(&format!("page: {}", written.page.display())),
+        redact(&line)
     ))
 }
 

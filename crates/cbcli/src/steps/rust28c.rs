@@ -342,6 +342,22 @@ const UNREAD_FILES: &[&str] = &[
     "changes/snapshot.json",
 ];
 
+/// A run page or its summary as `report.write` names them: the planner
+/// reads none of them.
+fn run_page_file(rel: &str) -> bool {
+    let Some(name) = rel.strip_prefix("out/reports/") else {
+        return false;
+    };
+    let Some((stem, "html" | "json")) = name.rsplit_once('.') else {
+        return false;
+    };
+    stem == "latest"
+        || (!stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+}
+
 /// `day/<prefix><YYYY-MM-DD><suffix>`: another day's plan, log or shown
 /// draft.
 fn day_file(rel: &str) -> Option<&str> {
@@ -434,7 +450,10 @@ fn home(
             metrics = true;
             continue;
         }
-        if UNREAD_FILES.contains(&rel.as_str()) || (wide && real::UNREAD.contains(&rel.as_str())) {
+        if UNREAD_FILES.contains(&rel.as_str())
+            || (wide && real::UNREAD.contains(&rel.as_str()))
+            || run_page_file(&rel)
+        {
             continue;
         }
         if rel == "day/inbox.json" {
@@ -607,25 +626,40 @@ pub(super) fn calendar_errors(ctx: &Ctx, errors: usize, calls: usize) {
     }
 }
 
+/// A plan built from the task list, and how its run prints.
+pub(super) struct TaskPlan {
+    pub(super) day: String,
+    pub(super) record: Canon,
+    pub(super) tasks: usize,
+    /// A terminal with no plugin prints the task titles.
+    pub(super) titles: bool,
+    /// The run writes a run page (`run_pages`, on by default).
+    pub(super) pages: bool,
+}
+
 /// A standalone plan uses the remaining time in today's work hours.
-pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
-    if !hidden_view(ctx)? {
+pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
+    let titles = ctx.shows_business()?;
+    let readable = if titles {
+        super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    } else {
+        hidden_view(ctx)?
+    };
+    if !readable {
         return None;
     }
     own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
-    if store.encryption_enabled()
-        || !matches!(
-            careerbrew_projects::read_yaml(root, "settings.yaml", serde_json::Value::Null)
-                .ok()?
-                .get("run_pages"),
-            Some(serde_json::Value::Bool(false))
-        )
+    let pages = match careerbrew_projects::read_yaml(root, "settings.yaml", serde_json::Value::Null)
+        .ok()?
+        .get("run_pages")
     {
-        return None;
-    }
+        None => true,
+        Some(serde_json::Value::Bool(on)) => *on,
+        Some(_) => return None,
+    };
     let cfg = settings(&store, root, true)?;
     let today = DayPlan::new(local_now(root)?);
     let home = home(root, today.day, true, true, &|rel| {
@@ -642,8 +676,14 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     if planner.tasks.iter().any(|task| task.id.contains('\n')) && !ctx.say_terms()?.is_empty() {
         return None;
     }
-    let plan = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
-    Some((today.day.to_string(), plan, built.len()))
+    let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
+    Some(TaskPlan {
+        day: today.day.to_string(),
+        record,
+        tasks: built.len(),
+        titles,
+        pages,
+    })
 }
 
 /// The clock of a run. Python keeps the offset of a pin, so a pin whose
