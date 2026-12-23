@@ -99,8 +99,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Session operations and the active-day check do not build the plan.
     if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
         let plugins = careerbrew_setup::redaction::installed()?;
-        if matches!(name, "day.check" | "day.end") {
-            // These two serve a plugin home. A team setting or a plugin's
+        if matches!(name, "day.check" | "day.end" | "day.update") {
+            // These serve a plugin home. A team setting or a plugin's
             // ladder changes what `day end` writes: Python.
             let ladders = plugins
                 .iter()

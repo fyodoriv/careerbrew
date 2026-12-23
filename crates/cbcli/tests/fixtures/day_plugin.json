@@ -261,6 +261,123 @@
   },
   {
    "args": [
+    "update",
+    "/demo-mail",
+    "--status",
+    "running"
+   ],
+   "code": 0,
+   "events": [],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "work day: /demo-mail is running (0/3 done); the page: careerbrew day render\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-05T09:40:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/demo-mail\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "update",
+    "/demo-notes",
+    "--status",
+    "done",
+    "--summary",
+    "Wrote the acmeterm notes."
+   ],
+   "code": 0,
+   "events": [],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update-done",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "work day: /demo-notes is done (1/3 done); the page: careerbrew day render\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"2026-11-05T09:40:00+00:00\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"\",\n      \"status\": \"done\",\n      \"step\": \"/demo-notes\",\n      \"summary\": \"Wrote the acmeterm notes.\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "day/work-history.json": "{\n  \"days\": {\n    \"2026-11-05\": {\n      \"/demo-notes\": {\n        \"seconds\": null,\n        \"status\": \"done\"\n      }\n    }\n  }\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "update",
+    "/demo-mail",
+    "--status",
+    "blocked",
+    "--needs-you",
+    "Sign in to the acmeterm mail"
+   ],
+   "code": 0,
+   "events": [],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update-blocked",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "work day: /demo-mail is blocked; needs you (0/3 done); the page: careerbrew day render\n  next: answer the ask in the end-of-steps questions, then run /demo-mail again\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-11-05T09:40:00+00:00\",\n      \"id\": \"b-f8c009a8\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"\",\n      \"source\": \"row\",\n      \"step\": \"/demo-mail\",\n      \"text\": \"Sign in to the acmeterm mail\"\n    }\n  ],\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"2026-11-05T09:40:00+00:00\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"Sign in to the acmeterm mail\",\n      \"next\": \"answer the ask in the end-of-steps questions, then run /demo-mail again\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"\",\n      \"status\": \"blocked\",\n      \"step\": \"/demo-mail\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "day/work-history.json": "{\n  \"days\": {\n    \"2026-11-05\": {\n      \"/demo-mail\": {\n        \"seconds\": null,\n        \"status\": \"blocked\"\n      }\n    }\n  }\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "update",
+    "/demo-gone",
+    "--status",
+    "running"
+   ],
+   "code": 2,
+   "events": [],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update-unknown",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "error: step /demo-gone is not in today's plan (steps: /careerbrew, /demo-mail, /demo-notes; see `careerbrew day run`) (breaks US-94)\n",
+   "written": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
     "suggest",
     "--plugin",
     "demo",

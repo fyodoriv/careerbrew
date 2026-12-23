@@ -263,7 +263,7 @@ fn hand_over(case: &mut Value, why: &str) {
 
 #[test]
 fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
-    const PLAN: &[&str] = &["start", "run", "check", "end"];
+    const PLAN: &[&str] = &["start", "run", "check", "end", "update"];
     let table: &[(&str, &[&str])] = &[
         ("team settings", PLAN),
         ("plugin ladders", &["end"]),
