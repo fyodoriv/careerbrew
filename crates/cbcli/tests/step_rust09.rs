@@ -1110,12 +1110,15 @@ fn plugin_ladder_is_used_for_promotion_validation() {
         "plugin-ladder-validation",
         &[
             (".plaintext", ""),
-            PLUGIN_LOCK,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
             ("plugins/example-plugin/careerbrew-plugin.yaml", "name: example-plugin\nversion: '1'\nprovides: {ladders: ladder.yaml}\npolicy: {agent_may_read_business: false}\n"),
-            ("plugins/example-plugin/ladder.yaml", "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: [review], expect: {senior: 1}}]\n"),
+            ("plugins/example-plugin/ladder.yaml", "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: {keywords: [review]}, expect: {senior: 1}}]\n"),
         ],
     );
-    compare_live(
+    let (out, _) = compare_live(
         &h,
         &[
             "work",
@@ -1128,6 +1131,8 @@ fn plugin_ladder_is_used_for_promotion_validation() {
         true,
         "plugin ladder level",
     );
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("level invalid not in ['senior']"));
 }
 
 #[test]

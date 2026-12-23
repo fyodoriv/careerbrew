@@ -416,6 +416,8 @@ fn check_prior_plugins(
             || plugin.manifest.get("name")?.as_str()? != plugin.name
             || !plugin.entry.get("commands")?.as_array()?.is_empty()
             || !plugin.entry.get("extends")?.is_null()
+            // Python checks for ladder ID collisions across installed plugins.
+            || plugin.manifest.get("provides").and_then(|p| p.get("ladders")).is_some()
             || plugin.manifest.as_object()?.keys().any(|key| {
                 !matches!(
                     key.as_str(),

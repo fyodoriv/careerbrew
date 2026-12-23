@@ -1616,7 +1616,7 @@ struct Ladders {
 struct Ladder {
     levels: Vec<String>,
     data: Canon,
-    origin: &'static str,
+    origin: String,
 }
 
 /// `{lid: _h(lad without origin)}` over `promo.ladders()` with no plugin:
@@ -1627,9 +1627,9 @@ fn ladder_hashes(files: &Files, plugins: &[Installed]) -> Option<Ladders> {
     let plugged = plugin_resources(plugins, "ladders")?;
     let found = base
         .into_iter()
-        .map(|path| ("base", path))
-        .chain(plugged.into_iter().map(|(_, path)| ("plugin", path)))
-        .chain(user.into_iter().map(|path| ("user", path)));
+        .map(|path| ("base".to_owned(), path))
+        .chain(plugged)
+        .chain(user.into_iter().map(|path| ("user".to_owned(), path)));
     let mut out = Ladders::default();
     for (origin, path) in found {
         let data = read_yaml_or_empty(files, &path)?;
@@ -1799,7 +1799,7 @@ fn document_ladder(record: &Ladder, level: &str) -> Option<serde_json::Value> {
         }
     }
     let mut data = from_canon(&record.data);
-    data["origin"] = record.origin.into();
+    data["origin"] = record.origin.as_str().into();
     Some(data)
 }
 

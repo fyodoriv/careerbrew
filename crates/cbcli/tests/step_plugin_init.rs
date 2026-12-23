@@ -153,7 +153,6 @@ fn scaffold_refuses_before_writing() {
         "unknown tool",
         "destination",
         "staging",
-        "connectors",
         "non-ASCII company",
         "lock key",
     ] {
@@ -172,10 +171,6 @@ fn scaffold_refuses_before_writing() {
             "unknown tool" => args.extend(["--connect", "unknown"]),
             "destination" => std::fs::create_dir_all(snap.join("home").join(dest)).unwrap(),
             "staging" => std::fs::create_dir_all(root.join("plugins/.staging")).unwrap(),
-            "connectors" => {
-                std::fs::create_dir_all(root.join("work")).unwrap();
-                std::fs::write(root.join("work/connectors.yaml"), "{}\n").unwrap();
-            }
             "non-ASCII company" => args[2] = "Samplekít",
             "lock key" => {
                 std::fs::create_dir_all(root.join("plugins")).unwrap();
@@ -224,7 +219,7 @@ fn a_failure_after_writing_the_scaffold_never_hands_off() {
 }
 
 #[test]
-fn scaffold_redacts_old_terms_and_refuses_a_conflicting_resource() {
+fn scaffold_preserves_prior_terms_and_evidence_resources() {
     common::strict("2026-12-03T10:00:00");
     let h = home();
     install_acme(
@@ -244,7 +239,32 @@ fn scaffold_redacts_old_terms_and_refuses_a_conflicting_resource() {
         "provides:\n  evidence_sources: sources.yaml\n",
         &[("sources.yaml", "sources: []\n")],
     );
-    common::assert_refused_unwritten(&h, &args, "existing resources");
+    let resource = "plugins/acme/sources.yaml";
+    let original = std::fs::read(h._dir.path().join("snap/data").join(resource)).unwrap();
+    assert_same(&h, &args, true, "existing evidence resource");
+    assert_eq!(std::fs::read(h.data.join(resource)).unwrap(), original);
+}
+
+#[test]
+fn scaffold_with_an_existing_empty_connector_map_matches_python() {
+    let h = home();
+    let work = h._dir.path().join("snap/data/work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("connectors.yaml"), "{}\n").unwrap();
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    assert_same(&h, &args, true, "existing empty connector map");
+}
+
+#[test]
+fn scaffold_defers_possible_ladder_collisions_before_writes() {
+    let h = home();
+    install_acme(
+        &h,
+        "provides:\n  ladders: clash.yaml\n",
+        &[("clash.yaml", "id: samplekit-eng\n")],
+    );
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    common::assert_refused_unwritten(&h, &args, "possible ladder collision");
     assert!(!h.home.join("careerbrew-plugins").exists());
 }
 
