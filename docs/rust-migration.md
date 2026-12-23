@@ -10703,3 +10703,5 @@ reason for each row and split the work by reason.
 - `day inbox` with a suggestion other than a goal: not ported yet, because links, groups and ranking are not ported.
 - `work standup --show` with a failed proof row: not ported yet, because the failed row is named by its title.
 - A terminal with a company plugin, or one that is not UTF-8: not ported yet, because the native answer refuses what it cannot prove.
+
+`day inbox` also runs natively with open tasks on a day with no results file (#1420). Results, tickets, projects and goals are not ported yet.

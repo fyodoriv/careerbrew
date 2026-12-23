@@ -1757,10 +1757,19 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut proposed = Vec::new();
     for task in task_list(&store, &root.join("work/tasks.yaml"))? {
         let task = Canon::Map(task);
-        match cstr(&task, "status")? {
-            "done" | "dropped" => continue,
-            "proposed" => {}
-            _ => return None,
+        // No `status` is an open task, as in `priorities.is_open`.
+        let status = match super::rust14::get(&task, "status") {
+            None => "open",
+            Some(_) => cstr(&task, "status")?,
+        };
+        if status != "proposed" {
+            // An open task gives a suggestion only against today's results
+            // or an assigned ticket, and `INBOX_ABSENT` ruled both out.
+            // Python joins the open titles, so each one must be text.
+            if status == "open" {
+                cstr(&task, "title")?;
+            }
+            continue;
         }
         let tid = cstr(&task, "id")?;
         let title = cstr(&task, "title")?;

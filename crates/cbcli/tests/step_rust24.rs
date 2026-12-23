@@ -3144,3 +3144,31 @@ fn work_project_show_prints_any_language_on_a_terminal() {
     });
     assert_same_tty(&home, &["work", "project", "show", "alpha"], "any language");
 }
+
+/// Saved the way careerbrew writes it: an open, a done, a dropped and a
+/// dismissed task give no suggestion on a day with no results.
+const INBOX_TASKS: &str = "tasks:
+- id: t1
+  title: Synthetic open task
+  status: open
+- id: t2
+  title: Synthetic zeta task
+- id: t3
+  title: Synthetic done task
+  status: done
+- id: t4
+  title: Synthetic dismissed task
+  status: dismissed
+";
+
+#[test]
+fn day_inbox_with_an_open_task_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-open-task",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/tasks.yaml", INBOX_TASKS)],
+    });
+    same(&home, &["day", "inbox"], "day.inbox with open tasks");
+    assert_same_tty(&home, &["day", "inbox"], "open tasks on a terminal");
+}
