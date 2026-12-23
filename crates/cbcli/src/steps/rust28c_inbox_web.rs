@@ -160,7 +160,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         let changed_target = |id: &str, current: Option<&careerbrew_vault::canon::Canon>| {
             submitted.iter().find(|item| cstr(item, "id") == Some(id)) != current
         };
-        // Only the open members retained under the lock can be decided.
+        // A confirmed open row can have changed groups while we waited.
         let target_changed = if group {
             items
                 .iter()
