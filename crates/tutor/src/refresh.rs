@@ -101,9 +101,10 @@ fn review(
             }
             if entry["action"] == "rewrite"
                 && ["question", "answer"].iter().any(|&key| {
-                    entry
-                        .get(key)
-                        .is_some_and(|saved| crate::text(Some(saved)) != crate::text(card.get(key)))
+                    entry.get(key).is_some_and(|saved| {
+                        crate::cards::deck_text(Some(saved))
+                            != crate::cards::deck_text(card.get(key))
+                    })
                 })
             {
                 rows.insert(id.to_owned(), vec!["drift-rewrite-lost"]);
@@ -368,6 +369,7 @@ fn reapply(dry_run: bool) -> Result<String> {
                     ["question", "answer"].iter().any(|&key| match &card[key] {
                         Value::String(s) => s.trim().is_empty(),
                         Value::Number(_) => false, // write_deck converts it to text.
+                        Value::Bool(_) if key == "answer" => false,
                         _ => true,
                     })
                 }) {

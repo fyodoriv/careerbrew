@@ -398,7 +398,7 @@ pub(super) fn run(path: &Path, dry_run: bool, keep: bool) -> Result<(bool, Strin
                 .iter()
                 .any(|&key| match &row[key] {
                     Value::String(s) => s.trim().is_empty(),
-                    Value::Number(_) if key == "answer" => false,
+                    Value::Number(_) | Value::Bool(_) if key == "answer" => false,
                     _ => true,
                 })
         }) {
