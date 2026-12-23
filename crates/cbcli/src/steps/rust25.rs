@@ -10,9 +10,9 @@
 //! - `indie.bets`: the whole view (read only).
 //! - `indie.bet`, `indie.decide`, `indie.measure`: the error lines raised
 //!   before a write (an unknown bet, no `--yes`, a bet that cannot be
-//!   active yet, no measure command). Every other form refuses: showing a
-//!   bet depends on `may_show_business`, and the rest writes or runs a
-//!   command.
+//!   active yet, no measure command). `indie.measure --remove-last` also
+//!   runs natively. Other forms still need Python to show business data,
+//!   write a record, or run a measure command.
 //! - `indie.scan`: the run that finds no repo to read (no folder with a
 //!   `.git` folder under `indie_roots`, two levels deep): it counts the
 //!   bets and their missing folders, writes nothing and logs `indie.scan`.
@@ -1052,6 +1052,9 @@ fn indie_decide(args: &Parsed, files: &Files) -> Option<Outcome> {
 
 fn indie_measure(args: &Parsed, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
+    if args.flag("remove_last") {
+        return indie_remove_last(args, files, ident);
+    }
     let value = float_arg(args, "value")?;
     if value.is_some() && !args.flag("yes") {
         return indie_error("pass --yes with --value after the owner confirms");
@@ -1065,6 +1068,47 @@ fn indie_measure(args: &Parsed, files: &Files) -> Option<Outcome> {
         return indie_error(&format!("bet {ident} has no measure command: pass --value with --yes, or set one with careerbrew indie bet {ident} --measure '<command>'"));
     }
     None
+}
+
+fn indie_remove_last(args: &Parsed, files: &Files, ident: &str) -> Option<Outcome> {
+    if !args.flag("yes") {
+        return indie_error("add --yes to remove the latest reading");
+    }
+    if files
+        .bet(ident)?
+        .is_none_or(|bet| matches!(bet, Canon::Null))
+    {
+        files.touch("indie")?;
+        return indie_error(&no_bet(ident));
+    }
+    let path = files.root.join("indie/measures.jsonl");
+    let store = files.vault.store();
+    careerbrew_vault::lock::with_lock(&path, || {
+        let mut rows = store.read_jsonl(&path, false).ok()?;
+        for row in rows.iter_mut().rev() {
+            if !matches!(row, Canon::Map(_)) {
+                return None;
+            }
+            if text(row, "bet") == Some(ident) && get(row, "removed").is_none_or(falsy) {
+                // Keep the position used by past decisions. Erase the reading.
+                *row = Canon::Map(vec![
+                    (Canon::Str("bet".into()), Canon::Str(ident.into())),
+                    (Canon::Str("removed".into()), Canon::Bool(true)),
+                ]);
+                store.write_jsonl(&path, &rows).ok()?;
+                return if args.flag("json") {
+                    ok(
+                        format!("{{\"bet\": {}, \"removed\": true}}\n", json_str(ident)),
+                        0,
+                    )
+                } else {
+                    ok(format!("bet {ident}: removed latest reading\n"), 0)
+                };
+            }
+        }
+        indie_error(&format!("bet {ident} has no reading to remove"))
+    })
+    .ok()?
 }
 
 /// True when Python's `float(text)` certainly raises: an empty value, or
