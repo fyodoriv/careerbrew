@@ -4174,11 +4174,15 @@ in `parity` share a fixture with linked, sealed files.
 The same reader covers compact dates, links to individual logs and `day watch status`.
 The hosted terminal comparison checks the launcher and forced Python with a missing key and with the original key.
 
-The reader checks linked settings without creating a key before it sets the clock.
-The native reader checks and parses the same log bytes. A linked day folder
-can be missing from the vault's scan for sealed files. With a missing key
-and a sealed log there, the reader returns exit 2 and asks for the key.
-Retrying through the Python launcher could otherwise create a new key.
+The Python and Rust key providers check linked files and directories before
+creating a key (#1653). They visit each device and inode pair once, read only
+the seal header and leave the backup and rewrite walks unchanged. A sealed
+temporary file also prevents a replacement key. The two native key callers
+share [the scan](../crates/vault/src/keyfile.rs).
+
+A dated count reads the chosen log without loading the clock settings.
+Showing local times still needs the settings. Watcher status hands over
+if Rust cannot read them. The launcher then reports a missing key.
 
 - **Hypothesis** — A results read that cannot create keys preserves a linked log when the original key is missing.
 - **Measurement** — Run the linked log regression in `step_rust17` on hosted `native-cli`. Check the key path, log bytes, terminal output and exit before and after restoring the key.

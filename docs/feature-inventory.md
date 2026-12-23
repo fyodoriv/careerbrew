@@ -185,6 +185,7 @@ On a permitted terminal, `day results --show` lists titles in chronological orde
 
 If a linked day folder holds a sealed results log, restore the original
 key before reading it. Neither the results reader nor watcher status creates a key to read the log.
+A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 - **Stories** — `US-07`, `US-23`, `US-129`
