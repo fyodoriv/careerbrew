@@ -103,7 +103,7 @@ if [[ $mode != record ]]; then
     phase_controls
     if [[ $mode == replay-verify ]]; then exit 0; fi
 fi
-binary=$(cargo test --locked --no-run -p careerbrew-xtask --test component_parity --message-format=json |
+binary=$(cargo test --locked --no-run -p careerbrew-xtask --test component_parity --message-format=json-render-diagnostics |
     jq -er 'select(.reason == "compiler-artifact" and .target.name == "component_parity" and .profile.test) | .executable')
 file=xtask/tests/fixtures/oracle/components.json
 if [[ "$mode" == record ]]; then

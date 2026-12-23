@@ -28,7 +28,7 @@ case ${1:-} in
             ln -s "$(command -v "$tool")" "$scratch/bin/$tool"
         done
         for suite in "${suites[@]}"; do
-            binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json |
+            binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json-render-diagnostics |
                 jq -er --arg suite "$suite" 'select(.reason == "compiler-artifact" and .target.name == $suite and .profile.test) | .executable')
             used="$scratch/used"
             : > "$used"
