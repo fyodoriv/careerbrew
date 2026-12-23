@@ -1613,7 +1613,7 @@ sites. Each row is either ported (calls the policy crate) or deferred.
 | 6 | `cmd_approvals_show` | `approvals.get` | ported | pure lookup over validated records |
 | 7 | `cmd_approvals_decide` | `approvals.decide` | ported (decision) | `decide_items` keeps Python's check order; the write is deferred to `rust-05` |
 | 8 | `cmd_privacy_scan` | `privacy.scan_files` | ported (decision) | matching is ported; file reads and data-root paths are deferred to `rust-05` and `rust-07` |
-| 9 | `cmd_privacy_scan` | `privacy.scan_repo` | deferred to `rust-27b` | git plumbing; it calls the shared engine after the rebase |
+| 9 | `cmd_privacy_scan` | `privacy.scan_repo` | partial (#1745) | explicit absolute `--repo` paths use the rust-27b scanner, including `--staged`. Python handles `--show` and implicit or relative paths |
 | 10 | `cmd_draft_route` | `access.route` | ported | insertion order kept |
 | 11 | `cmd_draft_route` | `access.load` | deferred to `rust-05` | reads the directory file; `validate_directory` is ported |
 | 12 | `cmd_draft_judge` | `access.judge` | ported | pure over supplied directory |
