@@ -51,6 +51,22 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name.starts_with("learn.") {
         return learnw::run(name, args, ctx);
     }
+    if name == "day.results" {
+        // The clock reads settings before the log. A linked sealed file
+        // is invisible to the key provider's scan for existing data.
+        let settings = ctx.root.join("settings.yaml");
+        if settings.is_symlink() {
+            let vault = store_of()?;
+            if !vault.key_file.try_exists().ok()?
+                && matches!(
+                    vault.store().read_bytes(&settings, false),
+                    Err(careerbrew_vault::atomic::StoreError::Vault)
+                )
+            {
+                return missing_results_key(ctx);
+            }
+        }
+    }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
     let reads_business =
@@ -177,6 +193,14 @@ fn odd_breaks(text: &str) -> bool {
     })
 }
 
+fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
+    ctx.python_error(
+        "day.results",
+        "vaulterror",
+        "the key is missing but data files are encrypted (fix: restore the key from your password manager)",
+    )
+}
+
 fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.shows_business()?;
     // Python cannot print a stored kind where stdout is not UTF-8.
@@ -205,11 +229,7 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Err(careerbrew_vault::atomic::StoreError::Vault)
             if root.join("day").is_symlink() && !vault.key_file.try_exists().ok()? =>
         {
-            return ctx.python_error(
-                "day.results",
-                "vaulterror",
-                "the key is missing but data files are encrypted (fix: restore the key from your password manager)",
-            );
+            return missing_results_key(ctx);
         }
         Err(_) => return None,
     };

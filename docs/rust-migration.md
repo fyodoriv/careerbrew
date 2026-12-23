@@ -3968,7 +3968,8 @@ for 08:00 UTC on November 20, even on a UTC runner.
 
 #### Reading a linked sealed results log (#1608, #303)
 
-The native reader checks and parses the same bytes. A linked day folder
+The reader checks linked settings without creating a key before it sets the clock.
+The native reader checks and parses the same log bytes. A linked day folder
 can be missing from the vault's scan for sealed files. With a missing key
 and a sealed log there, the reader returns exit 2 and asks for the key.
 Retrying through the Python launcher could otherwise create a new key.
