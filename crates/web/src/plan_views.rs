@@ -7,9 +7,10 @@
 //! the first write (the `work/` and `day/` folders).
 
 use crate::json::{self, J};
-use crate::{focus_views, tutor_views, work_views};
+use crate::{focus_views, token, tutor_views, work_views};
+use careerbrew_day::focus::{self, Item};
 use careerbrew_day::loader::{self, DayPlan, Files, GOALS, PROJECTS};
-use careerbrew_day::planner::{self, Planner, WeekDay, WeekKind};
+use careerbrew_day::planner::{self, Inputs, Planner, WeekDay, WeekKind};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
@@ -19,6 +20,107 @@ use std::path::Path;
 
 /// `priorities.LABEL_MAX` and `URL_MAX`.
 const LINK_MAX: [(&str, usize); 2] = [("label", 80), ("url", 300)];
+
+/// The focus blocks that read the planner and write nothing.
+pub const BLOCKS: [&str; 4] = ["today", "week", "month", "tomorrow"];
+
+/// A built block's body, and the `(blocks, meetings)` of the Today build it
+/// used, for the `day.plan` row.
+pub struct Block {
+    pub body: J,
+    pub plan: Option<(usize, usize)>,
+}
+
+/// One horizon item with its project, links and why (`_with_projects`).
+fn horizon_item(item: &Item, planner: &Planner, labels: &Labels) -> Option<J> {
+    let mut row = vec![
+        ("title", json::s(&item.title)),
+        ("why", json::s(&item.why)),
+        ("ref", json::s(&item.id)),
+    ];
+    labels.add(&mut row, planner, &item.id)?;
+    Some(json::obj(row))
+}
+
+/// `focus.Build(at).block(id)` for one of `BLOCKS`, or None to forward.
+pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) -> Option<Block> {
+    // Python's week plan covers 7 days. Tomorrow reads an eighth when the next
+    // workday is a week away.
+    let days = if id == "tomorrow" { 8 } else { 7 };
+    let loaded = load(ctx, dist, &at, days)?;
+    let labels = Labels::load(&ctx.root, &loaded.planner)?;
+    let (planner, now) = (&loaded.planner, loaded.day_plan.now);
+    let mut out = vec![
+        ("id", json::s(id)),
+        ("at", json::s(at.format("%Y-%m-%dT%H:%M%:z").to_string())),
+    ];
+    let mut plan = None;
+    if id == "tomorrow" {
+        let next = focus::tomorrow(planner, now)?;
+        let mut items = Vec::new();
+        for (task, title, start, end) in &next.items {
+            let project = planner.inputs.projects.get(task);
+            let mut row = vec![
+                ("title", json::s(title)),
+                ("project", project.map_or(J::Null, json::s)),
+                ("start", json::s(start)),
+                ("end", json::s(end)),
+                ("ref", json::s(task)),
+            ];
+            labels.add(&mut row, planner, task)?;
+            items.push(json::obj(row));
+        }
+        out.push((
+            "tomorrow",
+            json::obj(vec![
+                ("day", json::s(planner::iso_day(next.day))),
+                ("items", J::List(items)),
+                ("empty", json::s(next.empty)),
+            ]),
+        ));
+    } else {
+        let horizons = focus::planned(planner, now)?;
+        let (label, items, empty) = match id {
+            "today" => (
+                "Today",
+                &horizons.today,
+                "Add a task with hours (Week view) and today gets a time-blocked plan.",
+            ),
+            "week" => (
+                "This week",
+                &horizons.week,
+                "Nothing beyond today fits this week: add tasks with due dates.",
+            ),
+            "month" => (
+                "This month",
+                &horizons.month,
+                "No task is due within 31 days or bigger than a day.",
+            ),
+            _ => return None,
+        };
+        let empty = if items.is_empty() { empty } else { "" };
+        let items = items
+            .iter()
+            .map(|item| horizon_item(item, planner, &labels))
+            .collect::<Option<Vec<_>>>()?;
+        out.push((
+            "horizon",
+            json::obj(vec![
+                ("id", json::s(id)),
+                ("label", json::s(label)),
+                ("items", J::List(items)),
+                ("empty", json::s(empty)),
+            ]),
+        ));
+        let day = loaded.day_plan.day.0;
+        plan = Some((horizons.today_n, planner.inputs.calendar.day(day).len()));
+    }
+    work_views::make_dirs(ctx, &["work", "day"])?;
+    Some(Block {
+        body: json::obj(out),
+        plan,
+    })
+}
 
 /// The days the request asks for, as `parse_qs` and `int` read them; None for
 /// a form this port leaves to Python.
@@ -99,6 +201,7 @@ fn load(ctx: &Context, dist: &Path, at: &DateTime<FixedOffset>, days: i64) -> Op
     if blocked("work") || blocked("day") {
         return None;
     }
+    one_clock_today(ctx, at, &cfg.inputs)?;
     focus_views::plain_evidence(ctx)?;
     let mut day_plan = DayPlan::new(at.naive_local().and_utc().timestamp_micros());
     day_plan.days = days;
@@ -129,6 +232,26 @@ fn load(ctx: &Context, dist: &Path, at: &DateTime<FixedOffset>, days: i64) -> Op
         return None;
     }
     Some(Loaded { planner, day_plan })
+}
+
+/// Python counts the free time after a pin with its own offset in elapsed
+/// minutes. After any other clock it counts wall-clock minutes, as the planner
+/// here does. The two differ when the clocks change during today's working
+/// hours, so that pin goes to Python.
+fn one_clock_today(ctx: &Context, at: &DateTime<FixedOffset>, inputs: &Inputs) -> Option<()> {
+    let pin = std::env::var("CAREERBREW_NOW").unwrap_or_default();
+    if !matches!(token::parse_iso(&pin), Some((_, Some(_)))) {
+        return Some(());
+    }
+    let midnight = at.date_naive().and_hms_opt(0, 0, 0)?.and_utc();
+    let offset = at.format("%:z").to_string();
+    for minute in [inputs.start_min, inputs.end_min] {
+        let wall = midnight.timestamp_micros() + minute * 60_000_000;
+        if !loader::plan_time(&ctx.root, wall)?.ends_with(&offset) {
+            return None;
+        }
+    }
+    Some(())
 }
 
 /// Each task's title, and the `{links, task_why}` of `priorities.context`.
@@ -182,7 +305,7 @@ impl Labels {
     /// `_label_plan` on one schedule block: its project, links and why.
     fn add(&self, block: &mut Vec<(&'static str, J)>, planner: &Planner, id: &str) -> Option<()> {
         if let Some(project) = planner.inputs.projects.get(id) {
-            // A gate block already names its project; a task takes it here.
+            // A block that already names a project keeps its place.
             match block.iter_mut().find(|(key, _)| *key == "project") {
                 Some((_, value)) => *value = json::s(project),
                 None => block.push(("project", json::s(project))),

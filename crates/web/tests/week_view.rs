@@ -6,6 +6,7 @@ use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,7 +14,13 @@ use std::process::Command;
 const PIN: &str = "2026-11-20T09:20";
 
 /// The routes that every case asks for.
-const ROUTES: &[&str] = &["/api/week"];
+const ROUTES: &[&str] = &[
+    "/api/week",
+    "/api/focus/today",
+    "/api/focus/week",
+    "/api/focus/month",
+    "/api/focus/tomorrow",
+];
 
 /// More requests for the first case.
 const EXTRA: &[&str] = &[
@@ -103,6 +110,9 @@ fn timed(day: &str, start: &str, end: &str) -> String {
 
 /// A case file of this name makes `day` a link to a missing folder.
 const DAY_LINK: &str = "day.link";
+/// Working hours from midnight, so a pin half an hour in is before a change.
+const MIDNIGHT: &str = "timezone: America/Toronto\nwork_start: '00:00'\nwork_end: '05:00'\n\
+                        work_days: [0, 1, 2, 3, 4, 5, 6]\n";
 /// A calendar source that only Python reads.
 const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
 /// A goal whose block, in `NIGHT` hours, starts at the doubled 01:00.
@@ -163,6 +173,21 @@ fn cases() -> Vec<Case> {
         case("doubled-block", WeekPython)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT),
+        // The free time left on each change day. With no offset on the pin
+        // Python counts wall-clock minutes (270), and the blocks answer. With
+        // one it counts elapsed minutes (210 and 330): those are Python's.
+        case("march-night", WeekPython)
+            .pin("2026-03-08T00:30")
+            .file("settings.yaml", MIDNIGHT),
+        case("november-night", WeekPython)
+            .pin("2026-11-01T00:30")
+            .file("settings.yaml", MIDNIGHT),
+        case("march-night-offset", Python)
+            .pin("2026-03-08T00:30:00-05:00")
+            .file("settings.yaml", MIDNIGHT),
+        case("november-night-offset", Python)
+            .pin("2026-11-01T00:30:00-04:00")
+            .file("settings.yaml", MIDNIGHT),
         // Calendar shapes.
         case("all-day", Same).file(
             "cal.ics",
@@ -434,6 +459,142 @@ fn check(case: &Case, paths: &[&str]) {
     }
 }
 
+/// The `day.plan` rows in the home's event log.
+fn plan_rows(data: &Path) -> usize {
+    let text = fs::read_to_string(data.join("logs/events.jsonl")).unwrap_or_default();
+    text.lines()
+        .filter(|line| {
+            serde_json::from_str::<serde_json::Value>(line).unwrap()["event"] == "day.plan"
+        })
+        .count()
+}
+
+/// A row from another writer, so that the log grows between two requests.
+fn grow_log(data: &Path) {
+    let log = data.join("logs/events.jsonl");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .unwrap();
+    writeln!(file, r#"{{"event": "synthetic.other"}}"#).unwrap();
+}
+
+/// The Python server's own path, with one cache: the `day.plan` rows and the
+/// body after each `<pin> <path>` argument, where the path `clear` is a POST's
+/// cache clear. It grows the log as `grow_log` does.
+const ROWS: &str = r#"
+import json, os, sys
+from urllib.parse import urlsplit
+from careerbrew import server
+cache = server.ResponseCache()
+log = os.path.join(os.environ["CAREERBREW_HOME"], "logs", "events.jsonl")
+def rows():
+    if not os.path.exists(log):
+        return 0
+    with open(log) as fh:
+        return sum(json.loads(line)["event"] == "day.plan" for line in fh)
+for step in sys.argv[1:]:
+    pin, path = step.split(" ")
+    os.environ["CAREERBREW_NOW"] = pin
+    body = b""
+    if path == "clear":
+        cache.clear()
+    else:
+        body = server.respond(cache, urlsplit(path))[0]
+    print(rows(), body.decode())
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with open(log, "a") as fh:
+        fh.write('{"event": "synthetic.other"}\n')
+"#;
+
+/// A POST that changes no file: it asks for hours and clears the caches.
+fn post(state: &State) {
+    let request = Request {
+        method: "POST".into(),
+        target: "/api/tasks/none/done".into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:8765".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+            ("Content-Length".into(), "2".into()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(answer) = state.handle(&request, b"{}") else {
+        panic!("the POST was forwarded");
+    };
+    assert_eq!(answer.status, 400);
+}
+
+/// The `day.plan` rows and the bodies of each run of requests are the same as
+/// Python's: one minute, two minutes, `tomorrow`, a later second of the same
+/// build, and a POST between two requests. The log grows between them.
+fn day_plan_rows_match_python() {
+    const LATER: &str = "2026-11-20T09:21";
+    const SECOND: &str = "2026-11-20T09:20:01";
+    let runs: [&[(&str, &str)]; 6] = [
+        &[
+            (PIN, "/api/focus/today"),
+            (PIN, "/api/focus/week"),
+            (PIN, "/api/focus/month"),
+        ],
+        &[(PIN, "/api/focus/today"), (LATER, "/api/focus/today")],
+        &[(PIN, "/api/focus/week"), (LATER, "/api/focus/month")],
+        &[(PIN, "/api/focus/tomorrow")],
+        &[(PIN, "/api/focus/week"), (SECOND, "/api/focus/today")],
+        &[
+            (PIN, "/api/focus/today"),
+            (PIN, "clear"),
+            (PIN, "/api/focus/today"),
+        ],
+    ];
+    for steps in runs {
+        let case = case("events", Want::Same);
+        let dir = tempfile::tempdir().unwrap();
+        let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
+        make(&case, &ours);
+        make(&case, &theirs);
+        let env = |top: &Path| {
+            let mut env = vars(&case, top);
+            env.retain(|(key, _)| *key != "CAREERBREW_EVENTS");
+            env
+        };
+        let args: Vec<String> = steps
+            .iter()
+            .map(|(pin, path)| format!("{pin} {path}"))
+            .collect();
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let want: Vec<(usize, String)> = python(ROWS, &env(&theirs), &args)
+            .iter()
+            .map(|line| {
+                let (rows, body) = line.split_once(' ').unwrap();
+                (rows.parse().unwrap(), body.to_owned())
+            })
+            .collect();
+        std::env::remove_var("CAREERBREW_EVENTS");
+        let state = front(&env(&ours));
+        let data = ours.join("data");
+        let got: Vec<(usize, String)> = steps
+            .iter()
+            .map(|(pin, path)| {
+                std::env::set_var("CAREERBREW_NOW", pin);
+                let body = if *path == "clear" {
+                    post(&state);
+                    String::new()
+                } else {
+                    let answer = get(&state, path);
+                    answer.unwrap_or_else(|| panic!("{path} was forwarded")).1
+                };
+                let rows = plan_rows(&data);
+                grow_log(&data);
+                (rows, body)
+            })
+            .collect();
+        assert_eq!(got, want, "{steps:?}");
+    }
+}
+
 /// One test: the views read the data folder from the process environment.
 #[test]
 fn the_planner_views_answer_as_python_or_hand_over() {
@@ -455,4 +616,5 @@ fn the_planner_views_answer_as_python_or_hand_over() {
         }
         check(&case, &paths);
     }
+    day_plan_rows_match_python();
 }

@@ -197,6 +197,149 @@ pub fn build(
     })
 }
 
+/// One item of a Dashboard horizon: the title, why it is there and its task,
+/// gate or study block.
+pub struct Item {
+    pub title: String,
+    pub why: String,
+    pub id: String,
+}
+
+/// The This week horizon's inputs: Today's items, This week's and This
+/// month's, three at most each, none twice (`focus.Build`).
+pub struct Horizons {
+    pub today: Vec<Item>,
+    pub week: Vec<Item>,
+    pub month: Vec<Item>,
+    /// The blocks of the Today build, for its `day.plan` row.
+    pub today_n: usize,
+}
+
+/// `(minutes after midnight)` of a local wall-clock time, as `HH:MM`.
+fn clock_text(wall: i64) -> String {
+    let minutes = wall.rem_euclid(DAY_US) / 60_000_000;
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// A ranked task's why, or the block's own reason.
+fn why_of(planner: &plan::Planner, item: &plan::WeekItem, day: i64) -> String {
+    planner
+        .ranked_of(&item.id)
+        .map_or_else(|| item.reason.clone(), |ri| planner.why(ri, day))
+}
+
+/// The Today, This week and This month horizons at `now`.
+pub fn planned(planner: &plan::Planner, now: i64) -> Option<Horizons> {
+    let day = now.div_euclid(DAY_US);
+    let built = planner.build(day, now);
+    let mut used = Vec::new();
+    let mut today = Vec::new();
+    for block in planner.items(day, &built, false).into_iter().take(3) {
+        used.push(block.id.clone());
+        today.push(Item {
+            title: format!(
+                "{} ({}–{})",
+                block.title,
+                clock_text(block.start),
+                clock_text(block.end)
+            ),
+            why: why_of(planner, &block, day),
+            id: block.id,
+        });
+    }
+    let mut week = Vec::new();
+    for planned in planner.plan_week(day, now, 7).days {
+        let date =
+            chrono::NaiveDate::parse_from_str(&plan::iso_day(planned.day), "%Y-%m-%d").ok()?;
+        for block in planned.items {
+            if used.contains(&block.id) || week.len() >= 3 {
+                continue;
+            }
+            used.push(block.id.clone());
+            week.push(Item {
+                why: format!(
+                    "planned for {} {date}, the first workday with room; {}",
+                    date.format("%a"),
+                    why_of(planner, &block, day)
+                ),
+                title: block.title,
+                id: block.id,
+            });
+        }
+    }
+    let mut month = Vec::new();
+    for (ri, ranked) in planner.ranked.iter().enumerate() {
+        let task = &planner.tasks[ranked.task];
+        if used.contains(&task.id) || month.len() >= 3 {
+            continue;
+        }
+        let due = task.due.as_deref().and_then(|d| plan::due_days(d, day));
+        let soon = due.filter(|&d| d <= 31);
+        if soon.is_none() && task.est < 4.0 {
+            continue;
+        }
+        let reason = match soon {
+            Some(d) => format!("{} ({})", plan::due_text(d), task.due.as_deref()?),
+            None => format!(
+                "{}h is too big for one day: split it and book focus blocks",
+                careerbrew_projects::python_g(task.est)
+            ),
+        };
+        used.push(task.id.clone());
+        month.push(Item {
+            title: task.title.clone(),
+            why: format!("{reason}; {}", planner.why(ri, day)),
+            id: task.id.clone(),
+        });
+    }
+    Some(Horizons {
+        today,
+        week,
+        month,
+        today_n: built.len(),
+    })
+}
+
+/// `focus._tomorrow`: the next workday of the week plan from `now`.
+pub struct Tomorrow {
+    pub day: i64,
+    /// The day's task blocks: each id, title, start and end.
+    pub items: Vec<(String, String, String, String)>,
+    pub empty: &'static str,
+}
+
+/// The planner must hold the next eight days.
+pub fn tomorrow(planner: &plan::Planner, now: i64) -> Option<Tomorrow> {
+    let today = now.div_euclid(DAY_US);
+    let day = (today + 1..today + 8).find(|&d| planner.inputs.workday(d))?;
+    let ahead = usize::try_from(day - today).ok()?;
+    let days = planner.plan_week(today, now, (day - today + 1).max(7)).days;
+    let work = |planned: &plan::WeekDay| {
+        planned
+            .items
+            .iter()
+            .filter(|b| !b.id.starts_with("goal:") && !b.id.starts_with("gate:"))
+            .map(|b| {
+                (
+                    b.id.clone(),
+                    b.title.clone(),
+                    clock_text(b.start),
+                    clock_text(b.end),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let items = work(days.get(ahead)?);
+    let empty = if !items.is_empty() {
+        ""
+    } else if days[..ahead].iter().any(|d| !work(d).is_empty()) {
+        "Today's plan holds every open task: add a task with hours (Week view) to plan more."
+    } else {
+        "Add a task with hours (Week view) and tomorrow gets a proposed plan."
+    };
+    Some(Tomorrow { day, items, empty })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
