@@ -162,6 +162,23 @@ pub(super) struct Release<'a> {
     pub signer: &'a str,
 }
 
+fn remote_protocol(source: &str) -> Option<&str> {
+    if let Some((protocol, _)) = source.split_once("://") {
+        return Some(protocol);
+    }
+    let (host, path) = source.split_once(':')?;
+    if !host.starts_with('-')
+        && host.bytes().any(|byte| byte.is_ascii_alphanumeric())
+        && host
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".@_-".contains(&byte))
+        && !path.is_empty()
+    {
+        return Some("ssh");
+    }
+    None
+}
+
 pub(super) fn install(
     ctx: &Ctx,
     command: &str,
@@ -179,9 +196,8 @@ pub(super) fn install(
     {
         return None;
     }
-    let (protocol, _) = source.split_once("://")?;
+    let protocol = remote_protocol(source)?;
     if !matches!(protocol, "file" | "https" | "ssh")
-        || (release.is_none() && protocol != "file")
         || std::env::var("GIT_ALLOW_PROTOCOL")
             .is_ok_and(|allowed| !allowed.split(':').any(|item| item == protocol))
     {
@@ -204,9 +220,11 @@ pub(super) fn install(
             super::Said::One,
         )
     };
+    // Checkout is preparation only. Keep it outside the vault so a source
+    // that needs Python does not leave any native data changes behind.
     let scratch = tempfile::Builder::new()
-        .prefix(".plugin-fetch-")
-        .tempdir_in(&ctx.root)
+        .prefix("careerbrew-plugin-")
+        .tempdir()
         .ok()?;
     let checkout = scratch.path().join("plugin");
     let release_fields = if let Some(release) = &release {
@@ -247,10 +265,28 @@ pub(super) fn install(
     let store = vault.store();
     let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
-    let lock = careerbrew_setup::plugins::lock(&vault).ok()?;
-    let entries = careerbrew_setup::plugins::lock_entries(&lock).ok()?;
-    let prepared = match &existing {
-        None if entries.is_empty() => plugin_install::prepare_source(
+    let prepared = if let Some(old) = &existing {
+        let lock = careerbrew_setup::plugins::lock(&vault).ok()?;
+        let entries = careerbrew_setup::plugins::lock_entries(&lock).ok()?;
+        if entries.len() != 1 {
+            return None;
+        }
+        let prior = entries.get(old.name)?;
+        if old.pin.is_some() && prior.get("tag_oid")?.as_str() != old.pin {
+            return failed("plugin lock changed during the release check; retry the command");
+        }
+        plugin_install::prepare_source(
+            ctx,
+            &store,
+            checkout.to_str()?,
+            allow_exec,
+            Some((old.name, old.first)),
+            release.is_none(),
+            true,
+        )?
+    } else {
+        let installed = plugin_install::read_installed(&ctx.root, &store)?;
+        plugin_install::prepare_source(
             ctx,
             &store,
             checkout.to_str()?,
@@ -258,25 +294,9 @@ pub(super) fn install(
             None,
             release.is_none(),
             true,
-        ),
-        Some(old) if entries.len() == 1 && entries.contains_key(old.name) => {
-            let prior = entries.get(old.name)?;
-            if old.pin.is_some() && prior.get("tag_oid")?.as_str() != old.pin {
-                return failed("plugin lock changed during the release check; retry the command");
-            }
-            plugin_install::prepare_source(
-                ctx,
-                &store,
-                checkout.to_str()?,
-                allow_exec,
-                Some((old.name, old.first)),
-                release.is_none(),
-                true,
-            )
-        }
-        _ => return None,
+        )?
+        .with_installed(installed)?
     };
-    let prepared = prepared?;
     let after = prepared.terms_after(ctx)?;
     let line = match command {
         "plugin.refresh" => format!("refreshed 1 plugin(s): {}", prepared.name),

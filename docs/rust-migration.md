@@ -12253,9 +12253,23 @@ The ledger keeps the original input keys. The narrower rows record which support
 | Visibility and secrets | Terminal `data show` with plugin terms. Hidden terminal input with the synthetic Keychain, including the denied backend message. | Terminal commands whose own renderer or write policy still depends on a plugin grant. |
 | Receipts and pairing | A request with prior guidance, receipt reads and decisions, and a pairing key linked to an existing or missing file outside the data root. | Repair unreadable receipt files and locks. Restore the pairing key or fix the key path when it cannot be written safely. |
 | Configuration and data | Team time zones, edits that preserve finite decimals, bulk encryption recovery and key-only views. | Shared settings shapes and file aliases that a reader cannot represent. Repair malformed YAML or restore a missing key before changing data. |
-| Setup and plugins | Repeated initialization, the personal role, a configured company plugin, and signed add, refresh and update with one compatible plugin. | Corporate role changes on used homes, setup with unsupported plugin sources, command deployment, multiple plugins or extensions, and moving or purging existing evidence. |
+| Setup and plugins | Repeated initialization, work-only corporate setup, signed add and update, and install, refresh or removal that preserve the other plugins. | Corporate role changes that need job-hunt cleanup, unsupported setup sources, command deployment, plugin extensions and moving evidence. |
 | Sync | Live UTC export with a saved time zone, export through a link outside the data folder, paired corporate import using a weighted ladder, standard Base64 pairing keys, and existing saved decimal settings. | Supported transfer settings and paths outside the native reader. Restore invalid keys and repair unreadable or unsafe bundle paths before transferring. |
-| Backup | The Restic command validates repositories and enforces corporate backup and restore policy. The Python console calls the native backup command. | Choose an empty restore folder to protect the files already there. |
+| Backup | The Restic command validates repositories and enforces corporate backup and restore policy. Both entry points use the same Rust backup command. | Choose an empty restore folder to protect the files already there. |
+
+### Follow-up after train Y (#1834)
+
+The backup routes reject an occupied restore folder before staging a restore.
+The plugin installer preserves other installations during local add and refresh.
+It supports HTTPS and SSH checkouts through Git.
+Removal holds the inbox lock while deciding which items to purge.
+It also takes the record lock before rewriting any JSONL file that includes the plugin's origin.
+
+A work-only home can set the corporate role while keeping its profile and work files.
+The proof readers apply the same terminal and plugin policy as Python.
+A data alias uses the resolved record's visibility rules, and a link outside the vault remains unreadable.
+
+The remaining ports cover command deployment, extensions and moving plugin evidence, role changes that need job-hunt cleanup, broader terminal renderers, and unsupported settings and data shapes.
 
 ## Real hand-overs to Python (#1602)
 

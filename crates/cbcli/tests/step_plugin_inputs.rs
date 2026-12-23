@@ -232,7 +232,12 @@ fn grant_and_unreadable_policy_defer_before_writing() {
     let result = common::observe(&h, &["data", "show", "work/note.txt"], &Side::Native);
     assert_eq!(result.code, Some(0));
     assert_eq!(result.stdout, "synthetic business note\n");
-    refuses(&h, &["work", "proofs", "list"]);
+    let args = ["work", "proofs", "list"];
+    let proofs = common::observe(&h, &args, &Side::Native);
+    assert_eq!(proofs.code, Some(0), "{proofs:?}");
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(proofs, common::observe(&h, &args, &Side::Python));
+    }
     for args in [
         &["work", "feed", "open", "ev-1"][..],
         &["work", "live", "start"],

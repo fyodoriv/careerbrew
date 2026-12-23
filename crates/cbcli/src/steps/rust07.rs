@@ -7,8 +7,8 @@
 //!
 //! `machine set personal [--label <label>]` writes `machine.yaml`, as
 //! Python's `machine.set_role` does for the personal role. It keeps extra
-//! settings and writes them with the shared PyYAML-compatible emitter. The
-//! corporate transition (which deletes folders) goes to Python.
+//! settings and writes them with the shared PyYAML-compatible emitter. A
+//! corporate transition also runs here when it needs no job-hunt cleanup.
 //!
 //! `plugin refresh` also handles one local plugin through `plugin_install`.
 //! An empty refresh needs no installed plugin or agent command fragment.
@@ -18,9 +18,9 @@
 //! `plugin add <folder> [--allow-exec]` takes the narrow path below for a
 //! simple local plugin, else `plugin_install`. A missing
 //! local path prints git's clone error. `plugin remove <name>` serves the
-//! "not installed" error, and removes the only installed plugin when it
-//! owns no command and there is no agent command fragment; it refuses
-//! `--purge-data`. `plugin update` serves the "no signed release" error
+//! "not installed" error and removes plugins without a command fragment.
+//! It can also purge that plugin's inbox items and JSONL records.
+//! `plugin update` serves the "no signed release" error
 //! (Python verifies signatures) and `settings team <name>` is served whole.
 //! Their lines are redacted as `cli.say` does. Git URLs, `--signer` and
 //! other plugins go to Python.
@@ -371,12 +371,14 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `machine.set_role("personal", label)`: `{**info(), "role": "personal",
-/// "label": label or info().get("label") or "personal"}` written with
+const PROFILE_FILE: &str = "profile.yaml";
+
+/// `machine.set_role` keeps the machine settings and writes the role and
+/// label with
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if role != "personal" || !env_is_plain() {
+    if !matches!(role, "personal" | "corporate") || !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -400,6 +402,14 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         value if !super::rust24::truthy(&value) => Vec::new(),
         _ => return None,
     };
+    let profile_change = if role == "corporate" {
+        match corporate_profile(ctx, &store)? {
+            Ok(profile) => profile,
+            Err(message) => return ctx.python_error("machine.set", "roleerror", &message),
+        }
+    } else {
+        None
+    };
     let new_label = if label.is_empty() {
         super::rust24::get(&pairs, "label")
             .filter(|value| super::rust24::truthy(value))
@@ -413,6 +423,15 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let Some(text) = crate::pyyaml::safe_dump(&Canon::Map(pairs)) else {
         return failed();
     };
+    if let Some(profile) = profile_change {
+        if store.prepare_write_key().is_err()
+            || store
+                .write_text(&ctx.root.join(PROFILE_FILE), &profile)
+                .is_err()
+        {
+            return failed();
+        }
+    }
     if store.write_text(&path, &text).is_err() {
         return failed();
     }
@@ -422,6 +441,61 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+/// Plan a corporate transition that needs no job-hunt files removed.
+fn corporate_profile(
+    ctx: &Ctx,
+    store: &careerbrew_vault::store::Store,
+) -> Option<Result<Option<String>, String>> {
+    use careerbrew_setup::machine;
+
+    let profile = ctx.root.join(PROFILE_FILE);
+    if !super::regular_or_missing(&profile) {
+        return None;
+    }
+    let text = store.read_text(&profile, Some(""), false).ok()??;
+    let example = std::fs::read_to_string(examples_dir()?.join(PROFILE_FILE)).ok()?;
+    let untouched = text.trim() == example.trim();
+    if !untouched && machine::has_job_hunt_fields(&text) {
+        return Some(Err(format!(
+            "profile.yaml has job-hunt fields or is not a YAML mapping ({}); move them to your personal machine and delete them here, then retry",
+            machine::JOB_HUNT_FIELDS.join(", ")
+        )));
+    }
+    let goals_path = ctx.root.join("goals.yaml");
+    if !super::regular_or_missing(&goals_path) {
+        return None;
+    }
+    let goals = match store.read_yaml(&goals_path, Canon::Null, false) {
+        Ok(goals) => machine::job_hunt_goals(&careerbrew_setup::value::from_canon(&goals)),
+        Err(_) => 1,
+    };
+    if goals > 0 {
+        return Some(Err("job-hunt goals found in goals.yaml (interview or job-search, upcoming or past); move the file to your personal machine, then retry".into()));
+    }
+    for folder in machine::PERSONAL_DIRS {
+        if !absent(&ctx.root.join(folder))? {
+            return None;
+        }
+    }
+    let out = ctx.root.join("out");
+    if !absent(&out)? {
+        if !std::fs::symlink_metadata(&out).ok()?.is_dir() {
+            return None;
+        }
+        for entry in std::fs::read_dir(out).ok()? {
+            let entry = entry.ok()?;
+            let basename = entry.file_name();
+            let name = basename.to_str()?;
+            if matches!(name, "strategy.md" | "progress.html" | "reports")
+                || (name.starts_with("interview-") && name.ends_with(".md"))
+            {
+                return None;
+            }
+        }
+    }
+    Some(Ok(untouched.then(|| machine::work_profile(&text))))
 }
 
 /// True when `path` is absent: no file, folder or link (even a broken one).
@@ -446,7 +520,8 @@ fn no_plugins(ctx: &Ctx) -> Option<()> {
 
 fn plugin_refresh(ctx: &Ctx) -> Option<Outcome> {
     if no_plugins(ctx).is_none() {
-        return refresh_installed(ctx);
+        return refresh_installed(ctx)
+            .or_else(|| super::plugin_install::serve_refresh_multiple(ctx));
     }
     let terms = ctx.say_terms()?;
     Some(Outcome {
@@ -611,7 +686,7 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
 
 /// `plugins._NAME`: `^[a-z][a-z0-9-]{1,39}$`, and not a YAML 1.1 word
 /// PyYAML would read as a bool or null.
-fn plugin_name(text: &str) -> bool {
+pub(super) fn plugin_name(text: &str) -> bool {
     let bytes = text.as_bytes();
     (2..=40).contains(&bytes.len())
         && bytes[0].is_ascii_lowercase()
@@ -1134,33 +1209,45 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// and owns no command. Its folder goes, the lock keeps no plugin, and the
 /// derived outputs (`out/`, `cache/`, `jobs/strategy.json`) are deleted.
 fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("purge_data") || !env_is_plain() {
+    if !env_is_plain() {
         return None;
     }
     let name = args.text("name")?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root || !plain_root(ctx) {
+        return None;
+    }
+    let store = vault.store();
+    let lock_path = careerbrew_setup::plugins::lock_path(&ctx.root);
+    let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     // Python can remove an installed plugin whose manifest is damaged.
-    let installed = checked_plugins(ctx, &vault)?;
+    let super::plugin_install::InstalledState {
+        mut entries,
+        plugins: mut installed,
+    } = super::plugin_install::read_installed(&ctx.root, &store)?;
     if !installed.iter().any(|p| p.name == name) {
         let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
         return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
     }
     // Python's `plugins._sync_command_sources` rewrites an existing agent
     // fragment and runs agentbrew.
-    if !plugin_name(name)
-        || !plain_root(ctx)
-        || !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))?
-    {
+    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))? {
         return None;
     }
-    let store = vault.store();
-    plugin_lock(&store, &ctx.root, name)??;
-    // Printed once the plugin is gone, so without its terms.
-    let line = said(
-        ctx,
-        &[],
-        &format!("removed plugin {name}; purged 0 record(s)"),
-    )?;
+    let dependents = installed
+        .iter()
+        .filter(|plugin| plugin.manifest["extends"].as_str() == Some(name))
+        .map(|plugin| careerbrew_policy::approvals::py_repr(&plugin.name))
+        .collect::<Vec<_>>();
+    if !dependents.is_empty() {
+        let message = format!(
+            "plugin {name} is extended by [{}]; remove those first",
+            dependents.join(", ")
+        );
+        return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
+    }
+    installed.retain(|plugin| plugin.name != name);
+    entries.retain(|(key, _)| !matches!(key, Canon::Str(key) if key == name));
     let plugins = ctx.root.join("plugins");
     if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
         return None;
@@ -1215,6 +1302,87 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "could not finish removing the plugin; check its installed copy and local data key before retrying",
         ))
     };
+    let unreadable = || {
+        Some(super::recovery(
+            "could not read evidence to purge; repair the inbox or evidence file before removing the plugin",
+        ))
+    };
+    let purge_data = args.flag("purge_data");
+    let origin = format!("plugin:{name}");
+    let inbox = ctx.root.join("day/inbox.json");
+    let inbox_lock = ctx.root.join("day/inbox.lock");
+    let mut paths = Vec::new();
+    if purge_data {
+        if !matches!(kind(&ctx.root.join("day"))?, Kind::Dir | Kind::Absent) {
+            return None;
+        }
+        purge_paths(&ctx.root, &folder, &mut paths)?;
+        if !super::regular_or_missing(&inbox) || !super::regular_or_missing(&inbox_lock) {
+            return failed();
+        }
+        paths.sort();
+    }
+    // Dry preflight detects damaged records before creating lock files or
+    // moving a plugin. Only paths with records to purge need write locks.
+    let mut changed = Vec::new();
+    if purge_data {
+        if purge_inbox(&store, &inbox, &origin).is_none() {
+            return unreadable();
+        }
+        for path in paths {
+            let Some((_, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
+            else {
+                return unreadable();
+            };
+            if removed > 0 {
+                let lock = careerbrew_vault::lock::lock_path(&path);
+                if !super::regular_or_missing(&lock) {
+                    return failed();
+                }
+                changed.push((path, lock));
+            }
+        }
+    }
+    let mut guards = Vec::new();
+    let mut removed_rows = 0;
+    let mut inbox_edit = None;
+    let mut record_edits = Vec::new();
+    if purge_data {
+        // Python holds this exact lock while deciding what to remove from
+        // the inbox. The sibling locks also exclude concurrent JSONL writers.
+        let Ok(guard) = careerbrew_vault::lock::acquire_exact(&inbox_lock) else {
+            return failed();
+        };
+        guards.push(guard);
+        let Some((new_inbox, dropped)) = purge_inbox(&store, &inbox, &origin) else {
+            return failed();
+        };
+        if dropped > 0 {
+            inbox_edit = Some(new_inbox);
+            removed_rows += dropped;
+        }
+        for (path, lock) in changed {
+            let Ok(guard) = careerbrew_vault::lock::acquire_exact(&lock) else {
+                return failed();
+            };
+            guards.push(guard);
+            let Some((kept, removed)) = purge_rows(store.read_jsonl(&path, false).ok(), &origin)
+            else {
+                return failed();
+            };
+            if removed > 0 {
+                record_edits.push((path, kept));
+                removed_rows += removed;
+            }
+        }
+    }
+    let Some(line) = said(
+        ctx,
+        &installed,
+        &format!("removed plugin {name}; purged {removed_rows} record(s)"),
+    ) else {
+        return failed();
+    };
     if store.prepare_write_key().is_err() || std::fs::create_dir_all(&plugins).is_err() {
         return failed();
     }
@@ -1232,29 +1400,102 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let lock = Canon::Map(vec![(
         Canon::Str("plugins".to_owned()),
-        Canon::Map(Vec::new()),
+        Canon::Map(entries),
     )]);
-    if store
-        .write_json(&ctx.root.join("plugins.lock.json"), &lock)
-        .is_err()
-    {
+    if store.write_json(&lock_path, &lock).is_err() {
         if removed && std::fs::rename(&previous, &folder).is_err() {
             // Preserve the prior install for recovery if restoring it fails.
             let _ = scratch.keep();
         }
         return failed();
     }
+    if let Some(inbox_edit) = inbox_edit {
+        if store.write_json(&inbox, &inbox_edit).is_err() {
+            return failed();
+        }
+    }
+    for (path, rows) in record_edits {
+        if store.write_jsonl(&path, &rows).is_err() {
+            return failed();
+        }
+    }
     for derived in ["out", "cache"] {
         let _ = std::fs::remove_dir_all(ctx.root.join(derived));
     }
     let _ = std::fs::remove_file(&strategy);
-    plugin_event(&ctx.root, "plugin.remove", &[("purged", "0")]);
+    plugin_event(
+        &ctx.root,
+        "plugin.remove",
+        &[("purged", &removed_rows.to_string())],
+    );
     Some(Outcome {
         stdout: line,
         stderr: String::new(),
         code: 0,
         emit_event: true,
     })
+}
+
+fn purge_paths(dir: &Path, removed: &Path, paths: &mut Vec<PathBuf>) -> Option<()> {
+    for entry in std::fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let path = entry.path();
+        if path == removed || entry.file_name() == "logs" {
+            continue;
+        }
+        let kind = entry.file_type().ok()?;
+        if kind.is_dir() {
+            purge_paths(&path, removed, paths)?;
+        }
+        if path
+            .extension()
+            .is_some_and(|extension| extension == "jsonl")
+        {
+            if !kind.is_file() {
+                return None;
+            }
+            paths.push(path);
+        }
+    }
+    Some(())
+}
+
+fn purge_rows(rows: Option<Vec<Canon>>, origin: &str) -> Option<(Vec<Canon>, usize)> {
+    let rows = rows?;
+    let mut kept = Vec::new();
+    let mut removed = 0;
+    for row in rows {
+        let Canon::Map(fields) = &row else {
+            return None;
+        };
+        if matches!(entry_get(fields, "origin"), Some(Canon::Str(value)) if value == origin) {
+            removed += 1;
+        } else {
+            kept.push(row);
+        }
+    }
+    Some((kept, removed))
+}
+
+fn purge_inbox(
+    store: &careerbrew_vault::store::Store,
+    inbox: &Path,
+    origin: &str,
+) -> Option<(Canon, usize)> {
+    let rows = match store.read_json(inbox, Canon::Null, false).ok()? {
+        Canon::Null => Vec::new(),
+        Canon::Map(fields) => match entry_get(&fields, "items") {
+            None => Vec::new(),
+            Some(Canon::List(items)) => items.clone(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let (kept, removed) = purge_rows(Some(rows), origin)?;
+    Some((
+        Canon::Map(vec![(Canon::Str("items".into()), Canon::List(kept))]),
+        removed,
+    ))
 }
 
 /// A line as `cli.say` prints it: redacted with the terms Python reads from

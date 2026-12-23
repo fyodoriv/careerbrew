@@ -1,5 +1,5 @@
 //! US-129. Only the public projection leaves the store on a pipe.
-//! A terminal with no plugin prints Python's full form (#1420).
+//! Terminals and explicit plugin grants use the full renderer (#1420).
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -24,16 +24,12 @@ type Groups = Vec<(String, Vec<Value>)>;
 const FULL: &str = "_full";
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The native renderer only implements the restricted view.
-    if matches!(name, "work.proofs.list" | "work.proofs.view") && ctx.plugins_grant_business() {
-        return None;
-    }
     let terms = ctx.say_terms()?;
     let vault = Context::from_env().ok()?;
     let store = vault.store();
     let path = ctx.root.join("work/proofs/records.jsonl");
     if name == "work.proofs.list" || name == "work.proofs.view" {
-        let show = ctx.shows_business()?;
+        let show = ctx.business_visibility()?;
         if show && !super::unowned::utf8_stdout() {
             return None;
         }

@@ -84,6 +84,42 @@ fn route302_proof_queries() {
     terminal_refusal(&latin, &["work", "proofs", "list"], "not UTF-8");
 }
 #[test]
+fn proof_output_on_a_pipe_follows_the_plugin_grant() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = proofs();
+    let saved = home._dir.path().join("snap/data");
+    let folder = saved.join("plugins/acme");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        saved.join("plugins.lock.json"),
+        r#"{"plugins":{"acme":{"name":"acme","origin":"plugin:acme","commands":[]}}}"#,
+    )
+    .unwrap();
+    let records = LINKED.replace(
+        r#""snapshot":"abc""#,
+        r#""snapshot":"abc","fetched_at":"2026-11-02T09:00:00+00:00""#,
+    );
+    std::fs::write(saved.join("work/proofs/records.jsonl"), records).unwrap();
+    for grant in [false, true] {
+        std::fs::write(
+            folder.join("careerbrew-plugin.yaml"),
+            format!("name: acme\nversion: 1.0.0\npolicy:\n  agent_may_read_business: {grant}\n"),
+        )
+        .unwrap();
+        for args in [
+            &["work", "proofs", "list"][..],
+            &["work", "proofs", "view", "promo", "--json"],
+        ] {
+            if common::repo().join(".venv/bin/python").is_file() {
+                assert!(common::assert_same(&home, args, true, "proof policy"));
+            }
+            let got = observe(&home, args, &Side::Native);
+            assert_eq!(got.stdout.contains("synthetic private"), grant, "{got:?}");
+        }
+    }
+}
+
+#[test]
 fn route302_proof_history() {
     let home = proofs();
     for id in ["p1", "p3", "absent"] {

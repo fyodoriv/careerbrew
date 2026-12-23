@@ -243,8 +243,7 @@ fn machine_set_refuses_what_python_must_run() {
         &["machine", "set", "personal", "--label", "two words"],
         &["machine", "set", "personal", "--label", "9lives"],
     ] {
-        let supported = args[2] == "personal";
-        assert_eq!(machine_set(&home, args, supported), supported, "{args:?}");
+        assert!(machine_set(&home, args, true), "{args:?}");
     }
     const CASES: &[(&str, &[(&str, &str)])] = &[
         (
@@ -295,6 +294,30 @@ fn machine_set_redacts_as_python() {
     assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
 }
 
+#[test]
+fn machine_set_corporate_preserves_a_used_work_home() {
+    strict(NOW);
+    let used = prepare_setup(&Setup {
+        id: "machine-set-work-only-home",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: personal\nlabel: desk\n"),
+            ("profile.yaml", "name: Synthetic Person\n"),
+            ("work/note.md", "synthetic work note\n"),
+        ],
+    });
+    assert!(machine_set(&used, &["machine", "set", "corporate"], true));
+    assert_eq!(
+        std::fs::read(used.data.join("work/note.md")).unwrap(),
+        b"synthetic work note\n"
+    );
+    assert_eq!(
+        std::fs::read(used.data.join("profile.yaml")).unwrap(),
+        b"name: Synthetic Person\n"
+    );
+}
+
 /// Negative controls: two labels give different files, an invalid role is
 /// refused by the argument reader, and a refusal writes nothing.
 #[test]
@@ -319,10 +342,16 @@ fn machine_set_negative_controls() {
     assert_ne!(a.files, b.files);
     let wrong = observe(&home, &["machine", "set", "lab"], &Side::Native);
     assert_eq!(wrong.code, Some(64));
-    let refused = observe(&home, &["machine", "set", "corporate"], &Side::Native);
-    assert_eq!(refused.code, Some(64));
-    assert_eq!(refused.files, vec![file_line(".plaintext", b"")]);
-    assert!(refused.events.is_empty());
+    let used = prepare_setup(&Setup {
+        id: "machine-set-with-job-data",
+        cli: &[],
+        files: &[(".plaintext", ""), ("jobs/note.md", "keep")],
+    });
+    common::assert_refused_unwritten(
+        &used,
+        &["machine", "set", "corporate"],
+        "job data needs a cleanup decision",
+    );
 }
 
 // ---------- "plugin.refresh" and "machine.split-plugin-evidence" ----------
@@ -1014,8 +1043,7 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
         true,
         "terms"
     ));
-    // Remove: a second plugin left behind, a plugin that is not installed,
-    // and `--purge-data` go to Python.
+    // Removing one of two plugins preserves the other entry.
     let two = prepare_setup(&Setup {
         id: "plugin-remove-two",
         cli: &[&["plugin", "add", "~/src"], &["plugin", "add", "~/other"]],
@@ -1031,10 +1059,10 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
             ),
         ],
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &two,
         &["plugin", "remove", "synth-plugin"],
-        false,
+        true,
         "two plugins"
     ));
     assert!(assert_same(
@@ -1048,10 +1076,10 @@ fn plugin_add_and_remove_refuse_what_python_must_run() {
         cli: &[&["plugin", "add", "~/src"]],
         files: PLUGIN_SRC,
     });
-    assert!(!assert_same(
+    assert!(assert_same(
         &one,
         &["plugin", "remove", "synth-plugin", "--purge-data"],
-        false,
+        true,
         "purge"
     ));
 }

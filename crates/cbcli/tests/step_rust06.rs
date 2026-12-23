@@ -1100,4 +1100,22 @@ fn backup_guards_match_the_python_entry_point() {
         };
         assert_eq!(run(&Side::Native), run(&Side::Python));
     }
+    let run = |side| {
+        std::fs::remove_dir_all(live).unwrap();
+        copy_tree(&saved, live);
+        let args = [
+            "backup",
+            "restore",
+            input.to_str().unwrap(),
+            unused.to_str().unwrap(),
+        ];
+        let got = observe_configured(&home, &args, side, |_| {});
+        assert_eq!(got.code, Some(0), "{got:?}");
+        let role = std::fs::read(unused.join("machine.yaml")).unwrap();
+        let note = std::fs::read(unused.join("work/note.txt")).unwrap();
+        assert!(String::from_utf8_lossy(&role).contains("role: corporate"));
+        assert_eq!(note, b"synthetic note\n");
+        (got, role, note)
+    };
+    assert_eq!(run(&Side::Native), run(&Side::Python));
 }
