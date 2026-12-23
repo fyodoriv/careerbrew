@@ -108,6 +108,14 @@ pub fn report_text(text: &str) -> bool {
     })
 }
 
+/// Tracker rows, ledger columns, and job names can use the spaces that
+/// Python and Rust both trim. Keep tabs and newlines as file delimiters.
+pub(crate) fn application_text(text: &str) -> bool {
+    text.chars().all(|c| {
+        matches!(c, '\n' | '\t') || !(c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    })
+}
+
 pub struct ReportFile {
     pub name: String,
     pub id: String,
@@ -390,12 +398,12 @@ pub struct TrackerStage {
 /// A report link takes precedence over the tracker company.
 /// The strategy writer hands off non-ASCII files before saving a pick.
 pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
-    read_tracker_stages(root, reports, str::is_ascii)
+    read_tracker_stages(root, reports, |text| text.is_ascii() && report_text(text))
 }
 
 /// Profession reports can use UTF-8 company names and ledger notes.
 pub fn tracker_stages_utf8(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
-    read_tracker_stages(root, reports, |_| true)
+    read_tracker_stages(root, reports, application_text)
 }
 
 fn read_tracker_stages(
@@ -410,7 +418,7 @@ fn read_tracker_stages(
     let mut history = BTreeMap::<String, Vec<_>>::new();
     if ledger.is_file() {
         let text = std::fs::read_to_string(ledger).ok()?;
-        if !accepts_text(&text) || !report_text(&text) {
+        if !accepts_text(&text) {
             return None;
         }
         for line in text.lines() {
@@ -427,7 +435,7 @@ fn read_tracker_stages(
         }
     }
     let text = std::fs::read_to_string(path).ok()?;
-    if !accepts_text(&text) || !report_text(&text) {
+    if !accepts_text(&text) {
         return None;
     }
     let mut apps = Vec::new();
@@ -644,6 +652,20 @@ mod tests {
                 ["Globex", "5", "rejected", "day-09"],
             ]
         );
+    }
+
+    #[test]
+    fn application_text_accepts_spaces_and_refuses_control_or_extra_line_breaks() {
+        for space in ['\u{a0}', '\u{2009}', '\u{202f}', '\u{3000}'] {
+            assert!(application_text(&format!("a{space}b")), "{space:?}");
+        }
+        assert!(application_text("company\tstage\n"));
+        for refused in [
+            '\0', '\u{b}', '\u{c}', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{7f}',
+            '\u{85}', '\u{2028}', '\u{2029}',
+        ] {
+            assert!(!application_text(&format!("a{refused}b")), "{refused:?}");
+        }
     }
 
     #[test]

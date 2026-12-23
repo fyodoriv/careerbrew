@@ -168,14 +168,14 @@ fn profession_replies_match_python_and_only_new_searches_spawn_a_reader() {
 }
 
 #[test]
-fn a_new_check_counts_accented_application_history() {
+fn a_new_check_counts_accented_application_history_with_no_break_spaces() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (_tmp, data, ctx, front, packet) = fixture();
     write(
         &data,
         "jobs/applications.jsonl",
         concat!(
-            r#"{"at":"2026-12-01","company":"Société Exemple","stage":"applied"}"#,
+            r#"{"at":"2026-12-01","company":"Société\u00a0Exemple","stage":"applied"}"#,
             "\n",
             r#"{"at":"2026-12-02","company":"SOCIÉTÉ EXEMPLE Inc.","stage":"screen"}"#,
             "\n",
@@ -233,20 +233,20 @@ fn a_posting_deduplicates_when_anywhere_in_differs_only_in_case() {
 }
 
 #[test]
-fn a_new_check_counts_an_accented_tracker_and_status_ledger() {
+fn a_new_check_counts_a_tracker_and_ledger_with_unicode_spaces() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (_tmp, data, ctx, front, packet) = fixture();
     write(
         &data,
         "career-ops/data/applications.md",
-        "| # | Date | Company | Status | Notes |\n\
+        "\u{3000}| # | Date |\u{a0}Company\u{2009}| Status | Notes |\n\
          |---|---|---|---|---|\n\
-         | 1 | 2026-12-01 | Société Exemple | Applied | Envoyé |\n",
+         |\u{a0}1\u{202f}| 2026-12-01 | Société\u{a0}Exemple | Applied | Envoyé |\n",
     );
     write(
         &data,
         "career-ops/data/status-log.tsv",
-        "1\t2026-12-02\tApplied\tResponded\tmanual\tRéponse reçue\n",
+        "\u{a0}1\t2026-12-02\u{a0}\tApplied\tOnline\u{a0}Assessment\tmanual\tRéponse\u{a0}reçue\n",
     );
     let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
     assert_eq!(status, 200, "{body}");
@@ -257,4 +257,19 @@ fn a_new_check_counts_an_accented_tracker_and_status_ledger() {
         report["private"]["funnel"],
         json!({"applied": 1, "screen": 1, "onsite": 0, "offer": 0})
     );
+}
+
+#[test]
+fn a_check_refuses_a_job_log_control_before_saving() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, _ctx, front, packet) = fixture();
+    write(
+        &data,
+        "jobs/applications.jsonl",
+        r#"{"at":"2026-12-01","company":"Example\u001fCompany","stage":"applied"}"#,
+    );
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 500, "{body}");
+    assert!(!data.join("jobs/profession.yaml").exists());
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
 }
