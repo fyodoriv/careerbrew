@@ -76,6 +76,7 @@ can follow.
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
 | `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 | `workflow_dispatch` with `part=record-steps` | [Record named suites on Linux](#record-step-answers-on-linux) | No |
+| `workflow_dispatch` with `part=proof` | every story in one job, then the README proof report in the log ([`metrics.md`](metrics.md), "README proof"); no artifact | No |
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with
