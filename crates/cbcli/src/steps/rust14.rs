@@ -724,6 +724,37 @@ fn snooze_clock_ok(minutes: i64) -> bool {
         .all(|secs| zone_offset_at(*secs) == Some(offset))
 }
 
+/// The lists `notify.act` reads from a row have the types it can change.
+fn row_lists_ok(row: &Canon) -> bool {
+    let refs_ok = match get(row, "held_refs") {
+        None | Some(Canon::Null) => true,
+        Some(Canon::List(refs)) => refs.iter().all(|r| matches!(r, Canon::Str(_))),
+        Some(_) => false,
+    };
+    refs_ok
+        && null_or_map(get(row, "snoozed_until_by_ref"))
+        && matches!(get(row, "snoozes"), None | Some(Canon::List(_)))
+}
+
+/// Some when `notify.act <id> read` will succeed here; nothing is written.
+pub(super) fn readable(ctx: &Ctx, id: &str) -> Option<()> {
+    if !event_version_ok() || !printable(id) {
+        return None;
+    }
+    if !notify_settings_ok(&read_yaml(&ctx.root, "settings.yaml")?) {
+        return None;
+    }
+    let (state, items, _) = notify_state(&ctx.root)?;
+    let known = |row: &Canon| matches!(row, Canon::Map(_)) && string(row, "id").is_some();
+    if !plain(&state) || !items.iter().all(known) {
+        return None;
+    }
+    let row = items.iter().find(|row| string(row, "id") == Some(id))?;
+    string(row, "status")?;
+    string(row, "kind")?;
+    row_lists_ok(row).then_some(())
+}
+
 fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !event_version_ok() {
         return None;
@@ -770,15 +801,7 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if kind == "suggestion" && action == "dismiss" {
         return None;
     }
-    let refs_ok = match get(row, "held_refs") {
-        None | Some(Canon::Null) => true,
-        Some(Canon::List(refs)) => refs.iter().all(|r| matches!(r, Canon::Str(_))),
-        Some(_) => false,
-    };
-    if !refs_ok
-        || !null_or_map(get(row, "snoozed_until_by_ref"))
-        || !matches!(get(row, "snoozes"), None | Some(Canon::List(_)))
-    {
+    if !row_lists_ok(row) {
         return None;
     }
     if action == "snooze" {
@@ -1465,12 +1488,9 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         args.flag("all"),
     )
     .ok()?;
-    // The full JSON keeps each row's stored key order; only the empty list
-    // is served there.
-    if show && args.flag("json") && !rows.is_empty() {
-        return None;
-    }
-    let stdout = if args.flag("json") {
+    let stdout = if args.flag("json") && show {
+        owner_session_json(cap, &rows)?
+    } else if args.flag("json") {
         session_json(cap, &rows)?
     } else {
         careerbrew_workday::work_session::listing_text(&rows, cap, show)
@@ -1481,6 +1501,68 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+/// `json.dumps({"cap": ..., "sessions": rows})`, the owner's form: the keys in
+/// the order `sessions.listing` builds them. Agent events and work-day
+/// questions were ruled out, so a row has no activity and no question.
+fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
+    let mut list = Vec::new();
+    for row in rows {
+        let text = |value: &serde_json::Value, key: &str| value.get(key)?.as_str().map(quote);
+        let mut pairs = Vec::new();
+        for key in [
+            "id",
+            "project",
+            "day",
+            "started",
+            "ended",
+            "handoff",
+            "handoff_link",
+            "wrap_requested_at",
+            "handoff_at",
+            "state",
+        ] {
+            pairs.push(format!("\"{key}\": {}", text(row, key)?));
+        }
+        pairs.push(
+            "\"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0, \"title\": \"\"}"
+                .to_owned(),
+        );
+        let claims = row
+            .get("claims")?
+            .as_array()?
+            .iter()
+            .map(|claim| {
+                Some(format!(
+                    "{{\"resource\": {}, \"until\": {}}}",
+                    text(claim, "resource")?,
+                    text(claim, "until")?
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        pairs.push(format!("\"claims\": [{}]", claims.join(", ")));
+        pairs.push("\"questions\": 0".to_owned());
+        pairs.push(format!(
+            "\"has_handoff\": {}",
+            row["has_handoff"].as_bool()?
+        ));
+        if row.get("pr_state").is_some() {
+            pairs.push(format!("\"pr_state\": {}", text(row, "pr_state")?));
+        }
+        pairs.push(format!("\"attention\": {}", text(row, "attention")?));
+        list.push(format!("{{{}}}", pairs.join(", ")));
+    }
+    Some(format!(
+        "{{\"cap\": {cap}, \"sessions\": [{}]}}\n",
+        list.join(", ")
+    ))
+}
+
+fn quote(text: &str) -> String {
+    let mut out = String::new();
+    crate::render::py_string(text, &mut out);
+    out
 }
 
 /// `json.dumps({"cap": ..., "sessions": [public(row), ...]})`.
@@ -1572,6 +1654,7 @@ mod tests {
         fs::create_dir_all(root.join("work")).unwrap();
         fs::write(root.join("work/connectors.yaml"), "connectors: []\n").unwrap();
         let ctx = Ctx {
+            reason: Default::default(),
             root,
             env: &crate::Env {
                 columns: None,

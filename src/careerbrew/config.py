@@ -349,6 +349,11 @@ def effective() -> list[dict[str, Any]]:
         {"key": k, "value": data.get(k, layers.get(k, (d, "default"))[0]), "source": "settings.yaml" if k in data else layers.get(k, (d, "default"))[1], "default": d, "help": h + _outside(k, data.get(k), p)}
         for k, (d, p, h) in DEFAULTS.items()
     ]
+    from . import server
+
+    for row in rows:
+        if row["key"] == "web_server" and row["value"] == "native" and server.team_keeps_python():
+            row["help"] += " (python serves now: team settings are on)"
     rows += [{"key": k, "value": v, "source": "settings.yaml", "default": None, "help": "not a known setting (kept as is)"} for k, v in data.items() if k not in DEFAULTS and k != "selected_team"]
     return rows
 

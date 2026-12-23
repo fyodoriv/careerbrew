@@ -14,7 +14,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import paths, store
+from .. import paths, store, vault
 
 
 def today() -> date:
@@ -28,7 +28,13 @@ def path_for(day: date) -> Path:
 
 
 def load(day: date | None = None) -> list[dict[str, Any]]:
-    return store.read_jsonl(path_for(day or today()))
+    # A linked log can be invisible to the scan for sealed files.
+    try:
+        return store.read_jsonl(path_for(day or today()), create_key=False)
+    except FileNotFoundError as exc:
+        if exc.filename is not None:
+            raise
+        raise vault.VaultError("backup key missing but encrypted data exists (fix: restore the key from your password manager)") from exc
 
 
 VERSION_FIELDS = ("kind", "title", "draft", "state", "merged_at", "feed_source")  # content, lifecycle and explicit provenance change a version; `at` alone does not

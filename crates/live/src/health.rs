@@ -58,6 +58,16 @@ fn age(value: &str, at: DateTime<Utc>, highwater: Option<&str>) -> Option<f64> {
 }
 
 pub fn complete(root: &Path, required: &[String], batch: &Value) -> Result<()> {
+    complete_with(root, required, batch, || Ok(()))
+}
+
+/// Publish daily results after the direct receipt, before saving live state.
+pub fn complete_with(
+    root: &Path,
+    required: &[String],
+    batch: &Value,
+    publish: impl FnOnce() -> Result<()>,
+) -> Result<()> {
     let at = now_utc();
     let (_sources, declared_required, identity) = declared(root)?;
     let path = "work/feed/direct-cycle.json";
@@ -139,9 +149,7 @@ pub fn complete(root: &Path, required: &[String], batch: &Value) -> Result<()> {
         "failed_sources": field(batch, "failed_sources").cloned().unwrap_or_else(|| json!([])),
     });
     write_json(root, path, &record)?;
-    // rust-17 results and rust-18 standup publish are typed completion effects,
-    // not reimplemented here. Quiet/direct cases with no eligible evidence have
-    // no effect. A standup with no saved rows uses the existing skipped result.
+    publish()?;
     let mut state = live::state(root)?;
     let _ = live::standup(root, &mut state, &[]);
     let fresh = live::state(root)?;

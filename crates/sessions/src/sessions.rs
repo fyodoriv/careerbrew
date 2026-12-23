@@ -790,6 +790,58 @@ pub fn request_wrap(root: &Path, request_id: &str) -> Result<Vec<String>> {
     })
 }
 
+/// `work.sessions.sweep`, the start of a day (issue #47): archive each
+/// earlier-day session that wrote its handoff and may not still run, and name
+/// the other earlier-day ones. Returns the ended ids, then the stale ids.
+pub fn sweep(root: &Path) -> Result<(Vec<String>, Vec<String>)> {
+    let (mut ended, mut stale) = (Vec::new(), Vec::new());
+    if !path(root).exists() {
+        return Ok((ended, stale));
+    }
+    changing(root, |state| {
+        let day = today();
+        let running = crate::agents::runs(root)?
+            .iter()
+            .filter(|run| matches!(text(field(run, "status")).as_str(), "running" | "quiet"))
+            .map(|run| text(field(run, "run")))
+            .collect::<std::collections::BTreeSet<_>>();
+        let claimed = state["claims"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|claim| text(field(claim, "session")))
+            .collect::<std::collections::BTreeSet<_>>();
+        let rows = state["sessions"].as_array().cloned().unwrap_or_default();
+        for session in rows {
+            if session_state(&session, day) != "stale" {
+                continue;
+            }
+            let id = text(field(&session, "id"));
+            if !fresh_handoff(&session) || running.contains(&id) || claimed.contains(&id) {
+                stale.push(id);
+                continue;
+            }
+            let record = text(field(&session, "record_id"));
+            // With no loop store there is no loop to stop, and Python writes none.
+            if !record.is_empty()
+                && root.join("day/loops.json").exists()
+                && stop_loop(root, &id, &record).is_err()
+            {
+                stale.push(id);
+                continue;
+            }
+            for row in state["sessions"].as_array_mut().into_iter().flatten() {
+                if text(field(row, "id")) == id && text(field(row, "ended")).is_empty() {
+                    row["ended"] = json!(stamp());
+                }
+            }
+            ended.push(id);
+        }
+        Ok(())
+    })?;
+    Ok((ended, stale))
+}
+
 fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
     let path = root.join("day/loops.json");
     careerbrew_vault::lock::with_lock(&path, || -> Result<()> {

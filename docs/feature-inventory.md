@@ -45,6 +45,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (1/5)** — First setup. Backups and pairing have their own setup.
 
+The native privacy scanner can check an explicit checkout or just its staged changes.
+
 - **Actions** — `data.status`, `data.encrypt`, `data.decrypt`, `data.edit`, `data.set`, `data.show`, `privacy.scan`, `web.rotate-token`
 - **Stories** — `US-13`, `US-37`, `US-43`, `US-71`
 - **Skills** — `careerbrew-privacy-guard`
@@ -56,7 +58,9 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 
-Today's plan uses the time left in the workday, including when you approve a goal. The `day plan` report lists tasks that need to be split or moved.
+With a study goal and no tasks yet, `day plan` and `day next` can schedule study without creating a task file.
+
+Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
 **Setup (2/5)** — Projects and calendar improve the plan.
 
@@ -155,8 +159,20 @@ Today's plan uses the time left in the workday, including when you approve a goa
 ### Project registry, priorities and source checks
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
+`work project source --remove` prints a command that restores the last source removed from that project.
+On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
 **Setup (2/5)** — Project names, priorities and optional linked sources.
+
+A confirmed `work project remove` deletes the record and keeps its notes,
+tasks and priority entry. Resolve parent and link references first.
+Use `work project rules-set` with `--yes` and either `--text` or `--clear`
+to replace a project's standing instructions.
+If another writer saves while `data edit work/projects.yaml` is open,
+the editor refuses the stale save. Reopen the file and apply the edit again.
+
+`work project check <name> --since` lists sources to read without changing their check times.
+Rust can report unread sources, explicit references and remote sources when reading is off.
 
 - **Actions** — `work.priority.show`, `work.priority.set`, `work.priority.remove`, `work.project.add`, `work.project.set`, `work.project.import`, `work.project.source`, `work.project.check`, `work.project.list`, `work.project.archive`, `work.project.unarchive`, `work.project.remove`, `work.project.show`
 - **Stories** — `US-50`, `US-60`, `US-70`, `US-77`, `US-82`
@@ -165,8 +181,13 @@ Today's plan uses the time left in the workday, including when you approve a goa
 ### Work evidence and day watcher
 
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
+On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
 
 **Setup (3/5)** — Repositories or approved work sources and watcher setup.
+
+If a linked day folder holds a sealed results log, restore the original
+key before reading it. Neither the results reader nor watcher status creates a key to read the log.
+A dated count of plaintext results works even when linked settings need a key.
 
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 - **Stories** — `US-07`, `US-23`, `US-129`
@@ -337,7 +358,16 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (3/5)** — Practice material. Voice needs local transcription setup.
 
+The native drill picker can use saved attempts and cards to show a due review before a new lesson.
+It uses the active AI engineering goal and the saved staff level when choosing the next lesson.
+With closed input, `drill session` shows the next prompt and records no grade.
+Use `drill next --item ID` to repeat a lesson without changing its review date.
+After practice, `drill progress` can build the readiness chart from saved attempts and reviews in Rust.
+
 - **Actions** — `drill.next`, `drill.answer`, `drill.speak`, `drill.session`, `drill.progress`, `drill.list`
+- **Native coverage** — `drill answer` can save a first grade for a built-in
+  item. Repeated grades and installed plugins still use Python.
+  Both writers lock the tutor directory before updating the schedule.
 - **Stories** — `US-05`, `US-06`, `US-57`
 - **Skills** — `careerbrew-interview-drill`, `careerbrew-interview-coach`
 
@@ -375,6 +405,9 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Actions** — `work.project.explain`, `work.project.prd`
 - **Stories** — `US-56`
 - **Skills** — `careerbrew-project-explainer`
+- **Native coverage** — Rust checks ASCII requirements documents and writes
+  outlines for ordinary projects with no sources or one unchecked source.
+  Python still orders multiple sources and handles checked sources.
 
 <a name="job-mail"></a>
 ### Recruiter and interview mail triage
@@ -463,6 +496,10 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Setup (3/5)** — Agent host controls or sequential fallback and tracked projects.
 
+Use the session ID from the agent tool. The first character must be an
+ASCII letter or digit. The ID can also contain dots, underscores, colons
+and hyphens, up to 64 characters in total.
+
 - **Actions** — `work.session.open`, `work.session.list`, `work.session.ask`, `work.session.handoff`, `work.session.end`, `work.claim.take`, `work.claim.release`, `work.claim.list`
 - **Stories** — `US-107`
 
@@ -503,7 +540,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="metrics"></a>
 ### Opt-in team and field signals
 
-**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`. [Workflow guide](observability.md).
+**Maintainer · Rank 41.** `careerbrew telemetry status`, `careerbrew metrics field`, [`careerbrew metrics field --handovers`](observability.md#python-hand-overs). [Workflow guide](observability.md).
 
 **Setup (3/5)** — Consent and role/policy eligibility.
 

@@ -127,9 +127,12 @@ pub fn name_for(event_id: &str) -> String {
     format!("promise-{:x}", Sha256::digest(event_id.as_bytes()))[..16].to_owned()
 }
 
-fn said_date(at: &str) -> NaiveDate {
+fn said_date(at: &str, zone: Option<&impl chrono::TimeZone>) -> NaiveDate {
     chrono::DateTime::parse_from_rfc3339(&at.replace('Z', "+00:00"))
-        .map(|value| value.date_naive())
+        .map(|value| match zone {
+            Some(tz) => value.with_timezone(tz).date_naive(),
+            None => value.date_naive(),
+        })
         .unwrap_or_else(|_| today())
 }
 
@@ -192,6 +195,17 @@ fn parent(label: &str, every: &Value) -> String {
 }
 
 pub fn track(root: &Path, rows: &[Value], pairs: &[(Value, String)]) -> Result<Vec<String>> {
+    track_in_zone(root, rows, pairs, None::<&chrono::Utc>)
+}
+
+/// A feed timestamp can fall on a different day in the owner's time zone.
+/// Callers with local timestamps can keep the date in the supplied offset.
+pub fn track_in_zone(
+    root: &Path,
+    rows: &[Value],
+    pairs: &[(Value, String)],
+    zone: Option<&impl chrono::TimeZone>,
+) -> Result<Vec<String>> {
     let every = projects::load(root)?;
     let mut made = Vec::new();
     for (row, original) in pairs {
@@ -202,7 +216,7 @@ pub fn track(root: &Path, rows: &[Value], pairs: &[(Value, String)]) -> Result<V
         if every.get(&name).is_some() || projects::load(root)?.get(&name).is_some() {
             continue;
         }
-        let Some(found) = detect(original, said_date(&text(field(row, "at")))) else {
+        let Some(found) = detect(original, said_date(&text(field(row, "at")), zone)) else {
             continue;
         };
         let url = text(field(row, "url"));

@@ -1,6 +1,6 @@
 //! Native CLI handlers owned by `rust-15` (see `steps/mod.rs`): the work
 //! day's `work session handoff`, over `careerbrew_sessions`, and (wave 4)
-//! the unknown-project error of `work session open`.
+//! early project and ID errors from `work session open`.
 //!
 //! The handler checks every input Python's `sessions.write_handoff` and
 //! `day/handoff.add` read before it writes anything: the text and link, the
@@ -56,6 +56,7 @@ use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_setup::plugins::Installed;
 use careerbrew_vault::canon::Canon;
 use std::path::Path;
 use std::time::Instant;
@@ -88,6 +89,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let show_questions = name == "day.question.recheck" && ctx.terminal_write()?;
     let started = Instant::now();
     if !context_ok(ctx) || !event_version_ok() {
         return None;
@@ -98,15 +100,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Session operations and the active-day check do not build the plan.
     if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
         let plugins = careerbrew_setup::redaction::installed()?;
-        // plugin_preflight checks installed Agentfiles even without work_steps.
-        if name == "day.check" && !plugins.is_empty() {
-            return None;
-        }
-        if plugins.iter().any(|p| {
+        if matches!(name, "day.check" | "day.end" | "day.update") {
+            // These serve a plugin home. A team setting or a plugin's
+            // ladder changes what `day end` writes: Python.
+            let ladders = plugins
+                .iter()
+                .any(|p| p.manifest["provides"].get("ladders").is_some());
+            if !ctx.team_layers()?.is_empty() || (name == "day.end" && ladders) {
+                return None;
+            }
+        } else if plugins.iter().any(|p| {
             // plan.build also inspects local checkouts through start.view.
-            p.entry
-                .get("local_path")
-                .is_some_and(|v| !v.is_null() && v.as_str() != Some(""))
+            !local_path(p).is_empty()
                 || p.manifest.get("work_steps").is_some()
                 || ["skills", "commands"]
                     .iter()
@@ -134,13 +139,45 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             done => Some(done),
         },
         "day.question.add" => one(question_add(args, ctx)?),
-        "day.question.recheck" => question_recheck(args, ctx, &terms),
+        "day.question.recheck" => question_recheck(args, ctx, &terms, show_questions),
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
         "day.render" => one(day_render(ctx)?),
         "day.end" => one(day_end(args, ctx)?),
         _ => None,
     }
+}
+
+/// A plugin's source folder; "" for a plugin installed from a URL.
+pub(super) fn local_path(plugin: &Installed) -> &str {
+    plugin
+        .entry
+        .get("local_path")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+/// The installed plugins, in lock order. None for a lock this reader refuses,
+/// a source folder that is not an absolute path, a plugin folder reached
+/// through a symlink (Python calls its steps unresolved) or an `origin` other
+/// than `plugin:<name>` (Python matches steps by origin).
+fn plan_plugins(ctx: &Ctx) -> Option<Vec<Installed>> {
+    if !ctx.plugins_present() {
+        return Some(Vec::new());
+    }
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let odd = plugins.iter().any(|p| {
+        let relative = match p.entry.get("local_path") {
+            None | Some(Value::Null) => false,
+            Some(Value::String(path)) => !path.is_empty() && !path.starts_with('/'),
+            Some(_) => true,
+        };
+        let linked = careerbrew_setup::resolved(&p.root) != p.root;
+        let origin = p.entry.get("origin").and_then(Value::as_str);
+        let renamed = origin.and_then(|o| o.strip_prefix("plugin:")) != Some(p.name.as_str());
+        relative || linked || renamed
+    });
+    (!odd).then_some(plugins)
 }
 
 /// `MAX_TEXT` in `day/handoff.py`.
@@ -317,11 +354,8 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
 
 // ---------- work session open ----------
 
-/// `work session open` for a project `projects.records()` does not hold:
-/// `sessions._project` raises `SessionError` before any lock or write (only
-/// `paths.sub` makes the `work` folder), and `cmd_work_session` prints it
-/// with exit 2. Every other open (a known project) stays with Python: a new
-/// session takes a random record id.
+/// Python checks project existence before the ID. Both errors happen
+/// before the locks for session admission and the watch loop.
 fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let project = args.text("project")?;
@@ -340,16 +374,26 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .any(|(key, _)| matches!(key, Canon::Str(name) if name == project)),
         Some(_) => return None,
     };
-    if known {
+    if !known {
+        std::fs::create_dir_all(root.join("work")).ok()?;
+        return refused_session("unknown project: add it first with `careerbrew work project add <name>` (careerbrew work project list shows them)".to_owned());
+    }
+    let raw = args.text("id")?;
+    if raw.is_empty() || !printable(raw) || careerbrew_sessions::sessions::check_id(raw).is_ok() {
         return None;
     }
-    std::fs::create_dir_all(root.join("work")).ok()?;
-    Some(Outcome {
-        stdout: "error: unknown project: add it first with `careerbrew work project add <name>` (careerbrew work project list shows them) (breaks US-107)\n".to_owned(),
-        stderr: String::new(),
-        code: 2,
-        emit_event: true,
-    })
+    // Python prints repr() of at most 40 characters. Printable ASCII
+    // needs only the chosen quote and backslash escaped.
+    let id = raw.trim().chars().take(40).collect::<String>();
+    let quote = if id.contains('\'') && !id.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let shown = id
+        .replace('\\', "\\\\")
+        .replace(quote, &format!("\\{quote}"));
+    refused_session(format!("session id {quote}{shown}{quote}: use the agent tool's own session id, 1 to 64 letters, digits, . _ : - (no spaces)"))
 }
 
 // ---------- wave 6: work session ask ----------
@@ -952,6 +996,18 @@ fn plugin_file(rel: &str) -> bool {
 
 /// The files only `day start` reads beyond the plan home: projects, the
 /// machine record and the dated handoffs (`rust28b_day.rs` checks them).
+fn session_file_ok(rel: &str) -> bool {
+    matches!(
+        rel,
+        "work/sessions.json"
+            | "work/.sessions.json.lock"
+            | "work/agents/events.jsonl"
+            | "work/agents/.lock"
+            | "day/loops.json"
+            | "day/.loops.json.lock"
+    )
+}
+
 fn start_file_ok(rel: &str) -> bool {
     if matches!(
         rel,
@@ -1039,8 +1095,8 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
             .as_array()
             .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
         // `day start` reads its probe and checkouts itself (rust-29h).
-        "work_signin_probe" => opts.started && value.is_string(),
-        "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
+        "work_signin_probe" => opts.after_start() && value.is_string(),
+        "work_checkouts" => opts.after_start() && value.is_array() && strings_ok(value),
         _ => initial_setting_ok(key, value),
     })
 }
@@ -1092,10 +1148,12 @@ fn question_ok(question: &Value, opts: Opts) -> bool {
         .and_then(Value::as_str)
         .is_some_and(|id| !id.is_empty())
         && (opts.started
-            || matches!(
-                careerbrew_workday::questions::kind(recheck).as_str(),
-                "none" | "url"
-            ))
+            || match careerbrew_workday::questions::kind(recheck).as_str() {
+                "none" | "url" => true,
+                // A failed start asks one. No check or end runs it.
+                "signin" => opts.daily,
+                _ => false,
+            })
         && map.iter().all(|(key, value)| match key.as_str() {
             "id" | "step" | "text" | "pick" | "createdAt" | "recheck" | "source" | "closed"
             | "closedAt" => value.is_string(),
@@ -1108,8 +1166,8 @@ fn question_ok(question: &Value, opts: Opts) -> bool {
         })
 }
 
-/// One `day/work-<day>.json` in the shape careerbrew writes, with no start
-/// record (a failed sign-in probe changes the stages).
+/// One `day/work-<day>.json` in the shape careerbrew writes. A start record
+/// needs `Opts::after_start`: a failed sign-in probe changes the stages.
 fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
     let Some(map) = data.as_object() else {
         return false;
@@ -1133,7 +1191,7 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
             .is_some_and(|items| items.iter().all(|q| question_ok(q, opts))),
         "start" => value
             .as_object()
-            .is_some_and(|start| start.is_empty() || (opts.started && start_ok(start))),
+            .is_some_and(|start| start.is_empty() || (opts.after_start() && start_ok(start))),
         // `day end`'s records: only the commands that read them allow them.
         "end" | "wrapup" => opts.ended && value.is_object(),
         "wrap_control" => value.as_object().is_some_and(|control| {
@@ -1213,6 +1271,8 @@ pub(super) struct Plan {
     stages: usize,
     names: Vec<String>,
     prior: String,
+    /// The installed plugins, whose steps the plan holds.
+    pub(super) installed: Vec<Installed>,
 }
 
 /// Builds the plan's steps as Python does, or None when Python could read
@@ -1236,6 +1296,18 @@ pub(super) struct Opts {
     pub(super) stamped: bool,
     /// The folder may hold the files `end_first::end_file_ok` names.
     pub(super) ending: bool,
+    /// The home of a command that runs after `day start` in the same day:
+    /// what the start wrote (its record, settings, sign-in question and
+    /// handoffs).
+    pub(super) daily: bool,
+    /// The folder may hold the files `session_file_ok` names.
+    pub(super) sessions: bool,
+}
+
+impl Opts {
+    fn after_start(self) -> bool {
+        self.started || self.daily
+    }
 }
 
 /// Keep the explicit marker requirement when encryption is disabled.
@@ -1251,11 +1323,17 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         return None;
     }
     plan_home_with(root, root, &|rel| {
-        // A first `day end` with a plugin stays with Python (#1401).
         (opts.started && start_file_ok(rel))
+            || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
-            || (!opts.started && !opts.ending && plugin_file(rel))
+            || (opts.sessions && session_file_ok(rel))
+            || plugin_file(rel)
     })?;
+    let installed = plan_plugins(ctx)?;
+    // `day start` and `day run` read settings a team may set.
+    if opts.started && !installed.is_empty() && !ctx.team_layers()?.is_empty() {
+        return None;
+    }
     let settings = pin_clock(root)?;
     if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
@@ -1291,10 +1369,11 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         .get("work_step_timeout")
         .and_then(Value::as_i64)
         .unwrap_or(30);
-    let found = careerbrew_workday::steps::declared(root, &configured, &[], timeout).ok()?;
+    let sets = plugin_steps(&installed);
+    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
     // `start.late`: today's failed sign-in probe moves the sign-in steps last.
     let mut late = std::collections::BTreeSet::new();
-    if opts.started && signin_failed(root, day)? {
+    if opts.after_start() && signin_failed(root, day)? {
         for step in &found {
             let browser = step
                 .get("uses")
@@ -1325,7 +1404,19 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         stages,
         names,
         prior: prior.to_string(),
+        installed,
     })
+}
+
+/// Each plugin's `work_steps`, under the origin Python gives them.
+pub(super) fn plugin_steps(installed: &[Installed]) -> Vec<(String, Value)> {
+    installed
+        .iter()
+        .map(|p| {
+            let steps = p.manifest.get("work_steps").cloned();
+            (format!("plugin:{}", p.name), steps.unwrap_or(Value::Null))
+        })
+        .collect()
 }
 
 /// The lock files `plan.build` leaves: `pm_promises.view` opens the sent-day
@@ -1348,10 +1439,26 @@ pub(super) fn plan_locks(root: &Path, plan: &Plan) -> Option<()> {
 
 // ---------- day run (rust-28) ----------
 
-/// `start.step_source` for a step with no plugin: the checkout that holds
-/// the step's file, unless the file is one of careerbrew's plugin copies
-/// (`start._copies`).
-pub(super) fn step_source(root: &Path, step: &Value) -> Option<Option<String>> {
+/// `start.step_source`: a plugin step's source folder, else the checkout
+/// that holds the step's file, unless the file is one of careerbrew's plugin
+/// copies (`start._copies`).
+pub(super) fn step_source(
+    root: &Path,
+    step: &Value,
+    installed: &[Installed],
+) -> Option<Option<String>> {
+    let origin = step.get("from").and_then(Value::as_str).unwrap_or("");
+    if let Some(name) = origin.strip_prefix("plugin:") {
+        let source = installed
+            .iter()
+            .find(|p| p.name == name)
+            .map_or("", local_path);
+        return Some(if source.is_empty() {
+            None
+        } else {
+            super::rust28b::start::toplevel(Path::new(source))
+        });
+    }
     let Some(path) = step.get("path").and_then(Value::as_str) else {
         return Some(None);
     };
@@ -1402,7 +1509,7 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !matches!(from, "careerbrew" | "settings") {
             return None;
         }
-        sources.push(step_source(root, step)?);
+        sources.push(step_source(root, step, &plan.installed)?);
     }
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
@@ -1523,7 +1630,15 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 
 fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
-    let plan = plan(ctx)?;
+    let plan = plan_with(
+        ctx,
+        Opts {
+            daily: true,
+            ..Opts::default()
+        },
+    )?;
+    // `workflow_check.plugin_preflight`: before the gate's writes.
+    let findings = super::rust28b::day::plugin_preflight(ctx, &plan.steps, &plan.installed)?;
     let day = careerbrew_workday::today();
     let wrap = careerbrew_workexec::end::view(root, careerbrew_workday::now()).ok()?;
     let wrap_text = |key: &str| wrap.get(key).and_then(Value::as_str).map(str::to_owned);
@@ -1537,6 +1652,10 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let held = wrap_phase == "held";
     let mut limits = Vec::new();
     for step in &plan.steps {
+        // A long-running step never ends, so it has no timeout (`gate.check`).
+        if step.get("long_running").and_then(Value::as_bool)? {
+            continue;
+        }
         let name = step.get("step").and_then(Value::as_str)?;
         let minutes = step.get("timeout").and_then(Value::as_i64)?;
         limits.push((name.to_owned(), minutes));
@@ -1547,7 +1666,13 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let retry = value_names(got.get("retry"))?;
     let failed = value_names(got.get("failed"))?;
     let rows = careerbrew_workday::status::rows(root, &plan.names, day).ok()?;
-    let ready = careerbrew_workday::stages::ready(&plan.steps, &rows);
+    // A failed preflight check holds every step.
+    let ready = if findings.is_empty() {
+        careerbrew_workday::stages::ready(&plan.steps, &rows)
+    } else {
+        Vec::new()
+    };
+    let code = i32::from(!findings.is_empty());
     let mut text = String::new();
     if args.flag("json") {
         text.push_str(&format!("{{\"checked\": {checked}, \"retry\": "));
@@ -1556,6 +1681,16 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         json_names(&failed, &mut text);
         text.push_str(", \"ready\": ");
         json_names(&ready, &mut text);
+        if !findings.is_empty() {
+            text.push_str(", \"preflight\": ");
+            // A finding names plugin paths and steps, so each one is redacted
+            // as a `say` text. Keys and step names stay as Python prints them.
+            let shown: Vec<String> = findings
+                .iter()
+                .map(|f| say_text(f, terms).trim_end_matches('\n').to_owned())
+                .collect();
+            json_names(&shown, &mut text);
+        }
         if held {
             text.push_str(", \"wrap_up\": {\"at\": ");
             crate::render::py_string(&wrap_at, &mut text);
@@ -1572,7 +1707,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             text.push('}');
         }
         text.push_str("}\n");
-        return Some(out(text, 0));
+        return Some(out(text, code));
     }
     let limit = |step: &str| {
         limits
@@ -1581,6 +1716,9 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             .map(|(_, n)| *n)
     };
     let most = careerbrew_workexec::gate::MAX_ATTEMPTS;
+    for finding in &findings {
+        text.push_str(&say_text(finding, terms));
+    }
     for step in &retry {
         let n = limit(step)?;
         let line =
@@ -1610,7 +1748,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         failed.len()
     );
     text.push_str(&say_text(&total, terms));
-    Some(out(text, 0))
+    Some(out(text, code))
 }
 
 // ---------- day update ----------
@@ -1656,7 +1794,19 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let plan = plan(ctx)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
-    careerbrew_workday::steps::normalize(raw_step).ok()?;
+    let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
+    // `done` on a step with a verify command runs it, or refuses when the
+    // plugin may not run commands. Both are Python's.
+    let proof = plan.steps.iter().any(|step| {
+        step.get("step").and_then(Value::as_str) == Some(name.as_str())
+            && step
+                .get("verify")
+                .and_then(Value::as_str)
+                .is_some_and(|verify| !verify.is_empty())
+    });
+    if status == Some("done") && proof {
+        return None;
+    }
     if class.is_some() && !matches!(status, None | Some("failed")) {
         plan_locks(root, &plan)?;
         return Some(workday_fail(
@@ -1931,15 +2081,12 @@ fn asked_json(q: &Value, state: &str, why: &str, text: &mut String) -> Option<()
     Some(())
 }
 
-/// `day question recheck` while business data is hidden, when every open
+/// `day question recheck` when every open
 /// record's recheck is empty or a link: `check_one` runs nothing for
 /// those and closes none, so the only write is the `workday.recheck` row.
 /// A command, sign-in or review recheck, a project session's question and
 /// any home `plan` does not accept stay with Python.
-fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if ctx.terminal() {
-        return None;
-    }
+fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     if !plan_store_ok(root)? {
         return None;
@@ -1951,6 +2098,10 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+    // Full JSON preserves stored key order, which Value does not retain.
+    if show && args.flag("json") && !open.is_empty() {
+        return None;
+    }
     let mut ask = Vec::new();
     for q in &open {
         let text = |key: &str| q.get(key).and_then(Value::as_str);
@@ -1974,18 +2125,20 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         .map(|item| item.1)
         .collect();
     let count = |n: usize| Canon::Int((n as u64).into());
-    careerbrew_feed::emit(
-        root,
-        "workday.recheck",
-        vec![
-            ("checked", count(ask.len())),
-            ("ask", count(ask.len())),
-            ("dropped", count(0)),
-            ("agent", count(agent.len())),
-            ("unknown", count(0)),
-        ],
-    )
-    .ok()?;
+    let emit = || {
+        careerbrew_feed::emit(
+            root,
+            "workday.recheck",
+            vec![
+                ("checked", count(ask.len())),
+                ("ask", count(ask.len())),
+                ("dropped", count(0)),
+                ("agent", count(agent.len())),
+                ("unknown", count(0)),
+            ],
+        )
+        .ok()
+    };
     let mut text = String::new();
     if args.flag("json") {
         text.push_str(&format!("{{\"checked\": {}, \"ask\": [", ask.len()));
@@ -1999,15 +2152,21 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         let names: Vec<String> = agent.iter().map(|id| (*id).to_owned()).collect();
         json_names(&names, &mut text);
         text.push_str(", \"deferred\": []}\n");
+        emit()?;
         return Some(out(text, 0));
     }
-    for (_, id, step, age, state, _) in &ask {
+    for (q, id, step, age, state, _) in &ask {
         let tag = if *state == "open" {
             String::new()
         } else {
             format!(" [{state}]")
         };
-        let line = format!("  {id}  {step}  {age} old{tag}  (text hidden)");
+        let detail = if show {
+            super::rust16::question_text(q)?
+        } else {
+            "  (text hidden)".to_owned()
+        };
+        let line = format!("  {id}  {step}  {age} old{tag}{detail}");
         text.push_str(&say_text(&line, terms));
     }
     if !agent.is_empty() {
@@ -2023,6 +2182,7 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         agent.len()
     );
     text.push_str(&say_text(&total, terms));
+    emit()?;
     Some(out(text, 0))
 }
 

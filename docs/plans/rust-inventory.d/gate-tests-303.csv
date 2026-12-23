@@ -1,0 +1,2 @@
+xtask/tests/gate_inputs.rs,keep-native,rust-00,gate steps read no path their inputs leave out
+xtask/tests/gate_parts.rs,keep-native,rust-00,the gate parts run every step and story exactly once

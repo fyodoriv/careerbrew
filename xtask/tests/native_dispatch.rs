@@ -1,7 +1,6 @@
 //! rust-27b: the wrapper scripts run the native tool when it is current.
 //!
-//! `scripts/input-key.sh`, `scripts/check-docs.sh` and
-//! `scripts/browser-test-receipts.sh` run `careerbrew-xtask` when
+//! `scripts/input-key.sh` and `scripts/check-docs.sh` run `careerbrew-xtask` when
 //! `target/debug/careerbrew-xtask` is newer than every file it is built from,
 //! and their old code otherwise. These tests check two things:
 //! 1. parity: the same script prints the same stdout, stderr and exit code
@@ -10,9 +9,6 @@
 //! 2. selection: a planted binary runs only when it is current, never when a
 //!    source file is newer, when `CAREERBREW_NATIVE_TOOLS=0`, or for the
 //!    leading `--` that only the old input-key code hashes.
-#[path = "support/release_oracle.rs"]
-mod reference;
-use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{Duration, SystemTime};
@@ -109,7 +105,6 @@ fn clean(cmd: &mut Command) -> &mut Command {
         .env_remove("GIT_WORK_TREE")
         .env_remove("CAREERBREW_XTASK_BIN")
         .env_remove("CAREERBREW_NATIVE_TOOLS")
-        .env_remove("CAREERBREW_BROWSER_RECEIPT")
 }
 
 fn script(path: &Path, args: &[&str], native: Option<&Path>) -> Output {
@@ -184,78 +179,6 @@ fn check_docs_gives_the_same_lines_through_both_paths() {
         4,
         "a missing row, a missing story, an unlisted one and a wrong id"
     );
-}
-
-fn report(executed: bool, id: &str) -> Value {
-    let test = if executed {
-        json!({"projectId": "chromium", "expectedStatus": "passed", "status": "expected",
-               "results": [{"status": "passed", "retry": 0}]})
-    } else {
-        json!({"projectId": "chromium", "expectedStatus": "passed"})
-    };
-    json!({"errors": [], "suites": [{"specs": [{"id": id, "tests": [test]}], "suites": []}]})
-}
-
-fn receipts(dir: &Path, discovery: &Value, execution: &Value) -> Output {
-    std::fs::write(dir.join("d.json"), serde_json::to_vec(discovery).unwrap()).unwrap();
-    std::fs::write(dir.join("e.json"), serde_json::to_vec(execution).unwrap()).unwrap();
-    // Relative paths: the wrapper must keep the caller's folder.
-    let run = |checkout: &Path, native: Option<&Path>| {
-        let mut cmd = Command::new("bash");
-        cmd.arg(checkout.join("scripts/browser-test-receipts.sh"))
-            .args(["d.json", "e.json"])
-            .current_dir(dir);
-        clean(&mut cmd);
-        match native {
-            Some(bin) => cmd.env("CAREERBREW_XTASK_BIN", bin),
-            None => cmd.env("CAREERBREW_NATIVE_TOOLS", "0"),
-        };
-        cmd.output().unwrap()
-    };
-    let native = run(root(), Some(Path::new(XTASK)));
-    let old = reference::answer(
-        dir,
-        &[
-            "browser-test-receipts.sh",
-            "d.json",
-            "e.json",
-            "CAREERBREW_NATIVE_TOOLS=0",
-        ],
-        || run(&reference::pinned(), None),
-    );
-    assert_eq!(native.stdout, old.stdout);
-    assert_eq!(native.stderr, old.stderr);
-    assert_eq!(native.status.code(), old.status.code());
-    native
-}
-
-#[test]
-fn changing_either_receipt_script_invalidates_the_reference() {
-    let dir = tempfile::tempdir().unwrap();
-    let scripts = [
-        "scripts/browser-test-receipts.sh",
-        "scripts/browser-test-receipts.py",
-    ];
-    for path in scripts {
-        write(dir.path(), path, "a");
-    }
-    let before = reference::receipt_sources(dir.path());
-    for path in scripts {
-        write(dir.path(), path, "b");
-        assert_ne!(before, reference::receipt_sources(dir.path()), "{path}");
-        write(dir.path(), path, "a");
-    }
-}
-
-#[test]
-fn browser_test_receipts_give_the_same_result_through_both_paths() {
-    let dir = tempfile::tempdir().unwrap();
-    let pass = receipts(dir.path(), &report(false, "a"), &report(true, "a"));
-    assert_eq!(pass.status.code(), Some(0));
-    let missing = receipts(dir.path(), &report(false, "a"), &report(true, "b"));
-    assert_eq!(missing.status.code(), Some(1));
-    let unrun = receipts(dir.path(), &report(false, "a"), &report(false, "a"));
-    assert_eq!(unrun.status.code(), Some(1));
 }
 
 /// A checkout with a planted `target/debug/careerbrew-xtask` that prints

@@ -574,18 +574,6 @@ def _check_loop_file() -> None:
 
 
 def _signal(sig: int) -> None:
-<<<<<<< bb135935012e4f87facff124fa1c4a459a7e8228
-    pid = read_state().get("pid")
-    if pid and running() and pid_alive(int(pid)):  # a pid left after a hard kill can belong to another process
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(int(pid), sig)
-||||||| 3ccaf3721
-    pid = read_state().get("pid")
-    # Only the watcher that holds the lock: a pid left after a hard kill can belong to another process.
-    if pid and running() and pid_alive(int(pid)):
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(int(pid), sig)
-=======
     """Signal the live loop: the pid in the file that only the loop keeps locked. A watcher without that file reads
     `watch.json` each pass, so it gets no signal (#1498)."""
     with contextlib.suppress(FileNotFoundError, ProcessLookupError, PermissionError), loop_lock_path().open() as fh:
@@ -595,7 +583,6 @@ def _signal(sig: int) -> None:
         except BlockingIOError:  # held, so the loop lives. The kill follows the probe at once: macOS has no pidfd.
             if pid.isdigit() and int(pid) > 0:
                 os.kill(int(pid), sig)
->>>>>>> 21bace1f10081db20a878a1c6758420fc848aac8
 
 
 def reload() -> dict[str, Any]:
