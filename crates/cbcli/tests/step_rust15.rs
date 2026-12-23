@@ -144,6 +144,18 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
             &["work", "session", "handoff", "sess-1", "   "][..],
         ),
         (
+            "empty text before model option error",
+            &[
+                "work",
+                "session",
+                "handoff",
+                "sess-1",
+                "",
+                "--actual-model",
+                "synthetic-model",
+            ][..],
+        ),
+        (
             "ftp link",
             &[
                 "work", "session", "handoff", "sess-1", "status", "--link", "ftp://x",
@@ -300,6 +312,27 @@ fn invalid_session_ids_stop_before_admission() {
             OPEN_CMD,
         );
     }
+}
+
+#[test]
+fn a_refused_session_open_keeps_the_legacy_project_bytes() {
+    strict(NOW);
+    const PROJECT_FILE: &str = "projects:\n  synth-proj:\n    title: Synthetic project\n";
+    let home = prepare_setup(&Setup {
+        id: "open-legacy-without-id",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/projects.yaml", PROJECT_FILE)],
+    });
+    assert_same(
+        &home,
+        &["work", "session", "open", "synth-proj"],
+        true,
+        OPEN_CMD,
+    );
+    assert_eq!(
+        std::fs::read(home.data.join("work/projects.yaml")).unwrap(),
+        PROJECT_FILE.as_bytes()
+    );
 }
 
 #[test]
@@ -978,6 +1011,30 @@ fn day_check_matches_python() {
             assert_same(at, argv, true, &format!("{CHECK} {label}"));
         }
     }
+}
+
+#[test]
+fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-linked-day",
+        cli: &[],
+        files: PLAIN,
+    });
+    let data = home
+        .home
+        .parent()
+        .unwrap()
+        .with_file_name("snap")
+        .join("data");
+    std::fs::create_dir(data.join("linked-day")).unwrap();
+    std::os::unix::fs::symlink("linked-day", data.join("day")).unwrap();
+    let args = ["day", "update", "/careerbrew", "--status", "running"];
+    assert_refused_unwritten(&home, &args, UPDATE);
+    let (python, served) = compare_live(&home, &args, false, UPDATE);
+    assert_eq!(python.code, Some(0));
+    assert!(!served);
+    assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
 }
 
 #[test]

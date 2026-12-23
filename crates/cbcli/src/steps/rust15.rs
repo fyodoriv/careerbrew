@@ -282,6 +282,9 @@ fn day_file_ok(root: &Path, day: &str) -> bool {
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
+    if args.text("text").is_some_and(|text| one_line(text).is_empty()) {
+        return None;
+    }
     let actual = match (args.text("actual_model"), args.text("actual_effort")) {
         (None, None) => None,
         (Some(model), Some(effort))
@@ -1949,7 +1952,9 @@ fn day_write_ready(root: &Path) -> Option<bool> {
     let Ok(today) = date.parse::<chrono::NaiveDate>() else {
         return Some(true);
     };
-    if std::fs::symlink_metadata(root.join("day")).is_ok_and(|meta| !meta.is_dir()) {
+    let day_dir = root.join("day");
+    // A healthy directory link is left to the plan's pre-write handover.
+    if std::fs::symlink_metadata(&day_dir).is_ok() && !day_dir.is_dir() {
         return Some(false);
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;

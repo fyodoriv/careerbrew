@@ -331,6 +331,10 @@ fn validate_loop_state(state: &Value, id: &str, record: &str) -> Result<()> {
     Ok(())
 }
 
+fn loop_stamp() -> String {
+    now().format("%Y-%m-%dT%H:%M%:z").to_string()
+}
+
 fn commit_session_loop(
     root: &Path,
     id: &str,
@@ -339,7 +343,6 @@ fn commit_session_loop(
     state: &Value,
     loops: &mut Value,
 ) -> Result<bool> {
-    validate_loop_state(loops, id, record)?;
     if state != before {
         write_json(root, PATH, state)?;
     }
@@ -354,9 +357,9 @@ fn commit_session_loop(
         return Ok(false);
     }
     loops["loops"].as_array_mut().expect("loops").push(json!({
-            "kind": "session", "id": id, "step": "", "day": today().format("%Y-%m-%d").to_string(),
-            "started": now().format("%Y-%m-%dT%H:%M%:z").to_string(), "stopped": "", "session_record": record,
-        }));
+        "kind": "session", "id": id, "step": "", "day": today().format("%Y-%m-%d").to_string(),
+        "started": loop_stamp(), "stopped": "", "session_record": record,
+    }));
     write_json(root, "day/loops.json", loops)?;
     Ok(true)
 }
@@ -378,8 +381,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             let loop_lock = careerbrew_vault::lock::lock_path(&root.join("day/loops.json"));
             let _loops = careerbrew_vault::lock::acquire_exact(&loop_lock)?;
             let mut loops = load_loops(root)?;
-            let (record, _migrated) = projects::session_record(root, project)?;
-            let every = projects::load(root)?;
+            let (record, every, migrated) = projects::prepare_session_record(root, project)?;
             if projects::status_fields(&record)["status"] == "inactive" {
                 return Err(error("SessionError", "this project is inactive; resume it with careerbrew work project activate <name> (or careerbrew work project unarchive <name>)"));
             }
@@ -600,6 +602,10 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             }
             state["quiet_receipts"] = Value::Object(receipts);
             prune(root, &mut state)?;
+            validate_loop_state(&loops, &current_id, &current_record)?;
+            if migrated {
+                projects::save(root, &every)?;
+            }
             let loop_added = commit_session_loop(
                 root,
                 &current_id,
@@ -947,7 +953,7 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
                 && text(field(row, "kind")) == "session"
                 && text(field(row, "session_record")) == record
             {
-                row["stopped"] = json!(now().format("%Y-%m-%dT%H:%M%:z").to_string());
+                row["stopped"] = json!(loop_stamp());
             }
         }
         write_json(root, "day/loops.json", &state)
@@ -1074,6 +1080,7 @@ mod tests {
                 let result =
                     careerbrew_vault::lock::with_lock(&owned.join("day/loops.json"), || {
                         let mut loops = load_loops(&owned)?;
+                        validate_loop_state(&loops, "conflict", "new-record")?;
                         commit_session_loop(
                             &owned,
                             "conflict",

@@ -622,6 +622,36 @@ fn work_session_list_includes_saved_activity_and_questions() {
 }
 
 #[test]
+fn work_session_end_stops_its_owned_loop_to_the_minute() {
+    strict("2026-11-20T09:00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "session-end-owned-loop",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","record_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","project":"current","project_incarnation":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":"","handoff":"Current pass"}],"claims":[]}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"session","id":"sess-1","step":"","day":"2026-11-20","started":"2026-11-20T08:00+00:00","stopped":"","session_record":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:04:59");
+    assert_same(
+        &home,
+        &["work", "session", "end", "sess-1", "--json"],
+        true,
+        SESSION_END,
+    );
+    let loops: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(loops["loops"][0]["stopped"], "2026-11-20T09:04+00:00");
+}
+
+#[test]
 fn work_session_end_keeps_archive_and_unverified_loops() {
     strict("2026-11-20T09:00:00");
     const REUSED: &str = r#"{"sessions":[
