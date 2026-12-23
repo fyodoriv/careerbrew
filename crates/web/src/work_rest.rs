@@ -4,8 +4,8 @@
 //! route, for the data shapes it reads the same way here:
 //!
 //! - `GET /api/feed/asks` using the shared work feed reader;
-//! - `GET /api/indie` with no live bet (none, or only killed ones), no goal
-//!   file, and income rows that each name a month and an amount;
+//! - `GET /api/indie` with no live bet (none, or only killed ones), the saved
+//!   goal, and income rows that each name a month and an amount;
 //! - `POST /api/promises/<name>/done|dropped` (`promises.close`), then the
 //!   Commitments view;
 //! - `POST /api/notifications/<id>/<action>` (`notify.act` from the browser)
@@ -228,7 +228,7 @@ pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
 // ---------- GET /api/indie ----------
 
 /// `indie_dashboard.board()` with no live bet: no project rows, empty totals,
-/// and the income goal's progress with no goal set.
+/// and progress toward the saved income goal.
 fn indie(ctx: &Context) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
@@ -257,30 +257,8 @@ fn indie(ctx: &Context) -> Option<J> {
         other if !truthy(other) => {}
         _ => return None,
     }
-    if !matches!(read_stored(ctx, "indie/goal.yaml", true)?, Canon::Null) {
-        return None;
-    }
-    let mut months: Vec<String> = Vec::new();
-    for row in jsonl(ctx, "indie/income.jsonl")? {
-        let Canon::Map(row) = row else { return None };
-        if !unique(&row) {
-            return None;
-        }
-        let Some(Canon::Str(month)) = mget(&row, "month") else {
-            return None;
-        };
-        match mget(&row, "amount") {
-            Some(Canon::Int(_)) => {}
-            Some(Canon::Float(f)) if f.is_finite() => {}
-            _ => return None,
-        }
-        if !months.contains(month) {
-            months.push(month.clone());
-        }
-    }
     let at = crate::token::local_now(ctx);
-    let first = at.date_naive().with_day(1)?;
-    let last = (first - Duration::days(1)).format("%Y-%m").to_string();
+    let goal = indie_goal(ctx, at)?;
     emit(
         ctx,
         "indie.dashboard",
@@ -304,20 +282,82 @@ fn indie(ctx: &Context) -> Option<J> {
         ("agent_hours", J::Null),
         ("needs_you", J::Int(0)),
     ]);
-    let goal = json::obj(vec![
-        ("set", J::Bool(false)),
-        ("by", json::s("")),
-        ("month", json::s(last)),
-        ("percent", J::Null),
-        ("previous_percent", J::Null),
-        ("months_recorded", J::Int(months.len() as i64)),
-    ]);
     Some(json::obj(vec![
         ("generated_at", json::s(iso_seconds(at))),
         ("projects", J::List(Vec::new())),
         ("totals", totals),
         ("cache_hours", J::Num("6.0".into())),
         ("goal", goal),
+    ]))
+}
+
+fn indie_amount(value: &Canon) -> Option<f64> {
+    match value {
+        Canon::Float(value) if value.is_finite() => Some(*value),
+        Canon::Int(value) => value
+            .to_string()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite()),
+        _ => None,
+    }
+}
+
+/// `indie.progress`: only percentages leave this reader.
+fn indie_goal(ctx: &Context, at: DateTime<FixedOffset>) -> Option<J> {
+    let goal = read_stored(ctx, "indie/goal.yaml", true)?;
+    let goal = match &goal {
+        Canon::Map(goal) if unique(goal) => goal.as_slice(),
+        other if !truthy(other) => &[],
+        _ => return None,
+    };
+    let target = match mget(goal, "monthly").filter(|value| truthy(value)) {
+        None => 0.0,
+        Some(value) => indie_amount(value)?,
+    };
+    let by = match mget(goal, "by") {
+        None => json::s(""),
+        Some(Canon::Null) => J::Null,
+        Some(Canon::Str(by)) => json::s(by),
+        _ => return None,
+    };
+    let mut months = std::collections::BTreeMap::new();
+    for row in jsonl(ctx, "indie/income.jsonl")? {
+        let Canon::Map(row) = row else { return None };
+        if !unique(&row) {
+            return None;
+        }
+        let Canon::Str(month) = mget(&row, "month")? else {
+            return None;
+        };
+        let amount = mget(&row, "amount")?;
+        // Preserve the existing no-goal route for large integers it never displays.
+        let amount = if target == 0.0 && matches!(amount, Canon::Int(_)) {
+            0.0
+        } else {
+            indie_amount(amount)?
+        };
+        *months.entry(month.clone()).or_insert(0.0) += amount;
+    }
+    let first = at.date_naive().with_day(1)?;
+    let last = first.pred_opt()?;
+    let previous = last.with_day(1)?.pred_opt()?;
+    let label = |day: chrono::NaiveDate| day.format("%Y-%m").to_string();
+    let (last, previous) = (label(last), label(previous));
+    let percent = |month: &str| {
+        let Some(amount) = months.get(month).filter(|_| target != 0.0) else {
+            return Some(J::Null);
+        };
+        let value = careerbrew_projects::python_round(100.0 * amount / target, 1);
+        value.is_finite().then(|| J::Num(format!("{value:.1}")))
+    };
+    Some(json::obj(vec![
+        ("set", J::Bool(target != 0.0)),
+        ("by", by),
+        ("month", json::s(&last)),
+        ("percent", percent(&last)?),
+        ("previous_percent", percent(&previous)?),
+        ("months_recorded", J::Int(months.len().try_into().ok()?)),
     ]))
 }
 

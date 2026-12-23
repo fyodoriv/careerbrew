@@ -92,6 +92,39 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         PathBuf::new(),
     );
 
+    let goal = "monthly: 240\nby: '2027-01-31'\n";
+    let income = concat!(
+        "{\"month\":\"2026-09\",\"amount\":30}\n",
+        "{\"month\":\"2026-10\",\"amount\":60}\n",
+        "{\"month\":\"2026-10\",\"amount\":60}\n",
+        "{\"month\":\"2026-11\",\"amount\":240}\n",
+    );
+    write("indie/goal.yaml", goal);
+    write("indie/income.jsonl", income);
+    let (status, indie) = get(&state, "/api/indie");
+    assert_eq!(status, 200);
+    assert_eq!(
+        indie["goal"],
+        json!({"set":true, "by":"2027-01-31", "month":"2026-10",
+               "percent":50.0, "previous_percent":12.5, "months_recorded":3})
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("indie/goal.yaml")).unwrap(),
+        goal
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("indie/income.jsonl")).unwrap(),
+        income
+    );
+    write(
+        "indie/income.jsonl",
+        "{\"month\":\"2026-10\",\"amount\":60}\n",
+    );
+    let (status, indie) = get(&state, "/api/indie");
+    assert_eq!(status, 200);
+    assert_eq!(indie["goal"]["percent"], json!(25.0));
+    assert_eq!(indie["goal"]["previous_percent"], Value::Null);
+
     for (link, day) in [
         ("20261120", "20261120"),
         ("2026-W47-5", "2026-W47-5"),

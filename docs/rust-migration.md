@@ -8059,7 +8059,7 @@ connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
 route of this group.
 
 **rust-29j, more Work and Dashboard routes (2026-12-03, #452):** the native
-web front answers two more GET routes and two POST route groups without
+web front originally added two more GET routes and two POST route groups without
 Python (`crates/web/src/work_rest.rs`): `/api/feed/asks` while the work feed
 holds no events (with `X-Careerbrew-Cache: miss`, any `limit` query),
 `/api/indie` while no bet is live and no goal file is set (empty totals, the
@@ -8074,10 +8074,15 @@ falls in a clock change, and a record shape Python would read another way.
 Cases: `feed-asks-*`, `indie-*`, `promises-close-*` and
 `notifications-act-*` in `tests/fixtures/web/rust25-cases.json`, checked with
 no Python at all in
-`test_work_rest_answers_and_writes_like_python_with_no_python_at_all`. Still
-answered by the Python handler: `/api/work`, `/api/review`,
+`test_work_rest_answers_and_writes_like_python_with_no_python_at_all`. At that
+point the Python handler still answered: `/api/work`, `/api/review`,
 `/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
 live bet or a goal.
+
+**Indie income goal (#1831):** When no bet is live, Rust reads the saved
+goal and groups recorded income by month. The dashboard shows percentages
+for the last two complete months and the count of months with records.
+It keeps the income amounts in local storage.
 
 **Standup view (#1280):** the native web front answers `GET /api/standup`
 (`crates/web/src/standup_view.rs`). The settings, window and stored inputs
