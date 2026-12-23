@@ -1,7 +1,7 @@
-//! Component-only tutor cards, public decks, and Notion imports (rust-20).
+//! Tutor cards, public decks and Notion imports (rust-20).
 //!
-//! No production route selects this crate. Native writes stay below the
-//! invocation's synthetic data root or its explicitly supplied public deck.
+//! The card refresh command reads decks and saved decisions. The component
+//! driver exercises writes on synthetic homes.
 
 pub mod cards;
 pub mod engine;
@@ -9,6 +9,7 @@ pub mod fsrs;
 pub mod mistakes;
 pub mod notion;
 pub mod public;
+pub mod refresh;
 pub mod synthetic;
 
 /// The PyYAML `safe_dump` emitter, shared by path with `careerbrew-cli`

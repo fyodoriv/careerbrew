@@ -103,6 +103,12 @@ __pycache__/
 !/crates/learn/
 !/crates/tutor/
 /crates/tutor/*
+!/crates/tutor/src/
+/crates/tutor/src/*
+!/crates/tutor/src/refresh.rs
+!/crates/tutor/src/bin/
+/crates/tutor/src/bin/*
+!/crates/tutor/src/bin/card-refresh.rs
 !/crates/tutor/tests/
 /crates/tutor/tests/*
 !/crates/tutor/tests/ai_drill.rs

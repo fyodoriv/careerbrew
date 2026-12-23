@@ -83,8 +83,16 @@ impl Case {
     }
 
     fn command(&self) -> Command {
+        self.configured(repo().join(".venv/bin/python"))
+    }
+
+    fn native(&self) -> Command {
+        self.configured(PathBuf::from(env!("CARGO_BIN_EXE_card-refresh")))
+    }
+
+    fn configured(&self, program: PathBuf) -> Command {
         let home = self.home.path();
-        let mut cmd = Command::new(repo().join(".venv/bin/python"));
+        let mut cmd = Command::new(program);
         cmd.current_dir(repo())
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
@@ -111,10 +119,16 @@ impl Case {
     }
 
     fn refresh(&self, args: &[&str], status: i32) -> String {
-        run(
+        let python = run(
             self.command().arg("scripts/card-refresh.py").args(args),
             status,
-        )
+        );
+        if matches!(args[0], "check" | "export") {
+            let native = run(self.native().args(args), status);
+            assert_eq!(native, python, "{args:?}");
+            return native;
+        }
+        python
     }
 
     fn plan(&self, items: Value, dry: bool, status: i32) -> String {
@@ -381,6 +395,15 @@ fn committed_public_cards_meet_the_current_rules() {
             .args(["scripts/card-refresh.py", "check"]),
         0,
     );
+    assert_eq!(
+        run(
+            c.native()
+                .env("CAREERBREW_PUBLIC_CARDS", repo().join("knowledge/cards"))
+                .arg("check"),
+            0
+        ),
+        out
+    );
     assert!(!out.contains("public: 0 card(s)"));
     assert!(out.contains("0 change(s) needed"));
 }
@@ -456,4 +479,54 @@ fn us_125() {
         .contains("private cards removed again 1"));
     assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
     println!("US-125 ok");
+}
+
+#[test]
+fn ordered_exports_and_rule_counts_match_the_review_script() {
+    let c = Case::new();
+    c.seed(&[card(HEAP)]);
+    let rows = json!([
+        {"id":"zeta", "question":"Zulu cue?", "answer":"No answer written yet", "topic":"study"},
+        {"id":"alpha", "question":"Alpha cue?", "answer":"Use `<code>`.", "topic":"study", "tags":["cue"]},
+        {"id":"copy", "question":HEAP, "answer":"https://example.com", "topic":"other"},
+        {"id":"duplicate", "question":"What IS a heap?", "answer":"x ".repeat(61), "topic":"other"},
+        {"id":"list", "question":"Missing mark", "answer":"- 1\n- 2\n- 3\n- 4\n<b>Five</b>", "topic":"other"}
+    ]);
+    c.seed_private(MINE, &rows);
+    let before = fs::read(c.root.join(MINE)).unwrap();
+    let counts = c.refresh(&["check", "--list"], 1);
+    assert!(!counts.contains("Zulu cue"));
+    for reason in [
+        "H1-question",
+        "H2-long-answer",
+        "H3-enumeration",
+        "H4-repeats-public",
+        "H4-duplicate",
+        "H5-markup",
+    ] {
+        assert!(counts.contains(reason), "{reason}");
+    }
+    assert!(counts.contains("waiting for your own answer: 1"));
+    let export = c.refresh(
+        &["export", "--deck", "private", "--topic", "study", "--needs"],
+        0,
+    );
+    assert!(export.find("Alpha cue").unwrap() < export.find("Zulu cue").unwrap());
+    assert!(!export.contains(HEAP));
+    c.refresh(&["export", "--deck", "public", "--explanations"], 0);
+    assert_eq!(fs::read(c.root.join(MINE)).unwrap(), before);
+}
+
+#[test]
+fn a_review_never_creates_a_key_for_a_linked_deck() {
+    let c = Case::new();
+    c.seed_private(MINE, &json!([card(HEAP)]));
+    let linked = c.home.path().join("sealed.yaml");
+    fs::rename(c.root.join(MINE), &linked).unwrap();
+    std::os::unix::fs::symlink(&linked, c.root.join(MINE)).unwrap();
+    fs::remove_file(&c.key).unwrap();
+    let output = c.native().arg("check").output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(!c.key.exists());
 }
