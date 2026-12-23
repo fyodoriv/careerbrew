@@ -146,3 +146,11 @@ its temporary files.
 - **Success**. Preserve all assertions with zero extra model calls on a cache hit, zero accepted incomplete replies and zero differences in valid fixture responses or request logs. Remove four Python files from the 491 at 00a3c0297.
 - **Pivot**. Keep the affected file on one missed control, response mismatch or failed story.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Native runner cutover prediction (#1803)
+
+- **Hypothesis**: The Rust orchestration preserves the regression and owner reports when both runners use the same CLI fixtures and fake judge.
+- **Measurement**: Run the hosted `checks` and `xtask` parts. The US-66 fake-judge story checks the verdicts, counts and agreement against the recorded Python behavior.
+- **Success**: 100% of the compared synthetic report rows agree and 1 Python eval entry point is removed.
+- **Pivot**: Keep the original path if 1 report mismatch persists after 2 fixes or a synthetic data boundary fails.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
