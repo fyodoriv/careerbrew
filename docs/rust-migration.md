@@ -10711,4 +10711,4 @@ reason for each row and split the work by reason.
 `day inbox` prints the native inbox view as Python prints it (#1750).
 Groups, links and agent tasks are served, piped and on a terminal with no plugin.
 `--group <id>` shows one group.
-Not ported yet: a printed text of more than one line on a terminal, and a team ranking file.
+Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.

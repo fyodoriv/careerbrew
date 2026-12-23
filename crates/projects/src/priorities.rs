@@ -56,16 +56,35 @@ pub fn parse_link(value: &str) -> Value {
     json!({"label": "", "url": crate::chars(&value, 300)})
 }
 
+/// `priorities._short`: the host and the last path part, as `urlsplit` reads
+/// them. The query, the fragment, a user name and a port are left out.
 fn short(url: &str) -> String {
-    if !is_web(url) {
+    let web = url.trim().split_once("://").filter(|(scheme, _)| {
+        scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")
+    });
+    let Some((_, rest)) = web else {
+        return url.into();
+    };
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let host = match host.strip_prefix('[') {
+        Some(inside) => inside.split(']').next(),
+        None => host.split(':').next(),
+    }
+    .unwrap_or_default()
+    .to_lowercase();
+    if host.is_empty() {
         return url.into();
     }
-    let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
-    let mut parts = rest.split('/');
-    let host = parts.next().unwrap_or_default();
-    let path = parts.filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    let path = path
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>();
     match path.as_slice() {
-        [] => host.into(),
+        [] => host,
         [one] => format!("{host}/{one}"),
         many => format!("{host}/…/{}", many[many.len() - 1]),
     }

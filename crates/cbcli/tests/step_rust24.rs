@@ -3180,6 +3180,50 @@ fn day_inbox_with_linked_and_grouped_tasks_matches_python() {
     );
 }
 
+#[test]
+fn a_made_up_link_label_leaves_out_the_query() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-link-query",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "sensitive-terms.txt",
+                "https://example.com/page?key=synthzeta\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Synthetic linked task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n  links:\n  - url: https://example.com/page?key=synthzeta\n",
+            ),
+        ],
+    });
+    assert_same_tty(&home, &["day", "inbox"], "a link with a query");
+}
+
+#[test]
+fn day_inbox_with_a_port_in_a_task_link_stays_with_python() {
+    strict(NOW);
+    let stored = "{\"items\": []}";
+    let home = prepare_setup(&Setup {
+        id: "inbox-link-port",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("day/inbox.json", stored),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Synthetic linked task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n  links:\n  - url: https://example.com:8080/page\n",
+            ),
+        ],
+    });
+    assert_refused(&home, &["day", "inbox"], "a link with a port");
+    let now = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    assert_eq!(now, stored, "the inbox was written");
+}
+
 /// Saved the way careerbrew writes it: an open, a done, a dropped and a
 /// dismissed task give no suggestion on a day with no results.
 const INBOX_TASKS: &str = "tasks:
