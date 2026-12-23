@@ -1248,7 +1248,7 @@ fn open_runs_a_browser_command_with_arguments() {
 }
 
 /// A web front that ends during its start: the native command starts it once,
-/// ends with the error and leaves the notification unread.
+/// marks the notification read as Python does, and ends with the error.
 #[test]
 fn notify_open_starts_once_when_the_front_stops_during_its_start() {
     use std::os::unix::fs::PermissionsExt;
@@ -1278,9 +1278,6 @@ fn notify_open_starts_once_when_the_front_stops_during_its_start() {
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
     let browser = fake_browser(&h.home);
-    let state = h.data.join("day/notifications.json");
-    let before = std::fs::read(&state).unwrap();
-
     let got = run(&h, &browser, &["notify", "open", "n1"], true);
     assert_eq!(got.code, Some(2), "{}", got.stdout);
     assert!(
@@ -1291,7 +1288,11 @@ fn notify_open_starts_once_when_the_front_stops_during_its_start() {
     );
     assert!(got.links.is_empty());
     assert_eq!(lines(&starts).len(), 1);
-    assert_eq!(std::fs::read(&state).unwrap(), before);
+    let stored: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(stored["items"][0]["status"], "read");
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap_or_default();
-    assert!(!events.contains("\"notify.act\""), "{events}");
+    assert_eq!(events.matches("\"notify.act\"").count(), 1, "{events}");
 }
