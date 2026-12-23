@@ -39,10 +39,24 @@ out="$(env -u HOME "$native" backup create || true)"
 expect "$out" "set HOME" "missing HOME is refused"
 out="$(RESTIC_REPOSITORY='~synthetic-user/backups' cb backup create || true)"
 expect "$out" "use an absolute path or ~/" "named-user repository is refused"
+(
+  cd "$SCRATCH"
+  for prefix in sftp s3 rest local rclone b2 gs azure swift; do
+    out="$(RESTIC_REPOSITORY="$prefix:backend/folder" cb backup create || true)"
+    expect "$out" "without a restic backend prefix" "reject $prefix before writing"
+    [ ! -e "$prefix:backend" ] || fail "$prefix was interpreted as a local folder"
+  done
+  out="$(RESTIC_REPOSITORY_FILE="$SCRATCH/repository-file" cb backup create || true)"
+  expect "$out" "unset RESTIC_REPOSITORY_FILE" "reject repository files"
+  [ ! -e "$RESTIC_REPOSITORY" ] || fail "an unsupported setting wrote to the repository"
+)
 out="$(cb backup restore archive.cbk '~synthetic-user/restore' || true)"
 expect "$out" "use an absolute path or ~/" "named-user destination is refused"
 (
   unset RESTIC_REPOSITORY RESTIC_PASSWORD_FILE CAREERBREW_BACKUP_DIRS
+  mkdir -p "$CAREERBREW_CLIENT_HOME/Backups/careerbrew"
+  : > "$CAREERBREW_CLIENT_HOME/Backups/careerbrew/.DS_Store"
+  : > "$CAREERBREW_CLIENT_HOME/Backups/careerbrew/careerbrew-old.cbk"
   cb backup create >/dev/null
   export RESTIC_PASSWORD_FILE="$CAREERBREW_KEY_FILE"
   restic --no-cache -r "$CAREERBREW_CLIENT_HOME/Backups/careerbrew" snapshots >/dev/null
@@ -61,18 +75,19 @@ refute "$out" "$SCRATCH/absent-password" "password path stays private"
 
 # The X09 recording binary sees the production command. A failed verification
 # must prevent retention and must not publish the destination.
-mkdir "$SCRATCH/record"
+mkdir "$SCRATCH/record" "$SCRATCH/damage-source"
+printf good > "$SCRATCH/damage-source/matching-name"
 cat > "$SCRATCH/record/restic" <<RECORDER
 #!/bin/sh
 printf '%s\n' "\$*" >> "$SCRATCH/restic-calls"
 [ "\$RESTIC_PASSWORD_FILE" = "$RESTIC_PASSWORD_FILE" ] || exit 31
 case " \$* " in
   *" backup "*) printf '%s\n' '{"message_type":"summary","snapshot_id":"a1234567890bcd12a1234567890bcd12a1234567890bcd12a1234567890bcd12"}' ;;
-  *" restore "*) for target do :; done; /bin/mkdir -p "\$target"; printf wrong > "\$target/wrong" ;;
+  *" restore "*) for target do :; done; /bin/mkdir -p "\$target"; printf bad! > "\$target/matching-name" ;;
 esac
 RECORDER
 chmod 700 "$SCRATCH/record/restic"
-out="$(PATH="$SCRATCH/record:$PATH" RESTIC_REPOSITORY="$SCRATCH/record-repo" cb backup create || true)"
+out="$(PATH="$SCRATCH/record:$PATH" RESTIC_REPOSITORY="$SCRATCH/record-repo" CAREERBREW_HOME="$SCRATCH/damage-source" cb backup create || true)"
 expect "$out" "restored files differ" "restored bytes and paths must match the source"
 expect "$(cat "$SCRATCH/restic-calls")" " backup " "production invokes restic"
 expect "$(cat "$SCRATCH/restic-calls")" " restore " "backup attempts verification"
@@ -95,6 +110,11 @@ expect "$out" "backup written and verified" "backup create verifies"
 refute "$out" "$RESTIC_PASSWORD_FILE" "password path stays private"
 f="$(printf '%s\n' "$RESTIC_REPOSITORY"/snapshots/*)"
 expect "$(cb backup verify)" "restores and verifies" "verify latest"
+mkdir "$SCRATCH/fresh-home"
+out="$(HOME="$SCRATCH/fresh-home" CAREERBREW_HOME="$SCRATCH/fresh-vault" "$native" backup verify)"
+expect "$out" "${f##*/}" "discover the verified snapshot on a machine with no vault ID"
+cb backup restore "$f" "$SCRATCH/recovered/nested/vault" >/dev/null
+diff -rq "$SCRATCH/expected" "$SCRATCH/recovered/nested/vault"
 cb backup restore "$f" "$SCRATCH/restored" >/dev/null
 diff -rq "$SCRATCH/expected" "$SCRATCH/restored"
 for excluded in deep/cache .staging deep/link machine.yaml; do
@@ -170,6 +190,69 @@ count="$(restic_repo --json snapshots --tag "$tag,careerbrew-verified" | jq leng
 [ "$count" -eq 10 ] || fail "expected ten verified snapshots of this vault"
 [ -f "$peer" ] || fail "retention removed the peer vault snapshot"
 [ -f "$RESTIC_REPOSITORY/snapshots/$pending" ] || fail "retention included an unverified snapshot"
+
+# Make one source write between the source scan and the real backup.
+real_restic="$(command -v restic)"
+mkdir "$SCRATCH/live-change-bin" "$SCRATCH/changing-vault"
+printf old > "$SCRATCH/changing-vault/note.txt"
+cat > "$SCRATCH/live-change-bin/restic" <<RECORDER
+#!/bin/sh
+case " \$* " in
+  *" backup "*) if [ ! -e "$SCRATCH/changed-once" ]; then
+    printf new > "$SCRATCH/changing-vault/note.txt"
+    : > "$SCRATCH/changed-once"
+  fi ;;
+esac
+exec "$real_restic" "\$@"
+RECORDER
+chmod 700 "$SCRATCH/live-change-bin/restic"
+out="$(PATH="$SCRATCH/live-change-bin:$PATH" CAREERBREW_HOME="$SCRATCH/changing-vault" RESTIC_REPOSITORY="$SCRATCH/change-repo" cb backup create)"
+changed="${out#backup written and verified: }"
+cb backup restore "$changed" "$SCRATCH/changed-restored" >/dev/null
+cmp "$SCRATCH/changing-vault/note.txt" "$SCRATCH/changed-restored/note.txt"
+
+# Interrupt a real restic backup while it holds the repository lock.
+mkdir "$SCRATCH/slow-bin" "$SCRATCH/slow-vault"
+dd if=/dev/urandom of="$SCRATCH/slow-vault/record.bin" bs=1048576 count=1 2>/dev/null
+cat > "$SCRATCH/slow-bin/restic" <<RECORDER
+#!/bin/sh
+case " \$* " in
+  *" backup "*) exec "$real_restic" --limit-upload 1 "\$@" ;;
+  *) exec "$real_restic" "\$@" ;;
+esac
+RECORDER
+chmod 700 "$SCRATCH/slow-bin/restic"
+PATH="$SCRATCH/slow-bin:$PATH" HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_HOME="$SCRATCH/slow-vault" RESTIC_REPOSITORY="$SCRATCH/slow-repo" "$native" backup create >"$SCRATCH/out" 2>"$SCRATCH/err" &
+slow_pid=$!
+locked=0
+for attempt in {1..100}; do
+  for lock in "$SCRATCH/slow-repo"/locks/*; do
+    if [ -f "$lock" ]; then locked=1; break; fi
+  done
+  [ "$locked" -eq 0 ] || break
+  sleep 0.1
+done
+[ "$locked" -eq 1 ] || fail "the real restic backup never acquired its lock"
+kill -INT "$slow_pid"
+rc=0
+wait "$slow_pid" || rc=$?
+[ "$rc" -eq 130 ] || fail "the interrupted real backup must exit 130"
+for lock in "$SCRATCH/slow-repo"/locks/*; do
+  [ ! -f "$lock" ] || fail "restic left a stale lock behind"
+done
+CAREERBREW_HOME="$SCRATCH/slow-vault" RESTIC_REPOSITORY="$SCRATCH/slow-repo" cb backup create >/dev/null
+
+mkdir "$SCRATCH/locked-bin" "$SCRATCH/non-repository"
+printf 'synthetic unrelated file\n' > "$SCRATCH/non-repository/keep"
+printf '#!/bin/sh\nexit 11\n' > "$SCRATCH/locked-bin/restic"
+chmod 700 "$SCRATCH/locked-bin/restic"
+out="$(PATH="$SCRATCH/locked-bin:$PATH" cb backup verify "$peer" || true)"
+expect "$out" "restic unlock" "a locked repository has a recovery command"
+rc=0
+out="$(env -u RESTIC_REPOSITORY HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_BACKUP_DIRS="$SCRATCH/first-success:$SCRATCH/non-repository" "$native" backup create)" || rc=$?
+[ "$rc" -eq 2 ] || fail "a partial backup must exit 2"
+expect "$out" "backup written and verified: $(cd "$SCRATCH" && pwd -P)/first-success" "report the earlier verified target"
+expect "$out" "choose an empty restic repository folder" "also report the later target failure"
 
 # A restic child holds the stage open until the parent stops the process group.
 mkdir "$SCRATCH/interrupt"

@@ -7,7 +7,7 @@ use std::io::{self, Read, Seek, Write};
 use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const VERIFIED: &str = "careerbrew-verified";
 
@@ -30,6 +30,12 @@ struct Snapshot {
     original: Option<String>,
     #[serde(default)]
     tags: Vec<String>,
+}
+
+pub struct VerifiedSnapshot {
+    pub time: chrono::DateTime<chrono::FixedOffset>,
+    pub id: String,
+    pub vault: String,
 }
 
 pub fn executable() -> Option<PathBuf> {
@@ -128,30 +134,29 @@ impl Repository {
     }
 
     pub fn is_verified(&self, id: &str) -> io::Result<bool> {
-        let mut matches = self.snapshots(VERIFIED)?.into_iter().filter(|snapshot| {
-            snapshot.id == id
-                && snapshot.tags.iter().any(|tag| {
-                    tag.strip_prefix("careerbrew-vault-")
-                        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
-                })
-        });
-        Ok(matches.next().is_some())
+        Ok(self
+            .verified(None)?
+            .iter()
+            .any(|snapshot| snapshot.id == id))
     }
 
-    pub fn latest(
-        &self,
-        vault_tag: &str,
-    ) -> io::Result<Option<(chrono::DateTime<chrono::FixedOffset>, String)>> {
-        self.snapshots(&verified_filter(vault_tag))?
+    pub fn verified(&self, vault_tag: Option<&str>) -> io::Result<Vec<VerifiedSnapshot>> {
+        let filter = vault_tag.map_or_else(|| VERIFIED.to_owned(), verified_filter);
+        self.snapshots(&filter)?
             .into_iter()
-            .map(|snapshot| {
-                let time = chrono::DateTime::parse_from_rfc3339(&snapshot.time)
+            .filter_map(|snapshot| {
+                let vault = snapshot.tags.into_iter().find(|tag| {
+                    tag.strip_prefix("careerbrew-vault-")
+                        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+                })?;
+                valid_id(&snapshot.id).then_some((snapshot.time, snapshot.id, vault))
+            })
+            .map(|(time, id, vault)| {
+                let time = chrono::DateTime::parse_from_rfc3339(&time)
                     .map_err(|_| io::Error::other("invalid snapshot time"))?;
-                Ok((time, snapshot.id))
+                Ok(VerifiedSnapshot { time, id, vault })
             })
-            .try_fold(None, |latest, snapshot: io::Result<_>| {
-                Ok(latest.max(Some(snapshot?)))
-            })
+            .collect()
     }
 
     pub fn retain(&self, vault_tag: &str) -> io::Result<()> {
@@ -212,9 +217,7 @@ fn run(command: &mut Command) -> io::Result<Vec<u8>> {
     let mut child = command.stdout(output.try_clone()?).spawn()?;
     let status = loop {
         if let Err(error) = snapshot_stage::check() {
-            // Stop the whole child group before the caller removes its stage.
-            unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL) };
-            let _ = child.wait();
+            interrupt_child(&mut child);
             return Err(error);
         }
         if let Some(status) = child.try_wait()? {
@@ -222,6 +225,12 @@ fn run(command: &mut Command) -> io::Result<Vec<u8>> {
         }
         std::thread::sleep(Duration::from_millis(25));
     };
+    if status.code() == Some(11) {
+        return Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            "restic repository is locked",
+        ));
+    }
     if !status.success() {
         return Err(io::Error::other("restic command failed"));
     }
@@ -229,4 +238,21 @@ fn run(command: &mut Command) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     output.read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+fn interrupt_child(child: &mut std::process::Child) {
+    let group = -(child.id() as libc::pid_t);
+    // Restic releases repository locks when it handles SIGINT. Give it time
+    // to do that before forcing the group to stop.
+    unsafe { libc::kill(group, libc::SIGINT) };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(_)) => return,
+            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Err(_) => break,
+        }
+    }
+    unsafe { libc::kill(group, libc::SIGKILL) };
+    let _ = child.wait();
 }

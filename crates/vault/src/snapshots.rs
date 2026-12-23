@@ -30,7 +30,10 @@ fn error(message: impl Into<String>) -> TransferError {
     TransferError::new("RuntimeError", message)
 }
 
-fn restic_error(action: &str) -> TransferError {
+fn restic_error(action: &str, failure: io::Error) -> TransferError {
+    if failure.kind() == io::ErrorKind::WouldBlock {
+        return error("restic repository is locked; wait for active jobs or run `restic unlock` on the repository to remove stale locks");
+    }
     error(format!(
         "restic {action} failed; check repository access and the configured credential"
     ))
@@ -117,7 +120,7 @@ impl Backups<'_> {
         Ok(Repository::new(path, &binary, &password))
     }
 
-    pub fn create(&self) -> Result<String, TransferError> {
+    pub fn create(&self, output: &mut String) -> Result<(), TransferError> {
         let ctx = self.context;
         if require_outside_data_root(&ctx.key_file, &ctx.root).is_err()
             || require_outside_data_root(
@@ -166,37 +169,50 @@ impl Backups<'_> {
         let vault_tag = self
             .vault_tag(true)?
             .ok_or_else(|| error("cannot identify this vault"))?;
-        let mut output = String::new();
         for path in paths.iter().cloned() {
             snapshot_stage::check()?;
             let repo = Repository::new(path, &binary, &password);
             let _lock = crate::lock::acquire_parent(&repo.path.join("config"))?;
             init(&repo)?;
-            let pending = repo
-                .backup(&root, &vault_tag, source.keys())
-                .map_err(|_| restic_error("backup"))?;
-            let scratch = Stage::new(&ctx.home, &Path::new("/tmp").canonicalize()?)?;
-            repo.restore(&pending, &scratch)
-                .map_err(|_| restic_error("verification"))?;
-            if manifest(&scratch.path(), false)? != source {
-                return Err(error(
-                    "restored files differ from the source; backup remains unverified",
-                ));
-            }
-            drop(scratch);
+            let pending = match self.save_and_compare(&repo, &root, &vault_tag, &source)? {
+                Some(id) => id,
+                None => {
+                    let current = manifest(&root, true)?;
+                    if current == source || current.is_empty() {
+                        return Err(mismatch());
+                    }
+                    self.save_and_compare(&repo, &root, &vault_tag, &current)?
+                        .ok_or_else(mismatch)?
+                }
+            };
             let id = repo
                 .mark_verified(&pending, &vault_tag)
-                .map_err(|_| restic_error("mark verified"))?;
+                .map_err(|failure| restic_error("mark verified", failure))?;
             repo.retain(&vault_tag)
-                .map_err(|_| restic_error("retention"))?;
+                .map_err(|failure| restic_error("retention", failure))?;
             let path = repo.path.join("snapshots").join(id);
             output.push_str(&format!(
                 "backup written and verified: {}\n",
                 path.display()
             ));
         }
-        self.emit("backup.create", "targets", paths.len())?;
-        Ok(output)
+        self.emit("backup.create", "targets", paths.len())
+    }
+
+    fn save_and_compare(
+        &self,
+        repo: &Repository,
+        root: &Path,
+        vault_tag: &str,
+        source: &Manifest,
+    ) -> Result<Option<String>, TransferError> {
+        let pending = repo
+            .backup(root, vault_tag, source.keys())
+            .map_err(|failure| restic_error("backup", failure))?;
+        let scratch = Stage::new(&self.context.home, &Path::new("/tmp").canonicalize()?)?;
+        repo.restore(&pending, &scratch)
+            .map_err(|failure| restic_error("verification", failure))?;
+        Ok((manifest(&scratch.path(), false)? == *source).then_some(pending))
     }
 
     fn vault_tag(&self, create: bool) -> Result<Option<String>, TransferError> {
@@ -232,25 +248,33 @@ impl Backups<'_> {
 
     fn select_latest(&self) -> Result<Option<(Repository, String)>, TransferError> {
         let paths = self.allowed_paths(self.context.configured_targets()?)?;
-        let Some(vault_tag) = self.vault_tag(false)? else {
-            return Ok(None);
-        };
+        let vault_tag = self.vault_tag(false)?;
         let mut latest = None;
+        let mut seen = None;
         for path in paths
             .into_iter()
             .filter(|path| path.join("config").is_file())
         {
             let repo = self.repository(path)?;
-            if let Some((time, id)) = repo
-                .latest(&vault_tag)
-                .map_err(|_| restic_error("snapshots"))?
+            for snapshot in repo
+                .verified(vault_tag.as_deref())
+                .map_err(|failure| restic_error("snapshots", failure))?
             {
-                if latest.as_ref().is_none_or(|(newest, _, _)| time > *newest) {
-                    latest = Some((time, repo, id));
+                if vault_tag.is_none() && seen.as_ref().is_some_and(|tag| tag != &snapshot.vault) {
+                    return Err(error("more than one vault has verified snapshots; run `restic snapshots --tag careerbrew-verified`, then `careerbrew backup verify <repository>/snapshots/<snapshot-id>`"));
+                }
+                seen = Some(snapshot.vault);
+                if latest
+                    .as_ref()
+                    .is_none_or(|(time, _, _)| snapshot.time > *time)
+                {
+                    latest = Some((snapshot.time, repo.path.clone(), snapshot.id));
                 }
             }
         }
-        Ok(latest.map(|(_, repo, id)| (repo, id)))
+        latest
+            .map(|(_, path, id)| Ok((self.repository(path)?, id)))
+            .transpose()
     }
 
     pub fn verify(&self, file: Option<&Path>) -> Result<Option<String>, TransferError> {
@@ -294,7 +318,7 @@ impl Backups<'_> {
         require_verified(repo, id)?;
         let scratch = Stage::new(&self.context.home, &Path::new("/tmp").canonicalize()?)?;
         repo.restore(id, &scratch)
-            .map_err(|_| restic_error("verification"))?;
+            .map_err(|failure| restic_error("verification", failure))?;
         Ok(manifest(&scratch.path(), false)?.len())
     }
 
@@ -314,9 +338,7 @@ impl Backups<'_> {
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        let parent = parent
-            .canonicalize()
-            .map_err(|_| error("create the parent of the restore folder first"))?;
+        let parent = resolve(parent);
         let dest = parent.join(name);
         let root = resolve(&ctx.root);
         if dest.starts_with(&root) || root.starts_with(&dest) {
@@ -340,12 +362,16 @@ impl Backups<'_> {
         if let Some((repo, id)) = &repo {
             require_verified(repo, id)?;
         }
-        let scratch = Stage::new(&ctx.home, &parent)?;
+        let stage_parent = parent
+            .ancestors()
+            .find(|ancestor| ancestor.is_dir())
+            .ok_or_else(|| error("restore destination has no accessible parent"))?;
+        let scratch = Stage::new(&ctx.home, stage_parent)?;
         let stage = scratch.path();
         fs::DirBuilder::new().create(&stage)?;
         let count = if let Some((repo, id)) = repo {
             repo.restore(id, &scratch)
-                .map_err(|_| restic_error("restore"))?;
+                .map_err(|failure| restic_error("restore", failure))?;
             self.check_tree(&stage, &stage, corporate)?
         } else {
             backup::restore_legacy(&file, &stage, &ctx.key_file, &ctx.root, ctx.backup_role()?)
@@ -358,9 +384,13 @@ impl Backups<'_> {
             store.write_yaml(&stage.join("machine.yaml"), &info)?;
         }
         snapshot_stage::check()?;
+        fs::create_dir_all(&parent)?;
+        if parent.canonicalize()? != parent {
+            return Err(error("restore parent changed during the restore"));
+        }
         publish(&stage, &dest)?;
         self.emit("backup.restore", "files", count)?;
-        Ok(format!("restored {count} file(s) to {}\n", dest.display()))
+        Ok(format!("restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n", destination.display()))
     }
 
     fn check_tree(&self, root: &Path, dir: &Path, corporate: bool) -> Result<usize, TransferError> {
@@ -422,6 +452,10 @@ impl Backups<'_> {
     }
 }
 
+fn mismatch() -> TransferError {
+    error("restored files differ from the source; backup remains unverified")
+}
+
 fn binary() -> Result<PathBuf, TransferError> {
     restic::executable().ok_or_else(|| TransferError::new("ResticMissing", INSTALL))
 }
@@ -429,7 +463,7 @@ fn binary() -> Result<PathBuf, TransferError> {
 fn require_verified(repo: &Repository, id: &str) -> Result<(), TransferError> {
     if !repo
         .is_verified(id)
-        .map_err(|_| restic_error("verification"))?
+        .map_err(|failure| restic_error("verification", failure))?
     {
         return Err(error(
             "snapshot is absent or unverified; choose a verified snapshot",
@@ -448,6 +482,39 @@ pub fn validate_path(path: &Path) -> Result<(), TransferError> {
         return Err(error(
             "use an absolute path or ~/; paths starting with ~name/ are unsupported",
         ));
+    }
+    Ok(())
+}
+
+pub fn validate_repository(path: &Path) -> Result<(), TransferError> {
+    validate_path(path)?;
+    let prefix = path
+        .as_os_str()
+        .as_bytes()
+        .split(|byte| *byte == b'/')
+        .next()
+        .unwrap_or_default();
+    if prefix.contains(&b':') {
+        return Err(error(
+            "configure a local repository path without a restic backend prefix",
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_repository_env() -> Result<(), TransferError> {
+    if std::env::var_os("RESTIC_REPOSITORY_FILE").is_some() {
+        return Err(error(
+            "unset RESTIC_REPOSITORY_FILE and configure a local RESTIC_REPOSITORY path",
+        ));
+    }
+    if std::env::var_os("RESTIC_PASSWORD").is_some_and(|value| !value.is_empty()) {
+        return Err(error(
+            "unset RESTIC_PASSWORD and use RESTIC_PASSWORD_FILE for a custom credential",
+        ));
+    }
+    if let Some(path) = std::env::var_os("RESTIC_REPOSITORY").filter(|path| !path.is_empty()) {
+        validate_repository(Path::new(&path))?;
     }
     Ok(())
 }
@@ -530,6 +597,9 @@ fn init(repo: &Repository) -> Result<(), TransferError> {
     // share this target and stays available for explicit recovery.
     for entry in fs::read_dir(&repo.path)? {
         let entry = entry?;
+        if entry.file_name() == ".DS_Store" && entry.file_type()?.is_file() {
+            continue;
+        }
         if !entry.file_type()?.is_file()
             || !entry
                 .file_name()
@@ -541,7 +611,7 @@ fn init(repo: &Repository) -> Result<(), TransferError> {
             ));
         }
     }
-    repo.init().map_err(|_| restic_error("init"))
+    repo.init().map_err(|failure| restic_error("init", failure))
 }
 
 fn publish(stage: &Path, dest: &Path) -> Result<(), TransferError> {

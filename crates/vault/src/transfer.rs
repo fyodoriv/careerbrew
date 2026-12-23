@@ -395,12 +395,12 @@ impl Context {
             }
         };
         for path in &mut out {
-            crate::snapshots::validate_path(path)?;
+            crate::snapshots::validate_repository(path)?;
             *path = expand_user(path, &self.home);
         }
         if matches!(map_get(&settings, "backup_icloud"), Some(Canon::Bool(true))) {
             if let Some(path) = std::env::var_os("CAREERBREW_ICLOUD_DIR") {
-                crate::snapshots::validate_path(Path::new(&path))?;
+                crate::snapshots::validate_repository(Path::new(&path))?;
             }
             let icloud = env_path(
                 "CAREERBREW_ICLOUD_DIR",

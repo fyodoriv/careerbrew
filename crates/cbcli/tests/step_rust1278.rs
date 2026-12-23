@@ -241,3 +241,44 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
     assert_refused_unread(&h, "a read-only folder");
     set_mode(&folder, 0o700);
 }
+
+#[test]
+fn legacy_restore_matches_recorded_python_output_events_and_files() {
+    strict(NOW);
+    let home = oracle::prepare_setup(&Setup {
+        id: "six-restore",
+        cli: &[],
+        files: &[(".plaintext", ""), ("notes/synthetic.md", "synthetic\n")],
+    });
+    let snapshot = home._dir.path().join("snap");
+    let snapshot_home = snapshot.join("home");
+    let archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &snapshot.join("data"),
+        &snapshot_home.join("backup.key"),
+        &[snapshot_home.join("archives")],
+        "20261223T000000Z",
+    )
+    .unwrap();
+    let archive = format!(
+        "archives/{}",
+        archives[0].file_name().unwrap().to_str().unwrap()
+    );
+    let run = |side| {
+        let result = piped(
+            &home,
+            &["backup", "restore", &archive, "restored"],
+            &side,
+            b"",
+        );
+        let restored = home.home.join("restored");
+        json!([
+            result["code"], result["stdout"], result["events"],
+            {
+                ".plaintext": fs::read_to_string(restored.join(".plaintext")).unwrap(),
+                "notes/synthetic.md": fs::read_to_string(restored.join("notes/synthetic.md")).unwrap(),
+            }
+        ])
+    };
+    let expected = oracle::answer("restored", json!([NOW, "restored"]), || run(Side::Python));
+    assert_eq!(run(Side::Native), expected);
+}

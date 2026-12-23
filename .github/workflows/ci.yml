@@ -76,6 +76,7 @@ jobs:
           cargo build --locked -p careerbrew-cli --bin careerbrew-native
           CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native" bash tests/e2e/us-08-backup.sh
           cargo test --locked -p careerbrew-cli --test step_rust06 backup_restore
+          cargo test --locked -p careerbrew-cli --test step_rust1278 legacy_restore_matches_recorded_python
           cargo test --locked -p careerbrew-cli --test cli bare_commands_report_every_required_argument_like_argparse
           cargo test --locked -p careerbrew-cli --test console_routes every_command_matches_the_console_route_table
           cargo test --locked -p careerbrew-cli --test parity every_native_routed_command_matches_python_in_every_scenario

@@ -174,6 +174,9 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
         }
     }
 
+    if let Err(error) = snapshots::validate_repository_env() {
+        return failed(&error.message);
+    }
     // The ordinary route creates the vault root. A failed backup preflight
     // must leave even a missing root untouched.
     let Some(root) = env.caps.home.as_ref() else {
@@ -225,8 +228,11 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
     if let Err(error) = snapshots::sweep(&context.home) {
         return failed(&redact(&error.message));
     }
+    let mut completed = String::new();
     let result = match (name, files) {
-        ("backup.create", _) => backup.create().map(Some),
+        ("backup.create", _) => backup
+            .create(&mut completed)
+            .map(|()| Some(std::mem::take(&mut completed))),
         ("backup.verify", _) => backup.verify(files.first().map(Path::new)),
         ("backup.restore", [file, dest]) => {
             backup.restore(Path::new(file), Path::new(dest)).map(Some)
@@ -235,7 +241,7 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
     };
     if snapshots::signal() != 0 {
         return Outcome {
-            stdout: String::new(),
+            stdout: redact(&completed),
             stderr: "error: backup interrupted\n".into(),
             code: 128 + snapshots::signal(),
             emit_event: false,
@@ -259,7 +265,8 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
         },
         Err(error) => {
             let mut outcome = failed(&error.message);
-            outcome.stdout = redact(&outcome.stdout);
+            completed.push_str(&outcome.stdout);
+            outcome.stdout = redact(&completed);
             outcome
         }
     }
