@@ -12268,6 +12268,8 @@ Today. A saved rank such as `sync**` still applies to matching tasks.
 Work displays a legacy single task link without rewriting the task. The
 link also counts when Work checks which project rank applies.
 Standup reads saved timestamps with a UTC suffix and fractional seconds.
+Team defaults set the Standup days and window when the user has not
+saved a personal value for those settings.
 
 Inbox decisions compare the selected rows again under the inbox lock.
 If a selected row changed while the request waited, Today asks the user

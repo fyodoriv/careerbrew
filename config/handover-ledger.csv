@@ -255,3 +255,4 @@ POST /api/inbox-group/*,Dismiss the remaining confirmed suggestions when one mem
 GET /api/week,Rank a two-day Week with a replacement promotion ladder from an installed plugin file or folder.,crates/web/src/plan_views.rs::week;crates/career/src/promo.rs::ladder_files,normal,done,#1911
 GET /api/week,Build a two-day Week without a promotion bonus when the saved ladder or level is missing.,crates/web/src/plan_views.rs::week;crates/day/src/planner.rs::new,normal,done,#1911
 GET /api/daylog,Rebuild the full day log and grade the PM draft using a replacement company ladder declared by an installed plugin.,crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,done,#1911
+GET /api/standup,Read a saved Standup window with team days and a personal Standup time.,crates/day/src/standup.rs::cfg;crates/web/src/standup_view.rs::read,normal,done,#1911

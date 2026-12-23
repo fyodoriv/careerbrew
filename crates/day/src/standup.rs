@@ -41,7 +41,14 @@ fn strings(value: Option<&Value>) -> Option<Vec<String>> {
 /// `standup.window`'s settings, or None for a value Python could read
 /// another way or crash on.
 pub fn cfg(root: &Path) -> Option<StandupCfg> {
-    let settings = read_map_yaml(&root.join("settings.yaml"))?;
+    let mut settings = read_map_yaml(&root.join("settings.yaml"))?;
+    for (key, (value, _)) in careerbrew_career::strategy::team_layers(root)? {
+        if key.starts_with("standup_") || key == "project_priority" {
+            settings
+                .entry(key)
+                .or_insert_with(|| careerbrew_setup::value::from_canon(&value));
+        }
+    }
     let falsy = |key: &str| !careerbrew_career::truthy(settings.get(key));
     let days: Vec<i64> = match settings.get("standup_days") {
         None => vec![0, 1, 2, 3, 4],
