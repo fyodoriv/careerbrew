@@ -64,6 +64,14 @@ const REF_ONLY: &str = "absorbed: ref only (reading business data is off)";
 
 /// What one absorb does with the records it loaded.
 #[derive(PartialEq)]
+struct MemoryWrite {
+    path: String,
+    header: String,
+    notes: Vec<String>,
+    added_source: Option<String>,
+}
+
+#[derive(PartialEq)]
 enum Plan {
     /// A `ProjectError`; `locked` when a `@_writes` writer raises it.
     Error { message: String, locked: bool },
@@ -74,6 +82,7 @@ enum Plan {
         yaml: String,
         out: String,
         events: Vec<Vec<(&'static str, String)>>,
+        memory: Option<MemoryWrite>,
     },
 }
 
@@ -137,6 +146,8 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         utc_now(ctx, &store)?
     };
+    // Read a live connector once, outside the project writer lock.
+    let repo_notes = std::cell::OnceCell::new();
     let plan = || -> Option<Plan> {
         let every = load_projects(&store, &ctx.root)?;
         let name = match named {
@@ -154,11 +165,49 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if kind == "task" {
             link(&store, ctx, every, &name, &norm)
         } else {
-            let local_notes = || local_note_count(&store, &ctx.root, &norm);
-            add_and_check(every, &name, kind, &norm, &stamp, terminal, local_notes)
+            let read_notes = || match kind {
+                "doc" => Some((
+                    std::path::Path::new(&norm)
+                        .file_name()?
+                        .to_str()?
+                        .to_owned(),
+                    local_notes(&store, &ctx.root, &norm)?,
+                )),
+                "repo" if !ctx.plugins_present() => {
+                    let notes = repo_notes.get_or_init(|| read_repo_notes(&vault, &norm));
+                    Some((norm.clone(), notes.as_ref()?.clone()))
+                }
+                _ => None,
+            };
+            add_and_check(every, &name, kind, &norm, &stamp, terminal, read_notes)
         }
     };
     let first = plan()?;
+    if let Plan::Save {
+        memory: Some(memory),
+        ..
+    } = &first
+    {
+        let work = ctx.root.join("work");
+        for name in [
+            ".projects.yaml.lock",
+            ".memory-sync.lock",
+            "memory-sync.json",
+        ] {
+            if !super::record_state::usable(&ctx.root, &work.join(name)) {
+                return None;
+            }
+        }
+        let path = crate::events::expand_user(&memory.path, std::env::var("HOME").ok())?;
+        let path = ctx.root.join(path);
+        if !super::record_state::usable(&ctx.root, &path)
+            || (kind == "doc"
+                && path.canonicalize().ok().as_deref() == Some(std::path::Path::new(&norm)))
+        {
+            return None;
+        }
+        return Some(save_memory(ctx, &store, &first, memory, plan));
+    }
     match &first {
         Plan::Error {
             message,
@@ -237,6 +286,7 @@ fn link(
         yaml: save_yaml(&every)?,
         out: format!("absorbed task {task} into {name}\n"),
         events: Vec::new(),
+        memory: None,
     })
 }
 
@@ -266,7 +316,7 @@ fn add_and_check(
     norm: &str,
     stamp: &str,
     terminal: bool,
-    local_notes: impl FnOnce() -> Option<usize>,
+    read_notes: impl FnOnce() -> Option<(String, Vec<String>)>,
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
     if let Some(message) = unknown_text(&every, name)? {
@@ -289,9 +339,20 @@ fn add_and_check(
         events.push(vec![("action", quoted("source")), ("status", quoted("ok"))]);
     }
     let lines = |note: &str| format!("absorbed {kind} {norm} into {name}\nnote: {note}\n");
+    let memory_path = if terminal {
+        let projects = careerbrew_setup::value::from_canon(&Canon::Map(
+            every
+                .iter()
+                .map(|(n, p)| (Canon::Str(n.clone()), p.clone()))
+                .collect(),
+        ));
+        careerbrew_projects::projects::notes_path(&projects, name)
+    } else {
+        String::new()
+    };
+    let source_yaml = (!exists && !memory_path.is_empty()).then(|| save_yaml(&every));
     let record = record_mut(&mut every, name)?;
-    let no_memory =
-        !get(record, "memory").is_some_and(truthy) && !get(record, "parent").is_some_and(truthy);
+    let own_memory = get(record, "memory").is_some_and(truthy);
     let Some(Canon::List(list)) = get_mut(record, "sources") else {
         return None;
     };
@@ -313,15 +374,33 @@ fn add_and_check(
             yaml: save_yaml(&every)?,
             out,
             events,
+            memory: None,
         });
     }
-    let notes = if terminal {
-        if kind != "doc" || !no_memory {
-            return None;
-        }
-        Some(local_notes()?)
+    let (notes, memory) = if terminal {
+        let (title, notes) = read_notes()?;
+        let count = notes.len();
+        let memory = if notes.is_empty() || memory_path.is_empty() {
+            None
+        } else {
+            let title = title.chars().take(80).collect::<String>();
+            let mut header = format!("{} {kind} {norm}: {title}", stamp.get(..10)?);
+            if !own_memory {
+                header.push_str(&format!(" (project {name})"));
+            }
+            Some(MemoryWrite {
+                path: memory_path,
+                header,
+                notes,
+                added_source: match source_yaml {
+                    Some(yaml) => Some(yaml?),
+                    None => None,
+                },
+            })
+        };
+        (Some(count), memory)
     } else {
-        None
+        (None, None)
     };
     let status = notes.map_or_else(
         || REF_ONLY.to_owned(),
@@ -354,6 +433,8 @@ fn add_and_check(
         ]);
         if count == 0 {
             format!("absorbed {kind} {norm} into {name}\n")
+        } else if memory.is_some() {
+            format!("absorbed {kind} {norm} into {name}: {count} note(s) written to the project memory\n")
         } else {
             lines(&format!("no memory path, so the notes were not saved (fix: careerbrew work project memory {name} <path>)"))
         }
@@ -364,12 +445,122 @@ fn add_and_check(
         yaml: save_yaml(&every)?,
         out,
         events,
+        memory,
     })
 }
 
-/// Count the key lines the local reader would return. Keep the file body out
-/// of events and command output.
-fn local_note_count(store: &Store, root: &std::path::Path, norm: &str) -> Option<usize> {
+/// The memory writer can import owner edits under the project lock. Release
+/// that lock before appending, then build the check from the latest records.
+fn save_memory(
+    ctx: &Ctx,
+    store: &Store,
+    first: &Plan,
+    memory: &MemoryWrite,
+    plan: impl Fn() -> Option<Plan>,
+) -> Outcome {
+    let failure = || {
+        super::rust14::cli_error(
+            ctx,
+            "work.project",
+            "oserror",
+            "could not finish saving the source notes",
+        )
+    };
+    let file = ctx.root.join("work/projects.yaml");
+    let begin = under_lock(ctx, || {
+        if plan().as_ref() != Some(first) {
+            return None;
+        }
+        if let Some(yaml) = &memory.added_source {
+            store.write_text(&file, yaml).ok()?;
+        }
+        Some(())
+    })
+    .flatten();
+    if begin.is_none() {
+        return failure();
+    }
+    if memory.added_source.is_some() {
+        emit_json(
+            ctx,
+            "work.project",
+            &[("action", quoted("source")), ("status", quoted("ok"))],
+        );
+    }
+    if !matches!(
+        careerbrew_memory::memory_sync::append(
+            &ctx.root,
+            &memory.path,
+            &memory.header,
+            &memory.notes
+        ),
+        Ok(true)
+    ) {
+        return failure();
+    }
+    let finish = under_lock(ctx, || {
+        let Plan::Save {
+            yaml,
+            out,
+            events,
+            memory: Some(latest),
+        } = plan()?
+        else {
+            return None;
+        };
+        if latest.path != memory.path
+            || latest.header != memory.header
+            || latest.notes != memory.notes
+            || latest.added_source.is_some()
+        {
+            return None;
+        }
+        store.write_text(&file, &yaml).ok()?;
+        for fields in &events {
+            emit_json(ctx, "work.project", fields);
+        }
+        said(out, 0)
+    })
+    .flatten();
+    finish.unwrap_or_else(failure)
+}
+
+fn read_repo_notes(
+    vault: &careerbrew_vault::transfer::Context,
+    reference: &str,
+) -> Option<Vec<String>> {
+    let pulls = super::rust24::repo_pulls(vault, reference)?.ok()?;
+    let merged = |pull: &serde_json::Value| {
+        pull.get("merged_at")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|stamp| !stamp.is_empty())
+    };
+    let merged_count = pulls.iter().filter(|pull| merged(pull)).count();
+    let mut notes = vec![format!(
+        "{} PR(s) updated, {merged_count} merged",
+        pulls.len()
+    )];
+    for pull in pulls.iter().take(7) {
+        let number = pull.get("number")?.as_i64()?;
+        let state = if merged(pull) {
+            "merged"
+        } else {
+            pull.get("state")
+                .map_or(Some(""), serde_json::Value::as_str)?
+        };
+        let title = pull
+            .get("title")
+            .map_or(Some(""), serde_json::Value::as_str)?
+            .chars()
+            .take(120)
+            .collect::<String>();
+        notes.push(format!("PR #{number} {state}: {title}"));
+    }
+    Some(notes)
+}
+
+/// Keep the file body out of events and command output.
+fn local_notes(store: &Store, root: &std::path::Path, norm: &str) -> Option<Vec<String>> {
     const MAX_BYTES: u64 = 1024 * 1024;
     const MAX_NOTES: usize = 8;
     let file = std::path::Path::new(norm);
@@ -391,11 +582,13 @@ fn local_note_count(store: &Store, root: &std::path::Path, norm: &str) -> Option
     static KEY_LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     let key_line = KEY_LINE.get_or_init(|| regex::Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("fixed note pattern"));
     Some(
-        text.split(['\n', '\r'])
+        careerbrew_policy::text::splitlines(&text)
+            .into_iter()
             .map(|line| line.trim_matches([' ', '-', '*', '#', '\t']))
             .filter(|line| key_line.is_match(line))
             .take(MAX_NOTES)
-            .count(),
+            .map(|line| line.chars().take(200).collect())
+            .collect(),
     )
 }
 
@@ -571,6 +764,7 @@ pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             yaml: save_yaml(&every)?,
             out: format!("source added to {name}: {kind} {raw}\n"),
             events: vec![vec![("action", quoted("source")), ("status", quoted("ok"))]],
+            memory: None,
         })
     };
     let first = plan()?;

@@ -12791,3 +12791,10 @@ text snapshots with Python. Promise outcomes and stats take the sent-day
 lock before the feed lock, including in a new home where neither exists.
 A session draft with no saved project reports an unknown project and leaves
 the session and draft unchanged.
+
+Project parity covers a repository check and absorb through a configured
+GitHub API, source notes in the project's own or inherited memory file,
+and removal of a personal feed note from a memory file outside the data
+root. Public Sheets imports can use the HTTP CONNECT proxy configured by
+`https_proxy` or `HTTPS_PROXY`. The shared transport still checks target
+hosts and redirects on each request.

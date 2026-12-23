@@ -261,3 +261,218 @@ fn proof_import_accepts_an_index_with_a_separate_text_snapshot() {
         .iter()
         .any(|file| file.starts_with("work/proofs/snapshots/")));
 }
+
+#[test]
+fn project_reads_and_absorbs_a_repository_through_a_configured_api() {
+    strict(NOW);
+    let provider = tempfile::tempdir().unwrap();
+    let api = provider.path().join("git.example.com");
+    fs::create_dir(&api).unwrap();
+    fs::write(
+        api.join("api_v3_repos_demo_sample_pulls.json"),
+        r#"[{"number":1,"updated_at":"2026-11-20T08:00:00Z","title":"Synthetic change","state":"open"}]"#,
+    )
+    .unwrap();
+    let mut home = common::prepare_step(
+        &Setup {
+            id: "project-with-custom-repository-api",
+            cli: &[],
+            files: &[
+                ZONE, PLAIN,
+                ("work/projects.yaml", "projects: {alpha: {sources: [{kind: repo, ref: demo/sample, checked_at: '2026-11-20T07:00:00+00:00'}]}}\n"),
+                ("work/connectors.yaml", "connectors: [{kind: github, api: 'https://git.example.com/api/v3', token: 'env:CB_SYNTHETIC_TOKEN'}]\n"),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    common::with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        provider.path().to_str().unwrap(),
+    );
+    common::with_env(&mut home, "CB_SYNTHETIC_TOKEN", "synthetic");
+    common::assert_same_tty(
+        &home,
+        &["work", "project", "check", "alpha", "--since"],
+        "check a repository through a configured API",
+    );
+    common::assert_same_tty(
+        &home,
+        &["work", "project", "absorb", "alpha", "demo/sample"],
+        "absorb a repository through a configured API",
+    );
+}
+
+#[test]
+fn project_import_uses_the_https_proxy_for_sheets() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    strict(NOW);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let proxy = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        let mut served = 0;
+        while served < 3 && std::time::Instant::now() < end {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    let mut head = BufReader::new(&stream);
+                    let mut line = String::new();
+                    head.read_line(&mut line).unwrap();
+                    assert!(line.starts_with("CONNECT docs.google.com:443 "), "{line:?}");
+                    loop {
+                        line.clear();
+                        if head.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                            break;
+                        }
+                    }
+                    stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                    served += 1;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+        served
+    });
+    let mut home = common::prepare_step(
+        &Setup {
+            id: "sheet-https-proxy",
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    common::with_env(&mut home, "https_proxy", &proxy);
+    common::with_env(&mut home, "NO_PROXY", "");
+    let (seen, _) = common::compare_live(
+        &home,
+        &[
+            "work",
+            "project",
+            "import",
+            "https://docs.google.com/spreadsheets/d/synthetic/edit",
+        ],
+        true,
+        "sheet import sends an HTTPS CONNECT to the proxy",
+    );
+    assert!(seen
+        .stdout
+        .contains("could not reach docs.google.com (URLError)"));
+    assert_eq!(server.join().unwrap(), 3);
+}
+
+#[test]
+fn project_sync_removes_a_personal_note_from_an_external_memory_file() {
+    strict(NOW);
+    let home = common::prepare_step(
+        &Setup {
+            id: "project-sync-external-personal",
+            cli: &[],
+            files: &[
+                ZONE,
+                PLAIN,
+                (
+                    "work/projects.yaml",
+                    "projects: {alpha: {sources: [], memory: '~/notes.md'}}\n",
+                ),
+                (
+                    "work/feed/events.jsonl",
+                    "{\"id\":\"sample-event\",\"personal\":true}\n",
+                ),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let file = home.home.join("notes.md");
+            let personal = "- Synthetic personal event";
+            let contents = format!("# Alpha notes\n\n## 2026-11-20 work tools\n\n{personal}\n");
+            fs::write(&file, &contents).unwrap();
+            let state = serde_json::json!({"files":{
+                file.canonicalize().unwrap().to_str().unwrap(): {
+                    "hash": careerbrew_memory::digest(&contents),
+                    "notes": {
+                        careerbrew_memory::digest("sample-event"):
+                            [careerbrew_memory::digest(personal), "2026-11-20"]
+                    }
+                }
+            }});
+            fs::write(home.data.join("work/memory-sync.json"), state.to_string()).unwrap();
+        },
+    );
+    let capture = |side: &Side| {
+        let mut result = observe(&home, &["work", "project", "sync"], side);
+        result.files.retain(|file| {
+            !file.starts_with("work/projects.yaml ") && !file.starts_with("work/memory-sync.json ")
+        });
+        let projects = fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        let projects = careerbrew_setup::value::yaml_read(&projects).unwrap();
+        let state = fs::read_to_string(home.data.join("work/memory-sync.json")).unwrap();
+        let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+        let notes = fs::read_to_string(home.home.join("notes.md")).unwrap();
+        (result, projects, state, notes)
+    };
+    let want = capture(&Side::Python);
+    assert_eq!(want.0.code, Some(0));
+    assert!(want
+        .0
+        .stdout
+        .contains("1 note(s) of personal events removed"));
+    assert!(!want.3.contains("Synthetic personal event"));
+    assert_eq!(capture(&Side::Native), want);
+    assert_eq!(capture(&Side::Console), want);
+}
+
+#[test]
+fn project_absorb_writes_notes_to_the_projects_own_or_inherited_memory() {
+    strict(NOW);
+    let home = common::prepare_step(
+        &Setup {
+            id: "absorb-into-memory",
+            cli: &[],
+            files: &[
+                ZONE,
+                PLAIN,
+                ("work/projects.yaml", "projects: {alpha: {sources: [], memory: notes.md}, beta: {sources: [], parent: alpha}}\n"),
+                ("notes.md", "# Synthetic project notes\n"),
+                ("decision.md", "Owner agreed to ship the synthetic sample.\n"),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    let source = home.data.join("decision.md");
+    for name in ["alpha", "beta"] {
+        let args = ["work", "project", "absorb", name, source.to_str().unwrap()];
+        let capture = |side: &Side| {
+            let mut seen = common::observe_tty(&home, &args, side);
+            seen.files.retain(|file| {
+                !file.starts_with("work/projects.yaml ")
+                    && !file.starts_with("work/memory-sync.json ")
+            });
+            let projects = fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+            let projects = careerbrew_setup::value::yaml_read(&projects).unwrap();
+            let state = fs::read_to_string(home.data.join("work/memory-sync.json")).unwrap();
+            let state: serde_json::Value = serde_json::from_str(&state).unwrap();
+            (seen, projects, state)
+        };
+        let want = capture(&Side::Python);
+        assert_eq!(want.0.code, Some(0));
+        assert!(want
+            .0
+            .stdout
+            .contains("1 note(s) written to the project memory"));
+        assert_eq!(capture(&Side::Native), want);
+        assert_eq!(capture(&Side::Console), want);
+    }
+}

@@ -159,12 +159,9 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let url = careerbrew_memory::project_import::sheet_csv_url(source).ok()?;
         let allowed = careerbrew_sources::allowed_hosts().ok()?;
         let transport = careerbrew_sources::transport::Transport::from_env();
-        if transport.proxied("docs.google.com") {
-            return None;
-        }
         let fetched = transport
             .within(std::time::Duration::from_secs(30))
-            .get_bytes(&url, allowed.as_deref());
+            .get_public_bytes(&url, allowed.as_deref());
         const SHARE: &str = "fix: use File > Download > CSV and import the file (recommended); use a shared link only when the sheet's owner and your company policy allow it";
         let rows = match fetched {
             Ok(bytes) => {

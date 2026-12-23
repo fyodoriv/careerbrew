@@ -1162,9 +1162,11 @@ fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
 
 /// Report only states determined by the saved record. A checked local
 /// file needs a stat, and a terminal may need to call an external reader.
-/// Read the standard GitHub connector for a non-plugin home. A custom API,
-/// proxy, or authentication error still uses the existing CLI path.
-fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
+/// Read pull requests from the configured GitHub connector.
+pub(super) fn repo_pulls(
+    vault: &Context,
+    reference: &str,
+) -> Option<Result<Vec<serde_json::Value>, String>> {
     let valid_part = |part: &str| {
         !part.is_empty()
             && part != "."
@@ -1178,7 +1180,7 @@ fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<us
         return None;
     }
     let store = vault.store();
-    let mut token = None;
+    let mut connector = None;
     for (path, key) in [
         ("sources.yaml", "sources"),
         ("connectors.yaml", "connectors"),
@@ -1194,38 +1196,49 @@ fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<us
             if get(fields, "kind") != Some(&Canon::Str("github".into())) {
                 continue;
             }
-            if get(fields, "api")
-                .is_some_and(|api| api != &Canon::Str("https://api.github.com".into()))
-            {
-                return None;
-            }
+            let api = match get(fields, "api") {
+                None => "https://api.github.com",
+                Some(Canon::Str(api)) if !api.contains(['?', '#']) => api.trim_end_matches('/'),
+                _ => return None,
+            };
             let Some(Canon::Str(reference)) = get(fields, "token") else {
                 return None;
             };
-            token = Some(careerbrew_sources::resolve(reference).ok()?);
+            connector = Some((api.to_owned(), careerbrew_sources::resolve(reference).ok()?));
             break;
         }
-        if token.is_some() {
+        if connector.is_some() {
             break;
         }
     }
-    let Some(token) = token else {
+    let Some((api, token)) = connector else {
         return Some(Err(
             "no github connector (fix: careerbrew connect github)".into()
         ));
     };
     let transport = careerbrew_sources::transport::Transport::from_env()
         .within(std::time::Duration::from_secs(30));
-    if transport.proxied("api.github.com") {
+    let parsed = careerbrew_sources::http::parse_url(&api).ok()?;
+    if parsed.scheme != "https" || transport.proxied(&parsed.host) {
         return None;
     }
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
     let auth = format!("Bearer {token}");
-    let url = format!("https://api.github.com/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50");
-    let pulls = transport
-        .get_json(&url, &[("Authorization", auth)], None)
-        .ok()?;
+    let url =
+        format!("{api}/repos/{reference}/pulls?state=all&sort=updated&direction=desc&per_page=50");
+    match transport.get_json(&url, &[("Authorization", auth)], allowed.as_deref()) {
+        Ok(pulls) => Some(Ok(pulls.as_array()?.clone())),
+        Err(error) => Some(Err(format!("repo answered {}", error.status?))),
+    }
+}
+
+fn repo_since(vault: &Context, reference: &str, stamp: &str) -> Option<Result<usize, String>> {
+    let pulls = match repo_pulls(vault, reference)? {
+        Ok(pulls) => pulls,
+        Err(error) => return Some(Err(error)),
+    };
     let mut count = 0;
-    for pull in pulls.as_array()? {
+    for pull in pulls {
         let updated = match pull.as_object()?.get("updated_at") {
             None => "",
             Some(value) => value.as_str()?,
@@ -4700,7 +4713,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
         .ok()?;
     if feed.iter().any(|row| {
         plain_map(row).is_none_or(|fields| {
-            get(fields, "personal").is_some_and(truthy)
+            !matches!(get(fields, "personal"), None | Some(Canon::Bool(_)))
                 || !matches!(get(fields, "id"), Some(Canon::Str(_)))
         })
     }) {
@@ -4728,20 +4741,31 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             };
             let expanded = crate::events::expand_user(memory, std::env::var("HOME").ok())?;
             let file = ctx.root.join(expanded);
-            if !file.starts_with(&ctx.root) {
+            if !file.is_file() {
                 return None;
             }
-            if !seal_is_certain(&ctx.root, &file) || !file.is_file() {
-                return None;
+            if file
+                .canonicalize()
+                .ok()?
+                .starts_with(ctx.root.canonicalize().ok()?)
+            {
+                if !seal_is_certain(&ctx.root, &file) {
+                    return None;
+                }
+                store.read_text_nofollow(&file, false).ok()?;
+            } else {
+                std::fs::read_to_string(&file).ok()?;
             }
-            store.read_text_nofollow(&file, false).ok()?;
             has_memory = true;
         } else if !sources.is_empty() {
             return None;
         }
     }
-    if enabled {
-        // `sync_in` reads the sync state; a non-map one would crash.
+    let has_personal = feed.iter().any(|row| {
+        plain_map(row).and_then(|fields| get(fields, "personal")) == Some(&Canon::Bool(true))
+    });
+    if enabled || has_personal {
+        // Both importing and removing notes read the sync state.
         let state = store
             .read_json(&work.join("memory-sync.json"), Canon::Null, false)
             .ok()?;
@@ -4754,7 +4778,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    if has_memory {
+    if has_memory || has_personal {
         super::rust28absorb::normalized_already(&every)?;
         for name in [
             ".projects.yaml.lock",
@@ -4800,9 +4824,6 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
-    if result["enabled"] != true {
-        return said(format!("{SYNC_OFF}\n"), 0);
-    }
     let input = &result["in"];
     let output = &result["out"];
     let counts = |row: &serde_json::Value, key: &str| row[key].as_u64().unwrap_or(0);
@@ -4837,6 +4858,16 @@ fn sync_result(ctx: &Ctx, result: &serde_json::Value) -> Option<Outcome> {
                 ("errors", unreadable.to_string()),
             ],
         );
+    }
+    if removed != 0 {
+        emit_json(
+            ctx,
+            "work.memory.forget",
+            &[("status", quoted("ok")), ("dropped", removed.to_string())],
+        );
+    }
+    if result["enabled"] != true {
+        return said(format!("{SYNC_OFF}\n"), 0);
     }
     if notes != 0 || errors != 0 {
         emit_json(
