@@ -839,7 +839,7 @@ fn workday_keeps_seven_runtime_boundaries() {
             ("day.watch._rebuild", 14, "fn()"),
             ("workday.watch.run_pass", 42, "runner(s[\"cycle\"]"),
             ("workday.gate.run_verify", 4, "subprocess.run(argv"),
-            ("day.watch.start", 9, "subprocess.Popen(cmd"),
+            ("day.watch.start", 22, "subprocess.Popen(cmd"),
             ("day.watch._reexec", 4, "os.execv(sys.executable, args)"),
             (
                 "workday.start.preflight",

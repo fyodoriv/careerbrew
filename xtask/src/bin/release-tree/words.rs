@@ -324,14 +324,22 @@ fn place(tree: &Tree) -> Finding {
     found(hits, note)
 }
 
-pub fn run(tree: &Tree, project: &str, allow_override: bool) -> std::io::Result<ExitCode> {
+pub fn findings(
+    tree: &Tree,
+    project: &str,
+    allow_override: bool,
+) -> BTreeMap<&'static str, Finding> {
     // The CLI reads the data folder. A folder that the caller's shell picked is not trusted silently.
-    let findings = if home_kind() == "default" || allow_override {
+    if home_kind() == "default" || allow_override {
         BTreeMap::from([("S16", plugins(tree, project)), ("S20", place(tree))])
     } else {
         let skipped = || ("unmeasured", 0, HOME_OVERRIDDEN.to_owned());
         BTreeMap::from([("S16", skipped()), ("S20", skipped())])
-    };
+    }
+}
+
+pub fn run(tree: &Tree, project: &str, allow_override: bool) -> std::io::Result<ExitCode> {
+    let findings = findings(tree, project, allow_override);
     let failed = findings.values().any(|(status, _, _)| *status != "pass");
     println!("{}", serde_json::to_string(&findings)?);
     Ok(ExitCode::from(u8::from(failed)))

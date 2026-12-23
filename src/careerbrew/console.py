@@ -28,7 +28,7 @@ def main() -> int:
 
         print(REPO_ROOT)
         return 0
-    if (native_rc := _native_route(rest)) is not None:
+    if (native_rc := _native_route(rest or ["start"])) is not None:
         return native_rc
     from .cli import main as cli_main
 

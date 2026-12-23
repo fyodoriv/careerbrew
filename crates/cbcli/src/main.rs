@@ -40,6 +40,12 @@ fn main() {
             std::process::exit(i32::from(written.is_err()));
         }
     }
+    // The web and Python launcher use this entry point to start the same loop.
+    if args.first().map(String::as_str) == Some("__day-watch-start") {
+        std::process::exit(careerbrew_cli::steps::rust28a::run_watcher(
+            &[vec!["--start".into()], args[1..].to_vec()].concat(),
+        ));
+    }
     // The watcher loop `day watch on` starts: it runs until `day watch off`,
     // so it has no `cli.run` row.
     if args.first().map(String::as_str) == Some("__day-watch") {
@@ -51,6 +57,11 @@ fn main() {
         let written = std::io::stdout().write_all(report.as_bytes());
         std::process::exit(i32::from(written.is_err()));
     }
+    let args = if args.is_empty() {
+        vec!["start".into()]
+    } else {
+        args
+    };
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),

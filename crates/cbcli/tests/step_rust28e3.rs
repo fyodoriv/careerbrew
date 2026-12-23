@@ -454,3 +454,87 @@ fn the_weekly_comparison_detects_a_planted_difference() {
     assert_ne!(a.stdout, b.stdout);
     assert_ne!(a.files, b.files);
 }
+
+#[test]
+fn weekly_metrics_export_keeps_its_file_private_and_replaces_a_hard_link() {
+    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+
+    strict(NOW);
+    let h = home("weekly-safe-write", &[SHARE_ON, PLAIN, ID], true);
+    let original = h.data.join("work/original.json");
+    fs::create_dir_all(original.parent().unwrap()).unwrap();
+    fs::write(&original, "synthetic original").unwrap();
+    let dir = h.home.join("export");
+    fs::create_dir(&dir).unwrap();
+    let output = dir.join("weekly-2026-W47.json");
+    fs::hard_link(&original, &output).unwrap();
+
+    let mut cmd = Command::new("/bin/sh");
+    base(&mut cmd, &h);
+    let run = cmd
+        .args([
+            "-c",
+            "umask 022; exec \"$@\"",
+            "sh",
+            BIN,
+            "metrics",
+            "weekly",
+        ])
+        .env("CAREERBREW_METRICS_DIR", &dir)
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(fs::read_to_string(original).unwrap(), "synthetic original");
+    assert_eq!(
+        fs::metadata(&output).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
+    assert!(payload["metrics"].is_object());
+}
+
+#[test]
+fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
+    use std::{fs, os::unix::fs::symlink, process::Command};
+
+    strict(NOW);
+    let h = home("weekly-protected-output", &[SHARE_ON, PLAIN, ID], true);
+    let protected = h.data.join("work");
+    fs::create_dir_all(&protected).unwrap();
+    let original = protected.join("original.json");
+    fs::write(&original, "synthetic original").unwrap();
+    let parent_link = h.home.join("linked-parent");
+    symlink(&protected, &parent_link).unwrap();
+    let external = h.home.join("external");
+    fs::create_dir(&external).unwrap();
+    let output_link = external.join("weekly-2026-W47.json");
+    symlink(&original, &output_link).unwrap();
+    let existing_file = h.home.join("existing-file");
+    fs::write(&existing_file, "synthetic file").unwrap();
+    let review = h.data.join("review.jsonl");
+    let before = fs::read(&review).ok();
+
+    for dir in [
+        protected.join("new"),
+        parent_link.join("new"),
+        external,
+        existing_file.clone(),
+    ] {
+        let mut cmd = Command::new(BIN);
+        base(&mut cmd, &h);
+        let run = cmd
+            .args(["metrics", "weekly"])
+            .env("CAREERBREW_METRICS_DIR", &dir)
+            .output()
+            .unwrap();
+        assert_eq!(run.status.code(), Some(64), "{dir:?}: {run:?}");
+        assert_eq!(fs::read(&review).ok(), before);
+        assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
+        assert!(!protected.join("new").exists());
+        assert!(output_link.is_symlink());
+        assert_eq!(
+            fs::read_to_string(&existing_file).unwrap(),
+            "synthetic file"
+        );
+    }
+}

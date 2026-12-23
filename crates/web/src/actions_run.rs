@@ -334,7 +334,7 @@ fn argv_for(
 
 /// The native binary: `CAREERBREW_NATIVE_BIN`, else `careerbrew-native`
 /// next to this binary (both are built into one target folder).
-fn native_bin() -> Option<PathBuf> {
+pub(crate) fn native_bin() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("CAREERBREW_NATIVE_BIN").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(path));
     }
