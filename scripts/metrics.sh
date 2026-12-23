@@ -6,11 +6,40 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# proof: measure the README's claims (docs/proof/metrics.json, a history per metric)
-# and rewrite the README Proof section from it. Run it after a green scripts/check.sh,
-# so the e2e results are fresh. PROOF_EVENTS adds more events files (colon-separated).
-# PROOF_FIELD=1 also copies this machine's real-use totals (for your own copy; the committed file holds none).
+# proof: the README's claims (docs/proof/metrics.json, a history per metric) and
+# the README Proof section (docs/metrics.md "README proof").
+#   proof <run-id>  take the report of a hosted `part=proof` run; commit this one.
+#   proof print     on the hosted runner: collect and print the report to the log.
+#   proof           collect on this computer, for your own copy (never commit it).
+# PROOF_EVENTS adds more events files (colon-separated). PROOF_FIELD=1 also copies
+# this machine's real-use totals.
 if [ "${1:-}" = proof ]; then
+  if [ "${2:-}" = print ]; then
+    cargo xtask proof collect
+    sed 's/^/PROOF-JSON /' docs/proof/metrics.json
+    exit 0
+  fi
+  if [ -n "${2:-}" ]; then
+    [[ "$2" =~ ^[0-9]+$ ]] || { echo "usage: scripts/metrics.sh proof [<run-id>|print]" >&2; exit 2; }
+    conclusion="$(gh run view "$2" --json conclusion --jq .conclusion)"
+    [ "$conclusion" = success ] || { echo "metrics: run $2 did not succeed (${conclusion:-not finished}); take a report only from a green run" >&2; exit 1; }
+    # A log line is "job<TAB>step<TAB>time PROOF-JSON text".
+    report="$(gh run view "$2" --log | sed -n 's/^.*Z PROOF-JSON //p')"
+    [[ "$report" == *"hosted CI run $2,"* ]] || { echo "metrics: run $2 printed no proof report (fix: gh workflow run ci.yml -f part=proof)" >&2; exit 1; }
+    # Render and check copies first: replace both files, or neither. The staging
+    # folder is inside the repository, so `cargo xtask` still finds the workspace.
+    mkdir -p .metrics
+    stage="$(mktemp -d .metrics/proof.XXXXXX)"
+    trap 'rm -rf "$stage"' EXIT
+    mkdir -p "$stage/docs/proof"
+    cp README.md "$stage/README.md"
+    printf '%s\n' "$report" > "$stage/docs/proof/metrics.json"
+    (cd "$stage" && cargo xtask proof render && cargo xtask proof check) ||
+      { echo "metrics: the report of run $2 failed the check; nothing was replaced" >&2; exit 1; }
+    mv "$stage/docs/proof/metrics.json" docs/proof/metrics.json
+    mv "$stage/README.md" README.md
+    exit 0
+  fi
   cargo xtask proof collect
   cargo xtask proof render
   exec cargo xtask proof check

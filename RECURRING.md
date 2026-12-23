@@ -8,6 +8,11 @@ everything at once.
 
 ## P1
 
+- [ ] README proof refresh: keep the numbers at most 7 days old
+  - **ID**: weekly-proof-refresh
+  - **Cadence**: weekly
+  - **Details**: Follow `docs/metrics.md` "README proof": dispatch the `part=proof` run, take its report with `scripts/metrics.sh proof <run-id>`, and open a pull request with the two files.
+
 - [ ] Speed review: make the slowest step faster
   - **ID**: weekly-speed-review
   - **Cadence**: weekly
