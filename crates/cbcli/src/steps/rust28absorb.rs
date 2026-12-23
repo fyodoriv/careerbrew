@@ -415,7 +415,7 @@ fn kept_as_is(kind: &str, reference: &str, marked: Option<&Canon>) -> Option<()>
 
 /// Some when `projects.normalize_sources()` would change nothing: every
 /// saved ref is kept as is and no project holds one source twice.
-fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
+pub(super) fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
     for (_, record) in every {
         let mut seen: Vec<(&str, &str)> = Vec::new();
         for source in sources_of(record)? {

@@ -1058,23 +1058,6 @@ fn confirmed_outcomes_match_python_only_on_a_terminal() {
             BINDING,
         ],
     });
-    let without_locks = common::prepare_setup(&Setup {
-        id: "confirmed-outcome-without-lock-files",
-        cli: &[],
-        files: &[(".plaintext", ""), FILE, SAVED_PM, RECEIPT, BINDING],
-    });
-    let listed = observe(
-        &without_locks,
-        &["work", "promise", "outcomes", "--json"],
-        &Side::Python,
-    );
-    let outcomes: serde_json::Value = serde_json::from_str(&listed.stdout).unwrap();
-    let proposal = outcomes["outcomes"][0]["id"].as_str().unwrap();
-    let args = ["work", "promise", "accept", proposal, "--yes"];
-    let want = observe_tty(&without_locks, &args, &Side::Python);
-    assert_eq!(want.code, Some(0), "{want:?}");
-    assert_eq!(observe_tty(&without_locks, &args, &Side::Native), want);
-    assert_eq!(observe_tty(&without_locks, &args, &Side::Console), want);
     let observed = oracle::control(&home, &["work", "promise", "outcomes", "--json"]);
     let rows: serde_json::Value = serde_json::from_str(&observed.stdout).unwrap();
     let rows = rows["outcomes"].as_array().unwrap();

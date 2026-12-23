@@ -1951,7 +1951,6 @@ pub(crate) mod work {
             &ctx.root.join("drafts"),
         ) {
             Ok(lock) => lock,
-            Err(_) if session.is_empty() => return None,
             Err(error) => {
                 if error.class == "DraftBusy" {
                     emit(ctx, "draft.replace", &[("status", quote("busy"))]);
@@ -1961,9 +1960,6 @@ pub(crate) mod work {
         };
         // Recheck under the draft lock and never hand over after a claim.
         if store.encryption_enabled() && store.read_bytes(&path, false).is_err() {
-            if session.is_empty() {
-                return None;
-            }
             return draft_fail("could not read the saved draft", 1);
         }
         if store.write_text(&path, &body).is_err() {

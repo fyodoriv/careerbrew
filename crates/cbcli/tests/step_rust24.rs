@@ -3047,13 +3047,24 @@ fn project_sync_reads_a_local_memory_file_with_feed_records() {
             ),
         ],
     });
-    let (seen, _) = compare_live(
-        &home,
-        &["work", "project", "sync"],
-        true,
-        "read a changed memory file with a populated feed",
-    );
-    assert!(seen.stdout.contains("1 changed file"), "{seen:?}");
+    let args = ["work", "project", "sync"];
+    let capture = |side: &Side| {
+        let mut seen = observe(&home, &args, side);
+        // Compare the stored values and keep the other file checks byte-for-byte.
+        seen.files.retain(|line| {
+            !line.starts_with("work/projects.yaml ") && !line.starts_with("work/memory-sync.json ")
+        });
+        let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        let projects = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let json = std::fs::read_to_string(home.data.join("work/memory-sync.json")).unwrap();
+        let state: serde_json::Value = serde_json::from_str(&json).unwrap();
+        (seen, projects, state)
+    };
+    let want = capture(&Side::Python);
+    assert_eq!(want.0.code, Some(0), "{want:?}");
+    assert!(want.0.stdout.contains("1 changed file"), "{want:?}");
+    assert_eq!(capture(&Side::Native), want);
+    assert_eq!(capture(&Side::Console), want);
 }
 
 #[test]

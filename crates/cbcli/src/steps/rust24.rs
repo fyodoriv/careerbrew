@@ -4746,10 +4746,25 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
             .read_json(&work.join("memory-sync.json"), Canon::Null, false)
             .ok()?;
         if truthy(&state) {
-            plain_map(&state)?;
+            let state = plain_map(&state)?;
+            if let Some(files) = get(state, "files") {
+                for (_, file) in plain_map(files)? {
+                    plain_map(file)?;
+                }
+            }
         }
     }
     if has_memory {
+        super::rust28absorb::normalized_already(&every)?;
+        for name in [
+            ".projects.yaml.lock",
+            ".memory-sync.lock",
+            "memory-sync.json",
+        ] {
+            if !super::record_state::usable(&ctx.root, &work.join(name)) {
+                return None;
+            }
+        }
         super::rust16::pin_clock(&ctx.root)?;
         let result = careerbrew_memory::memory_sync::run(&ctx.root, show);
         return match result {

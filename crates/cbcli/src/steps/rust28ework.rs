@@ -1139,7 +1139,12 @@ fn import_rows(input: ReadRows, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
                 canon_str("projects"),
                 Canon::Map(projects),
             )]))?;
-            store.write_text(&file, &yaml).ok()?;
+            if store.write_text(&file, &yaml).is_err() {
+                return Some(Err(
+                    "could not confirm the project import; check work project list before trying again"
+                        .into(),
+                ));
+            }
         }
         Some(Ok(merged))
     })??;

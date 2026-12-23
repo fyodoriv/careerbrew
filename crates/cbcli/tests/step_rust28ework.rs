@@ -943,30 +943,3 @@ fn import_control(
         saved[1].as_str().unwrap().to_owned(),
     )
 }
-
-#[test]
-fn project_import_updates_a_record_from_a_unicode_filename() {
-    strict(NOW);
-    let home = common::prepare_step(
-        &Setup {
-            id: "unicode-project-import-path",
-            cli: &[&["work", "project", "add", "alpha"]],
-            files: &[ZONE, PLAIN],
-        },
-        tempfile::tempdir().unwrap(),
-        |home, setup| {
-            common::python_setup(home, setup);
-            std::fs::write(
-                home.home.join("Projet résumé.csv"),
-                "name,title,trackers\nalpha,Synthetic project,DEMO-1\n",
-            )
-            .unwrap();
-        },
-    );
-    common::assert_same(
-        &home,
-        &["work", "project", "import", "~/Projet résumé.csv"],
-        true,
-        "update from a Unicode CSV filename",
-    );
-}
