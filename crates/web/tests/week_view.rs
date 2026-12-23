@@ -295,7 +295,7 @@ fn cases() -> Vec<Case> {
                 MANIFEST,
                 "name: demo\nversion: '1'\nprovides: {ladders: [ladders]}\n",
             )
-            .file("plugins/demo/ladders/generic-swe.yaml", ladder),
+            .file("plugins/demo/ladders/generic-swe.yaml", ladder.replace("Delivery and execution", "Synthetic team delivery")),
         case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // Other inputs that the port does not serve.
         case("selected-team", Same).file("settings.yaml", selected.clone()),
@@ -792,6 +792,50 @@ fn an_open_ask_stays_native() {
     check(&asked_case, &["/api/focus", "/api/focus/now"]);
 }
 
+fn outlook_expired_sign_in_matches_python() {
+    let case = outlook_device_case()
+        .file("work/outlook-auth.json", r#"{"reconnect": true}"#)
+        .file(
+            "http/login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
+            r#"{"error":"invalid_grant"}"#,
+        );
+    check(&case, ROUTES);
+}
+
+fn outlook_proxy_hands_over_before_refresh() {
+    let case = outlook_device_case().file("work/outlook-auth.json", r#"{"reconnect": true}"#);
+    let dir = tempfile::tempdir().unwrap();
+    make(&case, dir.path());
+    let mut env = vars(&case, dir.path());
+    env.extend([
+        ("CAREERBREW_HTTP_FIXTURES", String::new()),
+        ("https_proxy", "http://127.0.0.1:9".to_owned()),
+        ("no_proxy", String::new()),
+        ("NO_PROXY", String::new()),
+    ]);
+    let previous: Vec<_> = env
+        .iter()
+        .map(|(key, _)| (*key, std::env::var_os(key)))
+        .collect();
+    let state = front(&env);
+    for path in ROUTES {
+        assert_eq!(get(&state, path), None, "{path}");
+    }
+    for (key, value) in previous {
+        if let Some(value) = value {
+            std::env::set_var(key, value);
+        } else {
+            std::env::remove_var(key);
+        }
+    }
+    let data = dir.path().join("data");
+    assert!(!data.join("day/plan-2026-11-20.json").exists());
+    assert_eq!(
+        fs::read_to_string(data.join("work/outlook-auth.json")).unwrap(),
+        r#"{"reconnect": true}"#
+    );
+}
+
 fn outlook_refresh_clears_the_saved_reconnect_flag() {
     let case = outlook_device_case().file("work/outlook-auth.json", r#"{"reconnect": true}"#);
     let dir = tempfile::tempdir().unwrap();
@@ -831,6 +875,8 @@ fn the_planner_views_answer_as_python_or_hand_over() {
         check(&case, &[TODAY]);
     }
     outlook_refresh_clears_the_saved_reconnect_flag();
+    outlook_expired_sign_in_matches_python();
+    outlook_proxy_hands_over_before_refresh();
     day_plan_rows_match_python();
     today_hand_overs_write_nothing();
     an_open_ask_stays_native();

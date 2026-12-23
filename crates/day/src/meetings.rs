@@ -21,6 +21,8 @@ pub const FILE: &str = "day/calendars.yaml";
 
 const MISSING: &str = "ics: FileNotFoundError";
 
+const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
+
 /// One busy event.
 pub struct Meeting {
     pub start: i64,
@@ -41,6 +43,11 @@ pub struct Calendar {
 }
 
 impl Calendar {
+    /// Known reconnect notes are safe to display in web planner views.
+    pub(crate) fn only_reconnect_notes(&self) -> bool {
+        self.errors.iter().all(|error| error == RECONNECT)
+    }
+
     /// The busy events of one loaded day, by start.
     pub fn day(&self, day: i64) -> &[Meeting] {
         self.days.get(&day).map_or(&[], Vec::as_slice)
@@ -324,7 +331,7 @@ pub fn load(
 
 fn graph_error(error: careerbrew_sources::SourceError) -> String {
     if error.class == "ReconnectNeeded" {
-        "Reconnect Outlook: run `careerbrew connect outlook` in your terminal".into()
+        RECONNECT.into()
     } else {
         format!("graph: {}", error.class)
     }
