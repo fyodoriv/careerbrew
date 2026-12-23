@@ -111,6 +111,13 @@ def main() -> None:
     cases = [
         ("sent", plain, [one("  the synthetic update\n", SENT)]),
         ("non-ascii", plain, [one('Zo\u00eb said "done" \U0001f680\ttab \\ \x7f', SENT)]),
+        ("installed-slack-source", {
+            ".plaintext": "",
+            "settings.yaml": SETTINGS + "project_priority: ['Synthetic=PLAN-*']\n",
+            "plugins.lock.json": json.dumps({"plugins": {"sample": {"name": "sample", "version": "1.0.0", "origin": "plugin:sample"}}}),
+            "plugins/sample/careerbrew-plugin.yaml": "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
+            "plugins/sample/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+        }, [one("Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review", SENT)]),
         ("linked-localized-update", plain | {"settings.yaml": SETTINGS + "project_priority: null\n"}, [
             one("\x1cZoë#42 checked [#١٢](https://example.com/12)\u2028Ready.\x1f", SENT),
         ]),

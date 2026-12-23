@@ -128,6 +128,64 @@
    ],
    "files": {
     ".plaintext": "",
+    "day/pm-sending-2026-11-20.json": "{\n  \"d0c2245b326bdcb955a2811c\": {\n    \"1\": true\n  }\n}",
+    "day/pm-sent-2026-11-20.md": "Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review\n",
+    "day/pm-sent-outcome-2026-11-20.json": "{\n  \"digest\": \"93c77926ff0714a2bf2fbd9b\",\n  \"revision\": \"<random>\"\n}",
+    "day/pm-sent-receipt-2026-11-20.json": "{\n  \"id\": \"slack:C0SYNTH01:1700000000.000100\"\n}",
+    "plugins.lock.json": "{\"plugins\": {\"sample\": {\"name\": \"sample\", \"version\": \"1.0.0\", \"origin\": \"plugin:sample\"}}}",
+    "plugins/sample/careerbrew-plugin.yaml": "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
+    "plugins/sample/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+    "settings.yaml": "pm_slack: '#synthetic'\nproject_priority: ['Synthetic=PLAN-*']\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"sample\": {\"name\": \"sample\", \"version\": \"1.0.0\", \"origin\": \"plugin:sample\"}}}",
+    "plugins/sample/careerbrew-plugin.yaml": "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
+    "plugins/sample/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+    "settings.yaml": "pm_slack: '#synthetic'\nproject_priority: ['Synthetic=PLAN-*']\n"
+   },
+   "name": "installed-slack-source",
+   "posts": [
+    {
+     "answer": "{\"sent\": {\"via\": \"slack\", \"to\": \"#synthetic\", \"ts\": \"1700000000.000100\"}}",
+     "body": {
+      "text": "Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review",
+      "to": "#synthetic"
+     },
+     "reply": {
+      "json": {
+       "channel": "C0SYNTH01",
+       "ok": true,
+       "ts": "1700000000.000100"
+      }
+     },
+     "sent": [
+      "{\"channel\": \"#synthetic\", \"text\": \"Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review\"}"
+     ],
+     "status": 200
+    }
+   ]
+  },
+  {
+   "events": [
+    {
+     "event": "day.pm.send",
+     "source_kind": "slack",
+     "status": "ok"
+    },
+    {
+     "added": 0,
+     "count": 0,
+     "cut": 0,
+     "event": "day.pm.learned",
+     "parts": 0,
+     "rename": 0,
+     "source_kind": "sent",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
     "day/pm-sending-2026-11-20.json": "{\n  \"397edffc04ec5c4a919bf4e6\": {\n    \"1\": true\n  }\n}",
     "day/pm-sent-2026-11-20.md": "Zo\u00eb#42 checked [#\u0661\u0662](https://example.com/12)\u2028Ready.\n",
     "day/pm-sent-outcome-2026-11-20.json": "{\n  \"digest\": \"57e3f161631e39b3ed370e5f\",\n  \"revision\": \"<random>\"\n}",

@@ -11790,7 +11790,7 @@ A request goes to Python, before anything is sent, when:
 Draft and send check ticket links using the effective ranked project setting.
 Both use Python’s Unicode word and line break rules. Drafts also use the same compact and ISO week date forms as the day-log reader. An unlinked reference returns the same 400 and content-free refusal event before any draft or delivery write.
 Send checks the saved project data and uses the first Slack source in the
-shared inventory, including installed plugin sources. It checks the page's
+shared inventory, including installed plugin sources. The comparison records the send bytes and receipt for a plugin Slack source. A proxy or an unavailable credential can stop the send before it writes and leave the draft available. It checks the page's
 destination against current settings before it resolves a token.
 After the send call nothing forwards, so one request is never posted by both servers.
 The guards of `send_pm` are ported.

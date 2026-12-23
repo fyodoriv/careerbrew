@@ -131,7 +131,7 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
     let record: Value = serde_json::from_str(FIXTURE).unwrap();
     let now = record["now"].as_str().unwrap();
     let cases = record["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 24);
+    assert_eq!(cases.len(), 25);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let dir = home(

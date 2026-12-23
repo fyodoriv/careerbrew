@@ -52,7 +52,7 @@ POST /api/inbox/*;POST /api/inbox-group/*,Reopen and valid decisions that requir
 POST /api/jobs/choose;POST /api/jobs/unchoose,"An existing goal, project or saved selection cannot be updated safely",crates/web/src/jobs_views.rs::post,state,done,#1923
 POST /api/jobs/profession,A new profession check with the Python public-facts reader,crates/web/src/server.rs::native_post;crates/web/src/profession_views.rs::post;crates/web/src/profession/mod.rs::public_facts,normal,port,#1831
 POST /api/notifications/*;POST /api/promises/*,Existing notice or open promise cannot be updated safely,crates/web/src/work_rest.rs::post,state,port,#1831
-POST /api/pm/draft;POST /api/pm/send,"A draft or send with valid linked content, plugin settings or configured delivery route",crates/web/src/acts.rs::pm_draft;crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::decide_live,normal,port,#1831
+POST /api/pm/draft;POST /api/pm/send,"A draft or send with valid linked content, plugin settings or configured delivery route",crates/web/src/acts.rs::pm_draft;crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::decide_live,normal,done,#1923
 POST /api/pm/send,"A saved PM mark or connector entry is invalid, so repair it before sending.",crates/web/src/pm_send.rs::decide;crates/web/src/pm_send.rs::slack_token,rare,refuse,
 POST /api/pm/send,"Slack is not connected with a usable token, so run careerbrew connect slack with a user token that has chat:write.",crates/web/src/pm_send.rs::decide,state,refuse,
 POST /api/tasks;POST /api/tasks/*;POST /api/approvals/*,Existing task or receipt state prevents saving the decision,crates/web/src/acts.rs::task_add;crates/web/src/acts.rs::task_done;crates/web/src/acts.rs::approval_decide,state,port,#1831
@@ -276,3 +276,6 @@ GET /api/standup,Read a saved window across a spring clock change with local and
 POST /api/pm/draft,Keep the saved filename for compact and ISO week dates and refuse an invalid week date.,crates/web/src/acts.rs::pm_draft;crates/web/src/day_views.rs::iso_day,normal,done,#1923
 POST /api/inbox/*,Answer a project memory question with a file path and rebuild the day log.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox;crates/day/src/inbox.rs::Plan::answer,normal,done,#1923
 POST /api/tasks/*,Close a saved task with a numeric text estimate and legacy link while preserving earlier calibration samples.,crates/web/src/acts.rs::task_done,state,done,#1923
+POST /api/pm/send,"The local proxy or host policy blocks native delivery, so send the saved draft in Slack.",crates/web/src/pm_send.rs::decide,state,refuse,
+POST /api/pm/send,"The Slack credential cannot be read, so reconnect Slack before sending the saved draft.",crates/web/src/pm_send.rs::decide_live,state,refuse,
+POST /api/pm/send,"The saved Slack connection settings are unreadable, so repair the Slack connection before sending the saved draft.",crates/web/src/pm_send.rs::lists_read,rare,refuse,
