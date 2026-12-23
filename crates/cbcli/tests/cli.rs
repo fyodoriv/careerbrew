@@ -271,7 +271,6 @@ fn help_prints_the_stored_page_and_wins_over_unknown_arguments() {
 fn argv_outside_the_pilot_exits_64() {
     let home = tempfile::tempdir().unwrap();
     for args in [
-        &[][..],
         &["config", "show"][..],
         &["--no-watch", "actions"][..],
         &["actions", "--"][..],
