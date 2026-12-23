@@ -24,8 +24,9 @@
 //! - the "no project matches", tie and unknown-project lines, which Python
 //!   raises before any writer, so no lock is taken.
 //!
-//! A terminal run of a ref careerbrew would read (a connector or a web
-//! fetch) still goes to Python.
+//! An authorized local document read can count key lines for a named
+//! project with no memory path or parent. Connector and web reads still
+//! go to Python.
 //!
 //! The writes take `work/.projects.yaml.lock` as `projects.locked()` does,
 //! decide again from the records read under it, and save only when both
@@ -79,10 +80,8 @@ enum Plan {
 /// `work project absorb [<project>] <ref>`.
 pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `read_allowed=may_show_business()`: false only with no terminal, no
-    // owner UI (never on the CLI) and no plugin policy. A terminal run is
-    // served only where Python reads nothing either. Since rust-29n an
-    // installed plugin is read too: when its merged policy allows the
-    // read, the run counts as a terminal run here.
+    // owner UI (never on the CLI) and no plugin policy. When the merged
+    // plugin policy allows reading, use the same path as a terminal run.
     let policy_reads = if absent(&ctx.root.join("plugins.lock.json")) {
         false
     } else {
