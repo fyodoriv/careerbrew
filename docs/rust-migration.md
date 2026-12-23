@@ -11117,6 +11117,10 @@ with rows still refuses.
 claims, projects and links. Their live comparisons are in the same file.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
+The census rows of these four lists say `native` in the `tty` home (#1281).
+They were stale: a row that improves passes the census, so no job asked for the edit.
+The lists still hand over with a plugin or a stdout that is not UTF-8.
+`work session list` also hands over with agent activity, a `day/work-*` file, or `--json` with rows.
 
 **Hypothesis.** One shared answer removes most of the 30 terminal refusals.
 
