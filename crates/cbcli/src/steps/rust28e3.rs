@@ -415,7 +415,8 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let text = payload_text(&id, &week, &metrics);
             if write_private_export(Path::new(&dir), &name, &ctx.root, &text).is_err() {
                 return Some(Outcome {
-                    stdout: "error: could not write weekly metrics to a safe export folder\n".into(),
+                    stdout: "error: could not write weekly metrics to a safe export folder\n"
+                        .into(),
                     stderr: String::new(),
                     code: 2,
                     emit_event: true,
