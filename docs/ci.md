@@ -408,6 +408,12 @@ in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
 still be added.
 Improvements pass with a refresh notice.
+The `checks` part also runs `cargo xtask handover-ledger`. It validates
+`config/handover-ledger.csv`, requires every row from `origin/main`
+and rejects a completed row that becomes a port again. The check reports
+the number of newly recorded rows and accepts new ports. Mark closed rows
+`done` with the closing PR number. The check runs even when the working tree is unchanged
+because the remote baseline can move.
 macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`

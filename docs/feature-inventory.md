@@ -351,6 +351,8 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Indie · Rank 26.** `/work` indie track, `careerbrew indie review`. [Workflow guide](indie.md).
 
+Undo a reading with `careerbrew indie measure <bet> --remove-last --yes`.
+
 **Setup (4/5)** — Personal projects, income goal, signals and active bets.
 
 - **Actions** — `indie.goal`, `indie.income`, `indie.scan`, `indie.bets`, `indie.bet`, `indie.decide`, `indie.measure`, `indie.review`, `indie.run`, `indie.end`, `peer.status`, `peer.experiment`, `peer.export`, `peer.import`
