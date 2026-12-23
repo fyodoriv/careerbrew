@@ -586,3 +586,59 @@ fn a_restore_cannot_drop_an_unrelated_unfinished_card() {
     run(c.native().arg("reapply"), 2);
     assert_eq!(fs::read(c.root.join(MINE)).unwrap(), before);
 }
+
+#[test]
+fn reapply_preserves_distinct_deck_files_with_the_same_slug() {
+    let c = Case::new();
+    let other = "tutor/decks/Mine.yaml";
+    c.seed_private(
+        MINE,
+        &json!([{"id":"first","question":"One?","answer":"First."}]),
+    );
+    // On case-insensitive filesystems there cannot be two such files.
+    if c.root.join(other).exists() {
+        return;
+    }
+    c.seed_private(
+        other,
+        &json!([{"id":"second","question":"Two?","answer":"Second."}]),
+    );
+    c.store()
+        .write_json(
+            &c.root.join(LEDGER),
+            &to_canon(&json!({"cards":{"second":{"action":"delete"}}})),
+        )
+        .unwrap();
+    let before = [MINE, other].map(|f| fs::read(c.root.join(f)).unwrap());
+    run(c.native().arg("reapply"), 2);
+    assert_eq!(
+        before,
+        [MINE, other].map(|f| fs::read(c.root.join(f)).unwrap())
+    );
+}
+
+#[test]
+fn reapply_writes_numeric_answers_as_text_in_python_field_order() {
+    let c = Case::new();
+    let rows = json!([{"id":"one","question":"How many?","answer":"Old."}]);
+    c.seed_private(MINE, &rows);
+    c.store()
+        .write_json(
+            &c.root.join(LEDGER),
+            &to_canon(&json!({"cards":{"one":{"action":"rewrite","answer":42}}})),
+        )
+        .unwrap();
+    let bytes = || {
+        c.store()
+            .read_text(&c.root.join(MINE), None, false)
+            .unwrap()
+            .unwrap()
+            .into_bytes()
+    };
+    let expected = c.refresh(&["reapply"], 0);
+    let want = bytes();
+    c.seed_private(MINE, &rows);
+    assert_eq!(run(c.native().arg("reapply"), 0), expected);
+    assert_eq!(bytes(), want);
+    assert_eq!(c.records(MINE)["cards"][0]["answer"], "42");
+}

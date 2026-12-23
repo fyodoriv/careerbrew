@@ -346,9 +346,11 @@ fn reapply(dry_run: bool) -> Result<String> {
             if cards != &kept {
                 // write_deck skips incomplete rows. A restore must never drop an unrelated card.
                 if kept.iter().any(|card| {
-                    ["question", "answer"]
-                        .iter()
-                        .any(|&key| card[key].as_str().is_none_or(|v| v.trim().is_empty()))
+                    ["question", "answer"].iter().any(|&key| match &card[key] {
+                        Value::String(s) => s.trim().is_empty(),
+                        Value::Number(_) => false, // write_deck converts it to text.
+                        _ => true,
+                    })
                 }) {
                     return Err(invalid());
                 }
