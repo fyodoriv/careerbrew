@@ -72,7 +72,7 @@ data.edit,Terminal editor for an existing data file,crates/cbcli/src/steps/rust0
 data.encrypt;data.decrypt;data.show;data.set,"Storage state, key availability or input paths prevent a safe data operation",crates/cbcli/src/steps/unowned.rs::run,state,port,#1834
 data.show;data.set,"The data file contains invalid values, so recover a valid copy before reading or setting fields.",crates/cbcli/src/steps/unowned.rs::run,rare,refuse,
 day.end,"End after a previous run or with additional settings, sources or saved control state",crates/cbcli/src/steps/rust15.rs::day_end;crates/cbcli/src/steps/rust15_day_end.rs::first_end,normal,port,#1829
-day.handoff,Valid saved handoff or promise links outside the native subset,crates/cbcli/src/steps/rust16.rs::handoff;crates/cbcli/src/steps/rust16.rs::handoff_add;crates/cbcli/src/steps/rust16.rs::handoff_done;crates/cbcli/src/steps/rust16.rs::handoff_show,normal,port,#1830
+day.handoff,Valid saved handoff or promise links outside the native subset,crates/cbcli/src/steps/rust16.rs::handoff;crates/cbcli/src/steps/rust16.rs::handoff_add;crates/cbcli/src/steps/rust16.rs::handoff_done;crates/cbcli/src/steps/rust16.rs::handoff_show,normal,done,#1848
 day.loop,Current loop control or lock prevents a safe update,crates/cbcli/src/steps/rust16.rs::busy_pass;crates/cbcli/src/steps/rust16.rs::loop_status;crates/cbcli/src/steps/rust16.rs::loop_add;crates/cbcli/src/steps/rust16.rs::loop_stop,state,port,#1830
 day.next;day.plan,Planner input or project priorities outside native day planning,crates/cbcli/src/steps/rust16.rs::day_next;crates/cbcli/src/steps/rust16.rs::day_plan,normal,port,#1830
 day.pm-sent,Saving sent PM text or linked promises needs recovery of existing day files,crates/cbcli/src/steps/rust17.rs::pm_sent,state,port,#1829
@@ -160,7 +160,7 @@ research.page,Live research page generation,crates/cbcli/src/steps/rust10.rs::re
 research.stale,Saved source pages or plugin research inputs outside native stale checks,crates/cbcli/src/steps/rust19.rs::run,normal,port,#1837
 secret.set,Interactive secret prompt,crates/cbcli/src/steps/rust04.rs::secret_set,normal,port,#1834
 settings.team,Supported team settings outside native layer reader,crates/cbcli/src/steps/rust07.rs::select_team,normal,port,#1834
-signals,Signal output needing plugin visibility or a reset outside native handling,crates/cbcli/src/steps/rust24.rs::signals,normal,port,#1830
+signals,Signal output needing plugin visibility or a reset outside native handling,crates/cbcli/src/steps/rust24.rs::signals,normal,done,#1848
 start,An existing or partial install needs recovery before startup can continue,crates/cbcli/src/steps/rust28a_start.rs::start,state,port,#1835
 start,First-run telemetry prompt or startup with configured refresh and watcher work,crates/cbcli/src/steps/rust28a_start.rs::start,normal,port,#1835
 start,The console runs a native program built from a different checkout,crates/cbcli/src/steps/rust28a_start.rs::start;crates/cbcli/src/steps/rust18.rs::same_repo,state,port,#1835
