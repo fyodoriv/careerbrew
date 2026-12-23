@@ -352,8 +352,10 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
 pub fn python(home: &Home, args: &[&str]) -> Command {
     let mut cmd = Command::new(repo().join(".venv/bin/python"));
     cmd.args(["-m", "careerbrew"]).args(args);
-    cmd.env("CAREERBREW_NATIVE_BIN", BIN);
     base(&mut cmd, home);
+    if args.first() == Some(&"backup") {
+        cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+    }
     cmd
 }
 

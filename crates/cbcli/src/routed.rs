@@ -14,7 +14,7 @@
 //!   line and exit 2).
 //!
 //! Backup commands return a final status and never hand over after running.
-use crate::{events, handover::refuse, say, say_terms, Env, Outcome};
+use crate::{args, events, handover::refuse, registry::Registry, say, say_terms, Env, Outcome};
 use careerbrew_vault::{
     snapshots::{self, Backups},
     transfer::Context,
@@ -45,7 +45,7 @@ fn plain_path(path: &str) -> bool {
 /// The route-table key an argv names, when it is one of `COMMANDS` in its
 /// bare form (exactly two words, no flag).
 pub fn command_of(args: &[String]) -> Option<&'static str> {
-    if let Some((name, _)) = backup_command(args) {
+    if let Some(name) = backup_command(args) {
         return Some(name);
     }
     let [group, sub] = args else {
@@ -60,8 +60,26 @@ pub const BACKUP_WRITERS: &[&str] = &["backup.create", "backup.restore"];
 
 const NO_BACKUP: &str = "no backup found (run `careerbrew backup create`)";
 
-pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
-    if let Some((name, files)) = backup_command(args) {
+pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
+    if let Some(name) = backup_command(args) {
+        let rest = &args[2..];
+        if rest.is_empty() && env.columns.as_deref() == Some("80") {
+            let row = reg
+                .rows
+                .iter()
+                .find(|row| row.get("name").and_then(|value| value.as_str()) == Some(name))?;
+            if let Some(stderr) = args::missing_required(reg, row, name) {
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr,
+                    code: 2,
+                    emit_event: false,
+                });
+            }
+        }
+        let Some(files) = backup_files(name, rest) else {
+            return Some(refuse(name, "arguments"));
+        };
         return Some(run_backup(name, files, env));
     }
     let name = command_of(args)?;
@@ -104,13 +122,17 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     })
 }
 
-fn backup_command(args: &[String]) -> Option<(&'static str, &[String])> {
-    let [group, verb, rest @ ..] = args else {
-        return None;
-    };
-    if group != "backup" {
-        return None;
+fn backup_command(args: &[String]) -> Option<&'static str> {
+    let [group, verb, ..] = args else { return None };
+    match (group.as_str(), verb.as_str()) {
+        ("backup", "create") => Some("backup.create"),
+        ("backup", "verify") => Some("backup.verify"),
+        ("backup", "restore") => Some("backup.restore"),
+        _ => None,
     }
+}
+
+fn backup_files<'a>(name: &str, rest: &'a [String]) -> Option<&'a [String]> {
     let files = if rest.first().is_some_and(|word| word == "--") {
         &rest[1..]
     } else if rest.iter().any(|word| word.starts_with('-')) {
@@ -118,13 +140,11 @@ fn backup_command(args: &[String]) -> Option<(&'static str, &[String])> {
     } else {
         rest
     };
-    let name = match (verb.as_str(), files.len()) {
-        ("create", 0) => "backup.create",
-        ("verify", 0 | 1) => "backup.verify",
-        ("restore", 2) => "backup.restore",
-        _ => return None,
-    };
-    Some((name, files))
+    matches!(
+        (name, files.len()),
+        ("backup.create", 0) | ("backup.verify", 0 | 1) | ("backup.restore", 2)
+    )
+    .then_some(files)
 }
 
 fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
