@@ -753,12 +753,17 @@ def maybe_send() -> dict[str, Any] | None:
     a yes and with a key, AUTO_TIMEOUT_S in all. Never raises."""
     try:
         today = calendar.now().date().isoformat()
-        if _state().get("last_attempt_day") == today:
-            return None
-        if blocked() and not _plugin_sink_guard():
+        if _plugin_sink_guard():  # a sink sets the floor on every command end, throttled day or not
+            items, end = pending()
+            _patch(posthog_floor=end)  # events logged during a sink period never reach PostHog later
+            if _state().get("last_attempt_day") == today:
+                return None
+            _patch(last_attempt_day=today)
+            return send(timeout=AUTO_TIMEOUT_S, total=AUTO_TIMEOUT_S)
+        if _state().get("last_attempt_day") == today or blocked():
             return None
         _patch(last_attempt_day=today)  # before the key: a missing key costs one Keychain look a day
-        if not _plugin_sink_guard() and not key():
+        if not key():
             return None
         _record_upgrade()
         _record_week()

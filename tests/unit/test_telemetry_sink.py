@@ -169,17 +169,21 @@ def test_events_logged_during_a_sink_period_never_reach_posthog_later(home, monk
 
 
 def test_events_stay_queued_while_the_sink_guard_refuses(home, monkeypatch):
+    """Without the guard this test fails: a saved yes and a key would let the
+    send through to the (mocked) PostHog transport."""
     _switches_off(monkeypatch)
     monkeypatch.setenv("CAREERBREW_EVENTS", "on")
     _saved_yes_and_key(monkeypatch)
     _patch_installed(monkeypatch, {"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl", "consent": "managed"}})
+    posts = _record_posts(monkeypatch)
     from careerbrew import events
 
     events.emit("cli.run", command="start", story="us-282")
     monkeypatch.setattr(telemetry, "_state", lambda: {"offset": 0, "telemetry_consent_time": "2026-12-20T00:00:00Z", "install_id": "a" * 32})
     items, _ = telemetry.pending()
     assert len(items) == 1  # the event waits; the company sink delivers it
-    assert telemetry.send()["sent"] == 0
+    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked()}
+    assert posts == []  # and nothing reached the PostHog transport
     items, _ = telemetry.pending()
     assert len(items) == 1  # and still waits after the refused send
 
@@ -258,6 +262,35 @@ def test_plugin_refresh_checks_every_manifest_before_the_first_replacement(home,
     assert main(["plugin", "refresh"]) == 2
     assert (home / "plugins" / "one" / "careerbrew-plugin.yaml").read_bytes() == before  # nothing was replaced
     assert all(p["name"] != "acme" for p in plugins.installed())
+
+
+def test_the_floor_moves_even_on_a_day_whose_attempt_was_spent(home, monkeypatch):
+    """Events logged after the day's refused auto-send are floored too: the next
+    command end moves the floor past them even though maybe_send is throttled."""
+    _switches_off(monkeypatch)
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    _saved_yes_and_key(monkeypatch)
+    state = {"install_id": "a" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0, "last_attempt_day": "2026-12-23"}
+
+    def patch_state(**kw):
+        state.update(kw)
+        return dict(state)
+
+    monkeypatch.setattr(telemetry, "_state", lambda: dict(state))
+    monkeypatch.setattr(telemetry, "_patch", patch_state)
+    posts = _record_posts(monkeypatch)
+    from careerbrew import events
+
+    _patch_installed(monkeypatch, {"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
+    events.emit("cli.run", command="start", story="us-282")
+    before, _ = telemetry.pending()
+    assert telemetry.maybe_send() is None  # throttled: the attempt was spent
+    assert state["posthog_floor"] > 0  # ...but the floor still moved past the event
+    _patch_installed(monkeypatch)  # the plugin is removed the same day
+    result = telemetry.send()
+    assert result["status"] == "ok"
+    commands = [e["properties"]["command"] for p in posts for e in p["batch"]]
+    assert "start" not in commands  # the sink-period event never reaches PostHog
 
 
 def test_the_shared_rule_matches_the_installer(home):
