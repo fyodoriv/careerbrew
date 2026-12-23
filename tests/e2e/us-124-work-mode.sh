@@ -30,7 +30,7 @@ expect "$out" '"tracks": [{"id": "corporate-setup"' "a corporate machine without
 expect "$out" '"id": "work-day"' "then the work day runs"
 refute "$out" '"id": "indie"' "a corporate machine never runs indie"
 refute "$out" '"id": "job-switch"' "a corporate machine never runs the job-switch track"
-expect "$out" "employer hardware" "the skipped job-switch track says why on a corporate machine"
+refute "$out" 'job-switch' "a corporate answer names no personal-only track"
 out="$(CAREERBREW_HOME="$corp" CAREERBREW_WORK_ARGS="indie" cb day run --json)"
 expect "$out" "personal-only" "/work indie on a corporate machine is refused by careerbrew"
 expect "$out" '"tracks": [{"id": "corporate-setup"' "the refused argument keeps the corporate plan"

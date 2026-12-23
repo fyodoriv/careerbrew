@@ -26,7 +26,10 @@ const OPEN_PR_IN: &str = r#"s=$(gh pr view "$0" --repo "$1" --json state -q .sta
 /// the day log, the shown PM draft and the dated handoffs.
 pub(super) fn end_file_ok(rel: &str) -> bool {
     // The plugin lock and the plugins' own files: the plan reads them.
-    if rel == "machine.yaml" || rel == crate::steps::PLUGIN_LOCK || rel.starts_with("plugins/") {
+    if matches!(rel, "machine.yaml" | "growth/days.jsonl")
+        || rel == crate::steps::PLUGIN_LOCK
+        || rel.starts_with("plugins/")
+    {
         return true;
     }
     let Some(name) = rel.strip_prefix("day/") else {
@@ -322,6 +325,7 @@ fn finish(
         "page": shown_page,
     });
     put(root, iso, "end", rec, false)?;
+    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
     let count = |key: &str| Canon::Int(outcomes[key].as_u64().unwrap_or(0).into());
     emit_fields(
         root,
