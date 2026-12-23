@@ -634,3 +634,34 @@ fn attached_options_match_python_including_writes_and_errors() {
     assert_usage_error(&["work", "project", "list", "--status=invalid"]);
     assert_usage_error(&["day", "check", "--json=1"]);
 }
+
+#[test]
+fn day_log_keeps_unread_project_notes_out_of_blockers() {
+    let mut home = prepare_setup(&Setup {
+        id: "log-unread-memory",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/tasks.yaml",
+                r#"tasks:
+- {id: t001, title: Ship the export, due: "2026-10-14", impact: 4, urgency: 4, estimate_h: 1, competencies: [impact]}
+- {id: t002, title: Write the queue doc, due: "2026-10-19", impact: 3, urgency: 3, estimate_h: 1, competencies: [design]}
+"#,
+            ),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  billing:
+    sources: [{kind: memory, ref: notes/billing.md}]
+  alpha:
+    sources: [{kind: memory, ref: notes/alpha.md}]
+"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-10-16T16:00:00");
+    let (answer, _) = compare_live(&home, &["day", "log"], true, "unread memory on Friday");
+    assert_eq!(answer.code, Some(0));
+}

@@ -10624,7 +10624,11 @@ A day file with questions also sends `day pm-grade` and `day send` to Python.
 `day log` without `--date` uses it.
 A home as `init` leaves it is served, on a terminal too: the `day.log` `init` and `tty` rows are native.
 `day log --show` on a terminal prints the log, so Python runs it.
-These homes stay with Python before any write: a ranked project priority, a project source to check, a remote calendar, a setting or a file the planner does not read.
+Unread local memory notes appear under Housekeeping in project file order (#1652).
+The log shows the first five and skips archived projects and reference-only notes.
+The PM draft leaves them out. Blockers and risks still come from open tasks.
+Python handles checked notes, remote sources, ranked project priorities, remote calendars and settings or files the planner cannot read.
+Rust hands these over before writing. Other planner commands still hand over homes with project sources.
 A clock pin whose offset is not the local one stays with Python, which keeps that offset.
 `day log --date` for a day with no kept log and `day end` stay with Python.
 
