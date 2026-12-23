@@ -2031,9 +2031,12 @@ pub fn decide_group_checked<'s>(
             "none of the {count} suggestions you confirmed is still open in group {group}: look again (careerbrew day inbox)"
         ));
     }
-    let current = members
+    // A decided row no longer needs a check. Still check open rows the owner
+    // confirmed, including ones that now belong to another group.
+    let current = shown
         .iter()
         .filter_map(|id| plan.item(id))
+        .filter(|item| cstr(item, "status") == Some("open"))
         .collect::<Vec<_>>();
     check(&current)?;
     // A first pass in memory, so that every refusal comes before any write.
