@@ -2216,6 +2216,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a job-switch file with study weeks and a job-search goal, when the study plan's last week ends after the offer date, then Target and timeline warns that the plan ends late, counted from that last week and not from the generic `jobs plan` weeks, and Next 3 actions shows no generic plan step beside Study week N (issue 825).
   - Given a job-switch file 7 days old or more, or an ask-by or open-question date that has passed, when I open it, then Next 3 actions includes "Re-check the shortlist" with how many dates passed and how old the file is (issue 831).
   - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
+  - Given a saved job-switch plan with more than 4 weeks in a row without a behavioral drill, no mock or practice interview before the last top-pick application, a Day 1 line that names no lesson command, or an undated drill-score baseline, when the switch-strategy skill runs `switch-report gaps` on it, then each gap is a line that names the next step; `employer` refuses a line that sends me to my employer, and `work-words` names job-search words in a text for work (issue 1331; `crates/reports/src/plan_checks.rs`). Command center shows these gaps only after its page moves to Rust.
   - Given the page is open, when it loads, then it changes no file and sends no write: `/api/changes` does not move.
   - Given a corporate-role machine, when the page or `/api/jobs/search` is asked for, then it is refused like every job-hunt view.
 - **Metric**: views the owner opens per day to decide the next job-search action (Command center alone, against Job hunt, Interviews, Goals, and the CLI pages). **Target**: 1 (from `web.view` events with route `jobs.search`); the pivot line is under 3 opens a week after 4 weeks.
@@ -2352,11 +2353,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an owner who uses careerbrew on a corporate machine, on a personal machine, and while I look for a job, **I want** one `/work` command that reads the machine and my settings and runs the right tracks, **so that** I never pick between `/work indie`, `/work setup` and `/work learn`, and every improvement lands in the one main feature.
 - **Acceptance criteria**:
   - Given a corporate machine with no company plugin, when I run `careerbrew day run --json`, then `mode.tracks` is `corporate-setup`, then `work-day`; with a working plugin it is `work-day` alone; a refused plugin manifest puts `corporate-setup` back first (tests: `test_the_machine_and_settings_pick_the_tracks_in_order`, `test_corporate_machine_with_and_without_a_plugin`).
-  - Given a corporate machine, when I run `careerbrew day run --json`, then `indie` and `job-switch` never run, each skipped with why, and `/work indie` or `/work job` is refused in `mode.refused` while the corporate plan stays (tests: `test_a_corporate_machine_says_why_job_switch_and_indie_never_run`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
+  - Given a corporate machine, when I run `careerbrew day run --json`, then `indie` and `job-switch` never run and the answer names no personal-only track, and `/work indie` or `/work job` is refused in `mode.refused` while the corporate plan stays (tests: `test_a_corporate_machine_names_no_personal_only_track`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given a personal machine, when I run `careerbrew day run --json`, then `mode.tracks` is `indie`; with a job-search or interview goal ahead, or after `careerbrew jobs search-start`, it is `job-switch` (the study session) first, then `indie`; a past goal does not count (tests: `test_a_job_search_goal_ahead_adds_the_study_session_first`, `test_search_start_alone_turns_the_study_session_on`, `test_a_past_job_search_goal_does_not_count`).
   - Given a Unicode topic or a multiline plan, native `day run` preserves the trimmed argument and applies the same track restrictions (`step_rust29o::day_run_reads_the_work_argument_natively`).
   - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
   - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
+  - Given an open lane in the day plan (`growth.lane`, US-133), when `/work` runs, then it opens that one session beside the day's tracks and does not wait for it (evals: `evals/cases/038-ai-lessons.yaml`).
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
 - **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: none
@@ -2517,6 +2519,40 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | table, JSON, filters, unknown value, private merge, broken file, corporate refusal | `tests/e2e/us-132-job-market.sh` | `cli.run`, `cli.error` |
+
+## US-133: Grow into AI engineering at my current job
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** a programmer who wants to move toward AI engineering without leaving my job, **I want** to set that as a goal on my work machine and see how much of my work already is AI engineering, **so that** each week I can take on more of it.
+- **Acceptance criteria**:
+  - Given an agent without a terminal, when it tries to set a `grow` goal, then it is refused; only I set it (test: `test_only_the_owner_sets_a_grow_goal`).
+  - Given no `grow` goal, when I run `careerbrew work growth`, then it names the one command that sets one, and nothing else in careerbrew changes (test: `test_without_a_grow_goal_the_key_only_says_how_to_set_one`).
+  - Given a company plugin, when the native program is missing or fails, then the `growth` key says so in one sentence and the day still works (test: `test_a_missing_native_program_is_said_and_the_day_goes_on`).
+  - Given a `grow` goal, when I run `work growth` or open Goals, then I see the AI share of the hours I finished in the last 28 days, a target that starts at 10% and grows 10 points each full month up to 50%, the top open AI tasks, the ten areas and up to three next moves that are not already tasks (test: `a_goal_gives_the_share_the_moves_and_the_lane`).
+  - Given ordinary engineering titles that use `agent`, `model`, `context`, `safety`, `evaluation` or `search`, when the report reads them, then they do not count as AI work; an `ai-<area>` tag wins over the title (tests: `test_ordinary_engineering_titles_are_not_ai_work`, `test_an_ai_tag_wins_over_the_title`).
+  - Given a corporate-role machine, when I set the goal, then it drives lessons and study blocks even while a promotion or custom goal is current, and job-hunt goals stay refused (test: `test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine`).
+  - Given an agent that may not read business data, when it runs `work growth` or `day run`, then it gets task ids and areas, not titles, and not the goal's title or topics (test: `the_goals_own_words_are_hidden_as_task_titles_are`, `tests/e2e/us-133-corporate-growth.sh`).
+  - Given a `grow` goal, when careerbrew ranks my tasks, then an AI task gets 1.5 points plus up to 1.0 for the gap to the target, always less than a due date gets; with no goal every score is unchanged (test: `test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task`).
+  - Given a task due in 2 days or less that ranks above an AI task with the goal off, when the goal ranks them, then it stays above it, whatever their sizes and even when the goal takes its `ai-*` tag (tests: `test_a_task_due_soon_stays_above_an_ai_task_of_another_size`, `test_a_due_task_stays_above_when_the_goal_takes_its_ai_tag`, `a_due_task_stays_above_when_the_goal_takes_its_ai_tag`).
+  - Given a `grow` goal, when `/work` reads the report, then `order` lists the first open tasks in the planner's order, yesterday's unfinished ones first, and `idea` says today's real idea or why there is none (tests: `test_the_report_gets_the_planners_order_with_carry_over_first`, `todays_idea_is_the_real_one_and_a_lost_inbox_entry_comes_back`).
+  - Given a day that ends by the clock or by me, when it ends, then the day's counts are saved, on the day of my time zone (tests: `test_every_end_of_day_saves_the_counts`, `an_evening_task_counts_on_the_local_day`).
+  - Given an edit of the goal's minutes, when I save it, then its target keeps its start date (test: `test_editing_the_minutes_keeps_the_day_the_goal_was_set`).
+  - Given a `grow` goal, when `day start` or `work growth --propose` runs, then at most one idea a day waits in my inbox as a proposed task, none while 3 wait, and nothing is planned until I accept it (test: `one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts`).
+  - Given a `grow` goal, when `day end` runs, then the day's AI hours, all hours and target are kept, with no titles, and the report shows the last 4 weeks (test: `one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts`, `tests/e2e/us-133-corporate-growth.sh`).
+  - Given `growth_share_max` set from 10 to 100, when the target climbs, then it stops there (default 50).
+  - Given `/work` on any day, when it reads `day run --json`, then `growth` is computed again from the goal: absent goal, a suggestion and no lane; a goal, its share, tasks, moves and the AI lesson lane (tests: `tests/e2e/us-133-corporate-growth.sh`).
+  - Given an open lesson lane, when `/work` runs, then it opens one lesson session after the day plan, the session teaches one step, waits for my own answer and records it, and it never blocks a work step or a deadline (evals: `evals/cases/038-ai-lessons.yaml`; test: `tests/e2e/us-133-corporate-growth.sh`).
+  - Given the lane, when its files and commands are looked up, then each one exists (test: `the_lane_names_files_and_commands_that_exist`).
+  - Given MCP servers, agent memory, LLM gateways or cloud AI hosting, when I take my daily lessons, then their cards come without my asking and their minutes count; the reading course goes deeper, and a work move matches each one (tests: `each_agent_platform_topic_has_a_lesson_and_a_work_move`, `test_the_whole_course_on_a_corporate_machine`, `tests/e2e/us-133-corporate-growth.sh`).
+  - Given everything the lane can show on a corporate machine, when the shared work-safe word list checks it, then it finds no job-search word (test: `tests/e2e/us-133-corporate-growth.sh`).
+- **Metric**: AI share of finished work hours over 28 days (`careerbrew work growth --json`, `share.now`). **Target**: at or above `share.target` three months after the goal is set.
+- **Skill**: `skills/careerbrew-ai-lessons` (the lesson lane), with `skills/careerbrew-work-day`
+- **Web views**: Goals
+
+| Case | Test | Log event |
+|---|---|---|
+| no goal, agent refusal, report, study block, job-hunt refusal | `tests/e2e/us-133-corporate-growth.sh` | `goals.update`, `cli.run` |
 
 ## US-481: Decide what happens to every open item in one project
 

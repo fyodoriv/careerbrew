@@ -10,7 +10,14 @@ use chrono::NaiveDate;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
-pub const KINDS: &[&str] = &["interview", "learn", "job-search", "promotion", "custom"];
+pub const KINDS: &[&str] = &[
+    "interview",
+    "learn",
+    "job-search",
+    "promotion",
+    "custom",
+    "grow",
+];
 pub const JOB_HUNT_KINDS: &[&str] = &["interview", "job-search"];
 pub const DEFAULT_MINUTES: i64 = 90;
 const CODING_STEPS: &[&str] = &[
@@ -46,6 +53,27 @@ pub fn current(queue: &[Value], today: NaiveDate) -> Option<Value> {
 
 fn list(value: Option<&Value>) -> Vec<Value> {
     value.and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+/// `goals.study_goal`: on a corporate role a `grow` goal wins over a
+/// promotion or custom goal (US-133).
+pub fn study_goal(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Option<Value>> {
+    let queue = list(field(&load(ctx)?, "queue"));
+    pick_study_goal(&queue, on.unwrap_or_else(|| today(&ctx.root)))
+}
+
+/// The goal that drives study: on a corporate machine a `grow` goal wins
+/// over no goal, a promotion goal or a custom one.
+fn pick_study_goal(queue: &[Value], on: NaiveDate) -> Result<Option<Value>> {
+    let goal = current(queue, on);
+    let weak = goal
+        .as_ref()
+        .is_none_or(|g| ["promotion", "custom"].contains(&text(field(g, "kind")).as_str()));
+    if weak && careerbrew_setup::machine::role()? == "corporate" {
+        let grow = queue.iter().find(|g| text(field(g, "kind")) == "grow");
+        return Ok(grow.cloned().or(goal));
+    }
+    Ok(goal)
 }
 
 /// `goals.load`.
@@ -348,6 +376,10 @@ pub fn set_or_queue(ctx: &Ctx, goal: &Value) -> Result<Value> {
     let mut queue = list(field(&data, "queue"));
     let title = title_key(&new);
     new["id"] = if let Some(same) = queue.iter().find(|row| title_key(row) == title) {
+        // An edit never restarts a `grow` ramp.
+        if let Some(since) = or(field(same, "set_at")) {
+            new["set_at"] = since.clone();
+        }
         same["id"].clone()
     } else {
         let taken = queue.iter().map(|row| text(field(row, "id"))).collect();
@@ -419,6 +451,9 @@ pub fn focus(ctx: &Ctx, goal: Option<&Value>) -> Result<Value> {
         Some(goal) => goal.clone(),
         None => load(ctx)?["upcoming"].clone(),
     };
+    if text(field(&goal, "kind")) == "grow" {
+        return Ok(grow_focus(&goal));
+    }
     let mut out = focus_by_kind(ctx, &goal)?;
     if truthy(Some(&goal)) && teaches_ai(&goal) {
         let mut patterns = strings(seams::AI_PATTERNS);
@@ -431,6 +466,24 @@ pub fn focus(ctx: &Ctx, goal: Option<&Value>) -> Result<Value> {
         }
     }
     Ok(out)
+}
+
+fn grow_focus(goal: &Value) -> Value {
+    let topics = careerbrew_tutor::strings(field(goal, "topics"));
+    let patterns = if topics.iter().any(|topic| topic == seams::AI_TOPIC) {
+        strings(seams::AI_PATTERNS)
+    } else {
+        let chosen = strings(PATTERNS)
+            .into_iter()
+            .filter(|pattern| topics.contains(pattern))
+            .collect::<Vec<_>>();
+        if chosen.is_empty() {
+            strings(PATTERNS)
+        } else {
+            chosen
+        }
+    };
+    json!({"patterns": patterns, "card_topics": topics, "activities": ["exercise", "lesson", "cards"], "why": "growing at your current job"})
 }
 
 fn focus_by_kind(ctx: &Ctx, goal: &Value) -> Result<Value> {
@@ -540,7 +593,7 @@ pub fn study_blocks(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Vec<Value>> {
 /// `study_blocks` for a queue that is not saved yet, so a caller can build
 /// the day plan before its first write.
 pub fn study_blocks_for(ctx: &Ctx, queue: &[Value], on: Option<NaiveDate>) -> Result<Vec<Value>> {
-    let Some(goal) = current(queue, on.unwrap_or_else(|| today(&ctx.root))) else {
+    let Some(goal) = pick_study_goal(queue, on.unwrap_or_else(|| today(&ctx.root)))? else {
         return Ok(Vec::new());
     };
     let kind = text(field(&goal, "kind"));

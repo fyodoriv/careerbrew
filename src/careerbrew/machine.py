@@ -16,6 +16,7 @@ import fcntl
 import json
 import os
 import stat
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -424,7 +425,11 @@ def readiness() -> list[dict[str, Any]]:
     facts["scan_ok"] = rep.ok
     facts["files_scanned"] = rep.files_scanned
     facts["scan_files"] = sorted({path for path, _ in rep.findings})
-    return readiness_rows(facts)
+    rows = readiness_rows(facts)
+    build = paths.REPO_ROOT / "scripts" / "build-native.sh"
+    if build.is_file() and subprocess.run(["bash", str(build), "--check"], capture_output=True, check=False).returncode:  # noqa: S603, S607
+        rows.append({"ok": False, "check": "the native program is built and as new as the source", "fix": "scripts/build-native.sh"})
+    return rows
 
 
 def readiness_rows(facts: dict[str, Any]) -> list[dict[str, Any]]:

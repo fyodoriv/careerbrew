@@ -59,6 +59,13 @@ fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return fix::fix(args, ctx);
     }
     if !args.flag("fix") && !args.flag("update_only") {
+        // With a `grow` goal, Python runs it: it also keeps the growth records.
+        if careerbrew_projects::growth::grow_goal(&ctx.root)
+            .ok()?
+            .is_some()
+        {
+            return None;
+        }
         return day::day_start(args, ctx);
     }
     Some(Outcome {
