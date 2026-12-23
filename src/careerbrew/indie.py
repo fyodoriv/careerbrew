@@ -252,6 +252,15 @@ def set_bet(ident: str, **fields: Any) -> dict[str, Any]:
     return b
 
 
+def owner_changes(ident: str, fields: dict[str, Any]) -> list[str]:
+    """The flags of this edit that would change a measure command or line the bet already has: the owner's call, so that
+    an agent cannot swap in `echo N` and read `indie measure` to learn a line (issue #1230)."""
+    b = bet(ident)
+    new = fields.get("measure")
+    out = ["--measure"] if b.get("measure") and new is not None and " ".join(new.split()) != b["measure"] else []
+    return out + [f"--{k}" for k in ("success", "pivot") if b.get(k) is not None and fields.get(k) is not None and fields[k] != b[k]]
+
+
 def decide(ident: str, decision: str) -> dict[str, Any]:
     """The owner's call on a bet. `activate` needs the full hypothesis and a measure command that runs: its first
     reading is the baseline, taken before the bet starts and never counted toward a pivot hold. Any decision clears a hold."""
