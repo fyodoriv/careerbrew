@@ -31,6 +31,7 @@ node	day.watch.run_cycle	rust-17	src/careerbrew/day/watch.py
 node	day.watch.running	rust-17	src/careerbrew/day/watch.py
 node	day.watch.start	rust-17	src/careerbrew/day/watch.py
 node	day.watch.stop	rust-17	src/careerbrew/day/watch.py
+node	day.watch.turn	rust-17	src/careerbrew/day/watch.py
 node	notify.remind	rust-14	src/careerbrew/notify.py
 node	report.write	rust-24	src/careerbrew/report.py
 node	runs.work_day	rust-24	src/careerbrew/runs.py
@@ -147,6 +148,7 @@ local	workday.watch.run	workday.watch.run_pass	6	run_pass(
 local	workday.watch.catch_up	workday.watch.run_pass	20	run_pass(
 local	workday.watch.run_pass	workday.watch._live_cycle	21	_live_cycle()
 local	day.watch.loop	day.watch.turn	36	turn(interval)
+local	day.watch.turn	day.watch.run_cycle	5	run_cycle()
 local	day.watch.run_cycle	day.watch._rebuild	37	_rebuild(
 local	day.watch.run_cycle	day.watch._learn_sent	40	_learn_sent(
 local	day.watch._src_changes	day.watch.notify	6	notify(
