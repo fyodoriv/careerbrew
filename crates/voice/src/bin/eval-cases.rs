@@ -3,7 +3,7 @@ use careerbrew_vault::json_yaml::{strict_documents, yaml_read};
 use careerbrew_voice::{
     canon_value, frozen, host,
     judge::{self, Judge},
-    py_repr_str, py_str, truthy, Error, Result,
+    py_repr_str, py_str, repo_root, truthy, Error, Result,
 };
 use regex::Regex;
 use serde_json::Value;
@@ -484,6 +484,11 @@ fn run(binary: &Path, cases: &[Value]) -> Result<u8> {
 }
 
 fn main() -> ExitCode {
+    // The route settings come from the data folder. Without the variable that is
+    // `private/` in the checkout, the same default as the app.
+    if env::var_os("CAREERBREW_HOME").is_none() {
+        env::set_var("CAREERBREW_HOME", repo_root().join("private"));
+    }
     let args = env::args().skip(1).collect::<Vec<_>>();
     let result=cases().and_then(|cases|match args.as_slice(){
         [cmd,binary] if cmd=="--cli"=>run(Path::new(binary),&cases),

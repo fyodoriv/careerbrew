@@ -226,8 +226,9 @@ impl Repo {
         );
     }
 
-    fn run(&self, args: &[&str], judge_url: &str) -> (Option<i32>, String) {
-        let out = Command::new("bash")
+    fn command(&self, args: &[&str], judge_url: &str) -> Command {
+        let mut command = Command::new("bash");
+        command
             .arg(Path::new(ROOT).join("evals/run.sh"))
             .args(args)
             .env("EVALS_BIN", env!("CARGO_BIN_EXE_eval-cases"))
@@ -238,9 +239,12 @@ impl Repo {
             .env("EVALS_LABELS", self.path("labels.jsonl"))
             .env("EVALS_CACHE", self.path("cache"))
             .env("EVALS_CLAUDE", self.path("claude"))
-            .env("EVALS_LLM_URL", judge_url)
-            .output()
-            .unwrap();
+            .env("EVALS_LLM_URL", judge_url);
+        command
+    }
+
+    fn run(&self, args: &[&str], judge_url: &str) -> (Option<i32>, String) {
+        let out = self.command(args, judge_url).output().unwrap();
         (out.status.code(), String::from_utf8(out.stdout).unwrap())
     }
 }
@@ -272,6 +276,20 @@ fn grade_records_the_case_shown_last_and_skip_moves_it_to_the_end() {
         out.contains("recorded fail for one") && out.contains("case: two "),
         "{out}"
     );
+}
+
+/// A person starts the tool from a plain terminal, where `CAREERBREW_HOME` is not set.
+#[test]
+fn grade_starts_without_a_data_folder_variable() {
+    let repo = Repo::new();
+    let out = repo
+        .command(&["grade"], CLOSED)
+        .env_remove("CAREERBREW_HOME")
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(0), "{text}");
+    assert!(text.contains("case: two "), "{text}");
 }
 
 #[test]
