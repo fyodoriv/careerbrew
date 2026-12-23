@@ -1243,6 +1243,25 @@ fn a_term_across_two_lines_refuses_before_any_write() {
     ));
 }
 
+#[test]
+fn feed_rules_redact_a_phrase_across_a_rule_line_break() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "feed-rule-multiline-term",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "synthetic token\n"),
+            (
+                "work/feed-rules.yaml",
+                "rules:\n- name: |-\n    synthetic\n    token\n  triage: fyi\n",
+            ),
+        ],
+    });
+    let (out, _) = compare_live(&home, &["work", "feed", "rules"], true, "multiline rule");
+    assert!(out.stdout.starts_with("yours     [REDACTED]"));
+}
+
 const DEMO_PLUGIN_LOCK: (&str, &str) = (
     "plugins.lock.json",
     r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
