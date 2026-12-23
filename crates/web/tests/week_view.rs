@@ -45,7 +45,7 @@ const HOURS: &str = "timezone: America/Toronto\nwork_start: '09:00'\nwork_end: '
 /// Working hours across the hour that a clock change skips or doubles.
 const NIGHT: &str = "timezone: America/Toronto\nwork_start: '01:00'\nwork_end: '05:00'\n\
                      work_days: [0, 1, 2, 3, 4, 5, 6]\n";
-const LOCK: &str = r#"{"plugins":{"demo":{"origin":"plugin:demo"}}}"#;
+const LOCK: &str = r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#;
 const MANIFEST: &str = "plugins/demo/careerbrew-plugin.yaml";
 
 #[derive(PartialEq)]
