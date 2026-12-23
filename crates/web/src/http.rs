@@ -407,12 +407,16 @@ pub fn body_of(raw: &[u8]) -> &[u8] {
 
 pub fn write_response(stream: &mut TcpStream, response: &Response) -> std::io::Result<()> {
     let mut out = format!(
-        "HTTP/1.0 {} {}\r\nServer: careerbrew-web\r\nDate: {}\r\n",
+        "HTTP/1.0 {} {}\r\nServer: {}\r\nDate: {}\r\n",
         response.status,
         reason(response.status),
+        response.header("Server").unwrap_or("careerbrew-web"),
         http_date()
     );
     for (name, value) in &response.headers {
+        if name.eq_ignore_ascii_case("Server") {
+            continue;
+        }
         out.push_str(name);
         out.push_str(": ");
         out.push_str(value);
