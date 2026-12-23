@@ -835,7 +835,7 @@ pub fn write_handoff_with_start(
         let mut at = now();
         if let Some(requested) = field(current, "wrap_requested_at")
             .and_then(Value::as_str)
-            .and_then(parse_time)
+            .and_then(|stamp| claim_time(stamp, *at.offset()))
         {
             at = later(at, requested + Duration::microseconds(1));
         }

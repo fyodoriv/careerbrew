@@ -180,6 +180,7 @@ fn day_results_refuses_what_it_cannot_match() {
     let empty = prepare_setup(&EMPTY);
     // `date.fromisoformat` reads this basic form; only the plain form is served.
     refuses(&empty, &["day", "results", "--date", "20261119"], label);
+    refuses(&empty, &["day", "results", "--date", "2026-W47-4"], label);
     // Year 0: chrono reads it, `date.fromisoformat` raises.
     refuses(&empty, &["day", "results", "--date", "0000-01-01"], label);
     assert_same(&prepare_setup(&ODD_BREAK), &["day", "results"], true, label);
@@ -1797,10 +1798,9 @@ fn results_sort_by_instant_and_keep_undated_rows_private_on_a_pipe() {
 }
 
 #[test]
-fn results_defer_local_gaps_folds_and_dates_outside_python_years() {
+fn results_defer_local_gaps_and_dates_outside_python_years() {
     strict(NOW);
     for (zone, at) in [
-        ("America/Toronto", "2026-11-01T01:30:00"),
         ("America/Toronto", "2026-03-08T02:30:00"),
         ("Etc/GMT-14", "9999-12-30T23:30:00-23:59"),
         ("Etc/GMT+12", "0001-01-02T00:30:00+23:59"),

@@ -343,21 +343,6 @@ pub(super) fn stamp_form(text: &str) -> Option<bool> {
     }
 }
 
-/// Expand a saved minute-precision ISO timestamp before a reader expects seconds.
-pub(super) fn expand_minute_stamp(text: &str) -> Option<String> {
-    let date_and_minute = text.get(..16)?;
-    let remainder = text.get(16..)?;
-    let offset = match remainder {
-        "" => "",
-        "Z" => "+00:00",
-        offset if offset.starts_with(['+', '-']) && offset.len() == 6 => offset,
-        _ => return None,
-    };
-    let expanded = format!("{date_and_minute}:00{offset}");
-    stamp_form(&expanded)?;
-    Some(expanded)
-}
-
 /// `calendar.now()` for the current `CAREERBREW_NOW`, as (RFC 3339 text,
 /// the local day, the UTC offset in seconds), or None when it panics (a
 /// date or local time that does not exist).

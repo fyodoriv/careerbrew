@@ -122,7 +122,7 @@ fn day_results_orders_the_first_occurrence_of_an_ambiguous_local_time() {
             (
                 "day/2026-11-01.jsonl",
                 concat!(
-                    r#"{"kind":"note","id":"second","title":"Second occurrence","at":"2026-11-01T01:05:00-05:00"}"#,
+                    r#"{"kind":"note","id":"second","title":"Second occurrence\nMore detail","at":"2026-11-01 01:05:00-0500"}"#,
                     "\n",
                     r#"{"kind":"note","id":"first","title":"First occurrence","at":"2026-11-01T01:30:00"}"#,
                     "\n",
@@ -132,9 +132,9 @@ fn day_results_orders_the_first_occurrence_of_an_ambiguous_local_time() {
     });
     let args = ["day", "results", "--show", "--date", "2026-11-01"];
     common::assert_same_tty(&home, &args, "repeated local hour");
-    assert!(common::native_terminal(&home, &args)
-        .stdout
-        .contains("- 01:30 [note] First occurrence\n- 01:05 [note] Second occurrence"));
+    assert!(common::native_terminal(&home, &args).stdout.contains(
+        "- 01:30 [note] First occurrence\n- 01:05 [note] Second occurrence\nMore detail"
+    ));
 }
 
 #[test]
@@ -188,6 +188,63 @@ fn a_business_reading_plugin_can_show_saved_questions_and_results() {
     let args = ["day", "results", "--show"];
     let (out, _) = common::compare_live(&results, &args, true, "plugin-visible results");
     assert!(out.stdout.contains("- 08:30 [note] Synthetic result"));
+
+    let sessions = prepare_setup(&Setup {
+        id: "plugin-owner-sessions",
+        cli: PLUGIN,
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","project":"synthetic","day":"2026-11-20","started":"2026-11-20T08:30:00+00:00","ended":"","handoff":"Synthetic session"}],"claims":[]}"#,
+            ),
+        ],
+    });
+    let args = ["work", "session", "list", "--json"];
+    let (out, _) = common::compare_live(&sessions, &args, true, "plugin-visible sessions");
+    assert!(out.stdout.contains("Synthetic session"));
+}
+
+#[test]
+fn a_day_row_can_carry_verification_and_extra_fields() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "day-row-extra",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[{"step":"/careerbrew","status":"done","at":"2026-11-20T08:30:00+00:00","verify":"pass","note":{"source":"synthetic"}}],"handled":{}}"#,
+            ),
+        ],
+    });
+    for args in [&["day", "check", "--json"][..], &["day", "render"]] {
+        common::assert_same(&home, args, true, "saved verification and extra fields");
+    }
+}
+
+#[test]
+fn an_interrupted_end_reuses_the_saved_claim() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "interrupted-end",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"end":{"at":"2026-11-20T08:30+00:00","by":"owner"}}"#,
+            ),
+        ],
+    });
+    for args in [&["day", "end"][..], &["day", "end", "--json"]] {
+        let (out, _) = common::compare_live(&home, args, true, "interrupted end");
+        assert!(out.stdout.contains("already"));
+    }
 }
 
 fn checked_pair(home: &Home, side: Side) -> Observed {

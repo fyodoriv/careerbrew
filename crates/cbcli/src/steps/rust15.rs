@@ -356,7 +356,12 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         None | Some(Canon::Null) => {}
         Some(Canon::Str(at)) if at.is_empty() => {}
         // `max(now, requested + 1us)` keeps the winner's offset in Python.
-        Some(Canon::Str(at)) if matches!(iso(at), Some(Some(_))) && !at.ends_with("-00:00") => {}
+        Some(Canon::Str(at))
+            if careerbrew_sessions::sessions::claim_time(
+                at,
+                *careerbrew_sessions::now().offset(),
+            )
+            .is_some() => {}
         Some(_) => return None,
     }
     if format!("{project}: {text}").chars().count() > MAX_TEXT {
@@ -372,11 +377,18 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !day_file_ok(root, &day) {
         return None;
     }
-    let saved =
-        careerbrew_sessions::sessions::write_handoff_with_start(root, target, &text, link, actual)
-            .ok()?;
-    let saved = careerbrew_setup::value::to_canon(&saved);
-    let id = string(&saved, "id")?.to_owned();
+    let saved = match careerbrew_sessions::sessions::write_handoff_with_start(
+        root, target, &text, link, actual,
+    ) {
+        Ok(saved) => saved,
+        Err(_) => return Some(workday_fail("could not save the session handoff", "US-106")),
+    };
+    let Some(id) = saved["id"].as_str() else {
+        return Some(workday_fail(
+            "could not read the saved session id",
+            "US-106",
+        ));
+    };
     let _ = careerbrew_feed::emit(
         root,
         "work.session",
@@ -1309,7 +1321,7 @@ const ROW_TEXT: &[&str] = &[
     "ended",
 ];
 
-fn row_ok(row: &Value) -> bool {
+fn row_ok(row: &Value, extra_rows: bool) -> bool {
     let Some(map) = row.as_object() else {
         return false;
     };
@@ -1327,7 +1339,7 @@ fn row_ok(row: &Value) -> bool {
             "attempt" => small_int(value),
             "retry" | "timed_out" => value.is_boolean(),
             "seconds" => value.is_null() || small_int(value),
-            _ => false,
+            _ => extra_rows,
         })
 }
 
@@ -1374,7 +1386,7 @@ fn day_file_shape_ok(data: &Value, opts: Opts) -> bool {
                 let step = row.get("step").and_then(Value::as_str).unwrap_or("");
                 let fresh = !steps.contains(&step);
                 steps.push(step);
-                fresh && row_ok(row)
+                fresh && row_ok(row, opts.extra_rows)
             })
         }),
         "handled" => value
@@ -1491,6 +1503,7 @@ fn day_opts() -> Opts {
         daily: true,
         stamped: true,
         ended: true,
+        extra_rows: true,
         pages_off: true,
         ..Opts::default()
     }
@@ -1523,6 +1536,7 @@ pub(super) struct Opts {
     pub(super) used: bool,
     /// The day writers accept a healthy directory link at day/.
     pub(super) linked_day: bool,
+    pub(super) extra_rows: bool,
 }
 
 impl Opts {
@@ -2279,10 +2293,12 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let day = careerbrew_workday::today();
     let text = record["text"].as_str()?;
     matching_asks(root, day, text, recheck)?;
+    let run_command =
+        kind == "command" && careerbrew_workexec::gate::may_run(root, &source).ok()?;
     if plan_locks(root, &plan).is_none() {
         return Some(day_write_recovery());
     }
-    if kind == "command" && careerbrew_workexec::gate::may_run(root, &source).ok()? {
+    if run_command {
         let (ok, why) = careerbrew_workexec::gate::run_verify(recheck);
         if !ok && why.starts_with("exit ") {
             return Some(workday_fail(
@@ -2943,6 +2959,7 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
             stamped: true,
             used: true,
             pages_off: !pages,
+            extra_rows: true,
             ..Opts::default()
         },
     )?;
@@ -2969,7 +2986,11 @@ fn day_render(ctx: &Ctx) -> Option<Outcome> {
     let now = careerbrew_workday::now();
     plan_locks(root, &plan)?;
     let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
-    let written = careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)?;
+    let Some(written) =
+        careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)
+    else {
+        return Some(workday_fail("could not write the work-day report", "US-94"));
+    };
     super::unowned::emit_fields(
         root,
         "report.write",
@@ -3102,21 +3123,10 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut active = false;
     if get(&data, "end").is_none() {
         if let Some(at) = get(&data, "start").and_then(|s| string(s, "at")) {
-            let expanded = super::rust16::expand_minute_stamp(at);
-            let at = expanded.as_deref().unwrap_or(at);
-            // An aware ISO timestamp needs a four-digit year and more
-            // than a date. A parsed local time without an offset is inactive.
-            // Leave other ISO spellings to datetime.fromisoformat.
-            if at
-                .as_bytes()
-                .get(..4)
-                .is_none_or(|year| !year.iter().all(u8::is_ascii_digit))
-                || day_form(at)
-                || iso(at)?.is_none()
-            {
+            let Some(careerbrew_workexec::Stamp::Aware(start)) = careerbrew_workexec::parse_iso(at)
+            else {
                 return Some(out(String::new(), 1));
-            }
-            let start = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+            };
             let elapsed = now.signed_duration_since(start);
             active = start.date_naive() == day
                 && elapsed >= chrono::Duration::zero()

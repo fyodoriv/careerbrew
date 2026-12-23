@@ -51,7 +51,10 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if !context_ok(ctx) || ctx.plugins_grant_business() {
+    if !context_ok(ctx)
+        || (!matches!(name, "work.session.list" | "work.session.end")
+            && ctx.plugins_grant_business())
+    {
         return None;
     }
     if name == "work.live.status"
@@ -1540,9 +1543,7 @@ fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
 
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    // `run` ruled out a business grant. A terminal with no plugin shows
-    // projects and handoffs.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;

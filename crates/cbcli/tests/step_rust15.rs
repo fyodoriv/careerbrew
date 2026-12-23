@@ -129,6 +129,28 @@ fn work_session_handoff_matches_python() {
 }
 
 #[test]
+fn a_handoff_follows_a_legacy_local_wrap_timestamp() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "legacy-local-wrap",
+        cli: OPEN,
+        files: &[(".plaintext", "")],
+    });
+    let path = home.data.join("work/sessions.json");
+    restore(&home);
+    let mut sessions: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    sessions["sessions"][0]["wrap_requested_at"] = serde_json::json!("2026-11-20 09:30:00");
+    plant(&home, "work/sessions.json", &sessions.to_string());
+    assert_same(
+        &home,
+        &["work", "session", "handoff", "sess-1", "Draft ready"],
+        true,
+        "legacy local wrap",
+    );
+}
+
+#[test]
 fn work_session_handoff_refuses_what_it_cannot_copy() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -1863,6 +1885,7 @@ fn route302_day_active() {
         &[(DAY, r#"{"start":{"at":"2026-11-20T08:00:00+00:00"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T08:00+00:00"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T08:00Z"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20 08:00:00+0000"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T08:00"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T09:01+00:00"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T04:30:00-04:00"}}"#)],
