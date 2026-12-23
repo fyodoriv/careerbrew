@@ -373,6 +373,52 @@ fn outlook_collection_leaves_a_denied_device_connector_to_python() {
 }
 
 #[test]
+fn outlook_collection_hands_over_before_reading_a_proxied_device_token() {
+    strict(NOW);
+    const TOKEN_FILE: &str = "work/synthetic-refresh.txt";
+    const EXPIRED: &str = "expired-synthetic-refresh-token\n";
+    let mut h = prepare_setup(&Setup {
+        id: "collect-proxied-device-outlook",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\ntimezone: Etc/UTC\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'keychain:synthetic-outlook'}]\n",
+            ),
+            ("work/outlook-auth.json", r#"{"reconnect":true}"#),
+            (TOKEN_FILE, EXPIRED),
+        ],
+    });
+    with_env(&mut h, "HTTPS_PROXY", "http://127.0.0.1:9");
+    with_env(
+        &mut h,
+        "NO_PROXY",
+        "login.microsoftonline.com,graph.microsoft.com",
+    );
+    // A regression reaches this stub instead of getting a token for a request.
+    fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"if [ "$1" = "-i" ]; then
+    cat > "$CAREERBREW_HOME/work/synthetic-refresh.txt"
+else
+    touch "$CAREERBREW_HOME/work/synthetic-token-read"
+    exit 1
+fi"#,
+        )],
+    );
+    assert_refused_unwritten(&h, &["work", "collect"], "proxied Outlook device");
+    assert_eq!(
+        std::fs::read_to_string(h.data.join(TOKEN_FILE)).unwrap(),
+        EXPIRED
+    );
+    assert!(!h.data.join("work/synthetic-token-read").exists());
+}
+
+#[test]
 fn verification_hands_proxy_settings_to_python_before_token_resolution() {
     strict(NOW);
     let mut h = home();
