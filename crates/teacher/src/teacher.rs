@@ -374,7 +374,12 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         tags.as_ref(),
     )?;
     let low = low_rated_kinds(ctx)?;
-    if let Some(back) = retry_due(ctx)? {
+    // At work an AI goal stays on AI: its drills and cards follow the last
+    // exercise, never interview puzzles.
+    let only_ai = study::corporate(ctx)? && study::teaches_ai(&goal);
+    let allowed =
+        |ex: &Value| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str());
+    if let Some(back) = retry_due(ctx, allowed)? {
         return Ok(back);
     }
     let review_first = due
@@ -420,11 +425,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     } else {
         None
     };
-    // At work an AI goal stays on AI: its drills and cards follow the last
-    // exercise, never interview puzzles.
-    let only_ai = study::corporate(ctx)? && study::teaches_ai(&goal);
-    let ex = ex
-        .filter(|ex| !only_ai || seams::AI_PATTERNS.contains(&text(field(ex, "pattern")).as_str()));
+    let ex = ex.filter(allowed);
     let confirmed = list_of(&s, "confirmed_patterns");
     if let Some(drill) = drill.as_ref() {
         let rows = today_rows(ctx)?;
@@ -589,7 +590,7 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
 }
 
 /// `_retry_due`: the first retry exercise whose last try is RETRY_DAYS old.
-fn retry_due(ctx: &Ctx) -> Result<Option<Value>> {
+fn retry_due(ctx: &Ctx, allowed: impl Fn(&Value) -> bool) -> Result<Option<Value>> {
     let st = seams::status(ctx)?;
     let keep = list_of(&state(ctx)?, "retry_later")
         .into_iter()
@@ -601,6 +602,9 @@ fn retry_due(ctx: &Ctx) -> Result<Option<Value>> {
         let Some(last) = tries.last() else { continue };
         if crate::py_str(field(last, "at").or(Some(&json!("")))) <= cut {
             let ex = seams::get(ctx, &id)?;
+            if !allowed(&ex) {
+                continue;
+            }
             let mut public = public_exercise(ctx, &ex)?;
             public["hints"] = json!([]);
             public["watch_out"] = json!(watch_out(ctx, &ex)?);

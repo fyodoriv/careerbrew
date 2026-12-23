@@ -339,7 +339,9 @@ def next_step() -> dict[str, Any]:
     tags = {a["card_tag"] for a in _areas()} if machine.role() == "corporate" else None
     due = cards.queue(limit=1, topics=focus.get("card_topics"), tags=tags)
     low = _low_rated_kinds()
-    if (back := _retry_due()) is not None:  # the exercise the solution was shown for comes back, as promised (issue #185)
+    # At work an AI goal stays on AI: its drills and cards follow the last exercise, never interview puzzles.
+    only_ai = machine.role() == "corporate" and goals.teaches_ai(goal)
+    if (back := _retry_due(only_ai)) is not None:  # the exercise the solution was shown for comes back, as promised (issue #185)
         return back
     if due and due[0]["mode"] == "review" and not ("card" in low and "exercise" not in low):
         c = due[0]
@@ -349,8 +351,8 @@ def next_step() -> dict[str, Any]:
     later = {r["ref"] for r in _today_rows() if r["kind"] == "lesson" and r["outcome"] == "skipped"}  # back tomorrow
     skip = set(state().get("retry_later", [])) | {e["id"] for e in exercises.load() if e["pattern"] in later}
     ex = exercises.next_exercise(focus["patterns"], skip=skip) if "exercise" in focus["activities"] or not goal else None
-    if ex and machine.role() == "corporate" and goals.teaches_ai(goal) and ex["pattern"] not in exercises.AI_PATTERNS:
-        ex = None  # at work an AI goal stays on AI: its drills and cards follow the last exercise, never interview puzzles
+    if ex and only_ai and ex["pattern"] not in exercises.AI_PATTERNS:
+        ex = None
     if drill and (ex is None or any(r["kind"] == "exercise" and r["outcome"] == "pass" for r in _today_rows())):
         # After the day's exercises, when it still fits; a day with no study yet always has room.
         if _today_minutes() + _drill_minutes(drill[0]) <= budget or not _today_rows():
@@ -421,7 +423,7 @@ RETRY_DAYS = 3  # an exercise the reference solution was shown for comes back af
 LOW_RATING, LOW_TIMES, LOW_DAYS = 2, 2, 30  # this many feedback ratings of LOW_RATING or less on one step kind move it later
 
 
-def _retry_due() -> dict[str, Any] | None:
+def _retry_due(only_ai: bool = False) -> dict[str, Any] | None:
     """The first exercise on the retry list whose last failed try is RETRY_DAYS old and that is still unsolved."""
     # Reads only: the view refetches this, so the retry leaves the list when it is tried (`complete`), not when shown.
     solved = {k for k, v in exercises.status().items() if v.get("solved")}
@@ -431,6 +433,8 @@ def _retry_due() -> dict[str, Any] | None:
         tries = exercises.attempts(ex_id)
         if tries and str(tries[-1].get("at", "")) <= cut:
             ex = exercises.get(ex_id)
+            if only_ai and ex["pattern"] not in exercises.AI_PATTERNS:
+                continue
             public = {k: ex[k] for k in ("id", "order", "pattern", "difficulty", "title", "statement", "signature", "lesson")}
             public["starter"] = drafts().get(ex_id) or ex.get("starter") or f"{ex['signature']}\n    pass\n"
             public["hints"], public["watch_out"] = [], watch_out(ex)

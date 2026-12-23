@@ -153,6 +153,8 @@ def test_the_work_lane_serves_the_whole_ai_course_and_nothing_else(monkeypatch, 
         if yaml.safe_load(file.read_text(encoding="utf-8"))["id"] in {*left, "contains-duplicate"}:
             shutil.copy(file, tmp_path)
     monkeypatch.setenv("CAREERBREW_EXERCISES", str(tmp_path))
+    store.write_json(teacher._state_path(), {"retry_later": ["contains-duplicate"]})  # a puzzle that is due for another try
+    store.append_jsonl(paths.sub("tutor", "exercise-attempts.jsonl"), [{"exercise": "contains-duplicate", "at": "2026-12-01T09:00:00+00:00", "correct": False, "score": 0.0, "seconds": 60}])
     seen = {"lesson": set(), "exercise": set(), "drill": set(), "card": set()}
     drills = {d for a in AREAS for d in a["drills"]}
     hard = "ai-debug-rag-1"

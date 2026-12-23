@@ -39,7 +39,7 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
     let temp = tempfile::tempdir().unwrap();
     let home = temp.path();
     // A small catalog keeps this quick: one solved AI exercise, and an open
-    // puzzle that must stay out.
+    // puzzle, due for another try, that must stay out.
     let catalog = home.join("exercises");
     fs::create_dir(&catalog).unwrap();
     for file in ["201-parse-jsonl-log.yaml", "001-contains-duplicate.yaml"] {
@@ -60,7 +60,14 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
         ),
         (
             "teach/state.json",
-            json!({"confirmed_patterns": AI_PATTERNS}).to_string(),
+            json!({"confirmed_patterns": AI_PATTERNS, "retry_later": ["contains-duplicate"]})
+                .to_string(),
+        ),
+        (
+            "tutor/exercise-attempts.jsonl",
+            json!({"exercise": "contains-duplicate", "at": "2026-12-01T09:00:00+00:00", "correct": false, "score": 0.0, "seconds": 60})
+                .to_string()
+                + "\n",
         ),
     ] {
         let file = home.join(name);
