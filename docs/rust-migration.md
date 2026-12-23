@@ -5005,6 +5005,45 @@ Evidence limits (not observable as a differential case):
   `models.complete` returns `null` where Python returns the float.
 - Like the old client, `ureq` here reads no `HTTP_PROXY` or `HTTPS_PROXY`.
 
+#### Project source removal and undo (#1569, #303)
+
+- **Hypothesis** — Rust can remove one exact watch source and restore the same entry at its original position without losing a newer edit.
+- **Measurement** — In hosted `native-cli`, compare the real command with Python on synthetic project files. Check exit codes, messages, events and YAML after normalizing only the generated token. Replay the printed undo command.
+- **Success** — All four #424 cases agree. Each removal saves one version 4 token. Undo preserves the checked status, reference and order. Ambiguous, stale, repeated and duplicate requests make zero project changes.
+- **Pivot** — Keep Python assertions for any mismatch or command that still forwards. Refuse unsupported files before any write.
+- **Anchor** — [Python source removal and restoration](../src/careerbrew/work/projects.py#L510-L547) at `011bda764` (2026).
+
+The Rust handler for `work project source --remove` matches the exact saved
+reference. It asks for a kind if that reference occurs more than once.
+Check the whole source list before reporting ambiguity. Leave shared YAML
+nodes to Python. The project lock must precede key creation. A failed trace
+after a committed removal must still return one usable undo command. If
+either guard changes a file or the launcher retries, keep the change out
+of the train. Hosted `step_rust24` exercises both failure paths.
+The printed undo command restores the saved row at its old index. A later
+removal replaces the token. Re-adding the source prevents an overwrite.
+The [CLI checks](../crates/cbcli/tests/step_rust24.rs) compare the saved
+file and both command paths with Python.
+
+#### Restricted project watch list (#1573, #303)
+
+- **Hypothesis** — The Work page reader can produce the same active project JSON as Python for an agent without business access.
+- **Measurement** — Compare Python, the launcher and the native command in hosted `native-cli`. Exercise both Pages links from #424, a checked source, archived and inactive records, a private status reason and an update.
+- **Success** — All served outputs and events match exactly. Zero title, status, private reason or update text values leak. Both links keep their full path, query and fragment. Retire the remaining Python test file for #424.
+- **Pivot** — Keep Python for unsupported records and retain the test file for any missing assertion or mismatch.
+- **Anchor** — [Python project watch list](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
+The restricted JSON list uses the Work page reader for active projects.
+Python handles prep projects so the JSON keeps their readiness gates.
+It selects the public fields of each row and source. The [command
+tests](../crates/cbcli/tests/step_rust24.rs) also repair a watch list and
+absorb a Pages URL that looks like an issue.
+For active JSON on a pipe, the reader uses each installed plugin's
+`agent_reads` and the intersection of host permissions (#1698).
+The terminal, business grants, all-project and inactive listings still use Python for populated homes.
+Keep the Python Pages reader check while Python can still select a reader.
+A missing plugin folder or invalid policy must hand over before any write.
+
 #### Project archive and unarchive (#1542, #303)
 
 - **Hypothesis** — The same locked writer can save archive and activation changes for ordinary projects while preserving each command's message.
@@ -11048,6 +11087,14 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+### Native work project list --json with stored records (#1698)
+
+- **Hypothesis**: Rust can list projects in a plugin home with the same redaction without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a project, an installed plugin and a plugin term. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1698.
 
 
 **Job search measure as a library (#1356, part 1):** `search.compute` moved from

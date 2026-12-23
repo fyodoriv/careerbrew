@@ -11,7 +11,8 @@
 //!   `careerbrew_web::work_views`) gives every step's done mark, including
 //!   the work tools, watcher, task, goal and inbox files, and this prints
 //!   it; a shape that view leaves to Python refuses here too;
-//! - `work project list` (text and `--json`) with no project at all;
+//! - `work project list` for an empty home and active JSON rows on a pipe
+//!   with plugin host limits and agent readers;
 //! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
 //!   project;
 //! - the confirmation lines of `rules-set` and `remove` without `--yes`;
@@ -22,7 +23,8 @@
 //! - `work project update` with a printable label and a list or no history.
 //!   The project lock protects the read and the write of the newest 20 rows.
 //! - `work project source <name> <kind> <ref>` with a known kind: the add
-//!   (`rust28absorb::source`, #452) with its canonical ref and errors;
+//!   (`rust28absorb::source`, #452) with its canonical ref and errors,
+//!   plus exact removal and one undo per project (#424);
 //! - `work project check --since --status`, and `work project prd --slot`
 //!   out of range (Python's `SystemExit`);
 //! - wave 4 writers in plaintext and encrypted homes, saved with
@@ -138,10 +140,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !ctx.root.is_absolute() || (name == "drill.progress" && ctx.team_defaults_present()) {
         return None;
     }
+    // installed() can create a missing plugin folder when reading terms.
+    if name == "work.project.list" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+        return None;
+    }
     let terms = ctx.say_terms()?;
     let reads_business = matches!(
         name,
-        "work.project.rules" | "work.project.list" | "work.project.show" | "work.project.sync"
+        "work.project.rules" | "work.project.show" | "work.project.sync"
     ) || (name == "signals" && args.text("action") != Some("reset"));
     if reads_business
         && careerbrew_setup::plugins::effective_policy()
@@ -499,7 +505,11 @@ pub(super) fn zone_safe(settings: &Pairs) -> bool {
 /// {}) or {}` as (name, record) pairs; None for any other shape or error.
 pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, Canon)>> {
     let top = read_map(store, &root.join("work").join("projects.yaml"))?;
-    let projects = match get(&top, "projects") {
+    project_pairs(&top)
+}
+
+fn project_pairs(top: &Pairs) -> Option<Vec<(String, Canon)>> {
+    let projects = match get(top, "projects") {
         None => return Some(Vec::new()),
         Some(value) if !truthy(value) => return Some(Vec::new()),
         Some(value) => plain_map(value)?,
@@ -607,7 +617,109 @@ fn label(text: &str, what: &str, limit: usize) -> Option<Result<String, String>>
     })
 }
 
+/// The Work page uses the full business view. Build the pipe response
+/// from named fields only, so a new page field cannot enter it by default.
+fn public_watch_row(row: &Canon) -> Option<Canon> {
+    let fields = plain_map(row)?;
+    if get(fields, "prep").is_some() {
+        return None;
+    }
+    let mut out = Vec::new();
+    for key in [
+        "name",
+        "group",
+        "parent",
+        "archived",
+        "status",
+        "status_reason",
+        "status_since",
+        "quiet_until",
+        "quiet",
+        "stale_after_days",
+        "stale",
+        "last_checked_at",
+    ] {
+        let mut value = get(fields, key)?.clone();
+        if key == "status_reason" && !matches!(&value, Canon::Str(reason) if reason == "archived") {
+            value = Canon::Str(String::new());
+        }
+        put(&mut out, key, value);
+    }
+    let latest = match get(fields, "latest_update")? {
+        Canon::Null => Canon::Null,
+        update => {
+            let mut saved = plain_map(update)?.clone();
+            if saved.len() != 3
+                || !["at", "kind", "text"]
+                    .iter()
+                    .all(|k| matches!(get(&saved, k), Some(Canon::Str(_))))
+            {
+                return None;
+            }
+            pop(&mut saved, "text");
+            Canon::Map(saved)
+        }
+    };
+    put(&mut out, "latest_update", latest);
+    let Canon::List(sources) = get(fields, "sources")? else {
+        return None;
+    };
+    let mut shown = Vec::new();
+    for source in sources {
+        let fields = plain_map(source)?;
+        let mut saved = Vec::new();
+        for key in ["kind", "ref", "checked_at", "stale", "reference", "reader"] {
+            put(&mut saved, key, get(fields, key)?.clone());
+        }
+        shown.push(Canon::Map(saved));
+    }
+    put(&mut out, "sources", Canon::List(shown));
+    Some(Canon::Map(out))
+}
+
+fn project_watch_json(
+    ctx: &Ctx,
+    records: &Pairs,
+    allowed_hosts: Option<Vec<String>>,
+) -> Option<Outcome> {
+    use careerbrew_projects::views::{Projects, Reading};
+    if ctx.terminal() {
+        return None;
+    }
+    super::rust16::pin_clock(&ctx.root)?;
+    let mut agent_reads = Vec::new();
+    for plugin in careerbrew_setup::plugins::installed().ok()? {
+        // installed() validates agent_reads as a list of connector names.
+        agent_reads.extend(careerbrew_setup::value::strings(
+            plugin.manifest.get("agent_reads"),
+        ));
+    }
+    let reading = Reading {
+        data_root: ctx.root.clone(),
+        home: std::env::var_os("HOME")?.into(),
+        now: careerbrew_teacher::now_local(&ctx.root),
+        agent_reads,
+        allowed_hosts,
+    };
+    let projects = Projects::read(records, &reading)?;
+    let mut active = Vec::new();
+    for row in projects.watched(&reading)? {
+        if matches!(get(plain_map(&row)?, "status")?, Canon::Str(status) if status == "active") {
+            active.push(public_watch_row(&row)?);
+        }
+    }
+    let mut json = super::rust20::indented_json(&Canon::List(active))?;
+    json.push('\n');
+    said(json, 0)
+}
+
 fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Use the same policy for field visibility and source classification.
+    // The full business view includes titles, updates and source status.
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    if policy.get("agent_may_read_business")?.as_bool()? {
+        return None;
+    }
     if args.flag("active") && args.flag("all") {
         return None;
     }
@@ -623,8 +735,28 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
         return None;
     }
-    if !load_projects(&store, &ctx.root)?.is_empty() {
-        return None;
+    let top = read_map(&store, &ctx.root.join("work/projects.yaml"))?;
+    if let Some(records) = get(&top, "projects").filter(|v| truthy(v)) {
+        if !args.flag("json")
+            || args.flag("all")
+            || args.text("status").is_some_and(|s| s != "active")
+        {
+            return None;
+        }
+        let hosts = policy.get("allowed_hosts")?;
+        // Null permits every host. An empty list permits only loopback.
+        let allowed_hosts = if hosts.is_null() {
+            None
+        } else {
+            Some(
+                hosts
+                    .as_array()?
+                    .iter()
+                    .map(|host| host.as_str().map(str::to_owned))
+                    .collect::<Option<Vec<_>>>()?,
+            )
+        };
+        return project_watch_json(ctx, plain_map(records)?, allowed_hosts);
     }
     make_dirs(&ctx.root, &["work"])?;
     if args.flag("json") {
@@ -770,10 +902,31 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
 
 fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("remove").is_some() || args.text("undo_remove").is_some() {
-        return None;
+    let name = printable_name(args)?;
+    if let Some(reference) = args.text("remove") {
+        if args.text("ref").is_some() {
+            return project_error(ctx, "give only the saved ref after --remove");
+        }
+        // Both passes of project_write must see the same token.
+        return edit_source(
+            ctx,
+            name,
+            SourceEdit::Remove {
+                reference,
+                kind: args.text("kind"),
+                token: random_install_id()?,
+            },
+        );
     }
-    printable_name(args)?;
+    if let Some(token) = args.text("undo_remove") {
+        if args.text("kind").is_some() || args.text("ref").is_some() {
+            return project_error(
+                ctx,
+                "give only the project name and --undo-remove token to undo removal",
+            );
+        }
+        return edit_source(ctx, name, SourceEdit::Restore(token));
+    }
     let kind = args.text("kind")?;
     args.text("ref")?;
     if !printable(kind) {
@@ -789,6 +942,114 @@ fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             SOURCE_KINDS.join(", ")
         ),
     )
+}
+
+enum SourceEdit<'a> {
+    Remove {
+        reference: &'a str,
+        kind: Option<&'a str>,
+        token: String,
+    },
+    Restore(&'a str),
+}
+
+fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
+    use super::rust28absorb::kind_ref;
+    project_write(ctx, |store| {
+        // PyYAML mutates an aliased list in every project that shares it.
+        // Use the edit parser on the very bytes we plan to rewrite.
+        let path = ctx.root.join("work/projects.yaml");
+        let text = store.read_text(&path, Some(""), false).ok()??;
+        let doc = careerbrew_vault::json_yaml::settings_for_edit(&text).ok()?;
+        let mut every = if truthy(&doc) {
+            project_pairs(plain_map(&doc)?)?
+        } else {
+            Vec::new()
+        };
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        let out = match &edit {
+            SourceEdit::Remove {
+                reference,
+                kind,
+                token,
+            } => {
+                let Canon::List(sources) = get_mut(record, "sources")? else {
+                    return None;
+                };
+                let mut hits = Vec::new();
+                for (index, source) in sources.iter().enumerate() {
+                    let (saved_kind, saved_ref) = kind_ref(source)?;
+                    if saved_ref == *reference && kind.is_none_or(|k| k == saved_kind) {
+                        hits.push(index);
+                    }
+                }
+                if hits.len() > 1 {
+                    return Some(Change::Error("multiple sources share this ref; use work project source <name> <kind> --remove <ref>".into()));
+                }
+                let Some(index) = hits.pop() else {
+                    return Some(Change::Error(
+                        "no matching source; see work project show for the exact saved ref".into(),
+                    ));
+                };
+                let source = sources.remove(index);
+                put(
+                    record,
+                    "removed_source",
+                    Canon::Map(vec![
+                        (Canon::Str("token".into()), Canon::Str(token.clone())),
+                        (Canon::Str("index".into()), Canon::Int(index.into())),
+                        (Canon::Str("source".into()), source),
+                    ]),
+                );
+                let quoted_name = careerbrew_voice::shlex::quote(name);
+                format!("source removed from {name}\nundo: careerbrew work project source --undo-remove {token} -- {quoted_name}\n")
+            }
+            SourceEdit::Restore(token) => {
+                let stale = || {
+                    Some(Change::Error(
+                        "this removal is no longer available to undo".into(),
+                    ))
+                };
+                let Some(saved) = get(record, "removed_source").filter(|s| truthy(s)) else {
+                    return stale();
+                };
+                let fields = plain_map(saved)?;
+                let Canon::Str(saved_token) = get(fields, "token")? else {
+                    return None;
+                };
+                if saved_token != *token {
+                    return stale();
+                }
+                let Canon::Int(index) = get(fields, "index")? else {
+                    return None;
+                };
+                let index = usize::try_from(index).ok()?;
+                let source = get(fields, "source")?.clone();
+                let key = kind_ref(&source)?;
+                let Canon::List(sources) = get_mut(record, "sources")? else {
+                    return None;
+                };
+                for other in sources.iter() {
+                    if kind_ref(other)? == key {
+                        return Some(Change::Error(
+                            "this source has already been added again".into(),
+                        ));
+                    }
+                }
+                sources.insert(index.min(sources.len()), source);
+                pop(record, "removed_source");
+                format!("source restored to {name}\n")
+            }
+        };
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out,
+            event: None,
+        })
+    })
 }
 
 fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -927,10 +1188,8 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
         return None;
     }
     let first = plan(&store)?;
-    match &first {
-        Change::Error(message) if !printable(message) => return None,
-        Change::Save { .. } => store.prepare_write_key().ok()?,
-        Change::Error(_) => {}
+    if matches!(&first, Change::Error(message) if !printable(message)) {
+        return None;
     }
     let file = ctx.root.join("work").join("projects.yaml");
     let done = under_lock(ctx, || -> Option<Change> {
@@ -939,7 +1198,22 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
             return None;
         }
         if let Change::Save { yaml, .. } = &again {
-            store.write_text(&file, yaml).ok()?;
+            // Only create a key under the lock. A trace receipt can fail
+            // after the atomic rename. Check the committed text under this
+            // same lock and never ask the launcher to repeat a write.
+            if store
+                .prepare_write_key()
+                .and_then(|()| store.write_text(&file, yaml))
+                .is_err()
+                && store
+                    .read_text(&file, None, false)
+                    .ok()
+                    .flatten()
+                    .as_deref()
+                    != Some(yaml.as_str())
+            {
+                return Some(Change::Error("could not confirm the project write; check work project show before trying again".into()));
+            }
         }
         Some(again)
     })??;
