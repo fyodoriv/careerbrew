@@ -10749,7 +10749,7 @@ These still hand over to Python:
 
 `day start` checks the installed `/work` folders before it moves a checkout, so a hand-over moves nothing.
 When a plugin's folder moved, it prints Python's `careerbrew plugin refresh` line.
-`day check --json` redacts sensitive terms in its text, which Python does not.
+`day check --json` redacts sensitive terms in its `preflight` findings, which Python does not.
 
 The census moves the five commands to native in the plugin home (5 rows).
 

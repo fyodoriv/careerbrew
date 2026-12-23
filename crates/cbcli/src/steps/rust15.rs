@@ -1637,7 +1637,13 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         json_names(&ready, &mut text);
         if !findings.is_empty() {
             text.push_str(", \"preflight\": ");
-            json_names(&findings, &mut text);
+            // A finding names plugin paths and steps, so each one is redacted
+            // as a `say` text. Keys and step names stay as Python prints them.
+            let shown: Vec<String> = findings
+                .iter()
+                .map(|f| say_text(f, terms).trim_end_matches('\n').to_owned())
+                .collect();
+            json_names(&shown, &mut text);
         }
         if held {
             text.push_str(", \"wrap_up\": {\"at\": ");
@@ -1655,8 +1661,7 @@ fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             text.push('}');
         }
         text.push_str("}\n");
-        // A finding names plugin paths and steps, so the text is redacted.
-        return super::said(out(text, code), terms, Said::One);
+        return Some(out(text, code));
     }
     let limit = |step: &str| {
         limits
