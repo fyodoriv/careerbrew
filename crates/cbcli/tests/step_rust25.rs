@@ -566,6 +566,27 @@ fn indie_measure_matches_python() {
 }
 
 #[test]
+fn indie_measure_remove_last_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "measure-remove-last",
+        cli: &[&["indie", "measure", "alpha", "--value", "1", "--yes"]],
+        files: &[BETS],
+    });
+    let args = &["indie", "measure", "alpha", "--remove-last", "--yes"];
+    let python = observe(&home, args, &Side::Python);
+    assert_eq!(python.code, Some(0));
+    let native = observe(&home, args, &Side::Native);
+    assert_eq!(native.code, Some(0), "undo must run natively");
+    assert_eq!(native, python);
+    assert_eq!(native.stdout, "bet alpha: removed latest reading\n");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join(MEASURES.0)).unwrap(),
+        "{\"bet\": \"alpha\", \"removed\": true}\n"
+    );
+}
+
+#[test]
 fn indie_end_matches_python() {
     strict(NOW);
     // Route key: "indie.end".
