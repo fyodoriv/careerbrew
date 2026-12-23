@@ -74,10 +74,44 @@ fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
     }
 }
 
+fn send_stops_before_writing_when_a_lock_is_blocked() {
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "send-blocked-lock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/log-2026-11-30.md", "Existing synthetic log\n"),
+            ("work/feed/.keep", ""),
+        ],
+    });
+    for (lock, args) in [
+        ("work/feed/.lock", &["day", "send", "--via", "email"][..]),
+        (
+            "day/.pm-sent-2026-11-27.lock",
+            &["day", "send", "--via", "email"],
+        ),
+        ("day/.pm-sent-2026-11-30.lock", &["day", "send", "--yes"]),
+    ] {
+        for side in [Side::Native, Side::Console] {
+            restore(&home);
+            std::fs::create_dir(home.data.join(lock)).unwrap();
+            let mut before = Vec::new();
+            walk(&home.data, &home.data, &mut before);
+            before.sort();
+            let got = observe_current(&home, args, &side);
+            assert_eq!(got.code, Some(2), "{got:?}");
+            assert!(got.stdout.contains("lock is blocked"), "{got:?}");
+            assert_eq!(got.files, before, "changed saved data for {lock}");
+        }
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     damaged_send_marks_stop_before_the_day_log_is_saved();
     damaged_shown_draft_stops_before_the_day_log_is_saved();
+    send_stops_before_writing_when_a_lock_is_blocked();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.
@@ -99,6 +133,10 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     // A second run keeps today's plan, log and shown draft.
     served_everywhere("rust28c-after-focus", &[&["work", "focus"]]);
     served_everywhere("rust28c-after-grade", &[&["day", "pm-grade"]]);
+    served_everywhere(
+        "rust28c-after-email-draft",
+        &[&["day", "send", "--via", "email"]],
+    );
 
     // Sending and any career data go to Python; plain free text and a
     // Slack channel are served since rust-29g.

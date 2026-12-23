@@ -151,6 +151,15 @@ fn planner_hidden(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()?)
 }
 
+/// Probe the write locks without creating a file or taking another writer's lock.
+fn lock_ready(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => std::fs::OpenOptions::new().append(true).open(path).is_ok(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+        _ => false,
+    }
+}
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
@@ -220,7 +229,30 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let day_plan = DayPlan::new(local_now(&ctx.root)?);
     let day = day_plan.day;
     if name == "day.send" {
+        let previous_workday = (1..=7)
+            .map(|offset| day.plus(-offset))
+            .find(|prior| cfg.inputs.workday(prior.0))?;
         let day = day.to_string();
+        let prior = previous_workday.to_string();
+        let locks = [
+            Some("work/feed/.lock".to_owned()),
+            Some(format!("day/.pm-sent-{prior}.lock")),
+            (yes && via == "slack").then(|| format!("day/.pm-sent-{day}.lock")),
+        ];
+        if let Some(path) = locks
+            .into_iter()
+            .flatten()
+            .find(|path| !lock_ready(&ctx.root.join(path)))
+        {
+            return super::said(
+                super::rust16::fail(
+                    &format!("the PM send lock is blocked; check {path} and retry"),
+                    "US-59",
+                ),
+                &terms,
+                super::Said::One,
+            );
+        }
         let check = |rel: &str, valid: fn(&str) -> bool| {
             super::rust16::existing_record(&store, &ctx.root.join(rel), valid).is_ok()
         };
@@ -233,6 +265,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 || !check(&careerbrew_day::pm_learn::shown_relative(&day), json_object)
             {
                 Some("the saved PM draft")
+            } else if !check(&careerbrew_day::pm_learn::sent_relative(&prior), |_| true) {
+                Some("the previous workday's sent PM update")
             } else if yes && via == "slack" {
                 let prior = careerbrew_day::pm_learn::day_before(&day).ok()?;
                 let marks_ok = [&prior, &day].iter().all(|date| {

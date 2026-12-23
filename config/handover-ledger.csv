@@ -87,7 +87,8 @@ day.question.list;day.question.close;day.history,"The saved day history or quest
 day.results,Existing result store is unreadable or outside its expected state,crates/cbcli/src/steps/rust17.rs::results,state,port,#1829
 day.run,Supported scheduled inputs outside the native run fixture and continuation paths,crates/cbcli/src/steps/rust15.rs::day_run;crates/cbcli/src/steps/rust29o_day_run.rs::day_run,normal,port,#1829
 day.send,"PM send with a supported connector, existing draft or sent-state decision",crates/cbcli/src/steps/rust28c.rs::run;crates/cbcli/src/steps/rust29g_real.rs::record,normal,port,#1830
-day.send,The day log or sent state cannot be used safely before sending,crates/cbcli/src/steps/rust28c.rs::run;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,state,port,#1830
+day.send,The day log or sent state cannot be used safely before sending,crates/cbcli/src/steps/rust28c.rs::run;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,state,done,#1922
+day.send,"A feed or sent-state lock cannot be opened, so check the lock path before retrying the send.",crates/cbcli/src/steps/rust28c.rs::lock_ready,state,refuse,
 day.send,"The saved PM draft or send marks are unreadable, so restore them from a good backup before sending.",crates/cbcli/src/steps/rust28c.rs::run;crates/cbcli/src/steps/rust28c_daylog.rs::invalid_log_record,state,refuse,
 day.sessions-page,A session page from piped host JSON or valid nontrivial source state,crates/cbcli/src/steps/rust28e2.rs::run,normal,port,#1838
 day.start,"Plugin steps, PM promises, supported checkout paths or a refresh that can reinstall plugins",crates/cbcli/src/steps/rust28b.rs::run;crates/cbcli/src/steps/rust28b_day.rs::day_start;crates/cbcli/src/steps/rust28b_day_rest.rs::checkout_path;crates/cbcli/src/steps/rust28b_start.rs::update_only;crates/cbcli/src/steps/rust28b_fix.rs::fix,normal,port,#1829

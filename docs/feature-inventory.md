@@ -154,6 +154,8 @@ If saved PM records are unreadable, restore them before recording what you sent 
 
 Native PM send and PM grade use a saved edit when one exists. PM grade can build its draft from the supported saved calendar, project and evidence records used by the day log. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
 
+The send command checks the feed and sent-state locks before rebuilding the log. A blocked lock leaves the current log and send records untouched.
+
 - **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
 - **Stories** — `US-59`, `US-88`, `US-110`
 
