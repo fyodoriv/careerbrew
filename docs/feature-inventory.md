@@ -189,11 +189,16 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Work · Rank 15.** `careerbrew work project next`, `careerbrew work project gate`, `careerbrew work project sync`. [Workflow guide](integrations.md).
 
+`careerbrew work project update` keeps the latest 20 changes per project.
+The [native command](rust-migration.md#native-project-updates-1538-303) saves printable ASCII updates in plain and encrypted homes.
+
 **Setup (3/5)** — A tracked project, source links and any memory file or gate. Include the event's local start time for same-day prep.
 
 - **Actions** — `work.project.reference`, `work.project.absorb`, `work.project.memory`, `work.project.rules`, `work.project.rules-set`, `work.project.sync`, `work.project.next`, `work.project.gate`, `work.project.quiz`, `work.project.update`
 - **Stories** — `US-51`, `US-68`, `US-69`, `US-93`
 - **Skills** — `careerbrew-project-push`
+
+The [native archive commands](rust-migration.md#project-archive-and-unarchive-1542-303) take an ordinary project off the watch list and put it back. The record and notes stay in place.
 
 <a name="promotion"></a>
 ### Promotion case and ladder gaps
