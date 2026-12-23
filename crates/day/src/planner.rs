@@ -69,6 +69,8 @@ pub struct Inputs {
     pub gates: BTreeMap<i64, Vec<Gate>>,
     /// `projects.task_projects()`: task id to the first project linking it.
     pub projects: BTreeMap<String, String>,
+    /// The effective promotion ladder and level for authenticated views.
+    pub promotion: Option<(String, String)>,
     /// Saved ranked project entries for the web planner and day log.
     pub project_priority: Vec<Value>,
     /// `growth.push`: the bonus of an open AI task while a `grow` goal exists.
@@ -322,6 +324,7 @@ impl Default for Inputs {
             ratios: Vec::new(),
             gates: BTreeMap::new(),
             projects: BTreeMap::new(),
+            promotion: None,
             project_priority: Vec::new(),
             growth: None,
             calendar: Calendar::default(),
@@ -561,7 +564,13 @@ impl Planner {
         at: &chrono::DateTime<chrono::FixedOffset>,
         inputs: Inputs,
     ) -> Option<Planner> {
-        let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
+        let (ladder, level) = inputs
+            .promotion
+            .as_ref()
+            .map_or(("generic-swe", "senior"), |(ladder, level)| {
+                (ladder.as_str(), level.as_str())
+            });
+        let asm = careerbrew_career::promo::assess(ladder, level, at).ok()?;
         let gp: BTreeMap<String, f64> = careerbrew_career::promo::gaps(&asm)
             .into_iter()
             .map(|g| (g.id, g.priority))
@@ -598,7 +607,7 @@ impl Planner {
                 inputs.growth.is_some(),
             );
             let dims: Vec<String> = if tags.is_empty() {
-                careerbrew_career::ladder_grade::dims_of(&t.title, Some("generic-swe"))
+                careerbrew_career::ladder_grade::dims_of(&t.title, Some(ladder))
                     .ok()?
                     .into_iter()
                     .map(|v| v.as_str().map(str::to_string))

@@ -30,13 +30,6 @@ pub struct StandupWindow {
     pub tz_name: String,
 }
 
-/// Text that is printable ASCII only, so every Python string operation on
-/// it (`split`, `strip`, `\d`, `json.dumps`, `yaml.safe_load`) agrees with
-/// the byte operations here.
-fn printable(text: &str) -> bool {
-    text.bytes().all(|b| (0x20..0x7f).contains(&b))
-}
-
 fn strings(value: Option<&Value>) -> Option<Vec<String>> {
     value?
         .as_array()?
@@ -215,10 +208,6 @@ fn jsonl(path: &Path) -> Option<Vec<Value>> {
 pub fn updated(saved_at: &str, w: &StandupWindow, cfg: &StandupCfg) -> Option<String> {
     if saved_at.is_empty() {
         return Some(String::new());
-    }
-    let b = saved_at.as_bytes();
-    if b.len() != 25 || !printable(saved_at) || b[10] != b'T' || !matches!(b[19], b'+' | b'-') {
-        return None;
     }
     let (naive, offset) = when::parse(saved_at).ok()?;
     let at = when::into(&when::fixed(naive, offset?), when::zone(&cfg.tz).ok()?);
