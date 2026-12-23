@@ -179,7 +179,9 @@ fn save<T>(
     // Only `--show` prints the log, and on a terminal Python prints all of it.
     let served = if ctx.terminal() {
         !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-    } else if grade_settings.is_some() || web {
+    } else if web {
+        super::planner_policy(ctx)?
+    } else if grade_settings.is_some() {
         super::planner_hidden(ctx)?
     } else {
         hidden_view(ctx)?

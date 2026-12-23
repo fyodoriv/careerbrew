@@ -578,23 +578,23 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
 
 /// Read local calendars and the web planner's supported Graph sources.
 fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
-    let mut outlook = Vec::new();
+    let mut sources = Vec::new();
     for (file, key) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
-        outlook.extend(outlook_sources(store, &root.join(file), &[key])?);
+        sources.extend(source_rows(store, &root.join(file), &[key])?);
     }
     if plan.remote_calendars {
         let plugins = careerbrew_setup::redaction::installed()?;
-        for (_, path) in
-            careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?
-        {
-            outlook.extend(outlook_sources(store, &path, &["sources", "connectors"])?);
-        }
+        sources.extend(plugin_source_rows(store, &plugins)?);
     } else {
         no_plugin_outlook(store)?;
     }
+    let outlook = sources
+        .into_iter()
+        .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
+        .collect::<Vec<_>>();
     if !plan.remote_calendars && !outlook.is_empty() {
         return None;
     }
@@ -613,14 +613,25 @@ fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Cale
     )
 }
 
-/// The Outlook rows in a source file, or None for an unsupported shape.
-fn outlook_sources(store: &Store, path: &Path, keys: &[&str]) -> Option<Vec<Vec<(Canon, Canon)>>> {
+/// The installed plugins' source and connector rows in evidence source order.
+pub fn plugin_source_rows(
+    store: &Store,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    let mut sources = Vec::new();
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(plugins, "evidence_sources")? {
+        sources.extend(source_rows(store, &path, &["sources", "connectors"])?);
+    }
+    Some(sources)
+}
+
+fn source_rows(store: &Store, path: &Path, keys: &[&str]) -> Option<Vec<Vec<(Canon, Canon)>>> {
     let top = match store.read_yaml(path, Canon::Null, false).ok()? {
         Canon::Null => return Some(Vec::new()),
         Canon::Map(top) => top,
         _ => return None,
     };
-    let mut outlook = Vec::new();
+    let mut sources = Vec::new();
     for key in keys {
         let rows = match field(&top, key) {
             None => continue,
@@ -631,12 +642,10 @@ fn outlook_sources(store: &Store, path: &Path, keys: &[&str]) -> Option<Vec<Vec<
             let Canon::Map(row) = row else {
                 return None;
             };
-            if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
-                outlook.push(row.clone());
-            }
+            sources.push(row.clone());
         }
     }
-    Some(outlook)
+    Some(sources)
 }
 
 /// The planner over the task list and the home's other inputs. `repo` is the

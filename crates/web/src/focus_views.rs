@@ -98,13 +98,33 @@ fn link_host(reference: &str) -> Option<String> {
         return None;
     }
     let authority = rest.split(['/', '?', '#']).next()?;
-    let plain = authority
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b".-:_".contains(&b));
-    if !plain || !reference.bytes().all(|b| b.is_ascii_graphic()) {
+    if reference
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control())
+    {
         return None;
     }
-    Some(authority.split(':').next()?.to_ascii_lowercase())
+    if let Some(ip) = authority.strip_prefix('[') {
+        let (host, port) = ip.split_once(']')?;
+        host.parse::<std::net::Ipv6Addr>().ok()?;
+        if !port.is_empty()
+            && !port
+                .strip_prefix(':')
+                .is_some_and(|port| port.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return None;
+        }
+        return Some(host.to_ascii_lowercase());
+    }
+    let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+    if !host
+        .chars()
+        .all(|c| c.is_alphanumeric() || ".-_".contains(c))
+        || !port.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(host.to_lowercase())
 }
 
 /// What the installed plugins change about readers.

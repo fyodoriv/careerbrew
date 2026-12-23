@@ -141,10 +141,14 @@ fn planner_settings(
 }
 
 fn planner_hidden(ctx: &Ctx) -> Option<bool> {
-    if plugin_folder_missing(ctx)
-        || ctx.terminal()
-        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
-    {
+    if plugin_folder_missing(ctx) {
+        return Some(false);
+    }
+    planner_policy(ctx)
+}
+
+fn planner_policy(ctx: &Ctx) -> Option<bool> {
+    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return Some(false);
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;

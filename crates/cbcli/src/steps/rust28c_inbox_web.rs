@@ -145,14 +145,22 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     };
     let submitted_revision = revision();
     let submitted = inbox::load(&store, root).ok()?.1;
-    let selected = if group { shown.as_slice() } else { std::slice::from_ref(&id) };
+    let selected = if group {
+        shown.as_slice()
+    } else {
+        std::slice::from_ref(&id)
+    };
     let check = |items: &[&careerbrew_vault::canon::Canon]| {
         // The inbox lock covers the preflight and the decision. A writer that
         // finished while this request waited may have changed the rebuild input.
         let unavailable = Stop::Refuse("the day log cannot be rebuilt for this inbox decision");
         let changed = || Stop::Raise {
             class: "InboxChanged",
-            message: "the inbox changed while this request waited; reload Today and review the suggestion again".into(),
+            message: concat!(
+                "the inbox changed while this request waited; ",
+                "reload Today and review the suggestion again"
+            )
+            .into(),
         };
         if selected.iter().any(|id| {
             let has_id = |item: &careerbrew_vault::canon::Canon| cstr(item, "id") == Some(id);

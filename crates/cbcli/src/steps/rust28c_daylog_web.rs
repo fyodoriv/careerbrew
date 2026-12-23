@@ -6,6 +6,8 @@
 use super::{daylog, emit, Ctx, DayPlan, F};
 use crate::{events, registry::Registry, Env};
 use careerbrew_day::pm_report;
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::transfer::Context;
 use careerbrew_web::json::{self, J};
 use serde_json::Value;
 
@@ -158,23 +160,10 @@ fn run(dry: bool) -> Option<String> {
         root,
         reg: &reg,
     };
-    let plugins_present = ctx.plugins_present();
-    if plugins_present
-        && (super::plugin_folder_missing(&ctx)
-            || careerbrew_setup::plugins::installed()
-                .ok()?
-                .iter()
-                .any(|plugin| {
-                    plugin.manifest["provides"]
-                        .get("evidence_sources")
-                        .is_some_and(|value| !value.is_null())
-                }))
-    {
-        return None;
-    }
+    let vault = Context::from_env().ok()?;
+    let slack_source = plugin_slack_source(&ctx, &vault)?;
     // The inbox and the kept days are read first: the save changes neither,
     // but for today's own log.
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let J::Obj(inbox) = careerbrew_web::day_views::inbox_get(&vault)? else {
         return None;
     };
@@ -192,8 +181,7 @@ fn run(dry: bool) -> Option<String> {
             title: &saved.title,
             via: saved.via,
             to: &saved.to,
-            // Unread local notes do not configure a Slack source.
-            slack_source: false,
+            slack_source,
             // `settings` accepts these values only.
             ladder: ("generic-swe", "senior"),
         };
@@ -212,14 +200,7 @@ fn run(dry: bool) -> Option<String> {
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_today(
-        &ctx,
-        wall,
-        false,
-        true,
-        &|path| plugins_present && path == "plugins.lock.json",
-        check,
-    );
+    let saved = daylog::save_today(&ctx, wall, false, true, &|_| false, check);
     if dry {
         return passed.get().then(String::new);
     }
@@ -259,4 +240,28 @@ fn run(dry: bool) -> Option<String> {
         J::List(history.into_iter().map(json::s).collect()),
     ));
     Some(json::dumps(&J::Obj(body)))
+}
+
+/// A configured plugin Slack source affects the draft control. No connector
+/// runs here, and Outlook still uses the day planner's calendar preflight.
+fn plugin_slack_source(ctx: &Ctx, vault: &Context) -> Option<bool> {
+    use careerbrew_day::loader::{field, plugin_source_rows};
+    use careerbrew_setup::plugins;
+    if !ctx.plugins_present() {
+        return Some(false);
+    }
+    // The last removed plugin can leave a valid empty lock without a folder.
+    if super::plugin_folder_missing(ctx)
+        && !plugins::lock_entries(&plugins::lock(vault).ok()?)
+            .ok()?
+            .is_empty()
+    {
+        return None;
+    }
+    let plugins = plugins::installed_in(vault, true).ok()?;
+    Some(
+        plugin_source_rows(&vault.store(), &plugins)?
+            .iter()
+            .any(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "slack")),
+    )
 }

@@ -11,7 +11,7 @@ GET /api/checklist;GET /api/setup;GET /api/config,"Layered settings, connectors 
 GET /api/config;GET /api/setup;POST /api/config,"The settings file contains invalid values, so correct it with careerbrew data edit settings.yaml.",crates/web/src/views.rs::config_get;crates/web/src/views.rs::config_post;crates/web/src/setup_views.rs::setup,rare,refuse,
 GET /api/daylog,The full day log needs planner or inbox data outside the native rebuild path,crates/web/src/day_views.rs::daylog_get;crates/cbcli/src/steps/rust28c_daylog_web.rs::ready,normal,done,#1900
 GET /api/daylog,Rebuild a day log using inherited team work days and the personal work-hour override.,crates/web/src/day_views.rs::daylog_get;crates/cbcli/src/steps/rust28c_daylog_web.rs::ready,normal,done,#1900
-GET /api/daylog,Rebuild the full day log with plugin evidence sources or supported planner inputs outside the current reader.,crates/web/src/day_views.rs::daylog_get;crates/cbcli/src/steps/rust28c_daylog_web.rs::ready,normal,port,#1831
+GET /api/daylog,Rebuild the full day log with plugin evidence sources or supported planner inputs outside the current reader.,crates/web/src/day_views.rs::daylog_get;crates/cbcli/src/steps/rust28c_daylog_web.rs::ready,normal,done,#1900
 GET /api/daylog/*,An alternate supported ISO date or escaped link to a day log,crates/web/src/day_views.rs::daylog_day_get,normal,done,#1847
 GET /api/daylog;GET /api/daylog/*;GET /api/overview;GET /api/inbox,"The existing day data cannot be read, so recover it before reloading this view.",crates/web/src/day_views.rs::daylog_get;crates/web/src/day_views.rs::daylog_day_get;crates/web/src/day_views.rs::overview_get;crates/web/src/day_views.rs::inbox_get,rare,refuse,
 GET /api/feed/asks;GET /api/indie,A populated feed or live indie bet and goal,crates/web/src/work_rest.rs::get,normal,done,#1900
@@ -244,7 +244,7 @@ GET /api/work,Read a task with a legacy single link alongside tasks with both li
 GET /api/standup,Read saved Standup rows with a fractional UTC timestamp.,crates/web/src/standup_view.rs::read,normal,done,#1900
 GET /api/standup;GET /api/promises,Read remaining supported Standup windows or open promise fields outside the native readers.,crates/web/src/work_page.rs::work;crates/web/src/work_views.rs::get;crates/web/src/standup_view.rs::read,normal,port,#1831
 GET /api/focus;GET /api/focus/*,Show stale project sources with a query or fragment directly after the host.,crates/web/src/focus_views.rs::block,normal,done,#1900
-GET /api/focus;GET /api/focus/*,Show stale project sources with IPv6 or non-ASCII hosts.,crates/web/src/focus_views.rs::block,normal,port,#1831
+GET /api/focus;GET /api/focus/*,Show stale project sources with IPv6 or non-ASCII hosts.,crates/web/src/focus_views.rs::block,normal,done,#1900
 GET /api/interviews/*,Open a saved interview guide by a company alias and show its tip and trap citations.,crates/web/src/jobs_views.rs::read,normal,done,#1900
 GET /api/jobs;GET /api/jobs/search;GET /api/interviews/*,"Read a saved job-switch plan, a posting with unsupported career-ops history, or a guide with a non-ASCII or ambiguous company name.",crates/web/src/jobs_views.rs::read;crates/web/src/jobs_views.rs::search,normal,port,#1831
 GET /api/week,Build Week with a supported Outlook calendar from an installed plugin.,crates/web/src/plan_views.rs::week;crates/day/src/loader.rs::calendar,normal,done,#1900
@@ -253,3 +253,6 @@ GET /api/feed/health,Read configured live sources whose adapters the native heal
 GET /api/notifications;GET /api/agents,Show a saved feed notice and an agent that starts a new run after finishing one.,crates/web/src/views.rs::notifications_get;crates/web/src/views.rs::agents_get,normal,done,#1900
 GET /api/feed/asks,Count and show an open ask from a populated feed.,crates/web/src/work_rest.rs::feed_asks,normal,done,#1900
 GET /api/indie,Read active Indie bets whose local repositories still require the live facts reader.,crates/web/src/work_rest.rs::get,normal,port,#1831
+GET /api/focus;GET /api/focus/*,"A source address includes user information, so update the source to use an address without sign-in details.",crates/web/src/focus_views.rs::block,rare,refuse,
+GET /api/daylog,Show a configured Slack source supplied by a plugin when the day log builds the PM draft.,crates/cbcli/src/steps/rust28c_daylog_web.rs::plugin_slack_source,normal,done,#1900
+GET /api/daylog,"Rebuild with a live Outlook calendar or a company ladder and ranking outside the full day-log reader.",crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,port,#1831

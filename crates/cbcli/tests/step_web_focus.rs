@@ -471,7 +471,12 @@ fn the_focus_blocks_answer_as_python() {
                 );
                 std::fs::write(
                     home.data.join("work/projects.yaml"),
-                    "projects:\n  a:\n    sources:\n    - {kind: url, ref: 'https://example.com?view=sample#notes'}\n",
+                    concat!(
+                        "projects:\n  a:\n    sources:\n",
+                        "    - {kind: url, ref: 'https://example.com?view=sample#notes'}\n",
+                        "    - {kind: url, ref: 'http://[2001:db8::1]:8080/page'}\n",
+                        "    - {kind: url, ref: 'https://café.example.com/guide'}\n",
+                    ),
                 )
                 .unwrap();
                 assert_eq!(
