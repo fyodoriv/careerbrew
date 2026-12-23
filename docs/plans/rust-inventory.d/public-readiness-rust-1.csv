@@ -1,0 +1,2 @@
+xtask/tests/public_readiness_faults.rs,keep-native,rust-00,Hold the readiness script and release-tree to one answer for each planted fault
+tests/oracles/record_readiness.py,keep-native,rust-00,Record the readiness script answers for each planted fault until the script is gone

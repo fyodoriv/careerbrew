@@ -644,6 +644,9 @@ __pycache__/
 !/xtask/tests/rust_layout.rs
 !/xtask/tests/python_growth.rs
 !/xtask/tests/public_readiness.rs
+!/xtask/tests/public_readiness_faults.rs
+!/xtask/tests/fixtures/readiness/
+!/tests/oracles/record_readiness.py
 
 !/crates/live/
 /crates/live/*
