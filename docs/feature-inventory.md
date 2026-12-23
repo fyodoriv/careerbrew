@@ -337,6 +337,8 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (3/5)** — Practice material. Voice needs local transcription setup.
 
+The native drill picker can use saved attempts and cards to show a due review before a new lesson.
+
 - **Actions** — `drill.next`, `drill.answer`, `drill.speak`, `drill.session`, `drill.progress`, `drill.list`
 - **Stories** — `US-05`, `US-06`, `US-57`
 - **Skills** — `careerbrew-interview-drill`, `careerbrew-interview-coach`
