@@ -495,7 +495,13 @@ impl Labels {
 
 /// The meetings and schedule blocks of one planned day.
 fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Option<(J, J)> {
-    let time = |wall| loader::plan_time(root, wall);
+    let zone = careerbrew_tutor::local_zone(root);
+    let time = |wall| {
+        let naive = chrono::DateTime::from_timestamp_micros(wall)?.naive_utc();
+        let at = careerbrew_career::when::attach(naive, zone);
+        (at.offset().local_minus_utc() % 60 == 0)
+            .then(|| at.format("%Y-%m-%dT%H:%M%:z").to_string())
+    };
     let meetings = loaded
         .planner
         .inputs
@@ -534,8 +540,8 @@ fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Op
     Some((J::List(meetings), J::List(schedule)))
 }
 
-/// The week, and a plan `now` keeps, print each block's offset. A clock change inside the working
-/// hours goes to Python here, before the planner, which makes `work/`.
+/// A plan that Today or Right now saves still requires unambiguous offsets.
+/// Check before the planner makes `work/`.
 fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Option<()> {
     const DAY_MINUTES: i64 = 24 * 60;
     let inputs = loader::web_planner_settings(&ctx.store(), &ctx.root)?.inputs;
@@ -554,7 +560,6 @@ fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Opti
 pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
     let days = asked_days(target)?;
     let at = focus_views::clock(ctx)?;
-    one_offset_each(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let plan = loaded

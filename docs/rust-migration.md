@@ -12881,3 +12881,5 @@ The interview guide resolves a saved id directly and reports sorted ids when sev
 The Work and Standup comparisons cover installed ladders, project rank and source policies, typed Commitment dates, and a clock-change window. Damaged ranking, quiet and evidence fields have their own refusal entries.
 
 The task and approval comparisons preserve existing records when adding a task or deciding a pending receipt. A repeated approval is refused before a write and keeps the first answer.
+
+The Week reader uses the offset before the clock change for a skipped or repeated local hour. Today and Right now still check the offsets of the plan they could save, and a fixed-offset clock pin that changes elapsed work time still hands over.

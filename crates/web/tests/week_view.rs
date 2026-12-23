@@ -54,9 +54,8 @@ enum Want {
     Same,
     /// Every route goes to Python.
     Python,
-    /// The week, today, `now` and the whole Dashboard, which print offsets,
-    /// go to Python; the other blocks answer.
-    WeekPython,
+    /// Today, Right now and the full Dashboard still hand over.
+    TodayPython,
     /// Only `now`, and the whole Dashboard that holds it, go to Python.
     NowPython,
 }
@@ -147,7 +146,7 @@ const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topi
 const NO_GOAL: &str = "queue: []\n";
 
 fn cases() -> Vec<Case> {
-    use Want::{NowPython, Python, Same, WeekPython};
+    use Want::{NowPython, Python, Same, TodayPython};
     let team = |case: Case| {
         case.file("plugins.lock.json", LOCK)
             .file(
@@ -194,19 +193,19 @@ fn cases() -> Vec<Case> {
         case("skipped-pin", Python).pin("2026-03-08T02:30"),
         case("doubled-pin", Same).pin("2026-11-01T01:30"),
         // A schedule time that is skipped or doubled.
-        case("skipped-block", WeekPython)
+        case("skipped-block", TodayPython)
             .pin("2026-03-08T00:30")
             .file("settings.yaml", NIGHT),
-        case("doubled-block", WeekPython)
+        case("doubled-block", TodayPython)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT),
         // The free time left on each change day. With no offset on the pin
         // Python counts wall-clock minutes (270), and the blocks answer. With
         // one it counts elapsed minutes (210 and 330): those are Python's.
-        case("march-night", WeekPython)
+        case("march-night", TodayPython)
             .pin("2026-03-08T00:30")
             .file("settings.yaml", MIDNIGHT),
-        case("november-night", WeekPython)
+        case("november-night", TodayPython)
             .pin("2026-11-01T00:30")
             .file("settings.yaml", MIDNIGHT),
         case("march-night-offset", Python)
@@ -302,8 +301,8 @@ fn cases() -> Vec<Case> {
             .bare()
             .file("settings.yaml", selected),
         team(case("bare-team-plugin", Same).bare()),
-        // Refused before the planner reads the gaps, which makes `work/`.
-        case("bare-doubled-goal", WeekPython)
+        // The plan-writing routes still refuse before reading gaps.
+        case("bare-doubled-goal", TodayPython)
             .bare()
             .pin("2026-11-01T00:30")
             .file("settings.yaml", NIGHT)
@@ -489,7 +488,7 @@ fn check(case: &Case, paths: &[&str]) {
     let native = |path: &str| match case.want {
         Want::Same => true,
         Want::Python => false,
-        Want::WeekPython => !path.starts_with("/api/week") && path != TODAY && !keeps(path),
+        Want::TodayPython => path != TODAY && !keeps(path),
         Want::NowPython => !keeps(path),
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();
