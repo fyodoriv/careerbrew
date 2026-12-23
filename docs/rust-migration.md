@@ -10461,6 +10461,7 @@ The day log's advice now comes from this build, not from a fixed ladder line.
 It returns ids and titles only.
 The `why` texts and `tomorrow` stay in Python.
 `work focus` refuses, before the first write, when a ladder horizon has no item.
+With private words set, it also refuses an id over two lines: a task id, or a gate id that holds a project's name.
 An unassessable ladder also refuses.
 
 - **Hypothesis**: one focus build gives `work focus` and the day log the same horizons as Python, with the same files and event rows.
@@ -11126,6 +11127,21 @@ The census moves `GET /api/today` to native in the three homes (3 rows).
 - **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
 - **Success**: 0 byte differences from Python in every case of the table.
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## `work focus` on a fresh home (#1256)
+
+An Outlook source in `work/sources.yaml` or `work/connectors.yaml` is a calendar, so the planner hands it over to Python.
+
+`work focus` now answers natively on a home that `init` made.
+The home guard of the `rust28c` step accepts `mail.yaml` and `work/sources.yaml` for this command, because the focus horizons read neither.
+The census moves `work.focus` in the `init` home to native (1 row).
+The plugin home and terminal output still use Python.
+
+- **Hypothesis**: the two files do not change what `work focus` prints.
+- **Measurement**: `step_rust28c_focus` on hosted Linux.
+- **Success**: the native output on a fresh home equals Python's, byte for byte.
+- **Pivot**: any difference after one fix round. Then drop the change.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ### Job choices and strategy reports (#303)

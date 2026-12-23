@@ -139,6 +139,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let focus = name == "work.focus";
     let home = home(&ctx.root, day, true, true, &|rel| {
         (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
+            // `init` writes these; the focus horizons read neither.
+            || (focus && (rel == "mail.yaml" || rel == "work/sources.yaml"))
             || output_terms_file(rel)
             // A plugin that may set the title or the hours (team settings)
             // is already Python's: `hidden_view` refuses it above.
@@ -824,20 +826,27 @@ fn focus_tasks(
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
 
     let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
-    let say = |text: &str| super::say_text(text, terms);
+    let now = parts.now_task.map(|next| match next {
+        plan::NextTask::Gate { index, .. } => planner.gates(day_plan.day.0)[index].id.clone(),
+        plan::NextTask::Planned(ri) | plan::NextTask::Urgent(ri) | plan::NextTask::Fallback(ri) => {
+            id(ri)
+        }
+    });
+    let week = parts.week_first.as_ref().map(|(id, _)| id.clone());
+    let month = parts.month_first.map(id);
+    // Each line is one `say` text; `said` redacts them at the end. A legacy task
+    // id, or a gate id with a project's name, can span lines.
+    let spans = [&now, &parts.today_first, &week, &month]
+        .into_iter()
+        .flatten()
+        .any(|ref_| ref_.contains('\n'));
+    if spans && !terms.is_empty() {
+        return None;
+    }
+    let say = |text: &str| format!("{text}\n");
     let mut out = say(&format!(
         "Right now: {}",
-        parts.now_task.map_or_else(
-            || "see the web app".to_string(),
-            |next| match next {
-                plan::NextTask::Gate { index, .. } => {
-                    planner.gates(day_plan.day.0)[index].id.clone()
-                }
-                plan::NextTask::Planned(ri)
-                | plan::NextTask::Urgent(ri)
-                | plan::NextTask::Fallback(ri) => id(ri),
-            }
-        )
+        now.unwrap_or_else(|| "see the web app".to_string())
     ));
     out.push_str(&say(WHY));
     let mut horizons = 1;
@@ -856,12 +865,12 @@ fn focus_tasks(
     );
     line(
         "This week",
-        parts.week_first.as_ref().map(|(id, _)| id.clone()),
+        week,
         "Nothing beyond today fits this week: add tasks with due dates.",
     );
     line(
         "This month",
-        parts.month_first.map(id),
+        month,
         "No task is due within 31 days or bigger than a day.",
     );
     // Python prints another line for a horizon with nothing left: refuse.
@@ -879,7 +888,7 @@ fn focus_tasks(
         "work.focus",
         &[("horizons", F::I(horizons)), ("status", F::S("ok"))],
     );
-    Some(done(out, 0, true))
+    super::said(done(out, 0, true), terms, super::Said::Lines)
 }
 
 /// The calendar days `focus.build` reads after `focus_writes`: the week plan
