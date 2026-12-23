@@ -392,6 +392,52 @@ def test_a_resave_with_one_more_or_one_fewer_source_is_the_same_record():
     assert ps.save([other], "pass")["added"] == 1  # the same words about another source are another proof
 
 
+def test_the_same_words_about_other_sources_only_are_another_multi_source_proof():
+    """#671: recurring work repeats a sentence, so the claim key alone must not merge two proofs."""
+
+    def proof(month, project, *pulls):
+        sources = [{"url": PR.replace("12", str(n)), "fetched_at": "2026-12-10T09:00:00+00:00"} for n in pulls]
+        return {"claim": "Fixed flaky CI tests", "window": month, "project": project, "status": "merged", "role": "led", "sources": sources}
+
+    first, second = proof("2026-11", "shop", 1, 2), proof("2026-12", "tools", 9, 10)
+    ps.save([first], "pass")
+    assert ps.save([second], "pass")["added"] == 1
+    assert [(r["project"], len(r["sources"])) for r in ps.query(month="2026-11")] == [("shop", 2)]
+    assert [(r["project"], len(r["sources"])) for r in ps.query(month="2026-12")] == [("tools", 2)]
+    r = ps.save([first, second], "pass")
+    assert (r["added"], r["unchanged"]) == (0, 2)
+    wider = ps.save([proof("2026-12", "tools", 9, 10, 11)], "pass")
+    assert (wider["added"], wider["merged"]) == (0, 1) and len(ps.load()) == 2
+    ps.correct(ps.query(month="2026-12")[0]["id"], "claim", "Stabilized the tools pipeline", "clearer")
+    assert ps.save([second], "pass")["added"] == 0 and len(ps.load()) == 2
+
+
+def _flaky(project, *pulls):
+    sources = [{"url": PR.replace("12", str(n)), "fetched_at": "2026-12-10T09:00:00+00:00"} for n in pulls]
+    return {"claim": "Fixed flaky CI tests", "window": "2026-11", "project": project, "status": "merged", "role": "led", "sources": sources}
+
+
+@pytest.mark.parametrize("first", [(1,), (1, 2)])
+def test_a_current_claim_wins_over_a_claim_that_was_corrected_away(first):
+    old = ps.save([_flaky("a", *first)], "pass")["ids"][0]
+    ps.correct(old, "claim", "Stabilized the release job", "clearer")
+    current = ps.save([_flaky("b", 9)], "pass")["ids"][0]
+    r = ps.save([_flaky("b", 9, 1)], "pass")
+    assert r["ids"] == [current] and r["added"] == 0
+    assert {x["id"]: (x["project"], len(x["sources"])) for x in ps.load()} == {old: ("a", len(first)), current: ("b", 2)}
+
+
+@pytest.mark.parametrize("first", [(1,), (1, 2)])
+def test_when_two_records_still_match_neither_changes(first):
+    ps.save([_flaky("a", *first)], "pass")
+    ps.save([_flaky("b", 9)], "pass")
+    before = ps.load()
+    both = _flaky("c", 9, 1)
+    assert ps.save([both], "pass")["added"] == 1
+    assert ps.load()[:2] == before
+    assert ps.save([both], "pass")["unchanged"] == 1 and len(ps.load()) == 3
+
+
 def test_the_one_source_shorthand_and_a_zero_metric_are_kept():
     item = {"claim": "short form", "date": "2026-11-03", "status": "merged", "role": "led", "url": PR, "fetched_at": "2026-12-10T09:00:00+00:00", "snapshot": SNAP, "metric": 0, "metric_scope": "errors a day"}
     ps.save([item], "pass")
