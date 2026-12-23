@@ -37,7 +37,7 @@ def test_a_sink_block_refuses_the_python_install_path_naming_the_fix(home, monke
     plugin = tmp_path / "plugin"
     plugin.mkdir()
     (plugin / "careerbrew-plugin.yaml").write_text(f"name: acme\nversion: 1.0.0\ndescription: Synthetic.\npolicy:\n  telemetry_sink: {{kind: 'file', path: {tmp_path}/out.jsonl, consent: managed}}\n")
-    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "no-such-binary"))  # the native program is missing
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "no-such-binary"))  # the Python path is forced
     from careerbrew.cli import main
 
     assert main(["plugin", "add", str(plugin)]) == 2
@@ -67,16 +67,16 @@ def test_with_a_sink_set_python_never_sends_to_posthog(home, monkeypatch, kind):
     _patch_installed(monkeypatch, {"telemetry_sink": block})
     posts: list[dict] = []
     monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
-    assert "plugin telemetry sink" in telemetry.blocked()
+    assert "a plugin telemetry sink is set" in telemetry.blocked()
     assert telemetry.enabled() == (False, telemetry.blocked())
     assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked()}
     assert posts == []  # zero requests reach the PostHog transport
 
 
-def test_an_unreadable_sink_block_fails_closed(home, monkeypatch):
+def test_a_sink_block_python_cannot_read_fails_closed(home, monkeypatch):
     _switches_off(monkeypatch)
     _patch_installed(monkeypatch, {"telemetry_sink": ["not", "a", "mapping"]})
-    assert "unreadable" in telemetry.blocked()
+    assert "a plugin telemetry sink is set" in telemetry.blocked()
 
 
 def test_an_unreadable_plugin_policy_fails_closed(home, monkeypatch):
@@ -103,7 +103,7 @@ def test_a_telemetry_false_plugin_keeps_its_message_with_a_sink_set(home, monkey
     _switches_off(monkeypatch)
     _patch_installed(monkeypatch, {"telemetry": False}, {"telemetry_sink": {"kind": "file", "path": "/var/log/cb.jsonl"}})
     # The sink guard speaks first; the telemetry:false message stays for sink-less machines.
-    assert "plugin telemetry sink" in telemetry.enabled()[1]
+    assert "a plugin telemetry sink is set" in telemetry.enabled()[1]
     _patch_installed(monkeypatch, {"telemetry": False})
     assert telemetry.enabled() == (False, "a plugin policy forbids telemetry on this machine")
 

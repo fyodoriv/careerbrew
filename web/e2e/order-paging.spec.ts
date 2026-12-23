@@ -11,8 +11,9 @@ import { VIEWS } from "../src/router";
 // Long lists are synthetic rows answered in the browser (page.route): the shared seeded server never changes here.
 
 // Blocks the seed may not have: Getting started (gone once every step is done or hidden), two days of logs, other
-// work in the standup, closed notifications, chosen jobs, and Active now on Today (shown once a project is ranked).
+// work in the standup, closed notifications, chosen jobs, and Active now on Today (once a project is ranked).
 const OPTIONAL: Partial<Record<string, string[]>> = { dashboard: ["first-run", "commitments"], today: ["active-now", "earlier-days"], standup: ["groups"], notifications: ["closed"], jobs: ["tiers", "job-suggestions"], work: ["projects-active", "projects-inactive"] };
+const nativeServer = process.env.CAREERBREW_E2E_WEB_SERVER === "native";
 
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
@@ -37,14 +38,34 @@ for (const v of VIEWS) {
     await page.goto(`/#/${v.id}&token=${TOKEN}`);
     await expect(page.getByRole("heading", { level: 1, name: v.label })).toBeVisible();
     await expect(page.locator(`main [data-block="${expected[0]}"]`)).toBeVisible();
+    if (v.id === "review" && nativeServer) {
+      await expect(page.locator('main [data-block="handovers"]')).toBeVisible();
+    }
     await expect(page.locator("main .skeleton")).toHaveCount(0);
     const found = await blocksOnPage(page);
     expect(found[0], "the first block").toBe(expected[0]);
     expect(found, "every block on the page is in VIEW_BLOCKS, in its order").toEqual(expected.filter((id) => found.includes(id)));
-    for (const id of expected) if (!OPTIONAL[v.id]?.includes(id)) expect(found, `${v.label} shows ${id}`).toContain(id);
+    const required = expected.filter((id) => !OPTIONAL[v.id]?.includes(id) && (id !== "handovers" || nativeServer));
+    for (const id of required) expect(found, `${v.label} shows ${id}`).toContain(id);
     if (v.id === "today" || v.id === "dashboard") await page.screenshot({ path: `${OUT}/order-${v.id}.png`, fullPage: true });
   });
 }
+
+test("Review shows hand-overs when the server ping fails", async ({ page }) => {
+  await page.addInitScript(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => input === "/api/ping"
+      ? Promise.reject(new TypeError("Synthetic ping failure"))
+      : fetch(input, init);
+  });
+  await page.route("**/api/handovers", (route) => route.fulfill({
+    json: { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 3 }] },
+  }));
+  await page.goto(`/#/review&token=${TOKEN}`);
+  const card = page.locator('main [data-block="handovers"]');
+  await expect(card).toContainText("of 40 calls stayed native");
+  await expect(card.getByRole("row", { name: "day plan 3" })).toBeVisible();
+});
 
 test("Projects: the Active and Inactive blocks follow the order in docs/web.md", async ({ page }) => {
   await page.goto(`/#/work/projects&token=${TOKEN}`);

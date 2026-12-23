@@ -31,6 +31,7 @@ import os
 import re
 import secrets as pysecrets
 import signal
+import socket
 import subprocess
 import threading
 import time
@@ -559,7 +560,7 @@ CHANGE_DIRS = ("work", "day")
 # state with the last cycle's CPU time, and each source's checkpoint time), which every cycle rewrites, and the work
 # feed's live-feed cycle record (`feed-cycle.json`: the sources stored this cycle, issue #254). No cached
 # or live view reads them, so they are no input change (test: `test_no_cached_or_live_view_reads_a_file_the_versions_skip`).
-CHANGE_SKIP = {"web.json", "web-token.json", "web.lock", "inbox.lock", "watch.lock", "watch.json", "cursors.json", "telemetry.json", "telemetry.lock", "telemetry-ask.lock", "feed-cycle.json", "loops.json"}
+CHANGE_SKIP = {"web.json", "web-token.json", "web.lock", "inbox.lock", "watch.lock", "watch.loop.lock", "watch.json", "cursors.json", "telemetry.json", "telemetry.lock", "telemetry-ask.lock", "feed-cycle.json", "loops.json"}
 # The PM draft the Day log view showed (`day/pm-shown-<day>.json`, issue #185): the view writes it, and only a save
 # reads it back, so it is no input change.
 CHANGE_SKIP_PREFIXES = ("pm-shown-",)
@@ -628,8 +629,8 @@ def _row(e: os.DirEntry[str], prefix: str, rows: list[str]) -> None:
         return
     if prefix == "day/" and st.st_size == 0 and (e.name == ".pm-edits.jsonl.lock" or re.fullmatch(r"\.pm-sent-[0-9]{4}-[0-9]{2}-[0-9]{2}\.lock", e.name)):
         return  # an empty PM history or sent-day lock contains no view input
-    if prefix == "work/" and e.name == ".tasks.yaml.lock" and st.st_size == 0:
-        return  # only saving the task list changes the view
+    if prefix == "work/" and e.name in {".tasks.yaml.lock", ".projects.yaml.lock"} and st.st_size == 0:
+        return  # empty locks
     if prefix == "work/feed/" and e.name == ".lock" and st.st_size == 0:
         return  # the feed's empty lock contains no view input
     rows.append(f"{prefix}{e.name}:{st.st_ino}:{st.st_size}:{st.st_mtime_ns}\n")  # a rewrite is a new inode, even within one mtime tick
@@ -1396,8 +1397,13 @@ def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
     if path == "/api/pm/send":
         from .day import log as daylog
 
+        to = body.get("to")
+        if not isinstance(to, str):  # a page from before this check would post to whatever the setting says now
+            raise ApiError(HTTPStatus.BAD_REQUEST, "this page is old: reload the page, then send (nothing was sent)")
         try:
-            return {"sent": daylog.send_pm(str(body.get("text", "")))}
+            return {"sent": daylog.send_pm(str(body.get("text", "")), to=to, again=body.get("again") is True)}
+        except daylog.AlreadySentError as exc:
+            raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
         except (daylog.SendError, daylog.UnlinkedRefError) as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
     if path == "/api/config":
@@ -1597,10 +1603,14 @@ def _ping(port: int, token: str, timeout: float = 2) -> bool:
         return False
 
 
-def listening_pids(port: int) -> list[int]:
-    """Pids that listen on TCP `port` (lsof); empty when lsof is missing or finds none."""
+def listening_pids(port: int, local: bool = False) -> list[int]:
+    """Pids that listen on TCP `port` (lsof); empty when lsof is missing or finds none.
+
+    `local` names only the holder of 127.0.0.1:`port`: the process that answers a ping there.
+    """
+    where = f"-i4TCP@127.0.0.1:{port}" if local else f"-iTCP:{port}"
     try:
-        out = subprocess.run(["lsof", "-nP", "-t", f"-iTCP:{port}", "-sTCP:LISTEN"], capture_output=True, text=True, timeout=10, check=False).stdout  # noqa: S607
+        out = subprocess.run(["lsof", "-nP", "-t", where, "-sTCP:LISTEN"], capture_output=True, text=True, timeout=10, check=False).stdout  # noqa: S607
     except (OSError, subprocess.SubprocessError):
         return []
     return sorted({int(x) for x in out.split() if x.isdigit()})
@@ -1650,9 +1660,54 @@ def stop_untracked(port: int, only: set[int] | None = None) -> int:
     return len(ours)
 
 
+def _free_port_for_start(port: int) -> None:
+    """Return once `port` is free: a new server's ping must never be answered by an old one (issue #1200).
+
+    `listening_pids` is empty when lsof times out, so the bind decides and the stop is retried.
+    """
+    stop_untracked(port)
+    deadline = time.monotonic() + 3
+    while not _port_is_free(port):
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"the web app did not start on port {port}: another program uses it (fix: careerbrew config set serve_port <free port>, or stop the other one)")
+        time.sleep(0.1)
+        stop_untracked(port)
+
+
 # How long a start waits for a new server to answer. A cold start took 1.5 to 2.4 s alone at load 84 and passed
 # the old 5 s wait in a parallel test run at load 125 (2026-10-25); a server that cannot bind its port exits at once.
 START_WAIT_SECONDS = 20
+
+
+def _starts(command: list[str], env: dict[str, str], token: str) -> bool:
+    """True when `command` serves on a spare port and accepts `token`. The trial process group is stopped."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        spare = probe.getsockname()[1]
+    trial = list(command)
+    trial[trial.index("--port") + 1] = str(spare)
+    proc = subprocess.Popen(trial, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True, env=env)  # noqa: S603
+    try:
+        deadline = time.monotonic() + START_WAIT_SECONDS
+        while time.monotonic() < deadline and proc.poll() is None:
+            if _ping(spare, token, timeout=1):
+                return True
+            time.sleep(0.1)
+        return False
+    finally:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(proc.pid, signal.SIGKILL)  # a native front has a Python child
+        proc.wait()
+
+
+def _port_is_free(port: int) -> bool:
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
 
 
 def native_binary() -> Path | None:
@@ -1665,6 +1720,27 @@ def native_binary() -> Path | None:
     return Path(value) if value else None
 
 
+def team_keeps_python() -> bool:
+    """A team plugin, or a team file that does not read: python serves, also with `web_server` native (#1499)."""
+    from . import config_io, plugins, team_settings
+
+    try:
+        team_settings.layers(config_io.read_settings().get("selected_team"))  # raises where the Rust CLI reads "team"
+        return plugins.lock_path().is_file() and any("team_settings" in p["manifest"] for p in plugins.installed())
+    except (plugins.PluginError, ValueError):
+        return True
+
+
+def wanted_kind() -> str:
+    """The web server a start launches, "native" or "python": the rule of the Rust CLI's `wanted_kind` (#1499).
+
+    A team plugin, or a web app that is not built, means python also with `web_server` native.
+    """
+    if config.get("web_server") != "native" or not dist_exists() or team_keeps_python():
+        return "python"
+    return "native"
+
+
 def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """The command line and extra environment that serve the web app on `port`.
 
@@ -1674,7 +1750,7 @@ def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """
     import sys
 
-    if config.get("web_server") != "native":
+    if wanted_kind() != "native":
         return [sys.executable, "-m", "careerbrew", "serve", "--port", str(port)], {}
     binary = native_binary()
     if binary is None or not (binary.is_file() and os.access(binary, os.X_OK)):
@@ -1691,25 +1767,42 @@ def start_background(port: int) -> str:
     start reuses the tracked server only when it answers to the token, stops a careerbrew server
     that nothing tracks (a crash, a test run, another data folder) instead of failing, and writes
     the state before it waits, so no server it starts is left untracked.
+
+    A tracked server of another kind than `web_server` names (or of no saved kind) is replaced, only
+    when its pid holds the address that answered and the new server has started on a spare port (#1499).
     """
     with _web_lock():
         token = _token()
         st = store.read_json(web_state_path(), {}) or {}
+        kind = wanted_kind()
+        old, sport = 0, 0
         if st.get("port"):
             sport = int(st["port"])
             # A busy machine can make the tracked server slow: when its pid still listens, wait longer before replacing it (open tabs keep their token).
             if _ping(sport, token) or (st.get("pid") and int(st["pid"]) in listening_pids(sport) and _ping(sport, token, timeout=10)):
-                return f"http://127.0.0.1:{sport}/#token={token}"
+                url = f"http://127.0.0.1:{sport}/#token={token}"
+                old = int(st.get("pid") or 0)
+                if st.get("kind") == kind or old not in listening_pids(sport, local=True):
+                    return url  # the wanted server, or one this start cannot prove is ours to stop
+        command, extra = serve_command(port)  # raises before anything is stopped
+        # The server reads the token from the encrypted day/web-token.json, never from its environment (`ps` shows that);
+        # a test run's pinned token never reaches it.
+        env = {k: v for k, v in os.environ.items() if k != "CAREERBREW_SERVE_TOKEN"} | extra
+        if old:
+            holders = listening_pids(port)
+            # Another program on the port (also on IPv6 only) would fail the start after the old server is gone.
+            if any(p != old and not is_careerbrew_server(p) for p in holders) or (port != sport and not holders and not _port_is_free(port)):
+                raise RuntimeError(f"port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)")
+            if not _starts(command, env, token):
+                raise RuntimeError(f"the new web server does not start, so the old one keeps running (see {paths.sub('logs', 'web.log')})")
+            if old in listening_pids(sport, local=True) and _ping(sport, token, timeout=10):  # the trial took time: prove it again
+                _stop([old], sport)
         if st.get("pid") and st.get("port") and int(st["port"]) != port:  # the port setting changed: stop the old one too
             stop_untracked(int(st["port"]), only={int(st["pid"])})
-        stop_untracked(port)
-        command, extra = serve_command(port)
-        log = paths.sub("logs", "web.log").open("a")
-        # The server reads the token from the encrypted day/web-token.json, never from its environment (`ps` shows that);
-        # a test run's pinned token never reaches it. Its stdout (the plain URL) goes nowhere.
-        env = {k: v for k, v in os.environ.items() if k != "CAREERBREW_SERVE_TOKEN"} | extra
+        _free_port_for_start(port)
+        log = paths.sub("logs", "web.log").open("a")  # the server's stdout (the plain URL) goes nowhere
         proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True, env=env)  # noqa: S603
-        store.write_json(web_state_path(), {"pid": proc.pid, "port": port})
+        store.write_json(web_state_path(), {"pid": proc.pid, "port": port, "kind": kind})
         deadline = time.monotonic() + START_WAIT_SECONDS
         while time.monotonic() < deadline:
             if proc.poll() is not None:  # it could not bind the port (another program has it) or crashed: no wait

@@ -146,14 +146,17 @@ fn a_terminal_that_is_not_utf8_refuses_stored_text() {
     }
 }
 
-/// The titles of `day results --show` stay with Python.
 #[test]
-fn day_results_show_on_a_terminal_refuses() {
+fn day_results_show_prints_the_sealed_title_on_a_terminal() {
     strict(NOW);
-    native_tty_refusal(
+    let shown = native_terminal(
         &sealed("tty-results-show"),
         &["day", "results", "--date", "2026-11-20", "--show"],
-        "results --show",
+    );
+    assert_eq!(shown.code, Some(0), "{shown:?}");
+    assert_eq!(
+        shown.stdout,
+        "results of 2026-11-20: 1 item(s): note=1\n- 08:00 [note] Synthetic result\n"
     );
 }
 

@@ -47,6 +47,11 @@ const BETS: (&str, &str) = (
     "indie/bets.yaml",
     "bets:\n  beta:\n    path: /nonexistent/beta\n    origin: ''\n    kind: ''\n    hypothesis: ''\n    metric: ''\n    success: null\n    pivot: null\n    higher_is_better: true\n    measure: ''\n    state: proposed\n    decided_at: ''\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: ''\n    state: active\n    decided_at: '2026-11-01T09:00:00+00:00'\n    decided_readings: 1\n",
 );
+/// A bet with a stored measure command and both lines.
+const BETS_STORED: (&str, &str) = (
+    "indie/bets.yaml",
+    "bets:\n  alpha:\n    path: /nonexistent/alpha\n    origin: ''\n    kind: product\n    hypothesis: synthetic devs pay for a widget\n    metric: users\n    success: 10.0\n    pivot: 2.0\n    higher_is_better: true\n    measure: echo 5\n    state: active\n    decided_at: ''\n",
+);
 const MEASURES: (&str, &str) = (
     "indie/measures.jsonl",
     "{\"at\": \"2026-11-02T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"KEEP\", \"value\": 12.0}\n{\"at\": \"2026-11-09T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.0}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"alpha\", \"status\": \"PIVOT\", \"value\": 1.5}\n{\"at\": \"2026-11-16T09:00:00+00:00\", \"bet\": \"gone\", \"status\": \"WATCH\", \"value\": 4}\n",
@@ -433,6 +438,54 @@ fn indie_bet_matches_python() {
         },
         &["indie", "bet", "alpha", "--json"],
         "indie.bet show",
+    );
+}
+
+/// Only the owner changes a stored command or line (issue #1230). Python
+/// refuses too, so each case requires the native binary itself to answer.
+#[test]
+fn indie_bet_change_without_yes_refuses_natively() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "bet-stored",
+        cli: &[],
+        files: &[BETS_STORED],
+    });
+    for (flag, value) in [
+        ("--measure", "echo 9"),
+        ("--success", "11"),
+        ("--pivot", "4"),
+    ] {
+        let args = [
+            "indie", "bet", "alpha", flag, value, "--users", "5", "--mrr", "20",
+        ];
+        assert_same(&home, &args, true, "indie.bet change without --yes");
+        let native = observe(&home, &args, &Side::Native);
+        assert_eq!(native.code, Some(2), "{flag}");
+        let bets = std::fs::read_to_string(home.data.join(BETS_STORED.0)).unwrap();
+        assert_eq!(bets, BETS_STORED.1, "{flag}: the bet changed");
+        assert!(
+            !home.data.join("indie/facts.jsonl").exists(),
+            "{flag}: a typed number was saved"
+        );
+    }
+    // An unchanged value is no change: the native binary leaves it to Python.
+    refuses(
+        &Setup {
+            id: "bet-unchanged",
+            cli: &[],
+            files: &[BETS_STORED],
+        },
+        &[
+            "indie",
+            "bet",
+            "alpha",
+            "--measure",
+            " echo  5 ",
+            "--success",
+            "10",
+        ],
+        "indie.bet unchanged",
     );
 }
 
@@ -2186,5 +2239,65 @@ fn indie_run_with_a_plugin_refuses_on_a_corporate_machine() {
     });
     for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
         common::assert_refused_unwritten(&h, args, "indie run on a corporate machine");
+    }
+}
+
+#[test]
+fn review_prints_story_metrics_with_a_plugin() {
+    strict(NOW);
+    const SETTINGS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n");
+    const INSTALL: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-acme"]];
+    let fresh = prepare_setup(&Setup {
+        id: "review-plugin-empty",
+        cli: INSTALL,
+        files: &[PLAIN, SETTINGS],
+    });
+    let check = |home: &Home, must_serve, label: &str| {
+        let (result, _) = common::compare_live(home, &["review"], must_serve, label);
+        assert_eq!(result.code, Some(0));
+        result.stdout
+    };
+    let empty = check(&fresh, true, "review before the first task");
+    for metric in [
+        "loops_sourced",
+        "prep_score",
+        "interview_followup",
+        "plugin_setup_minutes",
+        "watcher_cpu_ms",
+        "suggestion_follow_rate",
+        "plan_done_rate",
+    ] {
+        assert!(
+            empty
+                .lines()
+                .any(|line| line.split_whitespace().eq(["no-data", metric, "None"])),
+            "{empty}"
+        );
+    }
+
+    // Populated homes can still go to Python. Check the shipped console
+    // command now and require the same answer when Rust takes over.
+    let populated = prepare_setup(&Setup {
+        id: "review-plugin-with-plan",
+        cli: INSTALL,
+        files: &[
+            PLAIN, SETTINGS,
+            ("work/tasks.yaml", "tasks:\n- id: t001\n  title: one\n  status: done\n  done_at: '2026-11-19T15:00:00+00:00'\n"),
+            ("day/suggestions.jsonl", concat!(
+                "{\"kind\":\"task\",\"task\":\"t001\",\"at\":\"2026-11-19T14:00:00+00:00\"}\n",
+                "{\"plugin\":\"acme\",\"ref\":\"doc-1\",\"at\":\"2026-11-19T14:05:00+00:00\"}\n")),
+            ("day/plan-2026-11-19.json", r#"{"schedule":[{"task":"t001"},{"task":"t009"}]}"#),
+        ],
+    });
+    let rows = check(&populated, false, "review after a mixed suggestion log");
+    for fields in [
+        ["KEEP", "suggestion_follow_rate", "1.0"],
+        ["WATCH", "plan_done_rate", "0.5"],
+    ] {
+        assert!(
+            rows.lines()
+                .any(|line| line.split_whitespace().take(3).eq(fields)),
+            "{rows}"
+        );
     }
 }

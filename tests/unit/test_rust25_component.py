@@ -9,9 +9,11 @@ import re
 import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -159,9 +161,20 @@ def test_every_changes_case_is_asked_again_when_the_two_reads_race() -> None:
     assert not any(oracle.is_racy(c) for c in FIXTURE["cases"] if not c["path"].startswith("/api/changes"))
 
 
+def _built_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A built web app, without which the wanted server is python."""
+    from careerbrew import server
+
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<!doctype html>")
+    monkeypatch.setattr(server, "DIST", dist)
+
+
 def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from careerbrew import config, server
 
+    _built_app(monkeypatch, tmp_path)
     default, check, _help = config.DEFAULTS["web_server"]
     assert default == "python"
     assert check("native") == "native"
@@ -199,6 +212,163 @@ def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> No
     assert not server._SERVE_CMD.search("/repo/target/release/careerbrew-nativex serve")
     assert not server._SERVE_CMD.search("/repo/target/release/web-component --all")
     assert not server._SERVE_CMD.search("node web-server serve")
+
+
+def _command_of(pid: int) -> str:
+    """The command line of a process, from /proc or `ps`."""
+    proc = Path(f"/proc/{pid}/cmdline")
+    if proc.exists():
+        return proc.read_bytes().replace(b"\0", b" ").decode().strip()
+    return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.fixture
+def started() -> Iterator[list[tuple[int, int]]]:
+    """(pid, port) of each server a test started; only one that still listens there is killed."""
+    from careerbrew import server
+
+    servers: list[tuple[int, int]] = []
+    yield servers
+    for pid, port in servers:
+        if pid in server.listening_pids(port):
+            os.kill(pid, signal.SIGKILL)
+
+
+def _start(port: int, started: list[tuple[int, int]]) -> dict[str, Any]:
+    from careerbrew import server, store
+
+    server.start_background(port)
+    state = store.read_json(server.web_state_path(), {})
+    started.append((int(state["pid"]), int(state["port"])))
+    return state
+
+
+needs_lsof = pytest.mark.skipif(not shutil.which("lsof"), reason="needs lsof to prove which server answers")
+
+
+@needs_lsof
+@pytest.mark.parametrize("name", ["web-component", "my-front"])
+def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]], name: str) -> None:
+    """Real processes, both directions, and a server whose kind was never saved (#1499)."""
+    from careerbrew import config, server, store
+
+    _built_app(monkeypatch, tmp_path)
+    front = tmp_path / name
+    shutil.copy2(candidate, front)
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    port = _oracle_module()._free_port()
+    pids: list[int] = []
+
+    def now_serves(kind: str) -> None:
+        state = _start(port, started)
+        pid = int(state["pid"])
+        assert state["kind"] == kind and pid not in pids
+        assert server.listening_pids(port, local=True) == [pid]
+        command = _command_of(pid)
+        assert (str(front) if kind == "native" else "-m careerbrew serve") in command, command
+        pids.append(pid)
+
+    for kind in ("python", "native", "python"):
+        config.set_value("web_server", kind)
+        now_serves(kind)
+    store.write_json(server.web_state_path(), {"pid": pids[-1], "port": port})  # as the version before wrote it
+    now_serves("python")
+
+
+@needs_lsof
+def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
+    from careerbrew import config, server
+
+    _built_app(monkeypatch, tmp_path)
+    oracle = _oracle_module()
+    port = oracle._free_port()
+    old = int(_start(port, started)["pid"])
+    token = server.web_token()
+    config.set_value("web_server", "native")
+    front = tmp_path / "web-component"
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+
+    def old_still_serves() -> None:
+        assert server.listening_pids(port, local=True) == [old]
+        assert server._ping(port, token, timeout=10)
+
+    with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):  # the front is not built
+        server.start_background(port)
+    old_still_serves()
+    front.write_text("#!/bin/sh\nexit 1\n")
+    front.chmod(0o755)
+    with pytest.raises(RuntimeError, match="does not start"):
+        server.start_background(port)
+    old_still_serves()
+    with socket.socket(socket.AF_INET6) as other:  # an IPv6-only listener on the same port blocks the switch too
+        other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        other.bind(("::1", port))
+        other.listen()
+        with pytest.raises(RuntimeError, match="is taken"):
+            server.start_background(port)
+    old_still_serves()
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        with pytest.raises(RuntimeError, match="is taken"):
+            server.start_background(taken.getsockname()[1])
+    old_still_serves()
+
+
+def test_a_team_plugin_keeps_one_python_server_over_two_starts(home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[tuple[int, int]]) -> None:
+    """The Rust CLI starts python under a team plugin; a start from Python must keep that server (#1499)."""
+    from careerbrew import config, plugins, server
+    from careerbrew.cli import main
+
+    plugin = tmp_path / "example-plugin"
+    plugin.mkdir()
+    (plugin / plugins.MANIFEST).write_text("name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n")
+    (plugin / "teams.yaml").write_text("team-a: {}\n")
+    assert main(["plugin", "add", str(plugin)]) == 0
+    _built_app(monkeypatch, tmp_path)
+    front = tmp_path / "web-component"
+    front.write_text("#!/bin/sh\nexit 1\n")
+    front.chmod(0o755)
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    config.set_value("web_server", "native")
+    assert server.wanted_kind() == "python"
+    port = _oracle_module()._free_port()
+    first = _start(port, started)
+    assert first["kind"] == "python"
+    assert _start(port, started)["pid"] == first["pid"]
+
+
+def test_a_start_stops_only_the_process_that_holds_the_answering_address(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stale pid that now listens on the port over IPv6 is another program: the ping proves nothing about it."""
+    from careerbrew import server, store
+
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": 50321, "kind": "native"})
+    monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
+    monkeypatch.setattr(server, "listening_pids", lambda port, local=False: [] if local else [4242])
+    monkeypatch.setattr(server, "_stop", lambda pids, port: pytest.fail(f"stopped {pids}"))
+    monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **k: pytest.fail("started a server"))
+    assert server.start_background(50321) == f"http://127.0.0.1:50321/#token={server.web_token()}"
+
+
+def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from careerbrew import server, store
+
+    class Started(Exception):
+        pass
+
+    def popen(*args: object, **kwargs: object) -> None:
+        raise Started
+
+    holders = [4242]
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": 50322, "kind": "native"})
+    monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
+    monkeypatch.setattr(server, "listening_pids", lambda port, local=False: list(holders))
+    monkeypatch.setattr(server, "_starts", lambda command, env, token: holders.clear() or True)  # the old server ends during the trial
+    monkeypatch.setattr(server, "stop_untracked", lambda *a, **k: 0)
+    monkeypatch.setattr(server, "_stop", lambda pids, port: pytest.fail(f"stopped {pids}"))
+    monkeypatch.setattr(server.subprocess, "Popen", popen)
+    with pytest.raises(Started):
+        server.start_background(50322)
 
 
 def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Path) -> None:
@@ -358,6 +528,51 @@ def test_a_stable_case_is_asked_once_so_a_real_difference_still_fails(monkeypatc
     answers = oracle._ask_both({"id": "today-ok", "path": "/api/today"}, "t", 1, 2)
     assert calls == [1, 2]
     assert answers["python"] != answers["native"]
+
+
+def test_no_cache_warmer_writes_the_shown_draft_between_the_two_saves(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """#1777: a warmer rebuilt the PM view and replaced the shown draft after one server saved and before the other did."""
+    from careerbrew import server, store
+
+    oracle = _oracle_module()
+    env = synthetic_env(tmp_path)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    root = tmp_path / "data"
+    oracle.seed(root)
+    case = next(c for c in FIXTURE["cases"] if c["id"] == "pm-draft-save")
+    token = FIXTURE["seed"]["token"]["token"]
+    ports = [oracle._free_port(), oracle._free_port()]
+    # The two Python processes of a forward run: the Python server, and the child of the native front.
+    commands = [
+        [sys.executable, "-I", "-B", str(ORACLE), "--serve-python", str(ports[0])],
+        [str(oracle.python_handler(root)), "-m", "careerbrew", "serve", "--port", str(ports[1])],
+    ]
+    procs = [subprocess.Popen(c, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for c in commands]
+    try:
+        for port, proc in zip(ports, procs, strict=True):
+            oracle._wait(port, token, proc)
+        oracle.apply_setup(root, case["setup"])
+        shown = root / "day" / "pm-shown-2026-11-20.json"
+        set_up = store.read_text(shown)
+        time.sleep(3 * server.WARM_POLL_SECONDS)  # a warmer writes within one poll of the setup
+        assert store.read_text(shown) == set_up
+        oracle.clear_setup(root, case["setup"])
+        ping = {"method": "GET", "path": "/api/ping", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+        for port in ports:
+            assert oracle.normalize("ping", oracle.send_case(ping, port, token), port)["body"]["warm"] == "off"
+        answers = oracle._ask_each(root, case, token, ports[0], ports[1])
+        assert answers["python"] == answers["native"]
+        assert answers["python"]["body"] == {"saved": True, "edited": True}
+        # A page the front wrongly forwards comes from the handler: it must fail the comparison.
+        for path in ("/", "/assets/app.js"):
+            page = oracle._ask_both({"id": "page", "method": "GET", "path": path, "headers": [["Host", "127.0.0.1:{port}"]]}, token, ports[0], ports[1])
+            assert page["python"]["status"] == page["native"]["status"] == 200, path
+            assert page["native"]["body"]["text"] == "handler: " + page["python"]["body"]["text"], path
+    finally:
+        for proc in procs:
+            proc.terminate()
+            proc.communicate(timeout=10)
 
 
 PORTED_VIEWS = (
@@ -1284,9 +1499,14 @@ def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tm
 
 # A stand-in for the day watcher: it holds the watcher's lock and names each signal it gets.
 _WATCHER = """
-import fcntl, signal, sys, time
+import fcntl, os, signal, sys, time
 lock = open(sys.argv[1], "a+")
 fcntl.flock(lock, fcntl.LOCK_EX)
+if sys.argv[1].endswith("watch.lock"):  # a watcher also announces its pid (#1498)
+    loop = open(sys.argv[1].replace("watch.lock", "watch.loop.lock"), "w")
+    fcntl.flock(loop, fcntl.LOCK_EX)
+    loop.write(str(os.getpid()))
+    loop.flush()
 def got(number, frame):
     print(signal.Signals(number).name, flush=True)
     if number == signal.SIGTERM:
@@ -1327,11 +1547,15 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
         day = Path(env["CAREERBREW_HOME"]) / "day"
         day.mkdir(parents=True, exist_ok=True)
         watcher = subprocess.Popen([sys.executable, "-B", "-c", _WATCHER, str(day / "watch.lock")], stdout=subprocess.PIPE, text=True) if running else None  # noqa: S603
+        # With a watcher, `watch.json` names another live process: only the loop file names the watcher (#1498).
+        stranger = subprocess.Popen([sys.executable, "-B", "-c", _WATCHER, str(tmp_path / side / "other.lock")], stdout=subprocess.PIPE, text=True) if running else None  # noqa: S603
         try:
-            if watcher:
+            if watcher and stranger:
                 assert watcher.stdout and watcher.stdout.readline() == "ready\n"
+                assert stranger.stdout and stranger.stdout.readline() == "ready\n"
             state: dict[str, object] = {"state": "paused", "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2}
-            _watch_state(env, state | ({"pid": watcher.pid} if watcher else {}))
+            # With no watcher the file still names a pid, as after a hard kill (#1498).
+            _watch_state(env, state | {"pid": stranger.pid if stranger else 999_999_999})
             path = f"/api/watch/{action}"
             body = run([sys.executable, "-B", "-c", answer, path], env) if side == "python" else _teach_native(candidate, env, sent="{}", path=path)
             stored = _watch_state(env)
@@ -1341,9 +1565,16 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
                 if action != "off":
                     time.sleep(0.5)  # the signal is on its way
                     watcher.kill()
-                got = watcher.communicate(timeout=10)[0].split()
-        if watcher:
-            stored = stored.replace(f'"pid": {watcher.pid}', '"pid": 0')
+                try:
+                    got = watcher.communicate(timeout=10)[0].split()
+                except subprocess.TimeoutExpired:  # no signal came: stop it, then let the assert say so
+                    watcher.kill()
+                    got = watcher.communicate()[0].split()
+            if stranger:
+                stranger.kill()
+                assert stranger.communicate(timeout=10)[0].split() == [], side
+        if stranger:
+            stored = stored.replace(f'"pid": {stranger.pid}', '"pid": 0')
         seen.append((body, re.sub(r'"paused_at": "[^"]*"', '"paused_at": "<now>"', stored), got))
     assert seen[1] == seen[0]
     assert seen[1][2] == signals
@@ -1411,6 +1642,17 @@ def test_a_pid_left_behind_gets_no_signal_from_either_side(candidate: Path, tmp_
             other.kill()
             got = other.communicate(timeout=10)[0].split()
         assert got == [], side
+
+
+def test_a_folder_as_the_loop_file_is_left_to_python_unwritten(candidate: Path, tmp_path: Path) -> None:
+    """#1498: Python words the refusal, so Rust writes nothing (here the forward fails: there is no Python)."""
+    env = synthetic_env(tmp_path)
+    _watch_state(env, {"state": "on", "version": 2})
+    (Path(env["CAREERBREW_HOME"]) / "day" / "watch.loop.lock").mkdir()
+    before = _watch_state(env)
+    for action in ("off", "pause", "resume", "reload"):
+        assert _teach_native(candidate, env, status=True, sent="{}", path=f"/api/watch/{action}") == "502", action
+    assert _watch_state(env) == before
 
 
 def test_an_old_state_file_is_served_as_python_serves_it(candidate: Path, tmp_path: Path) -> None:

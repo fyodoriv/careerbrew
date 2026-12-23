@@ -22,7 +22,8 @@ function freePort(): Promise<number> {
 
 // Each test owns one minimal server process group and scratch client. Browser HOME is never changed.
 // stop() ends every process in that group before deleting only its own fixture directory.
-export async function repairServer(repo = ROOT, now = process.env.CAREERBREW_NOW) {
+// `settleMs` bounds how long stop() retries an EPERM liveness probe before it judges the group.
+export async function repairServer(repo = ROOT, now = process.env.CAREERBREW_NOW, settleMs = 3_000) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "careerbrew-mcp-browser-")));
   const client = join(dir, "client-home"), bin = join(dir, "bin");
   mkdirSync(client); mkdirSync(bin);
@@ -55,13 +56,18 @@ export async function repairServer(repo = ROOT, now = process.env.CAREERBREW_NOW
   });
   let output = "";
   let stopping: Promise<void> | undefined;
+  let refusedAt: number | undefined;
+  const settling = () => refusedAt !== undefined && Date.now() - refusedAt < settleMs;
   const alive = () => {
     if (!child.pid) return false;
-    try { process.kill(-child.pid, 0); return true; }
+    try { process.kill(-child.pid, 0); refusedAt = undefined; return true; }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
       if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
-      // macOS can retain a group with only exited members before reaping finishes.
+      // macOS can retain a group with only exiting members before reaping finishes.
+      // Probe again for a short time; judge the group only if the refusal lasts.
+      refusedAt ??= Date.now();
+      if (settling()) return true;
       const snapshot = spawnSync("ps", ["-axo", "pid=,pgid=,uid=,stat="], { encoding: "utf8", timeout: 5_000 });
       const rejectSnapshot = (reason: "ps-error" | "ps-nonzero" | "malformed-row" | "foreign-member" | "live-member"): never => {
         try {
@@ -121,7 +127,7 @@ export async function repairServer(repo = ROOT, now = process.env.CAREERBREW_NOW
       };
       const wait = async () => {
         const until = Date.now() + 5_000;
-        while (alive() && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 50));
+        while (alive() && (Date.now() < until || settling())) await new Promise((resolve) => setTimeout(resolve, 50));
       };
       const reap = () => new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, 5_000);

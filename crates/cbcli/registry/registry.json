@@ -102,6 +102,7 @@
    "day.accept-all": "accepts every suggestion of the group at once (tasks planned, sources added)",
    "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
    "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
+   "indie.bet": "changes a bet; a new measure command or line decides what its readings mean",
    "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
    "indie.goal": "changes the income target when you supply a monthly amount",
    "indie.income": "records income when you supply an amount",
@@ -117,6 +118,7 @@
    "day.dismiss-all",
    "day.send",
    "day.start",
+   "indie.bet",
    "indie.decide",
    "indie.goal",
    "indie.income",
@@ -130,6 +132,7 @@
    "teach.complete": "agents: take the id from `teach next --json`; pass the learner's own answer and the time they spent; never answer for them; only the owner approves",
    "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
    "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
+   "indie.bet": "agents: change the stored measure command, success line, or pivot line of a bet only with --yes after the owner says so; never change one to probe a reading",
    "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
    "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
    "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
@@ -7939,6 +7942,16 @@
      "default": null
     },
     {
+     "name": "again",
+     "flag": "--again",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "post an update that was already sent today, or may have been",
+     "default": null
+    },
+    {
      "name": "via",
      "flag": "--via",
      "kind": "choice",
@@ -9457,6 +9470,16 @@
      "default": null
     },
     {
+     "name": "yes",
+     "flag": "--yes",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the owner agreed to change the measure command or a line the bet already has",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -9469,8 +9492,8 @@
    ],
    "ui": true,
    "terminal_only": null,
-   "confirm": null,
-   "agent_note": null
+   "confirm": "changes a bet; a new measure command or line decides what its readings mean",
+   "agent_note": "agents: change the stored measure command, success line, or pivot line of a bet only with --yes after the owner says so; never change one to probe a reading"
   },
   {
    "name": "indie.decide",
@@ -10785,7 +10808,7 @@
   "day accept-all": "usage: careerbrew day accept-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really accept them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
   "day dismiss-all": "usage: careerbrew day dismiss-all [-h] [--yes] [--count COUNT] group\n\npositional arguments:\n  group          the group id from `careerbrew day inbox` (grp-...)\n\noptions:\n  -h, --help     show this help message and exit\n  --yes          really dismiss them all\n  --count COUNT  the number of suggestions you were shown; nothing changes if\n                 the group now holds another number\n",
   "day reopen": "usage: careerbrew day reopen [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
-  "day send": "usage: careerbrew day send [-h] [--yes] [--via {slack,email}] [--text TEXT]\n\noptions:\n  -h, --help           show this help message and exit\n  --yes                really post it (Slack)\n  --via {slack,email}  override pm_send_via once\n  --text TEXT          send this text instead of the generated update\n",
+  "day send": "usage: careerbrew day send [-h] [--yes] [--again] [--via {slack,email}]\n                           [--text TEXT]\n\noptions:\n  -h, --help           show this help message and exit\n  --yes                really post it (Slack)\n  --again              post an update that was already sent today, or may have\n                       been\n  --via {slack,email}  override pm_send_via once\n  --text TEXT          send this text instead of the generated update\n",
   "day pm-sent": "usage: careerbrew day pm-sent [-h] [--day DAY] file\n\npositional arguments:\n  file        a text file with the update as you sent it\n\noptions:\n  -h, --help  show this help message and exit\n  --day DAY   the day it was for (YYYY-MM-DD; default today)\n",
   "day pm-grade": "usage: careerbrew day pm-grade [-h] [--record] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --record    keep the tagged lines as evidence for work promo\n  --json\n",
   "day accept": "usage: careerbrew day accept [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
@@ -10827,7 +10850,7 @@
   "indie income": "usage: careerbrew indie income [-h] [--month MONTH] [--amount AMOUNT]\n                               [--bet BET] [--yes] [--json]\n\noptions:\n  -h, --help       show this help message and exit\n  --month MONTH    YYYY-MM\n  --amount AMOUNT\n  --bet BET        the bet that earned it\n  --yes            the owner confirmed --amount\n  --json\n",
   "indie scan": "usage: careerbrew indie scan [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "indie bets": "usage: careerbrew indie bets [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
-  "indie bet": "usage: careerbrew indie bet [-h]\n                            [--kind {product,sponsors,audience,consulting,enabler}]\n                            [--hypothesis HYPOTHESIS] [--metric METRIC]\n                            [--success SUCCESS] [--pivot PIVOT]\n                            [--lower-is-better] [--measure MEASURE]\n                            [--first-reading FIRST_READING]\n                            [--deadline DEADLINE] [--goal GOAL]\n                            [--users USERS] [--users-command USERS_COMMAND]\n                            [--mrr MRR] [--mrr-command MRR_COMMAND]\n                            [--mrr-stripe MRR_STRIPE] [--json]\n                            id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {product,sponsors,audience,consulting,enabler}\n                        how it leads to income (enabler: a tool that serves\n                        the other bets)\n  --hypothesis HYPOTHESIS\n                        one line: who pays or follows, for what, and why\n  --metric METRIC       the number that shows it (users, stars, revenue,\n                        replies)\n  --success SUCCESS     at or past this, keep going\n  --pivot PIVOT         under this twice in a row, the bet is held until you\n                        decide\n  --lower-is-better\n  --measure MEASURE     a command that prints the metric's value on its last\n                        line (run in the repo, no shell)\n  --first-reading FIRST_READING\n                        first day to measure after the activation baseline,\n                        YYYY-MM-DD (empty to clear)\n  --deadline DEADLINE   the date the bet must show its result by, YYYY-MM-DD\n  --goal GOAL           the project's strategic next goal, one line (else the\n                        dashboard reads VISION.md)\n  --users USERS         the project's user count, typed by you (a --users-\n                        command reading wins)\n  --users-command USERS_COMMAND\n                        a command that prints the user count on its last line\n                        (PostHog, D1, a script)\n  --mrr MRR             monthly recurring revenue, typed by you (stays local)\n  --mrr-command MRR_COMMAND\n                        a command that prints the MRR on its last line (a\n                        read-only payment script)\n  --mrr-stripe MRR_STRIPE\n                        read MRR from Stripe with a read-only key: a secret\n                        reference such as keychain:<item>\n  --json\n",
+  "indie bet": "usage: careerbrew indie bet [-h]\n                            [--kind {product,sponsors,audience,consulting,enabler}]\n                            [--hypothesis HYPOTHESIS] [--metric METRIC]\n                            [--success SUCCESS] [--pivot PIVOT]\n                            [--lower-is-better] [--measure MEASURE]\n                            [--first-reading FIRST_READING]\n                            [--deadline DEADLINE] [--goal GOAL]\n                            [--users USERS] [--users-command USERS_COMMAND]\n                            [--mrr MRR] [--mrr-command MRR_COMMAND]\n                            [--mrr-stripe MRR_STRIPE] [--yes] [--json]\n                            id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help            show this help message and exit\n  --kind {product,sponsors,audience,consulting,enabler}\n                        how it leads to income (enabler: a tool that serves\n                        the other bets)\n  --hypothesis HYPOTHESIS\n                        one line: who pays or follows, for what, and why\n  --metric METRIC       the number that shows it (users, stars, revenue,\n                        replies)\n  --success SUCCESS     at or past this, keep going\n  --pivot PIVOT         under this twice in a row, the bet is held until you\n                        decide\n  --lower-is-better\n  --measure MEASURE     a command that prints the metric's value on its last\n                        line (run in the repo, no shell)\n  --first-reading FIRST_READING\n                        first day to measure after the activation baseline,\n                        YYYY-MM-DD (empty to clear)\n  --deadline DEADLINE   the date the bet must show its result by, YYYY-MM-DD\n  --goal GOAL           the project's strategic next goal, one line (else the\n                        dashboard reads VISION.md)\n  --users USERS         the project's user count, typed by you (a --users-\n                        command reading wins)\n  --users-command USERS_COMMAND\n                        a command that prints the user count on its last line\n                        (PostHog, D1, a script)\n  --mrr MRR             monthly recurring revenue, typed by you (stays local)\n  --mrr-command MRR_COMMAND\n                        a command that prints the MRR on its last line (a\n                        read-only payment script)\n  --mrr-stripe MRR_STRIPE\n                        read MRR from Stripe with a read-only key: a secret\n                        reference such as keychain:<item>\n  --yes                 the owner agreed to change the measure command or a\n                        line the bet already has\n  --json\n",
   "indie decide": "usage: careerbrew indie decide [-h] [--yes]\n                               id {activate,persevere,pause,pivot,kill}\n\npositional arguments:\n  id\n  {activate,persevere,pause,pivot,kill}\n\noptions:\n  -h, --help            show this help message and exit\n  --yes                 the owner said so\n",
   "indie measure": "usage: careerbrew indie measure [-h] [--value VALUE | --remove-last] [--yes]\n                                [--json]\n                                id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help     show this help message and exit\n  --value VALUE\n  --remove-last  remove this bet's latest reading\n  --yes          confirm a typed reading or removal of the latest reading\n  --json\n",
   "indie review": "usage: careerbrew indie review [-h] [--weeks 1..26] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --weeks 1..26\n  --json\n",

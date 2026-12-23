@@ -2,8 +2,8 @@
   "cases": {
     "actions-catalog": {
       "input": "ebef8ce18bc739b8e133e6740f59b9ea1e11e38660e6c887684bba366f92b6e9",
-      "off": "db2975de6c2721a9ba706afb29a6433f9d23adf96c03beee42b78777498f7863",
-      "on": "b727a9882e366a2ebe0b66ea02f52b27fbe1b7975015318c9fe99272027083a7"
+      "off": "42e2d06c130ff3cbda37af4ca4679a9526e7284feb85e3cff6cb305aca47d3d0",
+      "on": "8c5dc6a76ca45faa3e6508ae517dd38c222d8cabb7dae7ca661004852462c14e"
     },
     "actions-run-approvals-list": {
       "input": "e28c998ef03ba7f7f82bb53a89d98978b6d337a62f04942d88ab699fbb307616",
@@ -1456,11 +1456,11 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421",
+  "revision": "95bf47768af97ba54b7d96dd28d97593ee558329",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
-    "src/careerbrew/server.py": "875654fbb8981f614ef472b9139b10674f6d83372bd81529388354db4bf47730",
-    "tests/oracles/rust25.py": "927c522f20e539b24a669bd2b160655b912baf8aeb264d77e6a4ecbf0b9c1083"
+    "src/careerbrew/server.py": "be0cca39638ceb5367ccd7423c017e5af7719dac3d785488eba40c2ebb532814",
+    "tests/oracles/rust25.py": "b71eafe8cdf606bcb2cd7677ee397ab6fef5105b6c36768a38eeb387ad25a339"
   },
   "version": "0.1.0"
 }

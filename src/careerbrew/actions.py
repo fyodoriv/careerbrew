@@ -83,6 +83,7 @@ CONFIRM = {
     "day.accept-all": "accepts every suggestion of the group at once (tasks planned, sources added)",
     "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
+    "indie.bet": "changes a bet; a new measure command or line decides what its readings mean",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
     "indie.goal": "changes the income target when you supply a monthly amount",
     "indie.income": "records income when you supply an amount",
@@ -107,6 +108,7 @@ YES_FROM_CONFIRM = {
     "work.promise.accept",
     "work.project.rules-set",
     "data.decrypt",
+    "indie.bet",
     "indie.decide",
     "indie.goal",
     "indie.income",
@@ -117,6 +119,7 @@ AGENT_NOTES = {
     "teach.complete": "agents: take the id from `teach next --json`; pass the learner's own answer and the time they spent; never answer for them; only the owner approves",
     "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
     "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
+    "indie.bet": "agents: change the stored measure command, success line, or pivot line of a bet only with --yes after the owner says so; never change one to probe a reading",
     "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
     "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
@@ -232,7 +235,7 @@ def _arg(a: argparse.Action) -> dict[str, Any] | None:
     }
 
 
-# The generated action registry (rust-03): scripts/gen-registry.py writes it from the parser walk
+# The generated action registry (rust-03): `cargo xtask gen-registry` writes it from the parser walk
 # below, and crates/cbcli/tests/step_registry.rs fails when it drifts. `careerbrew actions`, the web
 # app's Actions view, and the native pilot binary all read this one file.
 REGISTRY = Path(__file__).resolve().parents[2] / "crates" / "cbcli" / "registry" / "registry.json"

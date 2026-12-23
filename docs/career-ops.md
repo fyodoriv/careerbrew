@@ -288,7 +288,9 @@ work day, so it can run the scan for you. This is careerbrew's `extra:` on
   the time, in `<data root>/jobs/daily-scan.json` (encrypted, last 14
   runs). Never a URL, a title or a company.
 - When new postings passed your filters, a pop-up says how many (macOS).
-- Check it: `uv run careerbrew ops status` prints the last run, how many
+- Check it: the web app's Command center shows the last run in Latest openings
+  (a warning when it failed or has not run for 3 days), and
+  `uv run careerbrew ops status` prints the last run, how many
   new postings passed the filters, the ok and failed days of the last 7,
   and the median days from a posting's `posted_at` to its `first_seen`
   in career-ops's `data/scan-history.tsv`.
@@ -403,7 +405,11 @@ career-ops's own providers read every board. `src/careerbrew/jobs/career_ops_pos
 - When a career-ops release closes a gap, delete that part of the bridge.
 - Sources and terms: O*NET 31.1 (CC BY 4.0, credit and "modified" note), Bank of Canada rates (named as the source), Job Bank Canada (non-commercial use, 5-second crawl delay), Hacker News (no republishing, so posts stay in the private report). Each report saves this list.
 
+On the native web server, a new profession search starts one Python source reader for these public reads and the posting rules. It returns normalized facts and sample rows over a pipe. Rust reads the private inputs and application history, including accents and no-break spaces in the tracker, status ledger, and logged company names. It applies saved marks and prepares the response before saving the form inputs and report. The native form saves no fields when any field is invalid. The Python form can save earlier fields before it reaches an invalid one. The same posting title uses one key when only the case of its location phrase differs. Reading or marking an existing report starts no reader.
+
 ## What the web views read
+
+The native profession-switch view reads career-ops evaluation reports for the application funnel only when the tracker has application stages.
 
 - Job hunt (its suggestions and Choose buttons) and the Command center
   (Target companies) read the season strategy as the reports stand now.

@@ -4,8 +4,8 @@
 mod common;
 
 use common::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::io::{ErrorKind, Write};
+use std::process::{Child, Command, Stdio};
 
 /// One clock for every test in this binary (the variable is process-wide).
 const NOW: &str = "2026-11-30T09:00:00";
@@ -36,6 +36,15 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Hom
     })
 }
 
+/// Send `input` to the child and close its stdin. A run that refuses can
+/// exit before it reads, so a broken pipe is not a failure here.
+fn feed(child: &mut Child, input: &[u8]) {
+    match child.stdin.take().unwrap().write_all(input) {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => panic!("stdin: {error}"),
+        _ => {}
+    }
+}
+
 /// `observe` with `input` on stdin.
 fn observe_in(home: &Home, args: &[&str], side: &Side, input: &str) -> Observed {
     restore(home);
@@ -63,12 +72,7 @@ fn observe_in(home: &Home, args: &[&str], side: &Side, input: &str) -> Observed 
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    feed(&mut child, input.as_bytes());
     let output = child.wait_with_output().unwrap();
     let mut files = Vec::new();
     walk(&home.data, &home.data, &mut files);
@@ -273,6 +277,17 @@ fn the_sessions_page_refuses_what_it_cannot_prove() {
         "file separator",
     );
     refused_in(&home, "{\"sessions\": [], \"b'ad\": 1}", "quoted key repr");
+}
+
+/// The child is gone before the write, so the pipe is surely broken.
+#[test]
+fn input_for_a_child_that_already_exited_is_not_a_failure() {
+    let mut child = Command::new("true").stdin(Stdio::piped()).spawn().unwrap();
+    // `wait` would close stdin first; `try_wait` keeps it open.
+    while child.try_wait().unwrap().is_none() {
+        std::thread::yield_now();
+    }
+    feed(&mut child, b"{}");
 }
 
 /// Negative control: two host documents give different pages.

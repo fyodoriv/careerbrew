@@ -51,7 +51,7 @@ pub struct Scenario {
 }
 
 /// One run's observable result.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Observed {
     pub code: Option<i32>,
     pub stdout: String,
@@ -86,15 +86,28 @@ pub struct Home {
 /// native runs alike, so a command that shells out sees fixed output on
 /// every side. Each body is a `/bin/sh` script; it sees the tool's argv.
 pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
-    use std::os::unix::fs::PermissionsExt;
     let bin = home._dir.path().join("fake-bin");
     std::fs::create_dir_all(&bin).unwrap();
+    let text = home._dir.path().join("fake-tool.txt");
     for (name, body) in tools {
-        let path = bin.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(&text, format!("#!/bin/sh\n{body}\n")).unwrap();
+        // Another process writes the script. A child that a parallel test
+        // starts could hold our own write handle, and Linux then refuses to
+        // run the script ("Text file busy").
+        let done = Command::new("/usr/bin/install")
+            .args(["-m", "755"])
+            .args([&text, &bin.join(name)])
+            .status()
+            .unwrap();
+        assert!(done.success());
     }
+    std::fs::remove_file(&text).unwrap();
     home.path = format!("{}:{}", bin.display(), home.path);
+}
+
+/// Mark only this temporary CLI fixture, outside its saved records.
+pub fn mark_test_owner(data: &Path) {
+    std::fs::write(data.with_file_name(".data.careerbrew-test-owner"), "").unwrap();
 }
 
 /// Sets one extra environment variable for every side.
@@ -568,10 +581,8 @@ pub fn argv(name: &str) -> Vec<&str> {
 /// `\r\n` as `\n`); exits with its exit code.
 pub const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
 
-/// Capture the native binary through a real terminal in Python-free suites.
-pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
-    use std::{fs::File, io::Read, os::fd::FromRawFd, process::Command, ptr};
-    restore(home);
+pub fn terminal_pair() -> (std::fs::File, std::fs::File) {
+    use std::{fs::File, os::fd::FromRawFd, ptr};
     let (mut master, mut slave) = (-1, -1);
     // SAFETY: both descriptors are writable. Request default terminal settings.
     let opened = unsafe {
@@ -585,7 +596,14 @@ pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
     };
     assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
     // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
-    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) }
+}
+
+/// Capture the native binary through a real terminal in Python-free suites.
+pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
+    use std::{io::Read, process::Command};
+    restore(home);
+    let (mut reader, terminal) = terminal_pair();
     let mut cmd = Command::new(BIN);
     base(&mut cmd, home);
     let mut child = cmd

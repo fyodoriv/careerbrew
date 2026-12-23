@@ -1,0 +1,1 @@
+crates/cbcli/tests/step_day_plan_tasks.rs,keep-native,rust-00,native CLI parity cases for day plan with a task list: the pinned clock; a second plan in one home; a two-line title on a terminal

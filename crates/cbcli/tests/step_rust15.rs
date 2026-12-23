@@ -231,6 +231,69 @@ fn work_session_open_unknown_project_matches_python() {
 }
 
 #[test]
+fn invalid_session_ids_stop_before_admission() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "session-id",
+        cli: PROJECT,
+        files: &[],
+    });
+    restore(&home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let too_long = "s".repeat(65);
+    for id in [
+        "   ",
+        " bad id ",
+        ".dot",
+        "a/b",
+        "a'b",
+        r#"a'"b\c"#,
+        &too_long,
+    ] {
+        let args = [
+            "work",
+            "session",
+            "open",
+            "synth-proj",
+            "--id",
+            id,
+            "--json",
+        ];
+        let (seen, _) = compare_live(&home, &args, true, OPEN_CMD);
+        assert_eq!(seen.code, Some(2));
+        assert!(seen.stdout.starts_with("error: session id "));
+        assert!(seen.stdout.ends_with("(breaks US-107)\n"));
+        assert_eq!(seen.files, before);
+        if id == too_long {
+            assert!(seen.stdout.contains(&format!("'{}'", "s".repeat(40))));
+        }
+    }
+    let (missing, _) = compare_live(
+        &home,
+        &["work", "session", "open", "missing", "--id", "bad id"],
+        true,
+        OPEN_CMD,
+    );
+    assert!(missing.stdout.starts_with("error: unknown project"));
+    for id in [
+        "s-1.a:b_c",
+        " padded ",
+        &"s".repeat(64),
+        "non-ASCII é",
+        "a\tb",
+        "",
+    ] {
+        assert_refused_unwritten(
+            &home,
+            &["work", "session", "open", "synth-proj", "--id", id],
+            OPEN_CMD,
+        );
+    }
+}
+
+#[test]
 fn work_session_open_refuses_a_known_project() {
     strict(NOW);
     let home = prepare_setup(&Setup {

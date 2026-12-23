@@ -6,8 +6,8 @@
 //! The usual second run (a watcher that holds its lock and a tracked web
 //! app that answers) has no Python on the native side
 //! (`CAREERBREW_NATIVE_PYTHON` names a missing file). A run that must start
-//! the watcher loop or the server needs the checkout's Python for that
-//! child, as `open` does (`step_rust28a.rs`).
+//! the server needs the checkout's Python for that child, as `open` does
+//! (`step_rust28a.rs`). A watcher start needs it too, for the loop's turns.
 mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
@@ -172,6 +172,138 @@ fn start_refuses_a_missing_native_front_before_writing_a_token() {
     assert!(!h.data.join("day/web.json").exists());
 }
 
+/// `start` over a running server with an expired token renews it and keeps
+/// the server. This process holds the port, so `lsof` names it.
+#[test]
+fn start_renews_an_expired_token_and_keeps_the_server() {
+    strict(NOW);
+    let port = fake_web();
+    let mut h = home("rust28j-web", port, tracked(port));
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let pid = std::process::id();
+    let state = format!("{{\"kind\": \"python\", \"pid\": {pid}, \"port\": {port}}}");
+    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
+    let file = h.data.join("day/web-token.json");
+    std::fs::write(&file, TOKEN.replace("2026-11-29", "2026-01-01")).unwrap();
+    // A renewal needs a server that could start.
+    let child = children_only(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    let seen = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    let saved = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        !saved.contains("synthetic_token_0123456789abcdef"),
+        "not renewed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
+        state
+    );
+}
+
+/// A tracked server of the other kind: `start` refuses before its first write,
+/// so Python replaces it. This process holds the port, so `lsof` names it.
+#[test]
+fn start_hands_over_before_any_write_for_a_server_of_the_other_kind() {
+    strict(NOW);
+    let port = fake_web();
+    let mut h = home("rust28j-web", port, tracked(port));
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let pid = std::process::id();
+    let state = format!("{{\"kind\": \"native\", \"pid\": {pid}, \"port\": {port}}}");
+    std::fs::write(h.data.join("day/web.json"), state).unwrap();
+    // Not `assert_refused_unwritten`: it restores the seeded `web.json` first.
+    let tree = || {
+        let mut rows = Vec::new();
+        walk(&h.data, &h.data, &mut rows);
+        rows.sort();
+        rows
+    };
+    let before = tree();
+    let seen = observe_current(&h, &["start", "--no-refresh"], &Side::Native);
+    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
+    assert!(seen.stdout.is_empty(), "{}", seen.stdout);
+    assert_eq!(tree(), before);
+}
+
+/// A port another program holds: the native `start` names it, exits 2 and
+/// stops nothing. This process holds the port, so `lsof` names it.
+#[test]
+fn start_names_the_program_that_holds_the_web_port() {
+    strict(NOW);
+    let held = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
+    // A recorded setup: an id and its files must match one.
+    let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let mut cmd = Command::new(BIN);
+    cmd.args(["start", "--no-watch", "--no-refresh"]);
+    base(&mut cmd, &h);
+    let out = cmd
+        .env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+        .output()
+        .unwrap();
+    let said = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(2), "{said}");
+    let want = format!(
+        "pid {} uses it and is not a careerbrew server",
+        std::process::id()
+    );
+    assert!(said.contains(&want), "{said}");
+    assert!(!h.data.join("day/web.json").exists());
+}
+
+/// Two starts on a home with no token: the second waits for `day/web.lock`, so
+/// one token is made. The test holds the lock until both starts wait for it.
+#[test]
+fn two_starts_at_once_make_one_token() {
+    strict(NOW);
+    let port = free_port();
+    let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    let lock = h.data.join("day/web.lock");
+    let held = std::fs::File::create(&lock).unwrap();
+    held.lock().unwrap();
+    let _stop = Stop(&h, port);
+    let mut starts: Vec<_> = (0..2)
+        .map(|_| {
+            let mut cmd = Command::new(BIN);
+            cmd.args(["start", "--no-watch", "--no-refresh"]);
+            base(&mut cmd, &h);
+            cmd.env("CAREERBREW_NATIVE_PYTHON", children_only(&h))
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let waits = |pid: u32| {
+        Command::new("/usr/bin/lsof")
+            .args(["-a", "-p", &pid.to_string()])
+            .arg(&lock)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    for _ in 0..600 {
+        if starts.iter().all(|start| waits(start.id())) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(starts.iter_mut().all(|s| s.try_wait().unwrap().is_none()));
+    assert!(!h.data.join("day/web-token.json").exists());
+    drop(held);
+    for start in starts {
+        let out = start.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(out.status.code(), Some(0), "{said}");
+    }
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert_eq!(events.matches("\"web.token\"").count(), 1, "{events}");
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]
@@ -321,6 +453,8 @@ fn start_files(h: &Home) -> Vec<String> {
         if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
             out.push(format!("{rel}: sealed"));
         } else {
+            // The recorded Python side predates the saved server kind (#1499).
+            let text = text.replace("\"kind\": \"python\",\n  ", "");
             out.push(format!("{rel}: {}", hide(&text, &["pid", "token"])));
         }
     }
@@ -426,6 +560,12 @@ fn start_starts_the_watcher_and_the_web_app_like_python() {
     assert_eq!(got.3, want.3, "event rows");
     assert_eq!(got.4, want.4, "files the start writes");
     assert!(!watcher_pid(&h.data).is_empty(), "a recorded watcher");
+    let shown = Command::new("/bin/ps")
+        .args(["-o", "command=", "-p", &watcher_pid(&h.data)])
+        .output()
+        .unwrap();
+    let shown = String::from_utf8(shown.stdout).unwrap();
+    assert!(shown.contains("__day-watch"), "the native loop: {shown}");
     assert!(
         std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(),
         "the started server answers"
@@ -524,4 +664,29 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
     assert_eq!(got.1, want.1, "stdout");
     assert_eq!(got.2, want.2, "files");
     assert_eq!(got.3, want.3, "event rows");
+}
+
+/// On a terminal the native start prints the sign-in link, then the two
+/// report lines. It hands over only when Python could ask the telemetry
+/// question.
+#[test]
+fn start_on_a_terminal_prints_the_sign_in_link() {
+    strict(NOW);
+    let port = fake_web();
+    let mut h = home("rust28j-web", port, tracked(port));
+    let args = ["start", "--no-watch", "--no-refresh"];
+    let served = native_terminal(&h, &args);
+    assert_eq!(served.code, Some(0), "{served:?}");
+    let lines: Vec<&str> = served.stdout.lines().collect();
+    assert_eq!(
+        lines[0],
+        "web app: http://127.0.0.1:<port>/#token=synthetic_token_0123456789abcdef"
+    );
+    assert!(lines[1].starts_with("page: "), "{served:?}");
+    assert!(lines[2].starts_with("start: ok: "), "{served:?}");
+    with_env(&mut h, "DO_NOT_TRACK", "0");
+    with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
+    let asked = native_terminal(&h, &args);
+    assert_eq!(asked.code, Some(64), "a telemetry question: {asked:?}");
+    assert!(!asked.stdout.contains("#token="), "{asked:?}");
 }

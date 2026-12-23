@@ -20,8 +20,10 @@ from __future__ import annotations
 
 import base64
 import binascii
+import errno
 import os
 import re
+import stat
 from functools import lru_cache
 from pathlib import Path
 
@@ -200,19 +202,27 @@ def files() -> list[Path]:
 
 
 def _has_sealed_data() -> bool:
-    root = paths.data_root(create=False)
-    if not root.exists():
-        return False
-    for path in root.rglob("*"):
-        if not path.is_file() or path.is_symlink() or path.name.endswith((".lock", ".tmp")):
-            continue
+    """Follow links for the key check only. Visit each file or folder once."""
+    pending = [paths.data_root(create=False)]
+    seen: set[tuple[int, int]] = set()
+    while pending:
+        path = pending.pop()
         try:
-            path.resolve().relative_to(root.resolve())
-        except ValueError:
+            info = path.stat()
+        except OSError as exc:
+            if exc.errno in (errno.ENOENT, errno.ELOOP):
+                continue
+            raise
+        identity = info.st_dev, info.st_ino
+        if identity in seen:
             continue
-        with path.open("rb") as stream:
-            if is_sealed(stream.read(len(MAGIC))):
-                return True
+        seen.add(identity)
+        if stat.S_ISDIR(info.st_mode):
+            pending.extend(path.iterdir())
+        elif stat.S_ISREG(info.st_mode) and info.st_size >= len(MAGIC):
+            with path.open("rb", buffering=0) as stream:
+                if is_sealed(stream.read(len(MAGIC))):
+                    return True
     return False
 
 

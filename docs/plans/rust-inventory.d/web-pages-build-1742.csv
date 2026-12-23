@@ -1,0 +1,2 @@
+scripts/build-web.sh,keep-native,rust-00,Builds web/dist when the content of web/ changes; also the freshness check
+crates/cbcli/tests/web_build.rs,keep-native,rust-00,Web page builds from the installer and the day-start refresh

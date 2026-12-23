@@ -37,10 +37,12 @@ pub fn estimate(task: &Value) -> f64 {
 
 pub fn is_web(url: &str) -> bool {
     let url = url.trim();
-    url.strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .and_then(|rest| rest.split('/').next())
-        .is_some_and(|host| !host.is_empty())
+    url.split_once("://").is_some_and(|(scheme, rest)| {
+        ["http", "https"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+            && rest.split('/').next().is_some_and(|host| !host.is_empty())
+    })
 }
 
 pub fn parse_link(value: &str) -> Value {
@@ -56,16 +58,29 @@ pub fn parse_link(value: &str) -> Value {
     json!({"label": "", "url": crate::chars(&value, 300)})
 }
 
+/// `priorities._short`: the host and the last path part, as `urlsplit` reads
+/// them. The query, the fragment, a user name and a port are left out. A URL
+/// with no host stays as written.
 fn short(url: &str) -> String {
     if !is_web(url) {
         return url.into();
     }
     let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
     let mut parts = rest.split('/');
-    let host = parts.next().unwrap_or_default();
+    let netloc = parts.next().unwrap_or_default();
+    let host = netloc.rsplit_once('@').map_or(netloc, |(_, host)| host);
+    let host = match host.strip_prefix('[') {
+        Some(address) => address.split(']').next(),
+        None => host.split(':').next(),
+    };
+    let host = host.unwrap_or_default().to_lowercase();
+    if host.is_empty() {
+        return url.into();
+    }
     let path = parts.filter(|part| !part.is_empty()).collect::<Vec<_>>();
     match path.as_slice() {
-        [] => host.into(),
+        [] => host,
         [one] => format!("{host}/{one}"),
         many => format!("{host}/…/{}", many[many.len() - 1]),
     }

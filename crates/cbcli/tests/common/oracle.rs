@@ -4,10 +4,14 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
-const PIN: &str = "fcdc6b83870db7791602c9866eb8ec6fedec2421";
+const PIN: &str = "520cb935125e3ed26f654a6f5978736f15a79c9d";
 // Recording always uses PIN. Replay may use a reviewed older tree while
 // independent suites move to the current Python revision.
-const REPLAY_PINS: &[&str] = &[PIN, "7a3aa98ffb12d28af038aab77113b62b2bfed486"];
+const REPLAY_PINS: &[&str] = &[
+    PIN,
+    "fcdc6b83870db7791602c9866eb8ec6fedec2421",
+    "7a3aa98ffb12d28af038aab77113b62b2bfed486",
+];
 const ZONE: &str = "UTC";
 
 fn accepts_revision(revision: &str, writing: bool) -> bool {
@@ -724,6 +728,20 @@ pub fn job_output(mut output: Observed) -> Observed {
 
 #[allow(dead_code)]
 pub fn job_case(home: &Home, args: &[&str], must_serve: bool, label: &str) {
+    job_case_renamed(home, args, must_serve, label, &[]);
+}
+
+/// [`job_case`] for output that names a command renamed after its record was
+/// made. Native output that already equals the record stays; otherwise each
+/// (new, recorded) pair is put back before the comparison.
+#[allow(dead_code)]
+pub fn job_case_renamed(
+    home: &Home,
+    args: &[&str],
+    must_serve: bool,
+    label: &str,
+    renamed: &[(&str, &str)],
+) {
     let key = next_case();
     let inputs = careerbrew_day::sha256_hex(&json!(portable_args(home, args)).to_string());
     let case = answer(&key, json!([start(home, args), label]), || {
@@ -733,9 +751,18 @@ pub fn job_case(home: &Home, args: &[&str], must_serve: bool, label: &str) {
     });
     assert_eq!(case["inputs"], inputs, "{key}: stale job arguments");
     if !recording() {
+        let raw = common::observe(home, args, &Side::Native);
+        let mut native = job_output(raw.clone());
+        if case["python"] != result(&native) {
+            let mut before = raw;
+            for (new, recorded) in renamed {
+                before.stdout = before.stdout.replace(new, recorded);
+            }
+            native = job_output(before);
+        }
         compare_dispatch(
             &case,
-            &job_output(common::observe(home, args, &Side::Native)),
+            &native,
             if must_serve {
                 Dispatch::Serve
             } else {

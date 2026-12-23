@@ -12,6 +12,8 @@ mod check_steps;
 mod decide;
 mod depvec;
 mod exec_map;
+mod gen_policy_tables;
+mod gen_registry;
 mod hook_checks;
 mod hosted_status;
 mod input_key;
@@ -183,6 +185,12 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         });
     }
+    if args.first().is_some_and(|a| a == "mutate-exercises") {
+        return careerbrew_xtask::mutate_exercises::command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "import-research") {
+        return careerbrew_xtask::import_research::command(&args[1..]);
+    }
     if args == ["ai-coverage"] {
         return careerbrew_xtask::ai_coverage::command(std::path::Path::new("."));
     }
@@ -219,6 +227,12 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "catalog-successor") {
         return catalog_successor_command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "gen-registry") {
+        return gen_registry::command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "gen-policy-tables") {
+        return gen_policy_tables::command(&args[1..]);
     }
     if args == ["python-growth"] {
         return python_growth::command();
@@ -513,6 +527,8 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask python-growth");
     eprintln!("       cargo xtask check-sources | check-stories | ai-coverage | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
+    eprintln!("       cargo xtask mutate-exercises [--root <dir>] [exercise-id ...]");
+    eprintln!("       cargo xtask import-research [--root <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
     eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] (--terms-file <file> | --configured)");

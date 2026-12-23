@@ -5,11 +5,12 @@
 //! app when it answers to the stored token. If the port is free, it starts
 //! the selected backend in the background and records its pid in `day/web.json`.
 //! Then it hands the signed-in link to the browser
-//! (`BROWSER`, then the platform opener). Rare cases refuse (exit 64) and
+//! (`BROWSER`, then the platform opener).
 //! With no web token yet, it writes the first one as Python does, after
 //! every refusal it can know. Python runs the rare cases: an expired,
-//! unreadable or per-run token, a program on the port, a slow tracked server, a missing native build, a server that does not answer
-//! in time, a notification id (marked read first), and a run page.
+//! unreadable or per-run token, a missing native build,
+//! and a run page. A new server
+//! that fails to launch, save its state or respond ends the command here.
 //!
 //! `checkup --offline` runs natively for the usual personal run
 //! (`rust28a_checkup.rs`); every other checkup hands over as below.
@@ -33,7 +34,7 @@ use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{server, token};
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
@@ -42,6 +43,8 @@ use std::time::Duration;
 
 #[path = "rust28a_start.rs"]
 mod start;
+pub use start::run_watcher;
+pub(super) use start::watch_on;
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
@@ -65,8 +68,7 @@ const DEFAULT_PORT: i64 = 8765;
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "open" => open(args, ctx),
-        "notify.open" => notify_open(args, ctx),
+        "open" | "notify.open" => open(name, args, ctx),
         "start" => start::start(args, ctx).or_else(|| handoff(name, args)),
         "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
         "serve" => serve(args, ctx),
@@ -83,13 +85,41 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// `careerbrew open [--view V]`; `--report` refuses.
-fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("report").is_some() {
-        return None;
+/// `careerbrew open [--view V]`, `careerbrew open --report R` and
+/// `careerbrew notify open [id]`. A notification id is marked read before
+/// the browser opens, also when the web app then fails to start, as in Python.
+/// Every refusal comes before that write.
+fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let notify = name == "notify.open";
+    let id = if notify { args.text("id") } else { None };
+    if let Some(report) = args.text("report").filter(|r| !notify && !r.is_empty()) {
+        return open_report(ctx, report);
     }
-    let view = args.text("view").unwrap_or("today");
-    let (port, url) = running_url(ctx, view)?;
+    if let Some(id) = id {
+        super::rust14::readable(ctx, id)?;
+    }
+    let view = match id {
+        Some(id) => format!("notifications/{id}"),
+        None if notify => "notifications".to_owned(),
+        None => args.text("view").unwrap_or("today").to_owned(),
+    };
+    // Prepare the error path before starting a child. Reading terms after
+    // the wait could fail and send a second start to Python.
+    let terms = ctx.say_terms()?;
+    let (port, url) = match started(ctx, &view)? {
+        Ok(found) => found,
+        Err(why) => {
+            // Python marks the notification read before it finds the port held.
+            if let Some(id) = id {
+                // Nothing is handed over after this mark.
+                let _ = careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None);
+            }
+            return Some(start_error(ctx, name, &why, &terms));
+        }
+    };
+    if notify {
+        return notify_open(ctx, id, &view, &url, &terms);
+    }
     if !server::open_browser(&url) {
         return outcome(
             format!(
@@ -98,56 +128,114 @@ fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             1,
         );
     }
-    let shown = if view.is_empty() { "today" } else { view };
-    outcome(
-        format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}\n"),
-        0,
-    )
+    let shown = if view.is_empty() { "today" } else { &view };
+    let line = format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}");
+    let shown = careerbrew_policy::outputs::redact(&line, &terms);
+    outcome(format!("{shown}\n"), 0)
 }
 
-/// `careerbrew notify open` with no id; an id marks it read first, so it refuses.
-fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("id").is_some() {
-        return None;
-    }
-    let (_, url) = running_url(ctx, "notifications")?;
+/// `careerbrew open --report R`: the run page through the web app when it is
+/// built, else the page file. None refuses a page folder or a path that could
+/// read differently from Python.
+fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
+    use crate::registry::Json;
+    let terms = ctx.say_terms()?;
+    let say = |text: String, code| outcome(super::say_text(&text, &terms), code);
+    serve_port(&Context::from_env().ok()?)?;
+    let root = super::unowned::shown_root(ctx)?;
+    let pages = super::unowned::summaries(&super::unowned::reports_folder(ctx))?;
+    // `report.resolve`: `latest`, a page id, or a run name (its newest page).
+    let text = |page: &Json, key: &str| page.get(key).and_then(Json::as_str).map(str::to_owned);
+    let found = pages.iter().find(|page| {
+        wanted == "latest"
+            || text(&page.json, "id").as_deref() == Some(wanted)
+            || text(&page.json, "run").as_deref() == Some(wanted)
+    });
+    let Some(id) = found.and_then(|page| text(&page.json, "id")) else {
+        return say(
+            format!("no run page {wanted} (see: careerbrew report list)"),
+            1,
+        );
+    };
+    let page = format!("{root}/out/reports/{id}.html");
+    let url = if checkout_root()?.join("web/dist/index.html").is_file() {
+        match started(ctx, &format!("reports/{id}"))? {
+            Ok((_, url)) => url,
+            Err(why) => return Some(start_error(ctx, "open", &why, &terms)),
+        }
+    } else {
+        // `Path.as_uri` escapes every other character: Python does that.
+        let plain = |c: char| c.is_ascii_alphanumeric() || "/_.-~".contains(c);
+        if !page.chars().all(plain) {
+            return None;
+        }
+        format!("file://{page}")
+    };
     if !server::open_browser(&url) {
-        return outcome(
-            "could not open a browser here; run `careerbrew notify open` on the machine with your desktop\n"
-                .into(),
+        return say(
+            format!("could not open a browser here; open {page} on the machine with your desktop"),
             1,
         );
     }
-    outcome(
-        "opened the web app in your browser: #/notifications\n".into(),
-        0,
-    )
+    say(format!("opened run page {id} in your browser ({page})"), 0)
 }
 
-/// The configured port and `server.app_url(port, view)`. Under `day/web.lock`
-/// it reuses the tracked server when it answers to the stored, unexpired
-/// token, and otherwise starts one as `server.start_background` does: the
-/// chosen front or Python server, detached, with stderr in `logs/web.log`
-/// and its pid stored in `day/web.json` before the wait. None refuses when
-/// Python must refresh or adopt a token, handle a slow tracked process or
-/// find who owns the port. It also refuses an unavailable launcher or a
-/// server that did not answer within the wait (the
-/// child is stopped and `day/web.json` cleared first, as Python does).
-fn running_url(ctx: &Ctx, view: &str) -> Option<(i64, String)> {
-    running_url_into(ctx, view, &mut false)
+/// `say` redacts the printed id; the link keeps it.
+fn notify_open(
+    ctx: &Ctx,
+    id: Option<&str>,
+    view: &str,
+    url: &str,
+    terms: &[String],
+) -> Option<Outcome> {
+    if let Some(id) = id {
+        careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
+    }
+    let (line, code) = if server::open_browser(url) {
+        (format!("opened the web app in your browser: #/{view}\n"), 0)
+    } else {
+        let again = id.map_or_else(String::new, |id| format!(" {id}"));
+        let line = format!("could not open a browser here; run `careerbrew notify open{again}` on the machine with your desktop\n");
+        (line, 1)
+    };
+    super::said(outcome(line, code)?, terms, super::Said::One)
 }
 
-/// `running_url` for the start: Err(true) when a server was started and
-/// did not answer within the wait (Python raises its RuntimeError there),
-/// Err(false) for every other refusal.
-pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), bool> {
-    let mut timed_out = false;
-    running_url_into(ctx, "", &mut timed_out).ok_or(timed_out)
+/// The running web app's port and address for `view`. A start that failed or
+/// a port another program holds is an error to print, not a refusal: Python
+/// would start a second server.
+fn started(ctx: &Ctx, view: &str) -> Option<Result<(i64, String), String>> {
+    let mut failed = None;
+    if let Some(found) = running_url(ctx, view, &mut failed) {
+        return Some(Ok(found));
+    }
+    Some(Err(failed?))
 }
 
-fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64, String)> {
+fn start_error(ctx: &Ctx, name: &str, why: &str, terms: &[String]) -> Outcome {
+    let mut error = super::rust14::cli_error(ctx, name, "runtimeerror", why);
+    error.stdout = crate::say_lines(&error.stdout, terms);
+    error
+}
+
+fn startup_message(port: i64) -> String {
+    format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)")
+}
+
+/// Err holds the error to print; with none, Python runs the command.
+pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Option<String>> {
+    let mut failed = None;
+    running_url(ctx, "", &mut failed).ok_or(failed)
+}
+
+/// Reuse the tracked server or start one under `day/web.lock`. `failed` says
+/// why the command ends here; it is set before the first write, so a later
+/// failure cannot retry.
+fn running_url(ctx: &Ctx, view: &str, failed: &mut Option<String>) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
+    // Every refusal that can be known comes before the first write.
+    start::web_ready(&vault, ctx, port)?;
     let day = ctx.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = day.join("web.lock");
@@ -157,11 +245,10 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         .open(&lock)
         .ok()?;
     let _held = Held::exclusive(fh)?;
+    let mut expired = false;
     let stored = match token::stored_token(&vault) {
         Some((tok, created)) => {
-            if token::now(&vault) >= token::expires(&vault, created) {
-                return None;
-            }
+            expired = token::now(&vault) >= token::expires(&vault, created);
             Some(tok)
         }
         // A token file that does not read is never overwritten here.
@@ -188,33 +275,57 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
-    let reused = stored
+    // `server._token`: a token past `web_token_max_days` is renewed first.
+    // A running server reads the new one from the file.
+    let stored = if expired {
+        // A hand-over comes before the first write: a server must be able to
+        // start. The port is checked later, with the holder of that port.
+        let port16 = u16::try_from(port).ok()?;
+        background_serve_command(&vault, ctx, port16)?;
+        let tok = write_token(&vault, &ctx.root, "age")?;
+        // The token is written: from here a failure is an error, not a hand-over.
+        *failed = Some(startup_message(i64::from(port16)));
+        Some(tok)
+    } else {
+        stored
+    };
+    let answers = stored
         .as_ref()
-        .filter(|tok| sport != 0 && ping(sport, tok, 2));
+        .filter(|tok| sport != 0 && tracked_answers(sport, spid, tok));
+    // A server of another kind is replaced (#1499).
+    let other = answers.is_some() && other_server(&vault, ctx, field(&state, "kind"), sport, spid)?;
+    if other {
+        // `web_ready` proved that the new Rust server starts; anything else is Python's.
+        stop_answering(spid, sport, stored.as_deref()?)?;
+    }
+    let reused = answers.filter(|_| !other);
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
-        // Python waits longer for a slow tracked pid, or stops what it
-        // finds on the port: both are rare, and Python does them.
-        if sport != 0 && spid != 0 && listening_pids(sport).contains(&spid) {
-            return None;
-        }
         let port16 = u16::try_from(port).ok()?;
-        // lsof may be missing from PATH; the bind sees a busy port anyway.
-        if !listening_pids(port16).is_empty()
-            || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
+        // Every refusal that can be known comes before a stop or a write.
+        let command = background_serve_command(&vault, ctx, port16)?;
+        let kind = wanted_kind(&vault, ctx)?;
+        // The port setting changed: stop the old server too.
+        if sport != 0
+            && sport != port16
+            && listening_pids(sport).contains(&spid)
+            && runs_serve(spid)
         {
+            stop_servers(ctx, &[spid], sport);
+        }
+        let tracked = if sport == port16 { spid } else { 0 };
+        if let Err(why) = clear_port(ctx, port16, tracked) {
+            *failed = Some(why);
             return None;
         }
+        // From the token write onward a retry can repeat a side effect.
+        *failed = Some(startup_message(i64::from(port16)));
         let tok = match stored {
             Some(tok) => tok,
-            None => {
-                // Every refusal that can be known comes before the write.
-                background_serve_command(&vault, ctx, port16)?;
-                write_first_token(&vault, &ctx.root)?
-            }
+            None => write_token(&vault, &ctx.root, "first")?,
         };
-        start_server(&vault, ctx, &state_path, port16, &tok, timed_out)?
+        start_server(&vault, command, kind, &state_path, port16, &tok)?
     };
     if !view.is_empty() {
         let (base, frag) = url.split_once('#').unwrap_or((&url, ""));
@@ -223,8 +334,97 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     Some((port, url))
 }
 
-/// `server._write_token(token_urlsafe(32), "first")`; never printed.
-fn write_first_token(vault: &Context, root: &std::path::Path) -> Option<String> {
+/// `server._wanted_server`: whether a start launches the Rust server now.
+fn wanted_native(vault: &Context, ctx: &Ctx) -> Option<bool> {
+    Some(
+        rust_server(&token::settings(vault)?)?
+            && !ctx.team_defaults_present()
+            && checkout_root()?.join("web/dist/index.html").is_file(),
+    )
+}
+
+/// The kind of server a start launches now, as `day/web.json` saves it:
+/// the rule of Python's `server.wanted_kind`.
+pub(super) fn wanted_kind(vault: &Context, ctx: &Ctx) -> Option<&'static str> {
+    Some(if wanted_native(vault, ctx)? {
+        "native"
+    } else {
+        "python"
+    })
+}
+
+/// True when the tracked server is not the kind a start launches and its pid
+/// holds the port, so that the stop can be proven.
+pub(super) fn other_server(
+    vault: &Context,
+    ctx: &Ctx,
+    kind: Option<&Canon>,
+    port: u16,
+    pid: i64,
+) -> Option<bool> {
+    let wanted = wanted_kind(vault, ctx)?;
+    Some(
+        !matches!(kind, Some(Canon::Str(kind)) if kind == wanted)
+            && listening_pids(port).contains(&pid),
+    )
+}
+
+/// The holders of 127.0.0.1:`port`: only they can answer a ping there.
+fn answering_pids(port: u16) -> Vec<i64> {
+    lsof_pids(&[&["-i4TCP@127.0.0.1:", &port.to_string()].concat()])
+}
+
+/// Stops the tracked server, only while its pid still answers the token.
+fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
+    if !(answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
+        return None;
+    }
+    for signal in ["-TERM", "-KILL"] {
+        let _ = Command::new("/bin/kill")
+            .args([signal, &pid.to_string()])
+            .output();
+        for _ in 0..50 {
+            if !listening_pids(port).contains(&pid) {
+                return Some(());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    None
+}
+
+/// The tracked server's ping. A busy machine can make it slow: while its pid
+/// still listens, wait as long as Python does, so open tabs keep their server.
+pub(super) fn tracked_answers(port: u16, pid: i64, tok: &str) -> bool {
+    ping(port, tok, 2) || (pid != 0 && listening_pids(port).contains(&pid) && ping(port, tok, 10))
+}
+
+/// True when the server a start launches answers on a spare port. The trial
+/// and its children are stopped again; nothing is written.
+pub(super) fn starts_on_a_spare_port(vault: &Context, ctx: &Ctx, tok: &str) -> bool {
+    let Some(port) = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|probe| probe.local_addr())
+        .ok()
+        .map(|addr| addr.port())
+    else {
+        return false;
+    };
+    let Some(mut child) = background_serve_command(vault, ctx, port)
+        .and_then(|cmd| spawn_server(cmd, std::process::Stdio::null()))
+    else {
+        return false;
+    };
+    let answered = answers_in_time(&mut child, port, tok);
+    // `setsid` made the trial the leader of its own group.
+    let _ = Command::new("/bin/kill")
+        .args(["-KILL", "--", &format!("-{}", child.id())])
+        .output();
+    let _ = child.wait();
+    answered
+}
+
+/// `server._write_token(token_urlsafe(32), reason)`; never printed.
+fn write_token(vault: &Context, root: &std::path::Path, reason: &str) -> Option<String> {
     let tok = server::token_urlsafe();
     let created = token::local_now(vault)
         .format("%Y-%m-%dT%H:%M:%S%:z")
@@ -240,39 +440,24 @@ fn write_first_token(vault: &Context, root: &std::path::Path) -> Option<String> 
             ]),
         )
         .ok()?;
-    emit_fields(root, "web.token", &[("status", text("first"))]);
+    emit_fields(root, "web.token", &[("status", text(reason))]);
     Some(tok)
 }
 
 /// `server.START_WAIT_SECONDS`.
 const START_WAIT: Duration = Duration::from_secs(20);
 
-/// The start half of `server.start_background` for the selected backend.
-fn start_server(
-    vault: &Context,
-    ctx: &Ctx,
-    state_path: &std::path::Path,
-    port: u16,
-    tok: &str,
-    timed_out: &mut bool,
-) -> Option<String> {
+/// Starts the selected server, detached.
+fn spawn_server(mut cmd: Command, errors: std::process::Stdio) -> Option<std::process::Child> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
-    let mut cmd = background_serve_command(vault, ctx, port)?;
-    let logs = ctx.root.join("logs");
-    std::fs::create_dir_all(&logs).ok()?;
-    let log = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(logs.join("web.log"))
-        .ok()?;
     extern "C" {
         fn setsid() -> std::ffi::c_int;
     }
     cmd.env_remove("CAREERBREW_SERVE_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(log);
+        .stderr(errors);
     // SAFETY: setsid is async-signal-safe; it runs in the child between fork
     // and exec, as Python's `start_new_session=True` does.
     unsafe {
@@ -283,7 +468,42 @@ fn start_server(
             Ok(())
         });
     }
-    let mut child = cmd.spawn().ok()?;
+    cmd.spawn().ok()
+}
+
+/// True when the server answers the token before it ends or the wait does.
+fn answers_in_time(child: &mut std::process::Child, port: u16, tok: &str) -> bool {
+    let deadline = std::time::Instant::now() + START_WAIT;
+    while std::time::Instant::now() < deadline {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return false;
+        }
+        if ping(port, tok, 1) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+/// The start half of `server.start_background` for the selected backend.
+fn start_server(
+    vault: &Context,
+    cmd: Command,
+    kind: &str,
+    state_path: &std::path::Path,
+    port: u16,
+    tok: &str,
+) -> Option<String> {
+    use std::process::Stdio;
+    let logs = vault.root.join("logs");
+    std::fs::create_dir_all(&logs).ok()?;
+    let log = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(logs.join("web.log"))
+        .ok()?;
+    let mut child = spawn_server(cmd, Stdio::from(log))?;
     let pair = |pid: i64| {
         Canon::Map(vec![
             (Canon::Str("pid".into()), Canon::Int(pid.into())),
@@ -291,6 +511,7 @@ fn start_server(
                 Canon::Str("port".into()),
                 Canon::Int(i64::from(port).into()),
             ),
+            (Canon::Str("kind".into()), Canon::Str(kind.into())),
         ])
     };
     if vault
@@ -302,30 +523,117 @@ fn start_server(
         let _ = child.wait();
         return None;
     }
-    let deadline = std::time::Instant::now() + START_WAIT;
-    while std::time::Instant::now() < deadline {
-        if matches!(child.try_wait(), Ok(Some(_))) {
-            break;
-        }
-        if ping(port, tok, 1) {
-            return Some(format!("http://127.0.0.1:{port}/#token={tok}"));
-        }
-        std::thread::sleep(Duration::from_millis(100));
+    if answers_in_time(&mut child, port, tok) {
+        return Some(format!("http://127.0.0.1:{port}/#token={tok}"));
     }
     let _ = child.kill();
     let _ = child.wait();
     let _ = vault
         .store()
         .write_json(state_path, &Canon::Map(Vec::new()));
-    *timed_out = true;
     None
+}
+
+/// `server.stop_untracked(port)`: stops the careerbrew servers of this user on
+/// `port` that nothing tracks, and the `tracked` one that no longer answers
+/// (0 for none). Err says why the port stays taken.
+fn clear_port(ctx: &Ctx, port: u16, tracked: i64) -> Result<(), String> {
+    let own = i64::from(std::process::id());
+    let holders: Vec<i64> = listening_pids(port)
+        .into_iter()
+        .filter(|pid| *pid != own)
+        .collect();
+    if !holders.is_empty() {
+        let answers = answers_as_careerbrew(port);
+        // SAFETY: getuid has no preconditions.
+        let user = unsafe { libc::getuid() }.to_string();
+        let mine = lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
+        let (ours, others): (Vec<i64>, Vec<i64>) = holders.into_iter().partition(|pid| {
+            (answers || *pid == tracked) && mine.contains(pid) && runs_serve(*pid)
+        });
+        if !others.is_empty() {
+            let pids: Vec<String> = others.iter().map(i64::to_string).collect();
+            return Err(format!(
+                "the web app cannot start on port {port}: pid {} uses it and is not a careerbrew server (fix: careerbrew config set serve_port <free port>, or stop that program)",
+                pids.join(", ")
+            ));
+        }
+        stop_servers(ctx, &ours, port);
+    }
+    // `lsof` may be missing from PATH, or the holder another user's. The
+    // server's own socket options: a closed connection of the stopped server
+    // does not hold the port.
+    server::bind(port)
+        .map(drop)
+        .map_err(|_| startup_message(i64::from(port)))
+}
+
+/// Stops these careerbrew servers and writes Python's `web.untracked` row.
+fn stop_servers(ctx: &Ctx, pids: &[i64], port: u16) {
+    stop_pids(pids, port);
+    emit_fields(
+        &ctx.root,
+        "web.untracked",
+        &[
+            ("status", Canon::Str("stopped".into())),
+            ("count", Canon::Int(pids.len().into())),
+        ],
+    );
+}
+
+/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
+fn runs_serve(pid: i64) -> bool {
+    let command = match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
+        // macOS has no `/proc`.
+        Err(_) => Command::new("/bin/ps")
+            .args(["-o", "command=", "-p", &pid.to_string()])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default(),
+    };
+    let words: Vec<_> = command.split_whitespace().collect();
+    words.windows(2).any(|pair| {
+        let name = pair[0].rsplit('/').next().unwrap_or_default();
+        pair[1] == "serve" && matches!(name, "careerbrew" | "careerbrew-native" | "web-component")
+    })
+}
+
+/// The answer every careerbrew server gives a ping with no token.
+fn answers_as_careerbrew(port: u16) -> bool {
+    exchange(port, "", 2)
+        .is_some_and(|(code, body)| code == "401" && body.contains("missing or wrong token"))
+}
+
+/// `server._stop`: SIGTERM, then SIGKILL, until none of `pids` listens.
+fn stop_pids(pids: &[i64], port: u16) {
+    for signal in ["-TERM", "-KILL"] {
+        for pid in pids {
+            let _ = Command::new("/bin/kill")
+                .args([signal, &pid.to_string()])
+                .output();
+        }
+        for _ in 0..30 {
+            let held = listening_pids(port);
+            if !pids.iter().any(|pid| held.contains(pid)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
 }
 
 /// `server.listening_pids`: pids that listen on TCP `port` (lsof); empty
 /// when lsof is missing or finds none.
 fn listening_pids(port: u16) -> Vec<i64> {
+    lsof_pids(&[&format!("-iTCP:{port}")])
+}
+
+fn lsof_pids(select: &[&str]) -> Vec<i64> {
     let Ok(out) = Command::new("lsof")
-        .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
+        .args(["-nP", "-t"])
+        .args(select)
+        .arg("-sTCP:LISTEN")
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
@@ -368,11 +676,22 @@ fn serve_port(vault: &Context) -> Option<i64> {
 
 /// `server._ping`: GET /api/ping with the token answers 200 and `{"ok": true}`.
 fn ping(port: u16, tok: &str, secs: u64) -> bool {
+    exchange(port, tok, secs).is_some_and(|(code, body)| {
+        code.starts_with('2')
+            && body
+                .split_whitespace()
+                .collect::<String>()
+                .contains("\"ok\":true")
+    })
+}
+
+/// One `GET /api/ping`: the status code and the body.
+fn exchange(port: u16, tok: &str, secs: u64) -> Option<(String, String)> {
     let Ok(mut stream) = TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_secs(secs),
     ) else {
-        return false;
+        return None;
     };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(secs)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(secs)));
@@ -380,35 +699,26 @@ fn ping(port: u16, tok: &str, secs: u64) -> bool {
         "GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {tok}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
     );
     if stream.write_all(request.as_bytes()).is_err() {
-        return false;
+        return None;
     }
     let mut answer = Vec::new();
     if stream.read_to_end(&mut answer).is_err() && answer.is_empty() {
-        return false;
+        return None;
     }
     let text = String::from_utf8_lossy(&answer);
-    let Some((head, body)) = text.split_once("\r\n\r\n") else {
-        return false;
-    };
-    let status_ok = head
-        .lines()
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .is_some_and(|code| code.starts_with('2'));
-    let compact = body.split_whitespace().collect::<String>();
-    status_ok && compact.contains("\"ok\":true")
+    let (head, body) = text.split_once("\r\n\r\n")?;
+    let code = head.lines().next()?.split_whitespace().nth(1)?;
+    Some((code.to_owned(), body.to_owned()))
 }
 
-/// An exclusive `flock` on `day/web.lock`, released on drop. A lock another
-/// process holds refuses instead of waiting.
+/// An exclusive `flock` on `day/web.lock`, released on drop. It waits for
+/// another start, as Python's `_web_lock` does.
 struct Held(File);
 
 impl Held {
     fn exclusive(fh: File) -> Option<Self> {
-        match fh.try_lock() {
-            Ok(()) => Some(Held(fh)),
-            Err(TryLockError::WouldBlock) | Err(TryLockError::Error(_)) => None,
-        }
+        fh.lock().ok()?;
+        Some(Held(fh))
     }
 }
 
@@ -481,6 +791,8 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let port = args.int("port").unwrap_or(DEFAULT_PORT);
     if let Some(mut front) = native_serve_command(port, ctx) {
+        // `exec` replaces this process, so `main` cannot count it (#1682).
+        crate::handovers::record("serve", false);
         let _ = front.exec();
     }
     serve_here(port, ctx);
@@ -585,6 +897,8 @@ fn serve_here(port: i64, ctx: &Ctx) -> Option<()> {
     // Python ends with 0 on Ctrl-C and by the signal on SIGTERM.
     server::exit_on_signals(&[2]);
     state.start_asks_warmer();
+    // The server ends by a signal, so `main` cannot count it (#1682).
+    crate::handovers::record("serve", false);
     server::run(listener, state);
     std::process::exit(0)
 }
@@ -654,7 +968,15 @@ fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
     let argv = handoff_argv(name, args)?;
     let python = python()?;
-    let _failed = Command::new(python)
+    // This process is replaced, so `main` cannot count the call (#1682).
+    crate::handovers::record(name, true);
+    let mut child = Command::new(python);
+    if std::env::var("CAREERBREW_NATIVE_REASON").as_deref() == Ok("1") {
+        child
+            .env("CAREERBREW_PYTHON_HANDOFF", name)
+            .env_remove("CAREERBREW_NATIVE_REASON");
+    }
+    let _failed = child
         .arg("-m")
         .arg("careerbrew")
         .args(argv)

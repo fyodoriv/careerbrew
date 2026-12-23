@@ -17,13 +17,13 @@
 //! handler. A reader whose lines do not show where one text ends refuses
 //! when a term matches across two lines.
 //!
-//! `jobs` and `prep` are personal-only: on a corporate machine Python raises
-//! `RoleError` and logs `cli.error`, so those runs refuse. Every refusal comes
+//! Personal commands return the role error on a corporate machine. Public
+//! research on that role stays with Python. Every handover comes
 //! before any write. YAML is written only where it is built from plain
 //! words this module checks (the first story); any other YAML write stays
 //! Python, as the vault emitter indents lists differently from
 //! `yaml.safe_dump`.
-use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone_name};
+use super::rust18::{emit, ok, py_now, py_now_utc, same_repo, zone_name};
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
@@ -67,8 +67,8 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !personal(ctx) {
-        return None;
+    if corporate(ctx)? {
+        return role_error(ctx, name);
     }
     // Read before any write: a refusal here leaves the home as it was.
     let terms = ctx.say_terms()?;
@@ -109,12 +109,24 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     super::said(out, &terms, how)
 }
 
-/// `machine.guard(group)` passes: the role reads as personal. A truthy
-/// `machine.yaml` that is not a mapping crashes `machine.info()` in Python.
-/// Shared with `rust28b2` (`indie run`).
+/// Read the role once, without creating a key on an uncertain handover.
+pub(super) fn corporate(ctx: &Ctx) -> Option<bool> {
+    let info = super::rust18::peek_map_yaml(&ctx.root.join("machine.yaml"))?;
+    match info.get("role") {
+        Some(role) => Some(role.as_str()? == "corporate"),
+        None => Some(false),
+    }
+}
+
+/// Public research has no personal-only rule, so keep its existing handover.
+pub(super) fn role_error(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    let group = name.split('.').next()?;
+    let message = careerbrew_setup::machine::guard_decision(group, "corporate")?;
+    ctx.python_error(name, "roleerror", &message)
+}
+
 pub(super) fn personal(ctx: &Ctx) -> bool {
-    read_map_yaml(&ctx.root.join("machine.yaml")).is_some()
-        && careerbrew_setup::machine::role().is_ok_and(|role| role != "corporate")
+    corporate(ctx) == Some(false)
 }
 
 struct Io<'a> {
@@ -595,7 +607,7 @@ fn research_stale(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     if !rows.is_empty() {
         out.push_str(
-            "re-check with the browser-research skill, then rerun scripts/import-research.py\n",
+            "re-check with the browser-research skill, then rerun cargo xtask import-research\n",
         );
     }
     ok(out, 0)

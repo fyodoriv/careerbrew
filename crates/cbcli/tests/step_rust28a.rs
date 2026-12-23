@@ -1,4 +1,4 @@
-//! rust-28a native handlers: "open" and "notify.open" (no id) against a
+//! rust-28a native handlers: "open" and "notify.open" against a
 //! running web app, with a process-level harness: a free port, the Python
 //! server started once by Python's own `careerbrew open`, a fake browser that
 //! logs each link, and a stop guard that ends the server even when a check
@@ -79,6 +79,32 @@ impl Drop for Server {
         if !pid.is_empty() {
             let _ = Command::new("/bin/kill").arg(&pid).output();
         }
+    }
+}
+
+/// `Server` for the Rust server: it stops a tracked pid only when that pid
+/// runs `careerbrew-native serve` on the test's port, never a seeded one.
+struct RustServer(PathBuf, u16);
+
+impl Drop for RustServer {
+    fn drop(&mut self) {
+        let pid = tracked_pid(&self.0);
+        if command_line(&pid).contains(&format!("careerbrew-native serve --port {}", self.1)) {
+            let _ = Command::new("/bin/kill").arg(&pid).output();
+        }
+    }
+}
+
+/// The command line of `pid`. The Linux runner has no `ps`; macOS has no
+/// `/proc`.
+fn command_line(pid: &str) -> String {
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
+        Err(_) => Command::new("/bin/ps")
+            .args(["-o", "command=", "-p", pid])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default(),
     }
 }
 
@@ -272,6 +298,14 @@ fn open_starts_and_reuses_the_selected_native_front() {
     assert_eq!(first.links, second.links);
     assert!(!first.stdout.contains(TOKEN) && !second.stdout.contains(TOKEN));
     assert!(first.links[0].ends_with(&format!("&token={TOKEN}")));
+
+    std::fs::write(h.data.join("sensitive-terms.txt"), "quillstone\n").unwrap();
+    let viewed = run(&h, &browser, &["open", "--view", "quillstone"], true);
+    assert_eq!(viewed.code, Some(0));
+    assert!(viewed.stdout.ends_with("/#/[REDACTED]\n"));
+    assert!(!viewed.stdout.contains("quillstone"));
+    assert_eq!(viewed.links.len(), 1);
+    assert!(viewed.links[0].contains("/#/quillstone&token="));
 }
 
 /// What one first run leaves behind, with its random token and port masked.
@@ -401,8 +435,7 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     );
     assert_refused(&h, &["open"], "open with no python");
     assert!(!h.data.join("day/web-token.json").exists());
-    // A run page, and a notification id that is marked read first.
-    assert_refused(&h, &["open", "--report", "latest"], "open --report");
+    // A notification id the store does not hold.
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
 }
 
@@ -461,6 +494,14 @@ fn serve_launches_native_only_when_opted_in_with_a_built_front() {
             "python:-m\npython:careerbrew\npython:serve\npython:--port\npython:8799\n".to_owned()
         };
         assert_eq!(result.stdout, portable(expected, &home.aliases));
+        // The count is written before the `exec`, on both sides (#1682).
+        let counted: String =
+            std::fs::read_dir(home.home.join(".local/state/careerbrew/handovers"))
+                .expect("hand-over count")
+                .map(|day| std::fs::read_to_string(day.expect("day file").path()).expect("day"))
+                .collect();
+        let side = if expected_native { "native" } else { "python" };
+        assert_eq!(counted, format!("serve\tpipe\t{side}\n"));
     }
 }
 
@@ -712,8 +753,8 @@ fn get(port: u16, path: &str) -> (String, String) {
     (head.lines().next().unwrap().to_owned(), body.to_owned())
 }
 
-/// The Rust server needs no interpreter to start. Today and Week do, and say
-/// so. It ends as Python's server does: 0 on Ctrl-C, the signal on SIGTERM.
+/// The Rust server needs no interpreter to start or to show Today and Week. A
+/// form only Python reads says so. It ends as Python's server does: 0 on Ctrl-C, the signal on SIGTERM.
 #[test]
 fn the_rust_server_runs_with_no_python() {
     use std::os::unix::process::ExitStatusExt;
@@ -733,10 +774,12 @@ fn the_rust_server_runs_with_no_python() {
         assert!(!body.contains("\"off\""), "a warmer runs: {body}");
         for path in ["/api/today", "/api/week"] {
             let (status, body) = get(port, path);
-            assert!(status.contains("502"), "{path}: {status}");
-            assert!(body.contains("needs Python"), "{path}: {body}");
-            assert!(body.contains("uv sync"), "{path}: {body}");
+            assert!(status.contains("200"), "{path}: {status} {body}");
         }
+        let (status, body) = get(port, "/api/week?days=x");
+        assert!(status.contains("502"), "{status}");
+        assert!(body.contains("needs Python"), "{body}");
+        assert!(body.contains("uv sync"), "{body}");
         let pid = child.0.id().to_string();
         assert!(Command::new("/bin/kill")
             .args([signal, &pid])
@@ -764,44 +807,327 @@ fn open_starts_the_rust_server_over_an_old_pid() {
         ],
     );
     let browser = fake_browser(&h.home);
-    // Stops the tracked server, also when a check below fails.
-    let _server = Server::of(&h);
+    // Stops the started server, also when a check below fails.
+    let _server = RustServer(h.data.clone(), port);
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let pid = tracked_pid(&h.data);
     assert!(!pid.is_empty() && pid != "999999", "{pid}");
     // The command line Python's `is_careerbrew_server` must know as ours.
-    // The Linux runner has no `ps`; macOS has no `/proc`.
-    let seen = match std::fs::read(format!("/proc/{pid}/cmdline")) {
-        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
-        Err(_) => {
-            let out = Command::new("/bin/ps")
-                .args(["-o", "command=", "-p", &pid])
-                .output()
-                .unwrap();
-            String::from_utf8_lossy(&out.stdout).into_owned()
-        }
-    };
+    let seen = command_line(&pid);
     assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
     assert!(get(port, "/api/ping").0.contains("200"));
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);
 }
 
-/// A port another program holds is Python's to explain; nothing is written.
+/// `web_server python` over a running Rust server: the native CLI leaves it to
+/// Python, which replaces it, and reuses it again once the setting is back.
+#[test]
+fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-switch",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    // `lsof` names the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    let pid = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"native\""), "{state}");
+    let settings = h.data.join("settings.yaml");
+    std::fs::write(
+        &settings,
+        format!("serve_port: {port}\nweb_server: python\n"),
+    )
+    .unwrap();
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(64));
+    std::fs::write(&settings, &*setting).unwrap();
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    assert_eq!(tracked_pid(&h.data), pid);
+}
+
+/// With a team plugin both CLIs start the Python server, also under
+/// `web_server native`: a plain `open` saves that kind, not the setting.
+#[test]
+fn open_with_team_defaults_saves_the_kind_that_runs() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-team",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
+        ],
+    );
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    let browser = fake_browser(&h.home);
+    let _server = Server::of(&h);
+    let first = run(&h, &browser, &["open"], true);
+    assert_eq!(first.code, Some(0), "{}", first.stdout);
+    let pid = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"python\""), "{state}");
+    let seen = command_line(&pid);
+    assert!(!seen.contains("careerbrew-native serve"), "{seen}");
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    assert_eq!(tracked_pid(&h.data), pid);
+}
+
+/// `open --view` prints the view through `say`, which redacts the terms.
+#[test]
+fn open_redacts_the_view_it_names() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-redact",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            ("sensitive-terms.txt", "cinderholt\n"),
+        ],
+    );
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open", "--view", "cinderholt"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(out.stdout.contains("#/[REDACTED]"), "{}", out.stdout);
+    assert!(!out.stdout.contains("cinderholt"), "{}", out.stdout);
+}
+
+/// A port another program holds: Python's message, no token and no stop.
 #[test]
 fn open_refuses_a_busy_port_for_the_rust_server() {
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
     let mut h = rust_home("rust28a-busy", vec![("settings.yaml", &*setting), PLAIN]);
-    // With `lsof` to find the holder, then without it: the bind sees it too.
-    for path in [h.path.clone(), "/nonexistent".to_owned()] {
-        h.path = path;
-        assert_refused(&h, &["open"], "busy port");
+    let pid = format!(
+        "pid {} uses it and is not a careerbrew server",
+        std::process::id()
+    );
+    let browser = fake_browser(&h.home);
+    // With `lsof` to name the holder, then without it: the bind sees it too.
+    let cases = [
+        ("/usr/bin:/bin:/usr/sbin".to_owned(), pid.as_str()),
+        ("/nonexistent".to_owned(), "did not start on port"),
+    ];
+    for (path, said) in cases {
+        with_env(&mut h, "PATH", &path);
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(2), "{}", out.stdout);
+        assert!(
+            out.stdout.starts_with("error: the web app "),
+            "{}",
+            out.stdout
+        );
+        assert!(out.stdout.contains(said), "{}", out.stdout);
+        assert!(out.links.is_empty());
         assert!(!h.data.join("day/web-token.json").exists());
         assert!(!h.data.join("day/web.json").exists());
     }
+    // This home is not one the native `start` serves; `step_rust28j` has that case.
+    assert_refused(&h, &["start", "--no-watch", "--no-refresh"], "busy port");
+}
+
+/// Holds the port and gives every request one fixed answer. `tail` ends its
+/// command line. Perl: replay allows no Python process.
+const HOLDER: &str = r#"
+use IO::Socket::INET;
+my $s = IO::Socket::INET->new(
+    LocalAddr => "127.0.0.1", LocalPort => shift, Listen => 5, ReuseAddr => 1
+) or die;
+my $answer = shift;
+$answer =~ s/\|/\r\n/g;
+while (my $c = $s->accept) {
+    sysread($c, my $request, 4096);
+    print $c "HTTP/1.1 $answer";
+    close $c;
+}
+"#;
+
+/// Both checks must pass before a stop: a careerbrew command line alone and
+/// careerbrew's ping answer alone each leave the program running.
+#[test]
+fn open_stops_nothing_that_only_looks_half_like_careerbrew() {
+    let ok = "200 OK|Connection: close||hello";
+    let refusal = "401 Unauthorized|Connection: close||missing or wrong token";
+    let cases: [(&str, &str, &[&str]); 2] = [
+        ("rust28a-half-command", ok, &["careerbrew", "serve"]),
+        ("rust28a-half-answer", refusal, &[]),
+    ];
+    for (id, answer, tail) in cases {
+        let port = free_port();
+        let setting =
+            Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+        let mut holder = Child(
+            Command::new("/usr/bin/perl")
+                .args(["-e", HOLDER, &port.to_string(), answer])
+                .args(tail)
+                .spawn()
+                .unwrap(),
+        );
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let mut h = rust_home(id, vec![("settings.yaml", &*setting), PLAIN]);
+        with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+        let browser = fake_browser(&h.home);
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(2), "{id}: {}", out.stdout);
+        assert!(
+            out.stdout.contains("is not a careerbrew server"),
+            "{id}: {}",
+            out.stdout
+        );
+        assert!(
+            holder.0.try_wait().unwrap().is_none(),
+            "{id}: it was stopped"
+        );
+        assert!(!h.data.join("day/web-token.json").exists(), "{id}");
+    }
+}
+
+/// A careerbrew server that nothing tracks is stopped and replaced (#118).
+#[test]
+fn open_replaces_an_untracked_careerbrew_server() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    // Its own data folder, as a server left by a test run has.
+    let other = rust_home("rust28a-untracked-other", files.clone());
+    let mut left = Command::new(BIN);
+    left.args(["serve", "--port", &port.to_string()]);
+    base(&mut left, &other);
+    let mut left = Child(left.stdout(std::process::Stdio::null()).spawn().unwrap());
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let mut h = rust_home("rust28a-untracked", files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    // The server closes this connection first, so it stays in TIME_WAIT.
+    let (status, _) = get(port, "/api/ping");
+    assert!(status.contains("200"), "{status}");
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(left.0.try_wait().unwrap().is_some(), "the old server runs");
+    assert_eq!(out.links.len(), 1);
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert_eq!(events.matches("\"web.untracked\"").count(), 1, "{events}");
+}
+
+/// A tracked server that leaves the first ping unanswered keeps its place, as
+/// in Python: the start asks again and waits longer.
+#[test]
+fn open_waits_for_a_slow_tracked_server() {
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let pings = std::sync::Arc::new(AtomicUsize::new(0));
+    let seen = pings.clone();
+    std::thread::spawn(move || {
+        for stream in held.incoming() {
+            let Ok(mut stream) = stream else {
+                continue;
+            };
+            let first = seen.fetch_add(1, Ordering::SeqCst) == 0;
+            std::thread::spawn(move || {
+                let _ = stream.read(&mut [0u8; 4096]);
+                if first {
+                    // No answer: wait until the client gives up.
+                    let _ = stream.read(&mut [0u8; 4096]);
+                    return;
+                }
+                let _ =
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"ok\": true}");
+            });
+        }
+    });
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    let mut h = rust_home("rust28a-slow", files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let state = format!(
+        "{{\"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+        std::process::id()
+    );
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(h.data.join("day/web.json"), &state).unwrap();
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert_eq!(out.links.len(), 1);
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("day/web.json")).unwrap(),
+        state
+    );
+    // Before the start: the unanswered ping and the longer one. Under the
+    // lock: one more.
+    assert_eq!(pings.load(Ordering::SeqCst), 3);
+}
+
+/// A tracked server that never answers is stopped and replaced.
+#[test]
+fn open_replaces_a_tracked_server_that_stops_answering() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    let mut h = rust_home("rust28a-hung", files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let mut hung = Command::new(BIN);
+    hung.args(["serve", "--port", &port.to_string()]);
+    base(&mut hung, &h);
+    let mut hung = Child(hung.stdout(std::process::Stdio::null()).spawn().unwrap());
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let pid = hung.0.id();
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(
+        h.data.join("day/web.json"),
+        format!("{{\"pid\": {pid}, \"port\": {port}}}"),
+    )
+    .unwrap();
+    // Stopped, it still holds the port and answers nothing.
+    let stopped = Command::new("/bin/kill")
+        .args(["-STOP", &pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(stopped.success());
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(hung.0.try_wait().unwrap().is_some(), "the hung server runs");
+    assert_eq!(out.links.len(), 1);
 }
 
 /// A foreground `serve` on a taken port: Python takes over where there is
@@ -960,4 +1286,322 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
             "{label}: the started server answers"
         );
     }
+}
+
+/// `web_server native` over a tracked Python server: Python cannot launch the
+/// CLI's own server, so the native `open` stops it and starts the new one.
+#[test]
+fn open_replaces_a_tracked_python_server_with_the_rust_one() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-replace",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    // `lsof` names the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _python = Server::of(&h);
+    let _rust = RustServer(h.data.clone(), port);
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    let old = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"python\""), "{state}");
+
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("{setting}web_server: native\n"),
+    )
+    .unwrap();
+    let again = run(&h, &browser, &["open"], true);
+    assert_eq!(again.code, Some(0), "{}", again.stdout);
+    let new = tracked_pid(&h.data);
+    assert_ne!(new, old);
+    let seen = command_line(&new);
+    assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"native\""), "{state}");
+    assert!(get(port, "/api/ping").0.contains("200"));
+}
+
+/// `notify open <id>` marks the notification read, records `notify.act` and
+/// opens its own view, as `careerbrew.cli` does for a pop-up click. An id the
+/// store does not hold writes nothing and hands over.
+#[test]
+fn notify_open_with_an_id_marks_it_read_and_opens_its_view() {
+    const TOKEN: &str = "synthetic-open-token-0123456789";
+    let port = free_port();
+    let settings = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        vec![
+            ("settings.yaml", &*settings),
+            PLAIN,
+            (
+                "day/web-token.json",
+                r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#,
+            ),
+            (
+                "day/notifications.json",
+                r#"{"items":[{"id":"n1","status":"new","kind":"mention"}],"popups":[]}"#,
+            ),
+        ]
+        .into_boxed_slice(),
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "native-notify-open-id",
+        cli: &[],
+        files,
+    });
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    let _server = Server::of(&h);
+    let state = h.data.join("day/notifications.json");
+    let before = std::fs::read(&state).unwrap();
+
+    assert_refused_unwritten(&h, &["notify", "open", "n2"], "unknown id");
+    assert_eq!(std::fs::read(&state).unwrap(), before);
+
+    // Made here: the refusal check above restores the home folder.
+    let browser = fake_browser(&h.home);
+    let got = run(&h, &browser, &["notify", "open", "n1"], true);
+    assert_eq!(got.code, Some(0), "{}", got.stdout);
+    assert_eq!(
+        got.stdout,
+        "opened the web app in your browser: #/notifications/n1\n"
+    );
+    assert_eq!(
+        got.links,
+        [format!(
+            "http://127.0.0.1:{port}/#/notifications/n1&token={TOKEN}"
+        )]
+    );
+    let stored: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&state).unwrap()).unwrap();
+    assert_eq!(stored["items"][0]["status"], "read");
+    assert_eq!(stored["items"][0]["acted_at"], "2026-11-20T10:00:00+00:00");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert_eq!(events.matches("\"notify.act\"").count(), 1);
+}
+
+/// The printed id goes through `say`; the link keeps it.
+#[test]
+fn notify_open_redacts_the_id_it_prints() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-notify-redact",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            ("sensitive-terms.txt", "cinderholt\n"),
+            (
+                "day/notifications.json",
+                r#"{"items":[{"id":"cinderholt","status":"new","kind":"mention"}],"popups":[]}"#,
+            ),
+        ],
+    );
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["notify", "open", "cinderholt"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert_eq!(
+        out.stdout,
+        "opened the web app in your browser: #/notifications/[REDACTED]\n"
+    );
+    assert!(
+        out.links[0].contains("#/notifications/cinderholt&"),
+        "{:?}",
+        out.links
+    );
+}
+
+/// `BROWSER` with arguments and `%s`, as Python's `webbrowser` reads it.
+#[test]
+fn open_runs_a_browser_command_with_arguments() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-browser-args",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    let (bin, log) = fake_browser(&h.home);
+    std::fs::write(
+        &bin,
+        format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", log.display()),
+    )
+    .unwrap();
+    let _server = RustServer(h.data.clone(), port);
+    let mut cmd = Command::new(BIN);
+    cmd.arg("open");
+    base(&mut cmd, &h);
+    let out = cmd
+        .env("BROWSER", format!("{} --new-tab %s", bin.display()))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    let links = lines(&log);
+    assert_eq!(links.len(), 1, "{links:?}");
+    let start = format!("--new-tab http://127.0.0.1:{port}/#/today&token=");
+    assert!(links[0].starts_with(&start), "{links:?}");
+}
+
+/// A web front that ends during its start: the native command starts it once,
+/// marks the notification read as Python does, and ends with the error.
+#[test]
+fn notify_open_starts_once_when_the_front_stops_during_its_start() {
+    use std::os::unix::fs::PermissionsExt;
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-front-stops",
+        vec![
+            ("settings.yaml", &*setting),
+            PLAIN,
+            NATIVE_TOKEN,
+            (
+                "day/notifications.json",
+                r#"{"items":[{"id":"n1","status":"new","kind":"mention"}],"popups":[]}"#,
+            ),
+        ],
+    );
+    let starts = h._dir.path().join("front-starts");
+    let front = h._dir.path().join("front");
+    std::fs::write(
+        &front,
+        format!("#!/bin/sh\necho start >> '{}'\nexit 3\n", starts.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&front, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+    let browser = fake_browser(&h.home);
+    let got = run(&h, &browser, &["notify", "open", "n1"], true);
+    assert_eq!(got.code, Some(2), "{}", got.stdout);
+    assert!(
+        got.stdout
+            .starts_with("error: the web app did not start on port "),
+        "{}",
+        got.stdout
+    );
+    assert!(got.links.is_empty());
+    assert_eq!(lines(&starts).len(), 1);
+    let stored: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(stored["items"][0]["status"], "read");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap_or_default();
+    assert_eq!(events.matches("\"notify.act\"").count(), 1, "{events}");
+}
+
+/// A tracked server that listens and never answers, with an expired token: with
+/// no web program the command hands over before the renewal; with one it ends
+/// with an error, never a hand-over after the write.
+#[test]
+fn open_never_hands_over_after_it_renews_the_token() {
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let old = r#"{"token":"synthetic-old-token-0123456789","created":"2026-01-01T09:00:00+00:00"}"#;
+    for (id, launcher) in [("rust28a-hung-none", false), ("rust28a-hung-some", true)] {
+        let mut h = rust_home(id, vec![("settings.yaml", &*setting), PLAIN]);
+        with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+        if !launcher {
+            with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/front");
+        }
+        let browser = fake_browser(&h.home);
+        let file = h.data.join("day/web-token.json");
+        std::fs::create_dir_all(h.data.join("day")).unwrap();
+        std::fs::write(&file, old).unwrap();
+        std::fs::write(
+            h.data.join("day/web.json"),
+            format!(
+                "{{\"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+                std::process::id()
+            ),
+        )
+        .unwrap();
+        let out = run(&h, &browser, &["open"], true);
+        assert!(out.links.is_empty());
+        let renewed = std::fs::read_to_string(&file).unwrap() != old;
+        if launcher {
+            assert_eq!(out.code, Some(2), "{}", out.stdout);
+            assert!(
+                out.stdout.starts_with("error: the web app "),
+                "{}",
+                out.stdout
+            );
+            assert!(renewed);
+        } else {
+            assert_eq!(out.code, Some(64), "{}", out.stdout);
+            assert!(!renewed);
+        }
+    }
+}
+
+/// A token past `web_token_max_days` is renewed as `server._token` does, with
+/// With no running server and no web program, the hand-over comes before the
+/// renewal.
+#[test]
+fn open_keeps_an_expired_token_when_no_server_can_start() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-renew-none",
+        vec![("settings.yaml", &*setting), PLAIN],
+    );
+    with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/front");
+    let browser = fake_browser(&h.home);
+    let file = h.data.join("day/web-token.json");
+    let old = r#"{"token":"synthetic-old-token-0123456789","created":"2026-01-01T09:00:00+00:00"}"#;
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    std::fs::write(&file, old).unwrap();
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(64), "{}", out.stdout);
+    assert!(out.stdout.is_empty() && out.links.is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+}
+
+/// and without a running server, and the link carries the new one.
+#[test]
+fn open_renews_an_expired_token() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home("rust28a-renew", vec![("settings.yaml", &*setting), PLAIN]);
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let file = h.data.join("day/web-token.json");
+    let old = r#"{"token":"synthetic-old-token-0123456789","created":"2026-01-01T09:00:00+00:00"}"#;
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    let mut pid = String::new();
+    // First with no server, then over the running one.
+    for round in 1..=2 {
+        std::fs::write(&file, old).unwrap();
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(0), "{round}: {}", out.stdout);
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let token = saved["token"].as_str().unwrap();
+        assert_ne!(token, "synthetic-old-token-0123456789");
+        assert!(saved["created"]
+            .as_str()
+            .unwrap()
+            .starts_with("2026-11-20T"));
+        assert!(out.links[0].ends_with(&format!("token={token}")), "{round}");
+        if round == 2 {
+            assert_eq!(tracked_pid(&h.data), pid);
+        }
+        pid = tracked_pid(&h.data);
+    }
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    let renewed = events
+        .lines()
+        .filter(|row| row.contains("\"web.token\"") && row.contains("\"age\""))
+        .count();
+    assert_eq!(renewed, 2, "{events}");
 }

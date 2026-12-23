@@ -26,6 +26,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
+use std::io::Write;
 use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
@@ -235,6 +236,67 @@ pub(crate) fn daylog_get(ctx: &Context) -> Option<Vec<u8>> {
         .output()
         .ok()?;
     out.status.success().then_some(out.stdout)
+}
+
+/// `POST /api/inbox/*` and `/api/inbox-group/*`, by the `careerbrew-native`
+/// beside this binary. None (no such binary, or it refuses) hands the request
+/// to Python. Any other failure may have written, so it answers 500.
+pub(crate) fn inbox_post(ctx: &Context, path: &str, body: &str) -> Option<Answer> {
+    let native = std::env::current_exe()
+        .ok()?
+        .with_file_name("careerbrew-native");
+    let mut child = std::process::Command::new(native)
+        .args(["__web-inbox", path])
+        .env("CAREERBREW_HOME", &ctx.root)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    // The text goes through stdin, so `ps` never shows it. The child reads all
+    // of it before anything else: a failed write means nothing was decided.
+    let sent = child
+        .stdin
+        .take()
+        .is_some_and(|mut pipe| pipe.write_all(body.as_bytes()).is_ok());
+    if !sent {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    inbox_answer(child.wait_with_output())
+}
+
+/// What the finished child says. It read the whole body, so it may have
+/// written: only its own refusal forwards, and a lost answer is an error.
+pub fn inbox_answer(out: std::io::Result<std::process::Output>) -> Option<Answer> {
+    let lost = || {
+        Some(Err((
+            500,
+            "the inbox command failed; check it before you repeat it".into(),
+        )))
+    };
+    let Ok(out) = out else {
+        return lost();
+    };
+    // `careerbrew_cli::UNSUPPORTED`: refused before any write.
+    if out.status.code() == Some(64) {
+        return None;
+    }
+    let answer = out
+        .status
+        .success()
+        .then(|| String::from_utf8(out.stdout).ok())
+        .flatten()
+        .and_then(|text| {
+            let (status, rest) = text.split_once('\n')?;
+            Some((status.parse::<u16>().ok()?, rest.to_owned()))
+        });
+    Some(match answer {
+        Some((200, body)) => Ok(J::Raw(body)),
+        Some(error) => Err(error),
+        None => return lost(),
+    })
 }
 
 // ---------- /api/daylog/<day> ----------

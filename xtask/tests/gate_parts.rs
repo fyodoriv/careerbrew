@@ -1,0 +1,1651 @@
+//! The hosted gate runs in parallel parts (docs/ci.md, "Parallel parts").
+//! `CHECK_STEPS` makes scripts/check.sh run only the steps it names, and
+//! `E2E_SHARD=i/n` makes scripts/e2e.sh run one share of the story files.
+//! These tests prove that the parts of the workflow together run every gate
+//! step and every story file exactly once, so a split can never drop a check.
+
+use regex::Regex;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::{env, fs};
+use yaml_rust2::{Yaml, YamlLoader};
+
+const CI: &str = "ci.yml";
+const NIGHTLY: &str = "macos-nightly.yml";
+/// A run on one of these events must never wait for a macOS runner (#880).
+const PR_PATH: [&str; 3] = ["pull_request", "push", "merge_group"];
+// The account's repos share 5 macOS slots (issue #1030). Each repo starts its
+// scheduled macOS runs in its own UTC hour: agentbrew 05, careerbrew 07,
+// dotfiles 09.
+const MACOS_START_HOUR: &str = "7";
+const MACOS_MAX_SLOTS: i64 = 2;
+const HEAVY: [&str; 6] = ["checks", "e2e-1", "e2e-2", "native", "native-cli", "xtask"];
+const OSES: [&str; 2] = ["linux", "macos"];
+
+// ---------- reading workflows ----------
+
+fn root() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+}
+
+fn yaml(text: &str) -> Yaml {
+    YamlLoader::load_from_str(text).unwrap().remove(0)
+}
+
+fn workflow(name: &str) -> Yaml {
+    yaml(&fs::read_to_string(root().join(".github/workflows").join(name)).unwrap())
+}
+
+/// A called workflow, named as `uses` names it.
+fn called(uses: &str) -> Yaml {
+    yaml(&fs::read_to_string(root().join(uses)).unwrap())
+}
+
+fn workflows() -> Vec<(String, Yaml)> {
+    let mut names: Vec<String> = fs::read_dir(root().join(".github/workflows"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.ends_with(".yml") || n.ends_with(".yaml"))
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|n| (n.clone(), workflow(&n)))
+        .collect()
+}
+
+fn text(node: &Yaml) -> &str {
+    node.as_str().unwrap_or_else(|| panic!("no text: {node:?}"))
+}
+
+fn list(node: &Yaml) -> &[Yaml] {
+    node.as_vec().map_or(&[], Vec::as_slice)
+}
+
+fn keys(node: &Yaml) -> Vec<String> {
+    node.as_hash()
+        .map(|h| h.keys().map(|k| text(k).to_owned()).collect())
+        .unwrap_or_default()
+}
+
+fn values(node: &Yaml) -> Vec<&Yaml> {
+    node.as_hash()
+        .map(|h| h.values().collect())
+        .unwrap_or_default()
+}
+
+fn words(node: &Yaml) -> Vec<String> {
+    list(node).iter().map(|v| text(v).to_owned()).collect()
+}
+
+fn to_json(node: &Yaml) -> Value {
+    match node {
+        Yaml::String(s) => json!(s),
+        Yaml::Boolean(b) => json!(b),
+        Yaml::Integer(n) => json!(n),
+        Yaml::Array(items) => Value::Array(items.iter().map(to_json).collect()),
+        Yaml::Hash(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (text(k).to_owned(), to_json(v)))
+                .collect::<Map<_, _>>(),
+        ),
+        _ => Value::Null,
+    }
+}
+
+/// Every string inside a YAML value: a runner label may hide in a list, a
+/// matrix, or a `with` input.
+fn strings(node: &Yaml) -> Vec<String> {
+    match node {
+        Yaml::String(s) => vec![s.clone()],
+        Yaml::Hash(map) => map
+            .iter()
+            .flat_map(|(k, v)| strings(k).into_iter().chain(strings(v)))
+            .collect(),
+        Yaml::Array(items) => items.iter().flat_map(strings).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn triggers(flow: &Yaml) -> BTreeSet<String> {
+    match &flow["on"] {
+        Yaml::String(one) => BTreeSet::from([one.clone()]),
+        list @ Yaml::Array(_) => words(list).into_iter().collect(),
+        other => keys(other).into_iter().collect(),
+    }
+}
+
+fn set(items: &[&str]) -> BTreeSet<String> {
+    items.iter().map(|s| (*s).to_owned()).collect()
+}
+
+/// The part matrix of each OS: Linux in the pull-request workflow, macOS in
+/// the nightly one.
+fn part_jobs(os: &str) -> (&'static str, &'static [&'static str]) {
+    if os == "linux" {
+        (CI, &["linux", "linux-rust"])
+    } else {
+        (NIGHTLY, &["macos"])
+    }
+}
+
+fn parts(os: &str) -> Vec<Yaml> {
+    let (file, names) = part_jobs(os);
+    let flow = workflow(file);
+    names
+        .iter()
+        .flat_map(|name| list(&flow["jobs"][*name]["strategy"]["matrix"]["part"]).to_vec())
+        .collect()
+}
+
+fn part_name(part: &Yaml) -> String {
+    text(&part["name"]).to_owned()
+}
+
+fn part_steps(part: &Yaml) -> Vec<&str> {
+    text(&part["steps"]).split_whitespace().collect()
+}
+
+fn named_step<'a>(job: &'a Yaml, key: &str, value: &str) -> &'a Yaml {
+    list(&job["steps"])
+        .iter()
+        .find(|s| s[key].as_str() == Some(value))
+        .unwrap_or_else(|| panic!("no step with {key} {value}"))
+}
+
+fn ci_step(job: &str, name: &str) -> Yaml {
+    named_step(&workflow(CI)["jobs"][job], "name", name).clone()
+}
+
+// ---------- macOS runners ----------
+
+/// The ids of jobs that could ask for a macOS runner on a pull request, push
+/// or merge group.
+fn macos_on_pr_path(flow: &Yaml) -> Vec<String> {
+    if !triggers(flow).iter().any(|t| PR_PATH.contains(&t.as_str())) {
+        return Vec::new();
+    }
+    let mut bad = Vec::new();
+    for name in keys(&flow["jobs"]) {
+        let job = &flow["jobs"][name.as_str()];
+        // The runner, the matrix that may feed it, and the inputs of a
+        // called workflow.
+        let mut seen: Vec<String> = ["runs-on", "strategy", "with"]
+            .iter()
+            .flat_map(|k| strings(&job[*k]))
+            .collect();
+        let uses = job["uses"].as_str().unwrap_or("");
+        if uses.starts_with("./") {
+            for inner in values(&called(uses)["jobs"]) {
+                // The called workflow takes its runner from an input
+                // (checked above) or names one itself.
+                let runner = &inner["runs-on"];
+                if !runner
+                    .as_str()
+                    .is_some_and(|r| r.starts_with("${{ inputs."))
+                {
+                    seen.extend(strings(runner));
+                    seen.extend(strings(&inner["strategy"]));
+                }
+            }
+        }
+        // A remote reusable workflow's runner cannot be checked: refused.
+        if seen.iter().any(|s| s.to_lowercase().contains("macos"))
+            || (!uses.is_empty() && !uses.starts_with("./"))
+        {
+            bad.push(name);
+        }
+    }
+    bad
+}
+
+#[test]
+fn no_pr_or_push_job_names_a_macos_runner() {
+    // CI is Linux only (issue #880): the account has 5 macOS slots, and PR
+    // runs queued for hours behind them.
+    for (name, flow) in workflows() {
+        assert!(
+            macos_on_pr_path(&flow).is_empty(),
+            "{name} runs macOS on a pull request or push"
+        );
+    }
+}
+
+#[test]
+fn the_macos_check_catches_every_way_to_ask_for_a_mac() {
+    for case in [
+        "on: [pull_request]\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on:\n  push:\n    branches: [main]\njobs:\n  a:\n    runs-on: [self-hosted, macOS]\n",
+        "on: merge_group\njobs:\n  a:\n    strategy:\n      matrix:\n        os: [ubuntu-24.04, macos-latest]\n    runs-on: ${{ matrix.os }}\n",
+        "on: push\njobs:\n  a:\n    uses: ./.github/workflows/gate-part.yml\n    with:\n      os: macos-15\n",
+        "on: pull_request\njobs:\n  a:\n    uses: someone/repo/.github/workflows/x.yml@0123456789abcdef0123456789abcdef01234567\n",
+    ] {
+        assert_eq!(macos_on_pr_path(&yaml(case)), ["a"], "{case}");
+    }
+}
+
+#[test]
+fn the_macos_check_leaves_linux_and_nightly_jobs_alone() {
+    let linux = "on: pull_request\njobs:\n  a:\n    uses: ./.github/workflows/gate-part.yml\n    with:\n      os: ubuntu-24.04\n";
+    let nightly = "on:\n  schedule:\n    - cron: '0 0 * * *'\n  workflow_dispatch:\njobs:\n  a:\n    runs-on: macos-15\n";
+    assert!(macos_on_pr_path(&yaml(linux)).is_empty());
+    assert!(macos_on_pr_path(&yaml(nightly)).is_empty());
+}
+
+#[test]
+fn the_nightly_macos_workflow_never_runs_on_a_pull_request_or_push() {
+    let flow = workflow(NIGHTLY);
+    assert_eq!(triggers(&flow), set(&["schedule", "workflow_dispatch"]));
+    assert_eq!(
+        flow["concurrency"]["cancel-in-progress"].as_bool(),
+        Some(true)
+    );
+}
+
+/// Jobs that may take a macOS slot: a named macOS runner, or a runner from a
+/// matrix built at run time.
+fn macos_jobs(flow: &Yaml) -> Vec<String> {
+    keys(&flow["jobs"])
+        .into_iter()
+        .filter(|name| {
+            let job = &flow["jobs"][name.as_str()];
+            let dynamic = job["strategy"]["matrix"].as_str().is_some()
+                && strings(&job["runs-on"])
+                    .iter()
+                    .any(|s| s.contains("matrix."));
+            dynamic
+                || ["runs-on", "strategy", "with"]
+                    .iter()
+                    .flat_map(|k| strings(&job[*k]))
+                    .any(|s| s.to_lowercase().contains("macos"))
+        })
+        .collect()
+}
+
+/// Why a workflow with a macOS job could crowd the 5 shared slots; empty when
+/// it cannot.
+fn macos_slot_problems(flow: &Yaml) -> Vec<String> {
+    let jobs = macos_jobs(flow);
+    if jobs.is_empty() {
+        return Vec::new();
+    }
+    let mut problems = Vec::new();
+    let group = flow["concurrency"]["group"].as_str().unwrap_or("");
+    if flow["concurrency"]["cancel-in-progress"].as_bool() != Some(true)
+        || !group.contains("github.ref")
+        || group.contains("run_id")
+    {
+        problems.push("concurrency: a newer run of the same ref must cancel the older one".into());
+    }
+    for entry in list(&flow["on"]["schedule"]) {
+        let mut fields = text(&entry["cron"]).split_whitespace();
+        let (minute, hour) = (fields.next().unwrap(), fields.next().unwrap());
+        if hour != MACOS_START_HOUR || minute.parse::<u32>().map_or(true, |m| m % 2 == 0) {
+            problems.push(format!(
+                "schedule {minute} {hour}: start at an odd minute of 07"
+            ));
+        }
+    }
+    let input = Regex::new(r"^\$\{\{ inputs\.\w+ && 2 \|\| \d+ \}\}$").unwrap();
+    for name in jobs {
+        let strategy = &flow["jobs"][name.as_str()]["strategy"];
+        if strategy.is_badvalue() {
+            continue;
+        }
+        let limit = &strategy["max-parallel"];
+        let bounded = limit.as_i64().is_some_and(|n| n <= MACOS_MAX_SLOTS)
+            || limit.as_str().is_some_and(|s| input.is_match(s));
+        if !bounded {
+            problems.push(format!(
+                "{name}: max-parallel must keep one run at 2 macOS slots"
+            ));
+        }
+    }
+    problems
+}
+
+#[test]
+fn every_macos_workflow_stays_inside_its_share_of_the_slots() {
+    let mut seen = BTreeSet::new();
+    for (name, flow) in workflows() {
+        assert_eq!(macos_slot_problems(&flow), Vec::<String>::new(), "{name}");
+        if !macos_jobs(&flow).is_empty() {
+            seen.insert(name);
+        }
+    }
+    for name in [NIGHTLY, "noise-floor.yml", "migration-measure.yml"] {
+        assert!(seen.contains(name), "{seen:?}");
+    }
+}
+
+#[test]
+fn the_slot_check_catches_each_way_to_crowd_the_macos_slots() {
+    for case in [
+        "on: workflow_dispatch\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.run_id }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.ref }}-${{ github.run_id }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on:\n  schedule:\n    - cron: '0 7 * * *'\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on:\n  schedule:\n    - cron: '23 4 * * *'\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    runs-on: macos-15\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    strategy:\n      matrix:\n        os: [macos-15]\n    runs-on: ${{ matrix.os }}\n",
+        "on: workflow_dispatch\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    strategy:\n      max-parallel: 3\n      matrix: ${{ fromJSON(needs.p.outputs.m) }}\n    runs-on: ${{ matrix.os }}\n",
+    ] {
+        assert_eq!(macos_slot_problems(&yaml(case)).len(), 1, "{case}");
+    }
+}
+
+#[test]
+fn the_slot_check_accepts_a_bounded_run_and_ignores_linux() {
+    let bounded = "on:\n  schedule:\n    - cron: '23 7 * * *'\n  workflow_dispatch:\nconcurrency:\n  group: x-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  a:\n    strategy:\n      max-parallel: ${{ inputs.macos && 2 || 256 }}\n      matrix:\n        os: [ubuntu-24.04, macos-15]\n    runs-on: ${{ matrix.os }}\n";
+    let linux =
+        "on:\n  schedule:\n    - cron: '0 4 * * *'\njobs:\n  a:\n    runs-on: ubuntu-24.04\n";
+    assert!(macos_slot_problems(&yaml(bounded)).is_empty());
+    assert!(macos_slot_problems(&yaml(linux)).is_empty());
+}
+
+// ---------- the shape of the workflows ----------
+
+#[test]
+fn a_release_run_queues_and_is_never_cancelled_halfway() {
+    let release = workflow("release-on-need.yml");
+    assert_eq!(
+        release["concurrency"]["cancel-in-progress"].as_bool(),
+        Some(false)
+    );
+}
+
+#[test]
+fn push_ci_replaces_pending_runs_and_lets_running_runs_finish() {
+    let concurrency = &workflow(CI)["concurrency"];
+    assert_eq!(
+        text(&concurrency["group"]),
+        "ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.run_id }}"
+    );
+    assert_eq!(
+        text(&concurrency["cancel-in-progress"]),
+        "${{ github.event_name != 'push' }}"
+    );
+}
+
+#[test]
+fn pr_jobs_use_linux_only_and_cancel_superseded_runs() {
+    for (name, flow) in workflows() {
+        if !triggers(&flow).contains("pull_request") {
+            continue;
+        }
+        let mut pull = json!({"branches": ["main"]});
+        if name == CI {
+            pull["types"] = json!(["opened", "synchronize", "reopened", "ready_for_review"]);
+        }
+        assert_eq!(to_json(&flow["on"]["pull_request"]), pull, "{name}");
+        assert_eq!(words(&flow["on"]["push"]["branches"]), ["main"], "{name}");
+        if name != CI {
+            assert_eq!(
+                flow["concurrency"]["cancel-in-progress"].as_bool(),
+                Some(true),
+                "{name}"
+            );
+        }
+        assert!(
+            text(&flow["concurrency"]["group"]).contains("github.event.pull_request.number"),
+            "{name}"
+        );
+        for job in values(&flow["jobs"]) {
+            let runner = match job["uses"].as_str() {
+                None => text(&job["runs-on"]).to_owned(),
+                Some(uses) => {
+                    let inner = called(uses);
+                    if uses == "./.github/workflows/public-readiness.yml" {
+                        assert_eq!(keys(&inner["jobs"]), ["public-readiness"]);
+                        text(&inner["jobs"]["public-readiness"]["runs-on"]).to_owned()
+                    } else {
+                        assert_eq!(uses, "./.github/workflows/gate-part.yml");
+                        assert_eq!(keys(&inner["jobs"]), ["part"]);
+                        let part = &inner["jobs"]["part"];
+                        assert_eq!(text(&part["runs-on"]), "${{ inputs.os }}");
+                        assert!(part["strategy"].is_badvalue());
+                        text(&job["with"]["os"]).to_owned()
+                    }
+                }
+            };
+            assert_eq!(runner, "ubuntu-24.04", "{name}");
+        }
+    }
+}
+
+#[test]
+fn both_oses_run_their_parts_through_the_one_part_workflow() {
+    for os in OSES {
+        let (file, names) = part_jobs(os);
+        let flow = workflow(file);
+        for name in names {
+            let job = &flow["jobs"][*name];
+            let runner = if os == "linux" {
+                "ubuntu-24.04"
+            } else {
+                "macos-15"
+            };
+            assert_eq!(text(&job["with"]["os"]), runner);
+            assert_eq!(text(&job["uses"]), "./.github/workflows/gate-part.yml");
+        }
+    }
+}
+
+#[test]
+fn linux_reuses_compiled_dependencies_with_a_manual_control() {
+    let flow = workflow(CI);
+    assert_eq!(
+        flow["on"]["workflow_dispatch"]["inputs"]["rust_cache"]["default"].as_bool(),
+        Some(true)
+    );
+    let linux = &flow["jobs"]["linux"];
+    let cached = text(&linux["with"]["rust_cache"]);
+    assert_eq!(
+        cached,
+        text(&flow["jobs"]["linux-rust"]["with"]["rust_cache"])
+    );
+    assert_eq!(
+        cached,
+        "${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}"
+    );
+    let part = called(text(&linux["uses"]));
+    assert_eq!(
+        part["on"]["workflow_call"]["inputs"]["rust_cache"]["default"].as_bool(),
+        Some(false)
+    );
+    let cache = named_step(
+        &part["jobs"]["part"],
+        "name",
+        "Cache compiled Rust dependencies",
+    );
+    assert_eq!(
+        text(&cache["if"]),
+        "${{ inputs.rust_cache && !inputs.cold }}"
+    );
+    assert_eq!(
+        cache["with"]["cache-workspace-crates"].as_bool(),
+        Some(false)
+    );
+    assert_eq!(text(&cache["with"]["env-vars"]), "ImageOS ImageVersion");
+    assert_eq!(
+        text(&cache["with"]["key"]),
+        "${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}"
+    );
+    assert_eq!(
+        text(&cache["with"]["save-if"]),
+        "${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+    );
+}
+
+#[test]
+fn cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch() {
+    for (file, job, cache_id) in [
+        ("gate-part.yml", "part", "cargo-cache"),
+        ("gate-part.yml", "part", "playwright-cache"),
+        ("public-readiness.yml", "public-readiness", "cargo-cache"),
+    ] {
+        let flow = workflow(file);
+        let job = &flow["jobs"][job];
+        let restore = named_step(job, "id", cache_id);
+        let key = format!("${{{{ steps.{cache_id}.outputs.cache-primary-key }}}}");
+        let save = list(&job["steps"])
+            .iter()
+            .find(|s| {
+                s["uses"]
+                    .as_str()
+                    .is_some_and(|u| u.starts_with("actions/cache/save@"))
+                    && s["with"]["key"].as_str() == Some(key.as_str())
+            })
+            .unwrap();
+        assert!(text(&restore["uses"]).starts_with("actions/cache/restore@"));
+        assert!(!restore["if"].as_str().unwrap_or("").contains("github.ref"));
+        let condition = text(&save["if"]);
+        for wanted in [
+            "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+                .to_owned(),
+            format!("steps.{cache_id}.outputs.cache-primary-key != ''"),
+            format!("steps.{cache_id}.outputs.cache-hit != 'true'"),
+        ] {
+            assert!(condition.contains(&wanted), "{file} {cache_id}: {wanted}");
+        }
+        assert!(
+            !restore["with"]["path"].is_badvalue(),
+            "{file} {cache_id}: path"
+        );
+        assert_eq!(
+            to_json(&save["with"]["path"]),
+            to_json(&restore["with"]["path"])
+        );
+    }
+}
+
+#[test]
+fn only_workspace_test_parts_skip_the_release_build() {
+    let skipping = |os: &str| -> BTreeSet<String> {
+        parts(os)
+            .iter()
+            .filter(|p| p["skip_release"].as_bool() == Some(true))
+            .map(part_name)
+            .collect()
+    };
+    assert_eq!(skipping("linux"), set(&["native", "native-cli"]));
+    assert_eq!(skipping("macos"), set(&["native-2"]));
+    let flag = "${{ matrix.part.skip_release == true }}";
+    let job = &workflow(CI)["jobs"]["linux-rust"];
+    assert_eq!(text(&job["with"]["skip_release"]), flag);
+    let nightly = &workflow(NIGHTLY)["jobs"]["macos"];
+    assert_eq!(text(&nightly["with"]["skip_release"]), flag);
+    let flow = called(text(&job["uses"]));
+    assert_eq!(
+        flow["on"]["workflow_call"]["inputs"]["skip_release"]["default"].as_bool(),
+        Some(false)
+    );
+    let setup = named_step(&flow["jobs"]["part"], "name", "Setup (scripts/setup.sh)");
+    assert_eq!(
+        text(&setup["env"]["SETUP_SKIP_RELEASE"]),
+        "${{ inputs.skip_release && '1' || '0' }}"
+    );
+}
+
+/// Every step name in scripts/check.sh, once each.
+fn gate_steps() -> BTreeSet<String> {
+    let body = fs::read_to_string(root().join("scripts/check.sh")).unwrap();
+    let code: Vec<&str> = body
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or(""))
+        .collect();
+    let code = code.join("\n");
+    Regex::new(r"step ([a-z0-9-]+) ")
+        .unwrap()
+        .captures_iter(&code)
+        .filter(|c| {
+            let before = code[..c.get(0).unwrap().start()].chars().next_back();
+            !before.is_some_and(|b| b.is_alphanumeric() || "_#-".contains(b))
+        })
+        .map(|c| c[1].to_owned())
+        .collect()
+}
+
+#[test]
+fn the_parts_run_every_gate_step_exactly_once() {
+    // The JavaScript-only steps (a root package.json) never run here; evals
+    // run only with CHECK_EVALS=1.
+    let mut expected = gate_steps();
+    expected.remove("evals");
+    for os in OSES {
+        let mut seen: Vec<String> = Vec::new();
+        for part in parts(os) {
+            let names = part_steps(&part);
+            if names.contains(&"e2e") {
+                // e2e runs in every e2e shard; the shards split its stories.
+                assert_eq!(names, ["e2e"], "an e2e part runs only e2e");
+                continue;
+            }
+            // The Rust selection test checks the extra parts.
+            if names == ["rust-test"] && part_name(&part) != "native" {
+                continue;
+            }
+            seen.extend(names.iter().map(|n| (*n).to_owned()));
+        }
+        seen.push("e2e".into());
+        let unique: BTreeSet<String> = seen.iter().cloned().collect();
+        assert_eq!(seen.len(), unique.len(), "{os}: a step runs in two parts");
+        assert_eq!(unique, expected, "{os}");
+    }
+}
+
+#[test]
+fn the_e2e_parts_name_every_shard_once() {
+    for os in OSES {
+        let mut shards: Vec<String> = parts(os)
+            .iter()
+            .filter(|p| part_steps(p).contains(&"e2e"))
+            .map(|p| text(&p["shard"]).to_owned())
+            .collect();
+        shards.sort();
+        let totals: BTreeSet<&str> = shards
+            .iter()
+            .map(|s| s.split_once('/').unwrap().1)
+            .collect();
+        assert_eq!(totals.len(), 1, "{shards:?}");
+        let n: usize = totals.into_iter().next().unwrap().parse().unwrap();
+        let wanted: Vec<String> = (1..=n).map(|i| format!("{i}/{n}")).collect();
+        assert_eq!(shards, wanted);
+    }
+}
+
+#[test]
+fn each_os_has_one_required_check_name_that_waits_for_all_its_parts() {
+    let ci = workflow(CI);
+    let nightly = workflow(NIGHTLY);
+    let linux = &ci["jobs"]["gate-linux"];
+    let macos = &nightly["jobs"]["nightly-macos"];
+    assert_eq!(
+        words(&linux["needs"]),
+        ["readiness", "marker", "linux", "linux-rust"]
+    );
+    assert_eq!(text(&macos["name"]), "nightly (macos-15)");
+    assert_eq!(words(&macos["needs"]), ["macos", "transport-repeat"]);
+    for job in [linux, macos] {
+        assert!(text(&job["if"]).contains("!cancelled()"));
+        assert!(list(&job["steps"])
+            .iter()
+            .any(|s| s["run"].as_str().unwrap_or("").contains("= success ]")));
+    }
+    for name in ["linux", "linux-rust"] {
+        let condition = text(&ci["jobs"][name]["if"]);
+        assert!(condition.contains("github.event_name != 'pull_request'"));
+        assert!(condition.contains("needs.readiness.result == 'success'"));
+        assert!(condition.contains("needs.readiness.outputs.docs_only == 'false'"));
+        assert_eq!(
+            condition.contains("needs.readiness.outputs.web_only == 'false'"),
+            name == "linux-rust"
+        );
+    }
+    let names = |job: &str| -> BTreeSet<String> {
+        list(&ci["jobs"][job]["strategy"]["matrix"]["part"])
+            .iter()
+            .map(part_name)
+            .collect()
+    };
+    assert_eq!(names("linux"), set(&["checks", "e2e-1", "e2e-2"]));
+    assert_eq!(names("linux-rust"), set(&["native", "native-cli", "xtask"]));
+}
+
+#[test]
+fn only_linux_checks_uses_four_pytest_workers() {
+    let with_jobs: Vec<(String, i64)> = parts("linux")
+        .iter()
+        .filter(|p| !p["unit_jobs"].is_badvalue())
+        .map(|p| (part_name(p), p["unit_jobs"].as_i64().unwrap()))
+        .collect();
+    assert_eq!(with_jobs, [("checks".to_owned(), 4)]);
+    let linux = &workflow(CI)["jobs"]["linux"];
+    assert_eq!(
+        text(&linux["with"]["unit_jobs"]),
+        "${{ matrix.part.unit_jobs || 2 }}"
+    );
+    let nightly = &workflow(NIGHTLY)["jobs"]["macos"];
+    assert!(nightly["with"]["unit_jobs"].is_badvalue());
+    let part = called(text(&linux["uses"]));
+    assert_eq!(
+        part["on"]["workflow_call"]["inputs"]["unit_jobs"]["default"].as_i64(),
+        Some(2)
+    );
+    assert_eq!(text(&part["env"]["UNIT_JOBS"]), "${{ inputs.unit_jobs }}");
+}
+
+// ---------- the shell of the workflow steps ----------
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+fn write(path: &Path, body: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, body).unwrap();
+}
+
+fn executable(path: &Path, body: &str) {
+    write(path, body);
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn bash(script: &str, dir: &Path, vars: &[(&str, &str)]) -> Output {
+    Command::new("bash")
+        .args(["-ec", script])
+        .current_dir(dir)
+        .envs(vars.iter().copied())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn pr_diff_classifies_both_sides_of_every_path() {
+    type Case = (&'static [&'static str], &'static [&'static str], [bool; 2]);
+    let cases: [Case; 10] = [
+        (&[], &[], [false, false]),
+        (&[], &["README.md", "docs/nested/guide.md"], [true, false]),
+        (&[], &["code\nREADME.md"], [false, false]),
+        (
+            &[],
+            &["web/src/app.ts", "web/code\nsrc/cli.rs"],
+            [false, true],
+        ),
+        (&[], &["src/code\nweb/app.ts"], [false, false]),
+        (&[], &["README.md", "web/src/app.ts"], [false, false]),
+        (&[], &["src/cli.rs", "web/src/app.ts"], [false, false]),
+        (&["outside.ts"], &["web/app.ts"], [false, false]),
+        (&["web/app.ts"], &["outside.ts"], [false, false]),
+        (&["web/app.ts"], &[], [false, true]),
+    ];
+    let readiness = workflow("public-readiness.yml");
+    let job = &readiness["jobs"]["public-readiness"];
+    assert_eq!(
+        text(&readiness["on"]["workflow_call"]["outputs"]["web_only"]["value"]),
+        "${{ jobs.public-readiness.outputs.web_only }}"
+    );
+    assert_eq!(
+        text(&job["outputs"]["web_only"]),
+        "${{ steps.paths.outputs.web_only }}"
+    );
+    let paths = text(&named_step(job, "id", "paths")["run"]);
+    for (before, after, [docs, web]) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        git(dir, &["init", "-q"]);
+        let commit = |files: &[&str]| {
+            for name in files {
+                write(&dir.join(name), "test data");
+            }
+            git(dir, &["add", "-A"]);
+            git(dir, &["commit", "--allow-empty", "-qm", "fixture"]);
+        };
+        commit(before);
+        let base = git(dir, &["rev-parse", "HEAD"]);
+        for name in before {
+            fs::remove_file(dir.join(name)).unwrap();
+        }
+        commit(after);
+        let output = dir.join("output");
+        let target = output.to_str().unwrap();
+        let temp_dir = dir.to_str().unwrap();
+        let mut vars = vec![
+            ("BASE", base.as_str()),
+            ("GITHUB_OUTPUT", target),
+            ("RUNNER_TEMP", temp_dir),
+        ];
+        let got = bash(paths, dir, &vars);
+        assert!(got.status.success(), "{after:?}: {got:?}");
+        assert_eq!(
+            fs::read_to_string(&output).unwrap(),
+            format!("docs_only={docs}\nweb_only={web}\n"),
+            "{before:?} {after:?}"
+        );
+        fs::remove_file(&output).unwrap();
+        vars[0].1 = "missing-tree";
+        assert!(!bash(paths, dir, &vars).status.success());
+        assert!(!output.exists());
+    }
+}
+
+fn summary_passes(vars: &[(&str, &str)]) -> bool {
+    let step = ci_step("gate-linux", "Require the selected checks");
+    bash(text(&step["run"]), root(), vars).status.success()
+}
+
+#[test]
+fn required_linux_summary_checks_the_selected_parts() {
+    // event, readiness, docs only, web only, checks, rust, passes
+    for (event, ready, docs, web, checks, rust, passes) in [
+        (
+            "pull_request",
+            "success",
+            "true",
+            "false",
+            "skipped",
+            "skipped",
+            true,
+        ),
+        (
+            "pull_request",
+            "success",
+            "false",
+            "true",
+            "success",
+            "skipped",
+            true,
+        ),
+        (
+            "pull_request",
+            "success",
+            "false",
+            "false",
+            "success",
+            "success",
+            true,
+        ),
+        (
+            "pull_request",
+            "failure",
+            "true",
+            "false",
+            "skipped",
+            "skipped",
+            false,
+        ),
+        (
+            "pull_request",
+            "skipped",
+            "false",
+            "false",
+            "success",
+            "success",
+            false,
+        ),
+        (
+            "pull_request",
+            "success",
+            "",
+            "",
+            "skipped",
+            "skipped",
+            false,
+        ),
+        (
+            "pull_request",
+            "success",
+            "false",
+            "",
+            "success",
+            "skipped",
+            false,
+        ),
+        (
+            "pull_request",
+            "success",
+            "true",
+            "true",
+            "skipped",
+            "skipped",
+            false,
+        ),
+        (
+            "pull_request",
+            "success",
+            "false",
+            "false",
+            "success",
+            "skipped",
+            false,
+        ),
+        (
+            "pull_request",
+            "success",
+            "false",
+            "false",
+            "success",
+            "failure",
+            false,
+        ),
+        (
+            "pull_request",
+            "success",
+            "false",
+            "true",
+            "failure",
+            "skipped",
+            false,
+        ),
+        (
+            "pull_request",
+            "success",
+            "false",
+            "true",
+            "cancelled",
+            "skipped",
+            false,
+        ),
+        ("push", "skipped", "", "", "success", "success", true),
+        ("push", "skipped", "", "", "success", "skipped", false),
+        ("schedule", "skipped", "", "", "success", "success", true),
+        (
+            "workflow_dispatch",
+            "skipped",
+            "",
+            "",
+            "success",
+            "success",
+            true,
+        ),
+    ] {
+        let got = summary_passes(&[
+            ("EVENT", event),
+            ("GATED", ""),
+            ("READY", ready),
+            ("DOCS", docs),
+            ("WEB", web),
+            ("RESULT", checks),
+            ("RUST_RESULT", rust),
+        ]);
+        assert_eq!(got, passes, "{event} {ready} {docs} {web} {checks} {rust}");
+    }
+}
+
+// ---------- which jobs each event runs ----------
+
+/// The subset of a GitHub expression that ci.yml uses. A missing property is
+/// null, which equals "" as in Actions; `&&` and `||` return values.
+struct Expr<'a> {
+    tokens: Vec<String>,
+    at: usize,
+    context: &'a Value,
+}
+
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+impl Expr<'_> {
+    fn take(&mut self, token: &str) -> bool {
+        let found = self.tokens.get(self.at).is_some_and(|t| t == token);
+        self.at += usize::from(found);
+        found
+    }
+
+    fn or(&mut self) -> Value {
+        let mut left = self.and();
+        while self.take("||") {
+            let right = self.and();
+            if !truthy(&left) {
+                left = right;
+            }
+        }
+        left
+    }
+
+    fn and(&mut self) -> Value {
+        let mut left = self.compare();
+        while self.take("&&") {
+            let right = self.compare();
+            if truthy(&left) {
+                left = right;
+            }
+        }
+        left
+    }
+
+    fn compare(&mut self) -> Value {
+        let left = self.unary();
+        let negate = if self.take("==") {
+            false
+        } else if self.take("!=") {
+            true
+        } else {
+            return left;
+        };
+        let right = self.unary();
+        let same = match (&left, &right) {
+            (Value::Null, Value::String(s)) | (Value::String(s), Value::Null) => s.is_empty(),
+            _ => left == right,
+        };
+        Value::Bool(same != negate)
+    }
+
+    fn unary(&mut self) -> Value {
+        if self.take("!") {
+            let value = self.unary();
+            return Value::Bool(!truthy(&value));
+        }
+        if self.take("(") {
+            let value = self.or();
+            assert!(self.take(")"), "{:?}", self.tokens);
+            return value;
+        }
+        let token = self.tokens[self.at].clone();
+        self.at += 1;
+        if let Some(quoted) = token.strip_prefix('\'') {
+            return json!(quoted.trim_end_matches('\''));
+        }
+        match token.as_str() {
+            "true" => json!(true),
+            "false" => json!(false),
+            "cancelled" => {
+                assert!(self.take("(") && self.take(")"));
+                json!(false)
+            }
+            path => path
+                .split('.')
+                .fold(self.context, |node, key| &node[key])
+                .clone(),
+        }
+    }
+}
+
+fn expr(source: &str, context: &Value) -> Value {
+    let source = source.trim();
+    let source = source.strip_prefix("${{").unwrap_or(source);
+    let source = source.strip_suffix("}}").unwrap_or(source);
+    let token = Regex::new(r"'[^']*'|\|\||&&|==|!=|!|\(|\)|[A-Za-z0-9_.-]+").unwrap();
+    let mut parsed = Expr {
+        tokens: token
+            .find_iter(source)
+            .map(|m| m.as_str().to_owned())
+            .collect(),
+        at: 0,
+        context,
+    };
+    let value = parsed.or();
+    assert_eq!(parsed.at, parsed.tokens.len(), "{source}");
+    value
+}
+
+/// The part jobs one run starts, and the name of its summary check (None: no
+/// summary).
+fn run_of(
+    event: &str,
+    draft: Option<bool>,
+    part: Option<&str>,
+    hit: Option<&str>,
+) -> (BTreeSet<String>, Option<String>) {
+    let ci = workflow(CI);
+    let jobs = &ci["jobs"];
+    let pull = draft.map_or(json!({}), |d| json!({"draft": d}));
+    let readiness = if event == "pull_request" {
+        json!({"result": "success", "outputs": {"docs_only": "false", "web_only": "false"}})
+    } else {
+        json!({"result": "skipped"})
+    };
+    let mut context = json!({
+        "github": {"event_name": event, "event": {"pull_request": pull}},
+        "inputs": part.map_or(json!({}), |p| json!({"part": p})),
+        "needs": {
+            "readiness": readiness,
+            "marker": {"outputs": hit.map_or(json!({}), |h| json!({"hit": h}))},
+        },
+    });
+    let holds = |node: &Yaml, context: &Value| truthy(&expr(text(node), context));
+    let mut started = BTreeSet::new();
+    for name in ["quick", "record-steps", "proof"] {
+        if holds(&jobs[name]["if"], &context) {
+            started.insert(name.to_owned());
+        }
+    }
+    for name in ["linux", "linux-rust"] {
+        if !holds(&jobs[name]["if"], &context) {
+            continue;
+        }
+        for entry in list(&jobs[name]["strategy"]["matrix"]["part"]) {
+            context["matrix"] = json!({"part": to_json(entry)});
+            let selected = &jobs[name]["with"]["selected"];
+            if selected.is_badvalue() || holds(selected, &context) {
+                started.insert(part_name(entry));
+            }
+        }
+    }
+    let summary = &jobs["gate-linux"];
+    if !holds(&summary["if"], &context) {
+        return (started, None);
+    }
+    let name = text(&summary["name"]);
+    let name = if name.contains("${{") {
+        expr(name, &context).as_str().unwrap().to_owned()
+    } else {
+        name.to_owned()
+    };
+    (started, Some(name))
+}
+
+fn whole_gate() -> (BTreeSet<String>, Option<String>) {
+    (set(&HEAVY), Some("local-gate".into()))
+}
+
+#[test]
+fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
+    assert_eq!(
+        run_of("pull_request", Some(true), None, None),
+        (set(&["quick"]), None)
+    );
+    let ci = workflow(CI);
+    // Even if GitHub listed the skipped summary, its name on a draft is not
+    // the required one.
+    let draft = json!({"github": {"event_name": "pull_request", "event": {"pull_request": {"draft": true}}}});
+    assert_ne!(
+        expr(text(&ci["jobs"]["gate-linux"]["name"]), &draft),
+        json!("local-gate")
+    );
+    assert!(values(&ci["jobs"])
+        .iter()
+        .all(|job| job["name"].as_str() != Some("local-gate")));
+    assert_eq!(
+        text(&ci["jobs"]["quick"]["with"]["steps"])
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        [
+            "docs",
+            "leaks",
+            "format",
+            "lint",
+            "rust-fmt",
+            "rust-inventory"
+        ]
+    );
+}
+
+#[test]
+fn ready_for_review_starts_the_whole_gate() {
+    assert!(words(&workflow(CI)["on"]["pull_request"]["types"])
+        .contains(&"ready_for_review".to_owned()));
+    assert_eq!(
+        run_of("pull_request", Some(false), None, None),
+        whole_gate()
+    );
+}
+
+#[test]
+fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
+    let options = [
+        "all",
+        "checks",
+        "e2e",
+        "native",
+        "native-cli",
+        "xtask",
+        "transport-repeat",
+        "record-steps",
+        "proof",
+    ];
+    for part in &options[1..] {
+        let expected = match *part {
+            "e2e" => set(&["e2e-1", "e2e-2"]),
+            // The repeats are no gate part: the dispatch starts none of them.
+            "transport-repeat" => BTreeSet::new(),
+            other => set(&[other]),
+        };
+        assert_eq!(
+            run_of("workflow_dispatch", None, Some(part), None),
+            (expected, None),
+            "{part}"
+        );
+    }
+    let ci = workflow(CI);
+    assert_eq!(
+        words(&ci["on"]["workflow_dispatch"]["inputs"]["part"]["options"]),
+        options
+    );
+    let part = workflow("gate-part.yml");
+    assert_eq!(text(&part["jobs"]["part"]["if"]), "inputs.selected");
+}
+
+#[test]
+fn a_whole_run_keeps_every_part_and_the_required_name() {
+    for (event, part) in [
+        ("workflow_dispatch", Some("all")),
+        ("schedule", None),
+        ("push", None),
+    ] {
+        assert_eq!(run_of(event, None, part, None), whole_gate(), "{event}");
+    }
+}
+
+#[test]
+fn a_push_with_a_marker_skips_the_heavy_jobs_and_still_reports() {
+    assert_eq!(
+        run_of("push", None, None, Some("true")),
+        (BTreeSet::new(), Some("local-gate".into()))
+    );
+    for (event, gated, result, passes) in [
+        ("push", "true", "skipped", true),
+        ("push", "true", "failure", false),
+        ("push", "false", "skipped", false),
+        ("push", "", "skipped", false),
+        ("schedule", "true", "skipped", false),
+    ] {
+        let got = summary_passes(&[
+            ("EVENT", event),
+            ("GATED", gated),
+            ("RESULT", result),
+            ("RUST_RESULT", result),
+        ]);
+        assert_eq!(got, passes, "{event} {gated} {result}");
+    }
+}
+
+#[test]
+fn the_marker_lookup_runs_everything_when_it_cannot_be_sure() {
+    let step = ci_step("marker", "Look up the marker of this tree");
+    let script = text(&step["run"]);
+    for (changed, reply, hit) in [
+        ("src.txt", "pull", "true"),
+        ("src.txt", "none", "false"),
+        ("src.txt", "branch", "false"),
+        ("src.txt", "longer-key", "false"),
+        ("src.txt", "error", "false"),
+        ("src.txt", "nonsense", "false"),
+        ("Cargo.lock", "pull", "false"),
+        ("crates/x/Cargo.lock", "pull", "false"),
+        ("rust-toolchain.toml", "pull", "false"),
+        ("web/package-lock.json", "pull", "false"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        git(dir, &["init", "-q"]);
+        git(dir, &["commit", "--allow-empty", "-qm", "base"]);
+        let before = git(dir, &["rev-parse", "HEAD"]);
+        write(&dir.join(changed), "test data");
+        git(dir, &["add", changed]);
+        git(dir, &["commit", "-qm", "change"]);
+        // The stub answers like the caches API and runs the step's own
+        // `--jq` filter on that answer.
+        let mut key = format!("gate-ok-{}", git(dir, &["rev-parse", "HEAD^{tree}"]));
+        if reply == "longer-key" {
+            key.push('0');
+        }
+        let branch = if reply == "branch" {
+            "refs/heads/topic"
+        } else {
+            "refs/pull/7/merge"
+        };
+        let entries = if reply == "none" {
+            json!([])
+        } else {
+            json!([{"key": key, "ref": branch}])
+        };
+        let answer = dir.join("answer.json");
+        let body = if reply == "nonsense" {
+            "nonsense".to_owned()
+        } else {
+            json!({"actions_caches": entries}).to_string()
+        };
+        write(&answer, &body);
+        let stub = if reply == "error" {
+            "#!/bin/sh\nexit 1\n".to_owned()
+        } else {
+            format!(
+                "#!/bin/sh\n[ \"$3\" = --jq ] && exec jq -r \"$4\" \"{}\"\nexit 1\n",
+                answer.display()
+            )
+        };
+        executable(&dir.join("bin/gh"), &stub);
+        let path = format!(
+            "{}:{}",
+            dir.join("bin").display(),
+            env::var("PATH").unwrap()
+        );
+        let output = dir.join("output");
+        // A push whose old tip is unknown (a rewritten branch) runs
+        // everything too.
+        let unknown = "0".repeat(40);
+        for (base, expected) in [(before.as_str(), hit), (unknown.as_str(), "false")] {
+            let _ = fs::remove_file(&output);
+            let got = bash(
+                script,
+                dir,
+                &[
+                    ("PATH", path.as_str()),
+                    ("BEFORE", base),
+                    ("REPO", "example/repo"),
+                    ("GITHUB_OUTPUT", output.to_str().unwrap()),
+                ],
+            );
+            assert!(got.status.success(), "{changed} {reply}: {got:?}");
+            assert_eq!(
+                fs::read_to_string(&output).unwrap(),
+                format!("hit={expected}\n"),
+                "{changed} {reply}"
+            );
+        }
+    }
+}
+
+#[test]
+fn only_a_pull_request_that_ran_every_part_saves_the_marker() {
+    let condition = ci_step("gate-linux", "Name the marker of the tested tree");
+    for (event, rust, saves) in [
+        ("pull_request", "success", true),
+        ("pull_request", "skipped", false),
+        ("push", "success", false),
+    ] {
+        let context = json!({
+            "github": {"event_name": event},
+            "needs": {"linux": {"result": "success"}, "linux-rust": {"result": rust}},
+        });
+        assert_eq!(truthy(&expr(text(&condition["if"]), &context)), saves);
+    }
+    assert_eq!(
+        text(&ci_step("gate-linux", "Save the marker")["with"]["key"]),
+        "${{ steps.tree.outputs.key }}"
+    );
+    assert_eq!(
+        to_json(&workflow(CI)["jobs"]["marker"]["permissions"]),
+        json!({"contents": "read", "actions": "read"})
+    );
+}
+
+// ---------- CHECK_STEPS in a tiny repo with stub step scripts ----------
+
+fn check_repo() -> (tempfile::TempDir, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path().join("repo");
+    fs::create_dir_all(repo.join("scripts")).unwrap();
+    fs::copy(
+        root().join("scripts/check.sh"),
+        repo.join("scripts/check.sh"),
+    )
+    .unwrap();
+    executable(
+        &repo.join("scripts/check-docs.sh"),
+        "#!/usr/bin/env bash\necho docs >> ran\n",
+    );
+    executable(
+        &repo.join("scripts/input-key.sh"),
+        "#!/usr/bin/env bash\necho key\n",
+    );
+    git(&repo, &["init", "-q"]);
+    (temp, repo)
+}
+
+/// The environment of this test run without what the outer gate or Cargo set.
+fn gate_command(repo: &Path) -> Command {
+    let mut command = Command::new("bash");
+    command.arg("scripts/check.sh").current_dir(repo);
+    for (name, _) in env::vars_os() {
+        let name = name.to_string_lossy();
+        if name.starts_with("GIT_") || name == "CHECK_EVALS" || name == "CARGO" {
+            command.env_remove(name.as_ref());
+        }
+    }
+    command
+}
+
+fn check(repo: &Path, steps: &str, path: &str) -> (Option<i32>, String, String) {
+    let out = gate_command(repo)
+        .env("CHECK_STEPS", steps)
+        .env("NO_CACHE", "1")
+        .env("CHECK_OFFLINE", "1")
+        .env("PATH", path)
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+fn lines(path: &Path) -> Vec<String> {
+    fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn parallel_rust_parts_run_each_cargo_selection_once() {
+    for os in OSES {
+        let (file, names) = part_jobs(os);
+        let flow = workflow(file);
+        let inputs = &flow["jobs"][*names.last().unwrap()]["with"];
+        assert_eq!(
+            text(&inputs["rust_group"]),
+            if os == "linux" {
+                "${{ matrix.part.rust_group }}"
+            } else {
+                "${{ matrix.part.rust_group || '' }}"
+            }
+        );
+        let (_temp, repo) = check_repo();
+        write(&repo.join("Cargo.toml"), "");
+        executable(
+            &repo.join("cargo"),
+            "#!/bin/sh\ncase \"$1\" in test|nextest) echo \"$*\" >> ran ;; esac\n",
+        );
+        let rust: Vec<Yaml> = parts(os)
+            .into_iter()
+            .filter(|p| part_steps(p).contains(&"rust-test"))
+            .collect();
+        assert_eq!(rust.len(), if os == "linux" { 3 } else { 2 });
+        for part in rust {
+            let status = gate_command(&repo)
+                .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+                .env("CHECK_STEPS", "rust-test")
+                .env("CHECK_EVALS", "0")
+                .env("RUST_TEST_GROUP", part["rust_group"].as_str().unwrap_or(""))
+                .status()
+                .unwrap();
+            assert!(status.success(), "{os} {}", part_name(&part));
+        }
+        let mut expected: Vec<&str> = if os == "linux" {
+            vec![
+                "nextest run -p careerbrew-xtask --no-fail-fast",
+                "test --doc -p careerbrew-xtask",
+                "nextest run -p careerbrew-cli --no-fail-fast",
+                "test --doc -p careerbrew-cli",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
+            ]
+        } else {
+            vec![
+                "test -p careerbrew-xtask",
+                "test --workspace --exclude careerbrew-xtask -- --skip new_user",
+                "test --workspace --exclude careerbrew-xtask -- new_user",
+            ]
+        };
+        expected.sort_unstable();
+        let mut ran = lines(&repo.join("ran"));
+        ran.sort();
+        assert_eq!(ran, expected, "{os}");
+    }
+}
+
+#[test]
+fn check_steps_runs_only_the_named_steps() {
+    let (_temp, repo) = check_repo();
+    let (code, out, err) = check(&repo, "docs", "/usr/bin:/bin");
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert_eq!(lines(&repo.join("ran")), ["docs"]);
+    assert!(out.contains("check.sh: steps docs passed"), "{out}");
+    // The other steps would run cargo or scripts the stub repo does not have.
+    assert!(!format!("{out}{err}").contains("learnings"));
+}
+
+#[test]
+fn check_steps_refuses_a_name_that_is_not_a_step() {
+    let (_temp, repo) = check_repo();
+    let (code, _, err) = check(&repo, "docs unti", "/usr/bin:/bin");
+    assert_eq!(code, Some(1));
+    assert!(err.contains("unti") && err.contains("did not run"), "{err}");
+}
+
+#[test]
+fn a_step_does_not_pass_the_filter_on_to_its_children() {
+    // The hosted checks part ran tests that run check.sh in a scratch repo;
+    // they saw the part's filter and failed.
+    let (_temp, repo) = check_repo();
+    executable(
+        &repo.join("scripts/check-docs.sh"),
+        "#!/usr/bin/env bash\necho \"${CHECK_STEPS-unset}\" >> ran\n",
+    );
+    let (code, out, err) = check(&repo, "docs", "/usr/bin:/bin");
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert_eq!(lines(&repo.join("ran")), ["unset"]);
+}
+
+// ---------- web-unit retries a vitest worker RPC timeout once (#794) ----------
+
+const RPC_TIMEOUT: &str = r#"[vitest-worker]: Timeout calling "fetch" with "test-setup.ts""#;
+
+/// Runs `web-unit` in a repo whose stub `npm` answers each call with the next
+/// (exit code, output) pair. Returns the run and the number of calls.
+fn web_unit(outcomes: [(u8, &str); 2]) -> (Option<i32>, String, String, usize) {
+    let (_temp, repo) = check_repo();
+    fs::create_dir_all(repo.join("web/node_modules")).unwrap();
+    write(&repo.join("web/package.json"), "{}\n");
+    for (number, (code, output)) in outcomes.iter().enumerate() {
+        write(
+            &repo.join(format!("npm-{}", number + 1)),
+            &format!("{output}\n{code}\n"),
+        );
+    }
+    let at = repo.display();
+    executable(
+        &repo.join("bin/npm"),
+        &format!("#!/bin/sh\necho run >> \"{at}/npm-calls\"\nn=$(wc -l < \"{at}/npm-calls\" | tr -d \" \")\nout=$(head -n 1 \"{at}/npm-$n\"); code=$(tail -n 1 \"{at}/npm-$n\")\necho \"$out\"\nexit \"$code\"\n"),
+    );
+    let path = format!("{at}/bin:/usr/bin:/bin");
+    let (code, out, err) = check(&repo, "web-unit", &path);
+    let calls = lines(&repo.join("npm-calls")).len();
+    (code, out, err, calls)
+}
+
+#[test]
+fn web_unit_runs_once_more_after_a_vitest_worker_rpc_timeout() {
+    let (code, out, err, calls) = web_unit([(1, RPC_TIMEOUT), (0, "all tests passed")]);
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert_eq!(calls, 2);
+    assert!(err.contains("running web-unit once more"), "{err}");
+    assert!(out.contains("check.sh: steps web-unit passed"), "{out}");
+}
+
+#[test]
+fn web_unit_never_retries_a_failure_that_is_not_an_rpc_timeout() {
+    let (code, _, err, calls) = web_unit([(1, "FAIL src/live.test.tsx"), (0, "unused")]);
+    assert_eq!(code, Some(1));
+    assert_eq!(calls, 1);
+    assert!(!err.contains("once more"), "{err}");
+}
+
+#[test]
+fn web_unit_fails_when_the_second_run_fails_too() {
+    let (code, _, err, calls) = web_unit([(1, RPC_TIMEOUT), (1, "FAIL src/live.test.tsx")]);
+    assert_eq!(code, Some(1));
+    assert_eq!(calls, 2);
+    assert!(err.contains("step 'web-unit' failed"), "{err}");
+}
+
+// ---------- E2E_SHARD in a tiny repo with stub stories ----------
+
+const STORIES: [(&str, &str); 5] = [
+    ("us-01-heavy.sh", "# e2e: weight: 600"),
+    ("us-02-a.sh", ""),
+    ("us-03-b.sh", "# e2e: weight: 40"),
+    ("us-04-c.sh", ""),
+    ("us-05-d.sh", "# e2e: weight: 90"),
+];
+
+fn e2e_repo(stories: &[(&str, &str)]) -> tempfile::TempDir {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = temp.path();
+    fs::create_dir_all(repo.join("scripts")).unwrap();
+    fs::copy(root().join("scripts/e2e.sh"), repo.join("scripts/e2e.sh")).unwrap();
+    for (name, head) in stories {
+        write(
+            &repo.join("tests/e2e").join(name),
+            &format!("#!/usr/bin/env bash\n{head}\necho {name} >> \"$RAN\"\n"),
+        );
+    }
+    temp
+}
+
+fn ran_file(repo: &Path, shard: &str) -> PathBuf {
+    repo.join(format!("ran-{}", shard.replace('/', "-")))
+}
+
+fn e2e(repo: &Path, shard: &str) -> Output {
+    Command::new("bash")
+        .arg("scripts/e2e.sh")
+        .current_dir(repo)
+        .env("E2E_JOBS", "2")
+        .env("E2E_SHARD", shard)
+        .env("RAN", ran_file(repo, shard))
+        .output()
+        .unwrap()
+}
+
+/// The stories one passing shard ran, sorted.
+fn shard_ran(repo: &Path, shard: &str) -> Vec<String> {
+    let out = e2e(repo, shard);
+    assert!(out.status.success(), "{shard}: {out:?}");
+    let mut ran = lines(&ran_file(repo, shard));
+    ran.sort();
+    ran
+}
+
+#[test]
+fn the_shards_run_every_story_exactly_once() {
+    for n in 1..=3 {
+        let repo = e2e_repo(&STORIES);
+        let mut ran: Vec<String> = (1..=n)
+            .flat_map(|i| shard_ran(repo.path(), &format!("{i}/{n}")))
+            .collect();
+        ran.sort();
+        let wanted: Vec<&str> = STORIES.iter().map(|(name, _)| *name).collect();
+        assert_eq!(ran, wanted, "{n} shards");
+    }
+}
+
+#[test]
+fn the_heaviest_story_gets_a_shard_of_its_own_weight() {
+    let repo = e2e_repo(&STORIES);
+    // 600 is more than all the others together, so shard 1 holds it alone.
+    assert_eq!(shard_ran(repo.path(), "1/2"), ["us-01-heavy.sh"]);
+    assert_eq!(
+        shard_ran(repo.path(), "2/2"),
+        ["us-02-a.sh", "us-03-b.sh", "us-04-c.sh", "us-05-d.sh"]
+    );
+}
+
+#[test]
+fn the_real_weight_lines_are_read() {
+    // The stories carry a note after the number; a weight that does not parse
+    // falls back to 10 and unbalances the shards.
+    let mut found = Vec::new();
+    for entry in fs::read_dir(root().join("tests/e2e")).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        if name.starts_with("us-") && name.ends_with(".sh") {
+            let body = fs::read_to_string(&path).unwrap();
+            if body.contains("# e2e: weight:") {
+                found.push(body.lines().nth(1).unwrap().to_owned());
+            }
+        }
+    }
+    let number = Regex::new(r"\d+").unwrap();
+    let shapes: BTreeSet<String> = found
+        .iter()
+        .map(|line| number.replace_all(line, "N").into_owned())
+        .collect();
+    assert!(
+        found.len() >= 10 && shapes.len() == 1,
+        "every weight line has one shape: {shapes:?}"
+    );
+    let heavy = fs::read_to_string(root().join("tests/e2e/us-72-every-control.sh")).unwrap();
+    let heavy = heavy.lines().nth(1).unwrap();
+    // Named to sort first: read as 10, round-robin would put us-01-a beside
+    // the heavy story.
+    let repo = e2e_repo(&[
+        ("us-01-a.sh", ""),
+        ("us-02-b.sh", ""),
+        ("us-72-heavy.sh", heavy),
+    ]);
+    assert_eq!(shard_ran(repo.path(), "1/2"), ["us-72-heavy.sh"]);
+}
+
+#[test]
+fn a_wrong_shard_fails_with_the_format() {
+    let repo = e2e_repo(&STORIES);
+    for bad in ["0/2", "3/2", "2", "a/b", "1/0"] {
+        let out = e2e(repo.path(), bad);
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(2), "{bad}: {err}");
+        assert!(err.contains("E2E_SHARD") && err.contains("i/n"), "{err}");
+    }
+}
+
+#[test]
+fn a_story_does_not_inherit_the_shard() {
+    let repo = e2e_repo(&[("us-01-a.sh", "echo \"${E2E_SHARD-unset}\" >> \"$RAN.env\"")]);
+    assert!(e2e(repo.path(), "1/1").status.success());
+    assert_eq!(lines(&repo.path().join("ran-1-1.env")), ["unset"]);
+}
+
+#[test]
+fn a_shard_run_does_not_write_the_whole_suite_results() {
+    let repo = e2e_repo(&STORIES);
+    assert!(e2e(repo.path(), "1/2").status.success());
+    assert!(!repo.path().join(".metrics/e2e-results.json").exists());
+}

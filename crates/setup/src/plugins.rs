@@ -1093,10 +1093,15 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
     policy
 }
 
+/// The planner checks this path before it uses the built-in defaults.
+pub fn lock_path(root: &Path) -> PathBuf {
+    root.join("plugins.lock.json")
+}
+
 fn read_lock(ctx: &Context) -> Result<Value> {
     let store = ctx.store();
     let value = store.read_json(
-        &ctx.root.join("plugins.lock.json"),
+        &lock_path(&ctx.root),
         careerbrew_vault::canon::Canon::Map(vec![(
             careerbrew_vault::canon::Canon::Str("plugins".into()),
             careerbrew_vault::canon::Canon::Map(Vec::new()),
@@ -1126,7 +1131,7 @@ pub fn lock(ctx: &Context) -> Result<Value> {
 
 fn save_lock(ctx: &Context, value: &Value) -> Result<()> {
     ctx.store()
-        .write_json(&ctx.root.join("plugins.lock.json"), &value::to_canon(value))?;
+        .write_json(&lock_path(&ctx.root), &value::to_canon(value))?;
     Ok(())
 }
 

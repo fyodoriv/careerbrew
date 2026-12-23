@@ -14,6 +14,8 @@ Lifecycle: all state is in files under the data root; nothing is kept in memory.
 
 from __future__ import annotations
 
+import fcntl
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -162,27 +164,33 @@ def record(item_id: str, met: list[str], seconds: int | None = None, at: datetim
         raise ValueError(f"unknown criteria {sorted(bad)}; this rubric has {ids}")
     score = round(len(set(met)) / len(ids), 3)
     rating = score_to_rating(score)
-    cs = cards()
-    card = cs.get(item_id) or Card()
-    card, _log = Scheduler(learning_steps=(), relearning_steps=()).review_card(card, rating, review_datetime=at)
-    cs[item_id] = card
-    _save_cards(cs)
-    row = {
-        "item": item_id,
-        "topic": item["topic"],
-        "round": item["round"],
-        "met": sorted(set(met)),
-        "missed": sorted(set(ids) - set(met)),
-        "score": score,
-        "rating": RATING_NAMES[rating],
-        "seconds": seconds,
-        "graded_by": graded_by,
-        "at": at.isoformat(timespec="seconds"),
-        "due": card.due.isoformat(timespec="seconds"),
-        "origin": item.get("origin", "base"),
-    }
-    store.append_jsonl(_attempts_path(), [row])
-    store.append_jsonl(paths.sub("tutor", "readiness.jsonl"), [{"at": row["at"], "readiness": readiness(target_topics(), at)}])
+    # The tutor directory keeps its inode when either writer replaces cards.json.
+    directory = os.open(_cards_path().parent, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        cs = cards()
+        card = cs.get(item_id) or Card()
+        card, _log = Scheduler(learning_steps=(), relearning_steps=()).review_card(card, rating, review_datetime=at)
+        cs[item_id] = card
+        _save_cards(cs)
+        row = {
+            "item": item_id,
+            "topic": item["topic"],
+            "round": item["round"],
+            "met": sorted(set(met)),
+            "missed": sorted(set(ids) - set(met)),
+            "score": score,
+            "rating": RATING_NAMES[rating],
+            "seconds": seconds,
+            "graded_by": graded_by,
+            "at": at.isoformat(timespec="seconds"),
+            "due": card.due.isoformat(timespec="seconds"),
+            "origin": item.get("origin", "base"),
+        }
+        store.append_jsonl(_attempts_path(), [row])
+        store.append_jsonl(paths.sub("tutor", "readiness.jsonl"), [{"at": row["at"], "readiness": readiness(target_topics(), at)}])
+    finally:
+        os.close(directory)
     events.emit("tutor.attempt", status=RATING_NAMES[rating], score=score)
     return row
 

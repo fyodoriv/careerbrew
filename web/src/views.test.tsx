@@ -9,10 +9,11 @@ const EMPTY_LOG = { log: { day: "2026-10-19", tomorrow: "2026-10-20", done: {}, 
 
 function mockApi(body: unknown, status = 200) {
   // A fresh body per call. The Today view also loads the daily log and the open asks; give them empty ones unless the test is about errors.
-  const side = (url: string) => (url.includes("/api/daylog") ? EMPTY_LOG : url.includes("/api/inbox") ? { inbox: [] } : url.includes("/api/feed/asks") ? NO_ASKS : null);
+  const side = (url: string) => (url.includes("/api/daylog") ? EMPTY_LOG : url.includes("/api/inbox") ? { inbox: [] } : url.includes("/api/feed/asks") ? NO_ASKS : url.includes("/api/handovers") ? NO_HANDOVERS : null);
   vi.stubGlobal("fetch", vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify((status === 200 && side(String(url))) || body), { status }))));
 }
 
+const NO_HANDOVERS = { calls: 0, handed: 0, share: null, commands: [] };
 const NO_ASKS = { asks: [], total: 0, events: 0, overdue_hours: 8 };
 const TODAY = {
   plan: { day: "2026-10-19", meetings: [], free_minutes: 420, focus_minutes: 336, calibration: 1, schedule: [], unplaced: [], calendar_errors: [] },
@@ -429,6 +430,37 @@ describe("views", () => {
     render(<ReviewView />);
     expect(await screen.findByText("PIVOT")).toBeInTheDocument();
     expect(screen.getByText(/keep ≤ 1.3 · pivot > 2/)).toBeInTheDocument();
+  });
+
+  const mockHandovers = (server: string) => {
+    const paths: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      paths.push(String(url));
+      const body = String(url).includes("/api/handovers")
+        ? { calls: 40, handed: 3, share: 92.5, commands: [{ command: "day plan", count: 2 }, { command: "work collect", count: 1 }] }
+        : String(url).includes("/api/ping") ? { ok: true } : { metrics: [] };
+      return Promise.resolve(new Response(JSON.stringify(body), { headers: { Server: server } }));
+    }));
+    return paths;
+  };
+
+  it("Review lists the commands that still needed Python (issue #1682)", async () => {
+    mockHandovers("native");
+    render(<ReviewView />);
+    const row = (await screen.findByText("day plan")).closest("tr")!;
+    expect(within(row).getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("work collect")).toBeInTheDocument();
+    expect(screen.getByText("of 40 calls stayed native")).toBeInTheDocument();
+  });
+
+  it("Review asks a Python server for no hand-over count (issue #1682)", async () => {
+    const paths = mockHandovers("BaseHTTP/0.6 Python/3.12.16");
+    render(<ReviewView />);
+    expect(await screen.findByText("Outcome metrics")).toBeInTheDocument();
+    await waitFor(() => expect(paths.some((path) => path.includes("/api/ping"))).toBe(true));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(paths.some((path) => path.includes("/api/handovers"))).toBe(false);
+    expect(screen.queryByText("Hand-overs to Python")).toBeNull();
   });
 
   it("Review lists the metrics that need action first", async () => {

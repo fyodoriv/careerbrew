@@ -281,7 +281,7 @@ fn day_start_update_only_isolates_agentbrew_environment() {
         let stdout = String::from_utf8(result.stdout).unwrap();
         assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
         let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-        for (at, check) in [(1, "native program"), (4, "agent commands")] {
+        for (at, check) in [(1, "native program"), (5, "agent commands")] {
             assert_eq!(
                 rows["repairs"][at],
                 serde_json::json!({"check": check, "ok": true}),
@@ -916,7 +916,13 @@ fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
             .collect();
         assert_eq!(
             checks,
-            ["dependencies", "native program", "launcher", "plugins"],
+            [
+                "dependencies",
+                "native program",
+                "web pages",
+                "launcher",
+                "plugins"
+            ],
             "{id}"
         );
         assert_eq!(rows["repairs"][1]["ok"], code == 0, "{id}");
@@ -963,6 +969,7 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
         serde_json::json!([
             {"check":"dependencies","ok":true},
             {"check":"native program","ok":true},
+            {"check":"web pages","ok":true},
             {"check":"launcher","ok":true},
             {"check":"plugins","ok":true},
             {"check":"agent commands","ok":false,"detail":"exit code 1\nMemory sync skipped"}
@@ -970,8 +977,9 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     );
     assert_eq!(
         std::fs::read_to_string(h.home.join("seen")).unwrap(),
-        // bash: the native program check, its build, then the launcher.
-        "uv\nbash\nbash\nbash\nuv\nagentbrew\n"
+        // bash: the pages check before the cached success, each build's check
+        // and run, then the launcher.
+        "bash\nuv\nbash\nbash\nbash\nbash\nbash\nuv\nagentbrew\n"
     );
 
     std::fs::remove_file(h._dir.path().join("launcher-bin/careerbrew")).unwrap();
@@ -980,6 +988,7 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
         serde_json::json!([
             {"check":"dependencies","ok":true},
             {"check":"native program","ok":true},
+            {"check":"web pages","ok":true},
             {"check":"launcher","ok":false,"detail":"exit code 0\nlauncher not ready"}
         ])
     );

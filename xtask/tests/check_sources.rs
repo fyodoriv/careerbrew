@@ -23,7 +23,12 @@ fn compare(repo: &Path, extra: bool, ok: bool) {
         assert!(String::from_utf8_lossy(&native.stdout).contains("0 problem(s)"));
         return;
     }
-    let reference = oracle::expected("check_sources", repo);
+    let mut reference = oracle::expected("check_sources", repo);
+    // The importer is a Rust command now, so the advice names it.
+    reference.stdout = String::from_utf8(reference.stdout)
+        .unwrap()
+        .replace("scripts/import-research.py", "cargo xtask import-research")
+        .into_bytes();
     assert_eq!(native, reference);
     repository_gate::compare(repo, "sources", extra, &reference);
 }
