@@ -64,7 +64,11 @@ failed() {
 }
 before="$(key)" || failed "cannot read web/"
 stage=".dist-build/new.$$"
-trap 'rm -rf "web/$stage"' EXIT
+leave() { # A stop between the two renames of the swap: the old pages serve again at once.
+  rm -rf "web/$stage"
+  [ -e web/dist ] || [ ! -d web/.dist-build/old ] || mv web/.dist-build/old web/dist
+}
+trap leave EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -74,10 +78,10 @@ mkdir -p web/.dist-build
 installed=web/node_modules/.careerbrew-lock
 lock="$(cat web/package.json web/package-lock.json | shasum)"
 if [ "$(cat "$installed" 2>/dev/null)" != "$lock" ]; then
-  (cd web && npm ci --no-audit --no-fund --silent) </dev/null || failed "npm ci failed"
+  (cd web && npm ci --no-audit --no-fund --loglevel=error) </dev/null || failed "npm ci failed"
   printf '%s\n' "$lock" >"$installed"
 fi
-(cd web && npm run build --silent -- --outDir "$stage" --emptyOutDir) </dev/null || {
+(cd web && npm run build --loglevel=error -- --outDir "$stage" --emptyOutDir) </dev/null || {
   rm -f "$installed" # the next run installs the dependencies again
   failed "the build failed"
 }
