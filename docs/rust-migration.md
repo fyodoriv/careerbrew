@@ -11132,6 +11132,8 @@ reason for each row and split the work by reason.
 
 #### Owner goal queue (#1574, #303)
 
+The planner checks the same lock path that setup uses to save plugins.
+If that path exists, Python handles the plan.
 After validation the writer reads the file again under the lock. It keeps
 new long-term goals and history. If the queue changed, Rust hands over
 before saving. Keeping a nearer interview leaves the replacement empty.

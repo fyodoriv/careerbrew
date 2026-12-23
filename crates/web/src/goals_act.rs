@@ -768,7 +768,7 @@ fn plan_inputs(
     now: &DateTime<FixedOffset>,
 ) -> Option<(i64, Inputs)> {
     let root = &ctx.root;
-    if root.join(careerbrew_setup::plugins::PLUGIN_LOCK).exists()
+    if careerbrew_setup::plugins::lock_path(root).exists()
         || root.join("work/projects.yaml").exists()
     {
         return None;
