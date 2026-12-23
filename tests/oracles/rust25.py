@@ -317,6 +317,8 @@ def _ask_each(root: Path, case: dict[str, Any], token: str, py_port: int, rs_por
 
 def run_forward(candidate: str) -> str:
     """Both servers as processes in one data root; every case goes to both."""
+    from careerbrew import store
+
     root = home()
     seed(root)
     env = {**os.environ, "BROWSER": str(root / BROWSER), "CAREERBREW_EVENTS": os.environ.get("CAREERBREW_EVENTS", "off")}
@@ -349,7 +351,7 @@ def run_forward(candidate: str) -> str:
             finally:
                 clear_setup(root, case.get("setup"))
             out.append(line({"case": case["id"], "owner": case["owner"], **answers}))
-        if json.loads((root / "day" / "web-token.json").read_text()) != fx["seed"]["token"]:
+        if store.read_json(root / "day" / "web-token.json", None) != fx["seed"]["token"]:
             raise SystemExit("rust25 oracle: a server replaced the web token during the run")
     finally:
         for proc in (rs, py):
