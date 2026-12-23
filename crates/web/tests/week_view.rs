@@ -20,8 +20,9 @@ const ROUTES: &[&str] = &[
     "/api/focus/week",
     "/api/focus/month",
     "/api/focus/tomorrow",
-    // Last: it keeps a plan.
+    // Last: these two keep a plan.
     "/api/focus/now",
+    "/api/focus",
 ];
 
 /// More requests for the first case.
@@ -46,10 +47,10 @@ enum Want {
     Same,
     /// Every route goes to Python.
     Python,
-    /// The week and `now`, which print offsets, go to Python; the other
-    /// blocks answer.
+    /// The week, `now` and the whole Dashboard, which print offsets, go to
+    /// Python; the other blocks answer.
     WeekPython,
-    /// Only `now` goes to Python.
+    /// Only `now`, and the whole Dashboard that holds it, go to Python.
     NowPython,
 }
 
@@ -448,11 +449,12 @@ fn check(case: &Case, paths: &[&str]) {
     let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
     make(case, &ours);
     make(case, &theirs);
+    let keeps = |path: &str| matches!(path, "/api/focus/now" | "/api/focus");
     let native = |path: &str| match case.want {
         Want::Same => true,
         Want::Python => false,
-        Want::WeekPython => !path.starts_with("/api/week") && path != "/api/focus/now",
-        Want::NowPython => path != "/api/focus/now",
+        Want::WeekPython => !path.starts_with("/api/week") && !keeps(path),
+        Want::NowPython => !keeps(path),
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();
     let want = if served.is_empty() {
@@ -481,10 +483,10 @@ fn check(case: &Case, paths: &[&str]) {
         answered = true;
         assert_eq!(mark, "miss", "{name} {path}");
         assert_eq!(Some(&body), want.next().as_ref(), "{name} {path}");
-        // `now` may keep a plan, which changes the data version.
+        // These may keep a plan, which changes the data version.
         let (mark, again) = get(&state, path).unwrap_or_else(|| panic!("{name} {path} again"));
         assert_eq!(again, body, "{name} {path}");
-        if *path != "/api/focus/now" {
+        if !keeps(path) {
             assert_eq!(mark, "hit", "{name} {path}");
         }
     }
@@ -570,7 +572,7 @@ fn post(state: &State) {
 fn day_plan_rows_match_python() {
     const LATER: &str = "2026-11-20T09:21";
     const SECOND: &str = "2026-11-20T09:20:01";
-    let runs: [&[(&str, &str)]; 9] = [
+    let runs: [&[(&str, &str)]; 11] = [
         &[
             (PIN, "/api/focus/today"),
             (PIN, "/api/focus/week"),
@@ -583,6 +585,9 @@ fn day_plan_rows_match_python() {
         &[(PIN, "/api/focus/today"), (LATER, "/api/focus/today")],
         &[(PIN, "/api/focus/week"), (LATER, "/api/focus/month")],
         &[(PIN, "/api/focus/tomorrow")],
+        // The whole Dashboard has its own build.
+        &[(PIN, "/api/focus"), (LATER, "/api/focus")],
+        &[(PIN, "/api/focus/today"), (PIN, "/api/focus")],
         &[(PIN, "/api/focus/week"), (SECOND, "/api/focus/today")],
         &[
             (PIN, "/api/focus/today"),
