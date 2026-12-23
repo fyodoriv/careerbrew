@@ -1378,29 +1378,37 @@ fn check_release(ctx: &Ctx, name: &str, tag: &str) -> Option<Outcome> {
 }
 
 fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
+    use careerbrew_setup::team_settings::{layers, LayerError};
     let started = std::time::Instant::now();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let settings = ctx.root.join("settings.yaml");
+    let installed = checked_plugins(ctx, &vault)?;
+    let team = Canon::Str(name.into());
+    let store = vault.store();
+    let prepare = || match layers(&vault, Some(&team), true) {
+        Err(LayerError::Unsupported) => None,
+        Err(LayerError::NoUniqueTeam) => Some(Err(())),
+        Ok(_) => {
+            let mut fields = super::rust24::read_map(&store, &settings)?;
+            super::rust24::put(&mut fields, "selected_team", team.clone());
+            let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
+            let line = said(ctx, &installed, "Team settings selected.")?;
+            Some(Ok((yaml, line)))
+        }
+    };
+    // Validate the sealed inputs before the settings lock can create a file.
+    let _ = prepare()?;
     careerbrew_vault::lock::with_lock(&settings, || {
-        use careerbrew_setup::team_settings::{layers, LayerError};
-        let installed = checked_plugins(ctx, &vault)?;
-        let team = Canon::Str(name.into());
-        match layers(&vault, Some(&team), true) {
-            Ok(_) => {}
-            Err(LayerError::NoUniqueTeam) => {
+        let (yaml, line) = match prepare()? {
+            Ok(update) => update,
+            Err(()) => {
                 let message = concat!(
                     "team name must match exactly one installed plugin ",
                     "(fix: choose a unique team from the plugin's team settings file)"
                 );
                 return plugin_error(ctx, "settings", "valueerror", &installed, message);
             }
-            Err(LayerError::Unsupported) => return None,
-        }
-        let store = vault.store();
-        let mut fields = super::rust24::read_map(&store, &settings)?;
-        super::rust24::put(&mut fields, "selected_team", Canon::Str(name.into()));
-        let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
-        let line = said(ctx, &installed, "Team settings selected.")?;
+        };
         if store.write_text(&settings, &yaml).is_err() {
             let message = "could not save the selected team";
             return plugin_error(ctx, "settings", "oserror", &installed, message);
@@ -1408,6 +1416,15 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         Some(super::rust14::written(ctx, "settings", started, line))
     })
     .ok()?
+    .or_else(|| {
+        // The lock may now exist. Stop locally if an input changed.
+        Some(super::rust14::cli_error(
+            ctx,
+            "settings",
+            "oserror",
+            "could not finish selecting the team; check the settings and local data key, then retry",
+        ))
+    })
 }
 
 #[cfg(test)]
