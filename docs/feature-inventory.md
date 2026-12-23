@@ -110,6 +110,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 - **Actions** — `indie.dashboard`
 - **Web views** — `indie`
 - **Stories** — `US-119`
+- **Missing checkouts** — The owner's web view still shows saved bets, measurements, and income.
 
 <a name="job-scan"></a>
 ### Job discovery, reports and shortlist

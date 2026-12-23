@@ -8084,6 +8084,11 @@ goal and groups recorded income by month. The dashboard shows percentages
 for the last two complete months and the count of months with records.
 It keeps the income amounts in local storage.
 
+**Indie bets with missing checkouts (#1831):** The owner's Indie web view
+reads saved bets, measurements, income, and session hours when every live
+checkout is missing. It flags the missing folders and keeps the saved records
+intact. A live checkout still uses the existing handover for repository facts.
+
 **Standup view (#1280):** the native web front answers `GET /api/standup`
 (`crates/web/src/standup_view.rs`). The settings, window and stored inputs
 moved from the CLI binary to `crates/day/src/standup.rs`, so
