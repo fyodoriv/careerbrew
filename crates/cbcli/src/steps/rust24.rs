@@ -5362,6 +5362,8 @@ pub(super) fn posthog_destination(variable: &str) -> bool {
         })
 }
 
+pub(super) const CORPORATE_POSTHOG_REFUSAL: &str = "PostHog is disabled on corporate machines";
+
 /// The outer None hands uncertain YAML to Python. Only an absent file
 /// or an explicit personal role permits PostHog.
 pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
@@ -5398,9 +5400,7 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     };
     Some(match get(fields, "role") {
         Some(Canon::Str(role)) if role == "personal" => None,
-        Some(Canon::Str(role)) if role == "corporate" => {
-            Some("PostHog is disabled on corporate machines")
-        }
+        Some(Canon::Str(role)) if role == "corporate" => Some(CORPORATE_POSTHOG_REFUSAL),
         _ => Some(NO_ROLE),
     })
 }

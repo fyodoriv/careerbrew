@@ -199,14 +199,15 @@ fn company(
         }
         let host = url.host.trim_end_matches('.');
         let posthog = host == "posthog.com" || host.ends_with(".posthog.com");
-        let host_block = if posthog {
-            rust24::posthog_refusal(ctx).unwrap_or(Some("the machine role could not be read"))
-        } else {
-            None
-        };
+        let refusal =
+            rust24::posthog_refusal(ctx).unwrap_or(Some("the machine role could not be read"));
+        let corporate = refusal == Some(rust24::CORPORATE_POSTHOG_REFUSAL);
+        let host_block = refusal.filter(|_| !corporate || posthog);
         let allowed = careerbrew_sources::allowed_hosts_from_policy(&policy)
             .map_err(|_| "the host policy could not be read")?;
-        let permitted = careerbrew_sources::http::host_allowed(&url.host, allowed.as_deref());
+        let permitted = allowed.as_ref().map_or(!corporate, |hosts| {
+            hosts.iter().any(|allowed| host == allowed)
+        });
         let vault = rust24::vault_context().ok_or("the telemetry store could not be opened")?;
         let store = vault.store();
         let settings = super::rust05::editable_settings(&ctx.root, &store)
@@ -325,6 +326,7 @@ fn company(
                 json!({
                     "url": hec.url,
                     "body": body,
+                    "authorization": "Splunk <token>",
                     "events_pending": waiting,
                     "would_send": true,
                     "why": ""

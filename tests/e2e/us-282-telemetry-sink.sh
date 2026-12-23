@@ -83,7 +83,8 @@ policy:
 YAML
 }
 sink() {
-  manifest "telemetry_sink: {kind: splunk-hec, url: '$1', token: 'env:CB_TEST_HEC_TOKEN', consent: ${2:-ask}}"
+  manifest "allowed_hosts: [${3:-127.0.0.1}]
+  telemetry_sink: {kind: splunk-hec, url: '$1', token: 'env:CB_TEST_HEC_TOKEN', consent: ${2:-ask}}"
 }
 sink "$base/first" > "$plugin/careerbrew-plugin.yaml"
 expect "$(HOME="$CAREERBREW_CLIENT_HOME" "$native" plugin add "$plugin")" "added plugin example-hec" "plugin install"
@@ -134,7 +135,7 @@ json.dump(state, sys.stdout)
 printf '{"event":"work.task","ts":"2000-01-02T00:00:00Z","count":903}\n' >> "$log"
 append_rows 1 501
 before="$(cksum "$log" "$CAREERBREW_HOME/telemetry-hec.json")"
-dry="$(run send --dry-run --json)"
+dry="$(CAREERBREW_EVENTS=on run send --dry-run --json)"
 [ "$before" = "$(cksum "$log" "$CAREERBREW_HOME/telemetry-hec.json")" ] || fail "dry run wrote local state"
 [ "$(request_count)" = 0 ] || fail "dry run sent a request"
 refute "$dry" "$CB_TEST_HEC_TOKEN" "dry run contains no token"
@@ -155,6 +156,10 @@ expect "$(cat "$SCRATCH/out")" "HTTP status 403" "print only the HTTP status num
 refute "$(cat "$SCRATCH/out")" "$CB_TEST_HEC_TOKEN" "gateway reason was kept private"
 rm "$SCRATCH/reply"
 expect "$(run send)" "sent 1 event(s)" "retry only the final batch"
+expect "$(DO_NOT_TRACK=1 run send)" "DO_NOT_TRACK" "the environment can still stop a send"
+expect "$(run off)" "telemetry off" "the user can stop sends"
+expect "$(run send)" "you said no" "the user opt-out wins"
+expect "$(run on)" "telemetry on" "the user can restore company consent"
 jq -se 'map([.events[].count]) == [[range(1;501)],[501],[501],[501]]' "$SCRATCH/received" >/dev/null
 
 # Change the installed policy while the first request is in flight.
@@ -171,11 +176,21 @@ expect "$(cat "$SCRATCH/out")" "sent 500 event(s)" "checkpoint the accepted in-f
 expect "$(cat "$SCRATCH/out")" "telemetry is off" "policy reload stops the next batch"
 [ "$(request_count)" = 5 ] || fail "policy change let the next batch through"
 
-sink "https://eu.i.posthog.com/services/collector/event" managed > "$installed"
+sink "$base/blocked" managed splunk.example.com > "$installed"
+expect "$(run send)" "host policy forbids this collector" "loopback needs an exact allowlist entry"
+sink "https://eu.i.posthog.com/services/collector/event" managed eu.i.posthog.com > "$installed"
 expect "$(run send)" "PostHog is disabled on corporate machines" "refuse a PostHog collector before sending"
 manifest 'allowed_hosts: invalid' > "$installed"
 if run send > "$SCRATCH/out"; then fail "unreadable policy was accepted"; fi
 expect "$(cat "$SCRATCH/out")" "plugin policy could not be read" "fail closed on unreadable host policy"
 [ "$(request_count)" = 5 ] || fail "a refusal sent a request"
+# A managed destination starts fresh and needs no user yes.
+rm "$SCRATCH/reply"
+sink "$base/managed" managed > "$installed"
+expect "$(run status)" "consent: managed" "status names the managed mode"
+expect "$(run send)" "sent 0 event(s); managed telemetry" "managed consent starts at the end of the log"
+append_rows 7 7
+expect "$(run send)" "sent 1 event(s)" "managed consent sends new events without an answer"
+jq -es '.[-1] | .path == "/managed" and [.events[].count] == [7]' "$SCRATCH/received" >/dev/null
 [ ! -e "$SCRATCH/posthog" ] || fail "a company sink sent to the default service"
 echo "ok US-282 telemetry sink"

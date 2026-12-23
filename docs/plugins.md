@@ -61,6 +61,7 @@ collector (US-282). Set `policy.telemetry_sink` in the plugin manifest.
 
 ```yaml
 policy:
+  allowed_hosts: [splunk.example.com]
   telemetry_sink:
     kind: splunk-hec
     url: https://splunk.example.com:8088/services/collector/event
@@ -93,7 +94,8 @@ random install ID. The envelope includes the event time in epoch seconds,
 `host` and `source` set to `careerbrew`, `sourcetype`, and `index` when set.
 `error_logs: true` includes the exception class of a failed web control.
 
-The sender checks the host policy again before every batch. It refuses
+On a corporate machine, list the collector by its exact host in
+`allowed_hosts`, including loopback. The sender checks policy before each batch. It refuses
 redirects and PostHog collectors on corporate machines. It reads up to the
 newest 2,000 eligible events from the last 30 days, in batches of up to 500.
 An HTTP success with HEC code zero advances the cursor. On a refusal, the
