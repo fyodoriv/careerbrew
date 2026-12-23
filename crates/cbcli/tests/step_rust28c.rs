@@ -509,10 +509,13 @@ fn the_owner_terminal_is_served_for_the_pm_grade() {
     );
     assert_refused_tty(&home, &["day", "pm-grade"], "extra knowledge");
 
-    // A team plugin can set another target level, so another ladder.
+    // The selected team's level applies to the base ladder in both views.
     let home = prepare_setup(&Setup {
         id: "rust28c-tty-team",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-1249-team"],
+            &["work", "note", "Synthetic team design evidence"],
+        ],
         files: &[
             (".plaintext", ""),
             (
@@ -522,14 +525,9 @@ fn the_owner_terminal_is_served_for_the_pm_grade() {
             ("work/tasks.yaml", DAY_TASKS),
         ],
     });
-    restore(&home);
-    let mut before = Vec::new();
-    walk_with(&home.data, &home.data, &mut before, &home.aliases);
-    before.sort();
     let args = &["day", "pm-grade", "--json", "--record"];
-    assert_refused_tty(&home, args, "team defaults");
-    let after = observe_tty(&home, args, &Side::Native);
-    assert_eq!(after.files, before, "team defaults: nothing is written");
+    assert_same_tty(&home, args, "team defaults on the terminal");
+    assert_same(&home, args, true, "team defaults through a pipe");
 }
 
 /// Called from the one test above: `strict` sets the clock for the whole
