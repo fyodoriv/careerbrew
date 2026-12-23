@@ -272,6 +272,14 @@ fn open_starts_and_reuses_the_selected_native_front() {
     assert_eq!(first.links, second.links);
     assert!(!first.stdout.contains(TOKEN) && !second.stdout.contains(TOKEN));
     assert!(first.links[0].ends_with(&format!("&token={TOKEN}")));
+
+    std::fs::write(h.data.join("sensitive-terms.txt"), "quillstone\n").unwrap();
+    let viewed = run(&h, &browser, &["open", "--view", "quillstone"], true);
+    assert_eq!(viewed.code, Some(0));
+    assert!(viewed.stdout.ends_with("/#/[REDACTED]\n"));
+    assert!(!viewed.stdout.contains("quillstone"));
+    assert_eq!(viewed.links.len(), 1);
+    assert!(viewed.links[0].contains("/#/quillstone&token="));
 }
 
 /// What one first run leaves behind, with its random token and port masked.
