@@ -23,5 +23,23 @@
       "plugins/sample/ladders/team/sample-ladder.yaml": "id: generic-swe\nname: Sample engineering ladder\nwindow_months: 12\nlevels: [senior]\ncompetencies:\n- id: design\n  name: Route planning\n  weight: 1\n  effort: 1\n  signals: {tags: [design], keywords: [rout*]}\n  expect: {senior: 2}\n  how_to_close: Plan a new route.\n"
     },
     "answer": "{\"days\": [{\"day\": \"2026-11-20\", \"weekday\": \"Fri\", \"workday\": true, \"meetings\": [], \"schedule\": [{\"task\": \"t002\", \"title\": \"Route sample requests\", \"start\": \"2026-11-20T09:00+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"closes promotion gap ; impact 3\", \"links\": [], \"task_why\": \"\"}, {\"task\": \"t001\", \"title\": \"Prepare a sample\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"impact 3\", \"links\": [], \"task_why\": \"\"}], \"free_minutes\": 510, \"unplaced\": [], \"calendar_connected\": false, \"unplaced_titles\": []}, {\"day\": \"2026-11-21\", \"weekday\": \"Sat\", \"workday\": false, \"meetings\": [], \"schedule\": [], \"free_minutes\": 0, \"unplaced\": [], \"calendar_connected\": false, \"too_big\": [], \"day_focus_minutes\": 408, \"unplaced_titles\": []}]}"
+  },
+  {
+    "name": "removed ladder",
+    "files": {
+      ".plaintext": "",
+      "work/tasks.yaml": "tasks:\n- {id: t001, title: Prepare a sample, impact: 3, urgency: 3, estimate_h: 1}\n- {id: t002, title: Route sample requests, impact: 3, urgency: 3, estimate_h: 1}\n",
+      "settings.yaml": "timezone: Etc/UTC\nladder: sample-removed\n"
+    },
+    "answer": "{\"days\": [{\"day\": \"2026-11-20\", \"weekday\": \"Fri\", \"workday\": true, \"meetings\": [], \"schedule\": [{\"task\": \"t001\", \"title\": \"Prepare a sample\", \"start\": \"2026-11-20T09:00+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"impact 3\", \"links\": [], \"task_why\": \"\"}, {\"task\": \"t002\", \"title\": \"Route sample requests\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"impact 3\", \"links\": [], \"task_why\": \"\"}], \"free_minutes\": 510, \"unplaced\": [], \"calendar_connected\": false, \"unplaced_titles\": []}, {\"day\": \"2026-11-21\", \"weekday\": \"Sat\", \"workday\": false, \"meetings\": [], \"schedule\": [], \"free_minutes\": 0, \"unplaced\": [], \"calendar_connected\": false, \"too_big\": [], \"day_focus_minutes\": 408, \"unplaced_titles\": []}]}"
+  },
+  {
+    "name": "removed level",
+    "files": {
+      ".plaintext": "",
+      "work/tasks.yaml": "tasks:\n- {id: t001, title: Prepare a sample, impact: 3, urgency: 3, estimate_h: 1}\n- {id: t002, title: Route sample requests, impact: 3, urgency: 3, estimate_h: 1}\n",
+      "settings.yaml": "timezone: Etc/UTC\ntarget_level: sample-removed\n"
+    },
+    "answer": "{\"days\": [{\"day\": \"2026-11-20\", \"weekday\": \"Fri\", \"workday\": true, \"meetings\": [], \"schedule\": [{\"task\": \"t001\", \"title\": \"Prepare a sample\", \"start\": \"2026-11-20T09:00+00:00\", \"end\": \"2026-11-20T10:00+00:00\", \"carry_over\": false, \"reason\": \"impact 3\", \"links\": [], \"task_why\": \"\"}, {\"task\": \"t002\", \"title\": \"Route sample requests\", \"start\": \"2026-11-20T10:05+00:00\", \"end\": \"2026-11-20T11:05+00:00\", \"carry_over\": false, \"reason\": \"impact 3\", \"links\": [], \"task_why\": \"\"}], \"free_minutes\": 510, \"unplaced\": [], \"calendar_connected\": false, \"unplaced_titles\": []}, {\"day\": \"2026-11-21\", \"weekday\": \"Sat\", \"workday\": false, \"meetings\": [], \"schedule\": [], \"free_minutes\": 0, \"unplaced\": [], \"calendar_connected\": false, \"too_big\": [], \"day_focus_minutes\": 408, \"unplaced_titles\": []}]}"
   }
 ]

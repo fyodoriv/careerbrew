@@ -23,6 +23,7 @@ pub(in crate::steps) struct Saved {
     pub(in crate::steps) text: String,
     pub(in crate::steps) work_days: [bool; 7],
     pub(in crate::steps) ranked: Vec<Value>,
+    pub(in crate::steps) promotion: (String, String),
     pub(in crate::steps) title: String,
     pub(in crate::steps) via: &'static str,
     pub(in crate::steps) to: String,
@@ -194,13 +195,7 @@ fn save<T>(
     let root = &ctx.root;
     let cfg = match grade_settings {
         Some(cfg) => cfg,
-        None if web => careerbrew_day::loader::settings_with_schedule(
-            &store,
-            root,
-            true,
-            Some(ctx.team_layers()?),
-            false,
-        )?,
+        None if web => careerbrew_day::loader::web_log_settings(&store, root)?,
         None => settings(&store, root, true)?,
     };
     let cfg_days = cfg.inputs.days;
@@ -286,11 +281,13 @@ fn save<T>(
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;
+    let (ladder, level) = planner.inputs.promotion_target();
     let saved = Saved {
         day: built,
         text,
         work_days,
         ranked: ranked.clone(),
+        promotion: (ladder.to_owned(), level.to_owned()),
         title: cfg.title,
         via: cfg.via,
         to: if cfg.via == "slack" {

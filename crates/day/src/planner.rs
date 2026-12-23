@@ -270,6 +270,15 @@ impl Default for Inputs {
 }
 
 impl Inputs {
+    /// The ladder that supplies promotion signals for this plan.
+    pub fn promotion_target(&self) -> (&str, &str) {
+        self.promotion
+            .as_ref()
+            .map_or(("generic-swe", "senior"), |(ladder, level)| {
+                (ladder.as_str(), level.as_str())
+            })
+    }
+
     /// `planner.is_workday(day)`.
     pub fn workday(&self, day: i64) -> bool {
         let wd = usize::try_from((day + 3).rem_euclid(7)).unwrap_or(0);
@@ -501,17 +510,18 @@ impl Planner {
         at: &chrono::DateTime<chrono::FixedOffset>,
         inputs: Inputs,
     ) -> Option<Planner> {
-        let (ladder, level) = inputs
-            .promotion
-            .as_ref()
-            .map_or(("generic-swe", "senior"), |(ladder, level)| {
-                (ladder.as_str(), level.as_str())
-            });
-        let asm = careerbrew_career::promo::assess(ladder, level, at).ok()?;
-        let gp: BTreeMap<String, f64> = careerbrew_career::promo::gaps(&asm)
-            .into_iter()
-            .map(|g| (g.id, g.priority))
-            .collect();
+        let (ladder, level) = inputs.promotion_target();
+        let gp: BTreeMap<String, f64> = match careerbrew_career::promo::assess(ladder, level, at) {
+            Ok(assessment) => careerbrew_career::promo::gaps(&assessment)
+                .into_iter()
+                .map(|gap| (gap.id, gap.priority))
+                .collect(),
+            // Web plans still schedule work when the saved ladder or level is gone.
+            Err(error) if inputs.promotion.is_some() && error.class == "LadderError" => {
+                BTreeMap::new()
+            }
+            Err(_) => return None,
+        };
         let top = {
             let m = gp.values().copied().fold(None, |acc: Option<f64>, v| {
                 Some(acc.map_or(v, |a| a.max(v)))

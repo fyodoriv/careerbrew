@@ -12250,6 +12250,10 @@ hours and work days when personal settings omit them. Today, Week and the
 planner in Focus also read the team's promotion target and project rankings.
 A plugin ladder can replace the bundled ladder when the web planner ranks
 tasks. The plugin can name the ladder file or its folder.
+When a saved ladder or level is gone, the web planner still schedules
+work without promotion bonus points.
+The full day log uses the same promotion target for Focus advice and PM
+draft grading.
 The web planner can use a plugin's Outlook calendar with the same
 supported token and transport as a personal Outlook connector.
 The day log also shows Slack delivery when the installed plugin supplies

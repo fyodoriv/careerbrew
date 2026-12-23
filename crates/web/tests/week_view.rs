@@ -288,7 +288,7 @@ fn cases() -> Vec<Case> {
         case("extra-knowledge", Python).env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // Other inputs that the port does not serve.
         case("selected-team", Same).file("settings.yaml", selected.clone()),
-        case("missing-ladder", Python).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
+        case("missing-ladder", Same).file("settings.yaml", format!("{HOURS}ladder: missing\n")),
         case("bad-link", Python).file(
             "work/tasks.yaml",
             "tasks:\n- {id: a, title: A, links: [1]}\n",

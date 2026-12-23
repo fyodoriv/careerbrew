@@ -138,11 +138,13 @@ fn api_daylog_is_native_and_matches_python() {
     let team: Value = serde_json::from_str(include_str!("fixtures/web_team_daylog.json")).unwrap();
     let plugin: Value =
         serde_json::from_str(include_str!("fixtures/web_plugin_daylog.json")).unwrap();
+    let promotion: Value =
+        serde_json::from_str(include_str!("fixtures/web_promotion_daylog.json")).unwrap();
     for case in record["cases"]
         .as_array()
         .unwrap()
         .iter()
-        .chain([&team, &plugin])
+        .chain([&team, &plugin, &promotion])
     {
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();

@@ -252,3 +252,6 @@ GET /api/focus;GET /api/focus/*,"A source address includes user information, so 
 GET /api/daylog,Show a configured Slack source supplied by a plugin when the day log builds the PM draft.,crates/cbcli/src/steps/rust28c_daylog_web.rs::plugin_slack_source,normal,done,#1900
 GET /api/daylog,"Rebuild with a live Outlook calendar or a company ladder and ranking outside the full day-log reader.",crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,port,#1831
 POST /api/inbox-group/*,Dismiss the remaining confirmed suggestions when one member was already dismissed.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,done,#1900
+GET /api/week,Rank a two-day Week with a replacement promotion ladder from an installed plugin file or folder.,crates/web/src/plan_views.rs::week;crates/career/src/promo.rs::ladder_files,normal,done,#1911
+GET /api/week,Build a two-day Week without a promotion bonus when the saved ladder or level is missing.,crates/web/src/plan_views.rs::week;crates/day/src/planner.rs::new,normal,done,#1911
+GET /api/daylog,Rebuild the full day log and grade the PM draft using a replacement company ladder declared by an installed plugin.,crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,done,#1911

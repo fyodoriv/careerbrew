@@ -215,6 +215,12 @@ pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
     planner_settings(store, root, true, Some(layers), false, true)
 }
 
+/// Planner settings and draft title for the web day log.
+pub fn web_log_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    let layers = careerbrew_career::strategy::team_layers(root)?;
+    planner_settings(store, root, true, Some(layers), true, true)
+}
+
 fn planner_settings(
     store: &Store,
     root: &Path,
@@ -245,10 +251,8 @@ fn planner_settings(
         if key == "work_wrap_minutes"
             || (web
                 && (UNREAD.contains(&key.as_str())
-                    || matches!(
-                        key.as_str(),
-                        "feed_ask_overdue_hours" | "pm_report_title" | "standup_me"
-                    )))
+                    || matches!(key.as_str(), "feed_ask_overdue_hours" | "standup_me")
+                    || (key == "pm_report_title" && !grading)))
             || pairs
                 .iter()
                 .any(|(saved, _)| matches!(saved, Canon::Str(saved) if *saved == key))
