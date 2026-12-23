@@ -48,12 +48,10 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The installer would create a missing plugin folder while reading the lock.
-    if matches!(name, "work.feed.pull" | "work.review-ask")
-        && ctx.plugins_present()
-        && !ctx.root.join("plugins").is_dir()
-    {
-        return None;
+    if matches!(name, "work.feed.pull" | "work.review-ask") {
+        if let Some(outcome) = ctx.incomplete_feed_plugins() {
+            return Some(outcome);
+        }
     }
     // `project_priority` is a workflow setting a plugin or team can default.
     if name.starts_with("work.priority.")

@@ -281,6 +281,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 - **Actions** — `work.feed.show`, `work.feed.pull`, `work.feed.add`, `work.feed.transcript`, `work.feed.cycle`, `work.feed.mark`, `work.feed.rules`, `work.feed.retriage`, `work.feed.links`, `work.feed.research`, `work.feed.open`, `work.live.start`, `work.live.cycle`, `work.live.status`, `work.live.stop`, `work.team.add`, `work.team.remove`, `work.team.list`, `work.team.feed`, `draft.fit`, `draft.replace`, `draft.show`, `draft.check`, `draft.route`, `draft.judge`
 - **Stories** — `US-61`, `US-78`, `US-97`, `US-98`, `US-101`
 - **Skills** — `careerbrew-live-feed`
+- **Native feed inputs** — Raw tool replies, mapped session transcripts, and analysis of stored events.
 
 <a name="surfaces"></a>
 ### Browser controls and shared action catalog
@@ -397,6 +398,7 @@ After practice, `drill progress` can build the readiness chart from saved attemp
 **Setup (3/5)** — Active feed or watched source and notification setup.
 
 - **Actions** — `notify.status`, `notify.check`, `notify.list`, `notify.act`, `notify.open`
+- **Native queue inputs** — Open feed asks and saved notification state. An unreadable queue stops actions before they change a record.
 - **Web views** — `notifications`
 - **Stories** — `US-62`
 
