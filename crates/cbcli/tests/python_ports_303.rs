@@ -385,7 +385,7 @@ fn results_keep_the_last_copy_and_ignore_time_only_replays() {
         );
         assert_eq!(
             careerbrew_day::results::load(&h.data, day).unwrap(),
-            [fresh.clone()]
+            std::slice::from_ref(&fresh)
         );
         if changes == 0 {
             assert_eq!(&get(&h, file), prior);
