@@ -3372,12 +3372,12 @@ fn terminal_reads_refuse_with_a_plugin() {
         &["work", "team", "list"],
         &["day", "question", "list"],
         &["day", "history"],
-        &["signals"],
         &["day", "results", "--date", "2026-11-20"],
         &["data", "show", "work/team.yaml"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
     }
+    assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
 }
 
 // Keep the process-wide clock, key and data folder out of sibling tests.
