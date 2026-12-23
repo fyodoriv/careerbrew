@@ -1,6 +1,7 @@
 //! One planted fault for each readiness check (`fixtures/readiness/faults.json`).
 //!
-//! `verdicts.json` holds what scripts/public-readiness.sh answered (tests/oracles/record_readiness.py).
+//! `verdicts.json` holds the exit status and the answer of scripts/public-readiness.sh
+//! (tests/oracles/record_readiness.py).
 //! The script must still answer that while it exists, and `release-tree` must answer the same for each
 //! ported check. A check in `UNPORTED` keeps the workflows on the script.
 
@@ -15,6 +16,7 @@ use std::{
     path::Path,
     process::{Command, Output, Stdio},
 };
+use yaml_rust2::YamlLoader;
 
 const TOOL: &str = env!("CARGO_BIN_EXE_release-tree");
 const FAULTS: &str = include_str!("fixtures/readiness/faults.json");
@@ -34,6 +36,7 @@ One line per review surface: `<surface> <reviewer> <date> <findings-left> <tree-
 ";
 
 type Verdict = (String, u64, String);
+type Surfaces = BTreeMap<String, Verdict>;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
@@ -159,15 +162,16 @@ impl Repo {
         child.wait_with_output().unwrap()
     }
 
-    /// The standard output of a readiness tool. Neither stream may hold a planted word.
-    fn checked(&self, program: &str, args: &[&str], input: &str) -> String {
+    /// The exit status and standard output of a readiness tool. Neither stream may hold a planted word.
+    fn checked(&self, program: &str, args: &[&str], input: &str) -> (i32, String) {
         let out = self.output(program, args, input);
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
         let both = format!("{stdout}{}", String::from_utf8_lossy(&out.stderr)).to_lowercase();
         for planted in &self.planted {
             assert!(!both.contains(planted), "{args:?}: planted text in output");
         }
-        stdout
+        let code = out.status.code().expect("a signal ended the tool");
+        (code, stdout)
     }
 
     fn git(&self, args: &[&str]) {
@@ -191,7 +195,8 @@ impl Repo {
     }
 
     fn sign(&self, case: &Value) {
-        let tree = self.checked(TOOL, &["--tree-hash"], "");
+        let (code, tree) = self.checked(TOOL, &["--tree-hash"], "");
+        assert_eq!(code, 0, "--tree-hash: exit status");
         let mut body = String::from(HEADER);
         for sid in REVIEW {
             let left = match case["sign"].get(sid) {
@@ -206,16 +211,16 @@ impl Repo {
         self.commit();
     }
 
-    fn script(&self) -> BTreeMap<String, Verdict> {
+    fn script(&self) -> (i32, Surfaces) {
         let mut args = vec!["scripts/public-readiness.sh"];
         if self.release {
             args.push("--release");
         }
-        let stdout = self.checked("bash", &args, "");
+        let (code, stdout) = self.checked("bash", &args, "");
         let lines: Vec<_> = stdout.lines().collect();
         let (_summary, surfaces) = lines.split_last().unwrap();
         assert_eq!(surfaces.len(), 22, "{stdout}");
-        surfaces
+        let surfaces = surfaces
             .iter()
             .map(|line| {
                 let cells: Vec<_> = line.splitn(5, ' ').collect();
@@ -226,17 +231,26 @@ impl Repo {
                 let count = cells[3].parse().unwrap();
                 (cells[0].into(), (cells[2].into(), count, note.into()))
             })
-            .collect()
+            .collect();
+        (code, surfaces)
     }
 
-    fn native(&self, action: &str) -> BTreeMap<String, Verdict> {
+    fn native(&self, action: &str) -> Surfaces {
         let input = if action == "--pattern-check" {
             "plumbago"
         } else {
             ""
         };
-        let stdout = self.checked(TOOL, &[action], input);
-        serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{action}: no answer"))
+        let (code, stdout) = self.checked(TOOL, &[action], input);
+        let answer: Surfaces =
+            serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{action}: no answer"));
+        // The audit lets an unsigned review through. Every other action passes only a `pass`.
+        let blocked = answer.values().any(|(status, _, _)| match action {
+            "--audit" => status == "fail" || status == "error",
+            _ => status != "pass",
+        });
+        assert_eq!(code, i32::from(blocked), "{action}: exit status");
+        answer
     }
 }
 
@@ -253,7 +267,8 @@ fn action(sid: &str, release: bool) -> Option<&'static str> {
     }
 }
 
-fn verdicts() -> BTreeMap<String, BTreeMap<String, Verdict>> {
+/// Each case: the exit status of the script, then the recorded surfaces.
+fn verdicts() -> BTreeMap<String, (i32, Surfaces)> {
     serde_json::from_str(VERDICTS).unwrap()
 }
 
@@ -266,9 +281,11 @@ fn every_planted_fault_gets_the_recorded_answer_from_the_script_and_from_rust() 
     for case in cases {
         let id = case["id"].as_str().unwrap();
         let repo = Repo::build(&spec, case);
-        let script = repo.script();
+        let (code, script) = repo.script();
+        let (want_code, wanted) = &recorded[id];
+        assert_eq!(code, *want_code, "{id}: the exit status of the script");
         let mut answers = BTreeMap::new();
-        for (sid, want) in &recorded[id] {
+        for (sid, want) in wanted {
             assert_eq!(&script[sid], want, "{id} {sid}: the script");
             if UNPORTED_CASES.contains(&id) {
                 continue;
@@ -281,7 +298,7 @@ fn every_planted_fault_gets_the_recorded_answer_from_the_script_and_from_rust() 
         }
         if id == "s3-release-account" {
             // Delete this with the case's `UNPORTED_CASES` row when Rust reads the login name.
-            assert_ne!(repo.native("--audit")["S3"], recorded[id]["S3"]);
+            assert_ne!(repo.native("--audit")["S3"], wanted["S3"]);
         }
     }
 }
@@ -291,7 +308,7 @@ fn each_check_has_a_fault_and_the_workflows_keep_the_script_while_a_check_is_mis
     let caught: BTreeSet<String> = verdicts()
         .iter()
         .filter(|(id, _)| *id != "broken-exclusion-list")
-        .flat_map(|(_, surfaces)| surfaces)
+        .flat_map(|(_, (_, surfaces))| surfaces)
         .filter(|(_, (status, _, _))| status == "fail")
         .map(|(sid, _)| sid.clone())
         .collect();
@@ -305,10 +322,26 @@ fn each_check_has_a_fault_and_the_workflows_keep_the_script_while_a_check_is_mis
         let ported = action(sid, true).is_some() || action(sid, false).is_some();
         assert_ne!(ported, UNPORTED.contains(&sid.as_str()), "{sid}");
     }
-    for name in ["public-readiness.yml", "release-on-need.yml"] {
+    for (name, job, command) in [
+        (
+            "public-readiness.yml",
+            "public-readiness",
+            "scripts/public-readiness.sh --released",
+        ),
+        (
+            "release-on-need.yml",
+            "release",
+            r#"scripts/public-readiness.sh --released --tree "$SHA""#,
+        ),
+    ] {
         let workflow = fs::read_to_string(root().join(".github/workflows").join(name)).unwrap();
+        // Read the parsed steps: the same text in a comment or a step name must not count.
+        let yaml = YamlLoader::load_from_str(&workflow).unwrap();
+        let steps = yaml[0]["jobs"][job]["steps"].as_vec().unwrap();
         assert!(
-            workflow.contains("scripts/public-readiness.sh --released"),
+            steps
+                .iter()
+                .any(|step| step["run"].as_str() == Some(command)),
             "{name} left the script while {UNPORTED:?} have no Rust check"
         );
     }

@@ -37,7 +37,7 @@ def put(path: Path, text: str) -> None:
     path.chmod(0o755 if text.startswith("#!") else 0o644)
 
 
-def run(spec: dict, case: dict, tmp: Path) -> dict[str, list]:
+def run(spec: dict, case: dict, tmp: Path) -> list:
     repo = tmp / "repo"
     release = case.get("release", False)
     layers = [spec, *([spec["owner"]] if release else []), case]
@@ -66,8 +66,8 @@ def run(spec: dict, case: dict, tmp: Path) -> dict[str, list]:
         identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
         subprocess.run(["git", *identity, *args], cwd=repo, env=env, capture_output=True, check=True)
 
-    def readiness(*args: str) -> str:
-        return subprocess.run(["bash", "scripts/public-readiness.sh", *args], cwd=repo, env=env, capture_output=True, text=True, check=False).stdout
+    def readiness(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["bash", "scripts/public-readiness.sh", *args], cwd=repo, env=env, capture_output=True, text=True, check=False)
 
     def commit() -> None:
         git("add", "-A")
@@ -80,11 +80,12 @@ def run(spec: dict, case: dict, tmp: Path) -> dict[str, list]:
     commit()
     if release:
         signed = {**dict.fromkeys(REVIEW, 0), **case.get("sign", {})}
-        tree = readiness("--tree-hash").strip()
+        tree = readiness("--tree-hash").stdout.strip()
         lines = "".join(f"{sid} judge-1 2026-11-10 {left} {tree}\n" for sid, left in signed.items() if left is not None)
         put(repo / SIGNATURES, HEADER + lines)
         commit()
-    output = readiness(*(["--release"] if release else []))
+    result = readiness(*(["--release"] if release else []))
+    output = result.stdout
     lowered = output.lower()
     assert not any(word in lowered for word in spec["planted"]), f"{case['id']}: the output holds planted text"
     verdicts = {}
@@ -93,7 +94,7 @@ def run(spec: dict, case: dict, tmp: Path) -> dict[str, list]:
         note = label.rsplit(" (", 1)[1][:-1] if label.endswith(")") else ""
         verdicts[sid] = [status, int(count), note]
     assert len(verdicts) == 22, f"{case['id']}: {output}"
-    return verdicts if case.get("all") else {case["surface"]: verdicts[case["surface"]]}
+    return [result.returncode, verdicts if case.get("all") else {case["surface"]: verdicts[case["surface"]]}]
 
 
 def main() -> None:
