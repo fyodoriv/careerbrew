@@ -57,6 +57,11 @@ fn main() {
         let written = std::io::stdout().write_all(report.as_bytes());
         std::process::exit(i32::from(written.is_err()));
     }
+    let args = if args.is_empty() {
+        vec!["start".into()]
+    } else {
+        args
+    };
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),

@@ -357,11 +357,9 @@ pub(super) fn plan(
             return None;
         }
         for plugin in careerbrew_setup::redaction::installed()? {
-            let manifest = plugin.manifest.as_object()?;
-            let terms_only = manifest
-                .keys()
-                .all(|key| matches!(key.as_str(), "name" | "version" | "sensitive_terms"));
-            if !terms_only || !careerbrew_setup::redaction::plain_tree(&plugin.root) {
+            if !careerbrew_setup::redaction::terms_only(&plugin)
+                || !careerbrew_setup::redaction::plain_tree(&plugin.root)
+            {
                 return None;
             }
         }

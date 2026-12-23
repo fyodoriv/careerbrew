@@ -231,7 +231,7 @@ fn native_turn(ctx: &Ctx) -> Option<u64> {
 }
 
 fn watch_extra(examples: &[(String, String)], rel: &str) -> bool {
-    rel == "plugins.lock.json" || served_extra(examples, rel)
+    crate::steps::rust28c::output_terms_file(rel) || served_extra(examples, rel)
 }
 
 /// Check the source inputs and the rebuild before writing any checkpoint.
