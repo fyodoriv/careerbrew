@@ -445,7 +445,7 @@ describe("views", () => {
   };
 
   it("Review lists the commands that still needed Python (issue #1682)", async () => {
-    mockHandovers("careerbrew-web");
+    mockHandovers("native");
     render(<ReviewView />);
     const row = (await screen.findByText("day plan")).closest("tr")!;
     expect(within(row).getByText("2")).toBeInTheDocument();
