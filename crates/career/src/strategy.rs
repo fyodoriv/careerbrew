@@ -172,25 +172,73 @@ pub fn scored_companies(root: &Path) -> Option<Vec<(String, f64)>> {
     )
 }
 
-fn url_key(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?;
-    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct PostingUrlKey {
+    host: String,
+    path: String,
+    query: Vec<(String, String)>,
+}
+
+fn url_key(url: &str) -> Option<PostingUrlKey> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+        return None;
+    }
+    let rest = rest.split_once('#').map_or(rest, |(location, _)| location);
+    let (location, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let (host, path) = location.split_once('/').unwrap_or((location, ""));
     if host.is_empty()
         || !host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
         || host.ends_with('.')
-        || path.contains(['?', '#'])
     {
         return None;
     }
-    Some(format!(
-        "{}/{}",
-        host.to_ascii_lowercase(),
-        path.strip_suffix('/').unwrap_or(path)
-    ))
+    let decode = |field: &str| {
+        percent_encoding::percent_decode_str(&field.replace('+', " "))
+            .decode_utf8_lossy()
+            .into_owned()
+    };
+    let mut query = query
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let (key, value) = part.split_once('=').unwrap_or((part, ""));
+            (decode(key), decode(value))
+        })
+        .filter(|(key, _)| {
+            let key = key.to_ascii_lowercase();
+            !key.starts_with("utm_")
+                && !matches!(
+                    key.as_str(),
+                    "gh_src"
+                        | "fbclid"
+                        | "gclid"
+                        | "mc_cid"
+                        | "mc_eid"
+                        | "igshid"
+                        | "_hsenc"
+                        | "_hsmi"
+                        | "trk"
+                        | "trackingid"
+                        | "msclkid"
+                        | "gbraid"
+                        | "wbraid"
+                        | "yclid"
+                        | "ttclid"
+                        | "twclid"
+                        | "li_fat_id"
+                        | "mkt_tok"
+                )
+        })
+        .collect::<Vec<_>>();
+    query.sort();
+    Some(PostingUrlKey {
+        host: host.to_ascii_lowercase(),
+        path: path.strip_suffix('/').unwrap_or(path).to_owned(),
+        query,
+    })
 }
 
 struct Application {

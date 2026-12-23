@@ -26,7 +26,7 @@ GET /api/jobs/profession;POST /api/jobs/profession,"The saved profession check u
 GET /api/jobs;GET /api/jobs/search;GET /api/interviews;GET /api/interviews/*,"Search or interview plan with saved jobs, career-ops application data or supported source history",crates/web/src/jobs_views.rs::read;crates/web/src/jobs_views.rs::search,normal,port,#1831
 GET /api/jobs;GET /api/jobs/search;GET /api/interviews;GET /api/interviews/*,"The saved job or interview data is unreadable, so check the source or restore a valid copy.",crates/web/src/jobs_views.rs::read;crates/web/src/jobs_views.rs::search,rare,refuse,
 GET /api/library/*,"The library item has unreadable fields, so recover the saved item and reload it.",crates/web/src/tutor_views.rs::library_page,rare,refuse,
-GET /api/overview;GET /api/inbox,Installed plugin changes overview or inbox input,crates/web/src/day_views.rs::overview_get;crates/web/src/day_views.rs::inbox_get,normal,port,#1831
+GET /api/overview;GET /api/inbox,Installed plugin changes overview or inbox input,crates/web/src/day_views.rs::overview_get;crates/web/src/day_views.rs::inbox_get,normal,done,#1923
 GET /api/overview;GET /api/inbox,Load Overview with an installed team plugin and show an inbox suggestion with its inherited project rank.,crates/web/src/day_views.rs::overview_get;crates/web/src/day_views.rs::inbox_get,normal,done,#1900
 GET /api/reports;GET /api/reports/*,"The saved report is damaged or unreadable, so regenerate it before reopening the page.",crates/web/src/reads.rs::reports_get;crates/web/src/reads.rs::report_page_get,rare,refuse,
 GET /api/review;GET /api/reports;GET /api/reports/*;GET /api/time-saved,Populated report history and saved timing or review inputs outside the native views,crates/web/src/review_view.rs::read;crates/web/src/reads.rs::reports_get;crates/web/src/reads.rs::report_page_get;crates/web/src/work_views.rs::get,normal,port,#1838
@@ -264,3 +264,5 @@ POST /api/inbox/*,Reopen an expired new-task proposal and rebuild the same day l
 GET /api/feed/health,Read live source health from direct and adapter receipts with fractional timestamps.,crates/live/src/health.rs::snapshot,normal,done,#1923
 POST /api/inbox/*,Reopen or dismiss an agent task with a legacy link and web addresses with explicit ports.,crates/day/src/inbox.rs::view_rows;crates/day/src/inbox.rs::decide_checked,normal,done,#1923
 POST /api/notifications/*;POST /api/promises/*,Build the saved response when accepting a task suggestion or closing a promise.,crates/web/src/work_rest.rs::post,state,done,#1923
+GET /api/jobs/search,Read a saved shortlist or study plan that borrows its missing section from an older report.,crates/career/src/center.rs::build,normal,done,#1923
+GET /api/jobs;GET /api/jobs/search,Match a posting's liveness record when the report link has tracking query parameters.,crates/career/src/strategy.rs::reports,normal,done,#1923

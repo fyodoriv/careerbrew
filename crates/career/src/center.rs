@@ -18,6 +18,9 @@ use std::time::SystemTime;
 #[path = "center_news.rs"]
 mod news;
 
+#[path = "center_switch.rs"]
+mod switch;
+
 type Pairs = [(Canon, Canon)];
 
 /// `TARGET_DEFAULTS`: key, default, low, high.
@@ -39,7 +42,6 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
         root: ctx.root.clone(),
     };
     let root = source.root.as_path();
-    search::switch_blank(root)?;
     search::tutor_blank(root)?;
     // `center._today` keeps the pinned offset; `compute` reads it as `at`.
     let now = py_now(root)?;
@@ -53,7 +55,9 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
     let picks = or_map(Some(&chosen))?;
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
-    let data = search::compute_with_applications(&source, metrics)?;
+    let switch = switch::read(&source, today)?;
+    let plan_target = switch.as_ref().and_then(|plan| plan.target(today));
+    let data = search::compute_with_applications(&source, metrics, plan_target)?;
     let latest = latest_stages(&apps)?;
     let plan = current_strategy(
         &source,
@@ -65,7 +69,7 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
     )?;
     let (companies, chosen) = companies(&plan, &latest)?;
     let picked = picks.len() as i64;
-    let target = target(&source, today)?;
+    let target = target(&source, today, switch.as_ref())?;
     let openings = openings(root, today, report_stamp, files, &picks, &apps)?;
     let pipeline = pipeline(&source, &data, &latest, today)?;
     let hours = hours(&source, &data)?;
@@ -80,6 +84,7 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
         chosen,
         picked,
         news.as_ref(),
+        switch.as_ref(),
     )?;
     let phase = match get(&plan, "phase") {
         Some(value) => json(value)?,
@@ -94,7 +99,7 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
         ("phase", phase),
         ("openings", openings.json),
         ("news", news.map_or(J::Null, |news| news.json)),
-        ("switch", J::Null),
+        ("switch", switch.map_or(J::Null, |switch| switch.json)),
         ("pipeline", pipeline.json),
         ("hours", hours.json),
         ("next", J::List(next)),
@@ -356,7 +361,7 @@ fn week_plan(source: &Io) -> Option<Vec<Vec<(Canon, Canon)>>> {
         .collect()
 }
 
-fn target(source: &Io, today: i64) -> Option<Target> {
+fn target(source: &Io, today: i64, switch: Option<&switch::Switch>) -> Option<Target> {
     let (weeks, problems) = target_settings(source)?;
     let (role, start) = match target_goal(source, today)? {
         Some((title, start)) => (title, start),
@@ -366,9 +371,12 @@ fn target(source: &Io, today: i64) -> Option<Target> {
         Some(start) => timeline(start, &weeks, today)?,
         None => Vec::new(),
     };
-    let plan_end = match week_plan(source)?.last() {
-        Some(week) => day(get(week, "to"))?,
-        None => None,
+    let plan_end = match switch.and_then(switch::Switch::plan_end) {
+        Some(day) => Some(day),
+        None => match week_plan(source)?.last() {
+            Some(week) => day(get(week, "to"))?,
+            None => None,
+        },
     };
     let offer = milestones.iter().find(|m| m.id == "offer").map(|m| m.day);
     let late = plan_end.zip(offer).map_or(0, |(end, offer)| end - offer);
@@ -1113,7 +1121,7 @@ fn plan_step(source: &Io, today: i64, done: f64, planned: f64) -> Option<Option<
     Some(None)
 }
 
-/// `next_actions` with no job-switch file.
+/// `next_actions`: the first three actions in priority order.
 #[allow(clippy::too_many_arguments)]
 fn next_actions(
     source: &Io,
@@ -1125,6 +1133,7 @@ fn next_actions(
     chosen: bool,
     picked: i64,
     news: Option<&news::News>,
+    switch: Option<&switch::Switch>,
 ) -> Option<Vec<J>> {
     let mut out = Vec::new();
     let prep = pipeline.live.iter().find(|live_job| {
@@ -1169,6 +1178,9 @@ fn next_actions(
             J::str("careerbrew jobs week"),
             J::Null,
         )));
+    }
+    if let Some(switch) = switch {
+        out.extend(switch.actions(today)?);
     }
     let due = target
         .milestones
@@ -1243,7 +1255,7 @@ fn next_actions(
             J::Null,
         )));
     }
-    if !chosen {
+    if !chosen && !switch.is_some_and(|switch| switch.ranked) {
         let row = if picked > 0 {
             action(
                 "choose",
@@ -1263,7 +1275,9 @@ fn next_actions(
         };
         out.push(J::Map(row));
     }
-    out.extend(plan_step(source, today, hours.week, hours.plan)?);
+    if switch.and_then(switch::Switch::plan_end).is_none() {
+        out.extend(plan_step(source, today, hours.week, hours.plan)?);
+    }
     if news.is_none_or(|news| news.age >= 7) {
         let why = news.map_or_else(
             || "no news page yet".to_owned(),

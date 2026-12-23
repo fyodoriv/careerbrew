@@ -686,6 +686,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_standup_saved.json
 !/crates/cbcli/tests/fixtures/web_interview_alias.json
 !/crates/cbcli/tests/fixtures/web_plugin_calendar.json
+!/crates/cbcli/tests/fixtures/web_plugin_inbox_links.json
 !/crates/cbcli/tests/fixtures/web_local_calendar_text.json
 !/crates/cbcli/tests/fixtures/web_populated_views.json
 !/crates/cbcli/tests/fixtures/web_plugin_daylog.json

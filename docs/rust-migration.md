@@ -12290,7 +12290,9 @@ Accepting a new source for a regular project checks the updated housekeeping
 notes before it saves the project and the decision.
 The day log reads questions among all open proposals, including a reopened
 suggestion to add a task from a ticket. Inbox also reads older task links
-and displays ordinary web addresses with explicit ports or IPv6 hosts.
+and displays ordinary web addresses with explicit ports or IPv6 hosts. Installed
+plugins can supply ticket links with an explicit port alongside inherited
+project ranks and the user's proposal grouping setting.
 Closing a promise or deciding a notification builds the changed view under
 the lock before it saves. A notification can use the staged Inbox rows when
 that decision also edits the Inbox.
@@ -12301,6 +12303,10 @@ Jobs opens an interview loop from a saved company alias or an equivalent
 company name. It includes the sources used by individual tips and traps.
 The interview list and guide recognize accented company names and join
 them to the saved practice score and stale marker.
+Job search reads saved shortlist and study files, including a section
+borrowed from an older report. A saved study plan supplies the week and
+hour targets. Posting liveness matches links after removing tracking
+parameters and sorting the other query values.
 
 ## Real hand-overs to Python (#1602)
 
