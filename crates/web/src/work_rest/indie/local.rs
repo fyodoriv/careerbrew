@@ -3,7 +3,7 @@ use super::{fact, unknown, WINDOW_DAYS};
 use crate::json::{self, J};
 use careerbrew_career::{py::Re, when};
 use careerbrew_day::{splitlines, strip};
-use careerbrew_sources::transport::{git_read, read_tool};
+use careerbrew_sources::transport::{git_read, read_tool, secret, Transport};
 use careerbrew_vault::{canon::Canon, helpers::cache_path, json_yaml, transfer::Context};
 use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
 use serde_json::Value;
@@ -88,6 +88,66 @@ fn run_number(path: &Path, command: &str) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
+const STRIPE_HOST: &str = "api.stripe.com";
+const STRIPE_API: &str = "https://api.stripe.com/v1/subscriptions?status=active&limit=100";
+
+fn stripe_mrr(transport: &Transport, reference: &str) -> Option<f64> {
+    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+    careerbrew_sources::http::check_host(STRIPE_HOST, allowed.as_deref()).ok()?;
+    let headers = [(
+        "Authorization",
+        format!("Bearer {}", secret(reference).ok()?),
+    )];
+    let mut url = STRIPE_API.to_owned();
+    let mut total = 0.0;
+    for _ in 0..20 {
+        let page = transport
+            .within(Duration::from_secs(30))
+            .get_json(&url, &headers, allowed.as_deref())
+            .ok()?;
+        let Some(subscriptions) = page["data"].as_array() else {
+            break;
+        };
+        for subscription in subscriptions {
+            if let Some(items) = subscription["items"]["data"].as_array() {
+                for item in items {
+                    let price = &item["price"];
+                    let recurring = &price["recurring"];
+                    let months = match recurring["interval"].as_str() {
+                        Some("day") => 365.0 / 12.0,
+                        Some("week") => 52.0 / 12.0,
+                        Some("month") => 1.0,
+                        Some("year") => 1.0 / 12.0,
+                        _ => 0.0,
+                    };
+                    let periods = recurring["interval_count"].as_i64().unwrap_or(1).max(1);
+                    let cents = price["unit_amount"].as_f64().unwrap_or_default();
+                    let quantity = item["quantity"]
+                        .as_i64()
+                        .filter(|count| *count != 0)
+                        .unwrap_or(1);
+                    total += cents * quantity as f64 * (months / periods as f64) / 100.0;
+                }
+            }
+        }
+        if page["has_more"] != true || subscriptions.is_empty() {
+            return total
+                .is_finite()
+                .then(|| careerbrew_projects::python_round(total, 2));
+        }
+        let after = subscriptions.last()?["id"].as_str()?;
+        if after.is_empty()
+            || !after
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return None;
+        }
+        url = format!("{STRIPE_API}&starting_after={after}");
+    }
+    None
+}
+
 pub(super) fn cache(
     ctx: &Context,
     path: &Path,
@@ -141,19 +201,25 @@ pub(super) fn cache(
             });
         }
     }
-    if has(bet, "mrr_stripe") {
-        return None;
-    }
-    let command = |key| match mget(bet, key) {
+    let setting = |key| match mget(bet, key) {
         None | Some(Canon::Null) => Some(""),
         Some(Canon::Str(value)) => Some(value.as_str()),
         _ => None,
     };
-    let (users_command, mrr_command) = (command("users_command")?, command("mrr_command")?);
-    let sampled = [
-        ("users", run_number(path, users_command)),
-        ("mrr", run_number(path, mrr_command)),
-    ];
+    let users_command = setting("users_command")?;
+    let mrr_command = setting("mrr_command")?;
+    let stripe = setting("mrr_stripe")?;
+    let transport = Transport::from_env();
+    if !stripe.is_empty() && transport.proxied(STRIPE_HOST) {
+        return None;
+    }
+    let users = run_number(path, users_command);
+    let (mrr, source) = if stripe.is_empty() {
+        (run_number(path, mrr_command), "command")
+    } else {
+        (stripe_mrr(&transport, stripe), "stripe")
+    };
+    let sampled = [("users", users, "command"), ("mrr", mrr, source)];
     let github = gh
         .as_deref()
         .zip(repo)
@@ -164,12 +230,12 @@ pub(super) fn cache(
         .to_string();
     let samples = sampled
         .iter()
-        .filter_map(|(field, value)| {
+        .filter_map(|(field, value, source)| {
             Some(Canon::Map(vec![
                 (string("bet"), string(id)),
                 (string("field"), string(field)),
                 (string("value"), Canon::Float((*value)?)),
-                (string("source"), string("command")),
+                (string("source"), string(source)),
                 (string("at"), string(&read_at)),
             ]))
         })

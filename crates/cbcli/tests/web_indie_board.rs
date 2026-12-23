@@ -215,7 +215,7 @@ cat "$shell_dir/reply.json"
         .as_object_mut()
         .unwrap()
         .remove("mrr_stripe");
-    fs::write(bets, data.to_string()).unwrap();
+    fs::write(&bets, data.to_string()).unwrap();
     fs::remove_file(root.join("indie/facts.jsonl")).unwrap();
     fs::write(
         repo.join("metric.sh"),
@@ -238,8 +238,39 @@ esac
         fs::read_to_string(root.join("indie/facts.jsonl")).unwrap(),
         cold["facts"].as_str().unwrap()
     );
+    let stripe: Value =
+        serde_json::from_str(include_str!("fixtures/web_indie_stripe.json")).unwrap();
+    let recorded = root.parent().unwrap().join("recorded");
+    let subscription = careerbrew_sources::http::fixture_path(
+        &recorded,
+        "https://api.stripe.com/v1/subscriptions?status=active&limit=100",
+        ".json",
+    )
+    .unwrap();
+    fs::create_dir_all(subscription.parent().unwrap()).unwrap();
+    fs::write(subscription, stripe["stripe"].to_string()).unwrap();
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", recorded);
+    std::env::set_var("CAREERBREW_SYNTHETIC_STRIPE", "synthetic-subscriptions");
+    data["bets"]["sample-live"]["mrr_stripe"] = json!("env:CAREERBREW_SYNTHETIC_STRIPE");
+    fs::write(bets, data.to_string()).unwrap();
+    fs::remove_file(root.join("indie/facts.jsonl")).unwrap();
+    fs::remove_file(repo.join("metric-calls")).unwrap();
+    compare_active(state, request, root, &stripe);
+    assert_eq!(
+        fs::read_to_string(repo.join("metric-calls")).unwrap(),
+        "users\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("indie/facts.jsonl")).unwrap(),
+        stripe["facts"].as_str().unwrap()
+    );
+    std::env::remove_var("CAREERBREW_HTTP_FIXTURES");
+    std::env::remove_var("CAREERBREW_SYNTHETIC_STRIPE");
     std::env::set_var("PATH", old_path);
-    assert_eq!(fs::read_to_string(tools.join("calls")).unwrap(), "1\n1\n");
+    assert_eq!(
+        fs::read_to_string(tools.join("calls")).unwrap(),
+        "1\n1\n1\n"
+    );
 }
 
 fn compare_active(
