@@ -1258,14 +1258,20 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
         "page: {page_text} (or the Standup view in the web app)"
     ));
     if args.flag("show") && show {
+        // `load_rows` cleans the saved rows once more before Python prints
+        // them, so a space left at a cut is gone there.
+        let clean = |text: &str, limit: usize| -> String {
+            let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            words.chars().take(limit).collect()
+        };
         for row in &shown_rows {
-            let status = match row["status"].as_str()? {
+            let status = match clean(row["status"].as_str()?, 60).as_str() {
                 "" => String::new(),
                 status => format!(" [{status}]"),
             };
             say(&format!(
                 "- {}{status}: {}",
-                row["title"].as_str()?,
+                clean(row["title"].as_str()?, 200),
                 row["talking_point"].as_str()?
             ));
         }
