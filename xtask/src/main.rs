@@ -15,6 +15,7 @@ mod depvec;
 mod exec_map;
 mod gen_policy_tables;
 mod gen_registry;
+mod handover_ledger;
 mod hook_checks;
 mod hosted_status;
 mod input_key;
@@ -129,6 +130,9 @@ fn exec_check_command(
 
 fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    if args == ["handover-ledger"] || args == ["handover-ledger", "--refusals"] {
+        return handover_ledger::command(args.len() == 2);
+    }
     // Keep the CLI, registry and web route table out of unrelated xtask
     // builds. Cargo supplies the matching native binary to the test.
     if args == ["python-need"] || args == ["python-need", "--write"] {
@@ -527,6 +531,7 @@ fn main() -> ExitCode {
     eprintln!("usage: cargo xtask migration self-test");
     eprintln!("       cargo xtask metrics | proof collect | proof check | proof render");
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
+    eprintln!("       cargo xtask handover-ledger [--refusals]");
     eprintln!("       cargo xtask python-need [--write]");
     eprintln!("       cargo xtask python-growth");
     eprintln!("       cargo xtask check-unit-test-map");
