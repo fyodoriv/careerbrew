@@ -12890,4 +12890,4 @@ An Inbox plugin suggestion without a task can be acknowledged natively. The ackn
 
 An analyzed feed task accepted from Notifications checks the current ask under the feed lock before adding the task. The refusal for changed analysis keeps the task and notification files intact.
 
-The web day log can rebuild in the same home as saved Indie records and approval receipts. It leaves those records alone.
+The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. Outlook device sign-in and proxy reads remain on the shared calendar row. Inbox decisions that change more records remain on the Inbox decision row.

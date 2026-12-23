@@ -141,6 +141,15 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>>
     Some(notes.into_iter().take(5).map(|(_, line)| line).collect())
 }
 
+/// A cache record made by `store.cached`. The readers still decide which
+/// cache records they need, and unrelated entries do not stop the rebuild.
+fn cache_record(relative: &str) -> bool {
+    relative
+        .strip_prefix("cache/")
+        .and_then(|name| name.strip_suffix(".json"))
+        .is_some_and(|key| key.len() == 24 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 /// `daylog.save()`: the outer None refuses before any write, the inner one
 /// is a failed save. `check` runs on the built day before the first write of
 /// the log: None from it refuses, so a caller makes every later check there.
@@ -225,16 +234,21 @@ fn save<T>(
             || output_terms_file(rel)
             || data_file(rel)
             || (web
-                && matches!(
-                    rel,
-                    "approvals.json"
-                        | "indie/bets.yaml"
-                        | "indie/days.jsonl"
-                        | "indie/facts.jsonl"
-                        | "indie/goal.yaml"
-                        | "indie/income.jsonl"
-                        | "indie/measures.jsonl"
-                ))
+                && (cache_record(rel)
+                    || matches!(
+                        rel,
+                        "approvals.json"
+                            | "indie/bets.yaml"
+                            | "indie/days.jsonl"
+                            | "indie/facts.jsonl"
+                            | "indie/goal.yaml"
+                            | "indie/income.jsonl"
+                            | "indie/measures.jsonl"
+                            | "jobs/applications.jsonl"
+                            | "jobs/chosen.json"
+                            | "jobs/strategy.json"
+                            | "out/strategy.md"
+                    )))
             || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
             || also(rel)
             // The empty lists `careerbrew init` writes.
