@@ -214,6 +214,91 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
         "work/projects.yaml",
         "projects:\n  synthetic: {kind: project, title: Synthetic title}\n",
     );
+    write(
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: 1.0.0\nteam_settings: teams.yaml\n",
+    );
+    write(
+        "plugins/sample/teams.yaml",
+        "sample-team: {target_level: staff, project_priority: [synthetic]}\n",
+    );
+    write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nselected_team: sample-team\n",
+    );
+    write(
+        "work/projects.yaml",
+        concat!(
+            "projects:\n",
+            "  other: {kind: project, title: Other, sources: []}\n",
+            "  synthetic: {kind: project, title: Synthetic title, sources: []}\n",
+        ),
+    );
+    let (status, forecast) = get(&state, "/api/focus/year");
+    assert_eq!(status, 200);
+    assert_eq!(forecast["ladder"], "generic-swe");
+    let (status, work) = get(&state, "/api/work");
+    assert_eq!(status, 200);
+    assert_eq!(work["promo"]["level"], "staff");
+    assert_eq!(work["projects"][0]["name"], "synthetic");
+    let settings = "timezone: Etc/UTC\nselected_team: sample-team\ntarget_level: mid\n";
+    write("settings.yaml", settings);
+    let fresh = State::new(
+        Context::from_env().unwrap(),
+        4173,
+        Some("synthetic".into()),
+        PathBuf::new(),
+    );
+    let (status, work) = get(&fresh, "/api/work");
+    assert_eq!(status, 200);
+    assert_eq!(work["promo"]["level"], "mid");
+    assert_eq!(
+        std::fs::read_to_string(root.join("settings.yaml")).unwrap(),
+        settings
+    );
+    // Restore the original plugin and settings before the write fixtures.
+    write(
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: 1.0.0\n",
+    );
+    write("settings.yaml", "timezone: Etc/UTC\n");
+    write(
+        "plugins.lock.json",
+        r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+    );
+    write(
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: 1.0.0\nprovides: {knowledge: [company-synthetic.yaml]}\n",
+    );
+    write(
+        "plugins/sample/company-synthetic.yaml",
+        "id: synthetic\nname: Synthetic Company\ncomplete: true\nloop: [{step: recruiter-screen}]\n",
+    );
+    let history = r#"{"runs":[{"score":73}]}"#;
+    write("prep/synthetic-company.json", history);
+    write(
+        "prep/stale.json",
+        r#"{"synthetic company":{"at":"2026-11-19","reason":"Synthetic source changed"}}"#,
+    );
+    let (status, interviews) = get(&state, "/api/interviews");
+    assert_eq!(status, 200);
+    let row = interviews["companies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "synthetic")
+        .unwrap();
+    assert_eq!(row["prep_score"], 73);
+    let (status, detail) = get(&state, "/api/interviews/synthetic");
+    assert_eq!(status, 200);
+    assert_eq!(detail["company"], "Synthetic Company");
+    assert_eq!(detail["loop"][0]["id"], "recruiter-screen");
+    assert_eq!(detail["stale"]["reason"], "Synthetic source changed");
+    assert_eq!(
+        std::fs::read_to_string(root.join("prep/synthetic-company.json")).unwrap(),
+        history
+    );
+
     let before = std::fs::read(root.join("work/projects.yaml")).unwrap();
     let (status, _) = request(&state, "POST", "/api/promises/%73ynthetic/done");
     assert_eq!(status, 400);

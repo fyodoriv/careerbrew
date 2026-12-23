@@ -11,8 +11,8 @@
 //!
 //! Each one answers exactly like its Python view, or returns None, and the
 //! front forwards the request to the Python handler. None comes for any
-//! shape Python would read another way or crash on: an installed plugin (it
-//! can add company files), a map with a key twice or a key that is not text,
+//! shape Python would read another way or crash on: an unsupported plugin
+//! resource, a map with a key twice or a key that is not text,
 //! a field of an unexpected type, a number too large for 64 bits, a company
 //! name Python would fold another way, or an unreadable
 //! file. A view here only reads: it makes the folders Python's `paths.sub`
@@ -53,10 +53,6 @@ pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 }
 
 fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
-    // `plugins.resources("knowledge")` can add company files.
-    if path != "/api/jobs" && careerbrew_setup::plugins::lock_path(&ctx.root).exists() {
-        return None;
-    }
     let k = Know {
         ctx,
         knowledge: repo(dist)?.join("knowledge"),
@@ -624,8 +620,8 @@ impl Know<'_> {
         }
     }
 
-    /// `interview._company_files()` without plugin files: every `*.yaml` in
-    /// the company folders, in `Path` order.
+    /// `interview._company_files()`: built-in company files followed by the
+    /// installed plugins' matching knowledge resources.
     fn company_files(&self) -> Option<Vec<PathBuf>> {
         let base = &self.knowledge;
         // `plugins.resources("knowledge")` also lists this base folder.
@@ -657,12 +653,18 @@ impl Know<'_> {
             }
         }
         found.sort();
-        Some(
-            found
-                .into_iter()
-                .map(|(dir, name)| base.join(dir).join(name))
-                .collect(),
-        )
+        let mut files = found
+            .into_iter()
+            .map(|(dir, name)| base.join(dir).join(name))
+            .collect::<Vec<_>>();
+        let installed = careerbrew_setup::plugins::installed_in(self.ctx, true).ok()?;
+        let resources = careerbrew_setup::redaction::plugin_resources(&installed, "knowledge")?;
+        files.extend(resources.into_iter().filter_map(|(_, path)| {
+            let company_file = path.file_name()?.to_str()?.starts_with("company-");
+            let company_folder = path.parent()?.file_name()?.to_str()? == "companies";
+            (company_file || company_folder).then_some(path)
+        }));
+        Some(files)
     }
 
     /// `interview.companies()`: casefolded id to company mapping.

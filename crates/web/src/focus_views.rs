@@ -410,16 +410,12 @@ pub(crate) fn ladder_block(
     }
     let file = read_stored(ctx, "settings.yaml", true)?;
     let settings = map_or_empty(&file)?;
-    // Team defaults can change the ladder and the level.
-    if mget(settings, "selected_team").is_some()
-        || careerbrew_setup::plugins::installed()
-            .ok()?
-            .iter()
-            .any(|plugin| plugin.manifest.get("team_settings").is_some())
+    let defaults =
+        careerbrew_setup::team_settings::layers(ctx, mget(settings, "selected_team"), false)
+            .ok()?;
+    let chosen = |key, default: &str| match mget(settings, key)
+        .or_else(|| defaults.get(key).map(|(value, _)| value))
     {
-        return None;
-    }
-    let chosen = |key, default: &str| match mget(settings, key) {
         None => Some(default.to_owned()),
         Some(Canon::Str(value)) => Some(value.clone()),
         Some(_) => None,

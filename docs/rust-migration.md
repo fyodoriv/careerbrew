@@ -12609,3 +12609,11 @@ Notifications resolve titles and actions against current feed and inbox
 records. Agent activity reads the published event fields and leaves out
 extra record metadata. The native promise and notice controls decode the
 target id and verify the current record under its write lock.
+
+Focus and Work read promotion defaults from the selected team. Personal
+settings still set the final ladder and level. Work uses the same resolved
+project priority when it orders its tree and ranks tasks.
+
+The Interviews list and detail read company loops from supported installed
+plugin knowledge files. They join the loop to saved prep scores and
+source-change warnings.
