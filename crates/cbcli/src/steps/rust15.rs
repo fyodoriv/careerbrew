@@ -2480,6 +2480,9 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     lock_beside(root, "day", &format!("work-{day}.json"))?;
     plan_locks(root, &plan)?;
+    // A second end refreshes the day's growth counts. Last: past every guard
+    // that hands the command to Python, which records them too.
+    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
     Some(out(
         format!(
             "end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard\n"
