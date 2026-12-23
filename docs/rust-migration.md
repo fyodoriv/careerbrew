@@ -3737,6 +3737,9 @@ outside the native parser still go to Python.
   - **Pivot:** At 1 required step with no parity-ready Rust implementation,
     leave that configuration on Python before the first write.
   - **Anchor:** [Python loop lifecycle (2026)](../src/careerbrew/workday/watch.py).
+  - Review-round prediction: the same hosted CLI suite should show 0 replayed
+    cycles, 0 lost shutdown markers, and 0 unsupported path or review
+    dispatches. Pivot at 1 replay or lost marker.
 - **Production coverage (#290, 2026-12-14).** All ten route keys already
   select native handlers on main. This slice extends `day.loop`:
   - `end` takes the session lock before the loop lock. It marks owned loops
