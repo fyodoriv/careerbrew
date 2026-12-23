@@ -740,17 +740,81 @@ fn serve_rust(h: &Home) -> (Child, u16) {
 
 /// One GET with the stored token: the status line and the body.
 fn get(port: u16, path: &str) -> (String, String) {
+    let (head, body) = request(
+        port,
+        "GET",
+        path,
+        "X-Careerbrew-Token: synthetic-rust-token-0123456789\r\n",
+    );
+    (head.lines().next().unwrap().to_owned(), body)
+}
+
+fn request(port: u16, method: &str, path: &str, headers: &str) -> (String, String) {
     use std::io::{Read, Write};
     let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+        .unwrap();
     write!(
         stream,
-        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: synthetic-rust-token-0123456789\r\nConnection: close\r\n\r\n"
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{headers}Connection: close\r\n\r\n"
     )
     .unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
     let (head, body) = answer.split_once("\r\n\r\n").unwrap();
-    (head.lines().next().unwrap().to_owned(), body.to_owned())
+    (head.to_owned(), body.to_owned())
+}
+
+#[test]
+fn native_session_cookies_do_not_authorize_other_api_routes() {
+    let h = rust_home(
+        "rust28a-session-cookie",
+        vec![
+            ("settings.yaml", "web_server: native\n"),
+            PLAIN,
+            NATIVE_TOKEN,
+        ],
+    );
+    let (_child, port) = serve_rust(&h);
+    const TOKEN: &str = "synthetic-rust-token-0123456789";
+    let (headers, body) = request(
+        port,
+        "POST",
+        "/api/session",
+        &format!(
+            "X-Careerbrew-Token: {TOKEN}\r\nSec-Fetch-Site: same-origin\r\nContent-Length: 0\r\n"
+        ),
+    );
+    assert_eq!(headers.split_whitespace().nth(1), Some("200"));
+    assert!(!body.contains(TOKEN));
+    let cookie = headers
+        .lines()
+        .filter_map(|line| line.split_once(": "))
+        .find(|(name, _)| name.eq_ignore_ascii_case("Set-Cookie"))
+        .map(|(_, value)| value)
+        .expect("sign-in returns a cookie");
+    assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"));
+    let value = cookie.split(';').next().unwrap();
+
+    for (path, site, status, sees_token) in [
+        ("/api/session", "same-origin", "200", true),
+        ("/api/session", "cross-site", "403", false),
+        ("/api/week", "same-origin", "401", false),
+    ] {
+        let (headers, body) = request(
+            port,
+            "GET",
+            path,
+            &format!("Cookie: {value}\r\nSec-Fetch-Site: {site}\r\n"),
+        );
+        assert_eq!(
+            headers.split_whitespace().nth(1),
+            Some(status),
+            "{path} {site}"
+        );
+        assert_eq!(body.contains(TOKEN), sees_token, "{path} {site}");
+    }
 }
 
 /// The Rust server needs no interpreter to start or to show Today and Week. A

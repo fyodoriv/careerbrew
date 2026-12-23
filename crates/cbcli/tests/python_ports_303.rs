@@ -360,6 +360,39 @@ fn a_repeated_id_with_a_new_title_replaces_the_stored_row() {
     assert_eq!(titles, ["Reviewed 4 pull requests"]);
 }
 
+#[test]
+fn results_keep_the_last_copy_and_ignore_time_only_replays() {
+    let h = home("2026-10-16T16:00:00+00:00", true);
+    let _guard = enter(&h);
+    let day = careerbrew_day::iso_day("2026-10-16").unwrap();
+    let file = "day/2026-10-16.jsonl";
+    let row =
+        |kind, title, at| json!({"id": "synthetic:1", "kind": kind, "title": title, "at": at});
+    let old = row("pr", "Earlier", "2026-10-16T08:00:00Z");
+    let fresh = row("review", "Reviewed", "2026-10-16T09:00:00Z");
+    let moved = row("review", "Reviewed", "2026-10-16T10:00:00Z");
+    let dup = format!("{old}\n{fresh}\n");
+    let single = format!("{fresh}\n");
+    for (prior, incoming, changes) in [
+        (&dup, vec![moved.clone()], 1),
+        (&single, vec![moved], 0),
+        (&single, vec![old, fresh.clone()], 0),
+    ] {
+        put(&h, file, prior);
+        assert_eq!(
+            careerbrew_day::results::append(&h.data, &incoming, day).unwrap(),
+            changes
+        );
+        assert_eq!(
+            careerbrew_day::results::load(&h.data, day).unwrap(),
+            std::slice::from_ref(&fresh)
+        );
+        if changes == 0 {
+            assert_eq!(&get(&h, file), prior);
+        }
+    }
+}
+
 fn pm_report(h: &Home, done: Value) -> Value {
     let day = json!({"day": "2026-10-16", "tomorrow": "2026-10-19", "done": done, "planned": [], "blockers": []});
     let settings = careerbrew_day::pm_report::Settings {
@@ -582,4 +615,72 @@ fn review_validation_and_the_restricted_queue_are_content_free() {
     let rows = careerbrew_feed::feed::load(&h.data).unwrap();
     let reviews: Vec<&Value> = rows.iter().map(|row| &row["agent_analysis"]).collect();
     assert_eq!(reviews, [&review]);
+}
+
+#[test]
+fn reversing_an_ask_mark_restores_only_the_target_ask() {
+    let h = home("2026-12-01T13:00:00", true);
+    let _env = enter(&h);
+    let feed =
+        |id: &str| json!({"id": id, "source": "chat", "at": "2026-12-01T11:00:00Z", "title": id});
+    ingest(&h, &[feed("target"), feed("other")]);
+    let review = json!({"summary": "Review this", "project": "sample", "needs_user": true});
+    for id in ["target", "other"] {
+        assert_eq!(analyze(&h, id, &review.to_string()).0, Some(0));
+    }
+
+    for (mark, expected) in [
+        ("not-ask", false),
+        ("ask", true),
+        ("done", false),
+        ("ask", true),
+    ] {
+        let row = careerbrew_feed::feed::mark_ask(&h.data, "target", mark).unwrap();
+        let asks = careerbrew_feed::feed::open_asks(&h.data, None, false).unwrap();
+        assert_eq!(
+            asks.iter().any(|ask| ask["id"] == "target"),
+            expected,
+            "{mark}"
+        );
+        assert!(asks.iter().any(|ask| ask["id"] == "other"), "{mark}");
+        assert_eq!(row.get("ask_marked_at").is_none(), expected, "{mark}");
+    }
+}
+
+#[test]
+fn saving_task_links_keeps_the_target_and_migrates_the_legacy_field() {
+    use careerbrew_projects::priorities;
+
+    let h = home("2026-12-01T13:00:00", true);
+    let _env = enter(&h);
+    put(
+        &h,
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Earlier example\n  link: https://example.test/old\n",
+    );
+    let inputs: Vec<_> = ["Ticket = https://example.test/new?q=a=b", "not-a-url"]
+        .into_iter()
+        .map(String::from)
+        .chain((1..=8).map(|index| format!("https://example.test/more/{index}")))
+        .collect();
+    let added = priorities::add(&h.data, "Sample task", 3, 3, json!(1.0), None, &inputs).unwrap();
+    assert_eq!(added["id"], "t002");
+    let saved = get(&h, "work/tasks.yaml");
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let earlier = &saved["tasks"][0];
+    assert!(earlier.get("link").is_none());
+    assert_eq!(
+        earlier["links"],
+        json!([{"label": "", "url": "https://example.test/old"}])
+    );
+
+    let links = saved["tasks"][1]["links"].as_array().unwrap();
+    assert_eq!(links.len(), 8);
+    assert_eq!(
+        links[0],
+        json!({"label": "Ticket", "url": "https://example.test/new?q=a=b"})
+    );
+    assert_eq!(links[1], json!({"label": "", "url": "not-a-url"}));
+    assert!(!priorities::is_web(links[1]["url"].as_str().unwrap()));
+    assert_eq!(links[7]["url"], "https://example.test/more/6");
 }
