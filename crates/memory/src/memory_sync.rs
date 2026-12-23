@@ -1205,7 +1205,8 @@ fn forget_with(
             let path = PathBuf::from(&key);
             let result = (|| -> Result<bool> {
                 let Some(before) = read(root, &path)? else {
-                    return Ok(false);
+                    // No file means no line to remove. Forget the reference.
+                    return Ok(true);
                 };
                 catch_up(root, &key, Some(&before), &mut state)?;
                 if let Some(current) = state["files"].get(&key).cloned() {

@@ -11206,3 +11206,6 @@ Python still handles a plugin roster, a policy grant to read business data or an
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1712 and the Python CLI in this checkout (2026).
+
+A missing note clears its saved reference without counting a removed line.
+A read error or concurrent edit keeps the reference for a later attempt.
