@@ -345,6 +345,14 @@ fn reimport_restores_deleted_and_rewritten_decisions() {
     let ledger = fs::read(c.root.join(LEDGER)).unwrap();
     let expected = c.refresh(&["reapply"], 0);
     let restored = c.records(NOTION);
+    let deck_bytes = || {
+        c.store()
+            .read_text(&c.root.join(NOTION), None, false)
+            .unwrap()
+            .unwrap()
+            .into_bytes()
+    };
+    let python_bytes = deck_bytes();
     c.seed_private(NOTION, &rows);
     let imported = fs::read(c.root.join(NOTION)).unwrap();
     assert_eq!(
@@ -354,6 +362,7 @@ fn reimport_restores_deleted_and_rewritten_decisions() {
     assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), imported);
     assert_eq!(run(c.native().arg("reapply"), 0), expected);
     assert_eq!(c.records(NOTION), restored);
+    assert_eq!(deck_bytes(), python_bytes);
     let sealed = fs::read(c.root.join(NOTION)).unwrap();
     assert!(sealed.starts_with(careerbrew_vault::MAGIC));
     assert_eq!(
@@ -606,7 +615,7 @@ fn reapply_preserves_distinct_deck_files_with_the_same_slug() {
     c.store()
         .write_json(
             &c.root.join(LEDGER),
-            &to_canon(&json!({"cards":{"second":{"action":"delete"}}})),
+            &to_canon(&json!({"cards":{"second":{"action":"rewrite","answer":"New text."}}})),
         )
         .unwrap();
     let before = [MINE, other].map(|f| fs::read(c.root.join(f)).unwrap());
@@ -648,13 +657,13 @@ fn check_compares_the_reviewed_answer_as_text() {
     let c = Case::new();
     c.seed_private(
         MINE,
-        &json!([{"id":"one","question":"How many?","answer":42}]),
+        &json!([{"id":"one","question":"How many?","answer":"42"}]),
     );
     c.store()
         .write_json(
             &c.root.join(LEDGER),
             &to_canon(&json!({
-                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":"42"}}
+                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":42}}
             })),
         )
         .unwrap();
@@ -662,7 +671,7 @@ fn check_compares_the_reviewed_answer_as_text() {
     assert!(report.contains("0 change(s) needed"));
     c.seed_private(
         MINE,
-        &json!([{"id":"one","question":"How many?","answer":43}]),
+        &json!([{"id":"one","question":"How many?","answer":"43"}]),
     );
     assert!(c
         .refresh(&["check", "--list"], 1)
