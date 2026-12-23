@@ -207,8 +207,39 @@ cat "$shell_dir/reply.json"
     fs::write(&cache_path, &saved).unwrap();
     compare_active(state, request, root, &warm);
     assert_eq!(fs::read_to_string(cache_path).unwrap(), saved);
-    std::env::set_var("PATH", old_path);
     assert_eq!(fs::read_to_string(tools.join("calls")).unwrap(), "1\n");
+    let cold: Value = serde_json::from_str(include_str!("fixtures/web_indie_cold.json")).unwrap();
+    data["bets"]["sample-live"]["users_command"] = json!("sh metric.sh users");
+    data["bets"]["sample-live"]["mrr_command"] = json!("sh metric.sh mrr");
+    data["bets"]["sample-live"]
+        .as_object_mut()
+        .unwrap()
+        .remove("mrr_stripe");
+    fs::write(bets, data.to_string()).unwrap();
+    fs::remove_file(root.join("indie/facts.jsonl")).unwrap();
+    fs::write(
+        repo.join("metric.sh"),
+        r#"set -eu
+printf '%s\n' "$1" >> metric-calls
+printf 'measured\n'
+case "$1" in
+    users) printf '12\n' ;;
+    mrr) printf '24.5\n' ;;
+esac
+"#,
+    )
+    .unwrap();
+    compare_active(state, request, root, &cold);
+    assert_eq!(
+        fs::read_to_string(repo.join("metric-calls")).unwrap(),
+        "users\nmrr\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("indie/facts.jsonl")).unwrap(),
+        cold["facts"].as_str().unwrap()
+    );
+    std::env::set_var("PATH", old_path);
+    assert_eq!(fs::read_to_string(tools.join("calls")).unwrap(), "1\n1\n");
 }
 
 fn compare_active(

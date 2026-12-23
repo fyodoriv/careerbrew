@@ -247,7 +247,7 @@ GET /api/today;GET /api/week;GET /api/focus;GET /api/focus/*,"Read Outlook calen
 GET /api/feed/health,Read configured live sources whose adapters the native health reader cannot inspect.,crates/web/src/views.rs::feed_health_get;crates/web/src/views.rs::configured_health,normal,done,#1923
 GET /api/notifications;GET /api/agents,Show a saved feed notice and an agent that starts a new run after finishing one.,crates/web/src/views.rs::notifications_get;crates/web/src/views.rs::agents_get,normal,done,#1900
 GET /api/feed/asks,Count and show an open ask from a populated feed.,crates/web/src/work_rest.rs::feed_asks,normal,done,#1900
-GET /api/indie,Read active Indie bets whose local repositories still require the live facts reader.,crates/web/src/work_rest.rs::get,normal,port,#1831
+GET /api/indie,Read active Indie bets with a cold Stripe subscription cache or the red pull request reader.,crates/web/src/work_rest.rs::get,normal,port,#1831
 GET /api/focus;GET /api/focus/*,"A source address includes user information, so update the source to use an address without sign-in details.",crates/web/src/focus_views.rs::block,rare,refuse,
 GET /api/daylog,Show a configured Slack source supplied by a plugin when the day log builds the PM draft.,crates/cbcli/src/steps/rust28c_daylog_web.rs::plugin_slack_source,normal,done,#1900
 GET /api/daylog,"Rebuild with a live Outlook calendar or a company ladder and ranking outside the full day-log reader.",crates/cbcli/src/steps/rust28c_daylog_web.rs::ready;crates/cbcli/src/steps/rust28c_daylog.rs::save_today,normal,done,#1923
@@ -292,3 +292,4 @@ POST /api/notifications/*,Accept a task from the current feed analysis and refus
 GET /api/daylog,Rebuild the log in a home with saved Indie records and approval receipts.,crates/cbcli/src/steps/rust28c_daylog.rs::save,normal,done,#1923
 GET /api/jobs;GET /api/jobs/search;POST /api/jobs/choose,Keep the newest supported liveness verdict when the ledger also holds broken rows.,crates/career/src/strategy.rs::reports,normal,done,#1923
 GET /api/indie,Show saved command and Stripe metrics from a fresh cache without refreshing either source.,crates/web/src/work_rest/indie/local.rs::cache,normal,done,#1923
+295,GET /api/indie,Collect two cold command metrics in the checkout and reuse both saved samples on the next request.,crates/web/src/work_rest/indie/local.rs::cache;crates/web/src/work_rest/indie.rs::Board::save,normal,done,#1923

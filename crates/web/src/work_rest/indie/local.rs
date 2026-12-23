@@ -1,4 +1,4 @@
-//! Repo facts for an Indie bet with no configured metric or live GitHub reader.
+//! Local checkout facts and cached Indie provider reads.
 use super::{fact, unknown, WINDOW_DAYS};
 use crate::json::{self, J};
 use careerbrew_career::{py::Re, when};
@@ -19,7 +19,13 @@ use super::{has, mget, Pairs};
 pub(super) struct Cache {
     pub read_at: String,
     pub github: Option<Value>,
-    pub pending: Option<(PathBuf, Canon)>,
+    pub pending: Option<Pending>,
+}
+
+pub(super) struct Pending {
+    pub path: PathBuf,
+    pub entry: Canon,
+    pub samples: Vec<Canon>,
 }
 
 fn gh_path() -> Option<PathBuf> {
@@ -57,13 +63,37 @@ fn github(gh: &Path, repo: &str) -> Option<Value> {
     (!repo.as_object()?.is_empty()).then(|| repo.clone())
 }
 
+fn run_number(path: &Path, command: &str) -> Option<f64> {
+    let argv = careerbrew_voice::shlex::split(command).ok()?;
+    let (program, args) = argv.split_first()?;
+    let mut tool = Command::new(program);
+    tool.current_dir(path).args(args);
+    // A user-configured command can have effects of its own.
+    careerbrew_vault::write_mark::mark();
+    let output = read_tool(tool, Duration::from_secs(120))?;
+    let lines = splitlines(&output);
+    let number = lines
+        .iter()
+        .map(|line| strip(line))
+        .rfind(|line| !line.is_empty())?;
+    let digits = number.strip_prefix('-').unwrap_or(number);
+    let decimal = |part: &str| !part.is_empty() && part.bytes().all(|digit| digit.is_ascii_digit());
+    if !digits.split_once('.').map_or_else(
+        || decimal(digits),
+        |(whole, fraction)| decimal(whole) && decimal(fraction),
+    ) {
+        return None;
+    }
+    let value: f64 = number.parse().ok()?;
+    value.is_finite().then_some(value)
+}
+
 pub(super) fn cache(
     ctx: &Context,
     path: &Path,
     bet: &Pairs,
     id: &str,
     repo: Option<&str>,
-    at: DateTime<FixedOffset>,
 ) -> Option<Cache> {
     let gh = gh_path();
     let string = |s: &str| Canon::Str(s.into());
@@ -111,22 +141,39 @@ pub(super) fn cache(
             });
         }
     }
-    // A warm entry already has its samples in facts.jsonl. The native
-    // reader still hands over before a cold command or connector read.
-    if ["users_command", "mrr_command", "mrr_stripe"]
-        .iter()
-        .any(|key| has(bet, key))
-    {
+    if has(bet, "mrr_stripe") {
         return None;
     }
-    let read_at = at
-        .with_timezone(&Utc)
-        .format("%Y-%m-%dT%H:%M:%S+00:00")
-        .to_string();
+    let command = |key| match mget(bet, key) {
+        None | Some(Canon::Null) => Some(""),
+        Some(Canon::Str(value)) => Some(value.as_str()),
+        _ => None,
+    };
+    let (users_command, mrr_command) = (command("users_command")?, command("mrr_command")?);
+    let sampled = [
+        ("users", run_number(path, users_command)),
+        ("mrr", run_number(path, mrr_command)),
+    ];
     let github = gh
         .as_deref()
         .zip(repo)
         .and_then(|(gh, repo)| github(gh, repo));
+    let read_at = crate::token::local_now(ctx)
+        .with_timezone(&Utc)
+        .format("%Y-%m-%dT%H:%M:%S+00:00")
+        .to_string();
+    let samples = sampled
+        .iter()
+        .filter_map(|(field, value)| {
+            Some(Canon::Map(vec![
+                (string("bet"), string(id)),
+                (string("field"), string(field)),
+                (string("value"), Canon::Float((*value)?)),
+                (string("source"), string("command")),
+                (string("at"), string(&read_at)),
+            ]))
+        })
+        .collect();
     let value = Canon::Map(vec![
         (
             string("github"),
@@ -134,8 +181,14 @@ pub(super) fn cache(
                 .as_ref()
                 .map_or(Canon::Null, careerbrew_setup::value::to_canon),
         ),
-        (string("users"), Canon::Null),
-        (string("mrr"), Canon::Null),
+        (
+            string("users"),
+            sampled[0].1.map_or(Canon::Null, Canon::Float),
+        ),
+        (
+            string("mrr"),
+            sampled[1].1.map_or(Canon::Null, Canon::Float),
+        ),
         (string("read_at"), string(&read_at)),
     ]);
     let entry = Canon::Map(vec![
@@ -145,7 +198,11 @@ pub(super) fn cache(
     Some(Cache {
         read_at,
         github,
-        pending: Some((file, entry)),
+        pending: Some(Pending {
+            path: file,
+            entry,
+            samples,
+        }),
     })
 }
 

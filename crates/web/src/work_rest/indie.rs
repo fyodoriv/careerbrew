@@ -7,7 +7,7 @@ use crate::views::canon_to_j;
 use careerbrew_projects::python_round;
 use careerbrew_vault::{canon::Canon, transfer::Context};
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeDelta};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
 const WINDOW_DAYS: i64 = 28;
@@ -227,7 +227,7 @@ struct Project {
     open_tasks: i64,
     outcomes: i64,
     attention: u8,
-    cache: Option<(PathBuf, Canon)>,
+    cache: Option<local::Pending>,
 }
 
 fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Project> {
@@ -271,10 +271,6 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         }
         Some((date - snapshot.today).num_days())
     };
-    let (users, users_amount) = metric(snapshot.facts, bet, id, "users",
-        &format!("no source: careerbrew indie bet {id} --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N"))?;
-    let (mrr, mrr_amount) = metric(snapshot.facts, bet, id, "mrr",
-        &format!("no source: careerbrew indie bet {id} --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N"))?;
     let (income, income_amount) =
         revenue(snapshot.income, id, &snapshot.month, &snapshot.previous)?;
     let hours = matching(snapshot.days, id)
@@ -296,14 +292,7 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
         "origin is not a GitHub repo"
     };
     let cache = if exists {
-        Some(local::cache(
-            snapshot.ctx,
-            path,
-            bet,
-            id,
-            repo,
-            snapshot.at,
-        )?)
+        Some(local::cache(snapshot.ctx, path, bet, id, repo)?)
     } else {
         None
     };
@@ -340,6 +329,21 @@ fn saved_project(snapshot: &Snapshot<'_>, id: &str, bet: &Pairs) -> Option<Proje
     } else {
         None
     };
+    let sampled;
+    let facts = if let Some(pending) = cache
+        .as_ref()
+        .and_then(|cache| cache.pending.as_ref())
+        .filter(|pending| !pending.samples.is_empty())
+    {
+        sampled = [snapshot.facts, &pending.samples].concat();
+        &sampled
+    } else {
+        snapshot.facts
+    };
+    let (users, users_amount) = metric(facts, bet, id, "users",
+        &format!("no source: careerbrew indie bet {id} --users-command '<command that prints the count>' (PostHog, D1, a script) or --users N"))?;
+    let (mrr, mrr_amount) = metric(facts, bet, id, "mrr",
+        &format!("no source: careerbrew indie bet {id} --mrr-stripe keychain:<item> (read-only key), --mrr-command '<command>', or --mrr N"))?;
     let goal = if has(bet, "goal") {
         goal(bet, id)?
     } else {
@@ -626,7 +630,38 @@ pub(super) struct Board {
     pub totals: J,
     pub unknown: i64,
     pub cached: i64,
-    pub writes: Vec<(PathBuf, Canon)>,
+    writes: Vec<local::Pending>,
+}
+
+impl Board {
+    pub(super) fn save(&self, ctx: &Context, facts_path: &Path) -> Option<()> {
+        let store = ctx.store();
+        for pending in &self.writes {
+            let saved = if pending.samples.is_empty() {
+                store.write_json(&pending.path, &pending.entry).is_ok()
+            } else {
+                use careerbrew_vault::{json_yaml, lock};
+                lock::with_lock(facts_path, || -> Option<()> {
+                    let mut facts = store.read_text(facts_path, Some(""), false).ok()??;
+                    if !facts.is_empty() && !facts.ends_with('\n') {
+                        return None;
+                    }
+                    for sample in &pending.samples {
+                        facts.push_str(&json_yaml::json_line(sample).ok()?);
+                    }
+                    let entry = json_yaml::json_write(&pending.entry).ok()?;
+                    store
+                        .write_text_pair((facts_path, &facts), (&pending.path, &entry))
+                        .ok()
+                })
+                .ok()
+                .flatten()
+                .is_some()
+            };
+            saved.then_some(())?;
+        }
+        Some(())
+    }
 }
 
 pub(super) fn board(
@@ -686,6 +721,11 @@ pub(super) fn board(
             projects.push(saved_project(&snapshot, id, bet)?);
         }
     }
+    let writes: Vec<_> = projects
+        .iter_mut()
+        .filter_map(|project| project.cache.take())
+        .collect();
+    let misses = writes.len();
     projects.sort_by_key(|project| (project.attention, std::cmp::Reverse(project.outcomes)));
     let count = i64::try_from(projects.len()).ok()?;
     let unknown = i64::try_from(projects.iter().map(|p| p.unknown).sum::<usize>()).ok()?;
@@ -744,18 +784,12 @@ pub(super) fn board(
             ),
         ),
     ]);
-    let cached = projects
-        .iter()
-        .filter(|p| p.cache.is_none())
-        .count()
-        .try_into()
-        .ok()?;
-    let (rows, writes): (Vec<_>, Vec<_>) = projects.into_iter().map(|p| (p.row, p.cache)).unzip();
+    let cached = i64::try_from(projects.len().checked_sub(misses)?).ok()?;
     Some(Board {
-        projects: rows,
+        projects: projects.into_iter().map(|project| project.row).collect(),
         totals,
         unknown,
         cached,
-        writes: writes.into_iter().flatten().collect(),
+        writes,
     })
 }

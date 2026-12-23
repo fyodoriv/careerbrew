@@ -40,7 +40,7 @@ pub fn serves(path: &str) -> bool {
 /// The view of one served GET route; None forwards the request.
 pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {
-        "/api/indie" => indie(ctx),
+        "/api/indie" => crate::server::once(|| indie(ctx)),
         _ => None,
     }
 }
@@ -239,19 +239,19 @@ fn indie(ctx: &Context) -> Option<Answer> {
     let bets = read_stored(ctx, "indie/bets.yaml", true)?;
     let income = jsonl(ctx, "indie/income.jsonl")?;
     let at = crate::token::local_now(ctx);
+    let goal = indie_goal(ctx, at, &income)?;
+    let facts_path = ctx.root.join("indie/facts.jsonl");
+    let board_lock = ctx.root.join("indie/.dashboard.lock");
+    let _board_lock = careerbrew_vault::lock::acquire_exact(&board_lock).ok()?;
     let board = indie::board(ctx, at, &bets, &measures, &days, &income, || {
         jsonl(ctx, "indie/facts.jsonl")
     })?;
-    let goal = indie_goal(ctx, at, &income)?;
     let count = i64::try_from(board.projects.len()).ok()?;
-    let store = ctx.store();
-    for (path, entry) in board.writes {
-        if store.write_json(&path, &entry).is_err() {
-            return Some(Err((
-                500,
-                "the Indie dashboard cache could not be saved".into(),
-            )));
-        }
+    if board.save(ctx, &facts_path).is_none() {
+        return Some(Err((
+            500,
+            "the Indie dashboard cache could not be saved".into(),
+        )));
     }
     emit(
         ctx,
