@@ -11959,3 +11959,10 @@ Rust reads the batch under the feed lock and clears it once.
 It promotes only completed, non-personal evidence into each local day, even when another source is missing.
 A gap returns 1 in text and JSON. A busy cycle returns 2 and leaves the batch unchanged.
 Saved standup rows still need Python to decide whether to publish. An unreadable batch hands over before locking.
+
+**Terminal hand-overs not ported yet** (#1420), for the reads of the day, work and project commands:
+
+- `work project sync` with evidence or a priority list: not ported yet, because the note writer is not ported.
+- `day inbox` with a suggestion other than a goal: not ported yet, because links, groups and ranking are not ported.
+- `work standup --show` with a failed proof row: not ported yet, because the failed row is named by its title.
+- A terminal with a company plugin, or one that is not UTF-8: not ported yet, because the native answer refuses what it cannot prove.

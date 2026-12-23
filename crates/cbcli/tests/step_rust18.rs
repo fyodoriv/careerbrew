@@ -904,8 +904,52 @@ fn work_standup_on_a_terminal_matches_python() {
         files: &[ZONE],
     });
     assert_same_tty(&home, &["work", "standup"], "work.standup tty");
-    // `--show` prints row titles there.
-    assert_refused_tty(&home, &["work", "standup", "--show"], "work.standup titles");
+    assert_same_tty(&home, &["work", "standup", "--show"], "no rows yet");
+    let rows = prepare_setup(&Setup {
+        id: "standup-tty-rows",
+        cli: &[],
+        files: &[
+            ZONE,
+            (
+                "work/standup.json",
+                r#"{"saved_at": "2026-11-20T08:00:00+00:00", "groups": [], "rows": [{"title": "Synthetic row – café", "status": "In progress", "keys": ["SYN-12"], "mine": true}, {"title": "Synthetic cut row", "status": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ", "keys": ["SYN-13"], "mine": true}, {"title": "Synthetic long row", "status": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx more", "keys": ["SYN-14"], "mine": true}]}"#,
+            ),
+            (
+                "work/evidence.jsonl",
+                "{\"id\": \"note:9\", \"kind\": \"note\", \"title\": \"SYN-12 Synthetic new note\", \"at\": \"2026-11-19T12:00:00+00:00\"}\n{\"id\": \"note:10\", \"kind\": \"note\", \"title\": \"SYN-13 Synthetic cut note\", \"at\": \"2026-11-19T12:00:00+00:00\"}\n{\"id\": \"note:11\", \"kind\": \"note\", \"title\": \"SYN-14 Synthetic long note\", \"at\": \"2026-11-19T12:00:00+00:00\"}\n",
+            ),
+        ],
+    });
+    assert_same_tty(&rows, &["work", "standup", "--show"], "a row title");
+}
+
+/// Python names a failed proof row by its title on a terminal.
+#[test]
+fn work_standup_show_with_a_failed_proof_stays_with_python_on_a_terminal() {
+    strict(NOW);
+    const NOTES: &str = r#"{"window":"2026-11-19T10:00:00+00:00","talk":{},"extra":[],"proof":{"Export":{"verdict":"fail","reason":"synthetic reason","proofs":[]}}}"#;
+    let home = prepare_setup(&Setup {
+        id: "standup-tty-failed-proof",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/standup.json", r#"{"rows":[{"title":"Export"}]}"#),
+            ("work/standup-notes.json", NOTES),
+        ],
+    });
+    let args = &["work", "standup", "--show"];
+    // Off a terminal no title prints: the fixture does give a failed row.
+    let piped = observe(&home, args, &Side::Native);
+    assert!(
+        piped.stdout.contains("proof check: 0 passed, 1 failed"),
+        "{}",
+        piped.stdout
+    );
+    assert_refused_tty(&home, args, "a failed row title");
+    assert!(!home.data.join("out/standup.html").exists());
+    let notes = std::fs::read_to_string(home.data.join("work/standup-notes.json")).unwrap();
+    assert_eq!(notes, NOTES);
 }
 
 /// `team_settings.layers` raises on a saved team that is not text.

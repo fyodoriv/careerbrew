@@ -4739,3 +4739,26 @@ fn work_project_reads_on_a_latin_terminal_stay_with_python() {
     with_env(&mut synced, "LC_ALL", "en_US.ISO8859-1");
     assert_refused_tty(&synced, &["work", "project", "sync"], "sync");
 }
+
+#[test]
+fn work_project_show_prints_any_language_on_a_terminal() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "show-tty-language",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("sensitive-terms.txt", "zeta\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    title: Synthetic zeta title – café\n    sources:\n    - kind: repo\n      ref: example/synthetic\n      checked_at: '2026-11-19T09:00:00+00:00'\n      status: résumé note\n    tasks:\n    - t1\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: Synthetic task — naïve\n  status: open\n",
+            ),
+        ],
+    });
+    assert_same_tty(&home, &["work", "project", "show", "alpha"], "any language");
+}
