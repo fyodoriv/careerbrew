@@ -11,7 +11,9 @@ xtask `rust25` record compares the two. It never touches port 8765 or owner data
 `--forward <web-component>` instead starts the Python server and the native
 server (with its Python handler) as separate processes on free ports in the
 same data root, sends every case to both, and prints one JSON line per case
-with both answers. Neither Python process runs the cache warmer (#1777).
+with both answers. Neither Python process runs the cache warmer (#1777). The
+native front's Python handler serves other static pages, so a page the front
+wrongly forwards to it differs from the Python server's.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "tests" / "fixtures" / "web" / "rust25-cases.json"
 SEEDED, DIST, BROWSER, HANDLER = ".rust25-seeded", ".rust25-dist", ".rust25-browser", ".rust25-python"
+HANDLER_DIST = ".rust25-handler-dist"
 
 
 def fixture() -> dict[str, Any]:
@@ -317,9 +320,13 @@ def _ask_each(root: Path, case: dict[str, Any], token: str, py_port: int, rs_por
 
 
 def python_handler(root: Path) -> Path:
-    """The `--python` of the native front: its `-m careerbrew serve --port 0` child starts as `--serve-python` does."""
+    """The `--python` of the native front: its `-m careerbrew serve --port 0` child starts as `--serve-handler` does."""
+    for f in fixture()["seed"]["dist"]:
+        page = root / HANDLER_DIST / f["path"]
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text("handler: " + f["text"])
     script = root / HANDLER
-    serve = shlex.join([sys.executable, "-I", "-B", str(Path(__file__)), "--serve-python"])
+    serve = shlex.join([sys.executable, "-I", "-B", str(Path(__file__)), "--serve-handler"])
     script.write_text(f'#!/bin/sh\nexec {serve} "$5"\n')
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     return script
@@ -374,12 +381,12 @@ class NoWarmer:
         pass
 
 
-def serve_python(port: int) -> None:
+def serve_python(port: int, dist: str) -> None:
     from careerbrew import server
 
     # The same entry point as `careerbrew serve`, over the synthetic dist and with no cache warmer.
     server.Warmer = NoWarmer  # type: ignore[assignment,misc]
-    server.DIST = home() / DIST
+    server.DIST = home() / dist
     server.run(port)
 
 
@@ -391,7 +398,10 @@ def main(argv: list[str]) -> int:
         sys.stdout.write(run_forward(argv[1]))
         return 0
     if len(argv) == 2 and argv[0] == "--serve-python":
-        serve_python(int(argv[1]))
+        serve_python(int(argv[1]), DIST)
+        return 0
+    if len(argv) == 2 and argv[0] == "--serve-handler":
+        serve_python(int(argv[1]), HANDLER_DIST)
         return 0
     sys.stderr.write("usage: rust25.py --all | --forward <web-component>\n")
     return 2

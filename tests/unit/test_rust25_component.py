@@ -394,6 +394,11 @@ def test_no_cache_warmer_writes_the_shown_draft_between_the_two_saves(monkeypatc
         answers = oracle._ask_each(root, case, token, ports[0], ports[1])
         assert answers["python"] == answers["native"]
         assert answers["python"]["body"] == {"saved": True, "edited": True}
+        # A page the front wrongly forwards comes from the handler: it must fail the comparison.
+        for path in ("/", "/assets/app.js"):
+            page = oracle._ask_both({"id": "page", "method": "GET", "path": path, "headers": [["Host", "127.0.0.1:{port}"]]}, token, ports[0], ports[1])
+            assert page["python"]["status"] == page["native"]["status"] == 200, path
+            assert page["native"]["body"]["text"] == "handler: " + page["python"]["body"]["text"], path
     finally:
         for proc in procs:
             proc.terminate()
