@@ -4343,6 +4343,11 @@ Public research still goes to Python on that role (#1759).
 
 **Cached pay bands and career-ops commands (#302)**
 
+On a corporate machine the native CLI refuses the six commands before
+it starts Git, Node or npm. The message names the `jobs` policy and
+the `cli.error` row names the command the person entered (#1762).
+Personal `ops run` still uses Python to avoid replaying a script on exit 64.
+
 - **Hypothesis**: Native cached pay bands and career-ops checks preserve the job-search guard, command output and checkout boundaries.
 - **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19ops` against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6 with synthetic checkouts, fake tools, fixed time and strict output, exit, file and event comparisons. Exercise a corporate home, a missing checkout, an installed mode, a skipped script, a pin mismatch and a cached band.
 - **Success**: 6/6 actions serve the registered cases with 100% agreement, zero unexpected network calls or writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
