@@ -11598,3 +11598,40 @@ More than 40 real pairs in seven days calls for a new estimate before
 the January migration decision.
 
 **Anchor.** Martin Fowler, [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html), 2024.
+
+## Owner checks in non-interactive tests (#1462)
+
+**Hypothesis.** A test switch alone currently stands in for the owner.
+Requiring a fixture marker as well will keep ordinary homes unchanged when
+a caller sets the switch without a terminal.
+
+**Measurement.** Run the hosted `native-cli` and `checks` parts.
+Check both goal edits, approval decisions, direct task creation and device
+sign-in with piped input and output. Compare the saved state before and
+after each refusal. Rust hands device sign-in to Python.
+
+**Success.** All five paths refuse or hand over safely in both languages,
+with zero changes to owner records and zero device sign-in requests.
+Marked fixtures still exercise the owner paths.
+
+**Pivot.** Investigate any single unexpected write or sign-in request
+before merging. If fixture changes take more than one day, migrate one
+shared fixture at a time.
+
+**Anchor.** Saltzer and Schroeder, [fail-safe defaults](https://web.mit.edu/Saltzer/www/publications/protection/), 1975.
+
+The Python and Rust CLI check a fixture-owned empty file beside the
+explicit data folder. Its name includes the folder name so a second home
+in the same directory gets no permission. A symlink cannot substitute for
+the home or the marker. Keeping it outside the folder lets tests start
+with no records and keeps the marker out of backups. The application
+never creates it. This check protects against the environment switch
+alone. It cannot isolate a caller with write access to the parent folder.
+
+The Outlook component fixtures mark only the two cases that simulate an
+owner terminal. Both browser seed launchers reject an unmarked supplied
+home before the first write. The shell launcher creates a marker only
+when it creates a fresh scratch folder itself. US-37 marks its separate
+browser home before it starts Playwright. Never restore real records
+into a test folder. A marker stays beside the folder when its contents
+are replaced.

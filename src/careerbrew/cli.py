@@ -636,9 +636,25 @@ def cmd_exercises_submit(a: argparse.Namespace) -> int:
     return 0 if g["correct"] else 1
 
 
+def _test_owner() -> bool:
+    """Only a fixture can opt a specific home into piped owner input."""
+    import stat
+
+    if os.environ.get("CAREERBREW_TEST_OWNER") != "1" or not os.environ.get("CAREERBREW_HOME"):
+        return False
+    root = paths.data_root(create=False)
+    try:
+        if not root.name or root.name == ".." or root.is_symlink():
+            return False
+        marker = root.with_name(f".{root.name}.careerbrew-test-owner").lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(marker.st_mode) and marker.st_size == 0
+
+
 def _owner_terminal() -> bool:
     """Goals belong to the owner: the CLI changes them only on an interactive terminal (agents run without one)."""
-    if sys.stdin.isatty() or _owner_ui() or os.environ.get("CAREERBREW_TEST_OWNER") == "1":
+    if sys.stdin.isatty() or _owner_ui() or _test_owner():
         return True
     say("only you set goals: run this in your own terminal, or use Goals in the web app")
     return False
@@ -1911,7 +1927,7 @@ def cmd_work_impact(a: argparse.Namespace) -> int:
 
 def cmd_work_task(a: argparse.Namespace) -> int:
     """The owner (a terminal or the web app) adds a task directly; anything else is an agent and proposes it (issue #46)."""
-    owner = sys.stdin.isatty() or _owner_ui() or os.environ.get("CAREERBREW_TEST_OWNER") == "1"
+    owner = sys.stdin.isatty() or _owner_ui() or _test_owner()
     source = a.source or ("user" if owner else "agent")
     if source == "user" and not owner:
         say('only you add tasks directly: agents pass --source agent --why "..." and the task waits in your inbox')
@@ -2379,7 +2395,7 @@ def _connect_outlook_device(a: argparse.Namespace) -> int:
     if actions.OWNER_UI.get():
         say("Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal")
         return 3
-    if not (sys.stdout.isatty() or os.environ.get("CAREERBREW_TEST_OWNER") == "1"):  # the code must not reach a pipe or a log
+    if not (sys.stdout.isatty() or _test_owner()):  # the code must not reach a pipe or a log
         say("Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal")
         return 3
     cfg: dict[str, Any] = {"kind": "outlook", "auth": "device", "client_id": client_id, "tenant": tenant}

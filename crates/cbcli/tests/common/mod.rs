@@ -97,6 +97,11 @@ pub fn fake_tools(home: &mut Home, tools: &[(&str, &str)]) {
     home.path = format!("{}:{}", bin.display(), home.path);
 }
 
+/// Mark only this temporary CLI fixture, outside its saved records.
+pub fn mark_test_owner(data: &Path) {
+    std::fs::write(data.with_file_name(".data.careerbrew-test-owner"), "").unwrap();
+}
+
 /// Sets one extra environment variable for every side.
 pub fn with_env(home: &mut Home, key: &str, value: &str) {
     home.env.push((key.to_owned(), value.to_owned()));

@@ -114,7 +114,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
-        "goals.add-long-term" | "goals.set" => (not_owner()?, Said::One),
+        "goals.add-long-term" | "goals.set" => (not_owner(ctx)?, Said::One),
         "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
         // These two redact each `say` text inside.
         "drill.speak" => return drill_speak(args, &vault, &terms),
@@ -358,11 +358,8 @@ fn improvements(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> 
 }
 
 /// `_owner_terminal()` for a caller with no terminal: the fixed refusal.
-fn not_owner() -> Option<Outcome> {
-    use std::io::IsTerminal;
-    if std::io::stdin().is_terminal()
-        || std::env::var("CAREERBREW_TEST_OWNER").as_deref() == Ok("1")
-    {
+fn not_owner(ctx: &Ctx) -> Option<Outcome> {
+    if ctx.owner_input() {
         return None;
     }
     ok(

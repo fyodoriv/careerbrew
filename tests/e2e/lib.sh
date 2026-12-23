@@ -28,6 +28,7 @@ export CAREERBREW_CLAUDE_CONFIG="$CAREERBREW_CLIENT_HOME/.claude.json"
 export CAREERBREW_EXTRA_KNOWLEDGE=0  # only the base knowledge set (5 sample companies): the same result with or without the optional batch files
 export TZ="Etc/GMT+4"  # the zone an empty `timezone` setting falls back to: fixed UTC-4, no place name
 export XDG_STATE_HOME="$SCRATCH/state"  # checkup runs (issue #232): never the owner's ~/.local/state
+: > "$SCRATCH/.data.careerbrew-test-owner"
 export CAREERBREW_TEST_OWNER=1  # e2e scripts act as the owner (adds tasks, sets goals); agent paths unset it
 CANARY_PERSON="CANARY-PERSON-7Q"
 CANARY_EMPLOYER="CANARY-EMPLOYER-3X"
