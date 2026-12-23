@@ -11226,3 +11226,10 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
 - **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
 - **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1697.
+
+Checkup can read stored goals and projects on a personal machine.
+It skips archived projects and reference sources when checking freshness.
+An offline report names the stalest source and flags a notes path that points to a memory index.
+An online refresh, a policy-dependent reader, an ambiguous age or unreadable input goes to Python before collection.
+An error opening the evidence lock or saving coverage now fails that step and leaves the other checks in the report.
+The live comparisons in `step_checkup_records.rs` use synthetic homes.

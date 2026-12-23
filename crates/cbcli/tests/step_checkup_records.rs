@@ -47,6 +47,14 @@ fn stored_projects_and_goals_match_the_python_report() {
     ] {
         assert_same(&h, &["checkup"], true, "coverage");
     }
+    let h = home(&[
+        PLAIN,
+        SETTINGS,
+        GOAL,
+        ("work/.evidence.jsonl.lock/entry", ""),
+    ]);
+    let (out, _) = compare_live(&h, &["checkup"], true, "lock is a folder");
+    assert!(out.stdout.contains("FAIL  collect  -> IsADirectoryError"));
     let h = home(&[PLAIN, SETTINGS, ("work/projects.yaml", STALE)]);
     assert_refused_unwritten(&h, &["checkup"], "refresh belongs to Python");
     let (out, _) = compare_live(&h, &["checkup", "--offline"], true, "oldest source");
