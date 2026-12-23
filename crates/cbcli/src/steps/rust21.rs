@@ -1705,6 +1705,16 @@ fn first_grade(
     if !grade_paths(&dir) {
         return None;
     }
+    let practice = TutorPractice::open().ok()?;
+    if !practice.items().ok()?.contains_key(item) {
+        return None;
+    }
+    // A different process may have graded this item while we waited.
+    // Check the current schedule before creating a key or writing any row.
+    let schedule = engine::lock_schedule(root).ok()?;
+    if !grade_paths(&dir) {
+        return None;
+    }
     let store = vault.store();
     let raw = store
         .read_json(&dir.join("cards.json"), Canon::Map(Vec::new()), false)
@@ -1712,10 +1722,9 @@ fn first_grade(
     if !plain_map(&raw) {
         return None;
     }
-    let cards = engine::cards(root).ok()?;
-    if cards.contains_key(item)
-        || fsrs::states_json(&cards) != careerbrew_setup::value::from_canon(&raw)
-    {
+    let snapshot = careerbrew_setup::value::from_canon(&raw);
+    let cards = engine::cards_from_json(&snapshot).ok()?;
+    if cards.contains_key(item) || fsrs::states_json(&cards) != snapshot {
         return None;
     }
     let attempts = store.read_jsonl(&dir.join("attempts.jsonl"), false).ok()?;
@@ -1723,14 +1732,10 @@ fn first_grade(
         return None;
     }
     store.read_jsonl(&dir.join("readiness.jsonl"), false).ok()?;
-    let practice = TutorPractice::open().ok()?;
-    if !practice.items().ok()?.contains_key(item) {
-        return None;
-    }
     store.prepare_write_key().ok()?;
     careerbrew_tutor::pin_event_version(crate::events::version());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let row = practice.record(item, met, seconds, "self")?;
+        let row = practice.record_locked(schedule, item, met, seconds, "self")?;
         practice.feedback(&row)
     }));
     match result {

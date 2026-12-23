@@ -291,7 +291,11 @@ pub fn add_gap_items(root: &Path, skills: &[String]) -> Result<Vec<String>> {
 }
 
 pub fn cards(root: &Path) -> Result<BTreeMap<String, CardState>> {
-    let raw = read_json(root, cards_path(), json!({}))?;
+    cards_from_json(&read_json(root, cards_path(), json!({}))?)
+}
+
+/// Decode the snapshot that the caller will check for a lossless round trip.
+pub fn cards_from_json(raw: &Value) -> Result<BTreeMap<String, CardState>> {
     let mut out = BTreeMap::new();
     for (id, value) in raw.as_object().into_iter().flatten() {
         out.insert(id.clone(), CardState::from_json(value)?);
@@ -447,6 +451,20 @@ pub fn select_next(
     Ok(Some(item))
 }
 
+/// The stable directory inode protects the schedule even across replacement.
+/// A first-grade caller must check eligibility while holding this same lock.
+pub struct LockedSchedule<'a> {
+    root: &'a Path,
+    _directory: std::fs::File,
+}
+
+pub fn lock_schedule(root: &Path) -> Result<LockedSchedule<'_>> {
+    Ok(LockedSchedule {
+        root,
+        _directory: careerbrew_vault::lock::acquire_parent(&root.join(cards_path()))?,
+    })
+}
+
 pub fn record(
     root: &Path,
     repo_root: &Path,
@@ -456,6 +474,27 @@ pub fn record(
     met: &[String],
     attempt: Attempt<'_>,
 ) -> Result<Value> {
+    record_locked(
+        lock_schedule(root)?,
+        repo_root,
+        plugin_knowledge,
+        plugin_rubrics,
+        item_id,
+        met,
+        attempt,
+    )
+}
+
+pub fn record_locked(
+    schedule: LockedSchedule<'_>,
+    repo_root: &Path,
+    plugin_knowledge: &Resources,
+    plugin_rubrics: &Resources,
+    item_id: &str,
+    met: &[String],
+    attempt: Attempt<'_>,
+) -> Result<Value> {
+    let root = schedule.root;
     let Attempt {
         seconds,
         at,
@@ -542,6 +581,7 @@ pub fn record(
         "tutor/readiness.jsonl",
         &[json!({"at": stamp_at(at), "readiness": readiness})],
     )?;
+    drop(schedule);
     emit(
         root,
         "tutor.attempt",
