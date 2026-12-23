@@ -228,6 +228,7 @@ dependencies = [
  "syn 2.0.119",
  "tempfile",
  "toml",
+ "unicode-normalization",
  "wait-timeout",
 ]
 
@@ -542,6 +543,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "tar",
+ "tempfile",
+ "uuid",
  "yaml-rust2",
 ]
 

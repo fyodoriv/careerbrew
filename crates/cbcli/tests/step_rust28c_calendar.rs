@@ -238,17 +238,15 @@ fn local_calendar_files_match_python() {
         strict(now);
         serve("calendar-day", BASE, DAY);
     }
-    // After work with a meeting still to come, the window runs to it. No
-    // task is planned then, so `day next` still hands over to Python.
+    // After work with a meeting still to come, the window runs to it.
     strict("2026-11-30T18:00:00");
     for args in FORMS {
-        let served = assert_same(
+        assert_same(
             &home("calendar-evening", BASE, DAY),
             args,
-            false,
+            true,
             "calendar-evening",
         );
-        assert_eq!(served, args[1] != "next", "{args:?}");
     }
 
     strict("2026-11-30T09:00:00");

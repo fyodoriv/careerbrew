@@ -1,6 +1,5 @@
 //! Six commands that went to Python in a home `careerbrew init` wrote
-//! (#1278): `import notion`, `ladder import`, `peer import`, `backup create`,
-//! `backup restore` and `pair join`. Each case compares the native binary
+//! (#1278): `import notion`, `ladder import`, `peer import` and `pair join`. Each case compares the native binary
 //! with a recorded Python answer.
 mod common;
 #[path = "common/oracle.rs"]
@@ -83,9 +82,6 @@ fn an_init_home_gets_pythons_answers() {
         let inside = h.data.join("profile.yaml").display().to_string();
         for file in [at(&h, "missing.txt"), at(&h, "folder"), inside] {
             same(&["peer", "import", "--file", &file]);
-        }
-        for name in ["odd.cbk", "short.cbk", "marks.cbk"] {
-            same(&["backup", "restore", &at(&h, name), &at(&h, "restored")]);
         }
         same(&["pair", "join"]);
     }
@@ -268,110 +264,103 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
     std::os::unix::fs::symlink(&target, pair_key(&h)).unwrap();
     assert_eq!(join(&Side::Native), (0o600, KEY.to_owned()), "a linked key");
     assert_eq!(fs::read_link(pair_key(&h)).unwrap(), target);
-}
 
-/// The bundles under the home folders `dirs`, and the lines that name them,
-/// without the wall-clock names.
-fn created(h: &Home, side: &Side, dirs: &[&str]) -> Value {
-    let mut result = piped(h, &["backup", "create"], side, b"");
-    let mut counts = Vec::new();
-    let mut stdout = result["stdout"].as_str().unwrap().to_owned();
-    for dir in dirs {
-        let found: Vec<_> = fs::read_dir(h.home.join(dir))
-            .into_iter()
-            .flatten()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        counts.push(found.len());
-        for path in found {
-            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-            stdout = stdout.replace(&name, "<bundle>");
-        }
+    let link = h
+        ._dir
+        .path()
+        .join("snap/home")
+        .join(".config/careerbrew/pair.key");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&target, link).unwrap();
+    let fill_link = |side| {
+        common::restore(&h);
+        let got = common::observe_current(&h, &["pair", "join", KEY], side);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(fs::read_link(pair_key(&h)).unwrap(), target);
+        assert_eq!(
+            (mode(), fs::read_to_string(&target).unwrap()),
+            (0o600, KEY.to_owned())
+        );
+        got
+    };
+    let got = fill_link(&Side::Native);
+    if common::repo().join(".venv/bin/python").is_file() {
+        assert_eq!(got, fill_link(&Side::Python));
     }
-    result["stdout"] = stdout.replace(&at(h, ""), "<home>/").into();
-    // The restore test reads the files a bundle holds (step_rust06).
-    json!([result["code"], result["stdout"], result["events"], counts])
 }
 
 #[test]
-fn backup_create_expands_a_tilde_as_python_does() {
+fn pair_init_replaces_the_link_target_without_replacing_the_link() {
     strict(NOW);
-    let settings = "backup_targets: [~/first, ~/second/deeper]\n";
-    for (label, env) in [
-        ("settings", None),
-        ("environment", Some("~/third:~/fourth")),
-    ] {
-        let mut h = oracle::prepare_setup(&Setup {
-            id: "six-create",
-            cli: &[],
-            files: &[(".plaintext", ""), ("notes/synthetic.md", "synthetic\n")],
-        });
-        let path = h._dir.path().join("snap/data/settings.yaml");
-        fs::write(path, settings).unwrap();
-        if let Some(value) = env {
-            common::with_env(&mut h, "CAREERBREW_BACKUP_DIRS", value);
-        }
-        let dirs = ["first", "second/deeper", "third", "fourth"];
-        let want = oracle::answer(label, json!([NOW, label, settings, env]), || {
-            created(&h, &Side::Python, &dirs)
-        });
-        assert_eq!(created(&h, &Side::Native, &dirs), want, "{label}");
-    }
-    let mut other = oracle::prepare_setup(&Setup {
-        id: "six-create-user",
-        cli: &[],
-        files: &[(".plaintext", "")],
-    });
-    common::with_env(&mut other, "CAREERBREW_BACKUP_DIRS", "~nobody/x");
-    common::restore(&other);
-    common::assert_refused(&other, &["backup", "create"], "another user's home");
-}
-
-/// Each restored file with its bytes.
-fn tree(dir: PathBuf) -> Value {
-    let mut out = std::collections::BTreeMap::new();
-    let mut stack = vec![dir.clone()];
-    while let Some(folder) = stack.pop() {
-        for entry in fs::read_dir(folder).into_iter().flatten() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
-                let name = path.strip_prefix(&dir).unwrap().display().to_string();
-                out.insert(name, text);
-            }
+    for files in [&[("pair-target", b"old pairing key".as_slice())][..], &[]] {
+        let h = init_home("pair-init-linked-key", files);
+        let key = pair_key(&h);
+        let target = h.home.join("pair-target");
+        let snapshot_key = h
+            ._dir
+            .path()
+            .join("snap")
+            .join("home")
+            .join(".config/careerbrew/pair.key");
+        fs::create_dir_all(snapshot_key.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&target, snapshot_key).unwrap();
+        let run = |side| {
+            let result = piped(&h, &["pair", "init"], side, b"");
+            assert_eq!(result["code"], 0, "{result:?}");
+            assert_eq!(fs::read_link(&key).unwrap(), target);
+            assert_eq!(
+                fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            let value = fs::read_to_string(&target).unwrap();
+            assert!(!value.contains("old pairing key"));
+            assert!(careerbrew_vault::seal(value.trim(), b"synthetic").is_ok());
+            result
+        };
+        let got = run(&Side::Native);
+        if common::repo().join(".venv/bin/python").is_file() {
+            assert_eq!(got, run(&Side::Python));
         }
     }
-    json!(out)
 }
 
 #[test]
-fn backup_restore_reads_relative_and_tilde_paths() {
+fn legacy_restore_matches_recorded_python_output_events_and_files() {
     strict(NOW);
-    let h = oracle::prepare_setup(&Setup {
+    let home = oracle::prepare_setup(&Setup {
         id: "six-restore",
-        cli: &[&["backup", "create"]],
+        cli: &[],
         files: &[(".plaintext", ""), ("notes/synthetic.md", "synthetic\n")],
     });
-    // Joined in parts: the readiness scan reads a `home/` path as a user's.
-    let snap = h._dir.path().join("snap").join("home");
-    let folder = snap.join("Backups").join("careerbrew");
-    let name = fs::read_dir(folder).unwrap().next().unwrap().unwrap();
-    let file = format!("Backups/careerbrew/{}", name.file_name().to_str().unwrap());
-    for dest in ["restored", "~/restored"] {
-        let args = ["backup", "restore", file.as_str(), dest];
-        let run = |side: &Side| {
-            let result = piped(&h, &args, side, b"");
-            json!([
-                result["code"],
-                result["stdout"],
-                result["events"],
-                tree(h.home.join("restored"))
-            ])
-        };
-        let want = oracle::answer(dest, json!([NOW, dest]), || run(&Side::Python));
-        assert_eq!(run(&Side::Native), want, "{dest}");
-        assert_eq!(want[0], 0, "{dest}");
-    }
+    let snapshot = home._dir.path().join("snap");
+    let snapshot_home = snapshot.join("home");
+    let archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &snapshot.join("data"),
+        &snapshot_home.join("backup.key"),
+        &[snapshot_home.join("archives")],
+        "20261223T000000Z",
+    )
+    .unwrap();
+    let archive = format!(
+        "archives/{}",
+        archives[0].file_name().unwrap().to_str().unwrap()
+    );
+    let run = |side| {
+        let result = piped(
+            &home,
+            &["backup", "restore", &archive, "restored"],
+            &side,
+            b"",
+        );
+        let restored = home.home.join("restored");
+        json!([
+            result["code"], result["stdout"], result["events"],
+            {
+                ".plaintext": fs::read_to_string(restored.join(".plaintext")).unwrap(),
+                "notes/synthetic.md": fs::read_to_string(restored.join("notes/synthetic.md")).unwrap(),
+            }
+        ])
+    };
+    let expected = oracle::answer("restored", json!([NOW, "restored"]), || run(Side::Python));
+    assert_eq!(run(Side::Native), expected);
 }

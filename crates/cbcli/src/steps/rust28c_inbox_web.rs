@@ -12,10 +12,9 @@ use careerbrew_web::json::{self, J};
 use serde_json::Value;
 use std::os::unix::fs::MetadataExt;
 
-/// The one proposal kind accepted here and the one question kind answered here.
-/// The others change files the day log reads in ways `ready` cannot foresee,
-/// or are not ported, so Python takes them before any write.
+/// The proposal kind that can open tasks without changing other planner inputs.
 const ACCEPTED: &str = "agent-task";
+/// The question kind answered here.
 const ANSWERED: &str = "impact";
 /// The same words as the web front's, for a change that stopped half-way.
 const HALF: &str =
@@ -128,7 +127,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         reason: Default::default(),
     };
     let root = ctx.root.as_path();
-    let (now, utc) = inbox_now(root)?;
+    let clock = || inbox_now(root).ok_or(Stop::Refuse("the inbox decision clock cannot be read"));
     let context = inbox_vault()?;
     let store = context.store();
     let inbox_path = root.join("day/inbox.json");
@@ -144,18 +143,38 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         })
     };
     let submitted_revision = revision();
+    let submitted = inbox::load(&store, root).ok()?.1;
     let check = |items: &[&careerbrew_vault::canon::Canon]| {
         // The inbox lock covers the preflight and the decision. A writer that
         // finished while this request waited may have changed the rebuild input.
         let unavailable = Stop::Refuse("the day log cannot be rebuilt for this inbox decision");
+        let changed = || Stop::Raise {
+            class: "InboxChanged",
+            message: concat!(
+                "the inbox changed while this request waited; ",
+                "reload Today and review the suggestion again"
+            )
+            .into(),
+        };
+        let changed_target = |id: &str, current: Option<&careerbrew_vault::canon::Canon>| {
+            submitted.iter().find(|item| cstr(item, "id") == Some(id)) != current
+        };
+        // A confirmed open row can have changed groups while we waited.
+        let target_changed = if group {
+            items
+                .iter()
+                .any(|item| cstr(item, "id").is_some_and(|id| changed_target(id, Some(item))))
+        } else {
+            changed_target(&id, items.first().copied())
+        };
+        if target_changed {
+            return Err(changed());
+        }
         if daylog_web::ready().is_none() {
-            return Err(if revision() != submitted_revision {
-                Stop::Raise {
-                    class: "InboxChanged",
-                    message: "the inbox changed while this request waited; reload Today and review the suggestion again".into(),
-                }
-            } else {
+            return Err(if revision() == submitted_revision {
                 unavailable
+            } else {
+                changed()
             });
         }
         let changes_log = items
@@ -165,11 +184,16 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         if accept {
             let mut tasks = Vec::new();
             for item in changes_log.filter(|item| cstr(item, "type") == Some("proposal")) {
-                if cstr(item, "kind") != Some(ACCEPTED) {
-                    return Err(unavailable);
-                }
-                if let Some(task) = inbox::get(item, "data").and_then(|data| cstr(data, "task")) {
-                    tasks.push(task);
+                match cstr(item, "kind") {
+                    Some(ACCEPTED) => {
+                        if let Some(task) =
+                            inbox::get(item, "data").and_then(|data| cstr(data, "task"))
+                        {
+                            tasks.push(task);
+                        }
+                    }
+                    Some("source") if !group => {}
+                    _ => return Err(unavailable),
                 }
             }
             plain_once_open(root, &tasks).ok_or(unavailable)?;
@@ -187,9 +211,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
 
     if group {
         std::fs::create_dir_all(root.join("day")).ok()?;
-        let done = inbox::decide_group_checked(
-            &store, root, &now, utc, &id, accept, &shown, check, &mut emit,
-        );
+        let done =
+            inbox::decide_group_checked(&store, root, clock, &id, accept, &shown, check, &mut emit);
         let (done, saved) = match done {
             Ok(done) => done,
             Err(stop) => return stopped(stop),
@@ -219,18 +242,25 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         "reopen" => inbox::Action::Reopen,
         _ => inbox::Action::Answer(text),
     };
-    let mut plan = match inbox::decide_checked(&store, root, &now, &id, decision, |item| {
+    let stamp = || clock().map(|(stamp, _)| stamp);
+    let mut plan = match inbox::decide_checked(&store, root, stamp, &id, decision, |item| {
         check(item.as_slice())
     }) {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
-    if decision == inbox::Action::Reopen {
-        // The held lock covers the exact rows the view will read after reopen.
-        let view = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
-        careerbrew_web::views::canon_to_j(&view)?;
-        super::real::questions_in(&store, root, plan.items(), true)?;
+    // Only an already attached source can use the current day-log inputs.
+    // The plan holds the project lock while checking whether it would change.
+    if plan.changes_projects() {
+        return None;
     }
+    // The held lock covers the exact inbox rows the view will read on commit.
+    let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
+        .ok()?
+        .with_timezone(&chrono::Utc);
+    let preview = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
+    careerbrew_web::views::canon_to_j(&preview)?;
+    super::real::questions_in(&store, root, plan.items(), true)?;
     let item = canon_j(plan.item(&id)?)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));

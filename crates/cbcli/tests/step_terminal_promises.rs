@@ -58,7 +58,7 @@ fn terminal_refusals_leave_projects_and_locks_untouched() {
 }
 
 #[test]
-fn the_same_plugin_allows_a_pipe_but_hands_off_a_terminal() {
+fn the_same_plugin_matches_python_in_a_pipe_and_on_a_terminal() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "tty-promise-plugin",
@@ -68,7 +68,7 @@ fn the_same_plugin_allows_a_pipe_but_hands_off_a_terminal() {
     for args in WRITES {
         let pipe = common::observe(&home, args, &Side::Native);
         assert_eq!(pipe.code, Some(0), "{args:?}");
-        common::native_tty_refusal(&home, args, "plugin on a terminal");
+        common::assert_same_tty(&home, args, "plugin on a terminal");
     }
 }
 

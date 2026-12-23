@@ -256,6 +256,62 @@ fn scaffold_with_an_existing_empty_connector_map_matches_python() {
 }
 
 #[test]
+fn scaffold_with_a_distinct_installed_ladder_matches_python() {
+    let h = home();
+    install_acme(
+        &h,
+        "provides:\n  ladders: earlier.yaml\n",
+        &[("earlier.yaml", "id: earlier-eng\n")],
+    );
+    let file = "plugins/acme/earlier.yaml";
+    let original = std::fs::read(h._dir.path().join("snap/data").join(file)).unwrap();
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    assert_same(&h, &args, true, "installed ladder with a different ID");
+    assert_eq!(std::fs::read(h.data.join(file)).unwrap(), original);
+}
+
+#[test]
+fn scaffold_keeps_a_plugin_registered_during_git_init() {
+    let mut h = home();
+    install_acme(
+        &h,
+        "sensitive_terms: terms.txt\n",
+        &[("terms.txt", "promotion criteria\n")],
+    );
+    let incoming = h._dir.path().join("incoming");
+    std::fs::create_dir(&incoming).unwrap();
+    let saved = h._dir.path().join("snap/data");
+    std::fs::rename(saved.join(PLUGIN_LOCK), incoming.join(PLUGIN_LOCK)).unwrap();
+    std::fs::rename(saved.join("plugins/acme"), incoming.join("acme")).unwrap();
+    common::with_env(&mut h, "STAGED_PLUGIN", incoming.to_str().unwrap());
+    common::fake_tools(
+        &mut h,
+        &[(
+            "git",
+            r#"if [ "$1" = init ]; then
+                mkdir -p "$CAREERBREW_HOME/plugins"
+                cp -R "$STAGED_PLUGIN/acme" "$CAREERBREW_HOME/plugins/acme"
+                cp "$STAGED_PLUGIN/plugins.lock.json" "$CAREERBREW_HOME/plugins.lock.json"
+            fi"#,
+        )],
+    );
+
+    let args = ["plugin", "new", "Samplekit", "--no-prompt"];
+    let (want, _) = common::compare_live(&h, &args, true, "plugin registered during git init");
+    assert_eq!(want.code, Some(0));
+    assert!(!want.stdout.contains("promotion criteria"));
+    let keys = |create| careerbrew_vault::synthetic::key_for_data(&h.data, h.key.as_ref(), create);
+    let store = careerbrew_vault::store::Store::new(&h.data, true, &keys);
+    let lock = store
+        .read_text(&h.data.join(PLUGIN_LOCK), None, false)
+        .unwrap()
+        .unwrap();
+    let lock: serde_json::Value = serde_json::from_str(&lock).unwrap();
+    assert_eq!(lock["plugins"]["acme"]["name"], "acme");
+    assert_eq!(lock["plugins"]["samplekit"]["name"], "samplekit");
+}
+
+#[test]
 fn scaffold_defers_possible_ladder_collisions_before_writes() {
     let h = home();
     install_acme(
@@ -515,4 +571,86 @@ fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
         );
         assert!(h.data.join("plugins/acme").is_dir(), "{case}");
     }
+}
+
+#[cfg(target_os = "linux")]
+fn with_file_size_limit(h: &Home, args: &[&str], limit: libc::rlim_t) -> common::Observed {
+    use std::os::unix::process::CommandExt;
+
+    common::observe_configured(h, args, &Side::Native, |command| {
+        // SAFETY: Only async-signal-safe operations run in the child.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR
+                    || libc::setrlimit(
+                        libc::RLIMIT_FSIZE,
+                        &libc::rlimit {
+                            rlim_cur: limit,
+                            rlim_max: limit,
+                        },
+                    ) != 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn removal_restores_the_plugin_when_the_lock_write_fails() {
+    let h = home();
+    install_acme(&h, "", &[("marker.txt", "original plugin\n")]);
+    restore(&h);
+    let lock = h.data.join(PLUGIN_LOCK);
+    let before = std::fs::read(&lock).unwrap();
+    let got = with_file_size_limit(&h, &["plugin", "remove", "acme"], 0);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout.contains("could not finish removing the plugin"),
+        "{got:?}"
+    );
+    assert_eq!(std::fs::read(&lock).unwrap(), before);
+    let plugins = h.data.join("plugins");
+    assert!(plugins.join("acme/careerbrew-plugin.yaml").is_file());
+    assert_eq!(
+        std::fs::read(plugins.join("acme/marker.txt")).unwrap(),
+        b"original plugin\n"
+    );
+    assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn local_add_stops_after_installing_the_folder_if_the_lock_write_fails() {
+    let h = home();
+    restore(&h);
+    let source = h.home.join("acme");
+    std::fs::create_dir(&source).unwrap();
+    // The general installer accepts the extra manifest field. Both files
+    // fit under the limit, but the sealed lock cannot be written.
+    let manifest = "name: acme\nversion: '1'\nsensitive_terms: terms.txt\n";
+    std::fs::write(source.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    std::fs::write(source.join("terms.txt"), "synthetic-term\n").unwrap();
+    let lock = h.data.join(PLUGIN_LOCK);
+    assert!(!lock.exists());
+    let args = ["plugin", "add", source.to_str().unwrap()];
+    let got = with_file_size_limit(&h, &args, 128);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert!(
+        got.stdout
+            .contains("could not finish installing the plugin"),
+        "{got:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("plugins/acme/careerbrew-plugin.yaml")).unwrap(),
+        manifest
+    );
+    assert_eq!(
+        std::fs::read(h.data.join("plugins/acme/terms.txt")).unwrap(),
+        b"synthetic-term\n"
+    );
+    assert!(!lock.exists());
 }

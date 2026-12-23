@@ -328,28 +328,8 @@ pub(crate) fn load(
         return None;
     }
     let store = ctx.store();
-    // Team defaults can change the hours, the ladder and the level.
-    let settings = store
-        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
-        .ok()?;
-    if let Canon::Map(pairs) = &settings {
-        if loader::field(pairs, "selected_team").is_some() {
-            return None;
-        }
-    }
-    let plugins = careerbrew_setup::plugins::installed().ok()?;
-    if plugins
-        .iter()
-        .any(|plugin| plugin.manifest.get("team_settings").is_some())
-        || careerbrew_career::promo::ladders()
-            .ok()?
-            .get("generic-swe")?["origin"]
-            .as_str()?
-            != "base"
-    {
-        return None;
-    }
-    let cfg = loader::web_settings(&store, root)?;
+    careerbrew_setup::plugins::installed().ok()?;
+    let cfg = loader::web_planner_settings(&store, root)?;
     // Python keeps a pin's own offset: it names the day, and it is printed on
     // the blocks that start now. Another offset is Python's.
     let zone = careerbrew_tutor::local_zone(root);
@@ -418,42 +398,71 @@ fn one_clock_today(ctx: &Context, at: &DateTime<FixedOffset>, inputs: &Inputs) -
     Some(())
 }
 
+pub(crate) type TaskContext = BTreeMap<String, (Vec<Value>, String)>;
+
+pub(crate) fn read_task_context(root: &Path) -> Option<TaskContext> {
+    let mut context = BTreeMap::new();
+    for task in careerbrew_projects::priorities::load(root).ok()? {
+        let plain = match task.get("links") {
+            None | Some(Value::Null) => true,
+            Some(Value::Array(links)) => links.iter().all(|link| {
+                link.is_string()
+                    || link.is_object()
+                        && LINK_MAX.iter().all(|(key, max)| {
+                            link.get(*key).is_none_or(|text| {
+                                text.as_str().is_some_and(|t| t.chars().count() <= *max)
+                            })
+                        })
+            }),
+            Some(_) => false,
+        };
+        if !plain {
+            return None;
+        }
+        let id = task.get("id")?.as_str()?.to_owned();
+        let why = task.get("why").and_then(Value::as_str).unwrap_or_default();
+        context.insert(
+            id,
+            (
+                careerbrew_projects::priorities::links(&task),
+                why.to_owned(),
+            ),
+        );
+    }
+    Some(context)
+}
+
+pub(crate) fn add_task_context(
+    context: &TaskContext,
+    block: &mut Vec<(&'static str, J)>,
+    id: &str,
+) -> Option<()> {
+    let Some((links, why)) = context.get(id) else {
+        return Some(());
+    };
+    let links = links
+        .iter()
+        .map(|link| {
+            Some(json::obj(vec![
+                ("label", json::s(link.get("label")?.as_str()?)),
+                ("url", json::s(link.get("url")?.as_str()?)),
+            ]))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    block.push(("links", J::List(links)));
+    block.push(("task_why", json::s(why)));
+    Some(())
+}
+
 /// Each task's title, and the `{links, task_why}` of `priorities.context`.
 pub(crate) struct Labels {
     titles: BTreeMap<String, String>,
-    context: BTreeMap<String, (Vec<Value>, String)>,
+    context: TaskContext,
 }
 
 impl Labels {
     pub(crate) fn load(root: &Path, planner: &Planner) -> Option<Labels> {
-        let mut context = BTreeMap::new();
-        for task in careerbrew_projects::priorities::load(root).ok()? {
-            let plain = match task.get("links") {
-                None | Some(Value::Null) => true,
-                Some(Value::Array(links)) => links.iter().all(|link| {
-                    link.is_string()
-                        || link.is_object()
-                            && LINK_MAX.iter().all(|(key, max)| {
-                                link.get(*key).is_none_or(|text| {
-                                    text.as_str().is_some_and(|t| t.chars().count() <= *max)
-                                })
-                            })
-                }),
-                Some(_) => false,
-            };
-            if !plain {
-                return None;
-            }
-            let id = task.get("id")?.as_str()?.to_owned();
-            let why = task.get("why").and_then(Value::as_str).unwrap_or_default();
-            context.insert(
-                id,
-                (
-                    careerbrew_projects::priorities::links(&task),
-                    why.to_owned(),
-                ),
-            );
-        }
+        let context = read_task_context(root)?;
         let titles = planner
             .tasks
             .iter()
@@ -480,21 +489,7 @@ impl Labels {
                 None => block.push(("project", json::s(project))),
             }
         }
-        let Some((links, why)) = self.context.get(id) else {
-            return Some(());
-        };
-        let links = links
-            .iter()
-            .map(|link| {
-                Some(json::obj(vec![
-                    ("label", json::s(link.get("label")?.as_str()?)),
-                    ("url", json::s(link.get("url")?.as_str()?)),
-                ]))
-            })
-            .collect::<Option<Vec<_>>>()?;
-        block.push(("links", J::List(links)));
-        block.push(("task_why", json::s(why)));
-        Some(())
+        add_task_context(&self.context, block, id)
     }
 }
 
@@ -543,7 +538,7 @@ fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Op
 /// hours goes to Python here, before the planner, which makes `work/`.
 fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Option<()> {
     const DAY_MINUTES: i64 = 24 * 60;
-    let inputs = loader::settings(&ctx.store(), &ctx.root, true)?.inputs;
+    let inputs = loader::web_planner_settings(&ctx.store(), &ctx.root)?.inputs;
     let midnight = at.date_naive().and_hms_opt(0, 0, 0)?.and_utc();
     for day in 0..days {
         let minutes = (inputs.start_min..inputs.end_min).step_by(15);

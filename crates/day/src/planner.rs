@@ -69,6 +69,8 @@ pub struct Inputs {
     pub gates: BTreeMap<i64, Vec<Gate>>,
     /// `projects.task_projects()`: task id to the first project linking it.
     pub projects: BTreeMap<String, String>,
+    /// The effective promotion ladder and level for authenticated views.
+    pub promotion: Option<(String, String)>,
     /// Saved ranked project entries for the web planner and day log.
     pub project_priority: Vec<Value>,
     /// `growth.push`: the bonus of an open AI task while a `grow` goal exists.
@@ -249,6 +251,69 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
+/// `planner._same_plan`: the same work, even when the clock moved both ends
+/// of every block. None for a saved time this cannot read as Python does.
+pub fn same_plan(saved: &Canon, plan: &Canon) -> Option<bool> {
+    let (Canon::Map(saved), Canon::Map(plan)) = (saved, plan) else {
+        return Some(false);
+    };
+    for key in [
+        "day",
+        "unplaced",
+        "meetings",
+        "calendar_connected",
+        "calendar_errors",
+    ] {
+        if field(saved, key) != field(plan, key) {
+            return Some(false);
+        }
+    }
+    let (Some(Canon::List(old)), Some(Canon::List(new))) =
+        (field(saved, "schedule"), field(plan, "schedule"))
+    else {
+        return Some(false);
+    };
+    if old.len() != new.len() {
+        return Some(false);
+    }
+    for (old, new) in old.iter().zip(new) {
+        let Canon::Map(old_fields) = old else {
+            return Some(false);
+        };
+        if field(old_fields, "start").is_none() || field(old_fields, "end").is_none() {
+            return Some(false);
+        }
+        if work(old)? != work(new)? {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// A block without its two times, keys sorted, and its length in seconds.
+fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
+    let Canon::Map(pairs) = block else {
+        return None;
+    };
+    let at = |key: &str| {
+        let Canon::Str(text) = field(pairs, key)? else {
+            return None;
+        };
+        chrono::DateTime::parse_from_str(text, "%Y-%m-%dT%H:%M%:z").ok()
+    };
+    let mut fields = Vec::new();
+    for (key, value) in pairs {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        if key != "start" && key != "end" {
+            fields.push((key.as_str(), value));
+        }
+    }
+    fields.sort_by_key(|(key, _)| *key);
+    Some((fields, (at("end")? - at("start")?).num_seconds()))
+}
+
 impl Default for Inputs {
     fn default() -> Self {
         Inputs {
@@ -259,6 +324,7 @@ impl Default for Inputs {
             ratios: Vec::new(),
             gates: BTreeMap::new(),
             projects: BTreeMap::new(),
+            promotion: None,
             project_priority: Vec::new(),
             growth: None,
             calendar: Calendar::default(),
@@ -267,6 +333,15 @@ impl Default for Inputs {
 }
 
 impl Inputs {
+    /// The ladder that supplies promotion signals for this plan.
+    pub fn promotion_target(&self) -> (&str, &str) {
+        self.promotion
+            .as_ref()
+            .map_or(("generic-swe", "senior"), |(ladder, level)| {
+                (ladder.as_str(), level.as_str())
+            })
+    }
+
     /// `planner.is_workday(day)`.
     pub fn workday(&self, day: i64) -> bool {
         let wd = usize::try_from((day + 3).rem_euclid(7)).unwrap_or(0);
@@ -498,11 +573,18 @@ impl Planner {
         at: &chrono::DateTime<chrono::FixedOffset>,
         inputs: Inputs,
     ) -> Option<Planner> {
-        let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
-        let gp: BTreeMap<String, f64> = careerbrew_career::promo::gaps(&asm)
-            .into_iter()
-            .map(|g| (g.id, g.priority))
-            .collect();
+        let (ladder, level) = inputs.promotion_target();
+        let gp: BTreeMap<String, f64> = match careerbrew_career::promo::assess(ladder, level, at) {
+            Ok(assessment) => careerbrew_career::promo::gaps(&assessment)
+                .into_iter()
+                .map(|gap| (gap.id, gap.priority))
+                .collect(),
+            // Web plans still schedule work when the saved ladder or level is gone.
+            Err(error) if inputs.promotion.is_some() && error.class == "LadderError" => {
+                BTreeMap::new()
+            }
+            Err(_) => return None,
+        };
         let top = {
             let m = gp.values().copied().fold(None, |acc: Option<f64>, v| {
                 Some(acc.map_or(v, |a| a.max(v)))
@@ -535,7 +617,7 @@ impl Planner {
                 inputs.growth.is_some(),
             );
             let dims: Vec<String> = if tags.is_empty() {
-                careerbrew_career::ladder_grade::dims_of(&t.title, Some("generic-swe"))
+                careerbrew_career::ladder_grade::dims_of(&t.title, Some(ladder))
                     .ok()?
                     .into_iter()
                     .map(|v| v.as_str().map(str::to_string))
@@ -680,7 +762,7 @@ impl Planner {
         self.reason_text(r, true)
     }
 
-    /// Fallback tasks outside the saved plan omit the promotion gaps.
+    /// The fallback calls `_reason(t, {})`, with no named promotion gaps.
     pub fn fallback_reason(&self, r: &Ranked) -> String {
         self.reason_text(r, false)
     }
@@ -699,11 +781,11 @@ impl Planner {
                 self.inputs.project_priority.len()
             ));
         }
-        if include_gaps && r.promo_bonus != 0.0 {
+        if r.promo_bonus != 0.0 {
             let gaps: Vec<&str> = t
                 .competencies
                 .iter()
-                .filter(|c| self.gp.contains_key(c.as_str()))
+                .filter(|c| include_gaps && self.gp.contains_key(c.as_str()))
                 .map(String::as_str)
                 .collect();
             bits.push(format!("closes promotion gap {}", gaps.join(",")));

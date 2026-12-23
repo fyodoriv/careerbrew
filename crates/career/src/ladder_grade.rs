@@ -26,6 +26,16 @@ fn strings(value: Option<&Value>) -> Vec<Value> {
         .unwrap_or_default()
 }
 
+fn example_items(value: Option<&Value>) -> Vec<Value> {
+    match value.and_then(Value::as_str) {
+        Some(text) => text
+            .chars()
+            .map(|ch| Value::String(ch.to_string()))
+            .collect(),
+        None => strings(value),
+    }
+}
+
 /// `levels(ladder_id, level)`.
 pub fn levels(ladder_id: &str, level: &str) -> Result<Vec<Value>> {
     let lads = promo::ladders()?;
@@ -62,8 +72,8 @@ pub fn levels(ladder_id: &str, level: &str) -> Result<Vec<Value>> {
             "name": c["name"],
             "description": c.get("descriptions").filter(|v| truthy(Some(v)))
                 .and_then(|d| d.get(level)).cloned().unwrap_or_else(|| json!("")),
-            "looks_like": strings(ex.get("looks_like")),
-            "doesnt_look_like": strings(ex.get("doesnt_look_like")),
+            "looks_like": example_items(ex.get("looks_like")),
+            "doesnt_look_like": example_items(ex.get("doesnt_look_like")),
             "how_to_close": c.get("how_to_close").cloned().unwrap_or_else(|| json!("")),
         }));
     }

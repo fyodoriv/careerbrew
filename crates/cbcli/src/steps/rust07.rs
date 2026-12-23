@@ -1210,16 +1210,40 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(kind(&strategy)?, Kind::Dir) {
         return None;
     }
-    store.prepare_write_key().ok()?;
-    std::fs::create_dir_all(&plugins).ok()?;
-    let _ = std::fs::remove_dir_all(&folder);
+    let failed = || {
+        Some(super::recovery(
+            "could not finish removing the plugin; check its installed copy and local data key before retrying",
+        ))
+    };
+    if store.prepare_write_key().is_err() || std::fs::create_dir_all(&plugins).is_err() {
+        return failed();
+    }
+    let Ok(scratch) = tempfile::Builder::new()
+        .prefix(".remove-")
+        .tempdir_in(&plugins)
+    else {
+        return failed();
+    };
+    let previous = scratch.path().join("previous");
+    let removed = match std::fs::rename(&folder, &previous) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(_) => return failed(),
+    };
     let lock = Canon::Map(vec![(
         Canon::Str("plugins".to_owned()),
         Canon::Map(Vec::new()),
     )]);
-    store
+    if store
         .write_json(&ctx.root.join("plugins.lock.json"), &lock)
-        .ok()?;
+        .is_err()
+    {
+        if removed && std::fs::rename(&previous, &folder).is_err() {
+            // Preserve the prior install for recovery if restoring it fails.
+            let _ = scratch.keep();
+        }
+        return failed();
+    }
     for derived in ["out", "cache"] {
         let _ = std::fs::remove_dir_all(ctx.root.join(derived));
     }

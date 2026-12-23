@@ -129,6 +129,28 @@ fn work_session_handoff_matches_python() {
 }
 
 #[test]
+fn a_handoff_follows_a_legacy_local_wrap_timestamp() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "legacy-local-wrap",
+        cli: OPEN,
+        files: &[(".plaintext", "")],
+    });
+    let path = home.data.join("work/sessions.json");
+    restore(&home);
+    let mut sessions: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    sessions["sessions"][0]["wrap_requested_at"] = serde_json::json!("2026-11-20 09:30:00");
+    plant(&home, "work/sessions.json", &sessions.to_string());
+    assert_same(
+        &home,
+        &["work", "session", "handoff", "sess-1", "Draft ready"],
+        true,
+        "legacy local wrap",
+    );
+}
+
+#[test]
 fn work_session_handoff_refuses_what_it_cannot_copy() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -349,7 +371,12 @@ fn work_session_open_checks_and_reuses_a_known_project() {
         true,
         OPEN_CMD,
     );
-    assert_refused_unwritten(&home, &["work", "session", "open", " synth-proj"], OPEN_CMD);
+    assert_same(
+        &home,
+        &["work", "session", "open", " synth-proj "],
+        true,
+        OPEN_CMD,
+    );
     let reused = prepare_setup(&Setup {
         id: "open-reused",
         cli: OPEN,
@@ -633,10 +660,9 @@ const TWO_OF_ONE_ID: &[(&str, &str)] = &[
 ];
 
 /// Issue #526: `questions.save_ask` matches repeats across sessions, keeps
-/// the first record and refuses one closed today. The native path forwards
-/// every ask that may match a saved one: it refuses cleanly or equals Python.
+/// the first record and refuses one closed today.
 #[test]
-fn work_session_ask_leaves_a_repeated_question_to_python() {
+fn work_session_ask_repeats_match_python() {
     strict(NOW);
     let again = prepare_setup(&Setup {
         id: "ask-repeat",
@@ -673,7 +699,7 @@ fn work_session_ask_leaves_a_repeated_question_to_python() {
             ][..],
         ),
     ] {
-        assert_same(&again, argv, false, &format!("{ASK} {label}"));
+        assert_same(&again, argv, true, &format!("{ASK} {label}"));
     }
     let carried = prepare_setup(&Setup {
         id: "ask-carried",
@@ -1014,7 +1040,7 @@ fn day_check_matches_python() {
 }
 
 #[test]
-fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
+fn day_updates_and_questions_follow_a_healthy_linked_day_folder() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "update-linked-day",
@@ -1029,12 +1055,22 @@ fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
         .join("data");
     std::fs::create_dir(data.join("linked-day")).unwrap();
     std::os::unix::fs::symlink("linked-day", data.join("day")).unwrap();
-    let args = ["day", "update", "/careerbrew", "--status", "running"];
-    assert_refused_unwritten(&home, &args, UPDATE);
-    let (python, served) = compare_live(&home, &args, false, UPDATE);
-    assert_eq!(python.code, Some(0));
-    assert!(!served);
-    assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
+    for args in [
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "Review the synthetic milestone",
+            "--recheck",
+            "https://example.com/decision",
+        ][..],
+    ] {
+        let (python, _) = compare_live(&home, args, true, "linked day folder");
+        assert_eq!(python.code, Some(0));
+        assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
+    }
 }
 
 #[test]
@@ -1296,8 +1332,7 @@ fn day_question_add_matches_python() {
         ],
     ];
     for argv in asked_cases {
-        let served = assert_same(&asked, argv, false, &format!("{QUESTION_ADD} asked"));
-        assert!(!served);
+        assert_same(&asked, argv, true, &format!("{QUESTION_ADD} asked"));
     }
 }
 
@@ -1316,7 +1351,7 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
             (".plaintext", ""),
             (
                 "settings.yaml",
-                "work_steps:\n- step: /synth-test\n  verify: uv run python -m unittest\n",
+                "work_steps:\n- step: /synth-test\n  verify: /usr/bin/false\n",
             ),
         ],
     });
@@ -1352,25 +1387,33 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
         true,
         "local day command recheck",
     );
-    let cases: &[(&str, &Home, &[&str])] = &[
-        (
-            "verify step",
-            &verify,
-            &["day", "update", "/synth-test", "--status", "done"],
-        ),
-        ("verify check", &verify, &["day", "check"]),
-        (
-            "a handled item it does not check",
-            &home,
-            &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        ),
-    ];
-    for (label, at, argv) in cases {
-        assert!(
-            !assert_same(at, argv, false, &format!("work day plan {label}")),
-            "{label} must refuse"
-        );
+    for args in [
+        &["day", "update", "/synth-test", "--status", "done"][..],
+        &["day", "check"][..],
+    ] {
+        assert_same(&verify, args, true, "work day plan with a verify command");
     }
+    let passed = prepare_setup(&Setup {
+        id: "day-verify-passed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "run_pages: false\nwork_steps:\n- step: /synth-test\n  verify: /usr/bin/true\n",
+            ),
+        ],
+    });
+    let update = ["day", "update", "/synth-test", "--status", "done"];
+    let (answer, _) = compare_live(&passed, &update, true, "verify passes");
+    assert_eq!(answer.code, Some(0));
+    assert_eq!(observe(&verify, &update, &Side::Native).code, Some(1),);
+    assert!(!assert_same(
+        &home,
+        &["day", "update", "/careerbrew", "--handled", "branch:synth"],
+        false,
+        "a handled item it does not check",
+    ));
 }
 
 #[test]
@@ -1511,6 +1554,31 @@ fn day_question_recheck_matches_python() {
     }
 }
 
+#[test]
+fn a_review_question_without_a_github_connector_stays_open() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "recheck-missing-review-connector",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"questions":[{"id":"q-review","step":"/careerbrew","text":"Request a review","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://github.com/example/repo/pull/12","source":"agent","closed":"","closedAt":""}]}"#,
+            ),
+        ],
+    });
+    for args in [
+        &["day", "question", "recheck"][..],
+        &["day", "question", "recheck", "--json"][..],
+    ] {
+        let (result, _) = compare_live(&home, args, true, "review with no connector");
+        assert!(result
+            .stdout
+            .contains("review recheck: could not verify PR state"));
+    }
+}
+
 const PAGES_OFF: &[(&str, &str)] = &[(".plaintext", ""), ("settings.yaml", "run_pages: false\n")];
 
 const PAGES_OFF_STEPS: &[(&str, &str)] = &[
@@ -1602,6 +1670,33 @@ fn day_end_on_an_ended_day_matches_python() {
             assert_same(at, argv, true, &format!("{END} {label}"));
         }
     }
+}
+
+#[test]
+fn repeated_day_end_reports_running_loops_in_text() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "end-still-running",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","handled":{},"rows":[],"end":{"at":"2026-11-20T08:30+00:00","by":"owner","pm":{"edited":true,"lines":3,"checks":0,"unlinked":1},"handoff":{"prs":1,"questions":2,"other":0},"page":""}}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"monitor","id":"synth-monitor","step":"/careerbrew","day":"2026-11-20","started":"2026-11-20T08:10+00:00","stopped":""},{"kind":"session","id":"synth-session","step":"","day":"2026-11-20","started":"2026-11-20T08:15+00:00","stopped":""}]}"#,
+            ),
+        ],
+    });
+    let args = ["day", "end"];
+    let (report, _) = compare_live(&home, &args, true, "running loops after end");
+    assert_eq!(report.code, Some(1));
+    assert!(report.stdout.contains("waiting for 2 loop(s)"));
+    assert!(report.stdout.contains("day loop stop --id synth-monitor"));
+    assert!(report.stdout.contains("work session end synth-session"));
+    assert_same_tty(&home, &args, "owner sees the running loops after end");
 }
 
 const PAGES_OFF_TERMS: &[(&str, &str)] = &[PAGES_OFF[0], PAGES_OFF[1], SAY_TERMS];
@@ -1788,6 +1883,11 @@ fn route302_day_active() {
     const CASES: &[&[(&str, &str)]] = &[
         &[(DAY, r#"{}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T08:00:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00+00:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00Z"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20 08:00:00+0000"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T08:00"}}"#)],
+        &[(DAY, r#"{"start":{"at":"2026-11-20T09:01+00:00"}}"#)],
         &[(DAY, r#"{"start":{"at":"2026-11-20T04:30:00-04:00"}}"#)],
         &[(
             DAY,
@@ -1874,6 +1974,79 @@ fn check_text(text: &str) -> [&str; 4] {
 }
 
 #[test]
+fn a_hostless_url_does_not_match_a_saved_pull_request() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "hostless-question-link",
+        cli: &[&[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "review the draft",
+            "--recheck",
+            "https://example.com/acme/widget/pull/12",
+        ]],
+        files: PLAIN,
+    });
+    let args = [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "select the new owner",
+        "--recheck",
+        "https:///acme/widget/pull/12",
+    ];
+    let (result, _) = compare_live(&home, &args, true, "the URL needs a host to match a PR");
+    assert_eq!(result.code, Some(0));
+    let saved = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+    assert!(saved.contains("select the new owner"));
+    assert!(saved.contains("review the draft"));
+}
+
+#[test]
+fn question_stamp_accepts_unicode_evidence() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "unicode-question-evidence",
+        cli: ASKED,
+        files: PLAIN,
+    });
+    for evidence in ["https://example.com/café", "https://exämple.com/evidence"] {
+        let (result, _) = compare_live(&home, &stamp(ASKED_ID, evidence), true, "Unicode evidence");
+        assert_eq!(result.code, Some(0));
+    }
+}
+
+#[test]
+fn question_check_text_uses_the_saved_command_result() {
+    strict(NOW);
+    for (command, code, answer) in [
+        ("/usr/bin/true", 0, "is still open"),
+        ("/usr/bin/false", 2, "recheck: closed (exit 1)"),
+    ] {
+        let day = NO_RECHECK[1]
+            .1
+            .replace(r#""recheck": """#, &format!(r#""recheck": "{command}""#));
+        let home = prepare_setup(&Setup {
+            id: "check-text-command",
+            cli: &[],
+            files: PLAIN,
+        });
+        plant(&home, NO_RECHECK[1].0, &day);
+        let (result, _) = compare_live(
+            &home,
+            &check_text("pick a base branch"),
+            true,
+            "saved command recheck",
+        );
+        assert_eq!(result.code, Some(code));
+        assert!(result.stdout.contains(answer));
+    }
+}
+
+#[test]
 fn route302_question_stamp() {
     strict(NOW);
     let asked = prepare_setup(&Setup {
@@ -1883,6 +2056,7 @@ fn route302_question_stamp() {
     });
     for (label, evidence) in [
         ("stamped", "https://example.com/evidence/1"),
+        ("IPv6 evidence", "https://[2001:db8::1]:443/evidence"),
         ("plain http", "http://example.com/evidence/1"),
         ("no host", "https://"),
         ("port only", "https://user@:443/evidence"),
@@ -1901,7 +2075,7 @@ fn route302_question_stamp() {
         true,
         "no matching question",
     );
-    // `urlsplit` raises on a bracketed host: Python prints its own error.
+    // `urlsplit` raises for a malformed bracketed host.
     assert!(!assert_same(
         &asked,
         &stamp(ASKED_ID, "https://[::1/evidence"),
@@ -1983,8 +2157,7 @@ fn route302_question_check_text() {
             &format!("{CHECK_TEXT} {label}"),
         );
     }
-    // A quote, a `#N` ref, a ticket key, a link or non-ASCII text leaves
-    // the match to Python.
+    // Reference and Unicode inputs use the same matching rules as Python.
     for text in [
         "pick 'a' reviewer",
         "pick a reviewer for #12",
@@ -1992,7 +2165,7 @@ fn route302_question_check_text() {
         "pick https://example.com/x",
         "pick a reviewer\u{e9}",
     ] {
-        assert!(!assert_same(&stamped, &check_text(text), false, text));
+        assert_same(&stamped, &check_text(text), true, text);
     }
     let closed = prepare_setup(&Setup {
         id: "check-text-closed",
