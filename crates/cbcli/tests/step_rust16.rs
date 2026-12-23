@@ -168,6 +168,36 @@ fn refuses(home: &Home, args: &[&str], label: &str) {
 }
 
 #[test]
+fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-saved-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/suggestions.jsonl",
+                concat!(
+                    r#"{"plugin":"acme","origin":"plugin:acme","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                    r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
+                    "\n",
+                    r#"{"plugin":"acme","origin":"plugin:acme","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    assert_same(
+        &home,
+        &["day", "inbox"],
+        true,
+        "latest saved plugin suggestion",
+    );
+}
+
+#[test]
 fn day_wrap_matches_python() {
     strict(NOW);
     let label = "day.wrap";
