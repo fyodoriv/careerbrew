@@ -330,6 +330,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     .join("\n");
     let body = saved.as_deref().unwrap_or(&shown_draft);
     let tagged = grade_lines(body)?;
+    let log_failed = || {
+        let story = if name == "day.send" { "US-59" } else { "US-88" };
+        super::said(
+            super::rust16::fail("could not save the day log and PM draft", story),
+            &terms,
+            super::Said::One,
+        )
+    };
     match name {
         "day.pm-grade" => {
             // The owner's view, built before the first write.
@@ -338,7 +346,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 None
             };
-            save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged)?;
+            if save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged).is_none() {
+                return log_failed();
+            }
             finish_grade(
                 args,
                 ctx,
@@ -394,7 +404,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 None
             };
-            save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged)?;
+            if save_log(ctx, &store, &day_plan, &parts, &log, &shown_draft, &tagged).is_none() {
+                return log_failed();
+            }
             // One entry per Python `say`: each text is redacted whole, so a term
             // split over two of its lines is found.
             let (texts, code): (Vec<String>, i32) = if unlinked > 0 {

@@ -356,9 +356,14 @@ impl<'a> Store<'a> {
             } else {
                 String::new()
             };
-            if !seal && !checked {
+            if !seal {
+                let mut options = OpenOptions::new();
+                options.append(true).create(true);
+                if checked {
+                    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+                }
                 crate::write_mark::mark();
-                let mut file = OpenOptions::new().append(true).create(true).open(path)?;
+                let mut file = options.open(path)?;
                 file.write_all(new.as_bytes())?;
                 return Ok(());
             }

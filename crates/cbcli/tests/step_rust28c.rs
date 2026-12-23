@@ -57,9 +57,27 @@ fn damaged_send_marks_stop_before_the_day_log_is_saved() {
     }
 }
 
+fn damaged_shown_draft_stops_before_the_day_log_is_saved() {
+    strict("2026-11-30T10:00:00");
+    const SHOWN: &str = "day/pm-shown-2026-11-30.json";
+    let home = prepare_setup(&Setup {
+        id: "damaged-shown-draft",
+        cli: &[],
+        files: &[(SHOWN, "{")],
+    });
+    for side in [Side::Native, Side::Console] {
+        let seen = observe(&home, &["day", "send", "--via", "email"], &side);
+        assert_eq!(seen.code, Some(2), "{seen:?}");
+        assert!(seen.stdout.contains("restore it from a good backup"));
+        assert_eq!(std::fs::read(home.data.join(SHOWN)).unwrap(), b"{");
+        assert!(!home.data.join("day/log-2026-11-30.md").exists());
+    }
+}
+
 #[test]
 fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     damaged_send_marks_stop_before_the_day_log_is_saved();
+    damaged_shown_draft_stops_before_the_day_log_is_saved();
     // Monday inside work hours, before them, after them, a few seconds
     // before the end, a Saturday and a Sunday (the next and previous
     // workdays move), and a pin with no seconds.
