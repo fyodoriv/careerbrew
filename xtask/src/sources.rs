@@ -111,7 +111,7 @@ pub fn check() -> io::Result<ExitCode> {
     for (id, s) in &sources {
         let value = s["checked"].as_str().unwrap_or_default();
         if value.is_empty() {
-            errors.push(format!("knowledge/sources.yaml: {id} has no \x60checked\x60 date (fix: rerun scripts/import-research.py)"));
+            errors.push(format!("knowledge/sources.yaml: {id} has no \x60checked\x60 date (fix: rerun cargo xtask import-research)"));
             continue;
         }
         let Ok(date) = NaiveDate::parse_from_str(value, "%Y-%m-%d")

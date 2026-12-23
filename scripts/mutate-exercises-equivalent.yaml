@@ -1,5 +1,5 @@
 # Mutants that answer like the reference solution. Each entry: the source line, the change, and why.
-# scripts/mutate-exercises.py leaves them out of the count and fails when an entry matches no mutant.
+# cargo xtask mutate-exercises leaves them out of the count and fails when an entry matches no mutant.
 average-by-group:
 - {line: "missing.append(1)", change: "1 -> 2", why: "only the length of the list is used"}
 - {line: "missing.append(1)", change: "1 -> 0", why: "only the length of the list is used"}
