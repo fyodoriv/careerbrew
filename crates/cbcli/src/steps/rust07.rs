@@ -13,13 +13,9 @@
 //! and anything else go to Python.
 //!
 //! `plugin refresh` also handles one local plugin through `plugin_install`.
-//! The empty refresh and `machine split-plugin-evidence [--dry-run]` are
-//! served only with no plugin installed: no `plugins.lock.json` (which is
-//! also a redaction input) and no agent command fragment. Python then
-//! reinstalls nothing, runs no deployer and edits no plugin file; the
-//! split only counts the entries of `work/sources.yaml` and
-//! `work/connectors.yaml`. Any plugin, base evidence folder or entry shape
-//! Python could fail on goes to Python.
+//! An empty refresh needs no installed plugin or agent command fragment.
+//! Evidence splitting counts local sources and connectors when no plugin
+//! supplies evidence. Python handles shared files and any reinstall.
 //!
 //! `plugin add <folder> [--allow-exec]` takes the narrow path below in a
 //! plaintext home with no `profile.yaml`, else `plugin_install`. A missing
@@ -534,10 +530,25 @@ fn split_row(dry_run: bool) -> String {
     out
 }
 
-/// `machine.split_plugin_evidence` with no plugin installed: nothing moves
+/// `machine.split_plugin_evidence` with no plugin evidence: nothing moves
 /// and nothing is written except the `work` folder `paths.sub` makes.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
-    no_plugins(ctx)?;
+    if ctx.plugins_present() {
+        use careerbrew_setup::redaction::{installed, origin, plugin_resources};
+        if !ctx.root.join("plugins").is_dir() {
+            return None;
+        }
+        // Python builds its origin index even with no evidence files.
+        let plugins = installed()?;
+        for plugin in &plugins {
+            origin(plugin)?;
+        }
+        if !plugin_resources(&plugins, "evidence_sources")?.is_empty() {
+            return None;
+        }
+    } else {
+        no_plugins(ctx)?;
+    }
     let terms = ctx.say_terms()?;
     // Base evidence files would add to the count and the per-person check.
     if !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
@@ -841,7 +852,7 @@ fn single_plugin(
     store: &careerbrew_vault::store::Store,
     root: &Path,
 ) -> Option<Option<(String, Entry)>> {
-    let path = root.join("plugins.lock.json");
+    let path = root.join(super::PLUGIN_LOCK);
     match kind(&path)? {
         Kind::Absent => return Some(None),
         Kind::File => {}
@@ -898,10 +909,44 @@ fn entry_get<'a>(entry: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
         .map(|(_, value)| value)
 }
 
+/// Python's _fetch_release cannot authenticate a local release without
+/// a signer and Git's SSH verifier. Never infer a successful verification.
+fn signed_refresh_error(ctx: &Ctx, source: &str, tag: &str, signer: &str) -> Option<Outcome> {
+    use super::rust28b::start::which;
+    if !source.starts_with("file:///") || !Path::new(signer).is_absolute() {
+        return None;
+    }
+    let valid = tag
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        && tag
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._/-".contains(&c));
+    if valid && Path::new(signer).is_file() {
+        // Git adds its own exec directory to PATH. A relative PATH entry
+        // could resolve differently in Python's temporary checkout.
+        let path = std::env::var_os("PATH")?;
+        if std::env::split_paths(&path).any(|p| !p.is_absolute()) || which("ssh-keygen").is_some() {
+            return None;
+        }
+        let git = std::process::Command::new(which("git")?)
+            .arg("--exec-path")
+            .output()
+            .ok()?;
+        let dir = Path::new(std::str::from_utf8(&git.stdout).ok()?.trim_end());
+        if !git.status.success() || !dir.is_absolute() || !absent(&dir.join("ssh-keygen"))? {
+            return None;
+        }
+    }
+    ctx.python_error("plugin.refresh", "pluginerror",
+        "release verification failed (fix: supply an SSH-signed tag and its trusted public key or allowed-signers file)")
+}
+
 /// Refresh only a single local installation. Check the old copy before
 /// replacing it: an edited tree or a legacy command needs Python's checks.
 fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
-    if !env_is_plain() || !super::unowned::review_clock_ok() {
+    if !env_is_plain() || !super::unowned::review_clock_ok() || !ctx.root.join("plugins").is_dir() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -916,10 +961,19 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     };
     if !plugin_name(&name)
         || text("name")? != name
-        || text("source")? != "local-folder"
         || !matches!(entry_get(&entry, "extends")?, Canon::Null)
         || !matches!(entry_get(&entry, "commands")?, Canon::List(items) if items.is_empty())
     {
+        return None;
+    }
+    if entry_get(&entry, "tag").is_some() {
+        if !matches!(entry_get(&entry, "local_path")?, Canon::Null) {
+            return None;
+        }
+        text("tag_oid")?;
+        return signed_refresh_error(ctx, text("source")?, text("tag")?, text("signer")?);
+    }
+    if text("source")? != "local-folder" {
         return None;
     }
     let Canon::Bool(allow_exec) = entry_get(&entry, "exec_allowed")? else {

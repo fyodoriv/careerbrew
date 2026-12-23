@@ -85,6 +85,7 @@ __pycache__/
 !/crates/career/src/
 /crates/career/src/*
 !/crates/career/src/career_ops.rs
+!/crates/career/src/center.rs
 !/crates/career/src/clock.rs
 !/crates/career/src/search.rs
 !/crates/career/src/stored.rs
@@ -243,6 +244,9 @@ __pycache__/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
 !/crates/cbcli/src/main.rs
+!/crates/cbcli/src/bin/
+/crates/cbcli/src/bin/*
+!/crates/cbcli/src/bin/checkup-runs.rs
 !/crates/cbcli/src/registry.rs
 !/crates/cbcli/src/render.rs
 !/crates/cbcli/src/help.rs
@@ -254,10 +258,12 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/day_end.rs
 !/crates/cbcli/tests/day_plugin.rs
 !/crates/cbcli/tests/repository_contracts.rs
 !/crates/cbcli/tests/day_log.rs
+!/crates/cbcli/tests/web_backend.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/day_end.json
