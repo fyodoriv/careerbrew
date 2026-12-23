@@ -425,12 +425,18 @@ fn corporate_content_checks_keep_personal_cards_off_limits() {
     // Complete exercises require the reference runner. The corporate gate
     // test still checks the launcher's result for the full catalog.
     assert_refused_unwritten(&home, &["exercises", "check"], "reference runner");
-    let stats = ["cards", "stats"];
-    assert_refused_unwritten(&home, &stats, "corporate card statistics");
-    let (refusal, served) = compare_live(&home, &stats, false, "personal cards");
-    assert!(!served);
-    assert_eq!(refusal.code, Some(2));
-    assert!(refusal.stdout.contains("personal-only"));
+    for args in [
+        &["cards", "stats"][..],
+        &["cards", "explain-queue"],
+        &["library", "show", "a1b2c3d4e5f6"],
+        &["drill", "list"],
+        &["drill", "next"],
+    ] {
+        let (refusal, served) = compare_live(&home, args, true, "corporate role");
+        assert!(served, "{args:?}");
+        assert_eq!(refusal.code, Some(2));
+        assert!(refusal.stdout.contains("personal-only"));
+    }
 }
 
 /// Negative controls: the comparison sees a real difference, and the

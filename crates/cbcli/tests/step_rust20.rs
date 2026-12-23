@@ -31,6 +31,11 @@ fn refuses(setup: &Setup, args: &[&str], label: &str) {
     oracle::require_refusal(&home, args, label);
 }
 
+fn role_error(setup: &Setup, args: &[&str], label: &str) {
+    let home = prepare_setup(setup);
+    assert_same(&home, args, true, label);
+}
+
 #[test]
 fn cards_next_matches_python() {
     strict(NOW);
@@ -70,7 +75,7 @@ fn cards_next_matches_python() {
         cli: &[],
         files: &[CORPORATE],
     };
-    refuses(&corporate, &["cards", "next"], "cards.next corporate");
+    role_error(&corporate, &["cards", "next"], "cards.next corporate");
 }
 
 #[test]
@@ -191,7 +196,7 @@ fn cards_add_matches_python() {
         cli: &[],
         files: &[PLAIN, CORPORATE],
     };
-    refuses(
+    role_error(
         &corporate,
         &["cards", "add", "A question", "An answer"],
         "cards.add corporate",
@@ -294,7 +299,7 @@ fn cards_stats_matches_python() {
         cli: &[],
         files: &[PLAIN, CORPORATE],
     };
-    refuses(&corporate, &["cards", "stats"], "cards.stats corporate");
+    role_error(&corporate, &["cards", "stats"], "cards.stats corporate");
     let terms = Setup {
         id: "stats-terms",
         cli: &[],
@@ -390,7 +395,7 @@ fn cards_unsuspend_matches_python() {
         cli: &[],
         files: &[CORPORATE],
     };
-    refuses(
+    role_error(
         &corporate,
         &["cards", "unsuspend", PUBLIC_ID],
         "cards.unsuspend corporate",
@@ -480,7 +485,7 @@ fn library_matches_python() {
         cli: &[],
         files: &[CORPORATE],
     };
-    refuses(&corporate, &["library", "list"], "library.list corporate");
+    role_error(&corporate, &["library", "list"], "library.list corporate");
 }
 
 #[test]
@@ -942,7 +947,7 @@ fn cards_review_matches_python() {
         cli: &[],
         files: &[PLAIN, CORPORATE],
     };
-    refuses(&corporate, &["cards", "review"], "cards.review corporate");
+    role_error(&corporate, &["cards", "review"], "cards.review corporate");
     let terms = Setup {
         id: "review-terms",
         cli: &[],
@@ -1115,7 +1120,7 @@ fn import_notion_check_matches_python() {
     );
     let mut corporate = with(&[]);
     corporate.extend([PLAIN, CORPORATE]);
-    refuses(
+    role_error(
         &Setup {
             id: "notion-corp",
             cli: &[],
@@ -1331,7 +1336,7 @@ fn import_notion_matches_python() {
     assert_same(&sealed, &["import", "notion"], true, "import.notion sealed");
     let mut corporate = with(&[]);
     corporate.extend([PLAIN, CORPORATE]);
-    refuses(
+    role_error(
         &Setup {
             id: "import-corp",
             cli: &[],
@@ -1698,7 +1703,7 @@ fn cards_grade_refuses_what_python_must_run() {
         cli: &[],
         files: &[CORPORATE],
     };
-    refuses(
+    role_error(
         &corporate,
         &["cards", "grade", PUBLIC_ID, "good"],
         "cards.grade corporate",

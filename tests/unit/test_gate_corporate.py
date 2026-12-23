@@ -5,15 +5,8 @@ import subprocess
 from pathlib import Path
 
 from careerbrew import machine
-from careerbrew.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_other_cards_commands_stay_personal_only(home, capsys):
-    machine.set_role("corporate", "")
-    assert main(["cards", "stats"]) != 0
-    assert "personal-only" in capsys.readouterr().out
 
 
 def test_repo_content_gate_steps_pass_with_corporate_role(home):
