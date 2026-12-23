@@ -340,6 +340,7 @@ pub fn set_owner_goal(
         .map(careerbrew_setup::value::from_canon)
         .unwrap_or(Value::Null);
     let edit = goals::queue_edit(&teacher, goal, &current, queue).ok()?;
+    let rows = kept_dates(&edit.queue, &data.queue);
     apply_queue(
         ctx,
         &teacher,
@@ -347,7 +348,7 @@ pub fn set_owner_goal(
             before_save(&edit);
             reload_queue(ctx, &data, &now)
         },
-        &edit.queue,
+        &rows,
         &now,
         after_save,
         |saved, _, study| {
@@ -493,6 +494,10 @@ fn kept_since(goal: &Value, stored: &[Canon]) -> Value {
     goal
 }
 
+fn kept_dates(queue: &[Value], stored: &[Canon]) -> Vec<Value> {
+    queue.iter().map(|goal| kept_since(goal, stored)).collect()
+}
+
 fn truthy_json(value: Option<&Value>) -> bool {
     value
         .and_then(Value::as_str)
@@ -507,11 +512,12 @@ fn set_queue(
     queue: &[Value],
     now: &DateTime<FixedOffset>,
 ) -> Option<Answer> {
+    let rows = kept_dates(queue, &data.queue);
     apply_queue(
         ctx,
         teacher,
         || reload_queue(ctx, &data, now),
-        queue,
+        &rows,
         now,
         || {},
         |saved, answer, _| {
@@ -540,7 +546,7 @@ fn apply_queue<T>(
 ) -> Option<Result<T, (u16, String)>> {
     let mut rows = queue
         .iter()
-        .map(|goal| clean(teacher, &kept_since(goal, &data.queue)).map(Canon::Map))
+        .map(|goal| clean(teacher, goal).map(Canon::Map))
         .collect::<Option<Vec<_>>>()?;
     let mut titles = HashSet::new();
     for row in &rows {
