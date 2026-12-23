@@ -139,7 +139,10 @@ fn sections(mut html: &str) -> Option<(String, Vec<J>)> {
         .into_iter()
         .take(8)
         .map(|(heading, items)| {
-            J::map(vec![("heading", J::Str(heading)), ("items", J::List(items))])
+            J::map(vec![
+                ("heading", J::Str(heading)),
+                ("items", J::List(items)),
+            ])
         })
         .collect();
     Some((title, sections))

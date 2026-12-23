@@ -75,7 +75,10 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 pub fn search(ctx: &Context, dist: &Path) -> Option<J> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {
         let knowledge = repo(dist).map(|repo| repo.join("knowledge"));
-        center_j(&careerbrew_career::center::build(ctx, knowledge.as_deref())?)
+        center_j(&careerbrew_career::center::build(
+            ctx,
+            knowledge.as_deref(),
+        )?)
     }))
     .ok()
     .flatten()
