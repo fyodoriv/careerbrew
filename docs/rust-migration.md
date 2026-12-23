@@ -11216,3 +11216,5 @@ Meeting notes cannot become a launch or a check-in.
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1711 and the Python CLI in this checkout (2026).
+
+A personal feed rule can start with an unmatched opening bracket. It matches the literal bracket and keeps later wildcards active.
