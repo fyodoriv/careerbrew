@@ -497,3 +497,9 @@ Today and Right now can suggest an open feed ask that fits before the next
 meeting or workday end. They leave out future asks and links with credentials.
 Today can also suggest a task that fits in the free time outside its plan.
 Week accepts the URL-escaped day counts a browser can send.
+
+
+The Jobs view refreshes a stale strategy in memory when career-ops reports
+change. It leaves the saved strategy in place. Job selection, task and
+approval controls stop before a write when they cannot read their saved
+records. A task edit also upgrades links stored in the older single-link field.

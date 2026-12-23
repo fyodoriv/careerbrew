@@ -54,7 +54,7 @@ pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 
 fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
     // `plugins.resources("knowledge")` can add company files.
-    if ctx.root.join("plugins.lock.json").exists() {
+    if path != "/api/jobs" && careerbrew_setup::plugins::lock_path(&ctx.root).exists() {
         return None;
     }
     let k = Know {
@@ -142,6 +142,31 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     let root = &ctx.root;
     // Held until the plan is saved. A panic leaves no state behind the lock.
     let _one = PICKS.lock().unwrap_or_else(PoisonError::into_inner);
+    let current = root.join("jobs/chosen.json");
+    let unavailable = || {
+        Some(Err((
+            409,
+            "the saved job choices are unavailable; check the selections before you retry".into(),
+        )))
+    };
+    match std::fs::symlink_metadata(&current) {
+        Ok(meta) if !meta.is_file() => return unavailable(),
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return unavailable(),
+        _ => {}
+    }
+    match ctx
+        .store()
+        .read_json(&current, Canon::Map(Vec::new()), false)
+    {
+        Ok(Canon::Map(pairs))
+            if plain(&pairs)
+                && pairs.iter().all(
+                    |(_, tier)| matches!(tier, Canon::Str(tier) if TIERS.contains(&tier.as_str())),
+                ) => {}
+        Ok(other) if !truthy(&other) => {}
+        _ => return unavailable(),
+    }
+
     let (file, picks) = match tier {
         Some(tier) => match strategy::choose(root, ctx, &posting, tier)? {
             Choice::Unknown(message) => return Some(Err((404, message))),
@@ -968,12 +993,10 @@ impl Know<'_> {
     // ---------- GET /api/jobs ----------
 
     fn jobs_view(&self) -> Option<J> {
-        let plan = self.json(&self.sub("jobs/strategy.json")?, Canon::Map(Vec::new()))?;
-        let plan = if truthy(&plan) {
-            cj(&plan)?
-        } else {
-            J::Obj(Vec::new())
-        };
+        let plan = cj(&careerbrew_career::center::strategy_snapshot(
+            self.ctx,
+            &self.knowledge,
+        )?)?;
         Some(json::obj(vec![
             ("strategy", plan),
             ("board", self.board()?),

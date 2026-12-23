@@ -86,9 +86,13 @@ fn front(recorded: &Value, now: &str, home: &Home) -> State {
 
 /// The status, body and cache header; None when the front forwards.
 fn ask(state: &State) -> Option<(u16, String, String)> {
+    ask_path(state, PATH)
+}
+
+fn ask_path(state: &State, path: &str) -> Option<(u16, String, String)> {
     let request = Request {
         method: "GET".into(),
-        target: PATH.into(),
+        target: path.into(),
         headers: vec![
             ("Host".into(), format!("127.0.0.1:{PORT}")),
             ("X-Careerbrew-Token".into(), TOKEN.into()),
@@ -210,4 +214,21 @@ fn the_command_center_answers_like_python_or_forwards() {
         assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "career-ops refreshes a stale strategy")
+        .unwrap();
+    let home = home(&recorded, case);
+    let state = front(&recorded, case["now"].as_str().unwrap(), &home);
+    let path = home.data.join("jobs/strategy.json");
+    let saved = fs::read_to_string(&path).unwrap();
+    let (status, answer, _) = ask_path(&state, "/api/jobs").expect("new reports stay native");
+    assert_eq!(status, 200);
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    assert_ne!(
+        answer["strategy"],
+        serde_json::from_str::<Value>(&saved).unwrap()
+    );
+    assert!(answer["strategy"]["suggested"].is_object());
+    assert_eq!(fs::read_to_string(path).unwrap(), saved);
 }

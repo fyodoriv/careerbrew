@@ -11,16 +11,21 @@ fn get(state: &State, target: &str) -> (u16, Value) {
 }
 
 fn request(state: &State, method: &str, target: &str) -> (u16, Value) {
+    request_with_body(state, method, target, b"")
+}
+
+fn request_with_body(state: &State, method: &str, target: &str, body: &[u8]) -> (u16, Value) {
     let request = Request {
         method: method.into(),
         target: target.into(),
         headers: vec![
             ("Host".into(), "127.0.0.1:4173".into()),
             ("X-Careerbrew-Token".into(), "synthetic".into()),
+            ("Content-Length".into(), body.len().to_string()),
         ],
         http09: false,
     };
-    let Outcome::Answer(answer) = state.handle(&request, b"") else {
+    let Outcome::Answer(answer) = state.handle(&request, body) else {
         panic!("{target} handed over");
     };
     (answer.status, serde_json::from_slice(&answer.body).unwrap())
@@ -182,5 +187,47 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
     assert_eq!(
         std::fs::read(root.join("work/projects.yaml")).unwrap(),
         before
+    );
+    write(
+        "work/tasks.yaml",
+        "tasks: [{id: t001, title: Synthetic existing, link: ' https://example.com/item '}]\n",
+    );
+    let (status, _) = request_with_body(
+        &state,
+        "POST",
+        "/api/tasks",
+        br#"{"title":"Synthetic new"}"#,
+    );
+    assert_eq!(status, 200);
+    let tasks = std::fs::read_to_string(root.join("work/tasks.yaml")).unwrap();
+    assert!(tasks.contains("id: t002"), "{tasks}");
+    assert!(tasks.contains("links:"), "{tasks}");
+    assert!(tasks.contains("url: https://example.com/item"), "{tasks}");
+    assert!(!tasks.contains("link:"), "{tasks}");
+
+    write("work/tasks.yaml", "tasks: [\n");
+    let (status, _) = request_with_body(
+        &state,
+        "POST",
+        "/api/tasks",
+        br#"{"title":"Synthetic refusal"}"#,
+    );
+    assert_eq!(status, 409);
+    assert_eq!(
+        std::fs::read_to_string(root.join("work/tasks.yaml")).unwrap(),
+        "tasks: [\n"
+    );
+
+    write("jobs/chosen.json", "[1]\n");
+    let (status, _) = request_with_body(
+        &state,
+        "POST",
+        "/api/jobs/unchoose",
+        br#"{"posting_id":"1"}"#,
+    );
+    assert_eq!(status, 409);
+    assert_eq!(
+        std::fs::read_to_string(root.join("jobs/chosen.json")).unwrap(),
+        "[1]\n"
     );
 }
