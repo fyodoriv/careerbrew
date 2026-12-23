@@ -543,6 +543,9 @@ fn keep_old(row: &mut Value, old: Option<&Value>) {
                 row["research"] = json!(kept);
             }
         }
+        if let Some(review) = old.get("agent_analysis") {
+            row["agent_analysis"] = review.clone();
+        }
         if old
             .get("ask_mark")
             .is_some_and(|value| !text(Some(value)).is_empty())
@@ -1423,12 +1426,30 @@ pub fn open_asks(
             let id = text(field(row, "id"));
             let key = keys.get(&id).cloned().unwrap_or_default();
             let at = text(field(row, "at"));
-            text(field(row, "triage")) == "act"
+            needs_user(row)
                 && text(field(row, "ask_mark")).is_empty()
                 && (include_personal || !truthy(field(row, "personal")))
                 && !(!key.is_empty() && answered.get(&key).is_some_and(|answered| answered >= &at))
         })
+        .map(as_reviewed)
         .collect())
+}
+
+/// An agent's stored review decides; the triage decides only without one.
+fn needs_user(row: &Value) -> bool {
+    match field(row, "agent_analysis") {
+        Some(review) => truthy(field(review, "needs_user")),
+        None => text(field(row, "triage")) == "act",
+    }
+}
+
+/// A reviewed ask shows the review's summary and project.
+fn as_reviewed(mut row: Value) -> Value {
+    if let Some(review) = field(&row, "agent_analysis").cloned() {
+        row["title"] = review["summary"].clone();
+        row["project"] = review["project"].clone();
+    }
+    row
 }
 
 pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {
