@@ -288,14 +288,20 @@ fn a_sealed_home_without_its_key_is_left_to_python() {
     for moved in [false, true] {
         common::restore(&home);
         assert_eq!(run_with(&home, ASK, &Side::Native, &[]).code, Some(0));
-        if moved {
-            std::fs::rename(&today, home.data.join("work/elsewhere.json")).unwrap();
-        }
+        let sealed = if moved {
+            let path = home.data.join("work/elsewhere.json");
+            std::fs::rename(&today, &path).unwrap();
+            path
+        } else {
+            today.clone()
+        };
+        let before = std::fs::read(&sealed).unwrap();
         std::fs::remove_file(&home.key).unwrap();
         let got = run_with(&home, &again, &Side::Native, &[]);
         assert_eq!(got.code, Some(64), "moved={moved}: {}", got.stdout);
         assert!(!Path::new(&home.key).exists(), "moved={moved}: a new key");
         assert_eq!(today.exists(), !moved, "moved={moved}: a new record");
+        assert_eq!(std::fs::read(sealed).unwrap(), before, "moved={moved}");
     }
 }
 
@@ -612,10 +618,24 @@ fn inputs_python_reads_differently_are_left_to_it() {
     left_to_python(&home, &tilde, |_| {});
     // A relative path inside the data folder.
     let data = home.data.clone();
-    left_to_python(&home, &["sync", "export", "out.cbsync"], |cmd| {
-        cmd.current_dir(&data);
-    });
+    let got = common::observe_configured(
+        &home,
+        &["sync", "export", "out.cbsync"],
+        &Side::Native,
+        |cmd| {
+            cmd.current_dir(&data);
+        },
+    );
+    assert_eq!(got.code, Some(2));
+    assert_eq!(
+        got.stdout,
+        "error: sync bundle must be outside the data folder\n"
+    );
+    assert!(got.events.iter().any(|row| row.contains("valueerror")));
     assert!(!home.data.join("out.cbsync").exists());
+
+    // The export refusal logs an event. The next probe starts from the fixture.
+    common::restore(&home);
     // A folder Python may not look into.
     let locked = home.data.join("locked");
     let cache = locked.join("cache").display().to_string();

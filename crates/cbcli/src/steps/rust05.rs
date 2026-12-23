@@ -14,9 +14,9 @@
 //! Refusals (exit 64, Python runs the command), always before any write:
 //! a redaction source that could read differently from Python
 //! (`Ctx::say_terms`), a data root or key path the vault context cannot
-//! resolve the way Python does, read errors, a non-string printed value
-//! or settings outside the shared YAML reader. Only `approvals show`
-//! reports queue validation errors directly.
+//! resolve the way Python does, a non-string printed value or settings
+//! outside the shared YAML reader. Receipt storage errors stop the command
+//! with recovery instructions.
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
@@ -67,8 +67,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "config.set" => (config_set(args, ctx, &store)?, Said::One),
         "config.unset" => (config_unset(args, ctx, &store)?, Said::One),
         "telemetry.off" => (telemetry_off(ctx, &store)?, Said::One),
-        "approvals.list" => (approvals_list(&store)?, Said::Unknown),
-        "approvals.guidance" => (approvals_guidance(&store)?, Said::Unknown),
+        "approvals.list" => (approvals_list(ctx, &store)?, Said::Unknown),
+        "approvals.guidance" => (approvals_guidance(ctx, &store)?, Said::Unknown),
         "approvals.show" => (approvals_show(args, ctx, &store)?, Said::One),
         "approvals.decide" => (approvals_decide(args, ctx, &store)?, Said::One),
         _ => return None,
@@ -158,7 +158,7 @@ pub(super) fn editable_settings(
 ) -> Option<Vec<(Canon, Canon)>> {
     let path = root.join("settings.yaml");
     let raw = store.read_text(&path, Some(""), false).ok()??;
-    let value = careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()?;
+    let value = careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&raw).ok()?;
     let items = match value {
         Canon::Map(items) => items,
         Canon::Null | Canon::Bool(false) => Vec::new(),
@@ -179,6 +179,16 @@ pub(super) fn edit_setting(
     key: &str,
     change: Option<Canon>,
 ) -> Option<()> {
+    edit_setting_checked(root, store, before, key, change)?.ok()
+}
+
+fn edit_setting_checked(
+    root: &std::path::Path,
+    store: &Store,
+    before: &[(Canon, Canon)],
+    key: &str,
+    change: Option<Canon>,
+) -> Option<Result<(), ()>> {
     let mut items = before.to_vec();
     let pos = items
         .iter()
@@ -201,23 +211,35 @@ pub(super) fn edit_setting(
         None
     };
     let path = root.join("settings.yaml");
-    careerbrew_vault::lock::with_lock(&path, || {
-        if editable_settings(root, store)? != before {
-            return None;
-        }
-        if let Some(text) = text {
-            store.write_text(&path, &text).ok()?;
-        }
-        Some(())
-    })
-    .ok()?
+    Some(
+        careerbrew_vault::lock::with_lock(&path, || {
+            if editable_settings(root, store).as_deref() != Some(before) {
+                return Err(());
+            }
+            if let Some(text) = text {
+                store.write_text(&path, &text).map_err(|_| ())?;
+            }
+            Ok(())
+        })
+        .unwrap_or(Err(())),
+    )
 }
+
+const SETTING_RETRY: &str =
+    "could not save settings.yaml; check the settings file and local data key, then retry";
 
 fn config_unset(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
     let before = editable_settings(&ctx.root, store)?;
-    edit_setting(&ctx.root, store, &before, key, None)?;
+    if edit_setting_checked(&ctx.root, store, &before, key, None)?.is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     // `cli.main` names this run `config` (the subparser's dest is `action`,
     // not `sub`), so the row is written here, not by `main`.
     let ms = started.elapsed().as_millis() as u64;
@@ -267,6 +289,9 @@ fn from_answer(value: &crate::registry::Json) -> Option<Canon> {
             ("bool", Some(Json::Bool(b))) => Canon::Bool(*b),
             ("int", Some(Json::Str(n))) => Canon::Int(n.parse().ok()?),
             ("str", Some(Json::Str(s))) => Canon::Str(s.clone()),
+            ("float", Some(Json::Str(bits))) => {
+                Canon::Float(f64::from_bits(u64::from_str_radix(bits, 16).ok()?))
+            }
             ("list", Some(Json::Array(items))) => {
                 Canon::List(items.iter().map(from_answer).collect::<Option<_>>()?)
             }
@@ -279,7 +304,7 @@ fn from_answer(value: &crate::registry::Json) -> Option<Canon> {
                     })
                     .collect::<Option<_>>()?,
             ),
-            // Floats, dates and anything else are not served.
+            // Dates and other types are outside the settings display.
             _ => return None,
         });
     }
@@ -325,27 +350,36 @@ fn simple_repr(text: &str) -> Option<String> {
         .then(|| format!("'{text}'"))
 }
 
-/// Python's `str()` of a settings value: None, booleans, integers, strings,
-/// and lists of those (whose strings print with `repr`). Floats, maps,
-/// dates and strings `repr` would escape return None.
+/// Python's `str()` of a saved setting, including nested collections.
 fn py_str(value: &Canon) -> Option<String> {
     Some(match value {
         Canon::Null => "None".into(),
         Canon::Bool(b) => (if *b { "True" } else { "False" }).into(),
         Canon::Int(n) => n.to_string(),
+        Canon::Float(n) => careerbrew_reports::py_repr(*n),
         Canon::Str(s) => s.clone(),
         Canon::List(items) => {
+            let parts = items.iter().map(setting_repr).collect::<Option<Vec<_>>>()?;
+            format!("[{}]", parts.join(", "))
+        }
+        Canon::Map(items) => {
             let parts = items
                 .iter()
-                .map(|item| match item {
-                    Canon::Str(s) => simple_repr(s),
-                    other => py_str(other),
+                .map(|(key, value)| {
+                    Some(format!("{}: {}", setting_repr(key)?, setting_repr(value)?))
                 })
                 .collect::<Option<Vec<_>>>()?;
-            format!("[{}]", parts.join(", "))
+            format!("{{{}}}", parts.join(", "))
         }
         _ => return None,
     })
+}
+
+fn setting_repr(value: &Canon) -> Option<String> {
+    if let Canon::Str(text) = value {
+        return Some(approvals::py_repr(text));
+    }
+    py_str(value)
 }
 
 /// The stored settings, when they are a map of distinct string keys (the
@@ -392,8 +426,7 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
         let help = map_text(row, "help")?;
         out.push_str(&format!("{key:<18} {value:<24} {source:<14} {help}\n"));
     }
-    // Python's stdout encoding is the locale's; ASCII prints the same in all.
-    if !out.is_ascii() {
+    if !out.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
     // One `say` per row. A row with a line break and a term to redact
@@ -423,6 +456,82 @@ pub(super) enum SetPlan {
 }
 
 pub(super) fn set_plan(key: &str, raw: &str) -> Option<SetPlan> {
+    use careerbrew_setup::redaction::py_space;
+    let invalid = |message| SetPlan::Raised("ValueError", format!("{key}: {message}"));
+    match key {
+        "standup_tz" => {
+            return Some(match careerbrew_purevec::validate_timezone(raw.trim_matches(py_space)) {
+                Ok(zone) => SetPlan::Write(Canon::Str(zone)),
+                Err(_) => invalid("use an IANA time zone such as Europe/Berlin, or empty for the timezone setting"),
+            });
+        }
+        "work_checkouts" => {
+            let mut paths = Vec::new();
+            for path in raw
+                .split(',')
+                .map(|path| path.trim_matches(py_space))
+                .filter(|path| !path.is_empty())
+            {
+                if path != "careerbrew" && !path.starts_with('/') && !path.starts_with("~/") {
+                    let head: String = path.chars().take(40).collect();
+                    return Some(SetPlan::Raised("ValueError", format!(
+                        "{key}: {}: use careerbrew (its own checkout) or a full path such as ~/apps/notes",
+                        approvals::py_repr(&head))));
+                }
+                let path = Canon::Str(path.into());
+                if !paths.contains(&path) {
+                    paths.push(path);
+                }
+            }
+            return Some(SetPlan::Write(Canon::List(paths)));
+        }
+        "work_signin_probe" => {
+            let raw = raw.trim_matches(py_space);
+            return Some(
+                if raw.chars().count() > 500 || raw.contains(['\n', '\r', '\0']) {
+                    invalid("use one line of at most 500 characters")
+                } else if !raw.is_empty() && careerbrew_vault::cli::editor_argv(raw).is_err() {
+                    invalid("the command has an unclosed quote")
+                } else {
+                    SetPlan::Write(Canon::Str(raw.into()))
+                },
+            );
+        }
+        "work_steps" => {
+            let raw = if raw.trim_start_matches(py_space).starts_with('[') {
+                careerbrew_vault::json_yaml::json_read(raw).ok()?
+            } else {
+                Canon::List(
+                    raw.split(',')
+                        .map(|step| step.trim_matches(py_space))
+                        .filter(|step| !step.is_empty())
+                        .map(|step| Canon::Str(step.into()))
+                        .collect(),
+                )
+            };
+            let parsed = careerbrew_workday::steps::validate(
+                &careerbrew_setup::value::from_canon(&raw),
+                "settings",
+            );
+            return Some(match (raw, parsed) {
+                (Canon::List(items), Ok(steps)) => SetPlan::Write(Canon::List(
+                    items
+                        .into_iter()
+                        .zip(steps)
+                        .map(|(raw, step)| match raw {
+                            Canon::Map(_) => Some(raw),
+                            _ => Some(Canon::Str(step.get("step")?.as_str()?.into())),
+                        })
+                        .collect::<Option<Vec<_>>>()?,
+                )),
+                (_, Err(error)) => {
+                    SetPlan::Raised("ValueError", format!("{key}: {}", error.message))
+                }
+                _ => return None,
+            });
+        }
+        _ => {}
+    }
     let mut extra = String::from(", \"key\": ");
     crate::render::py_string(key, &mut extra);
     extra.push_str(", \"raw\": ");
@@ -449,9 +558,7 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let key = args.text("key")?;
     let raw = args.text("value")?;
-    // A key whose `repr` is plain, and a value of printable ASCII, so every
-    // message and printed value reads the same in both languages.
-    if !simple_id(key) || !raw.chars().all(|c| (' '..='~').contains(&c)) {
+    if !simple_id(key) || (!raw.is_ascii() && !super::unowned::utf8_stdout()) {
         return None;
     }
     // Python validates before it takes the lock or reads the file, so the
@@ -462,11 +569,18 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     };
     let shown = py_str(&value)?;
     let line = format!("{key} = {shown} (saved to settings.yaml)\n");
-    if !line.is_ascii() {
+    if !line.is_ascii() && !super::unowned::utf8_stdout() {
         return None;
     }
     let before = editable_settings(&ctx.root, store)?;
-    edit_setting(&ctx.root, store, &before, key, Some(value))?;
+    if edit_setting_checked(&ctx.root, store, &before, key, Some(value))?.is_err() {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "config",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);
@@ -484,13 +598,22 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let before = editable_settings(&ctx.root, store)?;
-    edit_setting(
+    if edit_setting_checked(
         &ctx.root,
         store,
         &before,
         "telemetry_consent",
         Some(Canon::Str("no".into())),
-    )?;
+    )?
+    .is_err()
+    {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "telemetry.off",
+            "oserror",
+            SETTING_RETRY,
+        ));
+    }
     append_row(ctx, &row(&[("event", "config.set"), ("status", "ok")], &[]));
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "telemetry.off", true, ms);
@@ -549,10 +672,42 @@ impl Runtime for ReadRuntime {
     }
 }
 
-/// The validated records, as `approvals._records()`.
-fn records(store: &Store) -> Option<Vec<Out>> {
-    let loaded = Receipts::new(store, &ReadRuntime).load().ok()?;
-    approvals::validate_records(&Rules::python(), &loaded).ok()
+const RECEIPT_RECOVERY: &str =
+    "could not access approvals.json; check the receipt file, its lock and the local data key, then retry";
+
+fn receipt_paths_ok(root: &Path, writing: bool) -> bool {
+    let path = root.join("approvals.json");
+    super::regular_or_missing(&path)
+        && (!writing || super::regular_or_missing(&careerbrew_vault::lock::lock_path(&path)))
+}
+
+fn receipt_error(ctx: &Ctx, command: &str, error: ReceiptError) -> Outcome {
+    if matches!(
+        error,
+        ReceiptError::Store(careerbrew_vault::atomic::StoreError::Vault)
+    ) {
+        if let Ok(vault) = careerbrew_vault::transfer::Context::from_env() {
+            let key = vault.key_file.display();
+            let message = if vault.key_file.is_file() {
+                format!("cannot decrypt a data file: the key at {key} is not the one it was written with (fix: restore the key from your password manager)")
+            } else {
+                format!("the key at {key} is missing but data files are encrypted (fix: restore the key from your password manager)")
+            };
+            if let Some(outcome) = ctx.python_error(command, "vaulterror", &message) {
+                return outcome;
+            }
+        }
+    }
+    let ReceiptError::Policy(error) = error else {
+        return super::recovery(RECEIPT_RECOVERY);
+    };
+    let class = match error.class {
+        "ApprovalRecordError" => "approvalrecorderror",
+        "KeyError" => "keyerror",
+        "ValueError" => "valueerror",
+        _ => return super::recovery(RECEIPT_RECOVERY),
+    };
+    super::rust14::cli_error(ctx, command, class, &error.message)
 }
 
 fn field<'a>(record: &'a Out, key: &str) -> Option<&'a Out> {
@@ -569,8 +724,17 @@ fn text<'a>(record: &'a Out, key: &str) -> Option<&'a str> {
     }
 }
 
-fn approvals_list(store: &Store) -> Option<Outcome> {
-    let items = records(store)?;
+fn approvals_list(ctx: &Ctx, store: &Store) -> Option<Outcome> {
+    if !receipt_paths_ok(&ctx.root, false) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
+    let items = Receipts::new(store, &ReadRuntime)
+        .load()
+        .and_then(|loaded| Ok(approvals::validate_records(&Rules::python(), &loaded)?));
+    let items = match items {
+        Ok(items) => items,
+        Err(error) => return Some(receipt_error(ctx, "approvals.list", error)),
+    };
     let mut out = String::new();
     for item in &items[items.len().saturating_sub(20)..] {
         let (id, status, title) = (
@@ -583,10 +747,14 @@ fn approvals_list(store: &Store) -> Option<Outcome> {
     ok(out, 0)
 }
 
-fn approvals_guidance(store: &Store) -> Option<Outcome> {
-    let rows = Receipts::new(store, &ReadRuntime)
-        .guidance(approvals::GUIDANCE_MAX)
-        .ok()?;
+fn approvals_guidance(ctx: &Ctx, store: &Store) -> Option<Outcome> {
+    if !receipt_paths_ok(&ctx.root, false) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
+    let rows = match Receipts::new(store, &ReadRuntime).guidance(approvals::GUIDANCE_MAX) {
+        Ok(rows) => rows,
+        Err(error) => return Some(receipt_error(ctx, "approvals.guidance", error)),
+    };
     if rows.is_empty() {
         return ok(
             "no notes yet: a note on an approval decision becomes guidance agents read before they ask again\n"
@@ -616,33 +784,12 @@ fn simple_id(id: &str) -> bool {
 
 fn approvals_show(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let id = args.text("id")?;
+    if !receipt_paths_ok(&ctx.root, false) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
     let item = match Receipts::new(store, &ReadRuntime).get(id) {
         Ok(item) => item,
-        Err(ReceiptError::Store(_)) => return None,
-        Err(ReceiptError::Policy(error)) => {
-            let class = match error.class {
-                "ApprovalRecordError" => "approvalrecorderror",
-                "KeyError" if simple_id(id) => "keyerror",
-                _ => return None,
-            };
-            append_row(
-                ctx,
-                &row(
-                    &[
-                        ("command", "approvals.show"),
-                        ("error", class),
-                        ("event", "cli.error"),
-                    ],
-                    &[("via", ctx.env.caps.via)],
-                ),
-            );
-            return Some(Outcome {
-                stdout: format!("error: {}\n", error.message),
-                stderr: String::new(),
-                code: 2,
-                emit_event: false,
-            });
-        }
+        Err(error) => return Some(receipt_error(ctx, "approvals.show", error)),
     };
     let item = &item;
     let (status, title) = (text(item, "status")?, text(item, "title")?);
@@ -773,10 +920,8 @@ fn random_id() -> Option<String> {
     Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// `approvals request` with a title: the lines `cmd_approvals_request`
-/// says, before redaction. Refuses before any write when the stored
-/// requests or the clock are not ones this handler reads as Python does.
-pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<String>> {
+/// Check request storage before saving a receipt or printing its id.
+pub(super) fn approvals_request(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let title = args.text("title")?;
     let detail = args.text("detail")?;
     let by = args.text("by")?;
@@ -785,18 +930,25 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
         return None;
     }
     let store = vault.store();
-    let path = ctx.root.join("approvals.json");
-    // Receipts::load may create a key. Verify a sealed record first so
-    // a missing or incorrect key cannot change the home before refusal.
-    if store.encryption_enabled() && std::fs::symlink_metadata(&path).is_ok() {
-        store.read_bytes(&path, false).ok()?;
+    let error = |error| {
+        super::said(
+            receipt_error(ctx, "approvals.request", error),
+            terms,
+            Said::One,
+        )
+    };
+    if !receipt_paths_ok(&ctx.root, true) {
+        return super::said(super::recovery(RECEIPT_RECOVERY), terms, Said::One);
     }
     let stamp = decide_stamp(&store, &ctx.root)?;
-    let loaded = Receipts::new(&store, &ReadRuntime).load().ok()?;
+    let guidance = match Receipts::new(&store, &ReadRuntime).guidance(5) {
+        Ok(guidance) => guidance,
+        Err(failure) => return error(failure),
+    };
     // A new request is pending, so it adds no note: the notes read now are
     // the notes after the write. A note that is not text goes to Python.
     let mut notes = Vec::new();
-    for rule in &approvals::guidance(&Rules::python(), &loaded, 5).ok()? {
+    for rule in &guidance {
         notes.push(format!(
             "  - {}: {} · {}",
             text(rule, "status")?,
@@ -804,7 +956,6 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
             text(rule, "note")?
         ));
     }
-    store.prepare_write_key().ok()?;
     let id = random_id()?;
     let mut lines = vec![format!("approval {id} is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show {id}` and act only if approved.")];
     if !notes.is_empty() {
@@ -812,10 +963,16 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
         lines.append(&mut notes);
     }
     let runtime = RequestRuntime { stamp, id, ctx };
-    Receipts::new(&store, &runtime)
-        .request(title, detail, by)
-        .ok()?;
-    Some(lines)
+    if let Err(failure) = Receipts::new(&store, &runtime).request(title, detail, by) {
+        return error(failure);
+    }
+    ok(
+        lines
+            .iter()
+            .map(|line| super::say_text(line, terms))
+            .collect(),
+        0,
+    )
 }
 
 fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
@@ -833,24 +990,19 @@ fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> 
         crate::args::Value::Text(note) => note.as_str(),
         _ => return None,
     };
-    // Receipts::load may create a key. Verify a sealed record first so
-    // a missing or incorrect key cannot change the home before refusal.
-    if store.encryption_enabled() {
-        store
-            .read_bytes(&ctx.root.join("approvals.json"), false)
-            .ok()?;
+    if !receipt_paths_ok(&ctx.root, true) {
+        return Some(super::recovery(RECEIPT_RECOVERY));
+    }
+    let error = |error| Some(receipt_error(ctx, "approvals.decide", error));
+    if let Err(failure) = Receipts::new(store, &ReadRuntime).load() {
+        return error(failure);
     }
     let stamp = decide_stamp(store, &ctx.root)?;
-    let loaded = Receipts::new(store, &ReadRuntime).load().ok()?;
-    approvals::decide_items_with(&Rules::python(), &loaded, id, decision, note, || {
-        stamp.clone()
-    })
-    .ok()?;
-    store.prepare_write_key().ok()?;
     let runtime = DecideRuntime { stamp, ctx };
-    let decided = Receipts::new(store, &runtime)
-        .decide(id, decision, note)
-        .ok()?;
+    let decided = match Receipts::new(store, &runtime).decide(id, decision, note) {
+        Ok(decided) => decided,
+        Err(failure) => return error(failure),
+    };
     let (id, status) = (text(&decided, "id")?, text(&decided, "status")?);
     ok(format!("{id} {status}\n"), 0)
 }

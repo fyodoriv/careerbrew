@@ -165,7 +165,7 @@ impl<'a> Store<'a> {
             .map(|value| value.or_else(|| default.map(str::to_owned)))
     }
 
-    pub fn read_text_nofollow(&self, path: &Path, create_key: bool) -> Result<String, StoreError> {
+    fn read_regular_bytes(path: &Path) -> Result<Vec<u8>, StoreError> {
         let mut file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -175,6 +175,11 @@ impl<'a> Store<'a> {
         }
         let mut raw = Vec::new();
         file.read_to_end(&mut raw)?;
+        Ok(raw)
+    }
+
+    pub fn read_text_nofollow(&self, path: &Path, create_key: bool) -> Result<String, StoreError> {
+        let mut raw = Self::read_regular_bytes(path)?;
         if raw.starts_with(crate::MAGIC) {
             let key = self.key(create_key)?;
             raw = self.open_sealed_bytes(path, &key, &raw)?;
@@ -208,17 +213,37 @@ impl<'a> Store<'a> {
         inputs: (&Path, &Canon),
     ) -> Result<(), StoreError> {
         let yaml = json_yaml::yaml_write(inputs.1).map_err(|_| StoreError::Codec("yaml"))?;
+        self.write_text_pair(record, (inputs.0, &yaml))
+    }
+
+    /// Stage two JSON records before replacing either saved file.
+    pub fn write_json_pair(
+        &self,
+        first: (&Path, &Canon),
+        second: (&Path, &Canon),
+    ) -> Result<(), StoreError> {
+        let first_json = json_yaml::json_write(first.1).map_err(|_| StoreError::Codec("json"))?;
+        let second_json = json_yaml::json_write(second.1).map_err(|_| StoreError::Codec("json"))?;
+        self.write_text_pair((first.0, &first_json), (second.0, &second_json))
+    }
+
+    /// Stage both text records under the caller's writer locks before publishing either.
+    pub fn write_text_pair(
+        &self,
+        first: (&Path, &str),
+        second: (&Path, &str),
+    ) -> Result<(), StoreError> {
         let encode = |path: &Path, text: &str| {
             let seal = self.encryption_enabled() && self.sealable(path);
             let key = if seal { Some(self.key(true)?) } else { None };
             atomic::encode(key.as_deref(), seal, text)
         };
-        let report = encode(record.0, record.1)?;
-        let settings = encode(inputs.0, &yaml)?;
+        let first_bytes = encode(first.0, first.1)?;
+        let second_bytes = encode(second.0, second.1)?;
         crate::write_mark::mark();
-        atomic::write_pair((record.0, &report), (inputs.0, &settings))?;
-        trace_write(record.0)?;
-        trace_write(inputs.0)
+        atomic::write_pair((first.0, &first_bytes), (second.0, &second_bytes))?;
+        trace_write(first.0)?;
+        trace_write(second.0)
     }
 
     pub fn write_text_if_changed(&self, path: &Path, text: &str) -> Result<bool, StoreError> {
@@ -300,19 +325,68 @@ impl<'a> Store<'a> {
     }
 
     pub fn append_jsonl(&self, path: &Path, rows: &[Canon]) -> Result<usize, StoreError> {
+        self.append_jsonl_inner(path, rows, false)
+    }
+
+    /// Append only if the saved evidence is a complete JSONL file. Check while
+    /// holding the same lock as the append.
+    pub fn append_checked_jsonl(&self, path: &Path, rows: &[Canon]) -> Result<usize, StoreError> {
+        self.append_jsonl_inner(path, rows, true)
+    }
+
+    fn append_jsonl_inner(
+        &self,
+        path: &Path,
+        rows: &[Canon],
+        checked: bool,
+    ) -> Result<usize, StoreError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let new = jsonl_text(rows)?;
         let seal = self.encryption_enabled() && self.sealable(path);
         lock::with_lock(path, || -> Result<(), StoreError> {
+            let old = if checked {
+                match Self::read_regular_bytes(path) {
+                    Ok(raw) => {
+                        let raw = if raw.starts_with(crate::MAGIC) {
+                            if !seal {
+                                return Err(StoreError::Codec("sealed JSONL"));
+                            }
+                            self.open_sealed_bytes(path, &self.key(false)?, &raw)?
+                        } else {
+                            raw
+                        };
+                        let text = String::from_utf8(raw).map_err(|_| StoreError::Utf8)?;
+                        if (!text.is_empty() && !text.ends_with('\n'))
+                            || splitlines(&text).iter().any(|line| {
+                                !strip(line).is_empty()
+                                    && !matches!(json_yaml::json_read(line), Ok(Canon::Map(_)))
+                            })
+                        {
+                            return Err(StoreError::Codec("incomplete JSONL"));
+                        }
+                        text
+                    }
+                    Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => String::new(),
+                    Err(e) => return Err(e),
+                }
+            } else if seal {
+                self.read_text(path, Some(""), true)?.unwrap_or_default()
+            } else {
+                String::new()
+            };
             if !seal {
+                let mut options = OpenOptions::new();
+                options.append(true).create(true);
+                if checked {
+                    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+                }
                 crate::write_mark::mark();
-                let mut file = OpenOptions::new().append(true).create(true).open(path)?;
+                let mut file = options.open(path)?;
                 file.write_all(new.as_bytes())?;
                 return Ok(());
             }
-            let old = self.read_text(path, Some(""), true)?.unwrap_or_default();
             self.write_text(path, &(old + &new))
         })??;
         Ok(rows.len())
@@ -414,7 +488,7 @@ fn jsonl_text(rows: &[Canon]) -> Result<String, StoreError> {
     Ok(out)
 }
 
-const TERMS_FILE: &str = "sensitive-terms.txt";
+pub(crate) const TERMS_FILE: &str = "sensitive-terms.txt";
 
 /// Python's `vault._canonical`: a URL-safe base64 text with its padding at
 /// the end only, as Fernet writes a token.

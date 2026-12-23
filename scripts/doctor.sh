@@ -138,7 +138,7 @@ key="${CAREERBREW_KEY_FILE:-$HOME/.config/careerbrew/backup.key}"
 if [ -f "$key" ]; then
   [ "$(stat -c %a "$key" 2>/dev/null || stat -f %Lp "$key")" = 600 ] && ok "backup key is mode 600" || fail "backup key permissions too open" "chmod 600 $key"
 else
-  ok "backup key not created yet (first \`careerbrew backup create\` makes it)"
+  ok "vault key not created yet (created when the vault first needs it)"
 fi
 # Which notifier shows pop-ups (issue #74). Optional: every notification is also in the web app.
 pop="$(uv run --quiet careerbrew notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"
@@ -165,7 +165,7 @@ elif [ "$rust_ready" = 1 ]; then
       case "$line" in FAIL*) fails=$((fails + 1)) ;; esac
     done <<< "$out"
   else
-    fail "deployed commands check crashed (exit $code)" "cargo run --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
+    fail "deployed commands check crashed (exit $code)" "cargo fetch --locked && cargo run --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
   fi
 else
   fail "deployed commands check unavailable" "scripts/setup.sh"

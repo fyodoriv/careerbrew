@@ -24,6 +24,38 @@ fn check(home: &Home, words: &[&str], must_serve: bool, label: &str) -> bool {
 }
 
 #[test]
+fn configured_mail_and_review_defer_before_requests_when_a_proxy_is_set() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "mail-and-review-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{kind: graph, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+        ],
+    });
+    with_env(&mut home, "HTTPS_PROXY", "http://127.0.0.1:9");
+    for args in [
+        &["mail", "scan"][..],
+        &[
+            "work",
+            "review-ask",
+            "https://github.com/example/demo/pull/1",
+        ],
+    ] {
+        assert_refused_unwritten(&home, args, "configured proxy");
+    }
+}
+
+#[test]
 fn work_task_set_matches_python() {
     strict(NOW);
     let home = tasks_setup();
@@ -90,6 +122,10 @@ fn work_done_matches_python() {
     // "work.done": done, a capped ratio, an agent's task, and each error.
     let cases: Vec<(Vec<&str>, &str)> = vec![
         (vec!["work", "done", "t001", "1.5"], "done"),
+        (
+            vec!["work", "done", "t001", "0.0625"],
+            "halfway estimate ratio",
+        ),
         (vec!["work", "done", "t001", "0.3"], "under the estimate"),
         (
             vec!["work", "done", "t003", "4"],
@@ -420,35 +456,47 @@ fn work_priority_refuses_what_it_does_not_port() {
             (".plaintext", ""),
             (
                 "work/tasks.yaml",
-                "tasks:\n- id: t001\n  title: Fix PROJ-12\n",
+                "tasks:\n- id: t001\n  title: Fix PROJ-12\u{301}\n",
             ),
         ],
     });
     let bracket = prepare_setup(&Setup {
         id: "priority-bracket",
         cli: &[&["config", "set", "project_priority", "acme=[ab]*"]],
-        files: &[(".plaintext", "")],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t001\n  title: Alpha synthetic task\n",
+            ),
+        ],
     });
-    for home in [&projects, &results, &ticket, &bracket] {
+    for home in [&projects, &results, &ticket] {
         for (words, label) in [
             (
                 vec!["work", "priority", "show"],
-                "work.priority.show: refused",
+                "work.priority.show: populated",
             ),
             (
                 vec!["work", "priority", "set", "zeta"],
-                "work.priority.set: refused",
+                "work.priority.set: populated",
             ),
         ] {
-            assert!(!check(home, &words, false, label), "{label}: served");
+            check(home, &words, true, label);
         }
     }
-    assert!(!check(
+    for words in [
+        &["work", "priority", "show"][..],
+        &["work", "priority", "set", "zeta"],
+    ] {
+        check(&bracket, words, true, "bracket glob");
+    }
+    check(
         &projects,
         &["work", "priority", "remove", "notes"],
-        false,
-        "work.priority.remove: refused"
-    ));
+        true,
+        "work.priority.remove: populated",
+    );
 }
 
 /// Negative control: two rankings differ in stdout and settings.yaml.
@@ -697,12 +745,12 @@ fn work_impact_refuses_what_it_does_not_port() {
         "work.impact: refused"
     ));
     let home = impact_home("impact-unicode", &[]);
-    assert!(!check(
+    check(
         &home,
         &["work", "impact", "t001", "--result", "caf\u{e9}"],
-        false,
-        "work.impact: non-ASCII text refused"
-    ));
+        true,
+        "work.impact: non-ASCII text",
+    );
 }
 
 /// Negative control: two results print the same line but store different
@@ -955,12 +1003,21 @@ fn work_commands_match_python_in_a_plugin_home() {
 }
 
 #[test]
-fn missing_plugin_folder_stays_missing_for_promo_and_review() {
+fn incomplete_plugin_install_refuses_without_writing() {
     strict(NOW);
-    let h = empty_home("promo-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    let h = empty_home(
+        "feed-no-plugin-folder",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            ("work/feed/events.jsonl", "{\"id\":\"existing\"}\n"),
+        ],
+    );
     for args in [
         &["work", "promo"][..],
         &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+        &["work", "feed", "pull"],
+        &["work", "feed", "add", "/nonexistent/events.jsonl"],
     ] {
         assert_refused_unwritten(&h, args, "missing plugin folder");
     }
@@ -1063,31 +1120,102 @@ fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
 }
 
 #[test]
-fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
+fn plugin_ladder_is_used_for_promotion_validation() {
     strict(NOW);
     let h = empty_home(
+        "plugin-ladder-validation",
+        &[
+            (".plaintext", ""),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1","origin":"plugin:example-plugin"}}}"#,
+            ),
+            ("plugins/example-plugin/careerbrew-plugin.yaml", "name: example-plugin\nversion: '1'\nprovides: {ladders: ladder.yaml}\npolicy: {agent_may_read_business: false}\n"),
+            ("plugins/example-plugin/ladder.yaml", "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: {keywords: [review]}, expect: {senior: 1}}]\n"),
+        ],
+    );
+    let (out, _) = compare_live(
+        &h,
+        &[
+            "work",
+            "promo",
+            "--ladder",
+            "demo-steps",
+            "--level",
+            "invalid",
+        ],
+        true,
+        "plugin ladder level",
+    );
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("level invalid not in ['senior']"));
+}
+
+#[test]
+fn promotion_rejects_an_unknown_unicode_level_like_python() {
+    strict(NOW);
+    let home = empty_home("promo-unicode-level", &[(".plaintext", "")]);
+    let (want, _) = compare_live(
+        &home,
+        &["work", "promo", "--level", "未定"],
+        true,
+        "unknown Unicode promotion level",
+    );
+    assert_eq!(want.code, Some(2));
+    assert!(want.stdout.contains("level 未定 not in"));
+}
+
+#[test]
+fn plugin_sources_keep_the_feed_guard_and_hide_linkedin_metrics() {
+    strict(NOW);
+    let mut h = empty_home(
         "plugin-policy",
         &[
             (".plaintext", ""),
             PLUGIN_LOCK,
             (
                 "plugins/example-plugin/careerbrew-plugin.yaml",
-                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n",
+                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n  agent_may_read_business: true\n",
             ),
             ("plugins/example-plugin/sources.yaml", "sources: []\n"),
+            (
+                "work/evidence.jsonl",
+                concat!(
+                    r#"{"at":"2026-11-20T08:00:00+00:00","id":"n1","kind":"note","tags":["impact"],"title":"Reduced response time by 30%"}"#,
+                    "\n"
+                ),
+            ),
         ],
     );
     assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
-    assert_refused_unwritten(&h, &["work", "linkedin"], "metrics hidden");
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    check(&h, &["work", "linkedin"], true, "metrics hidden");
+    check(
+        &h,
+        &["work", "linkedin", "--role", "Engineer on 3 teams"],
+        true,
+        "metrics hidden",
+    );
+
+    let (shown, _) = compare_live(
+        &h,
+        &["work", "linkedin", "--show"],
+        true,
+        "hidden evidence metrics",
+    );
+    assert_eq!(shown.code, Some(0));
+    let block = std::fs::read_to_string(h.data.join("out/linkedin.md")).unwrap();
+    for output in [&block, &shown.stdout] {
+        assert!(output.contains("Reduced response time"), "{output}");
+        assert!(!output.contains("30%"), "{output}");
+    }
 }
 
 #[test]
-fn missing_plugin_folder_stays_missing_for_feed_and_draft() {
+fn missing_plugin_folder_stays_missing_for_linkedin() {
     strict(NOW);
     let h = empty_home("feed-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
-    for args in [&["work", "feed", "pull"][..], &["work", "linkedin"]] {
-        assert_refused_unwritten(&h, args, "missing plugin folder");
-    }
+    assert_refused_unwritten(&h, &["work", "linkedin"], "missing plugin folder");
 }
 
 #[test]
@@ -1121,7 +1249,7 @@ fn removed_plugin_terms_do_not_appear_in_a_refusal() {
 }
 
 #[test]
-fn draft_with_agent_access_hands_off_before_writing() {
+fn linkedin_with_agent_access_prints_the_scrubbed_draft() {
     strict(NOW);
     let mut h = empty_home(
         "draft-agent-grant",
@@ -1136,7 +1264,7 @@ fn draft_with_agent_access_hands_off_before_writing() {
         ],
     );
     with_env(&mut h, "CAREERBREW_LLM", "off");
-    assert_refused_unwritten(&h, &["work", "linkedin", "--show"], "agent access");
+    check(&h, &["work", "linkedin", "--show"], true, "agent access");
 }
 
 /// Use an IPv4-mapped loopback address outside the local route allowlist.
@@ -1193,10 +1321,8 @@ fn draft_refuses_a_remote_business_route_before_connecting() {
     assert_remote_business_refused(&["work", "linkedin"]);
 }
 
-/// A team-aware plugin that defaults `project_priority` gives the priority
-/// commands a value only Python reads.
 #[test]
-fn work_priority_refuses_a_plugin_priority_default() {
+fn work_priority_reads_and_overrides_a_plugin_priority_default() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "work-plugin-priority",
@@ -1212,7 +1338,13 @@ fn work_priority_refuses_a_plugin_priority_default() {
             ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
         ],
     });
-    assert_refused(&home, &["work", "priority", "show"], "plugin default");
+    for words in [
+        &["work", "priority", "show"][..],
+        &["work", "priority", "set", "notes", "--rank", "1"],
+        &["work", "priority", "remove", "parsers"],
+    ] {
+        check(&home, words, true, "plugin default");
+    }
 }
 
 #[test]
@@ -1291,6 +1423,10 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         "work/connectors.yaml",
         "connectors:\n- kind: slack\n  token: env:CB_PULL_TEST\n",
     );
+    const OUTLOOK: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: outlook\n  token: env:CB_PULL_TEST\n",
+    );
     const PLAIN: (&str, &str) = (".plaintext", "");
     const ARGS: &[&str] = &["work", "feed", "pull"];
     const ORIGINAL: (&str, &str) = (
@@ -1307,6 +1443,7 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         ("page", empty_home("page", &[PLAIN, OLD, ORIGINAL, PAGES])),
         ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
         ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
+        ("outlook", empty_home("outlook", &[PLAIN, OLD, OUTLOOK])),
         ("denied", empty_home("denied", &[
             PLAIN, OLD, PAGES, PLUGIN_LOCK,
             ("plugins/example-plugin/careerbrew-plugin.yaml",
@@ -1440,4 +1577,95 @@ fn a_promise_due_today_uses_the_local_day_of_the_message() {
     let python = run(Side::Python);
     assert_eq!(run(Side::Native), python);
     assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn python_priority_globs_count_matching_tasks() {
+    strict(NOW);
+    const TASK: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Alpha synthetic Beta\n",
+    );
+    const PATTERNS: &[(&str, &[&[&str]], bool)] = &[
+        (
+            "double-star",
+            &[&["config", "set", "project_priority", "acme=alpha**beta"]],
+            true,
+        ),
+        (
+            "range",
+            &[&["config", "set", "project_priority", "acme=[a-c]*"]],
+            true,
+        ),
+        (
+            "negated",
+            &[&["config", "set", "project_priority", "acme=[!b-d]*"]],
+            true,
+        ),
+        (
+            "reversed",
+            &[&["config", "set", "project_priority", "acme=[z-a]*"]],
+            false,
+        ),
+        (
+            "unclosed",
+            &[&["config", "set", "project_priority", "acme=[alpha*"]],
+            false,
+        ),
+    ];
+    for (id, cli, matched) in PATTERNS {
+        let home = prepare_setup(&Setup {
+            id,
+            cli,
+            files: &[(".plaintext", ""), TASK],
+        });
+        let (seen, _) = compare_live(&home, &["work", "priority", "show"], true, id);
+        assert_eq!(
+            seen.stdout.contains("1 open task"),
+            *matched,
+            "{id}: {seen:?}"
+        );
+    }
+}
+
+#[test]
+fn unicode_priority_patterns_match_python_when_written_read_and_removed() {
+    strict(NOW);
+    const TASKS: &[(&str, &str)] = &[
+        (".plaintext", ""),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- id: t001\n  title: Réviser le plan\n",
+        ),
+    ];
+    let home = prepare_setup(&Setup {
+        id: "unicode-priority-set",
+        cli: &[],
+        files: TASKS,
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "priority", "set", "acme", "--match", "ré*"],
+        true,
+        "write a Unicode priority pattern",
+    );
+    assert!(seen.stdout.contains("1 open task"), "{seen:?}");
+    let ranked = prepare_setup(&Setup {
+        id: "unicode-priority-read",
+        cli: &[&["config", "set", "project_priority", "acme=ré*"]],
+        files: TASKS,
+    });
+    let (seen, _) = compare_live(
+        &ranked,
+        &["work", "priority", "show"],
+        true,
+        "read a Unicode priority pattern",
+    );
+    assert!(seen.stdout.contains("1 open task"), "{seen:?}");
+    compare_live(
+        &ranked,
+        &["work", "priority", "remove", "acme"],
+        true,
+        "remove a Unicode priority pattern",
+    );
 }

@@ -182,8 +182,34 @@ fn day_results_refuses_what_it_cannot_match() {
     refuses(&empty, &["day", "results", "--date", "20261119"], label);
     // Year 0: chrono reads it, `date.fromisoformat` raises.
     refuses(&empty, &["day", "results", "--date", "0000-01-01"], label);
-    refuses(&prepare_setup(&ODD_BREAK), &["day", "results"], label);
+    assert_same(&prepare_setup(&ODD_BREAK), &["day", "results"], true, label);
     refuses(&prepare_setup(&REDACTION), &["day", "results"], label);
+}
+
+#[test]
+fn results_leave_week_dates_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&EMPTY);
+    let args = ["day", "results", "--date", "2026-W47-4"];
+    common::assert_refused_unwritten(&home, &args, "week date");
+}
+
+#[test]
+fn damaged_results_report_recovery_without_rewriting_the_log() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-torn-line",
+        cli: &[],
+        files: &[(
+            "day/2026-11-20.jsonl",
+            "{\"id\":\"first\",\"kind\":\"pr\"}\n{",
+        )],
+    });
+    let before = observe(&home, &["--version"], &Side::Native);
+    let result = observe(&home, &["day", "results", "--show"], &Side::Native);
+    assert_eq!(result.code, Some(2));
+    assert!(result.stdout.contains("Restore the day results log"));
+    assert_eq!(result.files, before.files);
 }
 
 #[test]
@@ -415,6 +441,32 @@ fn day_pm_sent_refuses_what_it_cannot_match() {
     refuses(&bad, &sent_args(&path.display().to_string(), &[]), label);
     let redacted = prepare_setup(&REDACTION);
     refuses(&redacted, &sent_args("/dev/null", &[]), label);
+}
+
+#[test]
+fn pm_sent_preserves_existing_text_and_receipt_if_history_is_damaged() {
+    strict(NOW);
+    let home = prepare_setup(&PM_SHOWN);
+    let file = home.data.join("sent.txt");
+    let argv = sent_args(file.to_str().unwrap(), &[]);
+    restore(&home);
+    for (name, content) in [
+        ("pm-sent-2026-11-20.md", "Earlier synthetic update"),
+        (
+            "pm-sent-receipt-2026-11-20.json",
+            r#"{"id":"slack:C123:1234.5678"}"#,
+        ),
+        ("pm-edits.jsonl", "{"),
+    ] {
+        std::fs::write(home.data.join("day").join(name), content).unwrap();
+    }
+    let before = observe_current(&home, &["--version"], &Side::Native);
+    let result = observe_current(&home, &argv, &Side::Native);
+    assert_eq!(result.code, Some(2), "{result:?}");
+    assert!(result
+        .stdout
+        .contains("Restore the PM draft, receipt, or edit history"));
+    assert_eq!(result.files, before.files);
 }
 
 /// Decisions with no safe day and observations Python skips without a
@@ -1633,7 +1685,12 @@ fn plugin_business_grant_defers_work_views_before_writing() {
         &["day", "results", "--show"][..],
         &["work", "promise", "list"],
     ] {
-        refuses(&home, args, "plugin grants business reading");
+        assert_same(
+            &home,
+            args,
+            args[0] == "work",
+            "plugin grants business reading",
+        );
         restore(&home);
         let mut before = Vec::new();
         walk(&home.data, &home.data, &mut before);
@@ -1748,11 +1805,9 @@ fn results_sort_by_instant_and_keep_undated_rows_private_on_a_pipe() {
 }
 
 #[test]
-fn results_defer_local_gaps_folds_and_dates_outside_python_years() {
+fn results_defer_dates_outside_python_years() {
     strict(NOW);
     for (zone, at) in [
-        ("America/Toronto", "2026-11-01T01:30:00"),
-        ("America/Toronto", "2026-03-08T02:30:00"),
         ("Etc/GMT-14", "9999-12-30T23:30:00-23:59"),
         ("Etc/GMT+12", "0001-01-02T00:30:00+23:59"),
     ] {
@@ -1872,9 +1927,18 @@ fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
         assert_eq!(piped.code, Some(0), "{piped:?}");
         assert!(piped.stdout.contains(marker), "{piped:?}");
         let seen = native_terminal(&home, args);
-        assert_eq!(seen.code, Some(64), "{seen:?}");
-        assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
-        assert!(seen.events.is_empty(), "{seen:?}");
+        if route == "signals" {
+            assert_eq!(seen.code, Some(0), "{seen:?}");
+            assert!(
+                seen.stdout.contains("leaves out the Alpha line"),
+                "{seen:?}"
+            );
+            assert!(!piped.stdout.contains("Alpha"), "{piped:?}");
+        } else {
+            assert_eq!(seen.code, Some(64), "{seen:?}");
+            assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
+            assert!(seen.events.is_empty(), "{seen:?}");
+        }
     }
 }
 

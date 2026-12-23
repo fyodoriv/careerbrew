@@ -300,17 +300,28 @@ pub fn graph_events(
     fetch: crate::connectors::Fetch,
 ) -> Result<Vec<Event>> {
     let _token = resolve(&text(field(cfg, "token")))?;
+    let api = text(field(cfg, "api"));
+    let api = if api.is_empty() {
+        crate::connectors::GRAPH_API
+    } else {
+        api.trim_end_matches('/')
+    };
+    graph_calendar(day, tz, api, fetch)
+}
+
+/// Read one Graph calendar day. The supplied transport owns authentication.
+pub fn graph_calendar(
+    day: NaiveDate,
+    tz: Tz,
+    api: &str,
+    fetch: crate::connectors::Fetch,
+) -> Result<Vec<Event>> {
     let start = midnight(day, tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
     let end = midnight(day + Duration::days(1), tz)?
         .with_timezone(&Utc)
         .format("%Y-%m-%dT%H:%M:%SZ");
-    let api = if text(field(cfg, "api")).is_empty() {
-        crate::connectors::GRAPH_API.to_owned()
-    } else {
-        text(field(cfg, "api")).trim_end_matches('/').to_owned()
-    };
     let data = fetch(&format!("{api}/me/calendarView?startDateTime={start}&endDateTime={end}&$select=id,subject,start,end,showAs,isAllDay,sensitivity,isOrganizer,type&$top=100"))?;
     let mut out = Vec::new();
     for event in field(&data, "value")

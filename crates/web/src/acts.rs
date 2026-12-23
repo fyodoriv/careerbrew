@@ -397,16 +397,9 @@ fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     if !iso_date(&day) || note.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
     }
-    // A ranked project (or a plugin's) changes which words are ticket keys.
-    if ctx.root.join("plugins.lock.json").exists() {
-        return None;
-    }
     let settings = crate::views::effective_values(ctx)?;
     let (_, ranked) = settings.iter().find(|(key, _)| key == "project_priority")?;
-    if ranked.as_array().is_none_or(|rows| !rows.is_empty()) {
-        return None;
-    }
-    if !reads_like_python(&note) || careerbrew_day::pm_checks::unlinked_refs(&note) > 0 {
+    if !reads_like_python(&note) || !crate::pm_send::linked_content(&note, ranked)? {
         return None;
     }
     // The lesson reads these files: a shape it cannot read is Python's.
@@ -495,38 +488,90 @@ fn bad_date(value: &str) -> bool {
 /// an `id` and no legacy `link`. Any other shape returns None, and so does
 /// text PyYAML would not write back the same way.
 pub(crate) fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
+    read_tasks(store, path, false).ok()
+}
+
+const TASKS_UNAVAILABLE: (u16, &str) = (
+    409,
+    "the task list is unavailable; check the saved tasks before you retry",
+);
+
+fn read_tasks(store: &Store, path: &Path, edit: bool) -> Result<Vec<Pairs>, (u16, String)> {
+    let unavailable = || (TASKS_UNAVAILABLE.0, TASKS_UNAVAILABLE.1.to_owned());
     match std::fs::symlink_metadata(path) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some(Vec::new()),
-        Err(_) => return None,
-        Ok(meta) if !meta.is_file() => return None,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(unavailable()),
+        Ok(meta) if !meta.is_file() => return Err(unavailable()),
         Ok(_) => {}
     }
-    let raw = store.read_text(path, None, true).ok()??;
-    let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
-    if pyyaml::safe_dump(&value)? != raw {
-        return None;
+    let raw = store
+        .read_text(path, None, true)
+        .ok()
+        .flatten()
+        .ok_or_else(unavailable)?;
+    let value = careerbrew_vault::json_yaml::yaml_read(&raw).map_err(|_| unavailable())?;
+    if !edit && pyyaml::safe_dump(&value).as_deref() != Some(raw.as_str()) {
+        return Err(unavailable());
     }
     let Canon::Map(top) = value else {
-        return None;
+        return if edit && !truthy(&value) {
+            Ok(Vec::new())
+        } else {
+            Err(unavailable())
+        };
     };
     if !keys_unique(&top) {
-        return None;
+        return Err(unavailable());
     }
-    match get(&top, "tasks") {
-        None => Some(Vec::new()),
-        Some(Canon::List(items)) => items
-            .iter()
-            .map(|item| match item {
-                Canon::Map(t)
-                    if keys_unique(t) && get(t, "id").is_some() && get(t, "link").is_none() =>
-                {
-                    Some(t.clone())
+    let rows = match get(&top, "tasks") {
+        None => return Ok(Vec::new()),
+        Some(Canon::List(rows)) => rows,
+        Some(_) => return Err(unavailable()),
+    };
+    rows.iter()
+        .map(|row| {
+            let Canon::Map(task) = row else {
+                return Err(unavailable());
+            };
+            if !keys_unique(task) || get(task, "id").is_none() {
+                return Err(unavailable());
+            }
+            let mut task = task.clone();
+            if let Some(index) = task.iter().position(|(key, _)| *key == text("link")) {
+                if !edit {
+                    return Err(unavailable());
                 }
-                _ => None,
-            })
-            .collect(),
-        Some(_) => None,
-    }
+                let old = task.remove(index).1;
+                let old =
+                    careerbrew_day::inbox::py_str(Some(&old).filter(|value| truthy(value)), "")
+                        .map_err(|_| unavailable())?;
+                let old = old
+                    .split(careerbrew_policy::text::is_space)
+                    .filter(|word| !word.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let links = match get(&task, "links") {
+                    Some(Canon::List(links)) => links.as_slice(),
+                    Some(value) if truthy(value) => return Err(unavailable()),
+                    _ => &[],
+                };
+                let linked = links.iter().any(|link| match link {
+                    Canon::Map(pairs) => get(pairs, "url") == Some(&text(&old)),
+                    other => other == &text(&old),
+                });
+                if !old.is_empty() && !linked {
+                    let url = old.chars().take(300).collect::<String>();
+                    let legacy =
+                        Canon::Map(vec![(text("label"), text("")), (text("url"), text(&url))]);
+                    let links = std::iter::once(legacy)
+                        .chain(links.iter().cloned())
+                        .collect();
+                    set(&mut task, "links", Canon::List(links));
+                }
+            }
+            Ok(task)
+        })
+        .collect()
 }
 
 /// `priorities.save(tasks)`: the text `store.write_yaml` writes.
@@ -599,8 +644,13 @@ fn task_add(ctx: &Context, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
-    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
-    let mut tasks = task_list(&store, &path)?;
+    let Ok(_lock) = careerbrew_projects::priorities::lock_tasks(&ctx.root) else {
+        return Some(Err((TASKS_UNAVAILABLE.0, TASKS_UNAVAILABLE.1.into())));
+    };
+    let mut tasks = match read_tasks(&store, &path, true) {
+        Ok(tasks) => tasks,
+        Err(error) => return Some(Err(error)),
+    };
     let id = careerbrew_projects::priorities::next_id(tasks.iter().filter_map(|task| {
         match get(task, "id") {
             Some(Canon::Str(id)) => Some(id.as_str()),
@@ -686,8 +736,13 @@ fn task_done(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
     }
     let store = ctx.store();
     let path = sub(&ctx.root, TASKS)?;
-    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
-    let mut tasks = task_list(&store, &path)?;
+    let Ok(_lock) = careerbrew_projects::priorities::lock_tasks(&ctx.root) else {
+        return Some(Err((TASKS_UNAVAILABLE.0, TASKS_UNAVAILABLE.1.into())));
+    };
+    let mut tasks = match read_tasks(&store, &path, true) {
+        Ok(tasks) => tasks,
+        Err(error) => return Some(Err(error)),
+    };
     let Some(index) = tasks
         .iter()
         .position(|t| matches!(get(t, "id"), Some(Canon::Str(t)) if t == id))
@@ -777,7 +832,14 @@ fn approval_decide(ctx: &Context, id: &str, body: &Body) -> Option<Answer> {
             "ValueError" | "ApprovalRecordError" => Some(bad_request(&error.message)),
             _ => None,
         },
-        Err(ReceiptError::Store(_)) => None,
+        Err(ReceiptError::Store(_)) if careerbrew_vault::write_mark::started() => Some(Err((
+            500,
+            "the receipt update did not finish; check the saved approval before you retry".into(),
+        ))),
+        Err(ReceiptError::Store(_)) => Some(Err((
+            409,
+            "the approval receipt is unavailable; check the saved approval before you retry".into(),
+        ))),
     }
 }
 

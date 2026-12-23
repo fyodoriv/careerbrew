@@ -63,7 +63,7 @@ impl<'a, 'root> Receipts<'a, 'root> {
     pub fn load(&self) -> Result<Out, ReceiptError> {
         let loaded = self
             .store
-            .read_json(&self.path, Canon::List(Vec::new()), true)?;
+            .read_json(&self.path, Canon::List(Vec::new()), false)?;
         Ok(if truthy(&loaded) {
             to_out(&loaded)?
         } else {

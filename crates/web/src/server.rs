@@ -951,11 +951,19 @@ impl State {
                                 Some((path, "")) => path,
                                 _ => target,
                             };
-                            let Some((body, hit)) = self
+                            let (body, hit) = match self
                                 .response_cache
                                 .respond(&self.ctx, view, &self.dist, target)
-                            else {
-                                return Outcome::Forward(step);
+                            {
+                                Some(Ok(answer)) => answer,
+                                Some(Err((status, message))) => {
+                                    return Outcome::Answer(send_json(
+                                        status,
+                                        &json::error(message),
+                                        &[],
+                                    ));
+                                }
+                                None => return Outcome::Forward(step),
                             };
                             self.api_read(t0, &path, hit);
                             let status = if hit { "hit" } else { "miss" };
@@ -1146,10 +1154,12 @@ impl State {
     }
 }
 
-/// Run a native POST so that it never runs twice. A panic or a "forward this"
+/// Run a native handler so that a saved change never runs twice. A panic or a "forward this"
 /// (None) before the first data write forwards. After that write both answer
 /// 500: the Python handler would repeat the change.
-fn once(run: impl FnOnce() -> Option<crate::views::Answer>) -> Option<crate::views::Answer> {
+pub(crate) fn once<T>(
+    run: impl FnOnce() -> Option<Result<T, (u16, String)>>,
+) -> Option<Result<T, (u16, String)>> {
     careerbrew_vault::write_mark::reset();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
         .ok()
@@ -1790,6 +1800,16 @@ mod tests {
             assert!(answer.contains("Cache-Control: no-store\r\n"), "{answer}");
         }
         assert_eq!(forwarded.load(Ordering::SeqCst), 0);
+        std::fs::write(root.join("started"), "").unwrap();
+        let answer = read_daylog(&state, "?x=failed");
+        assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
+        assert!(
+            answer.contains("check the day log before you retry"),
+            "{answer}"
+        );
+        assert_eq!(forwarded.load(Ordering::SeqCst), 0);
+        std::fs::remove_file(root.join("started")).unwrap();
+
         std::fs::write(root.join("refuse"), "").unwrap();
         let answer = read_daylog(&state, "?x=3");
         assert!(answer.ends_with("python"), "{answer}");
@@ -1809,7 +1829,7 @@ mod tests {
         let native = tmp.path().join("careerbrew-native");
         std::fs::write(
             &native,
-            "#!/bin/sh\n[ -f \"$CAREERBREW_HOME/refuse\" ] && exit 64\nprintf '{\"log\": 1}'\n",
+            "#!/bin/sh\n[ -f \"$CAREERBREW_HOME/refuse\" ] && exit 64\n[ -f \"$CAREERBREW_HOME/started\" ] && exit 1\nprintf '{\"log\": 1}'\n",
         )
         .unwrap();
         std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o755)).unwrap();

@@ -196,9 +196,13 @@ fn server(home: &Home) -> State {
 
 /// One request: the body and the cache header, or None when forwarded.
 fn get(state: &State) -> Option<(String, String)> {
+    get_at(state, "/api/work")
+}
+
+fn get_at(state: &State, path: &str) -> Option<(String, String)> {
     let request = Request {
         method: "GET".to_owned(),
-        target: "/api/work".to_owned(),
+        target: path.to_owned(),
         headers: vec![
             ("Host".to_owned(), format!("127.0.0.1:{PORT}")),
             ("X-Careerbrew-Token".to_owned(), TOKEN.to_owned()),
@@ -209,7 +213,10 @@ fn get(state: &State) -> Option<(String, String)> {
         Outcome::Forward(_) => None,
         Outcome::Answer(response) => {
             assert_eq!(response.status, 200);
-            let cache = response.header("X-Careerbrew-Cache").unwrap().to_owned();
+            let cache = response
+                .header("X-Careerbrew-Cache")
+                .unwrap_or_default()
+                .to_owned();
             Some((String::from_utf8(response.body).unwrap(), cache))
         }
     }
@@ -299,11 +306,135 @@ fn work_answers_as_python_on_every_home() {
             assert_eq!(text.contains(TERM), filled, "{id}: {key}");
         }
 
+        if id == "work-empty" {
+            let settings = "timezone: Etc/UTC\nproject_priority: ['sync=sync**']\n";
+            let tasks = concat!(
+                "tasks:\n",
+                "- {id: t001, title: Ordinary follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
+                "- {id: t002, title: Sync queue follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
+            );
+            with_file(&home, ".plaintext", "", || {
+                with_file(&home, "settings.yaml", settings, || {
+                    with_file(&home, "work/tasks.yaml", tasks, || {
+                        let expected = include_str!("fixtures/web_work_wildcard.json").trim_end();
+                        assert_eq!(served(&home).as_deref(), Some(expected));
+                        assert_eq!(
+                            std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
+                            tasks,
+                        );
+                    });
+                    stored_inputs(&home);
+                    populated_views(&home);
+                });
+            });
+        }
+
         if id == "work-filled" {
             cached(&home);
             variants(&home);
             damaged(&home);
+            queued_promise_close(&home);
         }
+    }
+    team_standup();
+}
+
+fn team_standup() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/web_team_standup.json")).unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    for (name, text) in fixture["files"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    std::env::set_var("HOME", home.path());
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", home.path().join("key"));
+    clock(PINNED, "UTC");
+    let state = State::new(
+        Context::from_env().unwrap(),
+        PORT,
+        Some(TOKEN.to_owned()),
+        "web/dist".into(),
+    );
+    let (body, _) = get_at(&state, "/api/standup").unwrap();
+    let expected = fixture["answer"]
+        .as_str()
+        .unwrap()
+        .replace("<data-root>", root.to_str().unwrap());
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        serde_json::from_str::<Value>(&expected).unwrap()
+    );
+    for (name, text) in fixture["files"].as_object().unwrap() {
+        assert_eq!(
+            std::fs::read_to_string(root.join(name)).unwrap(),
+            text.as_str().unwrap()
+        );
+    }
+}
+
+fn stored_inputs(home: &Home) {
+    let tasks = concat!(
+        "tasks:\n",
+        "- {id: t001, title: Ordinary follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
+        "- {id: t002, title: Sync queue follow-up, impact: 3, urgency: 3, estimate_h: 1, link: '  https://example.com/brief  '}\n",
+        "- {id: t003, title: Design review, link: 'https://example.com/design', links: [{url: 'https://example.com/design', label: Design}]}\n",
+        "- {id: t004, title: Review changes, link: 'https://github.com/example/relay/pull/1'}\n",
+    );
+    with_file(
+        home,
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority: ['sync=sync**', 'relay=relay']\n",
+        || {
+            with_file(home, "work/tasks.yaml", tasks, || {
+                let expected = include_str!("fixtures/web_work_legacy.json").trim_end();
+                assert_eq!(served(home).as_deref(), Some(expected));
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap(),
+                    tasks
+                );
+            });
+        },
+    );
+    let rows = "{\"rows\":[{\"title\":\"Synthetic update\"}],\"saved_at\":\"2026-11-20T08:57:12.123456Z\"}\n";
+    with_file(home, "settings.yaml", "timezone: Etc/UTC\n", || {
+        with_file(home, "work/standup.json", rows, || {
+            let (body, _) = get_at(&server(home), "/api/standup").unwrap();
+            let expected = include_str!("fixtures/web_standup_saved.json")
+                .replace("<data-root>", home.data.to_str().unwrap());
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap(),
+                serde_json::from_str::<Value>(&expected).unwrap()
+            );
+        });
+    });
+}
+
+fn populated_views(home: &Home) {
+    let fixture: Value =
+        serde_json::from_str(include_str!("fixtures/web_populated_views.json")).unwrap();
+    for (name, text) in fixture["files"].as_object().unwrap() {
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    let state = server(home);
+    let notify = std::env::var_os("CAREERBREW_NOTIFY");
+    std::env::set_var("CAREERBREW_NOTIFY", "off");
+    for (route, expected) in fixture["answers"].as_object().unwrap() {
+        let (body, _) = get_at(&state, route).unwrap_or_else(|| panic!("{route} handed over"));
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            *expected,
+            "{route}"
+        );
+    }
+    match notify {
+        Some(value) => std::env::set_var("CAREERBREW_NOTIFY", value),
+        None => std::env::remove_var("CAREERBREW_NOTIFY"),
     }
 }
 
@@ -365,7 +496,7 @@ fn damaged(home: &Home) {
     forwards(
         home,
         "work/tasks.yaml",
-        "tasks:\n- {id: t001, title: a, link: 'https://example.com'}\n",
+        "tasks:\n- {id: t001, title: a, link: 123}\n",
     );
     forwards(
         home,
@@ -380,4 +511,75 @@ fn damaged(home: &Home) {
     forwards(home, "settings.yaml", "project_priority: 'zed, alpha'\n");
     forwards(home, "settings.yaml", "selected_team: 3\n");
     assert!(served(home).is_some(), "the home was not restored");
+}
+
+fn promise_request(state: &State, method: &str, target: &str) -> (u16, Value) {
+    let request = Request {
+        method: method.into(),
+        target: target.into(),
+        headers: vec![
+            ("Host".into(), format!("127.0.0.1:{PORT}")),
+            ("X-Careerbrew-Token".into(), TOKEN.to_owned()),
+            ("Content-Length".into(), "0".into()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(answer) = state.handle(&request, b"") else {
+        panic!("{method} {target} handed over");
+    };
+    (answer.status, serde_json::from_slice(&answer.body).unwrap())
+}
+
+/// The replacement put in place while a promise decision waits stays intact.
+fn queued_promise_close(home: &Home) {
+    let path = home.data.join("work/projects.yaml");
+    let promise = concat!(
+        "projects:\n",
+        "  synthetic: {kind: promise, title: Synthetic promise, sources: [], ",
+        "promise: {to: Synthetic recipient, due: '2026-11-25'}}\n",
+    );
+    std::fs::write(&path, promise).unwrap();
+    let state = server(home);
+    let (status, promises) = promise_request(&state, "GET", "/api/promises");
+    assert_eq!(status, 200);
+    assert_eq!(promises["promises"][0]["name"], "synthetic");
+    let replacement = "projects:\n  synthetic: {kind: project, title: Synthetic title}\n";
+    let target = "/api/promises/%73ynthetic/done";
+    std::thread::scope(|scope| {
+        let lock = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&path))
+            .unwrap();
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let state = &state;
+        scope.spawn(move || {
+            started_tx.send(()).unwrap();
+            done_tx
+                .send(promise_request(state, "POST", target))
+                .unwrap();
+        });
+        started_rx.recv().unwrap();
+        let waiting = done_rx.recv_timeout(std::time::Duration::from_millis(100));
+        std::fs::write(&path, replacement).unwrap();
+        drop(lock);
+        assert!(
+            matches!(waiting, Err(std::sync::mpsc::RecvTimeoutError::Timeout)),
+            "{waiting:?}"
+        );
+        let (status, body) = done_rx.recv().unwrap();
+        assert_eq!(status, 400);
+        assert!(body["error"]
+            .as_str()
+            .unwrap()
+            .contains("no promise synthetic"));
+    });
+    assert_eq!(std::fs::read_to_string(path).unwrap(), replacement);
+}
+
+#[test]
+fn review_reply_with_a_trailing_space_joins_the_same_thread() {
+    let ask = json!({"url":"https://example.com/synthetic/repo/pull/7"});
+    let reply = json!({"url":"https://example.com/synthetic/repo/pull/7 "});
+    let thread = |row: &Value| careerbrew_feed::feed::thread_key(row, &[]);
+    assert_eq!(thread(&ask), "link:example.com/synthetic/repo/pull/7");
+    assert_eq!(thread(&reply), thread(&ask));
 }

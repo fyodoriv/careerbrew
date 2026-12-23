@@ -1,9 +1,9 @@
 //! Native CLI handlers owned by `rust-14` (see `steps/mod.rs`): the live
 //! feed's `work live stop`, `notify list`, `notify status` and `notify act`
 //! over `careerbrew_live`, and the project sessions' `work session list`
-//! and the argument error of `work session end`. Configured live starts,
-//! status, recorded review asks and idle notification checks share the
-//! domain adapters. Active cycles still need the external providers.
+//! and `work session end`. Configured live starts,
+//! status, active cycles, recorded review asks and notification checks share
+//! the domain adapters.
 //!
 //! Each handler checks, before any write, that the Python code would read
 //! the same inputs the same way; any doubt refuses (exit 64) and Python runs
@@ -51,10 +51,13 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if !context_ok(ctx) || ctx.plugins_grant_business() {
+    if !context_ok(ctx)
+        || (!matches!(name, "work.session.list" | "work.session.end")
+            && ctx.plugins_grant_business())
+    {
         return None;
     }
-    if matches!(name, "work.live.start" | "work.live.status")
+    if name == "work.live.status"
         && !careerbrew_live::live::plugin_files("sources")
             .ok()?
             .is_empty()
@@ -83,14 +86,28 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notify.act" => (notify_act(args, ctx, started)?, Said::One),
         // The JSON forms are plain `print` calls: not redacted.
         "work.session.list" if json => return session_list(args, ctx),
-        "work.session.list" => (session_list(args, ctx)?, Said::Unknown),
-        "work.session.end" => (session_end(args)?, Said::One),
+        "work.session.list" => (session_list(args, ctx)?, Said::Lines),
+        "work.session.end" => {
+            let out = session_end(args, ctx)?;
+            if json && out.code <= 1 {
+                return Some(out);
+            }
+            (out, Said::Lines)
+        }
         // One `say` per line; `live_start` checks that before it writes.
         "work.live.start" => (live_start(args, ctx, started, &terms)?, Said::Lines),
-        "work.live.cycle" => (live_cycle(ctx)?, Said::One),
+        "work.live.cycle" => {
+            let out = live_cycle(ctx, &terms)?;
+            let how = if out.code == 2 {
+                Said::One
+            } else {
+                Said::Lines
+            };
+            (out, how)
+        }
         "work.live.status" if json => return live_status(args, ctx),
         "work.live.status" => (live_status(args, ctx)?, Said::Unknown),
-        "notify.check" => (notify_check(ctx)?, Said::One),
+        "notify.check" => (notify_check(ctx, args.flag("wait"))?, Said::One),
         _ => return None,
     };
     super::said(out, &terms, how)
@@ -410,11 +427,9 @@ fn inbox_item_ok(item: &Canon) -> bool {
         && get(item, "data").is_none_or(|data| null_or_map(get(data, "rule")))
 }
 
-/// Every input `notify.view` and `notify.status` read, checked before the
-/// domain view runs. The work feed is left to Python: its rows decide which
-/// asks are still open, and this handler does not check them.
+/// Check the persisted inputs before the notification view or check runs.
 fn notify_inputs_ok(root: &Path) -> bool {
-    if root.join("work/feed/events.jsonl").exists() {
+    if careerbrew_feed::feed::load(root).is_err() {
         return false;
     }
     let Some(settings) = read_yaml(root, "settings.yaml") else {
@@ -461,16 +476,24 @@ fn notify_inputs_ok(root: &Path) -> bool {
 fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let all = args.flag("all");
     let show = args.flag("show");
-    // Titles show only on a terminal (or under a plugin policy, which
-    // `run` already refuses); that path stays with Python.
-    if show && ctx.terminal() {
-        return None;
-    }
+    let show_titles = show && ctx.terminal();
     let root = &ctx.root;
     if !notify_inputs_ok(root) {
         return None;
     }
-    let view = careerbrew_live::notify::view(root).ok()?;
+    let view = if show_titles {
+        careerbrew_live::notify::view_with_suggestion_title(root, |item| {
+            let item = careerbrew_setup::value::to_canon(item);
+            let explained = careerbrew_day::inbox::explain(&item)
+                .map_err(|_| careerbrew_live::notify_error("could not explain the suggestion"))?;
+            Ok(string(&Canon::Map(explained), "what")
+                .unwrap_or_default()
+                .to_owned())
+        })
+    } else {
+        careerbrew_live::notify::view(root)
+    }
+    .ok()?;
     let view = careerbrew_setup::value::to_canon(&view);
     let status = get(&view, "status")?;
     let open = int(get(status, "open"))?;
@@ -483,7 +506,7 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notifications: {open} open ({unread} unread), {}\n",
         if enabled { "on" } else { "off" }
     );
-    if show {
+    if show && !show_titles {
         out.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
     let mut shown = 0;
@@ -501,6 +524,13 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
         if count > 1 {
             out.push_str(&format!(" ({count}x)"));
+        }
+        if show_titles {
+            let title = string(row, "title")?;
+            if !title.is_empty() {
+                out.push_str(": ");
+                out.push_str(title);
+            }
         }
         out.push('\n');
         let mut actions = Vec::new();
@@ -769,15 +799,27 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !notify_settings_ok(&settings) {
         return None;
     }
-    let (state, items, _) = notify_state(root)?;
-    if !plain(&state) {
-        return None;
+    let invalid_state = || {
+        Outcome {
+        stdout: String::new(),
+        stderr: "error: notification queue could not be safely read. Restore a readable copy of day/notifications.json from your backup before retrying.\n".into(),
+        code: 2,
+        emit_event: false,
     }
-    if !items
-        .iter()
-        .all(|row| matches!(row, Canon::Map(_)) && string(row, "id").is_some())
+    };
+    let Some((state, items, _)) = notify_state(root) else {
+        return Some(invalid_state());
+    };
+    if !plain(&state)
+        || !items.iter().all(|row| {
+            matches!(row, Canon::Map(_))
+                && ["id", "status", "kind"]
+                    .iter()
+                    .all(|key| string(row, key).is_some())
+                && row_lists_ok(row)
+        })
     {
-        return None;
+        return Some(invalid_state());
     }
     let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) else {
         // Python reads the clock, then looks the row up under the notify lock.
@@ -788,21 +830,28 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         let message = format!("no notification {id} (see: careerbrew notify list)");
         return ctx.python_error("notify.act", "notifyerror", &message);
     };
-    // Accept, and Dismiss of a suggestion, decide an inbox item, and the
-    // other refusals Python raises (`NotifyError`) stay with Python.
-    if action == "accept" {
-        return None;
-    }
-    let status = string(row, "status")?;
     let kind = string(row, "kind")?;
-    if action != "read" && !OPEN.contains(&status) {
-        return None;
-    }
-    if kind == "suggestion" && action == "dismiss" {
-        return None;
-    }
-    if !row_lists_ok(row) {
-        return None;
+    if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
+        let item_id = string(row, "item")?;
+        if !notify_inputs_ok(root) {
+            return None;
+        }
+        let inbox = read_json(root, "day/inbox.json")?;
+        let items = match get(&inbox, "items") {
+            None => &[][..],
+            value => list(value)?,
+        };
+        // A goal dismissal only records the inbox and queue decisions.
+        // Other approvals can change tasks, rules or project records.
+        let item = items
+            .iter()
+            .find(|item| string(item, "id") == Some(item_id))?;
+        if action != "dismiss"
+            || string(item, "type") != Some("proposal")
+            || string(item, "kind") != Some("goal")
+        {
+            return None;
+        }
     }
     if action == "snooze" {
         let minutes = match get(&settings, "notify_snooze_minutes") {
@@ -813,14 +862,32 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return None;
         }
     }
-    let done = careerbrew_live::notify::act(root, id, action, "cli", None).ok()?;
+    let done = match careerbrew_live::notify::act(root, id, action, "cli", None) {
+        Ok(done) => done,
+        Err(error) => {
+            // Under the queue lock, the action may have already saved a row.
+            // Report the failure without asking the launcher to retry it.
+            if error.class == "NotifyError" {
+                return Some(cli_error(ctx, "notify.act", "notifyerror", &error.message));
+            }
+            return Some(invalid_state());
+        }
+    };
     let done = careerbrew_setup::value::to_canon(&done);
-    let status = string(&done, "status")?;
+    let status = match string(&done, "status") {
+        Some(status) => status,
+        None => return Some(invalid_state()),
+    };
     let mut line = format!("{id}: {status}");
     if status == "snoozed" {
-        let until = string(&done, "snooze_until")?;
+        let Some(until) = string(&done, "snooze_until").and_then(|until| until.get(11..16)) else {
+            return Some(invalid_state());
+        };
         line.push_str(" until ");
-        line.push_str(until.get(11..16)?);
+        line.push_str(until);
+    }
+    if string(&done, "kind") == Some("suggestion") && matches!(action, "accept" | "dismiss") {
+        line.push_str(" (the suggestion is decided in the inbox too)");
     }
     line.push('\n');
     Some(written(ctx, "notify.act", started, line))
@@ -862,10 +929,16 @@ fn no_live_sources(root: &Path) -> bool {
     absent(root, "work/live-sources.yaml")
 }
 
-/// Read a regular CLI input once. Leave stdin, pipes and home expansion to Python.
-fn input_file(name: &str) -> Option<&Path> {
-    let path = Path::new(name);
-    (name != "-" && !name.starts_with('~') && path.is_file()).then_some(path)
+/// Read a regular CLI input once. Leave stdin and other users' homes to Python.
+fn input_file(name: &str) -> Option<std::path::PathBuf> {
+    if name == "-" {
+        return None;
+    }
+    let path = std::path::PathBuf::from(crate::events::expand_user(
+        name,
+        std::env::var("HOME").ok(),
+    )?);
+    path.is_file().then_some(path)
 }
 
 /// Keep the source field order of Python's check_source and the caller's
@@ -941,7 +1014,8 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
         return None;
     }
     let input = args.text("sources").filter(|name| !name.is_empty());
-    if input.is_none() && no_live_sources(root) {
+    let plugin_sources = careerbrew_live::live::plugin_files("sources").ok()?;
+    if input.is_none() && no_live_sources(root) && plugin_sources.is_empty() {
         return Some(cli_error(
             ctx, "work.live", "liveerror",
             "no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)",
@@ -957,12 +1031,25 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
             return None;
         }
         Some(source_yaml(&config)?)
-    } else {
+    } else if !no_live_sources(root) {
         let config = read_yaml(root, "work/live-sources.yaml")?;
         if !terms.is_empty() && !one_line_texts(&config) {
             return None;
         }
         source_yaml(&config)?;
+        None
+    } else {
+        // The installed plugin supplies the sources. Check them before
+        // saving state, including multiline values that affect redaction.
+        let sources = live::sources(root).ok()?;
+        if sources.is_empty()
+            || (!terms.is_empty()
+                && sources
+                    .iter()
+                    .any(|source| !one_line_texts(&careerbrew_setup::value::to_canon(source))))
+        {
+            return None;
+        }
         None
     };
     let state = read_json(root, "work/live/state.json")?;
@@ -990,26 +1077,34 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
     })
 }
 
-pub(super) fn recorded_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The caller reads the terms and redacts the result.
-    if !inputs_ok(ctx)
+pub(super) fn configured_review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    if !context_ok(ctx)
         || !event_version_ok()
-        || ctx.terminal()
-        || !Path::new(&std::env::var_os("CAREERBREW_HTTP_FIXTURES")?).is_dir()
-        || !ctx.root.join("work/connectors.yaml").is_file()
+        || ctx.plugins_grant_business()
+        || (ctx.plugins_present() && !ctx.root.join("plugins").is_dir())
     {
         return None;
     }
-    read_yaml(&ctx.root, "work/connectors.yaml")?;
+    let show = ctx.shows_business()?;
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
+    let configs = careerbrew_feed::sources::inventory(&ctx.root).ok()?;
+    configs.iter().find(|row| row["kind"] == "github")?;
+    if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+        return None;
+    }
     let check = match args.text("check").filter(|name| !name.is_empty()) {
         Some(name) => Some(input_file(name)?),
         None => None,
     };
-    let result = careerbrew_live::cli::review_ask(
+    let result = careerbrew_live::cli::review_ask_with_view(
         &ctx.root,
         args.text("url")?,
         args.list("reviewer"),
-        check,
+        check.as_deref(),
+        show,
+        terms,
     );
     Some(Outcome {
         stdout: result["stdout"].as_str()?.to_owned(),
@@ -1019,10 +1114,9 @@ pub(super) fn recorded_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `work live cycle` while the feed is stopped: Python takes the cycle lock
-/// (creating `work/live/.cycle.lock`), reads the state and raises
-/// `LiveError`. A running feed stays with Python.
-fn live_cycle(ctx: &Ctx) -> Option<Outcome> {
+/// A running feed uses the same locked cycle and health path as the domain
+/// adapter. When stopped, keep the existing lock and diagnostic.
+fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !event_version_ok() {
         return None;
     }
@@ -1031,11 +1125,44 @@ fn live_cycle(ctx: &Ctx) -> Option<Outcome> {
     match &state {
         Canon::Null => {}
         Canon::Map(_) => {
-            if !matches!(
-                get(&state, "running"),
-                None | Some(Canon::Null) | Some(Canon::Bool(false))
-            ) {
-                return None;
+            match get(&state, "running") {
+                Some(Canon::Bool(true)) => {
+                    use careerbrew_live::{cli, live};
+                    let sources = live::sources(root).ok()?;
+                    if ctx.terminal()
+                        || terms.iter().any(|term| term.contains('\n'))
+                        || !plain(&state)
+                        || sources.is_empty()
+                        // Python may have to republish or report a bad standup.
+                        || !absent(root, "work/standup.json")
+                        || !live::plugin_files("team").ok()?.is_empty()
+                    {
+                        return None;
+                    }
+                    // The adapter is called only once. A failed cycle may
+                    // have already stored events or advanced a receipt.
+                    super::rust09::populated::ready(ctx)?;
+                    let ingest = super::rust09::populated::Ingest(root);
+                    return Some(match live::cycle_with_ingest(root, false, &ingest) {
+                        Ok(rec) => {
+                            let (code, stdout) = cli::cycle_output(&rec, &sources);
+                            Outcome {
+                                code,
+                                stdout,
+                                stderr: String::new(),
+                                emit_event: true,
+                            }
+                        }
+                        Err(error) => cli_error(
+                            ctx,
+                            "work.live",
+                            &error.class.to_ascii_lowercase(),
+                            &error.message,
+                        ),
+                    });
+                }
+                None | Some(Canon::Null) | Some(Canon::Bool(false)) => {}
+                _ => return None,
             }
         }
         _ => return None,
@@ -1221,7 +1348,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// Disabled checks skip the feed. Idle checks may save an empty queue.
 /// Defer any work requiring delivery before changing notification state.
-fn notify_check(ctx: &Ctx) -> Option<Outcome> {
+fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
     if !event_version_ok() || !notifier_path_ok() {
         return None;
     }
@@ -1250,8 +1377,13 @@ fn notify_check(ctx: &Ctx) -> Option<Outcome> {
             ]
             .iter()
             .all(|path| absent(root, path))
-            || !careerbrew_live::notify::check_idle(root).ok()?
         {
+            if !notify_inputs_ok(root) {
+                return None;
+            }
+            return Some(populated_notify_check(ctx, wait));
+        }
+        if !careerbrew_live::notify::check_idle(root).ok()? {
             return None;
         }
     }
@@ -1278,6 +1410,59 @@ fn notify_check(ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+fn populated_notify_check(ctx: &Ctx, wait: bool) -> Outcome {
+    use careerbrew_live::notify;
+    let run = || -> careerbrew_live::Result<String> {
+        let report = notify::run_with_browser(&ctx.root, wait, None, &|view| {
+            super::rust28a::open_notification_view(ctx, view);
+        })?;
+        let status = notify::status(&ctx.root)?;
+        let count = &report["batched"];
+        let reason = match report["reason"].as_str().unwrap_or_default() {
+            "sent" => format!("1 pop-up ({count} together)"),
+            "scheduled" => {
+                format!("1 pop-up scheduled ({count} together); delivery is not yet confirmed")
+            }
+            "not_sent" => "pop-up not sent; check the Notifications view".into(),
+            "quiet" => format!(
+                "no pop-up: quiet hours ({}); {count} arrive together after them",
+                status["quiet_hours"].as_str().unwrap_or_default()
+            ),
+            "cap" => format!(
+                "no pop-up: the daily cap ({}) is reached; {count} wait in the Notifications view",
+                status["daily_cap"]
+            ),
+            "batch" => {
+                format!("no pop-up yet: {count} arrive with the next one (notify_batch_minutes)")
+            }
+            "off" => {
+                let note = status["backend_note"].as_str().unwrap_or_default();
+                let note = note.split(';').next().unwrap_or_default();
+                format!("no pop-up ({note}); {count} wait in the Notifications view")
+            }
+            _ => "nothing new to pop up".into(),
+        };
+        Ok(format!(
+            "checked: {} new, {} open; {reason}\n",
+            report["new"], report["open"]
+        ))
+    };
+    match run() {
+        Ok(stdout) => Outcome {
+            stdout,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        },
+        Err(error) => cli_error(
+            ctx,
+            "notify.check",
+            &error.class.to_ascii_lowercase(),
+            &error.message,
+        ),
+    }
 }
 
 // ---------- work session list ----------
@@ -1337,23 +1522,28 @@ fn session_ok(session: &Canon) -> bool {
         && !project.is_empty()
         && paired
         && record_ok
-        && get(session, "session_start_actual").is_none()
-        && matches!(iso(started), Some(Some(_)))
+        && careerbrew_workexec::parse_iso(started).is_some()
         && plain_day(string(session, "day").unwrap_or(""))
-        && (ended.is_empty() || iso(ended).is_some())
+        && (ended.is_empty() || careerbrew_workexec::parse_iso(ended).is_some())
+        && get(session, "session_start_actual").is_none_or(|actual| {
+            matches!(actual, Canon::Map(pairs) if pairs.len() == 2
+                && string(actual, "model").is_some()
+                && string(actual, "effort").is_some())
+        })
         && ["handoff", "wrap_requested_at", "handoff_at"]
             .iter()
             .all(|key| matches!(get(session, key), None | Some(Canon::Str(_))))
 }
 
-/// One saved claim as Python's `_load` accepts it; an aware `until`, so
-/// `_prune` compares it the same way.
+/// One saved claim as Python's `_load` accepts it.
 fn claim_ok(claim: &Canon) -> bool {
     matches!(claim, Canon::Map(_))
         && ["resource", "session", "until"]
             .iter()
             .all(|key| string(claim, key).is_some_and(|text| !text.is_empty()))
-        && matches!(string(claim, "until").and_then(iso), Some(Some(_)))
+        && string(claim, "until")
+            .and_then(careerbrew_workexec::parse_iso)
+            .is_some()
 }
 
 /// Python's `_fresh_handoff`; None when Python could read a stamp this
@@ -1370,11 +1560,11 @@ fn fresh_handoff(session: &Canon) -> Option<bool> {
     if written.is_empty() {
         return Some(false);
     }
-    let (Some(_), Some(_)) = (iso(written)?, iso(wrap)?) else {
+    use careerbrew_workexec::{parse_iso, Stamp};
+    let (Stamp::Aware(written), Stamp::Aware(wrap)) = (parse_iso(written)?, parse_iso(wrap)?)
+    else {
         return Some(false);
     };
-    let written = careerbrew_live::parse_time(written)?;
-    let wrap = careerbrew_live::parse_time(wrap)?;
     Some(written > wrap)
 }
 
@@ -1386,39 +1576,21 @@ fn int_setting(settings: &Canon, key: &str, default: i64) -> Option<i64> {
     }
 }
 
-/// True when a day file `day/work-<day>.json` (the work-day questions) may
-/// exist: the listing counts their open questions, which stay with Python.
-fn work_day_files(root: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(root.join("day")) else {
-        return root.join("day").exists();
-    };
-    entries.into_iter().any(|entry| match entry {
-        Ok(entry) => {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            name.starts_with("work-") || name.starts_with(".work-")
-        }
-        Err(_) => true,
-    })
-}
-
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    // `run` ruled out a business grant. A terminal with no plugin shows
-    // projects and handoffs.
-    let show = ctx.shows_business()?;
+    let show = if ctx.terminal() {
+        ctx.shows_business()?
+    } else {
+        ctx.business_visibility()?
+    };
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
-        return None;
-    }
-    // Agent activity and open questions stay with Python.
-    if root.join("work/agents/events.jsonl").exists() || work_day_files(root) {
         return None;
     }
     let settings = read_yaml(root, "settings.yaml")?;
     let cap = int_setting(&settings, "work_session_cap", 3)?;
     let keep_days = int_setting(&settings, "agent_keep_days", 7)?;
-    int_setting(&settings, "agent_quiet_minutes", 0)?;
+    int_setting(&settings, "agent_quiet_minutes", 60)?;
     let store = if root.join("work/sessions.json").exists() {
         read_json(root, "work/sessions.json")?
     } else {
@@ -1448,7 +1620,8 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if records.len() != count {
         return None;
     }
-    let now = careerbrew_feed::now();
+    super::rust16::pin_local_clock(root)?;
+    let now = careerbrew_sessions::now();
     let today = now.date_naive().to_string();
     let keep = day_text(day_number(&today)?.checked_sub(keep_days)?)?;
     let open_ids: Vec<&str> = sessions
@@ -1460,7 +1633,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter(|c| {
             string(c, "until")
-                .and_then(careerbrew_live::parse_time)
+                .and_then(|until| careerbrew_sessions::sessions::claim_time(until, *now.offset()))
                 .is_some_and(|until| until > now)
                 && string(c, "session").is_some_and(|s| open_ids.contains(&s))
         })
@@ -1478,11 +1651,13 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         inputs.push(input);
     }
+    let questions = careerbrew_workday::questions::open_records(root, now.date_naive()).ok()?;
+    let runs = careerbrew_sessions::agents::runs_at(root, now).ok()?;
     let rows = careerbrew_workday::work_session::listing_rows(
         &inputs,
         &held,
-        &[],
-        &[],
+        &runs,
+        &questions,
         now.date_naive(),
         keep.parse().ok()?,
         args.flag("all"),
@@ -1504,8 +1679,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `json.dumps({"cap": ..., "sessions": rows})`, the owner's form: the keys in
-/// the order `sessions.listing` builds them. Agent events and work-day
-/// questions were ruled out, so a row has no activity and no question.
+/// the order `sessions.listing` builds them.
 fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
     let mut list = Vec::new();
     for row in rows {
@@ -1525,10 +1699,7 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         ] {
             pairs.push(format!("\"{key}\": {}", text(row, key)?));
         }
-        pairs.push(
-            "\"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0, \"title\": \"\"}"
-                .to_owned(),
-        );
+        pairs.push(format!("\"activity\": {}", activity_json(row, true)?));
         let claims = row
             .get("claims")?
             .as_array()?
@@ -1542,11 +1713,18 @@ fn owner_session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
             })
             .collect::<Option<Vec<_>>>()?;
         pairs.push(format!("\"claims\": [{}]", claims.join(", ")));
-        pairs.push("\"questions\": 0".to_owned());
+        pairs.push(format!("\"questions\": {}", row["questions"].as_u64()?));
         pairs.push(format!(
             "\"has_handoff\": {}",
             row["has_handoff"].as_bool()?
         ));
+        if let Some(actual) = row.get("session_start_actual") {
+            pairs.push(format!(
+                "\"session_start_actual\": {{\"effort\": {}, \"model\": {}}}",
+                quote(actual["effort"].as_str()?),
+                quote(actual["model"].as_str()?)
+            ));
+        }
         if row.get("pr_state").is_some() {
             pairs.push(format!("\"pr_state\": {}", text(row, "pr_state")?));
         }
@@ -1565,6 +1743,27 @@ fn quote(text: &str) -> String {
     out
 }
 
+fn json_value(value: &serde_json::Value) -> Option<String> {
+    let mut out = String::new();
+    super::rust16::py_json(value, &mut out)?;
+    Some(out)
+}
+
+fn activity_json(row: &serde_json::Value, show: bool) -> Option<String> {
+    let activity = &row["activity"];
+    let status = quote(activity["status"].as_str()?);
+    let at = quote(activity["at"].as_str()?);
+    let events = activity["events"].as_u64()?;
+    let title = if show {
+        format!(", \"title\": {}", quote(activity["title"].as_str()?))
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "{{\"status\": {status}, \"at\": {at}, \"events\": {events}{title}}}"
+    ))
+}
+
 /// `json.dumps({"cap": ..., "sessions": [public(row), ...]})`.
 fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
     use crate::render::py_string;
@@ -1574,7 +1773,30 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         if n > 0 {
             out.push_str(", ");
         }
-        out.push_str("{\"id\": ");
+        out.push('{');
+        if let Some(actual) = row.get("session_start_actual") {
+            if let Some(effort) = actual["effort"]
+                .as_str()
+                .filter(|effort| careerbrew_sessions::sessions::EFFORTS.contains(effort))
+            {
+                let models = careerbrew_setup::value::yaml_read(include_str!(
+                    "../../../../config/models.yaml"
+                ))
+                .ok()?;
+                let model = actual["model"].as_str().unwrap_or("");
+                let known = models["session_models"].as_object()?.values().any(|value| {
+                    value
+                        .as_str()
+                        .is_some_and(|name| !name.trim().is_empty() && name.trim() == model)
+                });
+                out.push_str(&format!(
+                    "\"session_start_actual\": {{\"model\": {}, \"effort\": {}}}, ",
+                    quote(if known { model } else { "(hidden)" }),
+                    quote(effort)
+                ));
+            }
+        }
+        out.push_str("\"id\": ");
         py_string(s("id")?, &mut out);
         out.push_str(", \"project\": ");
         let hash = careerbrew_sessions::digest(s("project")?);
@@ -1585,7 +1807,10 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         }
         out.push_str(", \"state\": ");
         py_string(s("state")?, &mut out);
-        out.push_str(", \"questions\": 0, \"has_handoff\": ");
+        out.push_str(&format!(
+            ", \"questions\": {}, \"has_handoff\": ",
+            row["questions"].as_u64()?
+        ));
         out.push_str(if row["has_handoff"].as_bool()? {
             "true"
         } else {
@@ -1597,9 +1822,10 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
         }
         out.push_str(", \"attention\": ");
         py_string(s("attention")?, &mut out);
-        out.push_str(
-            ", \"activity\": {\"status\": \"none\", \"at\": \"\", \"events\": 0}, \"claims\": ",
-        );
+        out.push_str(&format!(
+            ", \"activity\": {}, \"claims\": ",
+            activity_json(row, false)?
+        ));
         out.push_str(&row["claims"].as_array()?.len().to_string());
         out.push('}');
     }
@@ -1609,21 +1835,35 @@ fn session_json(cap: i64, rows: &[serde_json::Value]) -> Option<String> {
 
 // ---------- work session end ----------
 
-/// Only the argument error (no id and no `--all`, or both): Python raises
-/// it before it reads the session store. Every real end stays with Python.
-fn session_end(args: &Parsed) -> Option<Outcome> {
-    let id = args.text("id")?;
-    // Python raises when `bool(id) == bool(all)`.
-    if id.is_empty() == args.flag("all") {
+fn session_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let id = args.text("id").unwrap_or("");
+    let every = args.flag("all");
+    if id.is_empty() == !every {
+        return super::rust15::refused_session(
+            "end needs a session id (or its project) or --all".into(),
+        );
+    }
+    if !event_version_ok() {
         return None;
     }
-    Some(Outcome {
-        stdout: "error: end needs a session id (or its project) or --all (breaks US-107)\n"
-            .to_owned(),
-        stderr: String::new(),
-        code: 2,
-        emit_event: true,
-    })
+    let root = &ctx.root;
+    super::rust16::pin_local_clock(root)?;
+    super::rust15::ask_sessions(root)?;
+    int_setting(&read_yaml(root, "settings.yaml")?, "agent_keep_days", 7)?;
+    let result = careerbrew_workday::work_session::end_cli(root, id, every, args.flag("json"));
+    let code = result["exit"].as_i64()? as i32;
+    let stdout = if code <= 1 && args.flag("json") {
+        let value = &result["value"];
+        format!(
+            "{{\"ended\": {}, \"missing\": {}, \"unverified_loops\": {}}}\n",
+            json_value(&value["ended"])?,
+            json_value(&value["missing"])?,
+            json_value(&value["unverified_loops"])?,
+        )
+    } else {
+        result["stdout"].as_str()?.to_owned()
+    };
+    Some(super::rust16::out(stdout, code))
 }
 
 #[cfg(test)]
@@ -1652,7 +1892,11 @@ mod tests {
         };
         let root = std::path::Path::new(&dir).join("records");
         fs::create_dir_all(root.join("work")).unwrap();
-        fs::write(root.join("work/connectors.yaml"), "connectors: []\n").unwrap();
+        fs::write(
+            root.join("work/connectors.yaml"),
+            "connectors: [{kind: github, token: 'env:SYNTHETIC_REFERENCE'}]\n",
+        )
+        .unwrap();
         let ctx = Ctx {
             reason: Default::default(),
             root,
@@ -1665,10 +1909,10 @@ mod tests {
         };
         let args = crate::args::parse(ctx.reg, "work.review-ask", &["invalid-url".into()]).unwrap();
         // Even a local URL validation error is a served review.
-        assert!(super::recorded_review(&args, &ctx).is_some());
+        assert!(super::configured_review(&args, &ctx, &[]).is_some());
         let lock = ctx.root.join("plugins.lock.json");
         fs::write(&lock, r#"{"plugins":{}}"#).unwrap();
-        assert!(super::recorded_review(&args, &ctx).is_none());
+        assert!(super::configured_review(&args, &ctx, &[]).is_none());
 
         let profile = ctx.root.join("profile.yaml");
         fs::write(&profile, "sensitive: [2026-11-20, '2026-11-21']\n").unwrap();

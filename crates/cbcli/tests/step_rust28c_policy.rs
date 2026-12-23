@@ -43,20 +43,42 @@ fn connect_from_a_pipe_matches_python() {
     }
 }
 
-/// Network, secret and Enterprise-host cases go to Python.
 #[test]
-fn connect_refuses_what_it_cannot_match() {
+fn connect_with_references_and_enterprise_guidance_matches_python() {
     strict(NOW);
     let mut h = home();
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
-    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    fake_tools(
+        &mut h,
+        &[
+            ("security", "printf '%s\n' synthetic-token-value"),
+            ("op", "printf '%s\n' synthetic-token-value"),
+        ],
+    );
     for args in [
-        vec!["connect", "slack", "--ref", "keychain:careerbrew.slack"],
-        vec!["connect", "slack", "--ref", "op://vault/item/field"],
+        vec![
+            "connect",
+            "github",
+            "--user",
+            "synthetic",
+            "--ref",
+            "keychain:careerbrew.github",
+        ],
+        vec![
+            "connect",
+            "github",
+            "--user",
+            "synthetic",
+            "--ref",
+            "op://vault/item/field",
+        ],
         vec!["connect", "slack", "--ref", "env:SYNTHETIC_UNSET"],
-        // A who-am-I call with no recorded fixtures would reach the network.
         vec!["connect", "slack", "--ref", "env:SYNTHETIC_TOKEN"],
-        vec!["connect", "outlook"],
         vec![
             "connect",
             "github",
@@ -66,8 +88,10 @@ fn connect_refuses_what_it_cannot_match() {
             "https://github.example.com/api/v3",
         ],
     ] {
-        assert_eq!(observe(&h, &args, &Side::Native).code, Some(64), "{args:?}");
+        let (observed, _) = compare_live(&h, &args, true, "secret reference and guidance");
+        assert!(!observed.stdout.contains("synthetic-token-value"));
     }
+    assert_refused(&h, &["connect", "outlook"], "initial device sign-in");
 }
 
 /// "plugin.new" argument errors: no plugin name, unknown tools.
@@ -261,6 +285,17 @@ fn plugin_runs(h: &Home) {
 #[test]
 fn plugin_new_creates_the_plugin_like_python() {
     strict(NOW);
+    plugin_runs(&plugin_home(
+        "rust28c-plugin-existing-connectors",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: zoom, token: 'env:SYNTHETIC_REFERENCE'}]\n",
+            ),
+        ],
+    ));
     plugin_runs(&home());
     plugin_runs(&plugin_home(
         "rust28c-plugin-sealed",
@@ -281,6 +316,36 @@ fn plugin_new_creates_the_plugin_like_python() {
             ("machine.yaml", "role: corporate\n"),
         ],
     ));
+}
+
+#[test]
+fn plugin_new_merges_a_connector_saved_during_scaffolding() {
+    strict(NOW);
+    let mut home = plugin_home(
+        "rust28c-plugin-connector-edit",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ("work/connectors.yaml", "connectors: []\n"),
+        ],
+    );
+    fake_tools(
+        &mut home,
+        &[(
+            "git",
+            r#"if [ "$1" = init ]; then
+    printf 'connectors: [{kind: zoom, token: "env:SYNTHETIC_REFERENCE"}]\n' > "$CAREERBREW_HOME/work/connectors.yaml"
+fi"#,
+        )],
+    );
+    assert_same(
+        &home,
+        &["plugin", "new", "Demo", "--connect", "slack", "--no-prompt"],
+        true,
+        "connector saved during scaffold",
+    );
+    let saved = std::fs::read_to_string(home.data.join("work/connectors.yaml")).unwrap();
+    assert!(saved.contains("kind: zoom") && saved.contains("kind: slack"));
 }
 
 #[test]
@@ -322,6 +387,96 @@ fn connector_guide_and_plugin_error_with_terms() {
     ] {
         assert_same(&h, args, true, "redacted connector guide or plugin error");
     }
+}
+
+#[test]
+fn outlook_collection_leaves_a_denied_device_connector_to_python() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "collect-denied-device-outlook",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\ntimezone: Etc/UTC\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'env:MISSING_SYNTHETIC'}]\n",
+            ),
+        ],
+    });
+    let args = ["work", "collect"];
+    assert_refused_unwritten(&h, &args, "outlook denied by plugin");
+    let (out, _) = compare_live(&h, &args, false, "outlook denied by plugin");
+    assert!(out
+        .stdout
+        .contains("connector outlook is not allowed by plugin policy"));
+    assert!(!out.events.iter().any(|row| row.contains("secret.missing")));
+}
+
+#[test]
+fn outlook_collection_hands_over_before_reading_a_proxied_device_token() {
+    strict(NOW);
+    const TOKEN_FILE: &str = "work/synthetic-refresh.txt";
+    const EXPIRED: &str = "expired-synthetic-refresh-token\n";
+    let mut h = prepare_setup(&Setup {
+        id: "collect-proxied-device-outlook",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\ntimezone: Etc/UTC\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'keychain:synthetic-outlook'}]\n",
+            ),
+            ("work/outlook-auth.json", r#"{"reconnect":true}"#),
+            (TOKEN_FILE, EXPIRED),
+        ],
+    });
+    with_env(&mut h, "HTTPS_PROXY", "http://127.0.0.1:9");
+    with_env(
+        &mut h,
+        "NO_PROXY",
+        "login.microsoftonline.com,graph.microsoft.com",
+    );
+    // A regression reaches this stub instead of getting a token for a request.
+    fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"if [ "$1" = "-i" ]; then
+    cat > "$CAREERBREW_HOME/work/synthetic-refresh.txt"
+else
+    touch "$CAREERBREW_HOME/work/synthetic-token-read"
+    exit 1
+fi"#,
+        )],
+    );
+    assert_refused_unwritten(&h, &["work", "collect"], "proxied Outlook device");
+    assert_eq!(
+        std::fs::read_to_string(h.data.join(TOKEN_FILE)).unwrap(),
+        EXPIRED
+    );
+    assert!(!h.data.join("work/synthetic-token-read").exists());
+}
+
+#[test]
+fn verification_hands_proxy_settings_to_python_before_token_resolution() {
+    strict(NOW);
+    let mut h = home();
+    with_env(&mut h, "HTTPS_PROXY", "http://127.0.0.1:9");
+    with_env(&mut h, "NO_PROXY", "api.github.com");
+    assert_refused_unwritten(
+        &h,
+        &[
+            "connect",
+            "github",
+            "--user",
+            "synthetic",
+            "--ref",
+            "env:MISSING_SYNTHETIC",
+        ],
+        "configured proxy",
+    );
 }
 
 #[test]
@@ -372,4 +527,163 @@ fn connector_policy_refuses_before_resolving_or_writing() {
         assert!(direct.stdout.contains(reason), "{direct:?}");
         assert!(!h.data.join("work/connectors.yaml").exists());
     }
+}
+
+#[test]
+fn configured_graph_mail_read_matches_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-graph-read",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{kind: graph, name: demo, token: 'env:SYNTHETIC_MAIL'}]\n",
+            ),
+        ],
+    });
+    let fixtures = h._dir.path().join("http-fixtures");
+    std::fs::create_dir_all(fixtures.join("graph.microsoft.com")).unwrap();
+    std::fs::write(
+        fixtures.join("graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[{"id":"mail-demo","subject":"Synthetic greeting","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
+    let (want, _) = compare_live(&h, &["mail", "scan"], true, "configured Graph mailbox");
+    assert_eq!(want.code, Some(0));
+    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(!want.stdout.contains("Synthetic greeting"));
+}
+
+#[test]
+fn configured_outlook_refresh_and_collection_match_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-outlook-refresh",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'env:SYNTHETIC_OUTLOOK'}]\n",
+            ),
+        ],
+    });
+    with_env(&mut h, "SYNTHETIC_OUTLOOK", "synthetic-refresh-value");
+    compare_outlook_collection(
+        &mut h,
+        r#"{"access_token":"synthetic-access","expires_in":3600}"#,
+    );
+}
+
+#[test]
+fn configured_outlook_refresh_persists_the_rotated_token_like_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-outlook-rotation",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'keychain:synthetic-outlook'}]\n",
+            ),
+        ],
+    });
+    fake_tools(
+        &mut h,
+        &[(
+            "security",
+            r#"case "$1" in
+                find-generic-password) printf '%s\n' synthetic-refresh-value ;;
+                -i)
+                    read -r command
+                    case "$command" in
+                        *" -w synthetic-rotated") touch "$CAREERBREW_HOME/work/rotated-fixture" ;;
+                        *) exit 1 ;;
+                    esac
+                    ;;
+                *) exit 1 ;;
+            esac"#,
+        )],
+    );
+    compare_outlook_collection(
+        &mut h,
+        r#"{"access_token":"synthetic-access","refresh_token":"synthetic-rotated","expires_in":3600}"#,
+    );
+    assert!(h.data.join("work/rotated-fixture").exists());
+}
+
+fn compare_outlook_collection(h: &mut Home, refresh_reply: &str) {
+    let fixtures = h._dir.path().join("http-fixtures");
+    for (path, text) in [
+        (
+            "login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
+            refresh_reply,
+        ),
+        (
+            "graph.microsoft.com/v1.0_me_calendarView.json",
+            r#"{"value":[{"id":"meeting-demo","subject":"Synthetic meeting","start":{"dateTime":"2026-11-29T10:00:00Z"},"isOrganizer":true}]}"#,
+        ),
+    ] {
+        let path = fixtures.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    with_env(h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
+    let (want, _) = compare_live(h, &["work", "collect"], true, "existing Outlook sign-in");
+    assert_eq!(want.code, Some(0));
+    let saved = std::fs::read_to_string(h.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("meeting-demo"));
+    assert!(!saved.contains("synthetic-access"));
+}
+
+#[test]
+fn configured_jmap_mail_read_matches_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "handover-jmap-read",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "mail.yaml",
+                "accounts: [{kind: jmap, name: demo, token: 'env:SYNTHETIC_MAIL'}]\n",
+            ),
+        ],
+    });
+    let fixtures = h._dir.path().join("http-fixtures");
+    let server = fixtures.join("api.fastmail.com");
+    std::fs::create_dir_all(&server).unwrap();
+    std::fs::write(
+        server.join("jmap_session.json"),
+        r#"{"primaryAccounts":{"urn:ietf:params:jmap:mail":"demo"},"apiUrl":"https://api.fastmail.com/jmap/api"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        server.join("jmap_api.json"),
+        r#"{"methodResponses":[["Mailbox/query",{"ids":["inbox-demo"]},"0"],["Email/query",{"ids":["mail-demo"],"position":0,"total":1},"0"],["Email/get",{"list":[{"id":"mail-demo","subject":"Synthetic greeting","receivedAt":"2026-11-29T10:00:00Z","from":[{"email":"sam@example.com"}]}]},"1"]]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
+    let (want, _) = compare_live(&h, &["mail", "scan"], true, "configured JMAP mailbox");
+    assert_eq!(want.code, Some(0));
+    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(!want.stdout.contains("Synthetic greeting"));
 }

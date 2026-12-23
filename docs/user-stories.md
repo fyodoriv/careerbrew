@@ -288,9 +288,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: job helper
 - **As** an employee, **I want** an encrypted, verified backup, **so that** a lost laptop does not lose my case.
 - **Acceptance criteria**:
-  - Given my data, when I run `backup create`, then each target gets an encrypted file that verifies.
-  - Given a changed backup file, when I verify it, then verification fails.
-  - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted copy also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
+  - Given my data, when I run `backup create`, then each configured repository gets an encrypted snapshot that verifies.
+  - Given a damaged snapshot, when I verify it, then verification fails.
+  - Given `backup_icloud` set to true, when I run `backup create`, then an encrypted snapshot also lands in iCloud Drive/careerbrew and restores (off by default; refused on a corporate machine).
 - **Metric**: share of `backup.create` runs that verify. **Target**: 100%.
 - **Skill**: `skills/careerbrew-weekly-review`
 - **Web views**: none
@@ -2535,6 +2535,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a `grow` goal, when I run `work growth` or open Goals, then I see the AI share of the hours I finished in the last 28 days, a target that starts at 10% and grows 10 points each full month up to 50%, the top open AI tasks, the ten areas and up to three next moves that are not already tasks (test: `a_goal_gives_the_share_the_moves_and_the_lane`).
   - Given ordinary engineering titles that use `agent`, `model`, `context`, `safety`, `evaluation` or `search`, when the report reads them, then they do not count as AI work; an `ai-<area>` tag wins over the title (tests: `test_ordinary_engineering_titles_are_not_ai_work`, `test_an_ai_tag_wins_over_the_title`).
   - Given a corporate-role machine, when I set the goal, then it drives lessons and study blocks even while a promotion or custom goal is current, and job-hunt goals stay refused (test: `test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine`).
+  - Given a corporate-role machine and an AI goal, when I finish the AI exercises, then the lessons stay on AI engineering: one drill a day, system design included, a repeat and a new drill in turn, and no other subject (tests: `test_the_work_lane_serves_the_whole_ai_course_and_nothing_else`, `after_the_ai_exercises_every_drill_follows_and_no_other_subject`).
   - Given an agent that may not read business data, when it runs `work growth` or `day run`, then it gets task ids and areas, not titles, and not the goal's title or topics (test: `the_goals_own_words_are_hidden_as_task_titles_are`, `tests/e2e/us-133-corporate-growth.sh`).
   - Given a `grow` goal, when careerbrew ranks my tasks, then an AI task gets 1.5 points plus up to 1.0 for the gap to the target, always less than a due date gets; with no goal every score is unchanged (test: `test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task`).
   - Given a task due in 2 days or less that ranks above an AI task with the goal off, when the goal ranks them, then it stays above it, whatever their sizes and even when the goal takes its `ai-*` tag (tests: `test_a_task_due_soon_stays_above_an_ai_task_of_another_size`, `test_a_due_task_stays_above_when_the_goal_takes_its_ai_tag`, `a_due_task_stays_above_when_the_goal_takes_its_ai_tag`).

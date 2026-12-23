@@ -83,7 +83,7 @@ fn work_project_import_refuses_writes_and_network_reads() {
             "work",
             "project",
             "import",
-            "https://docs.google.com/spreadsheets/d/abc/edit",
+            "~synthetic-user/project-list.csv",
         ][..],
         &["work", "project", "import", "crates"][..],
     ] {

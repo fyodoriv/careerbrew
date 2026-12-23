@@ -498,42 +498,35 @@ struct Company {
 
 fn company(args: &Parsed, ctx: &Ctx) -> Option<Company> {
     let installed = machine_facts::plugins()?;
-    match installed.as_slice() {
-        [one] => Some(Company {
-            name: one.name.clone(),
-            manifest: one.manifest.clone(),
+    if let Some(first) = installed.first() {
+        return Some(Company {
+            name: first.name.clone(),
+            manifest: first.manifest.clone(),
             install: None,
-        }),
-        [] => {
-            let prepared = plugin_install::prepare(ctx, opt(args, "plugin")?, false)?;
-            // `report.enabled()` is read before the install; a default
-            // that changes it or the zone is left to Python.
-            if let Some(Value::Object(defaults)) = prepared.manifest.get("settings_defaults") {
-                if defaults
-                    .keys()
-                    .any(|k| k != "ladder" && k != "target_level")
-                {
-                    return None;
-                }
-            }
-            Some(Company {
-                name: prepared.name.clone(),
-                manifest: prepared.manifest.clone(),
-                install: Some(prepared),
-            })
-        }
-        _ => None,
+        });
     }
+    let prepared = plugin_install::prepare(ctx, opt(args, "plugin")?, false)?;
+    // Defaults can affect report mode or clock settings before setup.
+    if let Some(Value::Object(defaults)) = prepared.manifest.get("settings_defaults") {
+        if defaults
+            .keys()
+            .any(|key| key != "ladder" && key != "target_level")
+        {
+            return None;
+        }
+    }
+    Some(Company {
+        name: prepared.name.clone(),
+        manifest: prepared.manifest.clone(),
+        install: Some(prepared),
+    })
 }
 
 /// rust-29n: no email (`--email` empty and `git config` has none). Python
 /// installs the `--plugin` folder, reads the name and the plugin terms,
 /// then `new_user` raises its `ValueError`; `say` prints it redacted with
 /// the terms read after the install.
-fn no_email(args: &Parsed, ctx: &Ctx, company: &Company) -> Option<Outcome> {
-    if opt(args, "name").is_none() {
-        git_config("user.name")?;
-    }
+fn no_email(ctx: &Ctx, company: &Company) -> Option<Outcome> {
     if let Some(prepared) = &company.install {
         prepared.apply(ctx)?;
     }
@@ -555,6 +548,20 @@ fn no_email(args: &Parsed, ctx: &Ctx, company: &Company) -> Option<Outcome> {
 
 /// Runs `machine new-user` natively; None hands it over to Python.
 pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let mut writing = false;
+    run_checked(args, ctx, &mut writing).or_else(|| {
+        writing.then(|| {
+            super::super::rust14::cli_error(
+                ctx,
+                "machine.new-user",
+                "oserror",
+                "could not finish new-user setup; check the profile, plugin and data files before retrying",
+            )
+        })
+    })
+}
+
+fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> {
     if !review_clock_ok() {
         return None;
     }
@@ -586,7 +593,21 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => git_config("user.email")?,
     };
     if email.is_empty() {
-        return no_email(args, ctx, &company);
+        if opt(args, "name").is_none() {
+            git_config("user.name")?;
+        }
+        *writing = company.install.is_some();
+        return no_email(ctx, &company);
+    }
+    machine_facts::readiness(ctx)?;
+    if let Some(prepared) = &company.install {
+        let plugin = careerbrew_setup::plugins::Installed {
+            name: prepared.name.clone(),
+            root: prepared.source.clone(),
+            entry: json!({"origin": format!("plugin:{}", prepared.name)}),
+            manifest: prepared.manifest.clone(),
+        };
+        machine_facts::ladders(ctx, &[plugin])?;
     }
     let name = match opt(args, "name") {
         Some(text) => text.to_owned(),
@@ -636,7 +657,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let conn_path = ctx.root.join("work").join("connectors.yaml");
     let mut conn_data = match store
-        .read_yaml(&conn_path, Canon::Map(Vec::new()), true)
+        .read_yaml(&conn_path, Canon::Map(Vec::new()), false)
         .ok()?
     {
         Canon::Map(pairs) if !pairs.is_empty() => pairs,
@@ -691,7 +712,19 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(machine_yaml(&store, ctx)?)
     };
 
-    // Writes start here, in Python's order.
+    let prof_path = ctx.root.join("profile.yaml");
+    let read_profile = || match store
+        .read_yaml(&prof_path, Canon::Map(Vec::new()), false)
+        .ok()?
+    {
+        Canon::Map(pairs) => Some(pairs),
+        Canon::Null => Some(Vec::new()),
+        _ => None,
+    };
+    let mut prof = read_profile()?;
+
+    // Once writes start, a failure must not replay setup in Python.
+    *writing = true;
     if let Some(prepared) = &company.install {
         prepared.apply(ctx)?;
     }
@@ -710,16 +743,9 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         store
             .write_text(&ctx.root.join("machine.yaml"), text)
             .ok()?;
+        // The corporate role change can replace an untouched example profile.
+        prof = read_profile()?;
     }
-    let prof_path = ctx.root.join("profile.yaml");
-    let mut prof = match store
-        .read_yaml(&prof_path, Canon::Map(Vec::new()), true)
-        .ok()?
-    {
-        Canon::Map(pairs) => pairs,
-        Canon::Null => Vec::new(),
-        _ => return None,
-    };
     let placeholder = |v: Option<&Canon>, word: &str| match v {
         None | Some(Canon::Null) => true,
         Some(Canon::Str(t)) => t.is_empty() || t == word,

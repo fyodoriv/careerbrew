@@ -396,21 +396,27 @@ pub fn record_update(root: &Path, name: &str, kind: &str, value: &str) -> Result
 
 pub fn session_record(root: &Path, name: &str) -> Result<(Value, bool)> {
     with_lock(root, || {
-        let mut every = load(root)?;
-        get(&every, name)?;
-        let missing = field(&every[name], "incarnation_id").is_none();
-        if missing {
-            every[name]["incarnation_id"] = json!(uuid::Uuid::new_v4().simple().to_string());
-            let record = every[name].clone();
+        let (record, every, migrated) = prepare_session_record(root, name)?;
+        if migrated {
             save(root, &every)?;
-            return Ok((record, true));
         }
-        let record = get(&every, name)?.clone();
-        if !valid_identity(&record) {
-            return Err(ProjectError::project("saved project identity is invalid"));
-        }
-        Ok((record, false))
+        Ok((record, migrated))
     })
+}
+
+/// Stage an older project's new identity. The caller holds the project lock
+/// and saves the returned records only after session admission succeeds.
+pub fn prepare_session_record(root: &Path, name: &str) -> Result<(Value, Value, bool)> {
+    let mut every = load(root)?;
+    let migrated = field(get(&every, name)?, "incarnation_id").is_none();
+    if migrated {
+        every[name]["incarnation_id"] = json!(uuid::Uuid::new_v4().simple().to_string());
+    }
+    let record = every[name].clone();
+    if !valid_identity(&record) {
+        return Err(ProjectError::project("saved project identity is invalid"));
+    }
+    Ok((record, every, migrated))
 }
 
 pub fn root_name(every: &Value, name: &str) -> String {
@@ -455,7 +461,7 @@ fn host(reference: &str) -> String {
     reference
         .split_once("://")
         .map(|(_, rest)| {
-            rest.split('/')
+            rest.split(['/', '?', '#'])
                 .next()
                 .unwrap_or_default()
                 .split('@')

@@ -149,7 +149,7 @@ function PmReport({ pm, day }: { pm: DayLogView["pm"]; day: string }) {
     if (!slackReady) return;
     timeDone("pm_update", "send");
     const r = await sendAct.run(() => api.sendPm(`*${pm.subject}*\n${body}`, pm.to ?? "", again).catch((e: unknown) => {
-      if (e instanceof ApiError && e.status === 409) setAgain(true);
+      setAgain(e instanceof ApiError && e.status === 409);
       throw e;
     }));
     if (r) setSent(r.sent.warning ? `Sent to ${r.sent.to}, but the receipt was not saved` : `Sent to ${r.sent.to}`);

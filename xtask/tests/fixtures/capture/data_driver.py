@@ -35,7 +35,7 @@ import json  # noqa: E402 (child umask and site setup precede imports)
 import struct  # noqa: E402 (child umask and site setup precede imports)
 from pathlib import Path  # noqa: E402 (child umask and site setup precede imports)
 
-from careerbrew import backup as backup  # noqa: E402 (declare original lazy provider closure)
+from careerbrew import keyfile as keyfile  # noqa: E402 (declare lazy provider)
 from careerbrew import store  # noqa: E402 (child umask and site setup precede imports)
 
 FIXTURE_SHA256 = "6025c63de77ed2ed9fb6a69a95860a33b38b675840edbf187405918c23222fe2"

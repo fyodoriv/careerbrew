@@ -88,25 +88,40 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx.terminal_write()?;
     }
     let started = std::time::Instant::now();
+    let promise_write = name.starts_with("work.promise.");
+    if promise_write && ctx.plugins_present() {
+        if ctx.incomplete_feed_plugins() {
+            return None;
+        }
+        careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?;
+    }
     // These three actions return a redacted confirmation before Python's
     // business-visible promise list. Check the terminal before any lock.
     if matches!(
         name,
         "work.promise.done" | "work.promise.dropped" | "work.promise.step"
     ) {
-        ctx.terminal_write()?;
+        ctx.terminal_write_with_plugins()?;
     }
-    if matches!(name, "day.history" | "day.next" | "day.plan")
+    if matches!(name, "day.history" | "day.wrap" | "day.next" | "day.plan")
         && super::rust28c::plugin_folder_missing(ctx)
     {
         return None;
     }
-    if ctx.plugins_grant_business() {
+    if !promise_write
+        && !matches!(name, "day.handoff" | "day.next" | "day.plan")
+        && ctx.plugins_grant_business()
+    {
         return None;
     }
-    // Python can default work hours and wrap time from the selected team.
-    if matches!(name, "day.wrap" | "day.loop" | "day.next" | "day.plan") && team_work_hours(ctx)? {
-        return None;
+    if matches!(name, "day.loop" | "day.next" | "day.plan") {
+        let team = team_work_hours(ctx)?;
+        if team && name == "day.loop" {
+            return None;
+        }
     }
     // Python dates the PM lock by the team's work days.
     if name == "day.history"
@@ -344,7 +359,7 @@ pub(super) fn stamp_form(text: &str) -> Option<bool> {
 /// `calendar.now()` for the current `CAREERBREW_NOW`, as (RFC 3339 text,
 /// the local day, the UTC offset in seconds), or None when it panics (a
 /// date or local time that does not exist).
-fn local_now(root: &Path) -> Option<(String, String, i32)> {
+pub(super) fn local_now(root: &Path) -> Option<(String, String, i32)> {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let got = std::panic::catch_unwind(|| {
@@ -671,6 +686,7 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
         crate::render::py_string(name, out);
         out.push_str(": ");
     }
+    let public = careerbrew_workday::questions::public(q);
     out.push('{');
     let mut first = true;
     for name in [
@@ -683,26 +699,14 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
         "closed",
         "closedAt",
         "age",
+        "recheck",
+        "options",
     ] {
-        if let Some(value) = q.get(name) {
+        if let Some(value) = public.get(name) {
             key(name, &mut first, out);
-            match value.as_str() {
-                Some(text) if name == "source" && text.starts_with("plugin:") => {
-                    crate::render::py_string("plugin", out)
-                }
-                _ => py_json(value, out)?,
-            }
+            py_json(value, out)?;
         }
     }
-    key("recheck", &mut first, out);
-    let recheck = q.get("recheck").and_then(Value::as_str).unwrap_or("");
-    crate::render::py_string(&careerbrew_workday::questions::kind(recheck), out);
-    key("options", &mut first, out);
-    let options = q
-        .get("options")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    out.push_str(&options.to_string());
     out.push('}');
     Some(())
 }
@@ -713,19 +717,18 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    if args.flag("all") {
-        return None;
-    }
+    let include_closed = args.flag("all");
     let root = ctx.root.as_path();
     pin_clock(root)?;
     checked_days(root)?;
     let rows =
-        careerbrew_workday::questions::open_records(root, careerbrew_workday::today()).ok()?;
+        careerbrew_workday::questions::listed(root, careerbrew_workday::today(), include_closed)
+            .ok()?;
     let mut stdout = String::new();
-    // The full JSON keeps each record's stored key order; only the empty
-    // list is served.
     if args.flag("json") && show && !rows.is_empty() {
-        return None;
+        return include_closed
+            .then(|| question_history_json(root, &rows))
+            .flatten();
     }
     if args.flag("json") {
         stdout.push_str("{\"questions\": [");
@@ -755,13 +758,71 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             stdout.push_str("  (text hidden)");
         }
+        if careerbrew_projects::truthy(q.get("closed")) {
+            stdout.push_str(" [closed]");
+        }
         stdout.push('\n');
     }
-    stdout.push_str(&format!("questions: {} open", rows.len()));
-    if !rows.is_empty() {
+    let count = if include_closed { "total" } else { "open" };
+    stdout.push_str(&format!("questions: {} {count}", rows.len()));
+    if !include_closed && !rows.is_empty() {
         stdout.push_str("; before the batched ask: careerbrew day question recheck");
     }
     stdout.push('\n');
+    Some(out(stdout, 0))
+}
+
+/// The owner's JSON keeps the persisted field order, then adds the day and age.
+fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let mut days = std::collections::BTreeMap::new();
+    let mut stdout = String::from("{\"questions\": [");
+    for (index, row) in rows.iter().enumerate() {
+        let day = row.get("day")?.as_str()?;
+        let saved = match days.entry(day) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => entry.insert(
+                store
+                    .read_json(
+                        &root.join(format!("day/work-{day}.json")),
+                        Canon::Null,
+                        true,
+                    )
+                    .ok()?,
+            ),
+        };
+        let Canon::List(questions) = get(saved, "questions")? else {
+            return None;
+        };
+        let id = Canon::Str(row.get("id")?.as_str()?.to_owned());
+        let Canon::Map(mut record) = questions
+            .iter()
+            .rev()
+            .find(|q| get(q, "id") == Some(&id))?
+            .clone()
+        else {
+            return None;
+        };
+        for field in ["day", "age"] {
+            let key = ckey(field);
+            let value = ckey(row.get(field)?.as_str()?);
+            if let Some((_, prior)) = record.iter_mut().find(|(prior, _)| *prior == key) {
+                *prior = value;
+            } else {
+                record.push((key, value));
+            }
+        }
+        let record = Canon::Map(record);
+        if !plain_canon(&record) || careerbrew_setup::value::from_canon(&record) != *row {
+            return None;
+        }
+        if index != 0 {
+            stdout.push_str(", ");
+        }
+        canon_json(&record, &mut stdout)?;
+    }
+    stdout.push_str("]}\n");
     Some(out(stdout, 0))
 }
 
@@ -800,20 +861,28 @@ pub(super) fn question_text(q: &Value) -> Option<String> {
 }
 
 fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("already_done") {
-        return None;
-    }
+    let reason = if args.flag("already_done") {
+        "already done"
+    } else {
+        "answered"
+    };
     let ident = args.text("id")?;
     let root = ctx.root.as_path();
     pin_clock(root)?;
     checked_days(root)?;
     let day = careerbrew_workday::today();
-    match careerbrew_workday::questions::close(root, ident, "answered", day, None) {
+    match careerbrew_workday::questions::close(root, ident, reason, day, None) {
         Ok(true) => Some(out(format!("question {ident} closed\n"), 0)),
         Ok(false) => Some(fail(
             &format!("no open question {ident} (see: careerbrew day question list)"),
             "US-104",
         )),
+        Err(error) if error.class == careerbrew_workday::questions::CLOSE_EVENT_ERROR => {
+            Some(fail(
+                "question closed, but the event log could not be written",
+                "US-104",
+            ))
+        }
         Err(_) => None,
     }
 }
@@ -1013,6 +1082,35 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let original_pin = std::env::var("CAREERBREW_NOW").ok();
     let settings = pin_clock(root)?;
     let action = args.text("action")?;
+    if matches!(
+        action,
+        "status" | "add" | "stop" | "end" | "catch-up" | "pass" | "run"
+    ) {
+        let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let store = store_ctx.store();
+        let mut invalid_shape = false;
+        if existing_record(&store, &root.join("day/loops.json"), |text| {
+            let Ok(state) = serde_json::from_str::<Value>(text) else {
+                return false;
+            };
+            invalid_shape = !state.as_object().is_some_and(|obj| {
+                obj.get("loops").is_none_or(Value::is_array)
+                    && obj.get("passes").is_none_or(Value::is_array)
+                    && obj.get("inputs").is_none_or(Value::is_object)
+            });
+            !invalid_shape
+        })
+        .is_err()
+        {
+            let message = if invalid_shape {
+                "saved loop records are invalid; repair the loop store before continuing"
+            } else {
+                "cannot read saved loop records; restore day/loops.json from a good backup and retry"
+            };
+            restore_now(original_pin.as_deref());
+            return super::said(fail(message, "US-103"), terms, Said::One);
+        }
+    }
     if matches!(action, "pass" | "run" | "catch-up") {
         let outcome = match action {
             "pass" => watch_dispatch::run(args, ctx, terms, &settings, original_pin.as_deref())
@@ -1036,6 +1134,22 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         _ => return None,
     };
     printed(outcome, terms, args.flag("json"), how)
+}
+
+/// An existing record must be readable before its caller replaces it. A
+/// missing record is normal on a new day. Never create a key during this check.
+pub(super) fn existing_record(
+    store: &careerbrew_vault::store::Store<'_>,
+    path: &Path,
+    valid: impl FnOnce(&str) -> bool,
+) -> Result<(), careerbrew_vault::atomic::StoreError> {
+    use careerbrew_vault::atomic::StoreError;
+    match store.read_text_nofollow(path, false) {
+        Ok(text) if valid(&text) => Ok(()),
+        Ok(_) => Err(StoreError::Codec("saved record")),
+        Err(StoreError::Io(error)) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn busy_pass(args: &Parsed, root: &Path) -> Option<Outcome> {
@@ -1063,9 +1177,16 @@ fn current_catchup(args: &Parsed, root: &Path, settings: &Value) -> Option<Outco
     }
     check_wrap_clock(root, settings, false)?;
     let at = careerbrew_workexec::now();
-    let state = careerbrew_setup::value::from_canon(&state);
-    if !watch::catchup_due(root, &state, at).ok()?.is_empty() {
-        return None;
+    let due = watch::catchup_due(root, &careerbrew_setup::value::from_canon(&state), at).ok()?;
+    if !due.is_empty() {
+        let claim = get(&state, "catchup")?;
+        if !matches!(get(claim, "status"), Some(Canon::Str(status)) if status == "done" || status == "running")
+        {
+            return None;
+        }
+        if has_float(&state) || !watch::keep_current_claim(root, at).ok()? {
+            return None;
+        }
     }
     std::fs::create_dir_all(root.join("day")).ok()?;
     let line = if args.flag("json") {
@@ -1101,7 +1222,7 @@ fn loop_end(args: &Parsed, root: &Path, settings: &Value, terms: &[String]) -> O
     // Only a pre-write refusal can replay shutdown on Python.
     let result = match watch::end_loops_checked(root, validate) {
         Ok(value) => value,
-        Err(e) if matches!(e.class, "NotPorted" | "SessionError") => return None,
+        Err(e) if matches!(e.class, "NotPorted" | "SessionError" | "WatcherBusy") => return None,
         Err(_) => {
             let failed = fail("could not finish loop shutdown", "US-103");
             return super::said(failed, terms, Said::One);
@@ -1787,18 +1908,6 @@ fn map_or_empty(value: Option<&Canon>) -> Option<Vec<(Canon, Canon)>> {
     }
 }
 
-/// True when PyYAML could read `text` in a way this module does not model:
-/// anchors, aliases, tags, merge keys, directives, complex keys, a BOM or a
-/// carriage return.
-fn odd_projects_yaml(text: &str) -> bool {
-    text.contains(['&', '*', '!', '\r', '\u{feff}'])
-        || text.contains("<<")
-        || text.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with('%') || line.starts_with('?')
-        })
-}
-
 /// What `projects._load()` returns, as pairs. Refuse a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
@@ -1806,20 +1915,29 @@ pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
 ) -> Option<Vec<(Canon, Canon)>> {
+    read_projects(store, path, false)
+}
+
+fn read_projects(
+    store: &careerbrew_vault::store::Store,
+    path: &Path,
+    allow_flow: bool,
+) -> Option<Vec<(Canon, Canon)>> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
     let Some(text) = store.read_text(path, None, false).ok()? else {
         return Some(Vec::new());
     };
-    if odd_projects_yaml(&text) {
-        return None;
-    }
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    // The parse is trusted only when it dumps back to the same bytes.
-    if crate::pyyaml::safe_dump(&data)? != text {
+    let data = if crate::pyyaml::safe_dump(&data)? == text {
+        data
+    } else if allow_flow {
+        // The edit parser accepts flow maps and rejects duplicate keys, anchors and tags.
+        careerbrew_vault::json_yaml::settings_for_edit_with_decimals(&text).ok()?
+    } else {
         return None;
-    }
+    };
     let top = map_or_empty(Some(&data))?;
     let projects = map_or_empty(pget(&top, "projects").ok()?)?;
     // Distinct text names: `records().get(name)` then finds the one entry.
@@ -1934,7 +2052,7 @@ fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = projects_load(&context.store(), &path)?;
+    let projects = read_projects(&context.store(), &path, true)?;
     Some(PromiseFiles {
         context,
         path,
@@ -1942,13 +2060,14 @@ fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
     })
 }
 
-/// Saves `{"projects": projects}` as `projects._save` does. The text is
-/// built before the lock is taken, so a refusal never follows a write.
-fn promise_save(files: &PromiseFiles, projects: Vec<(Canon, Canon)>) -> Option<()> {
+/// Save the ledger while the caller holds its lock.
+fn promise_save(
+    files: &PromiseFiles,
+    projects: Vec<(Canon, Canon)>,
+) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
     let text =
         crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(projects))]))?;
-    let _lock = projects_lock(&files.path)?;
-    files.context.store().write_text(&files.path, &text).ok()
+    Some(files.context.store().write_text(&files.path, &text))
 }
 
 fn with_project(
@@ -1969,10 +2088,31 @@ fn with_project(
 fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     let name = args.text("name")?;
     let files = promise_files(ctx)?;
-    let mut p = match promise_record(&files.projects, name) {
+    if let Err(outcome) = promise_record(&files.projects, name) {
+        return outcome;
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
+    let p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
+    if promise_save(
+        &files,
+        with_project(&projects, name, closed_promise(p, how)?),
+    )?
+    .is_err()
+    {
+        return Some(fail("could not close the promise", "US-99"));
+    }
+    promise_event(ctx, how);
+    Some(out(
+        format!("promise {name} {how}: it left Commitments and the handoff\n"),
+        0,
+    ))
+}
+
+fn closed_promise(mut p: Vec<(Canon, Canon)>, how: &str) -> Option<Vec<(Canon, Canon)>> {
     // `{**{k: v for k, v in promise.items() if k not in (...)}, "closed": how}`.
     let mut promise = map_or_empty(pget(&p, "promise").ok()?)?;
     promise.retain(
@@ -1981,12 +2121,7 @@ fn promise_close(args: &Parsed, ctx: &Ctx, how: &str) -> Option<Outcome> {
     pset(&mut promise, "closed", ckey(how));
     pset(&mut p, "promise", Canon::Map(promise));
     pset(&mut p, "archived_at", Canon::Str(utc_stamp()));
-    promise_save(&files, with_project(&files.projects, name, p))?;
-    promise_event(ctx, how);
-    Some(out(
-        format!("promise {name} {how}: it left Commitments and the handoff\n"),
-        0,
-    ))
+    Some(p)
 }
 
 /// The characters `str.split()` and `str.strip()` treat as whitespace.
@@ -2003,15 +2138,27 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let files = promise_files(ctx)?;
-    let mut p = match promise_record(&files.projects, name) {
+    let before = match promise_record(&files.projects, name) {
+        Ok(p) => p,
+        Err(outcome) => return outcome,
+    };
+    let closed = || {
+        fail(
+            &format!("{name} is closed (open it again: careerbrew work project unarchive {name})"),
+            "US-99",
+        )
+    };
+    if ptruthy(pget(&before, "archived_at").ok()?)? {
+        return Some(closed());
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
+    let mut p = match promise_record(&projects, name) {
         Ok(p) => p,
         Err(outcome) => return outcome,
     };
     if ptruthy(pget(&p, "archived_at").ok()?)? {
-        return Some(fail(
-            &format!("{name} is closed (open it again: careerbrew work project unarchive {name})"),
-            "US-99",
-        ));
+        return Some(closed());
     }
     // `projects.label(text, "a step note", UPDATE_MAX)`, then the empty
     // check: both raise inside `locked()`, which has made the lock file.
@@ -2034,7 +2181,6 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         _ => return None,
     };
     if let Some(problem) = problem {
-        projects_lock(&files.path)?;
         return Some(fail(&problem, "US-99"));
     }
     pset(&mut steps, which, Canon::Str(at.clone()));
@@ -2056,7 +2202,9 @@ fn promise_step(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let keep = updates.len().saturating_sub(UPDATES_KEPT);
     updates.drain(..keep);
     pset(&mut p, "updates", Canon::List(updates));
-    promise_save(&files, with_project(&files.projects, name, p))?;
+    if promise_save(&files, with_project(&projects, name, p))?.is_err() {
+        return Some(fail("could not save the promise step", "US-99"));
+    }
     promise_event(ctx, which);
     Some(out(
         format!("promise {name}: {which} recorded; next: {next}\n"),
@@ -2092,10 +2240,8 @@ fn json_truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `store.read_jsonl(path)` as objects, read the way Python reads it; None
-/// (refuse) for a line separator `str.splitlines` splits on and this
-/// reader does not, a line either side could parse differently, or a row
-/// that is not an object.
+/// Read feed objects with Python's line boundaries. Refuse a row if its
+/// value could parse differently or is not an object.
 fn feed_rows(store: &careerbrew_vault::store::Store, path: &Path) -> Option<Vec<Value>> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
@@ -2104,14 +2250,8 @@ fn feed_rows(store: &careerbrew_vault::store::Store, path: &Path) -> Option<Vec<
         .read_text(path, Some(""), true)
         .ok()?
         .unwrap_or_default();
-    if text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{85}', '\u{2028}',
-        '\u{2029}',
-    ]) {
-        return None;
-    }
     let mut rows = Vec::new();
-    for line in text.split('\n') {
+    for line in careerbrew_policy::text::splitlines(&text) {
         if line.trim_matches(py_space).is_empty() {
             continue;
         }
@@ -2135,24 +2275,21 @@ fn promise_candidate(row: &Value) -> bool {
         && row.get("source").and_then(Value::as_str) != Some("pagerduty")
 }
 
-/// `work promise scan` when it tracks nothing new: every own event whose
-/// original is kept is tracked already (or has no text). An event that
-/// could become a new promise would write a record with a random id, so
-/// that run goes to Python.
+/// Scan the saved originals of the owner's own, non-personal events.
 fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_projects::{project_priority, promises};
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    // `{o["id"]: o for o in ...}`: the last row with an id wins.
-    let mut originals: std::collections::BTreeMap<String, Value> = Default::default();
+    let mut originals = std::collections::BTreeMap::new();
     for row in feed_rows(&store, &root.join("work/feed/originals.jsonl"))? {
-        let id = row.get("id")?.as_str()?.to_owned();
-        originals.insert(id, row);
+        originals.insert(row.get("id")?.as_str()?.to_owned(), row);
     }
+    let rows = feed_rows(&store, &root.join("work/feed/events.jsonl"))?;
     let mut kept = 0usize;
-    let mut pairs: Vec<String> = Vec::new();
-    for row in feed_rows(&store, &root.join("work/feed/events.jsonl"))? {
-        if !promise_candidate(&row) {
+    let mut pairs = Vec::new();
+    for row in &rows {
+        if !promise_candidate(row) {
             continue;
         }
         let id = row.get("id")?.as_str()?;
@@ -2161,93 +2298,209 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         };
         kept += 1;
         if json_truthy(original.get("text")) {
-            pairs.push(id.to_owned());
+            pairs.push((id, row, original["text"].as_str()?));
         }
     }
+    let mut made = 0usize;
     if !pairs.is_empty() {
-        let projects = projects_load(&store, &root.join("work/projects.yaml"))?;
-        for id in &pairs {
-            let name = careerbrew_projects::promises::name_for(id);
-            pget(&projects, &name).ok()??;
+        let path = root.join("work/projects.yaml");
+        let projects = read_projects(&store, &path, true)?;
+        let mut pending = Vec::new();
+        for (id, row, source) in pairs {
+            let name = promises::name_for(id);
+            if pget(&projects, &name).ok()?.is_some() {
+                continue;
+            }
+            let at = chrono::DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+            let local = at
+                .with_timezone(&careerbrew_tutor::local_zone(root))
+                .date_naive();
+            if let Some(found) = promises::detect(source, local) {
+                pending.push((name, row, found));
+            }
+        }
+        if !pending.is_empty() {
+            pin_clock(root)?;
+            let settings =
+                careerbrew_projects::read_yaml(root, "settings.yaml", Value::Null).ok()?;
+            let layers = ctx.team_layers()?;
+            let effective = settings.get("project_priority").cloned().or_else(|| {
+                layers
+                    .get("project_priority")
+                    .map(|(value, _)| careerbrew_setup::value::from_canon(value))
+            });
+            let entries = effective
+                .as_ref()
+                .map(project_priority::entries_from)
+                .unwrap_or_default();
+            if !project_priority::patterns_supported(&entries) {
+                return None;
+            }
+            let _lock = projects_lock(&path)?;
+            let mut projects = read_projects(&store, &path, true)?;
+            for (name, row, found) in pending {
+                if pget(&projects, &name).ok()?.is_some() {
+                    continue;
+                }
+                let record = scanned_promise(row, &found, &rows, &entries, &projects)?;
+                projects.push((ckey(&name), record));
+                made += 1;
+            }
+            if made > 0 {
+                let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+                    ckey("projects"),
+                    Canon::Map(projects),
+                )]))?;
+                if store.write_text(&path, &text).is_err() {
+                    return Some(fail(
+                        "could not save the promise ledger; check work/projects.yaml and retry",
+                        "US-99",
+                    ));
+                }
+                let _ = careerbrew_feed::emit(
+                    root,
+                    "work.promise",
+                    vec![
+                        ("action", ckey("track")),
+                        ("count", Canon::Int(made.into())),
+                        ("status", ckey("ok")),
+                    ],
+                );
+            }
         }
     }
     Some(out(
-        format!("promises: 0 new from {kept} sent message(s) still kept\n"),
+        format!("promises: {made} new from {kept} sent message(s) still kept\n"),
         0,
     ))
 }
 
-/// `work promise add`: its errors (a due day `date.fromisoformat` is sure
-/// to reject, a link that is not http(s), an empty text or an unknown
-/// parent), and (#291) the add itself in a folder whose
-/// `work/projects.yaml` is what `safe_dump` writes, when any due day is a
-/// plain `YYYY-MM-DD`. The new record holds a fresh random `incarnation_id`,
-/// as `projects.new_record()` makes one. Other due forms (`20261123`, a
-/// week day) go to Python.
+/// A saved message becomes a promise with the same link and recipient as its feed record.
+fn scanned_promise(
+    row: &Value,
+    found: &Value,
+    rows: &[Value],
+    ranked: &[Value],
+    projects: &[(Canon, Canon)],
+) -> Option<Canon> {
+    let optional = |value: &Value| {
+        if value.is_null() {
+            Some(String::new())
+        } else {
+            value.as_str().map(str::to_owned)
+        }
+    };
+    let id = row["id"].as_str()?;
+    let at = row["at"].as_str()?;
+    let thread = careerbrew_feed::feed::thread_key(row, ranked);
+    let mut recipient = None;
+    if !thread.is_empty() {
+        for other in rows {
+            if other["actor"] != "other"
+                || careerbrew_feed::feed::thread_key(other, ranked) != thread
+            {
+                continue;
+            }
+            let other_at = other["at"].as_str()?;
+            let other_id = other["id"].as_str()?;
+            let from = optional(&other["from"])?;
+            if other_at <= at
+                && other_id != id
+                && !from.is_empty()
+                && recipient
+                    .as_ref()
+                    .is_none_or(|(key, _)| (other_at, other_id) > *key)
+            {
+                recipient = Some(((other_at, other_id), from));
+            }
+        }
+    }
+    let channel = optional(&row["channel"])?;
+    let to = match recipient {
+        Some((_, from)) => first_chars(&from, 80),
+        None if !channel.is_empty() => first_chars(&format!("#{channel}"), 80),
+        None => String::new(),
+    };
+    let project = optional(&row["project"])?;
+    let want = project.trim_matches(py_space).to_lowercase();
+    let mut parent = None;
+    if !want.is_empty() {
+        for (name, value) in projects {
+            let Canon::Str(name) = name else { return None };
+            if item_text(value, "kind") != "promise"
+                && (want == name.to_lowercase()
+                    || want
+                        == item_text(value, "title")
+                            .trim_matches(py_space)
+                            .to_lowercase())
+                && parent.is_none_or(|old| name.as_str() < old)
+            {
+                parent = Some(name.as_str());
+            }
+        }
+    }
+    let title = first_chars(&py_words(found["what"].as_str()?), TITLE_MAX);
+    let url = optional(&row["url"])?;
+    let kind = if row["source"] == "slack" {
+        "chat"
+    } else {
+        "url"
+    };
+    let source =
+        (url.starts_with("https://") || url.starts_with("http://")).then_some((kind, url.as_str()));
+    new_promise_record(
+        &title,
+        &to,
+        found["due"].as_str()?,
+        id,
+        at,
+        parent.unwrap_or(""),
+        source,
+    )
+}
+
+/// Normalize the calendar, compact, and week-date forms accepted by Python.
+fn promise_due(text: &str) -> Option<String> {
+    use chrono::Datelike;
+
+    let (date, format) = match text.as_bytes() {
+        [_, _, _, _, b'-', b'W', _, _] => (format!("{text}-1"), "%G-W%V-%u"),
+        [_, _, _, _, b'W', _, _] => (format!("{text}1"), "%GW%V%u"),
+        [_, _, _, _, b'-', b'W', _, _, b'-', _] => (text.to_owned(), "%G-W%V-%u"),
+        [_, _, _, _, b'W', _, _, _] => (text.to_owned(), "%GW%V%u"),
+        [_, _, _, _, b'-', _, _, b'-', _, _] => (text.to_owned(), "%Y-%m-%d"),
+        [_, _, _, _, _, _, _, _] => (text.to_owned(), "%Y%m%d"),
+        _ => return None,
+    };
+    let day = chrono::NaiveDate::parse_from_str(&date, format).ok()?;
+    ((1..=9999).contains(&day.year()) && day.format(format).to_string() == date)
+        .then(|| day.to_string())
+}
+
+/// `promises.add` writes a fresh random incarnation ID.
 fn promise_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let title = args.text("text")?;
     let due = args.text("due").unwrap_or("");
     let link = args.text("link").unwrap_or("");
-    let parent = args.text("parent").unwrap_or("");
-    let mut due_day = "";
-    if !due.is_empty() {
-        // Python 3.12 reads only 7, 8 or 10 characters, each a digit, `-`
-        // or the week mark `W`; of the rest, only a `YYYY-MM-DD` that is no
-        // real day is sure to fail here.
-        let day = due.trim_matches(py_space);
-        let invalid = !matches!(day.chars().count(), 7 | 8 | 10)
-            || day
-                .chars()
-                .any(|c| !(c.is_ascii_digit() || matches!(c, '-' | 'W' | 'w')))
-            || (day_form(day) && !real_day(day));
-        if invalid {
-            let shown = simple_repr(due)?;
-            return Some(fail(
-                &format!("the due day looks like 2026-11-03, not {shown}"),
-                "US-99",
-            ));
-        }
-        // `date.fromisoformat(due.strip()).isoformat()` is the same text
-        // for a plain real day; other accepted forms go to Python.
-        if !real_day(day) {
-            return None;
-        }
-        due_day = day;
-    }
+    let due_day = if due.is_empty() {
+        String::new()
+    } else if let Some(day) = promise_due(due.trim_matches(py_space)) {
+        day
+    } else {
+        let shown = simple_repr(due)?;
+        return Some(fail(
+            &format!("the due day looks like 2026-11-03, not {shown}"),
+            "US-99",
+        ));
+    };
     if !link.is_empty() && !(link.starts_with("https://") || link.starts_with("http://")) {
         return Some(fail("a promise's link is an http(s) link", "US-99"));
     }
-    // Python reads the clock and the projects, then takes the lock and fails
-    // inside `add_promise`.
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let path = root.join("work/projects.yaml");
-    let projects = projects_load(&context.store(), &path)?;
-    let problem = if title.chars().all(py_space) {
-        "a promise needs one line of text: what you promised".to_owned()
-    } else if !parent.is_empty() && pget(&projects, parent).ok()?.is_none() {
-        let mut names: Vec<&str> = projects
-            .iter()
-            .filter_map(|(k, _)| match k {
-                Canon::Str(name) => Some(name.as_str()),
-                _ => None,
-            })
-            .collect();
-        names.sort_unstable();
-        let have = if names.is_empty() {
-            "none yet".to_owned()
-        } else {
-            names.join(", ")
-        };
-        format!(
-            "unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"
-        )
-    } else {
-        return promise_add_record(args, ctx, title, due_day, &context, &path);
-    };
-    projects_lock(&path)?;
-    Some(fail(&problem, "US-99"))
+    promise_add_record(args, ctx, title, &due_day, &context, &path)
 }
 
 /// `" ".join(text.split())`.
@@ -2277,9 +2530,8 @@ fn promise_add_record(
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
     let made_at = local_stamp();
-    let created_at = utc_stamp();
     let _lock = projects_lock(path)?;
-    let projects = projects_load(&context.store(), path)?;
+    let projects = read_projects(&context.store(), path, true)?;
     // `name_for(f"manual:{made_at}:{title}:{n}")`, the first name not taken.
     let mut n = 0u32;
     let name = loop {
@@ -2291,15 +2543,59 @@ fn promise_add_record(
         n += 1;
     };
     let words = py_words(title);
-    // Errors Python raises inside `add_promise`: the caller's error path
-    // above prints them; here they would mean the file changed under us.
-    if words.is_empty() || (!parent.is_empty() && pget(&projects, parent).ok()?.is_none()) {
-        return None;
+    if words.is_empty() {
+        return Some(fail(
+            "a promise needs one line of text: what you promised",
+            "US-99",
+        ));
     }
-    // `label(title[:TITLE_MAX], "a promise", TITLE_MAX)`: one line already.
+    if !parent.is_empty() && pget(&projects, parent).ok()?.is_none() {
+        let mut names: Vec<&str> = projects
+            .iter()
+            .filter_map(|(key, _)| match key {
+                Canon::Str(name) => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        let have = if names.is_empty() {
+            "none yet".to_owned()
+        } else {
+            names.join(", ")
+        };
+        return Some(fail(
+            &format!("unknown project {parent} (fix: `careerbrew work project add {parent}`; have: {have})"),
+            "US-99",
+        ));
+    }
     let title: String = words.chars().take(TITLE_MAX).collect();
-    let title = title.trim_matches(py_space).to_owned();
+    // Python stores the cut recipient in the promise payload as given.
     let to: String = py_words(to).chars().take(80).collect();
+    let source = (!link.is_empty()).then_some(("url", link));
+    let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let mut every = projects;
+    every.push((ckey(&name), record));
+    let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
+    if context.store().write_text(path, &text).is_err() {
+        return Some(fail("could not save the promise", "US-99"));
+    }
+    promise_event(ctx, "add");
+    Some(out(
+        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
+        0,
+    ))
+}
+
+/// Both promise entry points keep the ledger's field order.
+fn new_promise_record(
+    title: &str,
+    to: &str,
+    due: &str,
+    event: &str,
+    made_at: &str,
+    parent: &str,
+    source: Option<(&str, &str)>,
+) -> Option<Canon> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
@@ -2317,10 +2613,10 @@ fn promise_add_record(
     }))
     .ok()?;
     let mut sources = Vec::new();
-    if !link.is_empty() {
+    if let Some((kind, link)) = source {
         sources.push(Canon::Map(vec![
-            (ckey("kind"), ckey("url")),
-            (ckey("ref"), Canon::Str(link.to_owned())),
+            (ckey("kind"), ckey(kind)),
+            (ckey("ref"), ckey(link)),
             (ckey("checked_at"), Canon::Null),
             (ckey("status"), ckey("")),
             (ckey("reference"), Canon::Bool(true)),
@@ -2328,20 +2624,20 @@ fn promise_add_record(
     }
     let mut record = vec![
         (ckey("incarnation_id"), Canon::Str(id)),
-        (ckey("created_at"), Canon::Str(created_at)),
+        (ckey("created_at"), Canon::Str(utc_stamp())),
         (ckey("memory"), ckey("")),
         (ckey("stale_after_days"), stale),
         (ckey("sources"), Canon::List(sources)),
         (ckey("tasks"), Canon::List(Vec::new())),
         (ckey("kind"), ckey("promise")),
-        (ckey("title"), Canon::Str(title)),
+        (ckey("title"), ckey(title.trim_matches(py_space))),
         (
             ckey("promise"),
             Canon::Map(vec![
-                (ckey("event"), ckey("")),
-                (ckey("to"), Canon::Str(to)),
-                (ckey("due"), Canon::Str(due.to_owned())),
-                (ckey("made_at"), Canon::Str(made_at)),
+                (ckey("event"), ckey(event)),
+                (ckey("to"), ckey(to)),
+                (ckey("due"), ckey(due)),
+                (ckey("made_at"), ckey(made_at)),
                 (ckey("steps"), Canon::Map(Vec::new())),
             ]),
         ),
@@ -2349,15 +2645,7 @@ fn promise_add_record(
     if !parent.is_empty() {
         pset(&mut record, "parent", Canon::Str(parent.to_owned()));
     }
-    let mut every = projects;
-    every.push((Canon::Str(name.clone()), Canon::Map(record)));
-    let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
-    context.store().write_text(path, &text).ok()?;
-    promise_event(ctx, "add");
-    Some(out(
-        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
-        0,
-    ))
+    Some(Canon::Map(record))
 }
 
 // ---------- the day inbox (wave 7, #1255) ----------
@@ -2584,55 +2872,26 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     Some(out(stdout, i32::from(!result.failed.is_empty())))
 }
 
-/// The characters `str.splitlines()` breaks on besides `\n`.
-fn odd_line_break(text: &str) -> bool {
-    text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
-}
-
 /// `f"{text:<width}"`: padded with spaces to `width` characters.
 fn pad(text: &str, width: usize) -> String {
     let n = text.chars().count();
     format!("{text}{}", " ".repeat(width.saturating_sub(n)))
 }
 
-/// True when `signals.inbox_counts` could count a decision: a decided
-/// item, or a reset file (`signals._decided` reads it first).
-fn any_decision(root: &Path, items: &[Canon]) -> bool {
-    std::fs::symlink_metadata(root.join("day/signal-resets.json")).is_ok()
-        || items.iter().any(|i| {
-            matches!(
-                cstr(i, "status"),
-                Some("accepted" | "dismissed" | "answered")
-            )
-        })
-}
-
-/// `day suggestions [--plugin P]` when no stored decision (and no reset
-/// file) exists, so every plugin's weight is 1.0.
-fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = ctx.root.as_path();
-    pin_clock(root)?;
-    let context = inbox_vault()?;
-    let store = context.store();
-    std::fs::create_dir_all(root.join("day")).ok()?;
-    let items = inbox::load(&store, root).ok()?.1;
-    if any_decision(root, &items) {
-        return None;
-    }
+/// `_suggestion_rows()`: keep the last row at the first position for each ref.
+pub(super) fn suggestion_rows(
+    store: &careerbrew_vault::store::Store<'_>,
+    root: &Path,
+) -> Option<Vec<Canon>> {
     let path = root.join("day/suggestions.jsonl");
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
     let text = store.read_text(&path, None, true).ok()?.unwrap_or_default();
-    if odd_line_break(&text) {
-        return None;
-    }
     // `_suggestion_rows()`: one row per (origin, ref); the last write wins,
     // at the first one's place.
     let mut rows: Vec<((String, String), Canon)> = Vec::new();
-    for line in text.split('\n') {
+    for line in careerbrew_policy::text::splitlines(&text) {
         if line.chars().all(py_space) {
             continue;
         }
@@ -2646,6 +2905,9 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for name in ["plugin", "origin", "ref", "what", "why"] {
             cstr(&row, name)?;
         }
+        if cstr(&row, "origin")? != format!("plugin:{}", cstr(&row, "plugin")?) {
+            return None;
+        }
         let key = (
             cstr(&row, "origin")?.to_owned(),
             cstr(&row, "ref")?.to_owned(),
@@ -2655,11 +2917,26 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             None => rows.push((key, row)),
         }
     }
+    Some(rows.into_iter().map(|(_, row)| row).collect())
+}
+
+/// `day suggestions [--plugin P]`, including the owner's stored decisions.
+fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_day::signals;
+    let root = ctx.root.as_path();
+    let (_, utc) = inbox_now(root)?;
+    let context = inbox_vault()?;
+    let store = context.store();
+    std::fs::create_dir_all(root.join("day")).ok()?;
+    let items = inbox::load(&store, root).ok()?.1;
+    let resets = super::rust14::read_json(root, "day/signal-resets.json")?;
+    let counts = signals::inbox_counts(&items, get(&resets, "resets"), utc).ok()?;
+    let rows = suggestion_rows(&store, root)?;
     let only = args.text("plugin").unwrap_or("");
     let mut stdout = String::new();
     let mut plugins: Vec<String> = Vec::new();
     let mut count = 0;
-    for (_, row) in &rows {
+    for row in &rows {
         let plugin = cstr(row, "plugin")?;
         if !only.is_empty() && plugin != only {
             continue;
@@ -2695,8 +2972,10 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     plugins.sort_unstable();
     for plugin in plugins {
+        let key = ("plugin".to_owned(), format!("plugin:{plugin}"));
+        let weight = careerbrew_career::py::float_repr(signals::weight_of(counts.get(&key)));
         stdout.push_str(&format!(
-            "{plugin}: next suggestions rank with weight 1.0 (1.0 = no dismissals; lower = you dismiss more than you accept)\n"
+            "{plugin}: next suggestions rank with weight {weight} (1.0 = no dismissals; lower = you dismiss more than you accept)\n"
         ));
     }
     Some(out(stdout, 0))
@@ -2851,11 +3130,8 @@ fn dict_of(value: &Canon) -> Option<&[(Canon, Canon)]> {
     }
 }
 
-/// Every promise record (`kind: promise`) as `promises.open_list(
-/// business=True, include_closed=True)` reads it. None (refuse) for a
-/// project file that is not exactly `safe_dump` of what it parses to, or a
-/// record Python would read differently or fail on (`handoff_items` adds a
-/// text title).
+/// Read promise links for the handoff. Formatting differences in the
+/// project file are safe here because this path never rewrites it.
 fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
@@ -2863,16 +3139,10 @@ fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
-    let Some(text) = store.read_text(&path, None, true).ok()? else {
+    let Some(text) = store.read_text(&path, None, false).ok()? else {
         return Some(Vec::new());
     };
-    if odd_projects_yaml(&text) {
-        return None;
-    }
     let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-    if crate::pyyaml::safe_dump(&data)? != text {
-        return None;
-    }
     let top = falsy_or_map(Some(&data))?;
     let projects = falsy_or_map(pget(top, "projects").ok()?)?;
     let mut rows = Vec::new();
@@ -2988,9 +3258,9 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with any plugin hands over, before `add` or `done` writes.
     // Python cannot print stored text where stdout is not UTF-8.
-    if ctx.shows_business()? && !super::unowned::utf8_stdout() {
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let action = args.text("action")?;
@@ -2998,13 +3268,21 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     match action {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
-        // A reader: its lines are redacted in the guarded form.
-        "show" => printed(
-            handoff_show(args, ctx)?,
-            terms,
-            args.flag("json"),
-            Said::Unknown,
-        ),
+        "show" => {
+            let outcome = printed(
+                handoff_show(args, ctx, show)?,
+                terms,
+                args.flag("json"),
+                Said::Unknown,
+            )?;
+            // Python creates these folders when looking up the saved records.
+            for folder in ["day", "work"] {
+                if std::fs::create_dir_all(ctx.root.join(folder)).is_err() {
+                    return handoff_fail("could not open the handoff folders");
+                }
+            }
+            Some(outcome)
+        }
         _ => None,
     }
 }
@@ -3155,51 +3433,45 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
-    if ctx.terminal() {
+    ctx.terminal_write_with_plugins()?;
+    let files = promise_files(ctx)?;
+    if matches!(promise_record(&files.projects, name), Err(None)) {
         return None;
     }
-    let files = promise_files(ctx)?;
-    let projects = match promise_record(&files.projects, name) {
-        Ok(mut p) => {
-            let mut promise = map_or_empty(pget(&p, "promise").ok()?)?;
-            promise.retain(
-                |(k, _)| !matches!(k, Canon::Str(k) if k == "pm_removed" || k == "manual_kept_day"),
-            );
-            pset(&mut promise, "closed", ckey("done"));
-            pset(&mut p, "promise", Canon::Map(promise));
-            pset(&mut p, "archived_at", Canon::Str(utc_stamp()));
-            let projects = with_project(&files.projects, name, p);
-            // `promise_save` dumps again; check it can before any write.
-            crate::pyyaml::safe_dump(&Canon::Map(vec![(
-                ckey("projects"),
-                Canon::Map(projects.clone()),
-            )]))?;
-            Some(projects)
-        }
-        Err(Some(_)) => None,
-        Err(None) => return None,
-    };
     if !matches!(
         careerbrew_vault::lock::with_lock(path, || handoff_load(store, path)),
         Ok(Some(_))
     ) {
         return handoff_fail("could not check the handoff");
     }
-    let Some(projects) = projects else {
-        return handoff_fail(&format!(
+    let missing = || {
+        handoff_fail(&format!(
             "no promise {name} (see: careerbrew work promise list)"
-        ));
+        ))
     };
-    if promise_save(&files, projects).is_none() {
+    if promise_record(&files.projects, name).is_err() {
+        return missing();
+    }
+    let _lock = projects_lock(&files.path)?;
+    let projects = read_projects(&files.context.store(), &files.path, true)?;
+    let p = match promise_record(&projects, name) {
+        Ok(p) => p,
+        Err(Some(_)) => return missing(),
+        Err(None) => return None,
+    };
+    if promise_save(
+        &files,
+        with_project(&projects, name, closed_promise(p, "done")?),
+    )?
+    .is_err()
+    {
         return handoff_fail("could not close the promise");
     }
     promise_event(ctx, "done");
     Some(out(format!("handoff: promise {name} done\n"), 0))
 }
 
-fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `show` hides text only when `may_show_business()` is false.
-    let show = ctx.shows_business()?;
+fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let today = careerbrew_workday::today().to_string();
@@ -3221,9 +3493,6 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
         .ok()?
         .len();
-    // `paths.sub("day", ...)` and `paths.sub("work", ...)` make the folders.
-    std::fs::create_dir_all(root.join("day")).ok()?;
-    std::fs::create_dir_all(root.join("work")).ok()?;
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"day\": ");
@@ -3561,6 +3830,10 @@ fn stored_plan(store: &careerbrew_vault::store::Store, path: &Path) -> Option<bo
 fn has_planner_inputs(ctx: &Ctx) -> bool {
     ctx.root.join("work/tasks.yaml").exists()
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
+        || ctx.root.join(careerbrew_day::loader::PROJECTS).exists()
+        || (ctx.root.join(careerbrew_day::meetings::FILE).exists()
+            && !super::rust15::initial_list_ok(&ctx.root, careerbrew_day::meetings::FILE))
+        || team_work_hours(ctx) == Some(true)
 }
 
 /// `day next`: "Work hours are over" from a minute before work end, else
@@ -3589,9 +3862,12 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
     }
     let store = plan.context.store();
     let path = root.join(&rel);
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     if !stored_plan(&store, &path)? {
         let text = empty_plan(&plan.today, plan.free_minutes(Some(plan.now)));
-        store.write_text_if_changed(&path, &text).ok()?;
+        if store.write_text_if_changed(&path, &text).is_err() {
+            return Some(fail("could not save the plan", "US-24"));
+        }
         plan_event(ctx, DAY_PLAN_EVENT, "");
     }
     Some(out(
@@ -3604,14 +3880,14 @@ fn day_next(ctx: &Ctx) -> Option<Outcome> {
 /// empty plan and prints its one line. `cli.main` logs this command with
 /// `saves=day_plan`, so the `cli.run` row is written here.
 fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Outcome> {
-    if has_planner_inputs(ctx) && args.text("date").is_none() {
+    if has_planner_inputs(ctx) {
         let super::rust28c::TaskPlan {
             day,
             record,
             tasks,
             titles,
             pages,
-        } = super::rust28c::task_plan(ctx)?;
+        } = super::rust28c::task_plan(ctx, args.text("date"))?;
         let data = careerbrew_setup::value::from_canon(&record);
         let meetings = data["meetings"].as_array()?.len();
         let errors = data["calendar_errors"].as_array()?;
@@ -3666,11 +3942,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         };
         let context = careerbrew_vault::transfer::Context::from_env().ok()?;
         let path = ctx.root.join(format!("day/plan-{day}.json"));
-        if context
-            .store()
-            .write_json_if_changed(&path, &record)
-            .is_err()
-        {
+        if replace_plan(&context.store(), &path, &record)?.is_err() {
             return Some(out(
                 "error: could not save the plan (breaks US-24)\n".into(),
                 1,
@@ -3680,7 +3952,13 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         super::rust28c::plan_event(ctx, meetings, tasks);
         if let Some((run, terms, now)) = page {
             // The page holds the step lines.
-            line = finish_page(root, &run, &terms, now)?;
+            let Some(page_output) = finish_page(root, &run, &terms, now) else {
+                return Some(out(
+                    "error: could not write the plan page (breaks US-24)\n".into(),
+                    1,
+                ));
+            };
+            line = page_output;
         }
         return Some(plan_output(ctx, started, line));
     }
@@ -3708,7 +3986,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         return None;
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
-    let text = empty_plan(&day, free);
+    let record = careerbrew_vault::json_yaml::json_read(&empty_plan(&day, free)).ok()?;
     // The page's terms and time, read and checked before the first write.
     let pages = if plan.run_pages_off {
         None
@@ -3717,14 +3995,15 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     } else {
         return None;
     };
-    plan.context
-        .store()
-        .write_text_if_changed(&path, &text)
-        .ok()?;
+    if replace_plan(&plan.context.store(), &path, &record)?.is_err() {
+        return Some(fail("could not save the plan", "US-24"));
+    }
     plan_event(ctx, DAY_PLAN_EVENT, "");
     if let Some((terms, now)) = pages {
         let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
-        let text = finish_page(root, &run, &terms, now)?;
+        let Some(text) = finish_page(root, &run, &terms, now) else {
+            return Some(fail("could not write the plan page", "US-24"));
+        };
         return Some(plan_output(ctx, started, text));
     }
     Some(plan_output(
@@ -3735,6 +4014,21 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
             focus(free)
         ),
     ))
+}
+
+/// Keep the stored blocks when the only change is when they would start.
+fn replace_plan(
+    store: &careerbrew_vault::store::Store,
+    path: &Path,
+    plan: &Canon,
+) -> Option<Result<(), careerbrew_vault::atomic::StoreError>> {
+    let _lock = careerbrew_vault::lock::acquire_parent(path).ok()?;
+    let saved = store.read_json(path, Canon::Null, false).ok()?;
+    Some(if careerbrew_day::planner::same_plan(&saved, plan)? {
+        Ok(())
+    } else {
+        store.write_json(path, plan)
+    })
 }
 
 /// `report.finish`: writes the page, logs it, and returns the two lines.

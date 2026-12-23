@@ -18,7 +18,7 @@ program=target/release/careerbrew-native
 # (include_str!; tests/unit/test_native_build.py keeps this list complete).
 sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml pyproject.toml config/native-routes.txt
   src/careerbrew/agent-web-mirrors.txt src/careerbrew/tutor/exercises.py
-  config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
+  config/models.yaml config/plan-checks.yaml config/work-safe-words.yaml knowledge/curricula/ai-engineering/work.yaml
   tests/fixtures/web tests/fixtures/pm-promise-outcomes tests/fixtures/job-switch/sample-plan.json)
 
 key() { # The content of each input. A missing input or a failed scan is an error, so the program counts as old.
@@ -42,7 +42,24 @@ if [ "${1:-}" = --check ]; then
 fi
 [ -f Cargo.toml ] && [ -f scripts/rust-shipped-crates.txt ] || exit 0
 if [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then echo "release CLI build skipped (SETUP_SKIP_RELEASE=1)"; exit 0; fi
-if current "$program"; then exit 0; fi
+# The doctor runs the checkers of careerbrew-xtask offline, and the build downloads only what the program
+# itself needs (#1868). So each new Cargo.lock is downloaded once in full, also when the program is current.
+# A failed download never fails this script: the next run tries again, and the doctor names the command.
+libraries() {
+  local lock saved=target/libraries.key
+  lock="$(shasum <Cargo.lock)" || return 0
+  [ "$lock" != "$(cat "$saved" 2>/dev/null)" ] || return 0
+  if [ -z "${RUST_READY_BIN:-}" ]; then
+    source scripts/rust-readiness.sh
+    rust_readiness >/dev/null 2>&1 || return 0
+  fi
+  if PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch --locked </dev/null; then
+    { mkdir -p target && printf '%s\n' "$lock" >"$saved"; } || true
+  else
+    echo "the libraries of the doctor checks were not downloaded; run: cargo fetch --locked"
+  fi
+}
+if current "$program"; then libraries; exit 0; fi
 
 staged=""
 log=""
@@ -113,3 +130,5 @@ done
 staged="$program.key.$$"
 printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
 rm -f "$program.old"
+
+libraries

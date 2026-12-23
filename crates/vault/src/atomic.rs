@@ -15,7 +15,7 @@ use std::collections::hash_map::RandomState;
 use std::fs::OpenOptions;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{ErrorKind, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -76,10 +76,16 @@ pub fn write_bytes_with(
     bytes: &[u8],
     mut at: impl FnMut(WritePoint) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
-    let staged = stage_bytes(path, bytes, &mut at)?;
+    let staged = stage_bytes(path, bytes, 0o666, &mut at)?;
     at(WritePoint::BeforeRename)?;
     std::fs::rename(&staged.0, path)?;
     at(WritePoint::AfterRename)
+}
+
+/// Replace a private file without exposing the replacement before it is complete.
+pub(crate) fn write_private_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let staged = stage_bytes(path, bytes, 0o600, |_| Ok(()))?;
+    std::fs::rename(&staged.0, path)
 }
 
 struct Staged(PathBuf);
@@ -93,6 +99,7 @@ impl Drop for Staged {
 fn stage_bytes(
     path: &Path,
     bytes: &[u8],
+    mode: u32,
     mut at: impl FnMut(WritePoint) -> std::io::Result<()>,
 ) -> std::io::Result<Staged> {
     if let Some(parent) = path.parent() {
@@ -100,12 +107,20 @@ fn stage_bytes(
     }
     let (tmp, mut file) = loop {
         let tmp = tmp_for(path);
-        match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(&tmp)
+        {
             Ok(file) => break (Staged(tmp), file),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         }
     };
+    if mode == 0o600 {
+        file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+    }
     at(WritePoint::BeforeTempWrite)?;
     file.write_all(bytes)?;
     file.flush()?;
@@ -126,7 +141,7 @@ fn write_pair_with_link(
     link: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
 ) -> std::io::Result<()> {
     let stage = |(path, bytes): (&Path, &[u8])| {
-        let temp = stage_bytes(path, bytes, |_| Ok(()))?;
+        let temp = stage_bytes(path, bytes, 0o666, |_| Ok(()))?;
         OpenOptions::new().write(true).open(&temp.0)?.sync_all()?;
         Ok::<Staged, std::io::Error>(temp)
     };

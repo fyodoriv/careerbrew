@@ -8,6 +8,8 @@ crates/cbcli/src/steps/rust07.rs,keep-native,rust-00,native CLI handlers owned b
 crates/cbcli/src/steps/rust08.rs,keep-native,rust-00,native CLI handlers owned by step rust08
 crates/cbcli/src/steps/rust09.rs,keep-native,rust-00,native CLI handlers owned by step rust09
 crates/cbcli/src/steps/rust10.rs,keep-native,rust-00,native CLI handlers owned by step rust10
+crates/cbcli/src/steps/record_state.rs,keep-native,rust-00,Shared path and refusal checks for work record writers
+crates/cbcli/tests/handover_project_records.rs,keep-native,rust-00,Synthetic preservation checks for damaged work records
 crates/cbcli/src/steps/rust12.rs,keep-native,rust-00,native CLI handlers owned by step rust12
 crates/cbcli/src/steps/rust13.rs,keep-native,rust-00,native CLI handlers owned by step rust13
 crates/cbcli/src/steps/rust14.rs,keep-native,rust-00,native CLI handlers owned by step rust14
@@ -26,3 +28,5 @@ crates/cbcli/src/steps/rust24.rs,keep-native,rust-00,native CLI handlers owned b
 crates/cbcli/src/steps/rust25.rs,keep-native,rust-00,native CLI handlers owned by step rust25
 crates/cbcli/src/steps/unowned.rs,keep-native,rust-00,native CLI handlers owned by step unowned
 crates/cbcli/tests/common/mod.rs,keep-native,rust-00,native CLI: shared parity harness (synthetic homes and per-side observations) for parity.rs and step tests
+crates/cbcli/tests/step_agent_grant_parity.rs,keep-native,rust-00,Live comparison of restricted and granted work records
+crates/cbcli/tests/step_project_input_parity.rs,keep-native,rust-00,CLI parity for local document reads and unbound PM receipts

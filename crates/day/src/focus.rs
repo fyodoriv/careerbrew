@@ -51,17 +51,23 @@ impl Build {
     }
 }
 
-/// The ladder horizons of `generic-swe` at `senior`.
+/// The promotion horizons of the effective ladder.
+#[derive(Default)]
 struct Ladder {
     quarter: Option<(String, String)>,
     year: Option<String>,
     company: Option<String>,
 }
 
-/// None when the ladder cannot be assessed.
-fn ladder(at: &DateTime<FixedOffset>) -> Option<Ladder> {
-    let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
-    Some(horizons(&asm))
+fn ladder(inputs: &plan::Inputs, at: &DateTime<FixedOffset>) -> Option<Ladder> {
+    let (id, level) = inputs.promotion_target();
+    match careerbrew_career::promo::assess(id, level, at) {
+        Ok(assessment) => Some(horizons(&assessment)),
+        Err(error) if inputs.promotion.is_some() && error.class == "LadderError" => {
+            Some(Ladder::default())
+        }
+        Err(_) => None,
+    }
 }
 
 /// The quarter, year and company competencies of one assessment.
@@ -187,7 +193,7 @@ pub fn build(
         let due = t.due.as_deref().and_then(|d| plan::due_days(d, day));
         due.is_some_and(|d| d <= 31) || t.est >= 4.0
     });
-    let ladder = ladder(at)?;
+    let ladder = ladder(&planner.inputs, at)?;
     Some(Build {
         now_task,
         kept,

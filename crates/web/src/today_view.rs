@@ -3,19 +3,22 @@
 //!
 //! The view returns None for any input it does not read as Python does, and
 //! the front then forwards the request. Beyond the inputs of `GET /api/week`,
-//! that is a next step that names a task outside today's plan, an open feed
-//! ask, and the health inputs of `GET /api/feed/health`. Every input is read
-//! before the first write.
+//! those are the health inputs of `GET /api/feed/health`. Every input is
+//! read before saving a plan.
 
 use crate::json::{self, J};
 use crate::plan_views::{load, Labels, Loaded};
 use crate::server::emit;
 use crate::tutor_views::cj;
 use crate::{focus_views, goals_act, views, work_views};
+use careerbrew_day::focus::NowItem;
 use careerbrew_day::loader;
 use careerbrew_day::planner::{self, Moment, NextTask};
+use careerbrew_policy::text::{is_printable, is_space};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, FixedOffset};
+use serde_json::Value;
 use std::path::Path;
 
 /// The result kinds that count as shipped work.
@@ -77,7 +80,7 @@ fn label_plan(plan: J, loaded: &Loaded, labels: &Labels) -> Option<J> {
 }
 
 /// The day's result rows, as stored.
-fn rows(ctx: &Context, day: &str) -> Option<Vec<J>> {
+pub(crate) fn rows(ctx: &Context, day: &str) -> Option<Vec<J>> {
     ctx.store()
         .read_jsonl(&ctx.root.join(format!("day/{day}.jsonl")), true)
         .ok()?
@@ -89,21 +92,133 @@ fn rows(ctx: &Context, day: &str) -> Option<Vec<J>> {
         .collect()
 }
 
-/// An open ask could be the next step. Python ranks those.
-fn no_asks(ctx: &Context) -> Option<()> {
-    let rows = ctx
-        .store()
-        .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), true)
-        .ok()?;
-    // `feed._needs_user`: an agent's review decides, else the triage.
-    let act = |row: &Canon| match cj(row) {
-        Some(row) => match field(&row, "agent_analysis") {
-            Some(review) => field(review, "needs_user") != Some(&J::Bool(false)),
-            None => text(&row, "triage") == Some("act"),
-        },
-        None => true,
+/// The next step when no task fits. The same decision feeds Today and Right now.
+pub(crate) struct Advice {
+    kind: &'static str,
+    text: String,
+    ask: Option<(String, String)>,
+    pub(crate) read_feed: bool,
+}
+
+impl Advice {
+    fn fields(self) -> Vec<(&'static str, J)> {
+        let mut fields = vec![("kind", json::s(self.kind))];
+        if let Some((title, url)) = self.ask {
+            fields.push(("title", json::s(title)));
+            fields.push(("text", json::s(self.text)));
+            fields.push((
+                "links",
+                J::List(vec![json::obj(vec![
+                    ("label", json::s("Open source")),
+                    ("url", json::s(url)),
+                ])]),
+            ));
+        } else {
+            fields.push(("text", json::s(self.text)));
+        }
+        fields
+    }
+
+    pub(crate) fn horizon(self, window: i64) -> NowItem {
+        let (title, why) = match self.kind {
+            "log" => (
+                self.text.trim_end_matches('.').to_owned(),
+                "Shipped work with no note is evidence your promotion case will miss.",
+            ),
+            "feed" => {
+                let (title, _) = self.ask.expect("a feed recommendation has a title");
+                (
+                    format!("{}: {title}", self.text.trim_end_matches('.')),
+                    "Next step from your plan and calendar.",
+                )
+            }
+            _ => return careerbrew_day::focus::nothing_fits(window),
+        };
+        NowItem {
+            title,
+            why: why.to_owned(),
+            id: None,
+        }
+    }
+}
+
+fn safe_ask_link(link: &str) -> bool {
+    if link.contains('\\') || link.chars().any(|c| is_space(c) || !is_printable(c)) {
+        return false;
+    }
+    let Some((_, tail)) = link.split_once("://") else {
+        return false;
     };
-    (!rows.iter().any(act)).then_some(())
+    let authority = tail.split(['/', '?', '#']).next().unwrap_or_default();
+    !authority.is_empty()
+        && !authority.contains('@')
+        && url::Url::parse(link)
+            .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.host().is_some())
+}
+
+pub(crate) fn advice(
+    ctx: &Context,
+    results: &[J],
+    at: DateTime<FixedOffset>,
+    window: i64,
+    ask_window: i64,
+) -> Option<Advice> {
+    let shipped = results
+        .iter()
+        .any(|row| text(row, "kind").is_some_and(|kind| SHIPPED.contains(&kind)));
+    let noted = results.iter().any(|row| text(row, "kind") == Some("note"));
+    if shipped && !noted {
+        return Some(Advice {
+            kind: "log",
+            text: "You shipped work today with no note yet: record the impact with `careerbrew work note`.".into(),
+            ask: None,
+            read_feed: false,
+        });
+    }
+    let read_feed = ask_window >= 5;
+    if read_feed {
+        let feed = careerbrew_feed::feed::load(&ctx.root).ok()?;
+        let rows = careerbrew_feed::feed::open_asks_in(&ctx.root, &feed, false).ok()?;
+        let selected = rows
+            .iter()
+            .filter_map(|row| {
+                let review = matches!(
+                    row.get("kind").and_then(Value::as_str),
+                    Some("review" | "review-request" | "review_request")
+                );
+                let minutes = if review { 10 } else { 5 };
+                let id = row.get("id")?.as_str()?;
+                let title = row.get("title")?.as_str()?;
+                let link = row.get("url")?.as_str()?;
+                let stamp = DateTime::parse_from_rfc3339(row.get("at")?.as_str()?).ok()?;
+                (minutes <= ask_window
+                    && !id.is_empty()
+                    && !title.trim_matches(is_space).is_empty()
+                    && safe_ask_link(link)
+                    && stamp <= at)
+                    .then_some((stamp, id, title, link, minutes))
+            })
+            .min_by_key(|(stamp, id, _, _, _)| (*stamp, *id));
+        if let Some((_, _, title, link, minutes)) = selected {
+            let instruction = if minutes == 10 {
+                "Start reviewing this request"
+            } else {
+                "Read and respond to this ask"
+            };
+            return Some(Advice {
+                kind: "feed",
+                text: format!("{instruction} ({minutes} min)."),
+                ask: Some((title.to_owned(), link.to_owned())),
+                read_feed,
+            });
+        }
+    }
+    Some(Advice {
+        kind: "small",
+        text: format!("{window} min free and nothing fits: review a PR or clear your inbox."),
+        ask: None,
+        read_feed,
+    })
 }
 
 /// `planner.next_step(live_plan=plan)`, and whether it read the feed.
@@ -112,6 +227,7 @@ fn next_step(
     loaded: &Loaded,
     ids: &[String],
     results: &[J],
+    at: DateTime<FixedOffset>,
 ) -> Option<(Vec<(&'static str, J)>, bool)> {
     let planner = &loaded.planner;
     let (day, now) = (loaded.day_plan.day.0, loaded.day_plan.now);
@@ -189,21 +305,30 @@ fn next_step(
                 ("reason", json::s(planner.reason(ranked))),
             ]
         }
-        // Python words a task outside the plan without the promotion gaps.
-        Some(NextTask::Fallback(_)) => return None,
+        Some(NextTask::Fallback(ri)) => {
+            let ranked = &planner.ranked[ri];
+            let task = &planner.tasks[ranked.task];
+            vec![
+                kind("task"),
+                ("task", json::s(&task.id)),
+                ("title", json::s(&task.title)),
+                (
+                    "text",
+                    json::s(format!("{window} min free: {} fits.", task.id)),
+                ),
+                (
+                    "plain",
+                    json::s(format!("{window} min free: this task fits.")),
+                ),
+                ("reason", json::s(planner.fallback_reason(ranked))),
+            ]
+        }
         None => {
-            let kinds: Vec<&str> = results.iter().filter_map(|r| text(r, "kind")).collect();
-            if kinds.iter().any(|k| SHIPPED.contains(k)) && !kinds.contains(&"note") {
-                let line = "You shipped work today with no note yet: record the impact with `careerbrew work note`.";
-                return Some((vec![kind("log"), ("text", json::s(line))], false));
-            }
-            let feed = window >= 5;
-            if feed {
-                no_asks(ctx)?;
-            }
-            let line =
-                format!("{window} min free and nothing fits: review a PR or clear your inbox.");
-            return Some((vec![kind("small"), ("text", json::s(line))], feed));
+            let work_left =
+                (planner::at(day, 0, planner.inputs.end_min) - now).div_euclid(60_000_000);
+            let shown = advice(ctx, results, at, window, window.min(work_left))?;
+            let read_feed = shown.read_feed;
+            return Some((shown.fields(), read_feed));
         }
     };
     Some((next, false))
@@ -223,13 +348,13 @@ pub fn today(ctx: &Context, dist: &Path) -> Option<J> {
     let path = ctx.root.join(format!("day/plan-{iso}.json"));
     // An unreadable saved plan is rebuilt, as Python does.
     let same = match ctx.store().read_json(&path, Canon::Null, false) {
-        Ok(saved) => goals_act::same_plan(&saved, &file)?,
+        Ok(saved) => careerbrew_day::planner::same_plan(&saved, &file)?,
         Err(_) => false,
     };
     let plan = label_plan(goals_act::plan_answer(&file)?, &loaded, &labels)?;
 
     let results = rows(ctx, &iso)?;
-    let (mut next, read_feed) = next_step(ctx, &loaded, &planner.ids(day, &built), &results)?;
+    let (mut next, read_feed) = next_step(ctx, &loaded, &planner.ids(day, &built), &results, at)?;
     let task = next.iter().find_map(|(key, value)| match value {
         J::Str(id) if *key == "task" => Some(id.clone()),
         _ => None,

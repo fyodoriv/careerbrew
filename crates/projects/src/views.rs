@@ -168,22 +168,27 @@ fn hostname(reference: &str) -> Option<String> {
 }
 
 impl Reading {
-    /// `bool(no_reader(ref, kind))`.
-    fn no_reader(&self, reference: &str, kind: &str) -> Option<bool> {
+    /// Why this reference has no reader in the effective plugin policy.
+    pub fn unreadable_reason(&self, reference: &str, kind: &str) -> Option<String> {
         if !reference.contains("://") {
-            return Some(false);
+            return Some(String::new());
         }
         let host = hostname(reference)?;
         let on = |known: &str| host == known || host.ends_with(&format!(".{known}"));
         if projects::SIGN_IN_HOSTS.iter().any(|known| on(known)) {
-            return Some(true);
+            return Some(format!(
+                "careerbrew has no reader for {host} links (they open a sign-in page)"
+            ));
         }
         let allowed = ["127.0.0.1", "localhost", "::1"].contains(&host.as_str())
             || self
                 .allowed_hosts
                 .as_ref()
                 .is_none_or(|hosts| hosts.iter().any(|known| on(known)));
-        Some(kind == "url" && !allowed && !self.agent_reads(kind))
+        if kind == "url" && !allowed && !self.agent_reads(kind) {
+            return Some(format!("careerbrew may not read {host} links (not in the plugin policy allowed_hosts; a plugin with agent_reads: [url] hands them to the agent)"));
+        }
+        Some(String::new())
     }
 
     fn agent_reads(&self, kind: &str) -> bool {
@@ -215,6 +220,19 @@ impl Reading {
         Some(path.is_file())
     }
 
+    /// The reader label shown by project lists and individual project views.
+    pub fn reader(&self, kind: &str, reference: &str) -> Option<&'static str> {
+        Some(if !self.unreadable_reason(reference, kind)?.is_empty() {
+            "you"
+        } else if self.agent_reads(kind) && !self.local_file(kind, reference)? {
+            "agent"
+        } else if ["memory", "url", "tracker", "repo", "doc", "chat"].contains(&kind) {
+            "careerbrew"
+        } else {
+            "you"
+        })
+    }
+
     fn source<'a>(&self, value: &'a Canon) -> Option<Source<'a>> {
         let pairs = map(value)?;
         let (Some(Canon::Str(kind)), Some(Canon::Str(reference))) =
@@ -229,21 +247,13 @@ impl Reading {
             Canon::Str(t) => Some(DateTime::parse_from_rfc3339(t).ok()?),
             _ => return None,
         };
-        let unreadable = self.no_reader(reference, kind)?;
+        let unreadable = !self.unreadable_reason(reference, kind)?.is_empty();
         let is_reference = match get(pairs, "reference") {
             Some(Canon::Bool(marked)) => *marked,
             None | Some(Canon::Null) => unreadable,
             _ => return None,
         };
-        let reader = if unreadable {
-            "you"
-        } else if self.agent_reads(kind) && !self.local_file(kind, reference)? {
-            "agent"
-        } else if ["memory", "url", "tracker", "repo", "doc", "chat"].contains(&kind.as_str()) {
-            "careerbrew"
-        } else {
-            "you"
-        };
+        let reader = self.reader(kind, reference)?;
         Some(Source {
             kind,
             reference,
@@ -290,7 +300,7 @@ fn ordered(value: &Value, keys: &[&str]) -> Option<Vec<(Canon, Canon)>> {
 }
 
 /// `readiness(name, p)` for a prep project whose gate records are plain.
-fn prep(name: &str, pairs: &Pairs) -> Option<Canon> {
+pub fn prep(name: &str, pairs: &Pairs) -> Option<Canon> {
     let marks = map_or_empty(get(pairs, "gates"))?;
     for (key, value) in marks {
         let plain = |v: &Canon| matches!(v, Canon::Str(_));
@@ -302,6 +312,14 @@ fn prep(name: &str, pairs: &Pairs) -> Option<Canon> {
             }
             _ if !plain(value) => return None,
             _ => {}
+        }
+    }
+    for source in list_or_empty(get(pairs, "sources"))? {
+        let source = map(source)?;
+        for key in ["kind", "ref"] {
+            if !matches!(get(source, key), Some(Canon::Str(_))) {
+                return None;
+            }
         }
     }
     for quiz in list_or_empty(get(pairs, "quizzes"))? {
@@ -535,10 +553,14 @@ impl<'a> Projects<'a> {
 
     /// `watch_list(active=True, business=True)`.
     pub fn watched(&self, reading: &Reading) -> Option<Vec<Canon>> {
+        self.watch_rows(reading, false)
+    }
+
+    pub fn watch_rows(&self, reading: &Reading, include_archived: bool) -> Option<Vec<Canon>> {
         let mut shown: Vec<&Project<'_>> = self
             .every
             .iter()
-            .filter(|p| !p.archived && !p.promise)
+            .filter(|p| (include_archived || !p.archived) && !p.promise)
             .collect();
         shown.sort_by_key(|p| p.name);
         shown
@@ -549,7 +571,7 @@ impl<'a> Projects<'a> {
                     .sources
                     .iter()
                     .map(|source| {
-                        let stale = reading.stale(source, p.limit);
+                        let stale = !p.archived && reading.stale(source, p.limit);
                         (
                             stale,
                             row(vec![
@@ -585,7 +607,7 @@ impl<'a> Projects<'a> {
                     ("title", field("title")),
                     ("group", field("group")),
                     ("parent", field("parent")),
-                    ("archived", Canon::Bool(false)),
+                    ("archived", Canon::Bool(p.archived)),
                     ("status", status("status")?),
                     ("status_reason", status("status_reason")?),
                     ("status_since", status("status_since")?),
@@ -612,6 +634,89 @@ impl<'a> Projects<'a> {
                 Some(row(items))
             })
             .collect()
+    }
+
+    /// The populated CLI list, ordered by staleness, oldest check and name.
+    pub fn list_text(&self, reading: &Reading, scope: &str, business: bool) -> Option<String> {
+        let mut rows = Vec::new();
+        for p in &self.every {
+            let status = projects::status_fields(&careerbrew_setup::value::from_canon(
+                &Canon::Map(p.pairs.to_vec()),
+            ));
+            if scope != "all" && status["status"].as_str()? != scope {
+                continue;
+            }
+            let tracked: Vec<_> = p.sources.iter().filter(|s| !s.is_reference).collect();
+            let oldest = tracked
+                .iter()
+                .map(|s| match &s.checked_at {
+                    Canon::Str(at) => Some(at.as_str()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()
+                .and_then(|stamps| stamps.into_iter().min());
+            let stale = tracked
+                .iter()
+                .filter(|source| !p.archived && reading.stale(source, p.limit))
+                .count();
+            let related = [
+                ("group", text_or_blank(p.pairs, "group").to_owned()),
+                ("parent", text_or_blank(p.pairs, "parent").to_owned()),
+                (
+                    "links",
+                    texts(list_or_empty(get(p.pairs, "links"))?)?.join(","),
+                ),
+            ];
+            let mut line = format!("{:<24} sources {}  stale {stale}", p.name, p.sources.len());
+            let references = p.sources.len() - tracked.len();
+            if references > 0 {
+                line.push_str(&format!("  references {references}"));
+            }
+            line.push_str(&format!(
+                "  oldest check {}",
+                oldest.filter(|at| !at.is_empty()).unwrap_or("never")
+            ));
+            for (key, text) in related {
+                if !text.is_empty() {
+                    line.push_str(&format!("  {key} {text}"));
+                }
+            }
+            if let Some(prep) = &p.prep {
+                let prep = careerbrew_setup::value::from_canon(prep);
+                line.push_str(&format!("  prep ready {}/{}", prep["done"], prep["total"]));
+            }
+            if p.archived {
+                line.push_str("  archived");
+            }
+            if p.quiet {
+                line.push_str(&format!(
+                    "  quiet until {}",
+                    text_or_blank(p.pairs, "quiet_until")
+                ));
+            }
+            for key in ["status", "status_since", "status_reason"] {
+                let value = status[key].as_str()?;
+                if !value.is_empty() && (key != "status_reason" || business || value == "archived")
+                {
+                    line.push_str("  ");
+                    line.push_str(value);
+                }
+            }
+            line.push('\n');
+            rows.push((std::cmp::Reverse(stale), oldest.unwrap_or(""), p.name, line));
+        }
+        rows.sort_unstable_by(|a, b| (&a.0, a.1, a.2).cmp(&(&b.0, b.1, b.2)));
+        if rows.is_empty() {
+            let text = match scope {
+                "inactive" => "no inactive projects\n",
+                "active" if self.every.iter().any(|p| p.archived) => {
+                    "no active projects: careerbrew work project add <name>, or see the archived ones: careerbrew work project list --all\n"
+                }
+                _ => "no projects yet: careerbrew work project add <name>\n",
+            };
+            return Some(text.into());
+        }
+        Some(rows.into_iter().map(|row| row.3).collect())
     }
 }
 
@@ -680,27 +785,25 @@ pub fn rank(
     linked: &Map<String, Value>,
     dims: &dyn Fn(&str) -> Option<Vec<String>>,
 ) -> Option<Vec<Canon>> {
-    // `of_task` reads patterns with `fnmatch`; Rust's globs agree only on
-    // plain text, `*` and `?`.
-    for entry in entries {
-        for pattern in crate::strings(entry.get("match")) {
-            if pattern.contains(['[', ']']) || pattern.contains("**") {
-                return None;
-            }
-        }
+    if !crate::project_priority::patterns_supported(entries) {
+        return None;
     }
     let top = gaps.iter().map(|(_, p)| *p).reduce(f64::max).unwrap_or(0.0);
     let top = if top == 0.0 { 1.0 } else { top };
     let mut out = Vec::new();
     for task in tasks {
         let pairs = map(task)?;
-        // `_migrate` rewrites an old `link`; Python does that.
-        if get(pairs, "link").is_some() {
-            return None;
-        }
         if get(pairs, "status").is_some() && text(pairs, "status") != Some("open") {
             continue;
         }
+        let migrated;
+        let task = if get(pairs, "link").is_some() {
+            migrated = Canon::Map(migrate_rank_link(pairs)?);
+            &migrated
+        } else {
+            task
+        };
+        let pairs = map(task)?;
         let Some(Canon::Str(id)) = get(pairs, "id") else {
             return None;
         };
@@ -806,4 +909,36 @@ pub fn rank(
             })
             .collect(),
     )
+}
+
+/// Read the old single task link in the order used by `priorities._migrate`.
+fn migrate_rank_link(pairs: &[(Canon, Canon)]) -> Option<Vec<(Canon, Canon)>> {
+    let mut task = pairs.to_vec();
+    let old = match get(pairs, "link")? {
+        Canon::Null => String::new(),
+        Canon::Str(old) => old.split_whitespace().collect::<Vec<_>>().join(" "),
+        _ => return None,
+    };
+    task.retain(|(key, _)| key != &s("link"));
+    if old.is_empty() {
+        return Some(task);
+    }
+    let links = match get(pairs, "links") {
+        None | Some(Canon::Null) => &[][..],
+        Some(Canon::List(links)) => links.as_slice(),
+        _ => return None,
+    };
+    let duplicate = links.iter().any(|link| match link {
+        Canon::Str(url) => *url == old,
+        Canon::Map(fields) => text(fields, "url") == Some(old.as_str()),
+        _ => false,
+    });
+    if !duplicate {
+        let first = row(vec![("label", s("")), ("url", s(&crate::chars(&old, 300)))]);
+        let kept = std::iter::once(first)
+            .chain(links.iter().cloned())
+            .collect();
+        set(&mut task, "links", Canon::List(kept));
+    }
+    Some(task)
 }

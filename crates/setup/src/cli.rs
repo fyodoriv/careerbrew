@@ -101,7 +101,8 @@ pub fn cmd_plugin_remove(name: &str, purge_data: bool) -> Result<String> {
     ))
 }
 
-fn python_repr(value: &Value) -> String {
+/// Format a value using the policy display syntax shared with Python.
+pub fn python_repr(value: &Value) -> String {
     match value {
         Value::Null => "None".into(),
         Value::Bool(value) => if *value { "True" } else { "False" }.into(),

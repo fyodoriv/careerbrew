@@ -1,0 +1,47 @@
+[
+  {
+    "path": "/api/daylog/20261120",
+    "status": 200,
+    "answer": "{\"day\": \"20261120\", \"markdown\": \"Saved synthetic Friday\\n\"}"
+  },
+  {
+    "path": "/api/daylog/2026-W47-5",
+    "status": 200,
+    "answer": "{\"day\": \"2026-W47-5\", \"markdown\": \"Saved synthetic Friday\\n\"}"
+  },
+  {
+    "path": "/api/daylog/2026W475",
+    "status": 200,
+    "answer": "{\"day\": \"2026W475\", \"markdown\": \"Saved synthetic Friday\\n\"}"
+  },
+  {
+    "path": "/api/daylog/2026-W47",
+    "status": 200,
+    "answer": "{\"day\": \"2026-W47\", \"markdown\": \"Saved synthetic Monday\\n\"}"
+  },
+  {
+    "path": "/api/daylog/2026W47",
+    "status": 200,
+    "answer": "{\"day\": \"2026W47\", \"markdown\": \"Saved synthetic Monday\\n\"}"
+  },
+  {
+    "path": "/api/daylog/2026%2D11%2D20",
+    "status": 200,
+    "answer": "{\"day\": \"2026-11-20\", \"markdown\": \"Saved synthetic Friday\\n\"}"
+  },
+  {
+    "path": "/api/daylog/%32%30%32%36W476",
+    "status": 200,
+    "answer": "{\"day\": \"2026W476\", \"markdown\": \"Saved synthetic Saturday\\n\"}"
+  },
+  {
+    "path": "/api/daylog/2026-W47-7",
+    "status": 404,
+    "answer": "{\"error\": \"no log kept for 2026-W47-7\"}"
+  },
+  {
+    "path": "/api/daylog/2026-W47-8",
+    "status": 400,
+    "answer": "{\"error\": \"use a date like 2026-10-20\"}"
+  }
+]

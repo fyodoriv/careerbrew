@@ -120,7 +120,7 @@ fn missing_or_wrong_key_cannot_change_the_task_or_append_a_metric() {
         }
         let result =
             common::observe_current(&h, &["work", "done", "t001", "1.5"], &common::Side::Native);
-        assert_eq!(result.code, Some(64));
+        assert_eq!(result.code, Some(2));
         assert!(result.stdout.is_empty() && result.events.is_empty());
         assert_eq!(fs::read(path).unwrap(), before);
         assert!(!h.data.join("metrics.jsonl").exists());
@@ -143,7 +143,7 @@ fn unreadable_metrics_refuse_before_the_first_write() {
     fs::write(&metrics, &sealed).unwrap();
     let result =
         common::observe_current(&h, &["work", "done", "t001", "1.5"], &common::Side::Native);
-    assert_eq!(result.code, Some(64));
+    assert_eq!(result.code, Some(2));
     assert!(result.stdout.is_empty() && result.events.is_empty());
     assert_eq!(fs::read(path).unwrap(), before);
     assert_eq!(fs::read(metrics).unwrap(), sealed);

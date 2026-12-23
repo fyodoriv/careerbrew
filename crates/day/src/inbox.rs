@@ -352,24 +352,37 @@ pub fn suggestion(
         ("why", ctext(&why)),
         ("at", ctext(at)),
     ]);
+    let row = map(row);
+    let (id, item) = stored_plugin_item(&row)?;
+    Ok(Ok(Suggestion { row, id, item }))
+}
+
+/// Rebuild the inbox item from the saved suggestion without altering its text.
+pub fn stored_plugin_item(row: &Canon) -> R<(String, Pairs)> {
+    let word = |name| cstr(row, name).ok_or(Stop::Refuse("invalid saved plugin suggestion"));
+    let plugin = word("plugin")?;
+    let reference = word("ref")?;
+    let what = word("what")?;
+    let origin = word("origin")?;
+    let why = word("why")?;
+    let data = ["plugin", "ref", "what", "accept", "task", "link"]
+        .into_iter()
+        .map(|key| (key, get(row, key).cloned().unwrap_or_else(|| ctext(""))))
+        .collect();
     let id = item_id("plugin", &format!("{plugin}:{reference}"))?;
-    let item = vec![
+    let fields = vec![
         (ctext("id"), ctext(&id)),
         (ctext("type"), ctext("proposal")),
         (ctext("kind"), ctext("plugin")),
-        (ctext("origin"), ctext(&origin)),
+        (ctext("origin"), ctext(origin)),
         (
             ctext("text"),
             ctext(format!("{what} (suggested by plugin {plugin})")),
         ),
-        (ctext("why"), ctext(&why)),
+        (ctext("why"), ctext(why)),
         (ctext("data"), map(data)),
     ];
-    Ok(Ok(Suggestion {
-        row: map(row),
-        id,
-        item,
-    }))
+    Ok((id, fields))
 }
 
 // ---------- the read side ----------
@@ -578,6 +591,13 @@ fn web_bases(store: &Store, root: &Path) -> R<(String, String)> {
     ] {
         rows.extend_from_slice(list(&yaml(store, root, file)?, key)?);
     }
+    if careerbrew_setup::plugins::lock_path(root).exists() {
+        rows = careerbrew_feed::sources::inventory(root)
+            .map_err(|_| Stop::Refuse("an installed plugin source this reader cannot read"))?
+            .iter()
+            .map(careerbrew_setup::value::to_canon)
+            .collect();
+    }
     let (mut jira, mut github) = (String::new(), String::new());
     for c in &rows {
         match cstr(c, "kind") {
@@ -628,8 +648,24 @@ fn group_min(store: &Store, root: &Path) -> R<usize> {
 
 impl Context {
     fn new(store: &Store, root: &Path) -> R<Self> {
-        let ranked = project_priority::entries(root)
-            .map_err(|_| Stop::Refuse("a project_priority setting this reader cannot read"))?;
+        let rank_error = Stop::Refuse("a project_priority setting this reader cannot read");
+        let mut ranked = project_priority::entries(root).map_err(|_| rank_error.clone())?;
+        if careerbrew_setup::plugins::lock_path(root).exists() {
+            let settings = yaml(store, root, "settings.yaml")?;
+            if get(&settings, "project_priority").is_none() {
+                if let Some((priority, _)) = careerbrew_career::strategy::team_layers(root)
+                    .ok_or_else(|| rank_error.clone())?
+                    .remove("project_priority")
+                {
+                    ranked = project_priority::entries_from(&careerbrew_setup::value::from_canon(
+                        &priority,
+                    ));
+                }
+            }
+        }
+        if !project_priority::patterns_supported(&ranked) {
+            return Err(rank_error);
+        }
         let mut tasks = BTreeMap::new();
         for task in list(&yaml(store, root, "work/tasks.yaml")?, "tasks")? {
             if get(task, "link").is_some() {
@@ -1157,11 +1193,16 @@ pub fn open_view(
 /// `inbox.view()`: open items, their groups, and the expired suggestions.
 pub fn view(store: &Store, root: &Path, now: DateTime<Utc>) -> R<Canon> {
     let every = load(store, root)?.1;
-    let (items, grouped) = open_view(store, root, &every, now)?;
+    view_rows(store, root, &every, now)
+}
+
+/// Build the same inbox view from rows a caller has already loaded or changed.
+pub fn view_rows(store: &Store, root: &Path, every: &[Canon], now: DateTime<Utc>) -> R<Canon> {
+    let (items, grouped) = open_view(store, root, every, now)?;
     Ok(map(vec![
         ("inbox", Canon::List(items)),
         ("groups", Canon::List(grouped)),
-        ("expired", Canon::List(expired_items(&every)?)),
+        ("expired", Canon::List(expired_items(every)?)),
     ]))
 }
 
@@ -1227,11 +1268,11 @@ pub struct Plan<'s> {
 }
 
 impl<'s> Plan<'s> {
-    fn open(store: &'s Store<'s>, root: &Path, now: &str) -> R<Self> {
+    fn open(store: &'s Store<'s>, root: &Path) -> R<Self> {
         let mut plan = Plan {
             store,
             root: root.to_path_buf(),
-            now: now.to_owned(),
+            now: String::new(),
             items: Vec::new(),
             tasks: None,
             projects: None,
@@ -1810,6 +1851,20 @@ impl<'s> Plan<'s> {
     }
 
     /// The decided item.
+    /// All inbox rows after the decision, before commit.
+    pub fn items(&self) -> &[Canon] {
+        &self.items
+    }
+
+    /// Whether committing this decision would also rewrite a project.
+    pub fn changes_projects(&self) -> bool {
+        self.projects_changed
+    }
+
+    pub fn decision_stamp(&self) -> &str {
+        &self.now
+    }
+
     pub fn item(&self, id: &str) -> Option<&Canon> {
         self.items.iter().find(|i| cstr(i, "id") == Some(id))
     }
@@ -1866,11 +1921,25 @@ pub fn decide<'s>(
     id: &str,
     action: Action<'_>,
 ) -> R<Plan<'s>> {
+    decide_checked(store, root, || Ok(now.to_owned()), id, action, |_| Ok(()))
+}
+
+/// Decide against the locked inbox after the caller checks the current item.
+pub fn decide_checked<'s>(
+    store: &'s Store<'s>,
+    root: &Path,
+    clock: impl FnOnce() -> R<String>,
+    id: &str,
+    action: Action<'_>,
+    check: impl FnOnce(Option<&Canon>) -> R<()>,
+) -> R<Plan<'s>> {
     // Python checks an empty answer before it takes the inbox lock.
     if matches!(action, Action::Answer(text) if join_words(text).is_empty()) {
         return inbox_error("give an answer".to_owned());
     }
-    let mut plan = Plan::open(store, root, now)?;
+    let mut plan = Plan::open(store, root)?;
+    check(plan.item(id))?;
+    plan.now = clock()?;
     match action {
         Action::Accept => plan.accept(id)?,
         Action::Dismiss => plan.dismiss(id)?,
@@ -1904,7 +1973,33 @@ pub fn decide_group<'s>(
     shown: &[String],
     emit: &mut dyn FnMut(&Event),
 ) -> R<(Group, Result<(), ErrorKind>)> {
-    let mut plan = Plan::open(store, root, now)?;
+    decide_group_checked(
+        store,
+        root,
+        || Ok((now.to_owned(), utc)),
+        group,
+        accept,
+        shown,
+        |_| Ok(()),
+        emit,
+    )
+}
+
+/// Decide the confirmed group members after the caller checks them under the lock.
+#[allow(clippy::too_many_arguments)]
+pub fn decide_group_checked<'s>(
+    store: &'s Store<'s>,
+    root: &Path,
+    clock: impl FnOnce() -> R<(String, DateTime<Utc>)>,
+    group: &str,
+    accept: bool,
+    shown: &[String],
+    check: impl FnOnce(&[&Canon]) -> R<()>,
+    emit: &mut dyn FnMut(&Event),
+) -> R<(Group, Result<(), ErrorKind>)> {
+    let mut plan = Plan::open(store, root)?;
+    let (now, utc) = clock()?;
+    plan.now = now;
     let mut members = Vec::new();
     let mut kinds = Vec::new();
     for item in open_of(store, root, &plan.items, utc)? {
@@ -1936,6 +2031,14 @@ pub fn decide_group<'s>(
             "none of the {count} suggestions you confirmed is still open in group {group}: look again (careerbrew day inbox)"
         ));
     }
+    // A decided row no longer needs a check. Still check open rows the owner
+    // confirmed, including ones that now belong to another group.
+    let current = shown
+        .iter()
+        .filter_map(|id| plan.item(id))
+        .filter(|item| cstr(item, "status") == Some("open"))
+        .collect::<Vec<_>>();
+    check(&current)?;
     // A first pass in memory, so that every refusal comes before any write.
     for id in &members {
         plan.member(id, accept)?;
@@ -1954,7 +2057,7 @@ pub fn decide_group<'s>(
             }
         }
     }
-    let stamp = format!("{group}@{now}");
+    let stamp = format!("{group}@{}", plan.decision_stamp());
     for item in &mut plan.items {
         let member = cstr(item, "id").is_some_and(|id| members.iter().any(|m| m == id));
         if member && matches!(cstr(item, "status"), Some("accepted" | "dismissed")) {

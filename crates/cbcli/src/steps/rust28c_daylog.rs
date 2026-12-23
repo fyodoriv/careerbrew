@@ -2,15 +2,15 @@
 //! with tasks, results, the work feed, evidence and local calendars.
 //!
 //! It refuses (None, Python then runs it) before the first write on every
-//! home `rust28c` refuses for another file or setting, on a ranked project
-//! priority, and on a row only Python can read.
+//! home `rust28c` refuses for another file or setting, and on a row only
+//! Python can read.
 use super::{
     calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, settings,
     week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
 use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
-use careerbrew_projects::{priorities, project_priority, projects};
+use careerbrew_projects::{priorities, projects};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
@@ -22,6 +22,8 @@ pub(in crate::steps) struct Saved {
     pub(in crate::steps) day: Value,
     pub(in crate::steps) text: String,
     pub(in crate::steps) work_days: [bool; 7],
+    pub(in crate::steps) ranked: Vec<Value>,
+    pub(in crate::steps) promotion: (String, String),
     pub(in crate::steps) title: String,
     pub(in crate::steps) via: &'static str,
     pub(in crate::steps) to: String,
@@ -36,6 +38,32 @@ pub(super) fn done_count(day: &Value) -> usize {
             .map(Vec::len)
             .sum()
     })
+}
+
+/// Guard the saved log and its evidence before rebuilding the plan.
+pub(super) fn invalid_log_record(
+    store: &careerbrew_vault::store::Store<'_>,
+    root: &std::path::Path,
+    day: &str,
+) -> Option<&'static str> {
+    use crate::steps::rust16::existing_record;
+    if existing_record(store, &root.join(format!("day/log-{day}.md")), |_| true).is_err() {
+        return Some("the saved day log");
+    }
+    if existing_record(store, &root.join("work/evidence.jsonl"), |text| {
+        text.lines().all(|line| {
+            line.trim().is_empty()
+                || matches!(
+                    careerbrew_vault::json_yaml::json_read(line),
+                    Ok(Canon::Map(_))
+                )
+        })
+    })
+    .is_err()
+    {
+        return Some("the evidence log");
+    }
+    None
 }
 
 /// The data files the log reads besides the ones the planner checks.
@@ -68,9 +96,20 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
     Some(out)
 }
 
-/// Never-read notes tie for oldest. Keep Python's file order and check
-/// every source, including those beyond the five displayed in the log.
-fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
+struct StaleSource {
+    project: String,
+    kind: String,
+    reference: String,
+    age: Option<f64>,
+    limit: u64,
+}
+
+/// Projects keep their file order for tied ages. Reference sources are not stale.
+fn stale_sources(
+    file: &Canon,
+    now: DateTime<FixedOffset>,
+    memory_only: bool,
+) -> Option<Vec<StaleSource>> {
     let Canon::Map(top) = file else { return None };
     let Canon::Map(projects) = careerbrew_day::loader::field(top, "projects")? else {
         return None;
@@ -87,30 +126,101 @@ fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>>
             Some(value) => value.as_u64()?,
         };
         for source in project["sources"].as_array()? {
-            if source["reference"] == true {
+            let explicit = match source.get("reference") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(value.as_bool()?),
+            };
+            if explicit == Some(true) {
                 continue;
             }
-            let path = source["ref"].as_str()?;
-            if source["kind"] != "memory" || path.is_empty() || path.contains("://") {
+            let reference = source["ref"].as_str()?;
+            let kind = source["kind"].as_str()?;
+            if [name.as_str(), kind, reference]
+                .iter()
+                .any(|text| text.contains(['\n', '\r']))
+                || reference.is_empty()
+                || (memory_only && (kind != "memory" || reference.contains("://")))
+            {
                 return None;
             }
-            let (rank, age) = if careerbrew_day::truthy(source.get("checked_at")) {
+            if explicit.is_none() && reference.contains("://") {
+                if !projects::reference_reason(source).is_empty() {
+                    continue;
+                }
+                // An unmarked URL can depend on the plugin's allowed hosts and readers.
+                if kind == "url" {
+                    return None;
+                }
+            }
+            let age = if careerbrew_day::truthy(source.get("checked_at")) {
                 let checked = DateTime::parse_from_rfc3339(source["checked_at"].as_str()?).ok()?;
                 let elapsed = (now - checked).num_microseconds()? as f64 / 1_000_000.0 / 86_400.0;
-                // Compare the exact age. Python only rounds for display and sorting.
                 if elapsed <= limit as f64 {
                     continue;
                 }
-                let days = careerbrew_reports::py_round(elapsed, 1);
-                (days, format!("{days:.1} days"))
+                Some(careerbrew_reports::py_round(elapsed, 1))
             } else {
-                (f64::INFINITY, "ever".to_owned())
+                None
             };
-            notes.push((rank, format!("{name}: memory {path} not read for {age}")));
+            notes.push(StaleSource {
+                project: name.clone(),
+                kind: kind.to_owned(),
+                reference: reference.to_owned(),
+                age,
+                limit,
+            });
         }
     }
-    notes.sort_by(|a, b| b.0.total_cmp(&a.0));
-    Some(notes.into_iter().take(5).map(|(_, line)| line).collect())
+    notes.sort_by(|a, b| {
+        let age = |source: &StaleSource| source.age.unwrap_or(f64::INFINITY);
+        age(b).total_cmp(&age(a))
+    });
+    Some(notes)
+}
+
+/// The day log still uses its memory-source scope.
+fn housekeeping(file: &Canon, now: DateTime<FixedOffset>) -> Option<Vec<String>> {
+    Some(
+        stale_sources(file, now, true)?
+            .into_iter()
+            .take(5)
+            .map(|s| {
+                let age = s
+                    .age
+                    .map_or_else(|| "ever".to_owned(), |days| format!("{days:.1} days"));
+                format!(
+                    "{}: {} {} not read for {age}",
+                    s.project, s.kind, s.reference
+                )
+            })
+            .collect(),
+    )
+}
+
+pub(super) fn stale_warnings(file: Option<&Canon>, now: DateTime<FixedOffset>) -> Option<String> {
+    let Some(file) = file else {
+        return Some(String::new());
+    };
+    let notes = stale_sources(file, now, false)?;
+    let mut output = String::new();
+    for s in notes.iter().take(3) {
+        let age = match s.age {
+            None => "never checked".to_owned(),
+            Some(days) => format!("{}d ago", super::super::rust18::py_g(days)?),
+        };
+        use std::fmt::Write;
+        writeln!(output, "stale: {} {} {} ({age}, limit {}d) -> read it, then careerbrew work project check {} {}", s.project, s.kind, s.reference, s.limit, s.project, s.reference).ok()?;
+    }
+    if notes.len() > 3 {
+        use std::fmt::Write;
+        writeln!(
+            output,
+            "stale: {} more (careerbrew work project list)",
+            notes.len() - 3
+        )
+        .ok()?;
+    }
+    Some(output)
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one
@@ -121,13 +231,41 @@ pub(in crate::steps) fn save_today<T>(
     ctx: &Ctx,
     wall: i64,
     show: bool,
+    web: bool,
     // Files the caller reads or writes itself, which the log reads nothing of.
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    save(ctx, wall, show, web, None, also, check)
+}
+
+/// PM grading has already checked the effective schedule and ladder.
+pub(super) fn save_for_grading<T>(
+    ctx: &Ctx,
+    wall: i64,
+    cfg: careerbrew_day::loader::Cfg,
+    also: &dyn Fn(&str) -> bool,
+    check: impl FnOnce(&Saved) -> Option<T>,
+) -> Option<Option<(Saved, T)>> {
+    save(ctx, wall, false, false, Some(cfg), also, check)
+}
+
+fn save<T>(
+    ctx: &Ctx,
+    wall: i64,
+    show: bool,
+    web: bool,
+    grade_settings: Option<careerbrew_day::loader::Cfg>,
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     // Only `--show` prints the log, and on a terminal Python prints all of it.
     let served = if ctx.terminal() {
         !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    } else if web {
+        super::planner_policy(ctx)?
+    } else if grade_settings.is_some() {
+        super::planner_hidden(ctx)?
     } else {
         hidden_view(ctx)?
     };
@@ -137,7 +275,11 @@ pub(in crate::steps) fn save_today<T>(
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
-    let cfg = settings(&store, root, true)?;
+    let cfg = match grade_settings {
+        Some(cfg) => cfg,
+        None if web => careerbrew_day::loader::web_log_settings(&store, root)?,
+        None => settings(&store, root, true)?,
+    };
     let cfg_days = cfg.inputs.days;
     let today = DayPlan::new(wall);
     let day = today.day.0;
@@ -160,6 +302,7 @@ pub(in crate::steps) fn save_today<T>(
         &now,
     )?;
     let notes = match sources {
+        Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
@@ -183,11 +326,7 @@ pub(in crate::steps) fn save_today<T>(
     let held = before.iter().flatten().map(placed).collect::<Vec<_>>();
     let planned = last.iter().map(placed).collect::<Vec<_>>();
 
-    // The planner places no project bonus, so a ranked project stays Python.
-    let ranked = project_priority::entries(root).ok()?;
-    if !ranked.is_empty() {
-        return None;
-    }
+    let ranked = &planner.inputs.project_priority;
     let events = careerbrew_feed::feed::load(root).ok()?;
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
@@ -210,7 +349,7 @@ pub(in crate::steps) fn save_today<T>(
         links: &log_parts::evidence_links(),
         events: &events,
         originals: &originals,
-        ranked: &ranked,
+        ranked,
         held: &held,
         planned: &planned,
         tasks: &tasks,
@@ -224,10 +363,13 @@ pub(in crate::steps) fn save_today<T>(
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;
+    let (ladder, level) = planner.inputs.promotion_target();
     let saved = Saved {
         day: built,
         text,
         work_days,
+        ranked: ranked.clone(),
+        promotion: (ladder.to_owned(), level.to_owned()),
         title: cfg.title,
         via: cfg.via,
         to: if cfg.via == "slack" {

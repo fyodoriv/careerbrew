@@ -93,17 +93,38 @@ fn link_host(reference: &str) -> Option<String> {
     if !reference.contains("://") {
         return Some(String::new());
     }
-    let rest = reference
-        .strip_prefix("https://")
-        .or_else(|| reference.strip_prefix("http://"))?;
-    let authority = rest.split('/').next()?;
-    let plain = authority
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b".-:_".contains(&b));
-    if !plain || !reference.bytes().all(|b| b.is_ascii_graphic()) {
+    let (scheme, rest) = reference.split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
         return None;
     }
-    Some(authority.split(':').next()?.to_ascii_lowercase())
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if reference
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    if let Some(ip) = authority.strip_prefix('[') {
+        let (host, port) = ip.split_once(']')?;
+        host.parse::<std::net::Ipv6Addr>().ok()?;
+        if !port.is_empty()
+            && !port
+                .strip_prefix(':')
+                .is_some_and(|port| port.bytes().all(|b| b.is_ascii_digit()))
+        {
+            return None;
+        }
+        return Some(host.to_ascii_lowercase());
+    }
+    let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+    if !host
+        .chars()
+        .all(|c| c.is_alphanumeric() || ".-_".contains(c))
+        || !port.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(host.to_lowercase())
 }
 
 /// What the installed plugins change about readers.
@@ -176,11 +197,20 @@ fn local_file(ctx: &Context, kind: &str, reference: &str) -> Option<bool> {
     Some(ctx.root.join(path).is_file())
 }
 
+struct StaleSource {
+    project: String,
+    kind: String,
+    reference: String,
+    age: Option<f64>,
+    limit: i64,
+    reader: &'static str,
+}
+
 /// `projects.stale_sources()`: never checked first, then oldest.
-pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
+fn stale_sources(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<Vec<StaleSource>> {
     let file = read_stored(ctx, "work/projects.yaml", true)?;
     let readers = Readers::load(&careerbrew_setup::plugins::installed().ok()?)?;
-    let mut rows: Vec<(Option<f64>, J)> = Vec::new();
+    let mut rows = Vec::new();
     for (name, project) in projects(&file)? {
         let (Canon::Str(name), Canon::Map(record)) = (name, project) else {
             return None;
@@ -230,28 +260,63 @@ pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
             if age.is_some_and(|age| age <= limit as f64) {
                 continue;
             }
-            let shown = age.map(|age| python_round(age, 1));
-            let row = json::obj(vec![
-                ("project", json::s(name)),
-                ("kind", json::s(kind)),
-                ("ref", json::s(reference)),
-                (
-                    "age_days",
-                    shown.map_or(J::Null, |age| J::Num(python_float(age))),
-                ),
-                ("limit", J::Int(limit)),
-                ("reader", json::s(readers.reader(ctx, kind, reference)?)),
-            ]);
-            rows.push((shown, row));
+            rows.push(StaleSource {
+                project: name.clone(),
+                kind: kind.clone(),
+                reference: reference.clone(),
+                age: age.map(|age| python_round(age, 1)),
+                limit,
+                reader: readers.reader(ctx, kind, reference)?,
+            });
         }
     }
     // A stable sort: ties keep the file's order.
-    rows.sort_by(|(a, _), (b, _)| match (a, b) {
+    rows.sort_by(|a, b| match (a.age, b.age) {
         // As Python: -0.0 and 0.0 are a tie.
-        (Some(a), Some(b)) => b.partial_cmp(a).unwrap_or(Ordering::Equal),
-        _ => a.is_some().cmp(&b.is_some()),
+        (Some(a), Some(b)) => b.partial_cmp(&a).unwrap_or(Ordering::Equal),
+        (a, b) => a.is_some().cmp(&b.is_some()),
     });
-    Some(J::List(rows.into_iter().map(|(_, row)| row).collect()))
+    Some(rows)
+}
+
+pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
+    let rows = stale_sources(ctx, now)?
+        .into_iter()
+        .map(|source| {
+            json::obj(vec![
+                ("project", json::s(source.project)),
+                ("kind", json::s(source.kind)),
+                ("ref", json::s(source.reference)),
+                (
+                    "age_days",
+                    source.age.map_or(J::Null, |age| J::Num(python_float(age))),
+                ),
+                ("limit", J::Int(source.limit)),
+                ("reader", json::s(source.reader)),
+            ])
+        })
+        .collect();
+    Some(J::List(rows))
+}
+
+/// The five oldest sources shown in the day log.
+pub fn day_housekeeping(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<Vec<String>> {
+    Some(
+        stale_sources(ctx, now)?
+            .into_iter()
+            .take(5)
+            .map(|source| {
+                let age = source.age.map_or_else(
+                    || "ever".into(),
+                    |age| format!("{} days", python_float(age)),
+                );
+                format!(
+                    "{}: {} {} not read for {age}",
+                    source.project, source.kind, source.reference
+                )
+            })
+            .collect(),
+    )
 }
 
 // ---------- quarter, year, company ----------
@@ -347,55 +412,26 @@ pub(crate) fn plain_evidence(ctx: &Context) -> Option<()> {
     (queue && long_term).then_some(())
 }
 
-/// The ids `focus.Build` joins to a horizon item: task ids (their links) and
-/// linked task ids (their project). None for a file Python could fail on.
-fn joined_ids(ctx: &Context) -> Option<HashSet<String>> {
-    let mut ids = HashSet::new();
+/// Project names used by `focus._with_projects` in stored order.
+fn joined_projects(ctx: &Context) -> Option<std::collections::BTreeMap<String, String>> {
     let file = read_stored(ctx, "work/projects.yaml", true)?;
-    for (_, project) in projects(&file)? {
-        let Canon::Map(record) = project else {
+    let mut linked = std::collections::BTreeMap::new();
+    for (name, project) in projects(&file)? {
+        let (Canon::Str(name), Canon::Map(record)) = (name, project) else {
             return None;
         };
         match mget(record, "tasks") {
             None => {}
             Some(Canon::List(tasks)) => {
                 for task in tasks {
-                    let Canon::Str(task) = task else {
-                        return None;
-                    };
-                    ids.insert(task.clone());
+                    let Canon::Str(task) = task else { return None };
+                    linked.entry(task.clone()).or_insert_with(|| name.clone());
                 }
             }
             Some(_) => return None,
         }
     }
-    let tasks = from_canon(&read_stored(ctx, "work/tasks.yaml", true)?);
-    let tasks = match tasks.get("tasks") {
-        Some(Value::Array(tasks)) => tasks.as_slice(),
-        None if tasks.is_null() || tasks.is_object() => &[],
-        _ => return None,
-    };
-    for task in tasks {
-        let links = match task.get("links") {
-            None | Some(Value::Null) => true,
-            Some(Value::Array(links)) => links.iter().all(|l| l.is_string() || l.is_object()),
-            Some(_) => false,
-        };
-        if !links {
-            return None;
-        }
-        ids.insert(task.get("id")?.as_str()?.to_owned());
-    }
-    Some(ids)
-}
-
-/// One horizon item.
-fn item(title: String, why: String, id: &str) -> J {
-    json::obj(vec![
-        ("title", json::s(title)),
-        ("why", json::s(why)),
-        ("ref", json::s(id)),
-    ])
+    Some(linked)
 }
 
 /// `horizon`, `ladder` and `company_ladder` of one ladder block.
@@ -410,16 +446,12 @@ pub(crate) fn ladder_block(
     }
     let file = read_stored(ctx, "settings.yaml", true)?;
     let settings = map_or_empty(&file)?;
-    // Team defaults can change the ladder and the level.
-    if mget(settings, "selected_team").is_some()
-        || careerbrew_setup::plugins::installed()
-            .ok()?
-            .iter()
-            .any(|plugin| plugin.manifest.get("team_settings").is_some())
+    let defaults =
+        careerbrew_setup::team_settings::layers(ctx, mget(settings, "selected_team"), false)
+            .ok()?;
+    let chosen = |key, default: &str| match mget(settings, key)
+        .or_else(|| defaults.get(key).map(|(value, _)| value))
     {
-        return None;
-    }
-    let chosen = |key, default: &str| match mget(settings, key) {
         None => Some(default.to_owned()),
         Some(Canon::Str(value)) => Some(value.clone()),
         Some(_) => None,
@@ -427,16 +459,63 @@ pub(crate) fn ladder_block(
     let ladder_id = chosen("ladder", "generic-swe")?;
     let level = chosen("target_level", "senior")?;
     let ladders = promo::ladders().ok()?;
-    let ladder = ladders.get(&ladder_id).filter(|l| plain_ladder(l))?;
+    let failure = |message: String| {
+        let label = match block {
+            "quarter" => "This quarter",
+            "year" => "This year",
+            _ => "This company",
+        };
+        vec![(
+            "horizon",
+            json::obj(vec![
+                ("id", json::s(block)),
+                ("label", json::s(label)),
+                ("items", J::List(Vec::new())),
+                ("empty", json::s(format!("Fix the ladder first: {message}"))),
+            ]),
+        )]
+    };
+    let Some(ladder) = ladders.get(&ladder_id) else {
+        let names = ladders.keys().cloned().collect::<Vec<_>>();
+        return Some(failure(format!(
+            "unknown ladder {ladder_id}; have {}",
+            py::list_repr(&names)
+        )));
+    };
+    let levels = ladder["levels"]
+        .as_array()?
+        .iter()
+        .map(|value| value.as_str().map(str::to_owned))
+        .collect::<Option<Vec<_>>>()?;
+    if !levels.contains(&level) {
+        return Some(failure(format!(
+            "level {level} not in {}",
+            py::list_repr(&levels)
+        )));
+    }
+    plain_ladder(ladder).then_some(())?;
     plain_evidence(ctx)?;
-    let joined = joined_ids(ctx)?;
+    let projects = joined_projects(ctx)?;
+    let context = crate::plan_views::read_task_context(&ctx.root)?;
+    let item = |title: String, why: String, id: &str| {
+        let mut fields = vec![
+            ("title", json::s(title)),
+            ("why", json::s(why)),
+            ("ref", json::s(id)),
+        ];
+        if let Some(project) = projects.get(id) {
+            fields.push(("project", json::s(project)));
+        }
+        crate::plan_views::add_task_context(&context, &mut fields, id)?;
+        Some(json::obj(fields))
+    };
     let asm = promo::assess(&ladder_id, &level, now).ok()?;
     let company = asm.origin.starts_with("plugin:");
     let number = |value: &Value| careerbrew_day::py_str(value);
 
     let gaps = promo::gaps(&asm);
     let in_quarter: Vec<&str> = gaps.iter().take(2).map(|g| g.id.as_str()).collect();
-    let (label, items, empty, refs) = match block {
+    let (label, items, empty) = match block {
         "quarter" => {
             let mut items = Vec::new();
             for gap in gaps.iter().take(2) {
@@ -456,10 +535,10 @@ pub(crate) fn ladder_block(
                     py::percent(gap.coverage),
                     effort.map_or(Some("2".to_owned()), number)?,
                 );
-                items.push(item(format!("{}: {how}", gap.name), why, &gap.id));
+                items.push(item(format!("{}: {how}", gap.name), why, &gap.id)?);
             }
             let empty = format!("Every competency meets the {level} bar: ask your manager to start the promotion process.");
-            ("This quarter", items, empty, in_quarter.clone())
+            ("This quarter", items, empty)
         }
         "year" => {
             let short = |r: &promo::Row| (r.need - r.credit) * r.weight_f;
@@ -488,13 +567,10 @@ pub(crate) fn ladder_block(
                     number(&r.weight)?,
                 );
                 let title = format!("Reach the {level} bar in {}", r.name);
-                items.push(item(title, why, &r.id));
+                items.push(item(title, why, &r.id)?);
             }
             let empty = format!("Beyond this quarter's gaps you meet the {level} bar: pick the next level and set target_level with `careerbrew data edit settings.yaml`.");
-            // Python builds the quarter first, so its ids are joined too.
-            let mut refs = in_quarter.clone();
-            refs.extend(rows.iter().map(|r| r.id.as_str()));
-            ("This year", items, empty, refs)
+            ("This year", items, empty)
         }
         _ => {
             let top = asm.rows.iter().map(|r| r.weight_f).fold(0.0, f64::max);
@@ -535,21 +611,16 @@ pub(crate) fn ladder_block(
                     r.name,
                     py::percent(r.coverage)
                 );
-                items.push(item(title, why, &r.id));
+                items.push(item(title, why, &r.id)?);
             }
             let empty = if company {
                 "Your company ladder has no weighted competencies: add them to the plugin's ladder, then `careerbrew plugin refresh`."
             } else {
                 "Install your company plugin: `careerbrew plugin new <company>`."
             };
-            let refs = rows.iter().map(|r| r.id.as_str()).collect();
-            ("This company", items, empty.to_owned(), refs)
+            ("This company", items, empty.to_owned())
         }
     };
-    // Python adds a project and links to an item that shares a task's id.
-    if refs.iter().any(|id| joined.contains(*id)) {
-        return None;
-    }
     let empty = if items.is_empty() {
         empty
     } else {

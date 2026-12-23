@@ -31,7 +31,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, xtask, transport-repeat, record-steps, proof]
+        options: [all, checks, e2e, native, native-cli, xtask, restic, transport-repeat, record-steps, proof]
         default: all
       suites:
         description: Space-separated Cargo test names for record-steps (e.g. step_one_reader)
@@ -57,6 +57,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
+  restic:
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'restic'
+    name: Restic backup story (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+          python-version: "3.12.16"
+      - name: Run US-08 with a synthetic vault
+        run: |
+          uv sync --locked
+          cargo build --locked -p careerbrew-cli --bin careerbrew-native
+          CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native" bash tests/e2e/us-08-backup.sh
+          cargo test --locked -p careerbrew-cli --test step_rust06 backup_restore
+          cargo test --locked -p careerbrew-cli --test step_rust1278 legacy_restore_matches_recorded_python
+          cargo test --locked -p careerbrew-cli --test cli bare_commands_report_every_required_argument_like_argparse
+          cargo test --locked -p careerbrew-cli --test console_routes every_command_matches_the_console_route_table
+          cargo test --locked -p careerbrew-cli --test parity every_native_routed_command_matches_python_in_every_scenario
+          cargo test --locked -p careerbrew-cli --test parity web_read_actions_match_python
+
   record-steps:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'
     runs-on: ubuntu-24.04
@@ -158,7 +183,7 @@ jobs:
         part:
           - name: checks
             unit_jobs: 4
-            steps: docs python-growth unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs python-growth handover-ledger unit-test-map activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit gate-tests registry public-cards card-code web-types web-lint web-unit web-build
           - name: e2e-1
             select: e2e
             steps: e2e

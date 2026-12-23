@@ -634,6 +634,7 @@ struct Builder {
     error: Option<String>,
     strict_documents: bool,
     editing_settings: bool,
+    settings_allow_float: bool,
     line: usize,
 }
 
@@ -733,7 +734,9 @@ impl MarkedEventReceiver for Builder {
                         Ok(Canon::Str(text))
                     }
                     (Some(_), _) => Err("tags other than !!str are not supported".to_owned()),
-                    (None, TScalarStyle::Plain) if self.editing_settings => resolve_setting(&text),
+                    (None, TScalarStyle::Plain) if self.editing_settings => {
+                        resolve_setting(&text, self.settings_allow_float)
+                    }
                     (None, TScalarStyle::Plain) => resolve(&text),
                     (None, _) => Ok(Canon::Str(text)),
                 };
@@ -814,23 +817,37 @@ pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
 /// `yaml.load(text, Loader=SafeLoader)`: no document is None, more than one
 /// is an error.
 pub fn yaml_read(text: &str) -> Result<Canon, String> {
-    single_document(text, false)
+    single_document(text, false, false)
 }
 
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
 /// parser events so quotes and comments may contain YAML punctuation.
 pub fn settings_for_edit(text: &str) -> Result<Canon, String> {
+    settings_document(text, false)
+}
+
+/// Settings rewrites that can preserve finite decimal values.
+pub fn settings_for_edit_with_decimals(text: &str) -> Result<Canon, String> {
+    settings_document(text, true)
+}
+
+fn settings_document(text: &str, allow_float: bool) -> Result<Canon, String> {
     // PyYAML skips an initial BOM and treats the extra separators as
     // line breaks. The event parser can instead swallow a key in a comment.
     if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return Err("ambiguous separator or byte order mark in settings".into());
     }
-    single_document(text, true)
+    single_document(text, true, allow_float)
 }
 
-fn single_document(text: &str, editing_settings: bool) -> Result<Canon, String> {
+fn single_document(
+    text: &str,
+    editing_settings: bool,
+    settings_allow_float: bool,
+) -> Result<Canon, String> {
     let mut builder = Builder {
         editing_settings,
+        settings_allow_float,
         ..Builder::default()
     };
     Parser::new_from_str(text)
@@ -856,8 +873,9 @@ pub fn yaml_error_line(text: &str) -> Option<usize> {
         .map(|error| error.marker().line())
 }
 
-fn resolve_setting(text: &str) -> Result<Canon, String> {
+fn resolve_setting(text: &str, allow_float: bool) -> Result<Canon, String> {
     match resolve(text)? {
+        Canon::Float(value) if allow_float && value.is_finite() => Ok(Canon::Float(value)),
         Canon::Float(_) | Canon::Date(_) | Canon::DateTime(_) => {
             Err("ambiguous settings scalar".into())
         }

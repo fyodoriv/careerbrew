@@ -215,7 +215,10 @@ pub fn draft_fit(
         let thread = serde_json::from_str::<Value>(&raw)
             .map_err(|_| "could not read the thread file: JSONDecodeError".to_owned())?;
         let thread = drafts::messages(&thread).map_err(|error| error.message)?;
-        let draft = draft_path.map(read_file).transpose()?;
+        let draft = draft_path
+            .map(read_file)
+            .transpose()?
+            .map(|text| text.replace("\r\n", "\n").replace('\r', "\n"));
         drafts::fit(
             &thread,
             draft.as_deref(),

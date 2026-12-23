@@ -98,6 +98,24 @@ fn nested_settings_keep_pyyaml_bytes() {
 }
 
 #[test]
+fn settings_edits_preserve_a_finite_decimal_as_python_does() {
+    strict(NOW);
+    let h = home(false, false, "x: 1.5\n");
+    let args = ["config", "set", "serve_port", "8800"];
+    let direct = common::observe(&h, &args, &Side::Native);
+    assert_eq!(direct.code, Some(0), "{direct:?}");
+    let saved = bytes(&h, "settings.yaml");
+    assert_eq!(saved, b"x: 1.5\nserve_port: 8800\n");
+    // The replay runs without Python. The regular hosted suite compares both
+    // observations and the stored bytes on the same snapshot.
+    if common::repo().join(".venv/bin/python").is_file() {
+        let python = common::observe(&h, &args, &Side::Python);
+        assert_eq!(direct, python);
+        assert_eq!(saved, bytes(&h, "settings.yaml"));
+    }
+}
+
+#[test]
 fn ambiguous_inputs_refuse_before_the_lock() {
     strict(NOW);
     for raw in [
@@ -110,7 +128,6 @@ fn ambiguous_inputs_refuse_before_the_lock() {
         "a: 1 # n\u{2028}b: 2\n",
         "a: 1 # n\u{2029}b: 2\n",
         "x: 0xAF\n",
-        "x: 1.5\n",
         "x: 2026-12-22\n",
         "x: old\nx: new\n",
     ] {

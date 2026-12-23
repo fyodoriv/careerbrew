@@ -151,6 +151,16 @@ fn slack_token(ctx: &Context) -> Option<Option<String>> {
             Some(_) => return None,
         }
     }
+    if careerbrew_setup::plugins::lock_path(&ctx.root).exists() {
+        rows = careerbrew_feed::sources::inventory(&ctx.root)
+            .ok()?
+            .iter()
+            .map(|row| match careerbrew_setup::value::to_canon(row) {
+                Canon::Map(pairs) => Some(pairs),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+    }
     for row in rows {
         let held = |name: &str| {
             row.iter()
@@ -166,6 +176,18 @@ fn slack_token(ctx: &Context) -> Option<Option<String>> {
         }
     }
     Some(None)
+}
+
+/// Validate references with the same resolved ranking used by the work views.
+pub(crate) fn linked_content(text: &str, ranking: &Value) -> Option<bool> {
+    use careerbrew_projects::project_priority;
+    let projects = ranking.as_array()?;
+    if !projects.iter().all(Value::is_string) {
+        return None;
+    }
+    let entries = project_priority::entries_from(ranking);
+    let named = project_priority::ticket_projects(&entries);
+    Some(pm_checks::unlinked_refs_for(text, &named) == 0)
 }
 
 /// Everything before the send, and no way to send. None hands the request to
@@ -198,12 +220,13 @@ pub fn decide(
     if text.is_empty() {
         return refused("the update is empty");
     }
-    // A plugin or a ranked project changes which words are ticket keys, and a
-    // projects file is one the learning step may rewrite differently.
-    for file in ["plugins.lock.json", "work/projects.yaml"] {
-        if ctx.root.join(file).try_exists().ok()? {
-            return None;
-        }
+    // Sending may derive promises in the projects file. Refuse a file whose
+    // records cannot be read before reserving a send.
+    if !careerbrew_projects::projects::load(&ctx.root)
+        .ok()?
+        .is_object()
+    {
+        return None;
     }
     let settings = crate::views::effective_values(ctx)?;
     let value = |name: &str| {
@@ -212,14 +235,8 @@ pub fn decide(
             .find(|(key, _)| key == name)
             .map(|(_, value)| value)
     };
-    if value("project_priority")?
-        .as_array()
-        .is_none_or(|rows| !rows.is_empty())
-    {
-        return None;
-    }
     // Python words the refusal of a reference with no link.
-    if pm_checks::unlinked_refs(text) > 0 {
+    if !linked_content(text, value("project_priority")?)? {
         return None;
     }
     pm_learn::rules(&ctx.root, None).ok()?;
@@ -244,15 +261,24 @@ pub fn decide(
             "Slack is not connected (fix: careerbrew connect slack, with a user token that has chat:write)",
         );
     };
-    let token = secret(&reference)?;
     let day = today(ctx);
-    // Python words the failure of a mark file it cannot read.
     for marked in [&day, &pm_learn::day_before(&day).ok()?] {
-        let marks = pm_learn::send_marks(&ctx.root, marked).ok()?;
-        if !marks.values().all(Value::is_object) {
-            return None;
+        let readable = pm_learn::send_marks(&ctx.root, marked).is_ok_and(|marks| {
+            marks.values().all(|attempts| {
+                attempts
+                    .as_object()
+                    .is_some_and(|attempts| attempts.values().all(Value::is_boolean))
+            })
+        });
+        if !readable {
+            return Some(Err((
+                503,
+                "the PM delivery record is unavailable; check the earlier send before you retry"
+                    .into(),
+            )));
         }
     }
+    let token = secret(&reference)?;
     // `json.dumps`: non-ASCII goes as `\uXXXX`.
     let sent = json::dumps(&json::obj(vec![
         ("channel", json::s(target.as_str())),

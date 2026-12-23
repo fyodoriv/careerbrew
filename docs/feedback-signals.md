@@ -2,6 +2,8 @@
 
 careerbrew stores what you decide, and reads it back so a later decision changes (issue #185). `careerbrew signals [--json]` lists each signal your decisions made and what it changes now; `careerbrew signals reset <kind> <source>` forgets one signal's decisions so far. The reader is `src/careerbrew/signals.py`.
 
+The native reset accepts labels such as `Café` on UTF-8 output. It records the current UTC time, so a decision saved after the reset can count again that same day.
+
 Only decisions from the last 90 days count, so an old run of dismissals fades. One Accept all or Dismiss all counts as one decision, however many rows it decided.
 
 | Your input | Where it is stored | What it changes |
@@ -18,8 +20,11 @@ Only decisions from the last 90 days count, so an old run of dismissals fades. O
 | See the reference solution after three failed tries | `teach/state.json` (`retry_later`) | The exercise comes back in Teach me 3 days after the last try, until you solve it |
 | Rate a Teach me step 2 or lower (twice in 30 days, one step kind) | `teach/feedback.jsonl` | Low-rated card steps move after exercises: Teach me offers the next exercise before due cards |
 | Add a task from the web app, CLI or inbox | `work/tasks.yaml` | Each writer waits for the previous update to finish. The next ID follows the highest numbered task, even when there are gaps. |
+| `careerbrew work impact <id>` | `work/tasks.yaml` and work evidence | Native impact updates keep saved links and accept Unicode text in the recorded result. |
 | `careerbrew work task-set <id> --impact --urgency --hours` | `work/tasks.yaml` | An accepted task starts at impact 3, urgency 3, 1 hour; your grade replaces it, and the ranks and the plan use it |
 | Finish a task with actual hours (`work done <id> <hours>`) | `metrics.jsonl` (`estimate_ratio` with the task and its source) | The plan uses the project's median ratio once it has 3 measured tasks. It falls back to the task source's median with 3 measured tasks, then to everyone's median. |
+
+If a task write reports damaged task records, an invalid inbox lock or damaged estimate metrics, check the named file or restore a known good copy before retrying. Native task proposals stage their inbox item before replacing the task list. Native task completion with hours stages its estimate metric before replacing the task list.
 | Accept a suggestion to mark a task done from the inbox or a notification | `work/tasks.yaml` (status and completion date) | Closes the task. Accepting records no actual hours and adds no calibration sample. |
 | Snooze a notification | `day/notifications.json` (`snoozes`) | 3 snoozes of one kind (a DM, a mention, a suggestion kind) in 14 days lower that kind's priority by one |
 | A note on an approval decision | `approvals.json` (`note`) | Standing guidance: `careerbrew approvals request` prints your last notes to the agent before it asks again; `careerbrew approvals guidance` lists them. A malformed `approvals.json` (a record that is not an object, a missing `id`, `status`, `title` or `at`, an unknown status, a decision without `decided_at`, or a duplicate id) is refused: the command prints an error that names only the shape and record index, and exits 2. |

@@ -1,6 +1,8 @@
 //! Which files are sealed, through the native binary (issue #423): research
 //! logs, replay checkouts, a missing key and the checkup warning.
 //! Synthetic data only.
+mod common;
+
 use careerbrew_vault::{atomic::StoreError, canon::Canon, store::Store};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,8 +45,18 @@ impl Home {
 
     /// `run` for the careerbrew checkout at `repo`.
     fn run_in(&self, repo: &Path, args: &[&str]) -> (Option<i32>, String) {
-        let done = Command::new(BIN)
+        let done = self
+            .command_in(Command::new(BIN), repo)
             .args(args)
+            .output()
+            .unwrap();
+        let mut text = String::from_utf8_lossy(&done.stdout).into_owned();
+        text.push_str(&String::from_utf8_lossy(&done.stderr));
+        (done.status.code(), text)
+    }
+
+    fn command_in(&self, mut command: Command, repo: &Path) -> Command {
+        command
             .current_dir(repo)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -55,12 +67,8 @@ impl Home {
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
             .env("TZ", "UTC")
-            .env("DO_NOT_TRACK", "1")
-            .output()
-            .unwrap();
-        let mut text = String::from_utf8_lossy(&done.stdout).into_owned();
-        text.push_str(&String::from_utf8_lossy(&done.stderr));
-        (done.status.code(), text)
+            .env("DO_NOT_TRACK", "1");
+        command
     }
 
     fn ok(&self, args: &[&str]) -> String {
@@ -290,11 +298,41 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
     )
     .unwrap();
     std::fs::remove_file(&home.key).unwrap();
-    // Exit 64: native hands the run over and writes nothing.
-    let (code, text) = home.run(&["data", "decrypt", "--yes"]);
-    assert_eq!(code, Some(64), "{text}");
-    assert!(!home.key.exists());
-    assert!(sealed(&head));
+    let before = std::fs::read(&head).unwrap();
+    let repo = common::repo();
+    let observe = |command, python| {
+        let mut files = Vec::new();
+        common::walk(&home.root, &home.root, &mut files);
+        files.sort();
+        let log = home.root.join("logs/events.jsonl");
+        let mut command = home.command_in(command, &repo);
+        if python {
+            command.env("CAREERBREW_NATIVE", "off");
+        }
+        let out = command
+            .args(["data", "decrypt", "--yes"])
+            .env("CAREERBREW_EVENTS", "on")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("restore the key"));
+        assert_eq!(std::fs::read(&head).unwrap(), before);
+        assert!(!home.key.exists());
+        let events: Vec<_> = std::fs::read_to_string(&log)
+            .unwrap()
+            .lines()
+            .map(common::normalize)
+            .collect();
+        std::fs::remove_file(log).unwrap();
+        let mut after = Vec::new();
+        common::walk(&home.root, &home.root, &mut after);
+        after.sort();
+        assert_eq!(after, files);
+        (out.stdout, out.stderr, events)
+    };
+    let mut python = Command::new(repo.join(".venv/bin/python"));
+    python.args(["-m", "careerbrew"]);
+    assert_eq!(observe(Command::new(BIN), false), observe(python, true));
 }
 
 /// A checkout with a built web app and nothing to scan, so that the only
@@ -361,10 +399,9 @@ fn checkup_reports_plaintext_only_when_encryption_is_on() {
     }
 }
 
-/// The store can only compare the text of a path that does not exist yet,
-/// so a folder it could misread goes to Python before any write.
+/// A folder alias that resolves inside the vault must still seal the log.
 #[test]
-fn a_folder_with_dot_dot_or_a_symlink_writes_no_log() {
+fn existing_folder_aliases_keep_the_log_sealed() {
     let home = home();
     let notes = home.root.join("work/notes");
     std::fs::create_dir_all(&notes).unwrap();
@@ -372,16 +409,53 @@ fn a_folder_with_dot_dot_or_a_symlink_writes_no_log() {
     let link = home.base.join("link");
     std::os::unix::fs::symlink(&notes, &link).unwrap();
     let dotted = format!("{}/work/../work/notes/", home.root.display());
-    for path in [dotted, format!("{}/", link.display())] {
-        for args in [
-            ["work", "project", "memory", "synthetic", path.as_str()].as_slice(),
-            &["work", "project", "add", "other", "--memory", path.as_str()],
-        ] {
-            let (code, text) = home.run(args);
-            assert_eq!(code, Some(64), "{args:?}: {text}");
-        }
+    home.ok(&["work", "project", "memory", "synthetic", &dotted]);
+    home.ok(&[
+        "work",
+        "project",
+        "add",
+        "other",
+        "--memory",
+        link.to_str().unwrap(),
+    ]);
+
+    for name in ["synthetic", "other"] {
+        let file = notes.join(format!("{name}-research-log.md"));
+        assert!(sealed(&file), "{name}");
+        assert!(home
+            .read(&file)
+            .starts_with(&format!("# {name} research log\n")));
     }
-    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
+    assert_eq!(
+        home.memory_of("synthetic"),
+        format!("{dotted}synthetic-research-log.md")
+    );
+    assert_eq!(
+        home.memory_of("other"),
+        format!("{}/other-research-log.md", link.display())
+    );
+}
+
+/// The missing target of a folder symlink must not be created by Rust.
+#[test]
+fn a_dangling_folder_alias_leaves_the_project_and_target_unwritten() {
+    let home = home();
+    home.ok(&["work", "project", "add", "synthetic"]);
+    let target = home.root.join("work/missing");
+    let link = home.base.join("link");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let folder = format!("{}/", link.display());
+    let records = home.root.join("work/projects.yaml");
+    let before = std::fs::read(&records).unwrap();
+    for args in [
+        &["work", "project", "memory", "synthetic", &folder][..],
+        &["work", "project", "add", "other", "--memory", &folder],
+    ] {
+        let (code, text) = home.run(args);
+        assert_eq!(code, Some(64), "{args:?}: {text}");
+    }
+    assert_eq!(std::fs::read(&records).unwrap(), before);
+    assert!(!target.exists());
 }
 
 /// A relative folder belongs to Python. The checkout is the working folder,

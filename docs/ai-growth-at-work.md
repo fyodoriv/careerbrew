@@ -9,6 +9,9 @@ This works on a corporate machine.
 cd ~/apps/careerbrew && git pull --ff-only && scripts/install.sh && scripts/doctor.sh
 ```
 
+The last check can say `FAIL claude CLI installed; local auth: needs login`.
+Sign in with `claude` if you use Claude Code there. If you use only Codex, that line does not stop `/work`.
+
 Agree the study time with your manager first. Lessons use paid time.
 
 ## 2. Set the goal
@@ -21,6 +24,10 @@ careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai enginee
 
 `--minutes` is your lesson time per work day.
 
+Do you have another goal with a date? Then the answer starts with `goal added to the queue`. Keep both goals:
+on a corporate machine the growth goal drives your lessons from any place in the queue.
+`careerbrew goals show` still puts the arrow on the other goal. `careerbrew work growth` shows that the growth goal works.
+
 ## 3. Run `/work`
 
 Run `/work` in your agent, as on any day.
@@ -28,6 +35,8 @@ It opens one session named `AI lessons` and keeps it all day.
 Each step is short: a lesson, an exercise, a card or a drill.
 You give the answers. The agent never answers for you.
 `/work teach` starts the lesson at any time.
+You get one drill a week. After the last AI exercise you get one a day, through all of system design.
+A repeat and a new drill take turns. No other subject starts.
 
 ## 4. The three morning lines
 

@@ -72,7 +72,237 @@ fn terminal_questions_and_team_match_python() {
     );
     let json = ["day", "question", "recheck", "--json"];
     common::assert_same_tty(&empty, &json, "empty recheck JSON");
-    common::native_tty_refusal(&home, &json, "full JSON keeps stored key order");
+    common::assert_same_tty(&home, &json, "owner JSON keeps stored key order");
+    assert!(common::native_terminal(&home, &json)
+        .stdout
+        .contains("review quillstone today?"));
+}
+
+#[test]
+fn day_results_shows_titles_with_minute_precision_timestamps() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-minute-timestamps",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "day/2026-11-20.jsonl",
+                concat!(
+                    r#"{"kind":"pr","id":"later","title":"Later","at":"2026-11-20T10:10+00:00"}"#,
+                    "\n",
+                    r#"{"kind":"pr","id":"earlier","title":"Earlier","at":"2026-11-20T08:30Z"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show"];
+    common::assert_same_tty(&home, &args, "minute precision result clocks");
+    let report = common::native_terminal(&home, &args);
+    assert!(
+        report
+            .stdout
+            .contains("- 08:30 [pr] Earlier\n- 10:10 [pr] Later"),
+        "{}",
+        report.stdout,
+    );
+}
+
+#[test]
+fn day_results_orders_the_first_occurrence_of_an_ambiguous_local_time() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-repeated-hour",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/New_York\n"),
+            (
+                "day/2026-11-01.jsonl",
+                concat!(
+                    r#"{"kind":"note","id":"second","title":"Second occurrence\nMore detail","at":"2026-11-01 01:05:00-0500"}"#,
+                    "\n",
+                    r#"{"kind":"note","id":"first","title":"First occurrence","at":"2026-11-01T01:30:00"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show", "--date", "2026-11-01"];
+    common::assert_same_tty(&home, &args, "repeated local hour");
+    assert!(common::native_terminal(&home, &args).stdout.contains(
+        "- 01:30 [note] First occurrence\n- 01:05 [note] Second occurrence\nMore detail"
+    ));
+}
+
+#[test]
+fn day_results_keep_gap_wall_time_and_windows_line_endings() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-gap-and-crlf",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "day/2026-03-08.jsonl",
+                concat!(
+                    r#"{"kind":"note","id":"gap","title":"Synthetic note\r\nSecond line","at":"2026-03-08T02:30:00"}"#,
+                    "\n",
+                    r#"{"kind":"note","id":"aware","title":"Earlier instant","at":"2026-03-08T07:15:00+00:00"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show", "--date", "2026-03-08"];
+    common::assert_same_tty(
+        &home,
+        &args,
+        "result with a local gap and a Windows line end",
+    );
+    let shown = common::native_terminal(&home, &args).stdout;
+    let early = shown.find("- 03:15 [note] Earlier instant").unwrap();
+    let gap = shown.find("- 02:30 [note] Synthetic note").unwrap();
+    assert!(early < gap && shown.contains("Second line"));
+}
+
+#[test]
+fn day_pm_sent_expands_a_home_relative_file() {
+    strict(NOW);
+    let home = prepare_setup(&EMPTY);
+    let snapshot_home = home
+        .home
+        .parent()
+        .unwrap()
+        .with_file_name("snap")
+        .join("home");
+    std::fs::write(
+        snapshot_home.join("sent.txt"),
+        "Tomorrow\n- Synthetic follow-up\n",
+    )
+    .unwrap();
+    common::assert_same(
+        &home,
+        &["day", "pm-sent", "~/sent.txt"],
+        true,
+        "home-relative sent PM update",
+    );
+}
+
+#[test]
+fn a_business_reading_plugin_can_show_saved_questions_and_results() {
+    strict(NOW);
+    const PLUGIN: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
+    let asks = prepare_setup(&Setup {
+        id: "plugin-owner-questions",
+        cli: PLUGIN,
+        files: QUESTIONS.files,
+    });
+    let args = ["day", "question", "recheck", "--json"];
+    let (out, _) = common::compare_live(&asks, &args, true, "plugin-visible questions");
+    assert!(out.stdout.contains("review quillstone today?"));
+
+    let results = prepare_setup(&Setup {
+        id: "plugin-owner-results",
+        cli: PLUGIN,
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "day/2026-11-20.jsonl",
+                r#"{"kind":"note","id":"sample","title":"Synthetic result","at":"2026-11-20T08:30:00+00:00"}"#,
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show"];
+    let (out, _) = common::compare_live(&results, &args, true, "plugin-visible results");
+    assert!(out.stdout.contains("- 08:30 [note] Synthetic result"));
+
+    let sessions = prepare_setup(&Setup {
+        id: "plugin-owner-sessions",
+        cli: PLUGIN,
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","project":"synthetic","day":"2026-11-20","started":"2026-11-20T08:30:00+00:00","ended":"","handoff":"Synthetic session"}],"claims":[]}"#,
+            ),
+        ],
+    });
+    let args = ["work", "session", "list", "--json"];
+    let (out, _) = common::compare_live(&sessions, &args, true, "plugin-visible sessions");
+    assert!(out.stdout.contains("Synthetic session"));
+}
+
+#[test]
+fn a_day_row_can_carry_verification_and_extra_fields() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "day-row-extra",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[{"step":"/careerbrew","status":"done","at":"2026-11-20T08:30:00+00:00","verify":"pass","note":{"source":"synthetic"}}],"handled":{}}"#,
+            ),
+        ],
+    });
+    for args in [&["day", "check", "--json"][..], &["day", "render"]] {
+        common::assert_same(&home, args, true, "saved verification and extra fields");
+    }
+}
+
+#[test]
+fn an_interrupted_end_reuses_the_saved_claim() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "interrupted-end",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"end":{"at":"2026-11-20T08:30+00:00","by":"owner"}}"#,
+            ),
+        ],
+    });
+    for args in [&["day", "end"][..], &["day", "end", "--json"]] {
+        let (out, _) = common::compare_live(&home, args, true, "interrupted end");
+        assert!(out.stdout.contains("already"));
+    }
+}
+
+#[test]
+fn interrupted_end_json_reports_running_loops() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "interrupted-end-with-loops",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"end":{"at":"2026-11-20T08:30+00:00","by":"owner"}}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"monitor","id":"synth-monitor","step":"/careerbrew","day":"2026-11-20","started":"2026-11-20T08:10+00:00","stopped":""}]}"#,
+            ),
+        ],
+    });
+    let args = ["day", "end", "--json"];
+    let (out, _) = common::compare_live(&home, &args, true, "interrupt with a running loop");
+    assert_eq!(out.code, Some(1));
+    let saved: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(saved["loops"]["running"][0]["id"], "synth-monitor");
 }
 
 fn checked_pair(home: &Home, side: Side) -> Observed {

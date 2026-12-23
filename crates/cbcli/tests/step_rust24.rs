@@ -284,12 +284,12 @@ fn work_project_list_matches_python() {
         );
     }
     let with_projects = projects_home("list-projects");
-    refused(
+    same(
         &with_projects,
         &["work", "project", "list"],
         "work.project.list with projects",
     );
-    refused(
+    same(
         &with_projects,
         &["work", "project", "list", "--status", "inactive"],
         "work.project.list inactive with projects",
@@ -310,6 +310,12 @@ fn work_project_rules_matches_python() {
         &["work", "project", "rules", "alpha", "--json"],
         "work.project.rules hidden json",
     );
+    for args in [
+        &["work", "project", "rules", "alpha"][..],
+        &["work", "project", "rules", "alpha", "--json"],
+    ] {
+        assert_same_tty(&home, args, "owner reads standing rules");
+    }
     same(
         &home,
         &["work", "project", "rules", "beta"],
@@ -774,7 +780,7 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "remove", "beta", "--yes"],
         "work.project.remove real delete",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "archive", "prepper"],
         "open prep gates stay with Python",
@@ -817,7 +823,7 @@ fn work_project_quiz_and_gate_match_python() {
     };
     same(&home, &quiz("nope"), "work.project.quiz unknown");
     same(&home, &quiz("alpha"), "work.project.quiz not prep");
-    refused(&home, &quiz("prepper"), "work.project.quiz real write");
+    same(&home, &quiz("prepper"), "work.project.quiz real write");
     same(
         &home,
         &["work", "project", "gate", "nope", "tool"],
@@ -828,10 +834,24 @@ fn work_project_quiz_and_gate_match_python() {
         &["work", "project", "gate", "beta", "questions"],
         "work.project.gate not prep",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "gate", "prepper", "tool"],
         "work.project.gate real write",
+    );
+    let linked = shown_home(
+        "prep-existing-marks",
+        "projects:\n  prepper:\n    kind: prep\n    event_on: '2026-12-31'\n    sources: [{kind: doc, ref: notes.md}]\n    gates: {tool: '2026-11-18T12:00:00+00:00'}\n    quizzes: [{at: '2026-11-18T12:00:00+00:00', asked: 2, missed: 1}]\n",
+    );
+    same(
+        &linked,
+        &quiz("prepper"),
+        "requiz a prep project with saved sources",
+    );
+    same(
+        &linked,
+        &["work", "project", "gate", "prepper", "links", "notes.md"],
+        "mark a saved prep source read",
     );
 }
 
@@ -1097,13 +1117,10 @@ fn work_project_add_and_check_write_as_python() {
     let native = added(&home, file, &Side::Native);
     assert_eq!(native.0, Some(0), "{file:?}");
     assert_eq!(native, python, "{file:?}");
-    // Python saves this with a random id, so only the refusal is checked.
     let prep = &["work", "project", "add", "zeta", "--kind", "prep"];
-    let direct = observe(&home, prep, &Side::Native);
-    assert_eq!(direct.code, Some(64), "{prep:?}");
-    assert!(
-        direct.stdout.is_empty() && direct.events.is_empty(),
-        "{prep:?}"
+    assert_eq!(
+        added(&home, prep, &Side::Native),
+        added(&home, prep, &Side::Python)
     );
     let sourced = prepare_setup(&Setup {
         id: "check-write",
@@ -1132,11 +1149,31 @@ fn work_project_add_and_check_write_as_python() {
     ] {
         same(&sourced, args, "work.project.check");
     }
-    refused(
-        &sourced,
-        &["work", "project", "check", "alpha", "synthetic-three"],
-        "work.project.check an unknown ref may be an alias",
-    );
+    for args in [
+        &["work", "project", "check", "alpha", "./synthetic-three"][..],
+        &[
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "./synthetic-three",
+            "--since",
+        ],
+        &[
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "./synthetic-two",
+            "--since",
+        ],
+    ] {
+        same(
+            &sourced,
+            args,
+            "work.project.check selects saved references",
+        );
+    }
 }
 
 const WATCH_URL: &str = "https://example.com/doc?q='abc'&version=1";
@@ -1542,8 +1579,8 @@ fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
         assert!(row["latest_update"].get("text").is_none());
     }
     let all = ["work", "project", "list", "--all", "--json"];
-    assert_refused_unwritten(&home, &all, "all projects");
-    assert_refused_tty(&home, &["work", "project", "list", "--json"], "owner list");
+    same(&home, &all, "all projects");
+    assert_same_tty(&home, &["work", "project", "list", "--json"], "owner list");
 }
 
 #[test]
@@ -1554,9 +1591,7 @@ fn inactive_watch_list_leaves_the_active_project_out() {
         files:&[ZONE,PLAIN,("work/projects.yaml","projects:\n  waiting: {status: inactive, sources: []}\n  demo: {status: active, sources: []}\n")],
     });
     let inactive = ["work", "project", "list", "--status", "inactive", "--json"];
-    assert_refused_unwritten(&home, &inactive, "inactive projects");
-    let (seen, served) = compare_live(&home, &inactive, false, "inactive projects");
-    assert!(!served);
+    let (seen, _) = compare_live(&home, &inactive, true, "inactive projects");
     assert_eq!(seen.code, Some(0));
     let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(rows.len(), 1);
@@ -1564,7 +1599,7 @@ fn inactive_watch_list_leaves_the_active_project_out() {
 }
 
 #[test]
-fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
+fn the_watch_list_preserves_prep_gates() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "watch-prep",
@@ -1579,9 +1614,7 @@ fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
         ],
     });
     let args = ["work", "project", "list", "--json"];
-    assert_refused_unwritten(&home, &args, "prep gates");
-    let (seen, served) = compare_live(&home, &args, false, "prep gates on a pipe");
-    assert!(!served);
+    let (seen, _) = compare_live(&home, &args, true, "prep gates on a pipe");
     assert_eq!(seen.code, Some(0), "{seen:?}");
     let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(rows.len(), 1);
@@ -1722,15 +1755,15 @@ fn project_since_reports_only_what_the_saved_rows_can_answer() {
         "host policy",
     );
     native_tty_refusal(&home, &all, "a terminal can read the checked repo");
-    assert_refused_unwritten(
+    same(
         &home,
         &["work", "project", "check", "local", "--since"],
-        "local change time",
+        "missing document and no allowed live reader",
     );
-    assert_refused_unwritten(
+    same(
         &home,
         &["work", "project", "check", "alpha", "other", "--since"],
-        "possible alias",
+        "unresolved source selector",
     );
 }
 
@@ -1977,7 +2010,7 @@ fn work_project_reference_matches_python() {
         &["work", "project", "reference", "nope", "x"],
         "work.project.reference unknown project",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "reference", "alpha", "no-such-ref"],
         "work.project.reference no literal match",
@@ -2022,7 +2055,7 @@ fn work_project_memory_matches_python() {
         ),
         ("~/synthetic.md", "work.project.memory home path"),
     ] {
-        refused(&home, &["work", "project", "memory", "gamma", path], label);
+        same(&home, &["work", "project", "memory", "gamma", path], label);
     }
     // A folder gets the research log: the same answer and the same bytes.
     let notes = tempfile::tempdir().unwrap();
@@ -2089,16 +2122,44 @@ fn work_project_set_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &["work", "project", "set", "beta", "--parent", "alpha"],
         "work.project.set parent",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "set", "beta", "--link", "gamma"],
         "work.project.set link",
     );
+    for args in [
+        &[
+            "work",
+            "project",
+            "set",
+            "beta",
+            "--kind",
+            "prep",
+            "--event-on",
+            "2026-12-03",
+        ][..],
+        &["work", "project", "set", "gamma", "--parent", "none"],
+        &["work", "project", "set", "beta", "--unlink", "alpha"],
+        &["work", "project", "set", "beta", "--unlink", "gamma"],
+        &["work", "project", "set", "beta", "--parent", "missing"],
+        &[
+            "work",
+            "project",
+            "set",
+            "gamma",
+            "--kind",
+            "prep",
+            "--event-on",
+            "2026-12-03T14:25",
+        ],
+    ] {
+        same(&home, args, "routine project metadata");
+    }
 }
 
 #[test]
@@ -2147,7 +2208,7 @@ fn work_project_explain_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &["work", "project", "explain", "alpha"],
         "work.project.explain project with sources",
@@ -2588,12 +2649,19 @@ fn work_project_add_errors_match_python() {
 }
 
 #[test]
-fn work_project_add_refuses_what_it_cannot_prove() {
+fn work_project_add_normalizes_timed_prep_dates() {
     strict(NOW);
-    let home = projects_home("add-refusals");
-    refused(
-        &home,
-        &[
+    let home = prepare_setup(&Setup {
+        id: "add-prep-dates",
+        cli: PROJECTS,
+        files: &[ZONE, PLAIN],
+    });
+    for (date, saved) in [
+        ("2026-12-01", "2026-12-01"),
+        ("2026-12-01T09:00", "2026-12-01T09:00"),
+        ("20261203T14:25", "2026-12-03T14:25"),
+    ] {
+        let args = [
             "work",
             "project",
             "add",
@@ -2601,24 +2669,16 @@ fn work_project_add_refuses_what_it_cannot_prove() {
             "--kind",
             "prep",
             "--event-on",
-            "2026-12-01",
-        ],
-        "work.project.add prep success",
-    );
-    refused(
-        &home,
-        &[
-            "work",
-            "project",
-            "add",
-            "gamma",
-            "--kind",
-            "prep",
-            "--event-on",
-            "2026-12-01T09:00",
-        ],
-        "work.project.add timed prep",
-    );
+            date,
+        ];
+        let native = added(&home, &args, &Side::Native);
+        assert_eq!(native.0, Some(0));
+        assert!(
+            native.3.contains(&format!("event_on: '{saved}'"))
+                || native.3.contains(&format!("event_on: {saved}"))
+        );
+        assert_eq!(native, added(&home, &args, &Side::Python));
+    }
     same(
         &home,
         &[
@@ -2638,6 +2698,34 @@ fn work_project_add_refuses_what_it_cannot_prove() {
             "2026-W01-1",
         ],
         "work.project.add week date",
+    );
+    for date in ["20261203", "2026-W49-4T14:25"] {
+        assert_refused_unwritten(
+            &home,
+            &[
+                "work",
+                "project",
+                "add",
+                "gamma",
+                "--kind",
+                "prep",
+                "--event-on",
+                date,
+            ],
+            "nonstandard date before any write",
+        );
+    }
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "set",
+            "prepper",
+            "--event-on",
+            "20261203T14:25",
+        ],
+        "edit a compact timed date",
     );
 }
 
@@ -2754,7 +2842,7 @@ fn work_project_show_prints_the_owners_form_on_a_terminal() {
 }
 
 #[test]
-fn work_project_show_on_a_terminal_refuses_with_a_plugin() {
+fn work_project_show_on_a_terminal_with_a_plugin() {
     strict(NOW);
     let plugin = prepare_setup(&Setup {
         id: "show-tty-plugin",
@@ -2765,27 +2853,40 @@ fn work_project_show_on_a_terminal_refuses_with_a_plugin() {
             ("work/tasks.yaml", SHOWN_TASKS),
         ],
     });
-    assert_refused_tty(&plugin, &["work", "project", "show", "alpha"], "plugin");
+    assert_same_tty(&plugin, &["work", "project", "show", "alpha"], "plugin");
 }
 
 #[test]
-fn work_project_show_defers_only_for_a_matching_agent_reader() {
+fn work_project_show_names_the_matching_agent_reader() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "show-agent-reader",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
-        files: &[
-            ZONE,
-            PLAIN,
-            ("work/projects.yaml", SHOWN),
-            ("work/tasks.yaml", SHOWN_TASKS),
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-policy-1249"],
+            &["work", "project", "add", "alpha"],
+            &["work", "project", "add", "beta"],
+            &[
+                "work",
+                "project",
+                "source",
+                "alpha",
+                "repo",
+                "example/synthetic",
+            ],
         ],
+        files: &[ZONE, PLAIN],
     });
-    refused(
+    let (seen, _) = compare_live(
         &home,
         &["work", "project", "show", "alpha"],
+        true,
         "plugin reads the repo source",
     );
+    assert!(seen.stdout.contains("read by agent"), "{seen:?}");
+    assert!(seen.stdout.contains("never checked"));
+    assert!(seen.stdout.contains(
+        "read it with the agent's own tools, then careerbrew work project check alpha example/synthetic"
+    ));
     same(
         &home,
         &["work", "project", "show", "beta"],
@@ -2794,10 +2895,26 @@ fn work_project_show_defers_only_for_a_matching_agent_reader() {
 }
 
 #[test]
+fn work_project_show_reports_a_missing_tasks_key_like_python() {
+    strict(NOW);
+    let home = shown_home(
+        "show-missing-tasks",
+        "projects: {alpha: {sources: [{kind: repo, ref: example/synthetic}]}}\n",
+    );
+    let args = ["work", "project", "show", "alpha"];
+    let path = home.data.join("work/projects.yaml");
+    let before = std::fs::read(&path).unwrap();
+    let (seen, _) = compare_live(&home, &args, true, "missing project tasks list");
+    assert_eq!(seen.code, Some(2));
+    assert_eq!(seen.stdout, "error: 'tasks'\n");
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
 fn work_project_show_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("show-refusals");
-    refused(
+    same(
         &home,
         &["work", "project", "show", "prepper"],
         "work.project.show prep project",
@@ -2806,7 +2923,7 @@ fn work_project_show_refuses_what_it_cannot_prove() {
         "show-link",
         "projects:\n  alpha:\n    sources:\n    - kind: url\n      ref: https://example.test/a\n      checked_at: null\n    tasks: []\n",
     );
-    refused(
+    same(
         &linked,
         &["work", "project", "show", "alpha"],
         "work.project.show a link ref",
@@ -2815,7 +2932,7 @@ fn work_project_show_refuses_what_it_cannot_prove() {
         "show-odd-age",
         "projects:\n  alpha:\n    sources:\n    - kind: repo\n      ref: example/synthetic\n      checked_at: '2026-11-19T08:59:00+00:00'\n    tasks: []\n",
     );
-    refused(
+    same(
         &odd_age,
         &["work", "project", "show", "alpha"],
         "work.project.show an age between tenths",
@@ -3203,6 +3320,72 @@ fn signals_refuses_what_it_cannot_prove() {
     });
     plant(&unpinned, "day/inbox.json", &signal_inbox());
     refused(&unpinned, &["signals"], "signals with no pinned zone");
+}
+
+#[test]
+fn signals_reset_on_the_real_clock_matches_python() {
+    strict(NOW);
+    let mut home = signals_home("signals-real-clock", false, true);
+    common::with_env(&mut home, "CAREERBREW_NOW", "");
+    let decided = (chrono::Utc::now() - chrono::Duration::minutes(1))
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let item = signal_item(
+        "p1",
+        "plugin",
+        "dismissed",
+        &decided,
+        ", \"origin\": \"plugin:alpha\"",
+    );
+    plant(&home, "day/inbox.json", &format!(r#"{{"items":[{item}]}}"#));
+    for (args, relative, field) in [
+        (
+            ["signals", "reset", "cut", "Alpha"],
+            "day/pm-resets.json",
+            "/alpha",
+        ),
+        (
+            ["signals", "reset", "plugin", "plugin:alpha"],
+            "day/signal-resets.json",
+            "/resets/plugin|plugin:alpha",
+        ),
+    ] {
+        let measure = |side| {
+            let before = chrono::Utc::now().timestamp();
+            let mut result = observe(&home, &args, &side);
+            let after = chrono::Utc::now().timestamp();
+            assert_eq!(result.code, Some(0), "{result:?}");
+            let mut saved: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(home.data.join(relative)).unwrap()).unwrap();
+            let field = saved.pointer_mut(field).unwrap();
+            let stamp = chrono::DateTime::parse_from_rfc3339(field.as_str().unwrap()).unwrap();
+            assert_eq!(stamp.offset().local_minus_utc(), 0);
+            assert!((before..=after).contains(&stamp.timestamp()));
+            *field = "invocation time".into();
+            let prefix = format!("{relative} ");
+            result.files.retain(|file| !file.starts_with(&prefix));
+            (result, saved)
+        };
+        assert_eq!(measure(Side::Native), measure(Side::Python));
+    }
+}
+
+#[test]
+fn a_saved_pm_lesson_with_a_unicode_label_can_be_reset() {
+    strict(NOW);
+    let home = signals_home("signals-unicode-pm-label", false, false);
+    plant(
+        &home,
+        "day/pm-edits.jsonl",
+        &PM_EDITS.replace("Alpha", "Café"),
+    );
+    same(
+        &home,
+        &["signals", "reset", "cut", "Café"],
+        "reset the saved PM label",
+    );
+    let saved = std::fs::read_to_string(home.data.join("day/pm-resets.json")).unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert!(saved["café"].is_string());
 }
 
 /// Negative control: decisions and no decisions differ, and a reset
@@ -4105,15 +4288,18 @@ fn route302_project_status() {
 "#,
     );
     for action in ["archive", "unarchive"] {
-        for project in ["training", "commitment"] {
-            assert_refused_unwritten(
-                &home,
-                &["work", "project", action, project],
-                "prep and promise state",
-            );
-        }
+        same(
+            &home,
+            &["work", "project", action, "training"],
+            "prep state",
+        );
+        same(
+            &home,
+            &["work", "project", action, "commitment"],
+            "promise state",
+        );
     }
-    assert_refused_unwritten(
+    same(
         &home,
         &["work", "project", "archive", "training", "--force"],
         "forced prep archive",
@@ -4151,7 +4337,7 @@ fn route302_project_status() {
             "invalid reason",
         );
     }
-    refused(
+    same(
         &home,
         &[
             "work",
@@ -4196,7 +4382,7 @@ fn telemetry_status_and_on_obey_the_plugin_denial() {
 }
 
 #[test]
-fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
+fn plugin_business_grant_displays_signals_and_project_views() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-business-grant",
@@ -4210,13 +4396,51 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
     });
     for args in [
         &["signals"][..],
-        &["work", "project", "list"],
+        &["signals", "--json"],
+        &["signals", "reset", "cut", "Alpha"],
+    ] {
+        same(
+            &home,
+            args,
+            "signals with an explicit business reading grant",
+        );
+    }
+    for args in [
+        &["work", "project", "list"][..],
         &["work", "project", "list", "--json"],
         &["work", "project", "rules", "alpha"],
-        &["work", "project", "sync"],
+        &["work", "project", "rules", "alpha", "--json"],
+        &["work", "project", "show", "alpha"],
     ] {
-        assert_plugin_refusal_before_writes(&home, args, "business reading grant");
+        let (seen, _) = compare_live(&home, args, true, "business reading grant");
+        assert_eq!(seen.code, Some(0));
+        let expected = if args == ["work", "project", "list"] {
+            "alpha"
+        } else {
+            "Synthetic"
+        };
+        assert!(seen.stdout.contains(expected), "{seen:?}");
     }
+    assert_plugin_refusal_before_writes(
+        &home,
+        &["work", "project", "sync"],
+        "business reading grant",
+    );
+}
+
+#[test]
+fn a_plugin_without_a_business_grant_keeps_pm_signal_labels_hidden() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "signals-plugin-restricted",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN, ("day/pm-edits.jsonl", PM_EDITS)],
+    });
+    let args = ["signals", "--json"];
+    same(&home, &args, "PM signals with restricted plugin policy");
+    let got = observe(&home, &args, &Side::Native);
+    assert!(got.stdout.contains("(hidden)"));
+    assert!(!got.stdout.contains("Alpha"));
 }
 
 #[test]
@@ -4375,10 +4599,9 @@ fn project_requirements_match_python() {
         ],
         files: &[ZONE, PLAIN],
     });
-    let forwarded = observe(&many, &write, &Side::Native);
-    assert_eq!(forwarded.code, Some(64));
-    assert!(!many.data.join(rel).exists());
-    refused(&many, &write, "requirements with multiple sources");
+    same(&many, &write, "requirements with multiple sources");
+    let document = std::fs::read_to_string(many.data.join(rel)).unwrap();
+    assert!(document.contains("| S1 | primary | PROJ-1 | TODO |\n| S2 | primary | PROJ-2 | TODO |"));
 }
 
 fn skill_file(name: &str) -> String {
@@ -4546,7 +4769,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         "ref-control",
         "out-link",
         "out-directory",
-        "slot",
         "non-ascii",
         "cr",
         "vertical-tab",
@@ -4594,7 +4816,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
                         fs::write(root.join("real.md"), "## Problem\n- TODO\n").unwrap();
                         symlink("real.md", doc).unwrap();
                     }
-                    "slot" => {}
                     _ => {
                         let split = match case {
                             "non-ascii" => "é",
@@ -4621,7 +4842,6 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         let mut args = vec!["work", "project", command, "alpha"];
         match case {
             "checked" | "ref-control" | "out-link" | "out-directory" => {}
-            "slot" => args.extend(["--slot", "1.2345678"]),
             "explain-control" => {
                 let path = home._dir.path().join("outside.md");
                 std::fs::write(&path, "## Problem\x0c- TODO\n").unwrap();
@@ -4642,8 +4862,36 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         if case == "explain-short" {
             args.push("--short");
         }
-        assert_refused_unwritten(&home, &args, case);
-        refused(&home, &args, case);
+        if case == "checked" {
+            same(&home, &args, "PRD with a checked source");
+        } else {
+            assert_refused_unwritten(&home, &args, case);
+            refused(&home, &args, case);
+        }
+    }
+}
+
+#[test]
+fn project_prd_formats_small_and_rounded_slots_like_python() {
+    strict(NOW);
+    let home = shown_home(
+        "prd-slot-format",
+        "projects: {alpha: {sources: [], tasks: []}}",
+    );
+    for (slot, shown) in [
+        ("0.00001", "1e-05"),
+        ("1e-5", "1e-05"),
+        ("0.00009999996", "0.0001"),
+        ("1.2345678", "1.23457"),
+    ] {
+        let args = ["work", "project", "prd", "alpha", "--slot", slot];
+        let (seen, _) = compare_live(&home, &args, true, slot);
+        assert_eq!(seen.code, Some(0));
+        let text = std::fs::read_to_string(home.data.join("out/prd-alpha.md")).unwrap();
+        assert!(
+            text.contains(&format!("Plan slot: {shown} dev weeks")),
+            "{text}"
+        );
     }
 }
 
@@ -4984,4 +5232,264 @@ fn day_inbox_after_dismissed_questions_stays_with_python() {
     let python = observe(&muted, &["day", "inbox"], &Side::Python).stdout;
     assert!(python.contains("competency-7c2b4931"), "{python}");
     assert!(!python.contains(fifth), "{python}");
+}
+
+#[test]
+fn project_import_reads_recorded_sheets_with_the_same_merge_path() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "sheet-import",
+        cli: &[&["work", "project", "add", "synthetic-project"]],
+        files: &[ZONE],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "import",
+            "https://docs.google.com/spreadsheets/d/abc/edit",
+        ],
+        "recorded sheet import writes the same project",
+    );
+    for link in [
+        "https://docs.google.com/spreadsheets/d/sheet-cutline-q4/edit",
+        "https://docs.google.com/spreadsheets/d/sheet-private/edit",
+    ] {
+        same(
+            &home,
+            &["work", "project", "import", link, "--dry-run"],
+            "recorded sheet preview",
+        );
+    }
+}
+
+#[test]
+fn a_repeated_separator_keeps_project_import_inside_the_home_directory() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "sheet-home-path",
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            std::fs::write(home.home.join("review.csv"), "name\nsynthetic-project\n").unwrap();
+        },
+    );
+    same(
+        &home,
+        &["work", "project", "import", "~//review.csv", "--dry-run"],
+        "a repeated separator after the home prefix",
+    );
+}
+
+#[test]
+fn a_capitalized_github_scheme_matches_the_saved_reference() {
+    strict(NOW);
+    let home = shown_home(
+        "capitalized-ref",
+        "projects:\n  alpha:\n    sources:\n    - {kind: url, ref: 'https://github.com/example/synthetic/pull/7', checked_at: null, status: ''}\n",
+    );
+    let alias = "HTTPS://github.com/example/synthetic/pull/7?view=1";
+    let (checked, _) = compare_live(
+        &home,
+        &[
+            "work", "project", "check", "alpha", alias, "--status", "reviewed",
+        ],
+        true,
+        "check a GitHub alias",
+    );
+    assert_eq!(checked.code, Some(0));
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "project", "reference", "alpha", alias],
+        true,
+        "capitalized GitHub scheme",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(
+        std::fs::read_to_string(home.data.join("work/projects.yaml"))
+            .unwrap()
+            .contains("reference: true")
+    );
+}
+
+#[test]
+fn an_ambiguous_source_check_preserves_both_records() {
+    strict(NOW);
+    let home = shown_home(
+        "ambiguous-source-check",
+        "projects:\n  alpha:\n    sources:\n    - {kind: url, ref: 'https://example.com/browse/DEMO-1'}\n    - {kind: tracker, ref: DEMO-1}\n",
+    );
+    let path = home.data.join("work/projects.yaml");
+    let before = std::fs::read(&path).unwrap();
+    let args = [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "https://example.com/browse/DEMO-1 ",
+    ];
+    let (seen, _) = compare_live(&home, &args, true, "ambiguous source check");
+    assert_eq!(seen.code, Some(2));
+    assert!(seen.stdout.contains("multiple source kinds"));
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn a_quiet_project_can_extend_or_resume_without_changing_its_generation() {
+    strict(NOW);
+    let home = shown_home(
+        "quiet-edit",
+        "projects:\n  alpha:\n    sources: []\n    quiet_until: '2026-12-01'\n    quiet_generation: ffffffffffffffffffffffffffffffff\n",
+    );
+    for date in ["2026-12-04", "none"] {
+        same(
+            &home,
+            &["work", "project", "set", "alpha", "--quiet-until", date],
+            date,
+        );
+    }
+}
+
+#[test]
+fn granted_project_show_keeps_a_multiline_next_task_title() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "multiline-granted-task",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            PLAIN,
+            ZONE,
+            ("work/projects.yaml", "projects: {alpha: {sources: [], tasks: [t001]}}\n"),
+            ("work/tasks.yaml", "tasks:\n- id: t001\n  title: |-\n    First synthetic line\n    Second synthetic line\n"),
+        ],
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "project", "show", "alpha"],
+        true,
+        "multiline linked task",
+    );
+    assert!(seen
+        .stdout
+        .contains("First synthetic line\nSecond synthetic line"));
+}
+
+#[test]
+fn project_paths_resolve_home_aliases_and_existing_symlink_folders() {
+    use std::os::unix::fs::symlink;
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "project-path-alias",
+            cli: &[],
+            files: &[PLAIN, ZONE],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let actual = home.home.join("actual");
+            std::fs::create_dir(&actual).unwrap();
+            symlink(&actual, home.home.join("alias")).unwrap();
+            let note = actual.join("notes.md");
+            std::fs::write(&note, "Synthetic notes\n").unwrap();
+            std::fs::create_dir_all(home.data.join("work")).unwrap();
+            std::fs::write(
+                home.data.join("work/projects.yaml"),
+                format!(
+                    "projects:\n  alpha:\n    sources:\n    - {{kind: doc, ref: '{}'}}\n",
+                    note.display()
+                ),
+            )
+            .unwrap();
+        },
+    );
+    same(
+        &home,
+        &["work", "project", "reference", "alpha", "~/alias/notes.md"],
+        "same document through a home alias",
+    );
+    same(
+        &home,
+        &["work", "project", "memory", "alpha", "~/alias"],
+        "research log through a symlink folder",
+    );
+    same(
+        &home,
+        &["work", "project", "memory", "alpha", "~/actual/../actual/"],
+        "research log through a parent-directory component",
+    );
+    assert!(home.home.join("actual/alpha-research-log.md").is_file());
+}
+
+#[test]
+fn project_since_compares_local_file_times_without_stamping() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "since-local-times",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            ("new.md", "Synthetic notes\n"),
+            ("old.md", "Synthetic notes\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    sources:\n    - {kind: doc, ref: new.md, checked_at: '2020-01-01T00:00:00+00:00'}\n    - {kind: memory, ref: old.md, checked_at: '2099-01-01T00:00:00+00:00'}\n",
+            ),
+        ],
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "project", "check", "alpha", "--since"],
+        true,
+        "local file change times",
+    );
+    assert!(seen.stdout.contains("read these 1 of 2"), "{seen:?}");
+}
+
+#[test]
+fn a_new_quiet_project_matches_python_except_for_the_generated_id() {
+    strict(NOW);
+    let home = shown_home("quiet-start", "projects: {alpha: {sources: []}}");
+    let args = [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--quiet-until",
+        "2026-12-04",
+    ];
+    let observe_quiet = |side: &Side| {
+        let seen = observe(&home, &args, side);
+        let path = home.data.join("work/projects.yaml");
+        let yaml = std::fs::read_to_string(path).unwrap();
+        let id = yaml
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("quiet_generation: "))
+            .unwrap()
+            .trim_matches('\'');
+        assert_eq!(id.len(), 32);
+        assert!(id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        (
+            seen.code,
+            seen.stdout,
+            seen.files
+                .into_iter()
+                .filter(|file| !file.starts_with("work/projects.yaml "))
+                .collect::<Vec<_>>(),
+            seen.events,
+            mask_uuid(&yaml, id),
+        )
+    };
+    let expected = observe_quiet(&Side::Python);
+    assert_eq!(expected.0, Some(0));
+    assert_eq!(observe_quiet(&Side::Native), expected);
 }

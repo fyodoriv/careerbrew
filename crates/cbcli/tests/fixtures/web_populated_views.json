@@ -1,0 +1,98 @@
+{
+  "files": {
+    "work/agents/events.jsonl": "{\"agent\":\"sample\",\"run\":\"queue\",\"status\":\"done\",\"at\":\"2026-11-20T08:00:00+00:00\",\"title\":\"Finished a review\",\"project\":\"queue\"}\n{\"agent\":\"sample\",\"run\":\"queue\",\"status\":\"running\",\"at\":\"2026-11-20T08:59:00+00:00\",\"title\":\"Started another review\"}\n{\"agent\":\"sample\",\"run\":\"queue\",\"status\":\"running\",\"at\":\"2026-11-20T09:00:00+00:00\",\"title\":\"Reading changes\",\"project\":\"queue\"}\n",
+    "work/feed/events.jsonl": "{\"id\":\"open\",\"source\":\"synthetic\",\"kind\":\"review\",\"at\":\"2026-11-20T08:30:00+00:00\",\"title\":\"Synthetic ask\",\"triage\":\"act\"}\n",
+    "day/notifications.json": "{\"items\":[{\"id\":\"synthetic\",\"source\":\"synthetic\",\"kind\":\"feed\",\"key\":\"synthetic\",\"headline\":\"Synthetic update\",\"why\":\"Review requested\",\"next\":\"Review\",\"priority\":2,\"priority_why\":\"Synthetic\",\"count\":1,\"at\":\"2026-11-20T08:45:00+00:00\",\"status\":\"new\",\"snooze_until\":\"\",\"resolved\":\"\",\"refs\":[\"open\"]}],\"popups\":[]}\n"
+  },
+  "answers": {
+    "/api/agents": {
+      "counts": {
+        "running": 1,
+        "quiet": 0,
+        "done": 0,
+        "failed": 0
+      },
+      "quiet_minutes": 60,
+      "groups": [
+        {
+          "project": "queue",
+          "running": 1,
+          "last_at": "2026-11-20T09:00:00+00:00",
+          "runs": [
+            {
+              "agent": "sample",
+              "run": "queue",
+              "project": "queue",
+              "status": "running",
+              "title": "Reading changes",
+              "url": "",
+              "at": "2026-11-20T09:00:00+00:00",
+              "started_at": "2026-11-20T08:59:00+00:00",
+              "events": 2
+            }
+          ]
+        }
+      ]
+    },
+    "/api/feed/asks": {
+      "asks": [
+        {
+          "id": "open",
+          "source": "synthetic",
+          "kind": "review",
+          "at": "2026-11-20T08:30:00+00:00",
+          "title": "Synthetic ask",
+          "url": "",
+          "waiting_minutes": 30,
+          "work_minutes": 0,
+          "overdue": false
+        }
+      ],
+      "total": 1,
+      "limit": 1000,
+      "events": 1,
+      "overdue_hours": 8,
+      "closed_today": 0
+    },
+    "/api/notifications": {
+      "items": [
+        {
+          "id": "synthetic",
+          "kind": "feed",
+          "source": "synthetic",
+          "headline": "Synthetic update",
+          "why": "Review requested",
+          "next": "Review",
+          "priority": 2,
+          "priority_why": "Synthetic",
+          "count": 1,
+          "at": "2026-11-20T08:45:00+00:00",
+          "status": "done",
+          "snooze_until": "",
+          "resolved": "closed",
+          "title": "Synthetic ask",
+          "url": "",
+          "link_label": "Open in synthetic",
+          "accept_label": "",
+          "actions": [],
+          "popup": "waiting for the next check"
+        }
+      ],
+      "status": {
+        "enabled": false,
+        "min_priority": 4,
+        "quiet_hours": "19:00-08:00",
+        "daily_cap": 6,
+        "batch_minutes": 10,
+        "snooze_minutes": 60,
+        "backend": "auto",
+        "backend_kind": "none",
+        "backend_note": "off (CAREERBREW_NOTIFY=off); every notification is in the web app's Notifications view",
+        "quiet_now": false,
+        "sent_today": 0,
+        "open": 1,
+        "unread": 1
+      }
+    }
+  }
+}

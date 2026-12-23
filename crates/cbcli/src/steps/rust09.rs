@@ -19,7 +19,7 @@
 //! `work priority show`, `set` and `remove` (`project_priority`) live in
 //! the `priority` module below, with their own limits.
 use super::rust10::work::{self, get, plain, quote, served, Pairs};
-use super::{Ctx, Said};
+use super::{record_state, Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -48,19 +48,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The installer would create a missing plugin folder while reading the lock.
-    if matches!(name, "work.feed.pull" | "work.review-ask")
-        && ctx.plugins_present()
-        && !ctx.root.join("plugins").is_dir()
-    {
-        return None;
-    }
-    // `project_priority` is a workflow setting a plugin or team can default.
-    if name.starts_with("work.priority.")
-        && ctx
-            .team_layers()
-            .is_none_or(|layers| layers.contains_key("project_priority"))
-    {
+    if matches!(name, "work.feed.pull" | "work.review-ask") && ctx.incomplete_feed_plugins() {
         return None;
     }
     // Read before any write: `say` prints through `privacy.redact`.
@@ -70,8 +58,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.done" => done(args, ctx)?,
         "work.impact" => impact::run(args, ctx)?,
         "work.feed.pull" => no_sources::feed_pull(ctx).or_else(|| populated::pull(ctx))?,
-        "work.review-ask" => super::rust14::recorded_review(args, ctx)
-            .or_else(|| no_sources::review_ask(args, ctx))?,
+        "work.review-ask" => {
+            if let Some(outcome) = super::rust14::configured_review(args, ctx, &terms) {
+                return Some(outcome);
+            }
+            no_sources::review_ask(args, ctx)?
+        }
         "work.priority.show" | "work.priority.set" | "work.priority.remove" => {
             priority::run(name, args, ctx)?
         }
@@ -244,6 +236,45 @@ fn write(tasks: &Tasks, text: &str) -> Option<()> {
     tasks.vault.store().write_text(&tasks.path, text).ok()
 }
 
+fn task_records_refusal() -> Outcome {
+    record_state::refused(
+        "task records",
+        "check or restore work/tasks.yaml, then retry",
+    )
+}
+
+fn task_lock_refusal() -> Outcome {
+    record_state::refused(
+        "the task record lock",
+        "check access to the work directory, then retry",
+    )
+}
+
+fn task_lock(ctx: &Ctx) -> Result<std::fs::File, Outcome> {
+    let path = ctx.root.join("work/tasks.yaml");
+    if !record_state::usable(&ctx.root, &path) {
+        return Err(task_records_refusal());
+    }
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    if !record_state::usable(&ctx.root, &lock) {
+        return Err(task_lock_refusal());
+    }
+    careerbrew_projects::priorities::lock_tasks(&ctx.root).map_err(|_| task_lock_refusal())
+}
+
+// Valid legacy formats still use their parity route. Only unreadable or
+// syntactically damaged records get a terminal refusal here.
+pub(super) fn damaged_task_records(ctx: &Ctx) -> Option<Outcome> {
+    let vault = work::vault()?;
+    let path = ctx.root.join("work/tasks.yaml");
+    let damaged = match vault.store().read_text(&path, None, false) {
+        Ok(Some(text)) => careerbrew_vault::json_yaml::yaml_read(&text).is_err(),
+        Ok(None) => false,
+        Err(_) => true,
+    };
+    damaged.then(task_records_refusal)
+}
+
 // ---------- work task-set ----------
 
 fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -273,8 +304,13 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             );
         }
     }
-    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
-    let mut tasks = load(ctx)?;
+    let _lock = match task_lock(ctx) {
+        Ok(lock) => lock,
+        Err(refusal) => return Some(refusal),
+    };
+    let Some(mut tasks) = load(ctx) else {
+        return damaged_task_records(ctx);
+    };
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
         return unknown_task(ctx, "work.task-set", id);
     };
@@ -298,7 +334,9 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         shown(get(t, "estimate_h")?)?
     );
     let text = dump(&tasks.tasks)?;
-    write(&tasks, &text)?;
+    if write(&tasks, &text).is_none() {
+        return Some(task_records_refusal());
+    }
     work::emit(
         ctx,
         "work.task",
@@ -336,8 +374,13 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(h) => h,
         Err(message) => return cli_error(ctx, "work.done", "valueerror", &message),
     };
-    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
-    let mut tasks = load(ctx)?;
+    let _lock = match task_lock(ctx) {
+        Ok(lock) => lock,
+        Err(refusal) => return Some(refusal),
+    };
+    let Some(mut tasks) = load(ctx) else {
+        return damaged_task_records(ctx);
+    };
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
         return unknown_task(ctx, "work.done", id);
     };
@@ -368,11 +411,6 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     set(t, "done_at", Canon::Str(done_at.clone()));
     let planned = shown(get(t, "estimate_h")?)?;
     let ratio = MAX_RATIO.min(actual / estimate(t)?.max(0.25));
-    // A ratio exactly halfway between two 3-place decimals: Python's
-    // `round` and the formatter must agree on the tie, so leave it.
-    if (ratio * 16.0).fract() == 0.0 && (ratio * 1000.0).fract() != 0.0 {
-        return None;
-    }
     let value = careerbrew_projects::python_round(ratio, 3);
     float_repr(value)?;
     let actual_text = float_repr(actual)?;
@@ -382,19 +420,43 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "at": done_at, "metric": "estimate_ratio", "source": source, "task": id, "value": value
     }));
     let store = tasks.vault.store();
-    // A sealed append must open the existing file. Check the key before
-    // updating the task, then let Store append under the metrics lock.
-    if store.encryption_enabled() {
-        store.read_text(&metrics, None, false).ok()?;
+    let refused = || {
+        Some(record_state::refused(
+            "the task and estimate metrics",
+            "check or restore metrics.jsonl and work/tasks.yaml, then retry",
+        ))
+    };
+    let metrics_lock = careerbrew_vault::lock::lock_path(&metrics);
+    if !record_state::usable(&ctx.root, &metrics) || !record_state::usable(&ctx.root, &metrics_lock)
+    {
+        return refused();
     }
-    write(&tasks, &text)?;
-    if store.append_jsonl(&metrics, &[row]).is_err() {
-        return cli_error(
-            ctx,
-            "work.done",
-            "oserror",
-            "could not save the estimate ratio",
-        );
+    let Ok(_metrics_lock) = careerbrew_vault::lock::acquire_exact(&metrics_lock) else {
+        return refused();
+    };
+    let Ok(old) = store.read_text(&metrics, None, false) else {
+        return refused();
+    };
+    let mut body = old.unwrap_or_default();
+    if (!body.is_empty() && !body.ends_with('\n'))
+        || body
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .any(|line| {
+                !matches!(
+                    careerbrew_vault::json_yaml::json_read(line),
+                    Ok(Canon::Map(_))
+                )
+            })
+    {
+        return refused();
+    }
+    body.push_str(&careerbrew_vault::json_yaml::json_line(&row).ok()?);
+    if store
+        .write_text_pair((&tasks.path, &text), (&metrics, &body))
+        .is_err()
+    {
+        return refused();
     }
     served(
         format!("done {id} ({actual_text}h vs {planned}h planned)\n"),
@@ -419,7 +481,7 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// reads the clock twice, microseconds apart (the same second unless the
 /// run crosses a second boundary, which a pinned clock never does).
 mod impact {
-    use super::super::rust10::work::{self, get, keys_unique, plain, quote, served, Pairs};
+    use super::super::rust10::work::{self, get, keys_unique, quote, served, Pairs};
     use super::super::Ctx;
     use super::{dump, is_task, load, plain_id, set, write};
     use crate::args::Parsed;
@@ -429,10 +491,20 @@ mod impact {
 
     const MAX_LINKS: usize = 8;
 
-    /// `" ".join(text.split())[:300]` for printable ASCII.
+    fn python_space(c: char) -> bool {
+        c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+    }
+
+    fn line_text(text: &str) -> bool {
+        !text
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    }
+
+    /// `" ".join(text.split())[:300]` uses character counts.
     fn squeeze(text: &str) -> String {
         let joined = text
-            .split(' ')
+            .split(python_space)
             .filter(|w| !w.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
@@ -447,7 +519,7 @@ mod impact {
                 if keys_unique(pairs)
                     && pairs
                         .iter()
-                        .all(|(k, _)| matches!(k, Canon::Str(k) if plain(k))) =>
+                        .all(|(k, _)| matches!(k, Canon::Str(k) if line_text(k))) =>
             {
                 Some(pairs.clone())
             }
@@ -458,11 +530,11 @@ mod impact {
     /// The stored evidence links, when they are printable ASCII texts.
     fn links_of(got: &Pairs) -> Option<Vec<String>> {
         match get(got, "evidence") {
-            None => Some(Vec::new()),
+            None | Some(Canon::Null) => Some(Vec::new()),
             Some(Canon::List(items)) => items
                 .iter()
                 .map(|item| match item {
-                    Canon::Str(s) if plain(s) => Some(s.clone()),
+                    Canon::Str(s) if line_text(s) => Some(s.clone()),
                     _ => None,
                 })
                 .collect(),
@@ -473,8 +545,8 @@ mod impact {
     /// The stored result as text ("" when absent).
     fn result_of(got: &Pairs) -> Option<String> {
         match get(got, "result") {
-            None => Some(String::new()),
-            Some(Canon::Str(s)) if plain(s) => Some(s.clone()),
+            None | Some(Canon::Null) => Some(String::new()),
+            Some(Canon::Str(s)) if line_text(s) => Some(s.clone()),
             Some(_) => None,
         }
     }
@@ -491,7 +563,7 @@ mod impact {
             Some(Canon::List(items)) => items
                 .iter()
                 .map(|c| match c {
-                    Canon::Str(s) if plain(s) => Some(s.clone()),
+                    Canon::Str(s) if line_text(s) => Some(s.clone()),
                     _ => None,
                 })
                 .collect(),
@@ -508,14 +580,18 @@ mod impact {
         let raw_links = args.list("evidence");
         let unsure = args.flag("not_sure");
         if !plain_id(id)
-            || ![expected, who, metric, result].iter().all(|t| plain(t))
-            || !raw_links.iter().all(|t| plain(t))
+            || ![expected, who, metric, result]
+                .iter()
+                .all(|t| t.chars().all(|c| !c.is_control() || python_space(c)))
+            || !raw_links
+                .iter()
+                .all(|t| line_text(t.trim_matches(python_space)))
         {
             return None;
         }
         let links_in: Vec<String> = raw_links
             .iter()
-            .map(|x| x.trim_matches(' ').to_owned())
+            .map(|x| x.trim_matches(python_space).to_owned())
             .filter(|x| !x.is_empty())
             .collect();
         if [expected, who, metric, result].iter().all(|t| t.is_empty()) && links_in.is_empty() {
@@ -541,7 +617,7 @@ mod impact {
             let Some(Canon::Str(title)) = get(t, "title") else {
                 return None;
             };
-            if !plain(title) {
+            if !line_text(title) {
                 return None;
             }
             Some((title.clone(), competencies(t)?))
@@ -633,22 +709,17 @@ mod impact {
 /// `work priority show`, `set` and `remove`: `cmd_work_priority` over
 /// `project_priority` and the `project_priority` setting (`config`).
 ///
-/// They serve only these inputs, and refuse the rest before any write:
-/// - the shared settings reader accepts the mapping;
-/// - `project_priority` is absent, null, or a list of printable ASCII texts;
-/// - every argument is printable ASCII, and a project name the validator
-///   rejects holds no quote or backslash (its error prints its `repr`);
-/// - the summary's inputs give fixed counts: no `work/projects.yaml` (no
-///   project links a task), no day results file for today, `work/tasks.yaml`
-///   in the form `load` reads, no open task with links or a title that may
-///   hold a ticket key (a `-` before a digit), and no pattern with `[`.
+/// Read supported settings and work records before saving a priority change.
 mod priority {
     use super::super::rust05::{edit_setting, editable_settings};
     use super::super::rust10::work::{self, get, plain, quote, served, Pairs};
     use super::super::Ctx;
     use crate::args::{Parsed, Value};
     use crate::Outcome;
+    use careerbrew_policy::text::{is_printable, is_space};
+    use careerbrew_setup::value::from_canon;
     use careerbrew_vault::canon::Canon;
+    use serde_json::{json, Map, Value as Json};
 
     const KEY: &str = "project_priority";
 
@@ -662,12 +733,18 @@ mod priority {
     struct Settings {
         vault: careerbrew_vault::transfer::Context,
         pairs: Pairs,
+        defaults: Option<Canon>,
     }
 
     fn settings(ctx: &Ctx) -> Option<Settings> {
         let vault = work::vault()?;
         let pairs = editable_settings(&ctx.root, &vault.store())?;
-        Some(Settings { vault, pairs })
+        let defaults = ctx.team_layers()?.remove(KEY).map(|(value, _)| value);
+        Some(Settings {
+            vault,
+            pairs,
+            defaults,
+        })
     }
 
     /// One `name=glob|glob` text as `project_priority.entries()` reads it.
@@ -687,9 +764,13 @@ mod priority {
         }
     }
 
+    fn pattern_text(text: &str) -> bool {
+        plain(text) || (super::super::unowned::utf8_stdout() && text.chars().all(is_printable))
+    }
+
     /// `project_priority.entries()`, rank order.
-    fn entries(settings: &Settings) -> Option<Vec<Entry>> {
-        let raw = match get(&settings.pairs, KEY) {
+    fn entries(raw: Option<&Canon>) -> Option<Vec<Entry>> {
+        let raw = match raw {
             None | Some(Canon::Null) => return Some(Vec::new()),
             Some(Canon::List(items)) => items,
             Some(_) => return None,
@@ -697,7 +778,7 @@ mod priority {
         let mut out = Vec::new();
         for item in raw {
             let Canon::Str(text) = item else { return None };
-            if !plain(text) {
+            if !pattern_text(text) {
                 return None;
             }
             out.push(entry_of(text));
@@ -723,21 +804,25 @@ mod priority {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
     }
 
-    /// `config._priority(v)` for printable ASCII: the stored list, or the
+    /// `config._priority(v)` for printable text: the stored list, or the
     /// `ValueError` text (None when its `repr` would need escapes).
     fn validate(v: &str) -> Option<Result<Vec<String>, String>> {
         let mut out: Vec<String> = Vec::new();
-        for raw in v.split(',').map(|x| x.trim_matches(' ')) {
+        for raw in v.split(',').map(|x| x.trim_matches(is_space)) {
             if raw.is_empty() {
                 continue;
             }
             let (name, eq, pats) = match raw.split_once('=') {
-                Some((name, pats)) => (name.trim_matches(' '), true, pats.trim_matches(' ')),
+                Some((name, pats)) => (
+                    name.trim_matches(is_space),
+                    true,
+                    pats.trim_matches(is_space),
+                ),
                 None => (raw, false, ""),
             };
             let globs: Vec<&str> = pats
                 .split('|')
-                .map(|g| g.trim_matches(' '))
+                .map(|g| g.trim_matches(is_space))
                 .filter(|g| !g.is_empty())
                 .collect();
             if !good_name(name) {
@@ -758,7 +843,10 @@ mod priority {
                     "project {name}: no pattern after '=' (fix: {name}=PROJ-* or just {name})"
                 )));
             }
-            if globs.iter().any(|g| g.contains([' ', '=']) || g.len() > 80) {
+            if globs
+                .iter()
+                .any(|g| g.contains(is_space) || g.contains('=') || g.chars().count() > 80)
+            {
                 return Some(Err(format!(
                     "project {name}: a pattern has no spaces or '=' and at most 80 characters"
                 )));
@@ -775,108 +863,111 @@ mod priority {
         Some(Ok(out))
     }
 
-    /// `fnmatch.fnmatchcase` for a pattern whose only wildcards are `*` and
-    /// `?` (no `[`), on ASCII text.
-    fn glob(text: &[u8], pat: &[u8]) -> bool {
-        let (mut t, mut p) = (0, 0);
-        let (mut star, mut mark) = (None, 0);
-        while t < text.len() {
-            if p < pat.len() && pat[p] == b'*' {
-                star = Some(p);
-                mark = t;
-                p += 1;
-            } else if p < pat.len() && (pat[p] == b'?' || pat[p] == text[t]) {
-                t += 1;
-                p += 1;
-            } else if let Some(s) = star {
-                p = s + 1;
-                mark += 1;
-                t = mark;
-            } else {
-                return false;
-            }
-        }
-        pat[p..].iter().all(|c| *c == b'*')
-    }
-
-    /// The open-task count per project that `summary()` makes (its day
-    /// count is 0: no results file), or None when an input could give
-    /// another count in Python.
-    fn summary(ctx: &Ctx, settings: &Settings, es: &[Entry]) -> Option<Vec<usize>> {
-        if es
+    fn summary(ctx: &Ctx, settings: &Settings, entries: &[Entry]) -> Option<Vec<(u64, u64)>> {
+        use careerbrew_projects::project_priority::{day_result_counts, open_task_counts};
+        if entries
             .iter()
-            .any(|e| e.globs.iter().any(|g| g.contains('[') || !plain(g)))
+            .flat_map(|entry| &entry.globs)
+            .any(|glob| !pattern_text(glob))
         {
             return None;
         }
-        let work_dir = ctx.root.join("work");
-        if work_dir.join("projects.yaml").exists() {
+        let store = settings.vault.store();
+        let mut linked = Map::new();
+        for (name, row) in super::super::rust24::load_projects(&store, &ctx.root)? {
+            let Canon::Map(fields) = row else { return None };
+            if let Some(tasks) = get(&fields, "tasks") {
+                let Canon::List(tasks) = tasks else {
+                    return None;
+                };
+                for task in tasks {
+                    let Canon::Str(task) = task else { return None };
+                    linked
+                        .entry(task.clone())
+                        .or_insert_with(|| Json::String(name.clone()));
+                }
+            }
+        }
+        let tasks = super::load(ctx)?
+            .tasks
+            .into_iter()
+            .map(|task| from_canon(&Canon::Map(task)))
+            .collect::<Vec<_>>();
+        if tasks
+            .iter()
+            .any(|task| !task["title"].is_null() && !task["title"].is_string())
+        {
+            return None;
+        }
+        let ranked: Vec<_> = entries
+            .iter()
+            .map(|entry| json!({"name":entry.name, "match":entry.globs}))
+            .collect();
+        if !careerbrew_projects::project_priority::patterns_supported(&ranked) {
             return None;
         }
         let clock = work::clock(&settings.pairs)?;
         let today = careerbrew_career::when::strftime(&clock.at, "%Y-%m-%d");
         let day = ctx.root.join("day");
-        if day.join(format!("{today}.jsonl")).exists() {
+        let rows = store
+            .read_jsonl(&day.join(format!("{today}.jsonl")), false)
+            .ok()?;
+        let results: Vec<_> = rows.iter().map(from_canon).collect();
+        if results.iter().any(|row| {
+            !row.is_object()
+                || ["id", "title"]
+                    .iter()
+                    .any(|key| row.get(key).is_some_and(|value| !value.is_string()))
+        }) {
             return None;
         }
-        let tasks = super::load(ctx)?;
-        let mut counts = vec![0; es.len()];
-        for t in &tasks.tasks {
-            let open = match get(t, "status") {
-                None => true,
-                Some(Canon::Str(s)) => s == "open",
-                Some(_) => false,
-            };
-            if !open || es.is_empty() {
-                continue;
-            }
-            match get(t, "links") {
-                None | Some(Canon::Null) => {}
-                Some(Canon::List(items)) if items.is_empty() => {}
-                Some(_) => return None,
-            }
-            let title = match get(t, "title") {
-                None | Some(Canon::Null) => "",
-                Some(Canon::Str(s)) if plain(s) => s.as_str(),
-                Some(_) => return None,
-            };
-            let b = title.as_bytes();
-            if b.windows(2).any(|w| w[0] == b'-' && w[1].is_ascii_digit()) {
-                return None;
-            }
-            if title.is_empty() {
-                continue;
-            }
-            let key = title.to_ascii_lowercase();
-            if let Some(at) = es.iter().position(|e| {
-                e.globs
-                    .iter()
-                    .any(|g| glob(key.as_bytes(), g.to_ascii_lowercase().as_bytes()))
-            }) {
-                counts[at] += 1;
-            }
-        }
-        // `paths.sub` makes these folders on the Python side.
-        std::fs::create_dir_all(&work_dir).ok()?;
-        std::fs::create_dir_all(&day).ok()?;
-        Some(counts)
+        let urls = store
+            .read_jsonl(&ctx.root.join("work/evidence.jsonl"), false)
+            .ok()
+            .and_then(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        let row = from_canon(row);
+                        let id = row["id"].as_str()?.to_owned();
+                        let url = row["url"]
+                            .as_str()
+                            .map_or(Json::String(String::new()), |url| {
+                                Json::String(url.to_owned())
+                            });
+                        Some((id, url))
+                    })
+                    .collect::<Option<Map<_, _>>>()
+            })
+            .unwrap_or_default();
+        let open = open_task_counts(&tasks, &linked, &ranked);
+        let today = day_result_counts(&results, &urls, &ranked);
+        let counts = entries
+            .iter()
+            .map(|entry| {
+                Some((
+                    open.get(&entry.name)?.as_u64()?,
+                    today.get(&entry.name)?.as_u64()?,
+                ))
+            })
+            .collect();
+        std::fs::create_dir_all(ctx.root.join("work")).ok()?;
+        std::fs::create_dir_all(day).ok()?;
+        counts
     }
 
-    fn summary_text(es: &[Entry], counts: &[usize]) -> String {
-        if es.is_empty() {
+    fn summary_text(entries: &[Entry], counts: &[(u64, u64)]) -> String {
+        if entries.is_empty() {
             return "no project priority yet: careerbrew work priority set <project> --match '<glob>' (globs match repos like */agentbrew, ticket keys like PROJ-*, or titles like *invoice*)\n".into();
         }
         let mut out = String::from(
             "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n",
         );
-        for (i, (e, open)) in es.iter().zip(counts).enumerate() {
+        for (i, (entry, (open, today))) in entries.iter().zip(counts).enumerate() {
+            let task_suffix = if *open == 1 { "" } else { "s" };
+            let item_suffix = if *today == 1 { "" } else { "s" };
             out.push_str(&format!(
-                "  {}. {:<16} {:<32} {} open task{}, 0 items today\n",
-                i + 1,
-                e.name,
-                e.globs.join(", "),
-                open,
-                if *open == 1 { "" } else { "s" },
+                "  {}. {:<16} {:<32} {open} open task{task_suffix}, {today} item{item_suffix} today\n",
+                i + 1, entry.name, entry.globs.join(", "),
             ));
         }
         out.push_str("change it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n");
@@ -915,7 +1006,7 @@ mod priority {
 
     pub(super) fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let settings = settings(ctx)?;
-        let es = entries(&settings)?;
+        let es = entries(get(&settings.pairs, KEY).or(settings.defaults.as_ref()))?;
         match name {
             "work.priority.show" => {
                 let counts = summary(ctx, &settings, &es)?;
@@ -930,7 +1021,7 @@ mod priority {
     fn set(args: &Parsed, ctx: &Ctx, settings: &Settings, es: Vec<Entry>) -> Option<Outcome> {
         let project = args.text("project")?;
         let globs = args.list("match");
-        if !plain(project) || globs.iter().any(|g| !plain(g)) {
+        if !plain(project) || globs.iter().any(|g| !pattern_text(g)) {
             return None;
         }
         let rank = match args.get("rank") {
@@ -1010,7 +1101,11 @@ mod priority {
                 Err(message) => return value_error(ctx, &format!("{KEY}: {message}")),
             }
         };
-        let after: Vec<Entry> = list.iter().flatten().map(|text| entry_of(text)).collect();
+        let after = if let Some(list) = &list {
+            list.iter().map(|text| entry_of(text)).collect()
+        } else {
+            entries(settings.defaults.as_ref())?
+        };
         let counts = summary(ctx, settings, &after)?;
         write(ctx, settings, list.as_deref())?;
         if list.is_some() {
@@ -1346,12 +1441,11 @@ pub(super) mod populated {
             if let Some(rows) = map.get(key) {
                 for row in rows.as_array()? {
                     match row.get("kind")?.as_str()? {
-                        "slack" | "pagerduty" => {
+                        "slack" | "pagerduty" | "outlook" => {
                             let mut cfg = row.clone();
                             cfg["origin"] = Value::from("user");
                             configs.push(cfg);
                         }
-                        "outlook" => return None,
                         _ => (),
                     }
                 }
@@ -1361,8 +1455,7 @@ pub(super) mod populated {
             return None;
         };
         if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some()
-            || !cfg["token"].as_str()?.starts_with("env:")
-            || cfg.get("api").is_some()
+            || careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
             || cfg.get("feed_queries").is_some_and(|queries| {
                 !queries.is_null()
                     && queries
@@ -1375,12 +1468,24 @@ pub(super) mod populated {
         {
             return None;
         }
-        let host = match cfg["kind"].as_str()? {
+        let default = match cfg["kind"].as_str()? {
             "slack" => "slack.com",
             "pagerduty" => "api.pagerduty.com",
+            "outlook" => "graph.microsoft.com",
             _ => return None,
         };
-        if careerbrew_sources::transport::Transport::from_env().proxied(host) {
+        let host = match cfg.get("api") {
+            Some(value) => {
+                careerbrew_sources::http::parse_url(value.as_str()?)
+                    .ok()?
+                    .host
+            }
+            None => default.to_owned(),
+        };
+        let transport = careerbrew_sources::transport::Transport::from_env();
+        if transport.proxied(&host)
+            || (cfg["auth"] == "device" && transport.proxied("login.microsoftonline.com"))
+        {
             return None;
         }
         let allowed = ready(ctx)?;

@@ -4,6 +4,8 @@ A plugin layers company content on top of careerbrew without putting it in this 
 
 Plugin source files and their Git checkout are plaintext. `plugin new --dir` refuses protected data-root folders before writing. Choose a folder outside the data root, such as the default `~/careerbrew-plugins/`.
 
+A scaffold can add connectors to a used home. Connector kinds selected during setup replace the saved entries for those kinds. The scaffold rereads the private connector file after install and keeps entries for all other kinds. Existing evidence files stay in their plugin. The native scaffold checks installed ladder IDs before writing. A conflicting or unsupported ladder declaration hands over to Python.
+
 ## Install a signed Git release
 
 Install a release with `careerbrew plugin add https://example.com/demo.git@v1 --signer ~/.config/git/allowed_signers`.

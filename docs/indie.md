@@ -87,6 +87,7 @@ Limits to know:
 - An outcome counts for the week its commit landed, even when no hours were recorded for that bet. Record hours every day (`careerbrew indie end`) or the cost per outcome reads too low.
 - Give `--measure` one executable and its arguments, such as `--measure './bin/tool --metric'`. The command starts in the bet’s repo. Saving rejects a leading `cd`, unquoted home paths such as `~/bin/tool`, and unquoted `&&`, `|`, or `;`. For a multi-step measurement, save the path to an executable script.
 - A measure command that exits with an error records no reading.
+- Undo works even if the bet has no measure command. The CLI erases the reading's value and keeps its position so past decisions still use the same reading count. Add `--json` for the bet ID and a `removed` flag.
 - careerbrew's own bet reads its metric with `careerbrew telemetry users --days 28`: distinct public installs active in the last 28 days, from PostHog (issue #365). Save it with `careerbrew indie bet careerbrew --measure 'careerbrew telemetry users --days 28'` after you set the read key once: `careerbrew secret set posthog_personal_key` (a PostHog personal API key with scope `query:read`). Corporate use never reaches PostHog, so this number never includes it.
 
 ## How bets are ranked

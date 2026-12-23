@@ -11,8 +11,8 @@
 //!
 //! Each one answers exactly like its Python view, or returns None, and the
 //! front forwards the request to the Python handler. None comes for any
-//! shape Python would read another way or crash on: an installed plugin (it
-//! can add company files), a map with a key twice or a key that is not text,
+//! shape Python would read another way or crash on: an unsupported plugin
+//! resource, a map with a key twice or a key that is not text,
 //! a field of an unexpected type, a number too large for 64 bits, a company
 //! name Python would fold another way, or an unreadable
 //! file. A view here only reads: it makes the folders Python's `paths.sub`
@@ -30,6 +30,8 @@ use crate::views::Answer;
 use careerbrew_career::career_ops::report_files;
 use careerbrew_career::search::J as Center;
 use careerbrew_career::strategy::{self, Choice, TIERS};
+use careerbrew_policy::text::{is_alnum, is_space};
+use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
@@ -53,10 +55,6 @@ pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 }
 
 fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
-    // `plugins.resources("knowledge")` can add company files.
-    if ctx.root.join("plugins.lock.json").exists() {
-        return None;
-    }
     let k = Know {
         ctx,
         knowledge: repo(dist)?.join("knowledge"),
@@ -142,6 +140,44 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     let root = &ctx.root;
     // Held until the plan is saved. A panic leaves no state behind the lock.
     let _one = PICKS.lock().unwrap_or_else(PoisonError::into_inner);
+    let current = root.join("jobs/chosen.json");
+    let unavailable = || {
+        Some(Err((
+            409,
+            "the saved job choices are unavailable; check the selections before you retry".into(),
+        )))
+    };
+    match std::fs::symlink_metadata(&current) {
+        Ok(meta) if !meta.is_file() => return unavailable(),
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return unavailable(),
+        _ => {}
+    }
+    match ctx
+        .store()
+        .read_json(&current, Canon::Map(Vec::new()), false)
+    {
+        Ok(Canon::Map(pairs))
+            if plain(&pairs)
+                && pairs.iter().all(
+                    |(_, tier)| matches!(tier, Canon::Str(tier) if TIERS.contains(&tier.as_str())),
+                ) => {}
+        Ok(other) if !truthy(&other) => {}
+        _ => return unavailable(),
+    }
+
+    let snapshot = root.join("jobs/strategy.json");
+    let available = match std::fs::symlink_metadata(&snapshot) {
+        Ok(meta) => meta.is_file(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    };
+    if !available {
+        return Some(Err((
+            409,
+            "the saved job strategy is unavailable; check the strategy record before you retry"
+                .into(),
+        )));
+    }
+
     let (file, picks) = match tier {
         Some(tier) => match strategy::choose(root, ctx, &posting, tier)? {
             Choice::Unknown(message) => return Some(Err((404, message))),
@@ -166,14 +202,16 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
     let knowledge = repo(dist)?.join("knowledge");
     let plan = strategy::prepare(root, ctx, &knowledge, report_files(root)?, Some(saved))?;
 
-    ctx.store().write_json(&file, &Canon::Map(picks)).ok()?;
+    if plan.save_with_choice(root, ctx, &file, picks).is_err() {
+        return Some(Err((
+            500,
+            "the job choice could not be saved; check the saved choices before you retry".into(),
+        )));
+    }
     if let Some(tier) = tier {
         emit(root, "jobs.choose", tier);
     }
-    // A failure here has no error text Python could repeat: its message names
-    // a temporary file.
     let started = Instant::now();
-    plan.save_plan(root, ctx).ok()?;
     if let Err(error) = plan.save_page(root) {
         return Some(Err(page_failed(root, path, started, &error)));
     }
@@ -298,10 +336,6 @@ fn texts(value: &Canon) -> Option<Vec<String>> {
 }
 
 /// Characters Python's `str.strip` and `str.split` treat as space and Rust does not.
-fn odd_space(text: &str) -> bool {
-    text.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c))
-}
-
 /// A float in `json.dumps` form; a non-finite one is `null` (`server._finite`).
 fn float_j(value: f64) -> Option<J> {
     if !value.is_finite() {
@@ -388,25 +422,6 @@ fn py_text(value: &Canon) -> Option<String> {
         Canon::Date(t) if iso_date(t) => t.clone(),
         _ => return None,
     })
-}
-
-/// Text Python casefolds the same way as ASCII lowercase.
-fn ascii_fold(text: &str) -> Option<String> {
-    text.is_ascii().then(|| text.to_ascii_lowercase())
-}
-
-/// The characters whose `casefold()` is plain ASCII: the Kelvin sign, the
-/// long s, sharp s and the Latin ligatures.
-fn folds_to_ascii(c: char) -> bool {
-    matches!(
-        c,
-        '\u{212a}' | '\u{17f}' | '\u{df}' | '\u{1e9e}' | '\u{fb00}'..='\u{fb06}'
-    )
-}
-
-/// Python `str.strip()` for text with no `odd_space` character.
-fn py_strip(text: &str) -> &str {
-    text.trim()
 }
 
 /// `urllib.parse.unquote` for an ASCII path part whose escapes decode to
@@ -522,18 +537,17 @@ fn loop_steps(c: &[(Canon, Canon)]) -> Option<Vec<(String, Pairs)>> {
 
 /// `prep.history_path` file name: the casefolded name, every character that
 /// is not a letter or digit a dash, dashes trimmed.
-fn prep_slug(name: &str) -> Option<String> {
-    let folded = ascii_fold(name)?;
-    let slug: String = folded
+fn prep_slug(name: &str) -> String {
+    let slug: String = casefold(name)
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .map(|c| if is_alnum(c) { c } else { '-' })
         .collect();
     let slug = slug.trim_matches('-');
-    Some(if slug.is_empty() {
+    if slug.is_empty() {
         "company".into()
     } else {
         slug.into()
-    })
+    }
 }
 
 impl Know<'_> {
@@ -599,8 +613,8 @@ impl Know<'_> {
         }
     }
 
-    /// `interview._company_files()` without plugin files: every `*.yaml` in
-    /// the company folders, in `Path` order.
+    /// `interview._company_files()`: built-in company files followed by the
+    /// installed plugins' matching knowledge resources.
     fn company_files(&self) -> Option<Vec<PathBuf>> {
         let base = &self.knowledge;
         // `plugins.resources("knowledge")` also lists this base folder.
@@ -632,12 +646,18 @@ impl Know<'_> {
             }
         }
         found.sort();
-        Some(
-            found
-                .into_iter()
-                .map(|(dir, name)| base.join(dir).join(name))
-                .collect(),
-        )
+        let mut files = found
+            .into_iter()
+            .map(|(dir, name)| base.join(dir).join(name))
+            .collect::<Vec<_>>();
+        let installed = careerbrew_setup::plugins::installed_in(self.ctx, true).ok()?;
+        let resources = careerbrew_setup::redaction::plugin_resources(&installed, "knowledge")?;
+        files.extend(resources.into_iter().filter_map(|(_, path)| {
+            let company_file = path.file_name()?.to_str()?.starts_with("company-");
+            let company_folder = path.parent()?.file_name()?.to_str()? == "companies";
+            (company_file || company_folder).then_some(path)
+        }));
+        Some(files)
     }
 
     /// `interview.companies()`: casefolded id to company mapping.
@@ -658,7 +678,7 @@ impl Know<'_> {
                 Some(Canon::Int(id)) => id.to_string(),
                 _ => return None,
             };
-            let key = ascii_fold(&id)?;
+            let key = casefold(&id);
             match out.iter_mut().find(|(have, _)| *have == key) {
                 Some(slot) => slot.1 = data,
                 None => out.push((key, data)),
@@ -759,7 +779,7 @@ impl Know<'_> {
             let Canon::Str(name_text) = &name else {
                 return None;
             };
-            let path = self.sub(&format!("prep/{}.json", prep_slug(name_text)?))?;
+            let path = self.sub(&format!("prep/{}.json", prep_slug(name_text)))?;
             let hist = or_map(self.json(&path, Canon::Map(Vec::new()))?)?;
             let runs = match get(&hist, "runs") {
                 None => Vec::new(),
@@ -804,10 +824,7 @@ impl Know<'_> {
     // ---------- GET /api/interviews/<company> ----------
 
     fn interview_detail(&self, raw: &str) -> Option<Answer> {
-        if odd_space(raw) {
-            return None;
-        }
-        let company = py_strip(raw);
+        let company = raw.trim_matches(is_space);
         if company.is_empty() {
             return Some(Err((
                 400,
@@ -914,6 +931,17 @@ impl Know<'_> {
             let Canon::Map(row) = row else { return None };
             add(get(row, "company_sources"))?;
             add(get(row, "sources"))?;
+            for key in ["tips", "traps"] {
+                let advice = match get(row, key) {
+                    None => continue,
+                    Some(Canon::List(advice)) => advice,
+                    _ => return None,
+                };
+                for note in advice {
+                    let Canon::Map(note) = note else { return None };
+                    add(get(note, "sources"))?;
+                }
+            }
         }
         add(get(&info, "sources"))?;
         if let Some(shared) = &ai_shared {
@@ -934,7 +962,7 @@ impl Know<'_> {
             if let Some((_, value)) = src.iter().find(|(have, _)| have == id) {
                 let title = match get(value, "title") {
                     None => String::new(),
-                    Some(title) => ascii_fold(&py_text(title)?)?,
+                    Some(title) => casefold(&py_text(title)?),
                 };
                 cited.push((title, id.clone(), value));
             }
@@ -955,7 +983,7 @@ impl Know<'_> {
         let stale = if marks.is_empty() {
             J::Null
         } else {
-            get(&marks, &ascii_fold(&name)?).map_or(Some(J::Null), cj)?
+            get(&marks, &casefold(&name)).map_or(Some(J::Null), cj)?
         };
         let Some(J::Obj(mut out)) = obj(&info) else {
             return None;
@@ -968,12 +996,10 @@ impl Know<'_> {
     // ---------- GET /api/jobs ----------
 
     fn jobs_view(&self) -> Option<J> {
-        let plan = self.json(&self.sub("jobs/strategy.json")?, Canon::Map(Vec::new()))?;
-        let plan = if truthy(&plan) {
-            cj(&plan)?
-        } else {
-            J::Obj(Vec::new())
-        };
+        let plan = cj(&careerbrew_career::center::strategy_snapshot(
+            self.ctx,
+            &self.knowledge,
+        )?)?;
         Some(json::obj(vec![
             ("strategy", plan),
             ("board", self.board()?),
@@ -1114,44 +1140,52 @@ fn default_loop(pt: &Patterns, seniority: i64) -> Vec<String> {
     out
 }
 
-/// `interview.find_company(name)`: Some(None) when no company matches; None
-/// when Python could fold a name another way.
+/// `interview.find_company(name)`. Python names the options when a match is ambiguous.
 fn find_company<'a>(cs: &'a [(String, Pairs)], name: &str) -> Option<Option<&'a Pairs>> {
-    if odd_space(name) {
-        return None;
+    let key = casefold(name);
+    let key = key.trim_matches(is_space);
+    if let Some((_, company)) = cs.iter().find(|(id, _)| id == key) {
+        return Some(Some(company));
     }
-    // Every company key and name is ASCII here (a name is checked below).
-    let key = if name.is_ascii() {
-        Some(
-            name.to_ascii_lowercase()
-                .trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{0b}')
-                .to_owned(),
-        )
-    } else if name
-        .chars()
-        .any(|c| folds_to_ascii(c) || (!c.is_ascii() && c.is_whitespace()))
-    {
-        return None;
-    } else {
-        // Its casefold keeps a character that is not ASCII: no key or name matches.
-        None
+    let normalized = |value: &str| {
+        careerbrew_career::career_ops::company_key(value)
+            .chars()
+            .filter(|c| is_alnum(*c))
+            .collect::<String>()
     };
-    if let Some(key) = &key {
-        if let Some((_, c)) = cs.iter().find(|(k, _)| k == key) {
-            return Some(Some(c));
-        }
-    }
-    for (_, c) in cs {
-        let folded = match get(c, "name") {
+    let wanted = normalized(key);
+    let mut exact = Vec::new();
+    let mut matches = Vec::new();
+    for (id, company) in cs {
+        let folded = match get(company, "name") {
             None => String::new(),
-            Some(Canon::Str(name)) => ascii_fold(name)?,
+            Some(Canon::Str(name)) => casefold(name),
             _ => return None,
         };
-        if key.as_deref() == Some(folded.as_str()) {
-            return Some(Some(c));
+        if key == folded {
+            exact.push(company);
+        }
+        let aliases = match get(company, "aliases") {
+            Some(Canon::List(aliases)) => aliases.as_slice(),
+            _ => &[],
+        };
+        if !wanted.is_empty()
+            && (normalized(id) == wanted
+                || normalized(&folded) == wanted
+                || aliases
+                    .iter()
+                    .any(|alias| matches!(alias, Canon::Str(alias) if normalized(alias) == wanted)))
+        {
+            matches.push(company);
         }
     }
-    Some(None)
+    let preferred = if exact.is_empty() { matches } else { exact };
+    match preferred.as_slice() {
+        [company] => Some(Some(company)),
+        [] => Some(None),
+        // Python names the possible companies in its error.
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -1162,13 +1196,13 @@ mod tests {
     fn rounding_and_slugs_follow_python() {
         assert_eq!(round2(2, 5), Some(0.4));
         assert_eq!(round2(1, 8), None);
-        assert_eq!(prep_slug("Example Co.").as_deref(), Some("example-co"));
-        assert_eq!(prep_slug("!!").as_deref(), Some("company"));
+        assert_eq!(prep_slug("Équipe Co."), "équipe-co");
+        assert_eq!(prep_slug("!!"), "company");
         assert_eq!(unquote("Example%20Co").as_deref(), Some("Example Co"));
     }
 
     #[test]
-    fn company_names_fold_only_where_python_folds_the_same_way() {
+    fn company_names_fold_and_normalize_as_python_does() {
         let cs = vec![(
             "acme".to_owned(),
             vec![
@@ -1179,6 +1213,6 @@ mod tests {
         assert!(find_company(&cs, " ACME ").unwrap().is_some());
         assert!(find_company(&cs, "acme corp").unwrap().is_some());
         assert!(find_company(&cs, "Caf\u{e9}").unwrap().is_none());
-        assert!(find_company(&cs, "\u{212a}acme").is_none());
+        assert!(find_company(&cs, "\u{212a}acme").unwrap().is_none());
     }
 }

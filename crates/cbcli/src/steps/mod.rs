@@ -62,6 +62,24 @@ step_modules!(declare_steps);
 
 pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 
+/// Reject links, directories and special files before reading or locking a record.
+fn regular_or_missing(path: &std::path::Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta.is_file(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Stop an unsafe operation without dispatching to another writer.
+fn recovery(message: &str) -> Outcome {
+    Outcome {
+        stdout: format!("error: {message}\n"),
+        stderr: String::new(),
+        code: 2,
+        emit_event: false,
+    }
+}
+
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.
 pub struct Ctx<'a> {
@@ -156,6 +174,12 @@ impl Ctx<'_> {
         self.root.join(PLUGIN_LOCK).exists()
     }
 
+    /// An interrupted plugin install must be repaired before feed commands
+    /// can safely apply plugin policy or write records.
+    pub(super) fn incomplete_feed_plugins(&self) -> bool {
+        self.plugins_present() && !self.root.join("plugins").is_dir()
+    }
+
     /// True when a plugin may make `may_show_business()` true: its policy
     /// grants reading, or Rust cannot read the policy. A command that uses
     /// a plugin only for this and for its terms refuses on this alone.
@@ -168,6 +192,22 @@ impl Ctx<'_> {
                     != Some(false),
             "policy",
         )
+    }
+
+    /// Visibility for commands with both a full and a restricted renderer.
+    pub fn business_visibility(&self) -> Option<bool> {
+        if self.terminal() {
+            return Some(true);
+        }
+        let shown = if self.plugins_present() {
+            careerbrew_setup::plugins::effective_policy()
+                .ok()
+                .and_then(|policy| policy.get("agent_may_read_business")?.as_bool())
+        } else {
+            Some(false)
+        };
+        self.guard(shown.is_none(), "policy");
+        shown
     }
 
     /// Python's `cli.may_show_business()` in a home with no plugin: the
@@ -183,7 +223,16 @@ impl Ctx<'_> {
     /// Check terminal writes before reading plugin policy or taking a lock.
     /// Off a terminal each writer keeps its existing policy and output.
     pub fn terminal_write(&self) -> Option<bool> {
-        if !self.shows_business()? {
+        self.check_terminal_write(self.shows_business()?)
+    }
+
+    /// Use for writers whose confirmation is safe with a plugin installed.
+    pub(super) fn terminal_write_with_plugins(&self) -> Option<bool> {
+        self.check_terminal_write(self.terminal())
+    }
+
+    fn check_terminal_write(&self, shown: bool) -> Option<bool> {
+        if !shown {
             return Some(false);
         }
         if !unowned::utf8_stdout() {
@@ -275,6 +324,26 @@ pub struct Step {
     pub id: &'static str,
     pub commands: &'static [&'static str],
     pub run: fn(&str, &Parsed, &Ctx) -> Option<Outcome>,
+}
+
+/// The detached notifier child opens the same view as a waiting check.
+pub fn present_notification(id: &str, env: &Env) -> bool {
+    let Ok(reg) = Registry::load() else {
+        return false;
+    };
+    let Ok(root) = careerbrew_live::root() else {
+        return false;
+    };
+    let ctx = Ctx {
+        env,
+        root,
+        reg: &reg,
+        reason: Default::default(),
+    };
+    careerbrew_live::notify::present_with_browser(&ctx.root, id, &|view| {
+        rust28a::open_notification_view(&ctx, view);
+    })
+    .is_ok()
 }
 
 /// Every route key a step module serves.

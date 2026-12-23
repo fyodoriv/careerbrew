@@ -158,10 +158,16 @@ fn a_bad_team_default_stays_pythons() {
 }
 
 #[test]
-fn a_bad_selected_team_stays_pythons() {
+fn a_missing_selected_team_uses_pythons_pm_grade_defaults() {
     let settings = "timezone: America/New_York\nselected_team: nosuch\n";
     let h = written_home(&[LOCK, (MANIFEST, HEAD), ("settings.yaml", settings)]);
-    all_refuse(&h, READS, "bad selected team");
+    for args in READS {
+        if args[1] == "pm-grade" {
+            assert_same(&h, args, true, "saved team is missing");
+        } else {
+            common::assert_refused_unwritten(&h, args, "saved team is missing");
+        }
+    }
 }
 
 #[test]
@@ -252,9 +258,7 @@ fn a_broken_plugin_ladder_stays_pythons_plan() {
     all_refuse(&h, PLANNER, "broken ladder");
 }
 
-/// Team work-hour defaults, each with the user's own settings. In the last
-/// one the user's start sits beside the team's end. Rust sends every such
-/// home to Python.
+/// Team work-hour defaults, including a user's start beside a team's end.
 const HOURS: &[(&str, &str)] = &[
     ("work_start: '08:00'", ""),
     ("work_end: '15:00'", ""),
@@ -281,13 +285,29 @@ fn team_home(default: &str, personal: &str, tasks: bool) -> Home {
     h
 }
 
-/// The empty-home half of #1483: here only the team check refuses.
 #[test]
-fn a_teams_work_hours_stay_pythons_plan_in_an_empty_home() {
+fn a_teams_wrap_hold_matches_python_and_is_saved() {
+    let h = plugin_home(
+        "team_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:00'\n  notify_min_priority: 2",
+        &[("teams.yaml", "example: {}\n")],
+        &[],
+    );
+    let args = ["day", "wrap", "--hold"];
+    assert_same(&h, &args, true, "plugin wrap hold");
+    let path = h.data.join("day/work-2026-12-03.json");
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let stored = Store::new(&h.data, true, &keys);
+    let text = stored.read_text(&path, None, false).unwrap().unwrap();
+    let row: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(row["wrap_control"]["hold"], true);
+}
+
+#[test]
+fn a_teams_work_hours_match_python_in_an_empty_home() {
     for (default, personal) in HOURS {
         let h = team_home(default, personal, false);
         for args in PLANNER {
-            refuses(&h, args, default);
+            assert_same(&h, args, true, default);
         }
     }
 }
@@ -384,43 +404,165 @@ fn planner_refuses(h: &Home, label: &str) {
     }
 }
 
-fn team_refuses(default: &str, personal: &str) {
-    planner_refuses(&team_home(default, personal, true), default);
+fn team_matches(default: &str, personal: &str) {
+    let home = team_home(default, personal, true);
+    for args in PLANNER.iter().copied().chain([&["day", "pm-grade"][..]]) {
+        assert_same(&home, args, true, default);
+    }
+    refuses(&home, &["day", "send"], default);
 }
 
 #[test]
-fn a_teams_work_start_stays_pythons_plan() {
-    team_refuses(HOURS[0].0, HOURS[0].1);
+fn a_teams_work_start_matches_python() {
+    team_matches(HOURS[0].0, HOURS[0].1);
 }
 
 #[test]
-fn a_teams_work_end_stays_pythons_plan() {
-    team_refuses(HOURS[1].0, HOURS[1].1);
+fn a_teams_work_end_matches_python() {
+    team_matches(HOURS[1].0, HOURS[1].1);
 }
 
 #[test]
-fn a_weekend_team_stays_pythons_plan() {
-    team_refuses(HOURS[2].0, HOURS[2].1);
+fn a_weekend_team_matches_python() {
+    team_matches(HOURS[2].0, HOURS[2].1);
 }
 
 #[test]
-fn a_teams_wrap_time_stays_pythons_plan() {
-    team_refuses(HOURS[3].0, HOURS[3].1);
+fn a_teams_wrap_time_matches_python() {
+    team_matches(HOURS[3].0, HOURS[3].1);
 }
 
 #[test]
-fn a_personal_start_beside_a_teams_end_stays_pythons_plan() {
-    team_refuses(HOURS[4].0, HOURS[4].1);
+fn a_personal_start_beside_a_teams_end_matches_python() {
+    team_matches(HOURS[4].0, HOURS[4].1);
 }
 
 #[test]
-fn a_teams_ladder_stays_pythons_plan() {
-    team_refuses("ladder: generic-swe", "");
+fn a_team_using_the_builtin_ladder_matches_python() {
+    team_matches("ladder: generic-swe", "");
 }
 
 #[test]
-fn a_teams_project_priority_stays_pythons_plan() {
-    team_refuses("project_priority: [alpha]", "");
+fn a_team_plan_for_another_date_matches_python() {
+    let home = team_home(HOURS[0].0, HOURS[0].1, true);
+    for date in ["2026-12-02", "2026-12-03", "2026-12-04"] {
+        assert_same(
+            &home,
+            &["day", "plan", "--date", date],
+            true,
+            "a dated plan with team hours and a task",
+        );
+    }
+}
+
+#[test]
+fn a_teams_project_priority_matches_python() {
+    team_matches("project_priority: ['alpha=*task*']", "");
+    let home = team_home("project_priority: ['alpha=*task*']", "", true);
+    common::assert_same_tty(
+        &home,
+        &["day", "next"],
+        "the next task title on an owner's terminal with a team",
+    );
+}
+
+#[test]
+fn a_team_email_preview_uses_the_saved_draft_and_settings() {
+    let home = team_home(
+        "pm_report_title: Team update",
+        "pm_email: owner@example.com\n",
+        true,
+    );
+    let draft = home._dir.path().join("snap/data/day/pm-2026-12-03.md");
+    fs::create_dir_all(draft.parent().unwrap()).unwrap();
+    fs::write(draft, "Today:\n- Shipped a synthetic fix.\n").unwrap();
+    let (want, _) = common::compare_live(
+        &home,
+        &["day", "send", "--via", "email"],
+        true,
+        "a saved team PM draft becomes a mailto link",
+    );
+    assert!(
+        want.stdout.contains("owner%40example.com") || want.stdout.contains("owner@example.com"),
+        "{want:?}"
+    );
+    assert!(want.stdout.contains("Team%20update"));
+}
+
+#[test]
+fn a_teams_work_plan_uses_inherited_project_priority() {
+    let home = team_home("project_priority: ['alpha=*task**']", "", true);
+    assert_same(&home, &["work", "plan"], true, "team work plan");
+    let personal = team_home(
+        "project_priority: ['alpha=*task**']",
+        "project_priority: []\n",
+        true,
+    );
+    assert_same(
+        &personal,
+        &["work", "plan"],
+        true,
+        "personal project priority overrides the team",
+    );
+}
+
+#[test]
+fn a_work_plan_uses_the_team_target_and_business_policy() {
+    let team = team_home("target_level: staff", "", true);
+    assert_same(&team, &["work", "plan"], true, "the team promotion target");
+
+    let manifest = format!("{HEAD}policy:\n  agent_may_read_business: true\n");
+    let grant = written_home(&[LOCK, (MANIFEST, &manifest), SETTINGS, TASKS]);
+    let (expected, _) = common::compare_live(
+        &grant,
+        &["work", "plan"],
+        true,
+        "the explicit business grant shows work plan titles",
+    );
+    assert!(expected.stdout.contains("Synthetic task"), "{expected:?}");
+}
+
+#[test]
+fn an_unclosed_priority_bracket_matches_a_literal_bracket() {
+    let home = team_home("project_priority: ['alpha=*[draft']", "", true);
+    let path = home._dir.path().join("snap/data/work/tasks.yaml");
+    fs::write(path, TASKS.1.replace("Synthetic task", "'Review [draft'")).unwrap();
+    let (expected, _) = common::compare_live(
+        &home,
+        &["work", "plan"],
+        true,
+        "unclosed bracket from a team priority",
+    );
+    let control = team_home("project_priority: []", "", true);
+    let path = control._dir.path().join("snap/data/work/tasks.yaml");
+    fs::write(path, TASKS.1.replace("Synthetic task", "'Review [draft'")).unwrap();
+    let unranked = common::observe(&control, &["work", "plan"], &common::Side::Python);
+    assert_ne!(
+        expected.stdout, unranked.stdout,
+        "the pattern must add a bonus"
+    );
+}
+
+#[test]
+fn grading_with_inherited_project_priorities_matches_pythons_grade_events() {
+    let home = team_home("project_priority: ['alpha=*task*']", "", true);
+    let projects = home._dir.path().join("snap/data/work/projects.yaml");
+    fs::write(projects, "projects: {alpha: {tasks: [p-a], sources: []}}\n").unwrap();
+    let (expected, _) = common::compare_live(
+        &home,
+        &["day", "pm-grade", "--json", "--record"],
+        true,
+        "grade an inherited project priority through the full day log",
+    );
+    assert_eq!(
+        expected
+            .events
+            .iter()
+            .filter(|row| row.contains("work.ladder_grade"))
+            .count(),
+        2,
+        "{expected:?}",
+    );
 }
 
 #[test]

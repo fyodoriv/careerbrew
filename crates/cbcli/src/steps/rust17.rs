@@ -9,9 +9,8 @@
 //! Each `say` text is redacted as Python does it (`Said`); the terms are
 //! read before any write.
 //!
-//! Readers refuse (exit 64, Python runs it) when Python could
-//! show business text under a plugin policy, when the
-//! clock is a form the two sides read differently (`rust16::pin_clock`),
+//! Readers refuse (exit 64, Python runs it) when the clock
+//! is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
 //! `step`) are served by `rust16`.
@@ -53,25 +52,19 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
-    let reads_business =
-        name == "work.promise.list" || (name == "day.results" && args.flag("show"));
-    if reads_business
-        && careerbrew_setup::plugins::effective_policy()
-            .ok()?
-            .get("agent_may_read_business")?
-            .as_bool()?
-    {
-        return None;
-    }
     let json = args.flag("json");
     match name {
         // The readers print one `say` text per row: the guarded form.
         "day.results" => {
-            let result = results(args, ctx)?;
+            let (result, shown) = results(args, ctx, &terms)?;
             if result.code != 0 {
                 return Some(result);
             }
-            let result = super::said(result, &terms, Said::Unknown)?;
+            let result = if shown {
+                result
+            } else {
+                super::said(result, &terms, Said::Unknown)?
+            };
             if !ctx.root.join("day").is_dir() {
                 super::rust24::make_dirs(&ctx.root, &["day"])?;
             }
@@ -185,10 +178,15 @@ fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+fn results(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(Outcome, bool)> {
+    let visible = if ctx.terminal() {
+        ctx.shows_business()?
+    } else {
+        args.flag("show") && ctx.business_visibility()?
+    };
+    let show = args.flag("show") && visible;
     // Python cannot print a stored kind where stdout is not UTF-8.
-    if show && !super::unowned::utf8_stdout() {
+    if visible && !super::unowned::utf8_stdout() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -210,59 +208,75 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = store_of()?;
     let rows = match result_rows(&vault.store(), root, &day) {
         Ok(rows) => rows,
-        // Keep the recovery message for a linked log with a missing key.
-        Err(careerbrew_vault::atomic::StoreError::Vault)
-            if root.join("day").is_symlink() && !vault.key_file.try_exists().ok()? =>
-        {
-            return missing_results_key(ctx);
+        // Both a linked day folder and an individually linked log can
+        // hold sealed data outside the paths scanned by the key provider.
+        Err(
+            careerbrew_vault::atomic::StoreError::Vault
+            | careerbrew_vault::atomic::StoreError::NoKey,
+        ) if !vault.key_file.try_exists().ok()? => {
+            return Some((missing_results_key(ctx)?, false));
         }
-        Err(_) => return None,
+        Err(_) => return Some((results_recovery(), false)),
     };
-    let (count, summary) = result_summary(&rows)?;
+    let Some((count, summary)) = result_summary(&rows) else {
+        return Some((results_recovery(), false));
+    };
     let mut stdout = format!(
         "results of {day}: {} item(s): {}\n",
         count,
         if summary.is_empty() { "none" } else { &summary }
     );
-    if show && args.flag("show") {
+    if show {
         if args.text("date").is_some() {
             super::rust16::zone_settings(root)?;
         }
-        result_titles(&rows, careerbrew_tutor::local_zone(root), &mut stdout)?;
+        stdout = super::say_text(stdout.strip_suffix('\n')?, terms);
+        result_titles(
+            &rows,
+            careerbrew_tutor::local_zone(root),
+            terms,
+            &mut stdout,
+        )?;
     } else if args.flag("show") {
         stdout.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
-    Some(out(stdout, 0))
+    Some((out(stdout, 0), show))
 }
 
-fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Option<()> {
-    use chrono::{DateTime, Datelike, NaiveDateTime};
+fn results_recovery() -> Outcome {
+    out(
+        "error: saved day results cannot be read. Restore the day results log from a readable backup and rerun `careerbrew day results`.\n".into(),
+        2,
+    )
+}
+
+fn result_titles(
+    rows: &[Canon],
+    zone: chrono_tz::Tz,
+    terms: &[String],
+    stdout: &mut String,
+) -> Option<()> {
+    use careerbrew_workexec::{parse_iso, Stamp};
+    use chrono::{Datelike, Offset};
     let mut timed = Vec::with_capacity(rows.len());
     for row in rows {
         let Canon::Map(pairs) = row else { return None };
         let text = stored_text(lookup(pairs, "at").ok()?)?;
-        // Python puts undated rows first. Defer unfamiliar date forms and
-        // ambiguous local times before printing anything.
+        // Python puts undated rows first and uses fold=0 for a repeated hour.
         let at = if !text.bytes().any(|c| c.is_ascii_digit()) {
             None
-        } else if super::rust16::stamp_form(text)? {
-            Some(
-                DateTime::parse_from_rfc3339(text)
-                    .ok()?
-                    .with_timezone(&zone),
-            )
         } else {
-            let format = if text.len() == 16 {
-                "%Y-%m-%dT%H:%M"
-            } else {
-                "%Y-%m-%dT%H:%M:%S%.f"
-            };
-            Some(
-                NaiveDateTime::parse_from_str(text, format)
-                    .ok()?
-                    .and_local_timezone(zone)
-                    .single()?,
-            )
+            Some(match parse_iso(text)? {
+                Stamp::Aware(at) => at.with_timezone(&zone).fixed_offset(),
+                Stamp::Naive(at) => match at.and_local_timezone(zone).earliest() {
+                    Some(local) => local.fixed_offset(),
+                    None => {
+                        // Python's fold=0 keeps the wall time and uses the offset before the gap.
+                        let (_, prior) = chrono_tz::GapInfo::new(&at, &zone)?.begin?;
+                        at.and_local_timezone(prior.fix()).single()?
+                    }
+                },
+            })
         };
         if at.is_some_and(|local| !(1..=9999).contains(&local.year())) {
             return None;
@@ -277,7 +291,13 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
             Some(Canon::Str(title)) => title.as_str(),
             _ => return None,
         };
-        if kind.chars().chain(title.chars()).any(char::is_control) {
+        if kind.chars().any(char::is_control)
+            || title.char_indices().any(|(i, c)| match c {
+                '\n' | '\t' => false,
+                '\r' => !title[i + 1..].starts_with('\n'),
+                _ => c.is_control(),
+            })
+        {
             return None;
         }
         timed.push((at, kind, title));
@@ -287,7 +307,10 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
         let when = at
             .map(|t| t.format("%H:%M").to_string())
             .unwrap_or_default();
-        stdout.push_str(&format!("- {when} [{kind}] {title}\n"));
+        stdout.push_str(&super::say_text(
+            &format!("- {when} [{kind}] {title}"),
+            terms,
+        ));
     }
     Some(())
 }
@@ -301,19 +324,7 @@ fn result_rows(
     root: &std::path::Path,
     day: &str,
 ) -> Result<Vec<Canon>, careerbrew_vault::atomic::StoreError> {
-    use careerbrew_vault::atomic::StoreError;
-    let path = root.join(format!("day/{day}.jsonl"));
-    // Validate and decode the same read. A reader never provisions a key.
-    let text = store.read_text(&path, Some(""), false)?.unwrap_or_default();
-    if odd_breaks(&text) {
-        return Err(StoreError::Codec("jsonl"));
-    }
-    text.lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| {
-            careerbrew_vault::json_yaml::json_read(line).map_err(|_| StoreError::Codec("jsonl"))
-        })
-        .collect()
+    store.read_jsonl(&root.join(format!("day/{day}.jsonl")), false)
 }
 
 fn result_summary(rows: &[Canon]) -> Option<(usize, String)> {
@@ -506,7 +517,14 @@ fn row_of(name: &str, project: &Canon, today: &str, show: bool) -> Option<Option
 }
 
 fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    if super::rust28c::plugin_folder_missing(ctx) {
+        return None;
+    }
+    let show = ctx.terminal()
+        || careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -655,7 +673,7 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- day pm-sent ----------
 
-fn save_pm_projects(
+pub(crate) fn save_pm_projects(
     root: &std::path::Path,
     every: &serde_json::Value,
 ) -> careerbrew_projects::Result<()> {
@@ -675,6 +693,7 @@ fn save_pm_projects(
 /// Check the input and store before the first lock. Once the sent-day
 /// transaction starts, an error ends this invocation without a retry.
 fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_vault::atomic::StoreError;
     let root = ctx.root.as_path();
     let context = store_of()?;
     let store = context.store();
@@ -692,20 +711,23 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => careerbrew_workday::today().to_string(),
     };
     let file = args.text("file")?;
-    if file.is_empty() || file.starts_with('~') {
+    if file.is_empty() {
         return None;
     }
+    let file = crate::events::expand_user(file, std::env::var("HOME").ok())?;
     // `Path.read_text(encoding="utf-8")`: a read or decode error is
     // Python's to report.
     let bytes = std::fs::read(file).ok()?;
     let body = String::from_utf8(bytes).ok()?;
-    let shown = store
-        .read_json(
-            &root.join(careerbrew_day::pm_learn::shown_relative(&day)),
-            Canon::Map(Vec::new()),
-            false,
-        )
-        .ok()?;
+    let shown = match store.read_json(
+        &root.join(careerbrew_day::pm_learn::shown_relative(&day)),
+        Canon::Map(Vec::new()),
+        false,
+    ) {
+        Ok(shown) => shown,
+        Err(StoreError::Vault | StoreError::NoKey) => return None,
+        Err(_) => return Some(pm_recovery()),
+    };
     if truthy(Some(&shown))? {
         use careerbrew_day::{pm_learn, promises::WithWriter};
         let fields = map_or_empty(Some(&shown))?;
@@ -726,37 +748,50 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
         // Manual saves can clear receipts and update promises before
         // learning reads the history or looks up a sent message in the feed.
-        let check_records = || -> careerbrew_day::Result<()> {
-            if store.encryption_enabled() {
-                use careerbrew_feed::feed;
-                for relative in [
-                    pm_learn::sent_relative(&day).as_str(),
-                    pm_learn::receipt_relative(&day).as_str(),
-                    pm_learn::outcome_relative(&day).as_str(),
-                    pm_learn::HISTORY,
-                    pm_learn::RESETS,
-                    "work/sources.yaml",
-                    "work/connectors.yaml",
-                ] {
-                    store.read_bytes(&root.join(relative), false)?;
+        let check_records = || -> Result<(), StoreError> {
+            use careerbrew_feed::feed;
+            let sent = root.join(pm_learn::sent_relative(&day));
+            store.read_text(&sent, None, false)?;
+            for relative in [
+                pm_learn::receipt_relative(&day).as_str(),
+                pm_learn::outcome_relative(&day).as_str(),
+                pm_learn::RESETS,
+            ] {
+                let value = store.read_json(&root.join(relative), Canon::Map(Vec::new()), false)?;
+                if !matches!(value, Canon::Map(_)) {
+                    return Err(StoreError::Codec("json"));
                 }
-                for path in [feed::events_path(root), feed::originals_path(root)] {
-                    store.read_bytes(&path, false)?;
-                }
+            }
+            let history = store.read_jsonl(&root.join(pm_learn::HISTORY), false)?;
+            if history.iter().any(|row| !matches!(row, Canon::Map(_))) {
+                return Err(StoreError::Codec("jsonl"));
+            }
+            for relative in ["work/sources.yaml", "work/connectors.yaml"] {
+                store.read_bytes(&root.join(relative), false)?;
+            }
+            for path in [feed::events_path(root), feed::originals_path(root)] {
+                store.read_bytes(&path, false)?;
             }
             Ok(())
         };
-        check_records().ok()?;
+        match check_records() {
+            Ok(()) => {}
+            Err(StoreError::Vault | StoreError::NoKey) => return None,
+            Err(_) => return Some(pm_recovery()),
+        }
         store.prepare_write_key().ok()?;
         let writer = WithWriter(save_pm_projects);
         let result = pm_learn::with_sent_lock(root, &day, || {
-            check_records()?;
+            if check_records().is_err() {
+                return Ok(None);
+            }
             pm_learn::save_sent_locked(root, &day, &body, None, &writer)?;
-            pm_learn::learn_sent_locked(root, &day, &writer)
+            pm_learn::learn_sent_locked(root, &day, &writer).map(Some)
         });
         return Some(match result {
-            Ok(true) => out(format!("learned from the sent update for {day}\n"), 0),
-            Ok(false) => out(format!("the sent update is already learned for {day}\n"), 0),
+            Ok(Some(true)) => out(format!("learned from the sent update for {day}\n"), 0),
+            Ok(Some(false)) => out(format!("the sent update is already learned for {day}\n"), 0),
+            Ok(None) => pm_recovery(),
             Err(_) => out(
                 "error: could not record the sent update (breaks US-59)\n".into(),
                 1,
@@ -769,6 +804,13 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         format!("no draft was shown for {day}: show the PM update first (Day log in the web app, or `careerbrew day send` without --yes)\n"),
         0,
     ))
+}
+
+fn pm_recovery() -> Outcome {
+    out(
+        "error: saved PM update records cannot be read. Restore the PM draft, receipt, or edit history from a readable backup and retry `careerbrew day pm-sent` with the text you sent.\n".into(),
+        2,
+    )
 }
 
 // ---------- work promise outcomes / stats / accept ----------
@@ -884,17 +926,15 @@ fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<
         let decision = map_or_empty(pget("pm_decision"))?;
         let dget = |key: &str| lookup(decision, key).ok().flatten();
         let decision_day = safe_day(dget("day"))?;
-        let review = if decision_day.is_empty() {
-            !decision.is_empty()
+        let revision = if decision_day.is_empty() {
+            String::new()
         } else {
-            let revision = current(&decision_day)?;
-            if revision.is_empty() {
-                return None;
-            }
-            revision != stored_text(dget("revision"))?
+            current(&decision_day)?
         };
+        let review = !decision.is_empty()
+            && (decision_day.is_empty() || !is_str(dget("revision"), &revision));
         if review {
-            let resolutions = if decision_day.is_empty() {
+            let resolutions = if revision.is_empty() {
                 Vec::new()
             } else {
                 careerbrew_day::promises::review(root, name, &decision_day, None).ok()?
@@ -939,11 +979,11 @@ fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<
         if day.is_empty() || truthy(get("archived_at"))? {
             continue;
         }
-        let Some(Canon::Str(expected)) = oget("revision") else {
-            return None;
-        };
         let revision = current(&day)?;
-        if revision.is_empty() || revision != *expected || is_str(dget("revision"), &revision) {
+        if revision.is_empty()
+            || !is_str(oget("revision"), &revision)
+            || is_str(dget("revision"), &revision)
+        {
             continue;
         }
         let (Some(Canon::Str(state)), Some(Canon::Str(due))) = (oget("state"), oget("due")) else {

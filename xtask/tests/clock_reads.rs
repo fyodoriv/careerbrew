@@ -47,11 +47,6 @@ const ALLOWED: &[(&str, usize, &str)] = &[
         2,
         "Stop measuring real time for this step",
     ),
-    (
-        "backup.py::create",
-        1,
-        "Retention orders backups by actual write time",
-    ),
 ];
 
 #[derive(Default)]

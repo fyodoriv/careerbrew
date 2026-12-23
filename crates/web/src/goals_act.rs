@@ -838,7 +838,7 @@ fn plan_inputs(
     }
     let path = root.join(format!("day/plan-{}.json", planner::iso_day(day)));
     if let Ok(saved) = store.read_json(&path, Canon::Null, false) {
-        same_plan(&saved, &saved)?;
+        planner::same_plan(&saved, &saved)?;
     }
     let values = queue
         .iter()
@@ -891,7 +891,7 @@ fn day_plan(
     let path = sub(root, &format!("day/plan-{}.json", planner::iso_day(day)))?;
     // An unreadable saved plan is rebuilt, as Python does.
     let same = match store.read_json(&path, Canon::Null, false) {
-        Ok(saved) => same_plan(&saved, &file)?,
+        Ok(saved) => planner::same_plan(&saved, &file)?,
         Err(_) => false,
     };
     let Canon::List(schedule) = get(&file, "schedule")? else {
@@ -975,59 +975,4 @@ pub(crate) fn plan_answer(file: &Canon) -> Option<J> {
         fields.push((key, value));
     }
     Some(json::obj(fields))
-}
-
-/// `planner._same_plan`: the same work, even when the clock moved both ends
-/// of every block. None for a saved time this cannot read as Python does.
-pub(crate) fn same_plan(saved: &Canon, plan: &Canon) -> Option<bool> {
-    let Canon::Map(_) = saved else {
-        return Some(false);
-    };
-    for key in [
-        "day",
-        "unplaced",
-        "meetings",
-        "calendar_connected",
-        "calendar_errors",
-    ] {
-        if get(saved, key) != get(plan, key) {
-            return Some(false);
-        }
-    }
-    let (Some(Canon::List(old)), Some(Canon::List(new))) =
-        (get(saved, "schedule"), get(plan, "schedule"))
-    else {
-        return Some(false);
-    };
-    if old.len() != new.len() {
-        return Some(false);
-    }
-    for (old, new) in old.iter().zip(new) {
-        if get(old, "start").is_none() || get(old, "end").is_none() {
-            return Some(false);
-        }
-        if work(old)? != work(new)? {
-            return Some(false);
-        }
-    }
-    Some(true)
-}
-
-/// A block without its two times, keys sorted, and its length in seconds.
-fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
-    let at = |key: &str| DateTime::parse_from_str(text_of(block, key)?, "%Y-%m-%dT%H:%M%:z").ok();
-    let Canon::Map(pairs) = block else {
-        return None;
-    };
-    let mut fields = Vec::new();
-    for (key, value) in pairs {
-        let Canon::Str(key) = key else {
-            return None;
-        };
-        if key != "start" && key != "end" {
-            fields.push((key.as_str(), value));
-        }
-    }
-    fields.sort_by_key(|(key, _)| *key);
-    Some((fields, (at("end")? - at("start")?).num_seconds()))
 }

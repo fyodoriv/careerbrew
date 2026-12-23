@@ -27,12 +27,14 @@
 //! - a plugin lock or unreadable redaction terms.
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
 #[path = "rust28b_day_rest.rs"]
-mod rest;
+pub(crate) mod rest;
 #[path = "rust29o_day_run.rs"]
 pub(crate) mod run;
 use crate::args::Parsed;
 use crate::steps::rust14::{context_ok, event_version_ok, get};
-use crate::steps::rust15::{local_path, plan_locks, plan_with, step_source, Opts};
+use crate::steps::rust15::{
+    local_path, plan_locks, plan_locks_ready, plan_with, step_source, Opts,
+};
 use crate::steps::Ctx;
 use crate::Outcome;
 use careerbrew_setup::plugins::Installed;
@@ -1074,7 +1076,7 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
 
 /// The end of `start.labels`: each plugin's source checkout shows as
 /// `plugin:<name>`.
-fn plugin_labels(installed: &[Installed], labels: &mut Vec<(String, String)>) {
+pub(super) fn plugin_labels(installed: &[Installed], labels: &mut Vec<(String, String)>) {
     for p in installed.iter().filter(|p| !local_path(p).is_empty()) {
         if let Some(top) = toplevel(Path::new(local_path(p))) {
             let path = shown(&top);
@@ -1356,7 +1358,7 @@ fn cron_row(goal: &str) -> J {
 
 /// `pm_promises.view` over `projects.records()` finds no PM promise and
 /// raises nothing. None refuses.
-fn projects_ok(root: &Path) -> Option<()> {
+pub(crate) fn projects_ok(root: &Path) -> Option<()> {
     let rel = "work/projects.yaml";
     if !root.join(rel).exists() {
         return Some(());
@@ -1376,7 +1378,12 @@ fn projects_ok(root: &Path) -> Option<()> {
         let project = project.as_object()?;
         match project.get("promise") {
             Some(Value::Object(promise)) => {
-                if promise.get("source").and_then(Value::as_str) == Some("pm-update") {
+                if promise.get("source").and_then(Value::as_str) == Some("pm-update")
+                    && !promise
+                        .get("pm_day")
+                        .and_then(Value::as_str)
+                        .is_some_and(crate::steps::rust16::day_form)
+                {
                     return None;
                 }
             }
@@ -1711,6 +1718,18 @@ fn question_j(q: &Value) -> Option<J> {
 
 /// The plain `day start`, with or without `--json`.
 pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let mut started = false;
+    start_day(args, ctx, &mut started).or_else(|| {
+        started.then(|| {
+            crate::steps::rust16::fail(
+                "could not finish starting the work day; check the saved start record and retry",
+                "US-102",
+            )
+        })
+    })
+}
+
+fn start_day(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
     use careerbrew_workday::questions;
     if !context_ok(ctx) || !event_version_ok() {
         return None;
@@ -1723,6 +1742,11 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Opts {
             started: true,
             sessions: true,
+            team: true,
+            used: true,
+            ended: true,
+            stamped: true,
+            pages_off: true,
             ..Opts::default()
         },
     )?;
@@ -1912,14 +1936,43 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let folders = workflow_rows(&repo, &home, &plan.steps, &agents, &plan.installed)?;
 
     // The sweep after the start reads these two. A store it cannot read
-    // refuses here. The agent store makes its folder, so every other refusal
-    // comes first.
+    // refuses here. Read without creating the agent folder or a vault key.
     careerbrew_sessions::sessions::load(root).ok()?;
-    careerbrew_sessions::agents::runs(root).ok()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    vault
+        .store()
+        .read_jsonl(&root.join("work/agents/events.jsonl"), false)
+        .ok()?;
 
-    // Writes start here: `pm_promises.reconcile` and `plan.build` take the
-    // sent-day lock and the feed lock.
+    // Open the plan's sent-day and feed lock files before reconciling promises.
+    // Once reconciliation starts, Python must not repeat the command.
+    plan_locks_ready(root, &plan)?;
+    *started = true;
     plan_locks(root, &plan)?;
+    {
+        use careerbrew_day::{
+            pm_learn,
+            promises::{PromiseRecorder, WithWriter},
+        };
+        let reconcile = pm_learn::with_sent_lock(root, &plan.prior, || {
+            if let Some(sent) = pm_learn::pm_sent_text_locked(root, &plan.prior)? {
+                let revision = pm_learn::outcome_revision_locked(root, &plan.prior)?;
+                WithWriter(super::super::rust17::save_pm_projects).record(
+                    root,
+                    &plan.prior,
+                    &sent,
+                    &revision,
+                )?;
+            }
+            Ok(())
+        });
+        if reconcile.is_err() {
+            return Some(crate::steps::rust16::fail(
+                "could not read or reconcile the prior sent PM update",
+                "US-102",
+            ));
+        }
+    }
     let mut refresh = Vec::new();
     for (i, (top, why, _)) in found.iter().enumerate() {
         refresh.push((refresh_one(top), why.clone(), duplicate_of[i].clone()));
@@ -1931,6 +1984,11 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Opts {
             started: true,
             sessions: true,
+            team: true,
+            used: true,
+            ended: true,
+            stamped: true,
+            pages_off: true,
             ..Opts::default()
         },
     );

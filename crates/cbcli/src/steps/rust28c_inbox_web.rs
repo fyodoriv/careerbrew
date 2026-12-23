@@ -10,11 +10,11 @@ use careerbrew_day::inbox::{self, cstr, Stop};
 use careerbrew_web::acts::{canon_j, unquote};
 use careerbrew_web::json::{self, J};
 use serde_json::Value;
+use std::os::unix::fs::MetadataExt;
 
-/// The one proposal kind accepted here and the one question kind answered here.
-/// The others change files the day log reads in ways `ready` cannot foresee,
-/// or are not ported, so Python takes them before any write.
+/// The proposal kind that can open tasks without changing other planner inputs.
 const ACCEPTED: &str = "agent-task";
+/// The question kind answered here.
 const ANSWERED: &str = "impact";
 /// The same words as the web front's, for a change that stopped half-way.
 const HALF: &str =
@@ -30,6 +30,10 @@ fn refused(stop: Stop) -> Option<Answer> {
             class: "InboxError",
             message,
         } => Some((400, message)),
+        Stop::Raise {
+            class: "InboxChanged",
+            message,
+        } => Some((409, message)),
         _ => None,
     }
 }
@@ -52,7 +56,7 @@ fn view(ctx: &Ctx, key: &str, head: &J) -> Answer {
         )
     };
     let saved = super::wall_now(ctx)
-        .and_then(|wall| daylog::save_today(ctx, wall, false, &|_| false, |_| Some(()))?);
+        .and_then(|wall| daylog::save_today(ctx, wall, false, true, &|_| false, |_| Some(()))?);
     let Some(view) = saved.and_then(|_| daylog_web::web_daylog()) else {
         return failed();
     };
@@ -74,8 +78,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         _ => return None,
     };
     let accept = *action == "accept";
-    // `reopen` is Python's: it brings back only what careerbrew hid itself.
-    if !(accept || *action == "dismiss" || (!group && *action == "answer")) {
+    if !(accept || *action == "dismiss" || (!group && matches!(*action, "answer" | "reopen"))) {
         return None;
     }
     let id = unquote(id)?;
@@ -123,60 +126,93 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         reg: &reg,
         reason: Default::default(),
     };
-    // Every refusal of the day log comes before the decision.
-    daylog_web::ready()?;
     let root = ctx.root.as_path();
-    let (now, utc) = inbox_now(root)?;
+    let clock = || inbox_now(root).ok_or(Stop::Refuse("the inbox decision clock cannot be read"));
     let context = inbox_vault()?;
     let store = context.store();
-    if accept || *action == "answer" {
-        let (_, items) = inbox::load(&store, root).ok()?;
-        let python = items.iter().any(|item| {
-            let chosen = cstr(item, "id").is_some_and(|held| {
-                if group {
-                    shown.iter().any(|shown| shown == held)
-                } else {
-                    held == id
-                }
-            });
-            let kind = cstr(item, "kind");
-            chosen
-                && match cstr(item, "type") {
-                    Some("proposal") => accept && kind != Some(ACCEPTED),
-                    Some("question") => !accept && kind != Some(ANSWERED),
-                    _ => true,
-                }
-        });
-        // An accepted task with a project can change how the day is ranked.
-        if python || (accept && root.join("work/projects.yaml").try_exists().ok()?) {
-            return None;
-        }
-        if accept {
-            // The day log is read after the write, so an accepted task must be
-            // one it serves: `ready` above saw it as proposed.
-            let tasks: Vec<&str> = items
+    let inbox_path = root.join("day/inbox.json");
+    let revision = || {
+        std::fs::symlink_metadata(&inbox_path).ok().map(|file| {
+            (
+                file.dev(),
+                file.ino(),
+                file.len(),
+                file.mtime(),
+                file.mtime_nsec(),
+            )
+        })
+    };
+    let submitted_revision = revision();
+    let submitted = inbox::load(&store, root).ok()?.1;
+    let check = |items: &[&careerbrew_vault::canon::Canon]| {
+        // The inbox lock covers the preflight and the decision. A writer that
+        // finished while this request waited may have changed the rebuild input.
+        let unavailable = Stop::Refuse("the day log cannot be rebuilt for this inbox decision");
+        let changed = || Stop::Raise {
+            class: "InboxChanged",
+            message: concat!(
+                "the inbox changed while this request waited; ",
+                "reload Today and review the suggestion again"
+            )
+            .into(),
+        };
+        let changed_target = |id: &str, current: Option<&careerbrew_vault::canon::Canon>| {
+            submitted.iter().find(|item| cstr(item, "id") == Some(id)) != current
+        };
+        // A confirmed open row can have changed groups while we waited.
+        let target_changed = if group {
+            items
                 .iter()
-                .filter(|item| {
-                    cstr(item, "type") == Some("proposal")
-                        && cstr(item, "id").is_some_and(|held| {
-                            if group {
-                                shown.iter().any(|shown| shown == held)
-                            } else {
-                                held == id
-                            }
-                        })
-                })
-                .filter_map(|item| cstr(inbox::get(item, "data")?, "task"))
-                .collect();
-            plain_once_open(root, &tasks)?;
+                .any(|item| cstr(item, "id").is_some_and(|id| changed_target(id, Some(item))))
+        } else {
+            changed_target(&id, items.first().copied())
+        };
+        if target_changed {
+            return Err(changed());
         }
-    }
+        if daylog_web::ready().is_none() {
+            return Err(if revision() == submitted_revision {
+                unavailable
+            } else {
+                changed()
+            });
+        }
+        let changes_log = items
+            .iter()
+            .copied()
+            .filter(|item| cstr(item, "status") == Some("open"));
+        if accept {
+            let mut tasks = Vec::new();
+            for item in changes_log.filter(|item| cstr(item, "type") == Some("proposal")) {
+                match cstr(item, "kind") {
+                    Some(ACCEPTED) => {
+                        if let Some(task) =
+                            inbox::get(item, "data").and_then(|data| cstr(data, "task"))
+                        {
+                            tasks.push(task);
+                        }
+                    }
+                    Some("source") if !group => {}
+                    _ => return Err(unavailable),
+                }
+            }
+            plain_once_open(root, &tasks).ok_or(unavailable)?;
+        } else if *action == "answer"
+            && changes_log
+                .filter(|item| cstr(item, "type") == Some("question"))
+                .any(|item| cstr(item, "kind") != Some(ANSWERED))
+        {
+            return Err(unavailable);
+        }
+        Ok(())
+    };
     careerbrew_vault::write_mark::reset();
     let mut emit = |event: &inbox::Event| inbox_event(&ctx, event);
 
     if group {
         std::fs::create_dir_all(root.join("day")).ok()?;
-        let done = inbox::decide_group(&store, root, &now, utc, &id, accept, &shown, &mut emit);
+        let done =
+            inbox::decide_group_checked(&store, root, clock, &id, accept, &shown, check, &mut emit);
         let (done, saved) = match done {
             Ok(done) => done,
             Err(stop) => return stopped(stop),
@@ -203,12 +239,28 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let decision = match *action {
         "accept" => inbox::Action::Accept,
         "dismiss" => inbox::Action::Dismiss,
+        "reopen" => inbox::Action::Reopen,
         _ => inbox::Action::Answer(text),
     };
-    let mut plan = match inbox::decide(&store, root, &now, &id, decision) {
+    let stamp = || clock().map(|(stamp, _)| stamp);
+    let mut plan = match inbox::decide_checked(&store, root, stamp, &id, decision, |item| {
+        check(item.as_slice())
+    }) {
         Ok(plan) => plan,
         Err(stop) => return stopped(stop),
     };
+    // Only an already attached source can use the current day-log inputs.
+    // The plan holds the project lock while checking whether it would change.
+    if plan.changes_projects() {
+        return None;
+    }
+    // The held lock covers the exact inbox rows the view will read on commit.
+    let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
+        .ok()?
+        .with_timezone(&chrono::Utc);
+    let preview = inbox::view_rows(&store, root, plan.items(), utc).ok()?;
+    careerbrew_web::views::canon_to_j(&preview)?;
+    super::real::questions_in(&store, root, plan.items(), true)?;
     let item = canon_j(plan.item(&id)?)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));

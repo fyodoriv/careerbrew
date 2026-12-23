@@ -100,7 +100,7 @@ fn env_path(name: &str, home: &Path, default: &Path) -> PathBuf {
         .unwrap_or_else(|| default.to_path_buf())
 }
 
-fn expand_user(path: &Path, home: &Path) -> PathBuf {
+pub(crate) fn expand_user(path: &Path, home: &Path) -> PathBuf {
     let text = path.to_string_lossy();
     if text == "~" {
         return home.to_path_buf();
@@ -303,12 +303,19 @@ impl Context {
         Store::new(&self.root, encryption_env(), &self.keys)
     }
 
+    /// Detect a missing key before taking locks for an encrypted write.
+    pub fn missing_key_with_sealed_data(&self) -> bool {
+        self.store().encryption_enabled()
+            && !self.key_file.exists()
+            && crate::keyfile::has_sealed_data(&self.root)
+    }
+
     pub fn role(&self) -> Result<sync::Role, TransferError> {
         let store = self.store();
         let info = store.read_yaml(
             &self.root.join("machine.yaml"),
             Canon::Map(Vec::new()),
-            true,
+            false,
         )?;
         Ok(match map_get(&info, "role") {
             Some(Canon::Str(role)) if role == "corporate" => sync::Role::Corporate,
@@ -362,38 +369,46 @@ impl Context {
     }
 
     pub fn configured_targets(&self) -> Result<Vec<PathBuf>, TransferError> {
-        let store = self.store();
-        let settings = store.read_yaml(
+        self.backup_locations(Some(self.home.join("Backups/careerbrew")))
+    }
+
+    pub(crate) fn backup_locations(
+        &self,
+        default: Option<PathBuf>,
+    ) -> Result<Vec<PathBuf>, TransferError> {
+        let settings = self.store().read_yaml(
             &self.root.join("settings.yaml"),
             Canon::Map(Vec::new()),
-            true,
+            false,
         )?;
-        let mut configured = match map_get(&settings, "backup_targets") {
-            Some(Canon::List(items)) => items
-                .iter()
-                .filter_map(|item| match item {
-                    Canon::Str(value) => Some(value.clone()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>(),
-            _ => vec![self
-                .home
-                .join("Backups/careerbrew")
-                .to_string_lossy()
-                .into_owned()],
-        };
-        if let Some(value) =
+        let mut out = if let Some(repo) =
+            std::env::var_os("RESTIC_REPOSITORY").filter(|value| !value.is_empty())
+        {
+            vec![PathBuf::from(repo)]
+        } else if let Some(dirs) =
             std::env::var_os("CAREERBREW_BACKUP_DIRS").filter(|value| !value.is_empty())
         {
-            configured = std::env::split_paths(&value)
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect();
+            std::env::split_paths(&dirs).collect()
+        } else {
+            match map_get(&settings, "backup_targets") {
+                Some(Canon::List(items)) if !items.is_empty() => items
+                    .iter()
+                    .filter_map(|item| match item {
+                        Canon::Str(value) if !value.is_empty() => Some(PathBuf::from(value)),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => default.into_iter().collect(),
+            }
+        };
+        for path in &mut out {
+            crate::snapshots::validate_repository(path)?;
+            *path = expand_user(path, &self.home);
         }
-        let mut out = configured
-            .iter()
-            .map(|path| expand_user(Path::new(path), &self.home))
-            .collect::<Vec<_>>();
         if matches!(map_get(&settings, "backup_icloud"), Some(Canon::Bool(true))) {
+            if let Some(path) = std::env::var_os("CAREERBREW_ICLOUD_DIR") {
+                crate::snapshots::validate_repository(Path::new(&path))?;
+            }
             let icloud = env_path(
                 "CAREERBREW_ICLOUD_DIR",
                 &self.home,
@@ -563,7 +578,7 @@ impl Context {
         Ok(out)
     }
 
-    fn emit(&self, event: &str, fields: Canon) -> Result<(), TransferError> {
+    pub(crate) fn emit(&self, event: &str, fields: Canon) -> Result<(), TransferError> {
         events::emit(
             &self.root,
             std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
@@ -596,7 +611,7 @@ impl Context {
 
     pub fn cmd_backup_create(&self) -> Result<String, TransferError> {
         std::fs::create_dir_all(&self.root)?;
-        let paths = backup::create(
+        let paths = crate::synthetic_transfer::write_legacy_fixture(
             &self.root,
             &self.key_file,
             &self.targets()?,
@@ -736,7 +751,7 @@ fn encryption_env() -> bool {
     std::env::var("CAREERBREW_ENCRYPT").as_deref() != Ok("off")
 }
 
-fn map_get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
+pub(crate) fn map_get<'a>(value: &'a Canon, name: &str) -> Option<&'a Canon> {
     let Canon::Map(items) = value else {
         return None;
     };

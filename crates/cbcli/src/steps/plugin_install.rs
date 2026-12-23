@@ -16,12 +16,12 @@
 //!   `validate_manifest` (Python prints that error);
 //! - the manifest extends another plugin, provides commands, or has a
 //!   version that is not text or a whole number;
-//! - `plugins/<name>`, `plugins/.staging` or the agent fragment exists;
+//! - `plugins/<name>` or the agent fragment exists;
 //! - `settings.yaml` is not a map or would not dump to plain ASCII.
-use super::unowned::emit_fields;
 use super::Ctx;
-use crate::args::Parsed;
+use super::unowned::emit_fields;
 use crate::Outcome;
+use crate::args::Parsed;
 use careerbrew_setup::serde_json::Value;
 use careerbrew_setup::value;
 use careerbrew_vault::canon::Canon;
@@ -47,7 +47,7 @@ fn absent(path: &Path) -> bool {
 /// Every entry under `dir` (relative to `base`), each folder before its
 /// contents, leaving out `.git` as `ignore_patterns(".git")` does. None on a
 /// link, a special file or a non-UTF-8 name.
-fn tree(base: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
+fn tree(base: &Path, dir: &Path, include_git: bool, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
     let mut entries: Vec<PathBuf> = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
         entries.push(entry.ok()?.path());
@@ -55,14 +55,14 @@ fn tree(base: &Path, dir: &Path, out: &mut Vec<(PathBuf, bool)>) -> Option<()> {
     entries.sort();
     for path in entries {
         let name = path.file_name()?.to_str()?;
-        if name == ".git" {
+        if name == ".git" && !include_git {
             continue;
         }
         let relative = path.strip_prefix(base).ok()?.to_path_buf();
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
             out.push((relative, true));
-            tree(base, &path, out)?;
+            tree(base, &path, include_git, out)?;
         } else if meta.is_file() {
             out.push((relative, false));
         } else {
@@ -89,7 +89,7 @@ fn empty_lock(ctx: &Ctx, store: &careerbrew_vault::store::Store) -> Option<bool>
 
 /// A plugin folder checked and ready to install; nothing written yet.
 pub(super) struct Prepared {
-    source: PathBuf,
+    pub(super) source: PathBuf,
     entries: Vec<(PathBuf, bool)>,
     local_text: String,
     pub(super) name: String,
@@ -110,15 +110,17 @@ pub(super) fn prepare(ctx: &Ctx, source: &str, allow_exec: bool) -> Option<Prepa
     if !empty_lock(ctx, &store)? {
         return None;
     }
-    prepare_source(ctx, &store, source, allow_exec, None)
+    prepare_source(ctx, &store, source, allow_exec, None, false, false)
 }
 
-fn prepare_source(
+pub(super) fn prepare_source(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
     source: &str,
     allow_exec: bool,
     refresh: Option<(&str, &str)>,
+    include_git: bool,
+    private_checkout: bool,
 ) -> Option<Prepared> {
     let expanded = crate::events::expand_user(source, std::env::var("HOME").ok())?;
     if !expanded.starts_with('/') || !expanded.is_ascii() {
@@ -131,11 +133,11 @@ fn prepare_source(
     let local = std::fs::canonicalize(&source_path).ok()?;
     let local_text = local.to_str()?.to_owned();
     let real_root = std::fs::canonicalize(&ctx.root).ok()?;
-    if real_root.starts_with(&local) || local.starts_with(&real_root) {
+    if real_root.starts_with(&local) || (!private_checkout && local.starts_with(&real_root)) {
         return None;
     }
     let mut entries = Vec::new();
-    tree(&source_path, &source_path, &mut entries)?;
+    tree(&source_path, &source_path, include_git, &mut entries)?;
     let manifest_path = source_path.join(careerbrew_setup::plugins::MANIFEST);
     if !std::fs::symlink_metadata(&manifest_path).ok()?.is_file() {
         return None;
@@ -160,23 +162,22 @@ fn prepare_source(
         }
     }
     let plugins = ctx.root.join("plugins");
+    if !absent(&plugins) && !std::fs::symlink_metadata(&plugins).ok()?.is_dir() {
+        return None;
+    }
     match refresh {
         Some((expected, _)) if name != expected || local_text != source => return None,
         None if !absent(&plugins.join(&name)) => return None,
         _ => {}
     }
-    for path in [
-        plugins.join(".staging"),
-        ctx.root.join("agentbrew/Agentfile.yaml"),
-    ] {
-        if !absent(&path) {
-            return None;
-        }
-    }
-    if refresh.is_some() && manifest.get("team_settings").is_some() {
+    if !absent(&ctx.root.join("agentbrew/Agentfile.yaml")) {
         return None;
     }
-    let settings_text = settings_after(ctx, store, &manifest)?;
+    let settings_text = if manifest.get("team_settings").is_some() {
+        None
+    } else {
+        settings_after(ctx, store, &manifest)?
+    };
     Some(Prepared {
         source: source_path,
         entries,
@@ -272,7 +273,6 @@ impl Prepared {
         Some(terms)
     }
 
-    /// The writes of `plugins.add`, in Python's order.
     /// Revoke the default destination's consent before the plugin becomes active.
     fn end_posthog_consent(
         &self,
@@ -296,12 +296,36 @@ impl Prepared {
     }
 
     pub(super) fn apply(&self, ctx: &Ctx) -> Option<()> {
-        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-        let store = vault.store();
-        let plugins = ctx.root.join("plugins");
-        std::fs::create_dir_all(&plugins).ok()?;
-        let staging = plugins.join(".staging");
-        std::fs::create_dir(&staging).ok()?;
+        self.apply_source(ctx, "local-folder", s(&self.local_text), std::iter::empty())
+    }
+
+    pub(super) fn apply_git(
+        &self,
+        ctx: &Ctx,
+        source: &str,
+        release_fields: impl Iterator<Item = (Canon, Canon)>,
+    ) -> Option<()> {
+        self.apply_source(ctx, source, Canon::Null, release_fields)
+    }
+
+    fn stage_copy(
+        &self,
+        plugins: &Path,
+        store: &careerbrew_vault::store::Store,
+    ) -> Option<tempfile::TempDir> {
+        // Older installers left a fixed staging tree after a copy failure.
+        let old = plugins.join(".staging");
+        match std::fs::symlink_metadata(&old) {
+            Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(&old).ok()?,
+            Ok(_) => std::fs::remove_file(&old).ok()?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+        let scratch = tempfile::Builder::new()
+            .prefix(".staging-")
+            .tempdir_in(plugins)
+            .ok()?;
+        let staging = scratch.path();
         for (relative, is_dir) in &self.entries {
             let target = staging.join(relative);
             if *is_dir {
@@ -310,41 +334,48 @@ impl Prepared {
                 std::fs::copy(self.source.join(relative), &target).ok()?;
             }
         }
-        let dest = plugins.join(&self.name);
+        // Validate the copy before consent or the installed tree changes.
+        // Dropping the temporary directory also cleans up on refusal.
         let staged = store
             .read_yaml(
                 &staging.join(careerbrew_setup::plugins::MANIFEST),
                 Canon::Null,
                 false,
             )
-            .ok()
-            .map(|value| value::from_canon(&value));
-        if staged.as_ref() != Some(&self.manifest)
-            || careerbrew_setup::plugins::validate_manifest(&self.manifest, &staging).is_err()
+            .ok()?;
+        if value::from_canon(&staged) != self.manifest
+            || careerbrew_setup::plugins::validate_manifest(&self.manifest, staging).is_err()
         {
-            let _ = std::fs::remove_dir_all(&staging);
             return None;
         }
+        Some(scratch)
+    }
 
+    fn apply_source(
+        &self,
+        ctx: &Ctx,
+        source: &str,
+        local: Canon,
+        release_fields: impl Iterator<Item = (Canon, Canon)>,
+    ) -> Option<()> {
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        let store = vault.store();
+        let plugins = ctx.root.join("plugins");
+        std::fs::create_dir_all(&plugins).ok()?;
+        let scratch = self.stage_copy(&plugins, &store)?;
+        let staging = scratch.path();
+        let dest = plugins.join(&self.name);
         let company_sink = matches!(
             self.manifest["policy"]["telemetry_sink"]["kind"].as_str(),
             Some("splunk-hec" | "off")
         );
-        let mut telemetry_lock = None;
-        let mut settings_text = self.settings_text.clone();
-        if company_sink {
-            let revoke = || {
-                let lock =
-                    careerbrew_vault::lock::acquire_exact(&ctx.root.join("telemetry.lock")).ok()?;
-                Some((lock, self.end_posthog_consent(ctx, &store)?))
-            };
-            let Some((lock, settings)) = revoke() else {
-                let _ = std::fs::remove_dir_all(&staging);
-                return None;
-            };
-            telemetry_lock = Some(lock);
-            settings_text = settings;
-        }
+        let (telemetry_lock, settings_text) = if company_sink {
+            let lock =
+                careerbrew_vault::lock::acquire_exact(&ctx.root.join("telemetry.lock")).ok()?;
+            (Some(lock), self.end_posthog_consent(ctx, &store)?)
+        } else {
+            (None, self.settings_text.clone())
+        };
         if self.refresh_first_install.is_some() {
             // Like copytree, apply directory modes after copying children.
             for (relative, is_dir) in self.entries.iter().rev() {
@@ -357,7 +388,7 @@ impl Prepared {
             }
             std::fs::remove_dir_all(&dest).ok()?;
         }
-        std::fs::rename(&staging, &dest).ok()?;
+        std::fs::rename(staging, &dest).ok()?;
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700)).ok()?;
         if let Some(text) = &settings_text {
@@ -367,11 +398,11 @@ impl Prepared {
         }
         let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
         let now = install_stamp();
-        let entry = Canon::Map(vec![
+        let mut entry = vec![
             (s("name"), s(&self.name)),
             (s("version"), s(&self.version)),
-            (s("source"), s("local-folder")),
-            (s("local_path"), s(&self.local_text)),
+            (s("source"), s(source)),
+            (s("local_path"), local),
             (s("tree_sha256"), s(&tree_sha)),
             (s("installed_at"), s(&now)),
             (
@@ -382,10 +413,11 @@ impl Prepared {
             (s("extends"), Canon::Null),
             (s("commands"), Canon::List(Vec::new())),
             (s("origin"), s(&format!("plugin:{}", self.name))),
-        ]);
+        ];
+        entry.extend(release_fields);
         let lock = Canon::Map(vec![(
             s("plugins"),
-            Canon::Map(vec![(s(&self.name), entry)]),
+            Canon::Map(vec![(s(&self.name), Canon::Map(entry))]),
         )]);
         store
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
@@ -445,7 +477,11 @@ pub(super) fn serve_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if allow_exec { "True" } else { "False" }
     );
     let text = super::unowned::printable(careerbrew_policy::outputs::redact(&line, &terms) + "\n")?;
-    prepared.apply(ctx)?;
+    if prepared.apply(ctx).is_none() {
+        return Some(super::recovery(
+            "could not finish installing the plugin; check the installed copy and settings before retrying",
+        ));
+    }
     super::unowned::ok(text, 0)
 }
 
@@ -461,7 +497,15 @@ pub(super) fn serve_refresh(
     if let Some(refused) = sink_refusal(ctx, store, source) {
         return Some(refused);
     }
-    let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)))?;
+    let prepared = prepare_source(
+        ctx,
+        store,
+        source,
+        allow_exec,
+        Some((name, first)),
+        false,
+        false,
+    )?;
     prepared.terms_after(ctx)?;
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.
@@ -479,5 +523,65 @@ pub(super) fn serve_refresh(
             "plugin refresh failed; check the installed copy before retrying\n".into(),
             1,
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_copy_leaves_no_staging_and_can_retry() {
+        let scratch = tempfile::tempdir().unwrap();
+        let plugins = scratch.path().join("plugins");
+        let source = scratch.path().join("source");
+        std::fs::create_dir_all(plugins.join(".staging")).unwrap();
+        std::fs::create_dir(&source).unwrap();
+        std::fs::write(source.join("first"), "first").unwrap();
+        let manifest = careerbrew_setup::plugins::MANIFEST;
+        std::fs::write(source.join(manifest), "name: fixture\nversion: '1'\n").unwrap();
+        let store = careerbrew_vault::store::Store::new(scratch.path(), false, &|_| {
+            Err(careerbrew_vault::atomic::StoreError::NoKey)
+        });
+        let prepared = Prepared {
+            source: source.clone(),
+            entries: vec![
+                (PathBuf::from("first"), false),
+                (PathBuf::from("second"), false),
+                (PathBuf::from(manifest), false),
+            ],
+            local_text: String::new(),
+            name: "fixture".into(),
+            version: "1".into(),
+            manifest: careerbrew_setup::serde_json::json!({"name": "fixture", "version": "1"}),
+            settings_text: None,
+            allow_exec: false,
+            refresh_first_install: None,
+        };
+        assert!(prepared.stage_copy(&plugins, &store).is_none());
+        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);
+        std::fs::write(source.join("second"), "second").unwrap();
+        let files = prepared.stage_copy(&plugins, &store).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(files.path().join("second")).unwrap(),
+            "second"
+        );
+        drop(files);
+
+        // Simulate the source gaining an unsupported sink after preflight.
+        let installed = plugins.join("fixture");
+        std::fs::create_dir(&installed).unwrap();
+        std::fs::write(installed.join(manifest), "name: fixture\nversion: '1'\n").unwrap();
+        std::fs::write(
+            source.join(manifest),
+            "name: fixture\nversion: '1'\npolicy:\n  telemetry_sink: {kind: 'file', path: /var/log/cb.jsonl}\n",
+        )
+        .unwrap();
+        assert!(prepared.stage_copy(&plugins, &store).is_none());
+        assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 1);
+        assert_eq!(
+            std::fs::read_to_string(installed.join(manifest)).unwrap(),
+            "name: fixture\nversion: '1'\n"
+        );
     }
 }

@@ -112,6 +112,7 @@ pub struct Cfg {
     pub via: &'static str,
     pub email: String,
     pub slack: String,
+    pub level: String,
 }
 
 /// Settings these commands never read (`config.DEFAULTS` keys outside the
@@ -188,21 +189,86 @@ fn hhmm(text: &str) -> Option<i64> {
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
 /// refuses a setting this port does not serve or an odd value.
 pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
+    settings_with_schedule(store, root, wide, None, false)
+}
+
+/// Planner settings for authenticated web views.
+pub fn web_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    settings(store, root, true)
+}
+
+/// Read planner settings with validated team schedule defaults. Local
+/// values take precedence, in the same order as `workflow_settings`.
+pub fn settings_with_schedule(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
+) -> Option<Cfg> {
+    planner_settings(store, root, wide, layers, grading, false)
+}
+
+/// Effective schedule and ranking for Today, Week and the planner in Focus.
+pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    let layers = careerbrew_career::strategy::team_layers(root)?;
+    planner_settings(store, root, true, Some(layers), false, true)
+}
+
+/// Planner settings and draft title for the web day log.
+pub fn web_log_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    let layers = careerbrew_career::strategy::team_layers(root)?;
+    planner_settings(store, root, true, Some(layers), true, true)
+}
+
+fn planner_settings(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
+    web: bool,
+) -> Option<Cfg> {
+    let mut ladder = "generic-swe".to_owned();
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
         via: "slack",
         email: String::new(),
         slack: String::new(),
+        level: "senior".into(),
     };
-    let pairs = match store
+    let mut pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
         .ok()?
     {
-        Canon::Null => return Some(cfg),
+        Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
+    let team = layers.is_some();
+    for (key, (value, _)) in layers.into_iter().flatten() {
+        if key == "work_wrap_minutes"
+            || (web
+                && (UNREAD.contains(&key.as_str())
+                    || matches!(key.as_str(), "feed_ask_overdue_hours" | "standup_me")
+                    || (key == "pm_report_title" && !grading)))
+            || pairs
+                .iter()
+                .any(|(saved, _)| matches!(saved, Canon::Str(saved) if *saved == key))
+        {
+            continue;
+        }
+        if !(matches!(
+            key.as_str(),
+            "work_start" | "work_end" | "work_days" | "project_priority" | "ladder"
+        ) || ((grading || web) && key == "target_level")
+            || (grading && key == "pm_report_title"))
+        {
+            return None;
+        }
+        pairs.push((Canon::Str(key), value));
+    }
     for (key, value) in &pairs {
         let Canon::Str(key) = key else {
             return None;
@@ -212,6 +278,7 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             _ => None,
         };
         match key.as_str() {
+            "selected_team" if team && matches!(value, Canon::Str(_) | Canon::Null) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
             "work_days" => {
@@ -231,7 +298,9 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
                 }
                 cfg.inputs.days = days;
             }
+            "ladder" if web => ladder = text()?.to_owned(),
             "ladder" if text()? == "generic-swe" => {}
+            "target_level" if grading || web => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
             "pm_send_via" => {
@@ -247,10 +316,30 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             // alike by `calendar.local_tz()` and the native clock.
             "pm_slack" if wide => cfg.slack = text()?.to_string(),
             "timezone" if wide && zone_ok(text()?) => {}
-            "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
+            "project_priority" => {
+                let Canon::List(items) = value else {
+                    return None;
+                };
+                if !items
+                    .iter()
+                    .all(|item| matches!(item, Canon::Str(text) if !text.contains(['\n', '\r'])))
+                {
+                    return None;
+                }
+                use careerbrew_projects::project_priority;
+                let entries =
+                    project_priority::entries_from(&careerbrew_setup::value::from_canon(value));
+                if !project_priority::patterns_supported(&entries) {
+                    return None;
+                }
+                cfg.inputs.project_priority = entries;
+            }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
         }
+    }
+    if web {
+        cfg.inputs.promotion = Some((ladder, cfg.level.clone()));
     }
     Some(cfg)
 }
@@ -493,50 +582,76 @@ pub fn no_plugin_outlook(store: &Store) -> Option<()> {
     Some(())
 }
 
-/// The local calendar files of the home; None refuses a source Python reads
-/// and this port cannot: a remote one, or a plugin's Outlook connector.
-fn calendar(root: &Path, store: &Store, day: i64, days: i64) -> Option<meetings::Calendar> {
-    no_plugin_outlook(store)?;
-    // An Outlook source is a calendar too (`connectors.graph_sources`), and
-    // this port cannot read it.
+/// Read local calendars and the web planner's supported Graph sources.
+fn calendar(root: &Path, store: &Store, plan: &DayPlan) -> Option<meetings::Calendar> {
+    let mut sources = Vec::new();
     for (file, key) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
-        if outlook_source(store, &root.join(file), key)? {
-            return None;
-        }
+        sources.extend(source_rows(store, &root.join(file), &[key])?);
     }
-    if !root.join(meetings::FILE).exists() {
+    if plan.remote_calendars {
+        let plugins = careerbrew_setup::redaction::installed()?;
+        sources.extend(plugin_source_rows(store, &plugins)?);
+    } else {
+        no_plugin_outlook(store)?;
+    }
+    let outlook = sources
+        .into_iter()
+        .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook"))
+        .collect::<Vec<_>>();
+    if !plan.remote_calendars && !outlook.is_empty() {
+        return None;
+    }
+    if !root.join(meetings::FILE).exists() && outlook.is_empty() {
         return Some(meetings::Calendar::default());
     }
     let zone = careerbrew_tutor::local_zone(root);
     let home = std::env::var_os("HOME")?;
-    meetings::load(store, root, Path::new(&home), zone.name(), day..day + days)
+    meetings::load(
+        store,
+        root,
+        Path::new(&home),
+        zone.name(),
+        plan.day.0..plan.day.0 + plan.days,
+        plan.remote_calendars.then_some(outlook),
+    )
 }
 
-/// Whether the list `key` of a source file names an Outlook source; None for
-/// a shape that Python reads another way.
-fn outlook_source(store: &Store, path: &Path, key: &str) -> Option<bool> {
+/// The installed plugins' source and connector rows in evidence source order.
+pub fn plugin_source_rows(
+    store: &Store,
+    plugins: &[careerbrew_setup::plugins::Installed],
+) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    let mut sources = Vec::new();
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(plugins, "evidence_sources")? {
+        sources.extend(source_rows(store, &path, &["sources", "connectors"])?);
+    }
+    Some(sources)
+}
+
+fn source_rows(store: &Store, path: &Path, keys: &[&str]) -> Option<Vec<Vec<(Canon, Canon)>>> {
     let top = match store.read_yaml(path, Canon::Null, false).ok()? {
-        Canon::Null => return Some(false),
+        Canon::Null => return Some(Vec::new()),
         Canon::Map(top) => top,
         _ => return None,
     };
-    let rows = match field(&top, key) {
-        None => return Some(false),
-        Some(Canon::List(rows)) => rows,
-        Some(_) => return None,
-    };
-    for row in rows {
-        let Canon::Map(row) = row else {
-            return None;
+    let mut sources = Vec::new();
+    for key in keys {
+        let rows = match field(&top, key) {
+            None => continue,
+            Some(Canon::List(rows)) => rows,
+            Some(_) => return None,
         };
-        if matches!(field(row, "kind"), Some(Canon::Str(kind)) if kind == "outlook") {
-            return Some(true);
+        for row in rows {
+            let Canon::Map(row) = row else {
+                return None;
+            };
+            sources.push(row.clone());
         }
     }
-    Some(false)
+    Some(sources)
 }
 
 /// The planner over the task list and the home's other inputs. `repo` is the
@@ -575,7 +690,7 @@ pub fn planner_with_sources(
         Vec::new()
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
-    inputs.calendar = calendar(root, store, day_plan.day.0, day_plan.days)?;
+    inputs.calendar = calendar(root, store, day_plan)?;
     if !day_plan.calendar_notes && !inputs.calendar.errors.is_empty() {
         return None;
     }
@@ -613,10 +728,8 @@ pub fn planner_with_sources(
             inputs.gates.entry(d).or_default().extend(blocks);
         }
     }
-    Some((
-        plan::Planner::new(tasks, day_plan.day.0, at, inputs)?,
-        sources,
-    ))
+    let planner = plan::Planner::new(tasks, day_plan.day.0, at, inputs)?;
+    Some((planner, sources))
 }
 
 pub fn plan_time(root: &Path, wall: i64) -> Option<String> {
@@ -655,6 +768,8 @@ pub struct DayPlan {
     /// False refuses a calendar that gives an error note before the planner,
     /// whose gap reading makes the `work/` folder.
     pub calendar_notes: bool,
+    /// Read a configured Graph calendar while building the web planner.
+    pub remote_calendars: bool,
 }
 
 impl DayPlan {
@@ -665,6 +780,7 @@ impl DayPlan {
             days: 7,
             next_step: true,
             calendar_notes: true,
+            remote_calendars: false,
         }
     }
 }
