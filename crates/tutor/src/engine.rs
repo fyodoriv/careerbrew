@@ -350,6 +350,28 @@ pub fn next_item(
 ) -> Result<Option<Value>> {
     let (items, order) = ordered_items(root, repo_root, plugin)?;
     let cards = cards(root)?;
+    select_next(
+        &items,
+        &order,
+        &cards,
+        focus_topics,
+        at,
+        || goal_teaches_ai(root, at),
+        || attempts(root),
+    )
+}
+
+/// Choose from one snapshot. The CLI supplies validated records without
+/// opening the vault again. Due reviews need neither goals nor mastery.
+pub fn select_next(
+    items: &BTreeMap<String, Value>,
+    order: &[String],
+    cards: &BTreeMap<String, CardState>,
+    focus_topics: &[String],
+    at: DateTime<FixedOffset>,
+    teaches_ai: impl FnOnce() -> Result<bool>,
+    attempts: impl FnOnce() -> Result<Vec<Value>>,
+) -> Result<Option<Value>> {
     let mut due = cards
         .iter()
         .filter(|(id, card)| items.contains_key(*id) && card.due <= at)
@@ -366,7 +388,7 @@ pub fn next_item(
         .filter(|item| !cards.contains_key(&text(field(item, "id"))))
         .cloned()
         .collect::<Vec<_>>();
-    let teaches_ai = goal_teaches_ai(root, at)?;
+    let teaches_ai = teaches_ai()?;
     // The AI drills are a separate track: only its goal, or an explicit focus, gets them.
     if !teaches_ai {
         new.retain(|item| {
@@ -397,7 +419,7 @@ pub fn next_item(
     if new.is_empty() {
         return Ok(None);
     }
-    let mastery = mastery(root, repo_root, plugin, plugin, at)?;
+    let mastery = mastery_for(items, cards, attempts()?, at);
     new.sort_by(|left, right| {
         let left_topic = text(field(left, "topic"));
         let right_topic = text(field(right, "topic"));
@@ -567,8 +589,17 @@ pub fn mastery(
     let items = items(root, repo_root, plugin_knowledge)?;
     let cards = cards(root)?;
     let _ = plugin_rubrics;
+    Ok(mastery_for(&items, &cards, attempts(root)?, at))
+}
+
+fn mastery_for(
+    items: &BTreeMap<String, Value>,
+    cards: &BTreeMap<String, CardState>,
+    attempts: Vec<Value>,
+    at: DateTime<FixedOffset>,
+) -> BTreeMap<String, Value> {
     let mut last_score = BTreeMap::new();
-    for attempt in attempts(root)? {
+    for attempt in attempts {
         last_score.insert(
             text(field(&attempt, "item")),
             field(&attempt, "score")
@@ -578,16 +609,16 @@ pub fn mastery(
     }
     let mut per_topic = BTreeMap::<String, Vec<f64>>::new();
     for (id, item) in items {
-        let value = match (cards.get(&id), last_score.get(&id)) {
+        let value = match (cards.get(id), last_score.get(id)) {
             (Some(card), Some(score)) => fsrs::retrievability(card, at) * score,
             _ => 0.0,
         };
         per_topic
-            .entry(text(field(&item, "topic")))
+            .entry(text(field(item, "topic")))
             .or_default()
             .push(value);
     }
-    Ok(per_topic
+    per_topic
         .into_iter()
         .map(|(topic, values)| {
             let score = careerbrew_projects::python_round(
@@ -596,7 +627,7 @@ pub fn mastery(
             );
             (topic, json!(score))
         })
-        .collect())
+        .collect()
 }
 
 pub fn readiness(

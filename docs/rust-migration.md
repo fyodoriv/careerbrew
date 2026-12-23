@@ -8446,6 +8446,14 @@ and `import`. `work gaps`, `work plan`, `work standup`,
 `ladder levels` and `day sessions-page` now refuse a saved team that Python
 cannot layer.
 
+**Returning learners (#1642, #303).** `drill next` reads saved cards and
+attempts together without creating a key. It shows the earliest due review
+without a lesson. Before that instant it teaches a new item from a weak
+topic. Text and JSON use the same choice. The native handler hands over
+if only one history file exists, a score is missing, or an explicit item
+is requested with history. Python still handles the staff target, AI goals
+and later grades. Keep the study material tests while those paths remain.
+
 **Settings files that `init` writes (#1279).** `drill next`, `drill session`,
 `ops status`, `review`, `work feed pull`, `work review-ask` and
 `work team feed` now serve a home where `init` wrote the settings and source

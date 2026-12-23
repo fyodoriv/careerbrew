@@ -29,9 +29,8 @@
 //!   Python orders tied topics by first card in deck-file order, while the
 //!   domain crate sorts topics, so this module counts in Python's order
 //!   itself.
-//! - `drill.next` is served only while no item has a card or an attempt
-//!   (no `tutor/cards.json` or `tutor/attempts.jsonl`): then every mastery
-//!   is 0 and no FSRS state is read. Any other state goes to Python.
+//! - `drill.next` serves new learners and reads paired tutor cards and
+//!   attempts through the vault. An incomplete history goes to Python.
 //! - `drill.answer`: it writes FSRS cards through py-fsrs's scheduler, and
 //!   `drill.speak` runs speech tools; no parity cases in this step yet.
 //! - `cards.explain-queue` is served here, not through the domain crate's
@@ -1849,19 +1848,86 @@ pub(super) fn core_target(settings: &Canon) -> bool {
     }
 }
 
-/// `careerbrew drill next` while no item has a card yet (no
-/// `tutor/cards.json` and no `tutor/attempts.jsonl`): every mastery is 0,
-/// so the next item is the new focus item with the smallest id.
+/// Return the selected id and mode. Keep the original ordered fields
+/// for Python's JSON output. Never create a key while reading history.
+fn next_drill(
+    files: &Files,
+    items: &[(String, Canon)],
+    focus: &[String],
+    history: bool,
+) -> Option<Option<(String, String)>> {
+    use careerbrew_setup::value::from_canon;
+    let mut cards = std::collections::BTreeMap::new();
+    let mut attempts = Vec::new();
+    if history {
+        let raw = files.json("tutor/cards.json")?;
+        if !plain_map(&raw) {
+            return None;
+        }
+        let Canon::Map(rows) = raw else {
+            return None;
+        };
+        for (id, row) in rows {
+            let Canon::Str(id) = id else {
+                return None;
+            };
+            let card = fsrs::CardState::from_json(&from_canon(&row)).ok()?;
+            cards.insert(id, card);
+        }
+        for row in files.jsonl("tutor/attempts.jsonl")? {
+            text(&row, "item")?;
+            let attempt = from_canon(&row);
+            if !(0.0..=1.0).contains(&attempt["score"].as_f64()?) {
+                return None;
+            }
+            attempts.push(attempt);
+        }
+    }
+    let bank = items
+        .iter()
+        .map(|(id, item)| (id.clone(), from_canon(item)))
+        .collect();
+    // AI goals are handed over before selection. The remaining ties use
+    // the item id, so the AI track's file order is immaterial.
+    let selected = careerbrew_tutor::engine::select_next(
+        &bank,
+        &[],
+        &cards,
+        focus,
+        careerbrew_tutor::now(),
+        || Ok(false),
+        || Ok(attempts),
+    )
+    .ok()?;
+    match selected {
+        None => Some(None),
+        Some(item) => Some(Some((
+            item["id"].as_str()?.to_owned(),
+            item["mode"].as_str()?.to_owned(),
+        ))),
+    }
+}
+
 fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     clock_ok(files)?;
     let repo = repo()?;
     if repo.join("knowledge/knowledge").exists() {
         return None;
     }
-    for name in ["tutor/cards.json", "tutor/attempts.jsonl"] {
-        if files.root.join(name).symlink_metadata().is_ok() {
-            return None;
-        }
+    let present = |name: &str| match files.root.join(name).symlink_metadata() {
+        Ok(meta) if meta.is_file() => Some(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
+        _ => None,
+    };
+    let history = present("tutor/cards.json")?;
+    if history != present("tutor/attempts.jsonl")? {
+        return None;
+    }
+    if history
+        && (args.text("item").is_some()
+            || !files.root.join("tutor").symlink_metadata().ok()?.is_dir())
+    {
+        return None;
     }
     // A goal with the AI engineering topic picks its drill topics in Python.
     if format!("{:?}", files.yaml("goals.yaml")?).contains("\"ai engineering\"") {
@@ -1913,20 +1979,17 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             }
         }
     }
-    let in_focus = |item: &Canon| text(item, "topic").is_some_and(|t| focus.iter().any(|f| f == t));
-    let pool: Vec<&(String, Canon)> = if items.iter().any(|(_, item)| in_focus(item)) {
-        items.iter().filter(|(_, item)| in_focus(item)).collect()
-    } else {
-        items.iter().collect()
-    };
     let selected = if let Some(id) = args.text("item") {
-        Some(items.iter().find(|(key, _)| key == id)?)
+        Some((id.to_owned(), "learn".to_owned()))
     } else {
-        pool.into_iter().min_by(|a, b| a.0.cmp(&b.0))
+        next_drill(files, &items, &focus, history)?
     };
     let out = match selected {
         None => "nothing due and no new items. Come back when reviews are due.\n".to_owned(),
-        Some((id, item)) => drill_item(args, &repo, id, item)?,
+        Some((id, mode)) => {
+            let (_, item) = items.iter().find(|(key, _)| *key == id)?;
+            drill_item(args, &repo, &id, item, &mode)?
+        }
     };
     // `paths.sub` makes the parents of the files Python reads; after every
     // check, so a refusal never follows it.
@@ -1938,11 +2001,11 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
 
 /// The printed next item: `json.dumps` with `--json`, else `_print_item`
 /// and the grading hint.
-fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<String> {
+fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon, mode: &str) -> Option<String> {
     let Canon::Map(mut pairs) = item.clone() else {
         return None;
     };
-    set(&mut pairs, "mode", Canon::Str("learn".into()));
+    set(&mut pairs, "mode", Canon::Str(mode.into()));
     let rubric_id = text(item, "rubric")?;
     let rubrics = rubrics(repo)?;
     let (_, rubric) = rubrics.iter().find(|(known, _)| known == rubric_id)?;
@@ -1988,9 +2051,9 @@ fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<Stri
         ));
     }
     out.push_str(&format!(
-        "[learn] {id} \u{b7} topic: {topic} \u{b7} round: {round}\n"
+        "[{mode}] {id} \u{b7} topic: {topic} \u{b7} round: {round}\n"
     ));
-    if let Some(teach) = teach {
+    if let Some(teach) = teach.filter(|_| mode == "learn") {
         out.push_str(&format!("Lesson: {teach}\n"));
     }
     out.push_str(&format!("Question: {prompt}\n"));

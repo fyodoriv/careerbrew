@@ -356,6 +356,8 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (3/5)** — Practice material. Voice needs local transcription setup.
 
+The native drill picker can use saved attempts and cards to show a due review before a new lesson.
+
 - **Actions** — `drill.next`, `drill.answer`, `drill.speak`, `drill.session`, `drill.progress`, `drill.list`
 - **Native coverage** — `drill answer` can save a first grade for a built-in
   item. Repeated grades and installed plugins still use Python.
