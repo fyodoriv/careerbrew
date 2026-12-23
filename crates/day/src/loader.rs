@@ -296,7 +296,10 @@ fn settings_for(
             "ladder" if planning => cfg.inputs.ladder = text()?.to_owned(),
             "ladder" if text()? == "generic-swe" => {}
             "target_level" if planning => cfg.inputs.level = text()?.to_owned(),
-            "target_level" if grading => cfg.level = text()?.to_owned(),
+            "target_level" if grading => {
+                cfg.level = text()?.to_owned();
+                cfg.inputs.level.clone_from(&cfg.level);
+            }
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
             "pm_send_via" => {

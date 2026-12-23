@@ -162,6 +162,17 @@ fn lock_ready(path: &Path) -> bool {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    run_checked(name, args, ctx).or_else(|| {
+        careerbrew_vault::write_mark::started().then(|| {
+            super::rust16::fail(
+                "could not finish the command after reading its saved inputs",
+                "US-59",
+            )
+        })
+    })
+}
+
+fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
         return None;
     }
@@ -181,21 +192,33 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let yes = name == "day.send" && args.flag("yes");
     let terms = ctx.say_terms()?;
-    own_ladder(ctx)?;
+    if sender {
+        own_ladder(ctx)?;
+    }
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let cfg = planner_settings(ctx, &store, grading || sender)?;
-    if grading && cfg.level != "senior" {
-        careerbrew_career::ladder_grade::levels("generic-swe", &cfg.level).ok()?;
-    }
+    let cfg = if focus_or_grade {
+        let mut cfg = careerbrew_day::loader::day_planning_settings(
+            &store,
+            &ctx.root,
+            Some(ctx.team_layers()?),
+        )?;
+        cfg.level.clone_from(&cfg.inputs.level);
+        cfg
+    } else {
+        planner_settings(ctx, &store, true)?
+    };
+
     let via = match args.text("via") {
         None => cfg.via,
         Some("slack") => "slack",
         Some("email") => "email",
         Some(_) => return None,
     };
-    let day_plan = DayPlan::new(local_now(&ctx.root)?);
+    let mut day_plan = DayPlan::new(local_now(&ctx.root)?);
+    day_plan.remote_calendars = name == "work.focus";
+    day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
     if name == "day.send" {
         let previous_workday = (1..=7)
@@ -281,6 +304,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let focus = name == "work.focus";
+    if grading && (cfg.inputs.ladder != "generic-swe" || cfg.level != "senior") {
+        return grade_saved_day(args, ctx, owner, cfg, &terms);
+    }
     if !focus && !cfg.inputs.project_priority.is_empty() {
         return if sender {
             send_saved_day(args, ctx, cfg, &terms, started)
@@ -295,7 +321,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || (!focus && (rel == draft_rel || matches!(rel,
                 careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
             // `init` writes these; the focus horizons read neither.
-            || (focus && (rel == "mail.yaml" || rel == "work/sources.yaml"))
+            || (focus && (matches!(rel, "mail.yaml" | "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
             || output_terms_file(rel)
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
@@ -804,33 +830,8 @@ fn grade_saved_day(
     let wall = wall_now(ctx)?;
     let day = DayPlan::new(wall).day.to_string();
     let edited = format!("day/pm-{day}.md");
+    let ladder = cfg.inputs.ladder.clone();
     let level = cfg.level.clone();
-    let saved = daylog::save_for_grading(
-        ctx,
-        wall,
-        cfg,
-        &|rel| rel == edited || matches!(rel, pm_learn::HISTORY | pm_learn::RESETS),
-        |logged| {
-            let settings = pm_report::Settings {
-                title: &logged.title,
-                via: logged.via,
-                to: &logged.to,
-                slack_source: false,
-                ladder: ("generic-swe", &level),
-            };
-            let workday = |date| daylog::is_workday(&logged.work_days, date);
-            let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &logged.ranked, &workday)
-                .ok()?;
-            let body = pm.answer["body"].as_str()?.to_owned();
-            let tagged = grade_lines(&body)?;
-            let grade = if owner {
-                Some(owner_grade(&body, &level)?)
-            } else {
-                None
-            };
-            Some((pm, body, tagged, grade))
-        },
-    )?;
     let failure = |message| {
         super::said(
             super::rust16::fail(message, "US-88"),
@@ -838,23 +839,180 @@ fn grade_saved_day(
             super::Said::One,
         )
     };
-    let Some((_, (pm, body, tagged, grade))) = saved else {
+    if args.flag("record") {
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        if daylog::invalid_log_record(&vault.store(), &ctx.root, &day).is_some() {
+            return failure("cannot read the saved log or evidence; restore it before recording");
+        }
+    }
+    let saved = daylog::save_for_grading(
+        ctx,
+        wall,
+        cfg,
+        &|rel| {
+            rel == edited
+                || matches!(rel, pm_learn::HISTORY | pm_learn::RESETS)
+                || rel.starts_with("day/pm-sent-")
+        },
+        |logged| {
+            let settings = pm_report::Settings {
+                title: &logged.title,
+                via: logged.via,
+                to: &logged.to,
+                slack_source: false,
+                ladder: (&ladder, &level),
+            };
+            let workday = |date| daylog::is_workday(&logged.work_days, date);
+            let pm = pm_report::draft(&ctx.root, &logged.day, &settings, &logged.ranked, &workday)
+                .ok()?;
+            pm.answer["ladder"]["coverage"].as_array()?;
+            Some(pm)
+        },
+    )?;
+    let Some((_, pm)) = saved else {
         return failure("could not save the day log for grading");
     };
     if pm.remember(&ctx.root).is_err() {
         return failure("could not keep the draft for grading");
     }
-    // Python grades the PM report, then grades its body for the command.
-    grade_event(ctx, &tagged);
-    finish_grade(
-        args,
-        ctx,
-        &body,
-        &tagged,
-        &day,
-        (&level, grade.as_ref()),
+    let grade = &pm.answer["ladder"];
+    let count = |want: &str| {
+        i64::try_from(
+            rows(grade, "coverage")
+                .iter()
+                .filter(|row| row["coverage"] == want)
+                .count(),
+        )
+        .unwrap_or(i64::MAX)
+    };
+    for _ in 0..2 {
+        emit(
+            ctx,
+            "work.ladder_grade",
+            &[
+                (
+                    "lines",
+                    F::I(i64::try_from(rows(grade, "lines").len()).unwrap_or(i64::MAX)),
+                ),
+                ("none", F::I(count("none"))),
+                ("strong", F::I(count("strong"))),
+                ("status", F::S("ok")),
+            ],
+        );
+    }
+    let recorded = if args.flag("record") {
+        let Ok(recorded) = careerbrew_career::ladder_grade::record(grade, &day) else {
+            return failure("could not write evidence; check work/evidence.jsonl before retrying");
+        };
+        for _ in 0..recorded {
+            emit(ctx, "work.note", &[("status", F::S("ok"))]);
+        }
+        recorded
+    } else {
+        0
+    };
+    if args.flag("json") {
+        return Some(done(full_grade_json(grade, recorded, owner), 0, true));
+    }
+    let mut stdout = super::say_text(
+        &format!(
+            "ladder {ladder}, next level {level} (for you only: never part of the sent update)"
+        ),
         terms,
-    )
+    );
+    for row in rows(grade, "coverage") {
+        let label = word(row, "coverage");
+        let name = word(row, "name");
+        let count = rows(row, "lines").len();
+        stdout.push_str(&super::say_text(
+            &format!("  {label:<6} {name} ({count} line(s))"),
+            terms,
+        ));
+    }
+    if owner {
+        for hint in rows(grade, "suggestions") {
+            let line = word(hint, "line");
+            let quoted = if line.is_empty() {
+                String::new()
+            } else {
+                format!("\"{line}\": ")
+            };
+            stdout.push_str(&super::say_text(
+                &format!(
+                    "  hint {}: {quoted}{}",
+                    word(hint, "id"),
+                    word(hint, "hint")
+                ),
+                terms,
+            ));
+        }
+    }
+    if args.flag("record") {
+        stdout.push_str(&super::say_text(
+            &format!("recorded {recorded} tagged line(s) as evidence"),
+            terms,
+        ));
+    }
+    Some(done(stdout, 0, true))
+}
+
+fn full_grade_json(grade: &Value, recorded: usize, owner: bool) -> String {
+    let text = |row: &Value, key| json_field(key, &json_text(word(row, key)));
+    let list = |values: &[String], pad| json_block('[', ']', values, pad);
+    let list_of_text = |row: &Value, key| {
+        let items = rows(row, key)
+            .iter()
+            .map(|value| json_text(value.as_str().unwrap_or_default()))
+            .collect::<Vec<_>>();
+        json_field(key, &list(&items, 6))
+    };
+    let lines = rows(grade, "lines")
+        .iter()
+        .map(|row| {
+            let mut fields = Vec::new();
+            if owner {
+                fields.push(text(row, "line"));
+            }
+            fields.push(list_of_text(row, "dims"));
+            json_block('{', '}', &fields, 4)
+        })
+        .collect::<Vec<_>>();
+    let coverage = rows(grade, "coverage")
+        .iter()
+        .map(|row| {
+            let mut fields = vec![text(row, "id"), text(row, "name")];
+            if owner {
+                fields.push(list_of_text(row, "lines"));
+            }
+            fields.push(text(row, "coverage"));
+            if !owner {
+                fields.push(json_field(
+                    "line_count",
+                    &rows(row, "lines").len().to_string(),
+                ));
+            }
+            json_block('{', '}', &fields, 4)
+        })
+        .collect::<Vec<_>>();
+    let hints = rows(grade, "suggestions")
+        .iter()
+        .map(|row| {
+            let mut fields = vec![text(row, "id")];
+            if owner {
+                fields.extend([text(row, "line"), text(row, "hint")]);
+            }
+            json_block('{', '}', &fields, 4)
+        })
+        .collect::<Vec<_>>();
+    let fields = [
+        text(grade, "ladder"),
+        text(grade, "level"),
+        json_field("lines", &list(&lines, 2)),
+        json_field("coverage", &list(&coverage, 2)),
+        json_field("suggestions", &list(&hints, 2)),
+        json_field("recorded", &recorded.to_string()),
+    ];
+    format!("{}\n", json_block('{', '}', &fields, 0))
 }
 
 /// A send that failed, as `cli.main` ends Python's exception.
@@ -1200,7 +1358,9 @@ pub(super) fn output_terms_file(rel: &str) -> bool {
     matches!(
         rel,
         "profile.yaml" | "sensitive-terms.txt" | "plugins.lock.json"
-    )
+    ) || rel
+        .strip_prefix("ladders/")
+        .is_some_and(|name| !name.contains('/') && name.ends_with(".yaml"))
 }
 
 /// The `calendar.error` rows of `calls` runs of `calendar.events_for`.
@@ -1325,13 +1485,19 @@ fn planner_records(relative: &str) -> bool {
             .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
+struct NextHint {
+    text: String,
+    title: String,
+    why: &'static str,
+}
+
 fn next_without_task(
     ctx: &Ctx,
     planner: &plan::Planner,
     today: &DayPlan,
     window: i64,
     show: bool,
-) -> Option<String> {
+) -> Option<NextHint> {
     use careerbrew_day::results;
     use careerbrew_feed::feed;
     let day = today.day.to_string().parse().ok()?;
@@ -1343,7 +1509,11 @@ fn next_without_task(
         )
     });
     if shipped && !results.iter().any(|row| row["kind"] == "note") {
-        return Some("next: You shipped work today with no note yet: record the impact with `careerbrew work note`.\n".into());
+        return Some(NextHint {
+            text: "You shipped work today with no note yet: record the impact with `careerbrew work note`.".into(),
+            title: String::new(),
+            why: "Shipped work with no note is evidence your promotion case will miss.",
+        });
     }
     let now = careerbrew_teacher::now_local(&ctx.root);
     let work_end = planner.inputs.end_min * 60_000_000;
@@ -1390,17 +1560,19 @@ fn next_without_task(
             } else {
                 "Read and respond to this ask"
             };
-            let title = if show {
-                format!(" — {title}")
-            } else {
-                String::new()
-            };
-            return Some(format!("next: {action} ({minutes} min).{title}\n"));
+            return Some(NextHint {
+                text: format!("{action} ({minutes} min)."),
+                title: if show { title } else { String::new() },
+                why: "Next step from your plan and calendar.",
+            });
         }
     }
-    Some(format!(
-        "next: {window} min free and nothing fits: review a PR or clear your inbox.\n"
-    ))
+    Some(NextHint {
+        text: format!("{window} min free and nothing fits: review a PR or clear your inbox."),
+        title: String::new(),
+        why:
+            "No planned task fits the free window; small tasks use it without breaking focus later.",
+    })
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
@@ -1480,7 +1652,13 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         Some(())
     };
     let Some(next) = parts.now_task else {
-        let line = next_without_task(ctx, &planner, &today, window, show)?;
+        let hint = next_without_task(ctx, &planner, &today, window, show)?;
+        let title = if hint.title.is_empty() {
+            String::new()
+        } else {
+            format!(" — {}", hint.title)
+        };
+        let line = format!("next: {}{title}\n", hint.text);
         if save_plan().is_none() {
             return failure();
         }
@@ -1715,13 +1893,19 @@ fn focus_tasks(
     owner: bool,
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
-    let date = day_plan.day.to_string();
-    if ctx.root.join(format!("day/{date}.jsonl")).exists() {
-        // With no chosen task, results may change the recommendation to a note.
-        parts.now_task?;
-        let day = chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").ok()?;
-        careerbrew_day::results::load(&ctx.root, day).ok()?;
-    }
+    let hint = match planner.moment(day_plan.day.0, day_plan.now) {
+        plan::Moment::Free(window) if window > 0 && parts.now_task.is_none() && owner => {
+            let hint = next_without_task(ctx, planner, day_plan, window, true)?;
+            let text = hint.text.trim_end_matches('.');
+            let title = if hint.title.is_empty() {
+                text.to_owned()
+            } else {
+                format!("{text}: {}", hint.title)
+            };
+            Some((title, hint.why.to_owned()))
+        }
+        _ => None,
+    };
 
     let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
     let now = parts.now_task.map(|next| match next {
@@ -1771,16 +1955,16 @@ fn focus_tasks(
         month,
         "No task is due within 31 days or bigger than a day.",
     );
-    // Python prints another line for a horizon with nothing left: refuse.
-    let quarter = parts.quarter_first.as_ref().map(|(id, _)| id.clone())?;
-    line("This quarter", Some(quarter), "");
-    line("This year", Some(parts.year_first.clone()?), "");
-    line("This company", Some(parts.company_first.clone()?), "");
+    let [quarter_empty, year_empty, company_empty] = shown::ladder_empty(planner)?;
+    let quarter = parts.quarter_first.as_ref().map(|(id, _)| id.clone());
+    line("This quarter", quarter, &quarter_empty);
+    line("This year", parts.year_first.clone(), &year_empty);
+    line("This company", parts.company_first.clone(), &company_empty);
 
     // The owner's lines are one `say` text each, redacted whole.
     if owner {
         out = String::new();
-        for h in shown::horizons(&ctx.root, planner, day_plan, home, &parts)? {
+        for h in shown::horizons(&ctx.root, planner, day_plan, home, &parts, hint)? {
             match h.item {
                 Some((title, why)) => {
                     out.push_str(&super::say_text(&format!("{}: {title}", h.label), terms));

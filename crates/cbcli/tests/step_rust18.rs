@@ -1168,6 +1168,29 @@ fn day_log_shows_saved_and_rebuilt_text_with_a_plugin_grant() {
 /// Negative control for "day.log": another kept day changes the listing,
 /// and the comparison sees it.
 #[test]
+fn focus_and_recorded_pm_grade_use_a_custom_ladder() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "focus-grade-custom-target",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nladder: synthetic-ladder\ntarget_level: two\n"),
+            ("ladders/synthetic-ladder.yaml", USER_LADDER),
+            ("day/pm-2026-11-20.md", "Shipped the synthetic launch.\n"),
+            ("day/2026-11-20.jsonl", "{\"id\":\"change-1\",\"kind\":\"commit\",\"title\":\"Shipped the synthetic launch\",\"at\":\"2026-11-20T08:00:00Z\"}\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    same(&home, &["work", "focus"], "focus uses the custom target");
+    assert_same_tty(&home, &["work", "focus"], "focus explains the missing note");
+    let args = ["day", "pm-grade", "--json", "--record"];
+    let (seen, _) = compare_live(&home, &args, true, "record against the custom target");
+    assert!(seen.stdout.contains("\"recorded\": 1"), "{seen:?}");
+    assert_same_tty(&home, &args, "owner sees the recorded grade source");
+}
+
+#[test]
 fn day_log_comparison_detects_a_planted_difference() {
     strict(NOW);
     let one = prepare_setup(&Setup {

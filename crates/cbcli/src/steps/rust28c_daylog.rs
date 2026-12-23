@@ -287,7 +287,7 @@ fn save<T>(
         View::Standard { show, .. } if ctx.terminal() => {
             !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
         }
-        View::Grading(_) => super::planner_hidden(ctx)?,
+        View::Grading(_) => std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none(),
         View::Standard { .. } => hidden_view(ctx)?,
     };
     if !served {
@@ -298,6 +298,7 @@ fn save<T>(
     let root = &ctx.root;
     let web = matches!(view, View::Standard { web: true, .. });
     let log = matches!(view, View::Log(_));
+    let calendars = matches!(view, View::Log(_) | View::Sending(_) | View::Grading(_));
     let read_cfg = || {
         if log {
             super::planner_settings(ctx, &store, true)
@@ -316,18 +317,23 @@ fn save<T>(
         _ => read_cfg()?,
     };
     let cfg_days = cfg.inputs.days;
-    let today = DayPlan::new(wall);
+    let mut today = DayPlan::new(wall);
+    today.remote_calendars = calendars;
+    today.refresh_outlook = calendars;
     let historical = requested.filter(|day| day.to_string() != today.day.to_string());
-    let report_clock = historical
+    let mut report_clock = historical
         .map(|day| {
             day.and_hms_micro_opt(23, 59, 59, 999_999)
                 .map(|at| DayPlan::new(at.and_utc().timestamp_micros()))
         })
         .unwrap_or_else(|| Some(DayPlan::new(wall)))?;
+    report_clock.remote_calendars = calendars;
+    report_clock.refresh_outlook = calendars;
     let day = report_clock.day.0;
     let load_home = |day| {
         home(root, day, true, true, &|rel| {
             matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
+            || (calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || output_terms_file(rel)
             || data_file(rel)
             || also(rel)
