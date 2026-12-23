@@ -190,39 +190,36 @@ fn check_telemetry_sink(policy: &Map<String, Value>) -> Result<()> {
             "policy.telemetry_sink.error_logs true is allowed only for splunk-hec",
         ));
     }
-    match kind {
-        "splunk-hec" => {
-            let url = block.get("url").and_then(Value::as_str).unwrap_or_default();
-            if url.is_empty() {
-                return Err(error(
-                    "policy.telemetry_sink.url is required for splunk-hec",
-                ));
-            }
-            let Some((scheme, host)) = url_host(url) else {
-                return Err(error("policy.telemetry_sink.url must be an http(s) URL"));
-            };
-            let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost");
-            if scheme != "https" && !(scheme == "http" && loopback) {
-                return Err(error(
-                    "policy.telemetry_sink.url must use https (plain http only for 127.0.0.1 or localhost)",
-                ));
-            }
-            let token = block
-                .get("token")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if token.is_empty() {
-                return Err(error(
-                    "policy.telemetry_sink.token is required for splunk-hec",
-                ));
-            }
-            if !secret_reference(token) {
-                return Err(error(
-                    "policy.telemetry_sink.token must be a secret reference (keychain:, op:// or env:), never a literal",
-                ));
-            }
+    if targeted {
+        let url = block.get("url").and_then(Value::as_str).unwrap_or_default();
+        if url.is_empty() {
+            return Err(error(
+                "policy.telemetry_sink.url is required for splunk-hec",
+            ));
         }
-        _ => {}
+        let Some((scheme, host)) = url_host(url) else {
+            return Err(error("policy.telemetry_sink.url must be an http(s) URL"));
+        };
+        let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost");
+        if scheme != "https" && !(scheme == "http" && loopback) {
+            return Err(error(
+                "policy.telemetry_sink.url must use https (plain http only for 127.0.0.1 or localhost)",
+            ));
+        }
+        let token = block
+            .get("token")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if token.is_empty() {
+            return Err(error(
+                "policy.telemetry_sink.token is required for splunk-hec",
+            ));
+        }
+        if !secret_reference(token) {
+            return Err(error(
+                "policy.telemetry_sink.token must be a secret reference (keychain:, op:// or env:), never a literal",
+            ));
+        }
     }
     Ok(())
 }

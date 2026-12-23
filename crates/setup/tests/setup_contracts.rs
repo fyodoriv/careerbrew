@@ -459,13 +459,16 @@ fn telemetry_sink_validation_names_the_field_never_the_token() {
         );
         assert_eq!(plugins::validate_manifest(&data, dir.path()).unwrap(), data);
     }
-    // Accept a managed HEC sink with a secret reference.
-    for sink in [
-        json!({"kind": "splunk-hec", "url": "https://splunk.example.com:8088/services/collector/event", "token": "op://vault/item/field", "index": "main", "sourcetype": "careerbrew:custom"}),
-    ] {
-        let data = manifest(json!({"policy": {"telemetry_sink": sink}}));
-        assert_eq!(plugins::validate_manifest(&data, dir.path()).unwrap(), data);
-    }
+    let sink = json!({
+        "kind": "splunk-hec",
+        "url": "https://splunk.example.com:8088/services/collector/event",
+        "token": "op://vault/item/field",
+        "index": "main",
+        "sourcetype": "careerbrew:custom",
+        "consent": "managed"
+    });
+    let data = manifest(json!({"policy": {"telemetry_sink": sink}}));
+    assert_eq!(plugins::validate_manifest(&data, dir.path()).unwrap(), data);
 }
 
 #[test]
