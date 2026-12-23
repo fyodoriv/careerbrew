@@ -292,7 +292,7 @@ pub(super) fn red_pull_request(ctx: &Context, path: &Path) -> Option<Option<i64>
     let Some(parts) = slug.captures(&origin) else {
         return Some(None);
     };
-    let repo = parts.get(1)?.as_deref()?;
+    let repo = parts.first()?.as_deref()?;
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     match &policy["allowed_connectors"] {
         Value::Array(kinds) if !kinds.iter().any(|kind| kind == "github") => return Some(None),
