@@ -49,6 +49,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // never a plugin file, so an installed plugin only adds redaction terms.
     let ready = match name {
         "peer.status" | "indie.run" => context_ok(ctx),
+        // Replay reads no plugin resources. Only say() uses the terms. Do
+        // not let the manifest reader create a missing installation folder.
+        "learn.replay.measure" => {
+            (!ctx.plugins_present() || ctx.root.join("plugins").is_dir()) && context_ok(ctx)
+        }
         _ => inputs_ok(ctx),
     };
     if !ready || !event_version_ok() {
@@ -376,8 +381,12 @@ const TEST_TIMEOUT: u64 = 300;
 /// `replay._run(folder, cmd)`. None when the run cannot start or its output
 /// is not UTF-8 (Python raises there).
 fn run_tests(folder: &Path, cmd: &[String]) -> Option<(bool, String)> {
-    use std::io::Read;
+    run_tests_with_limit(folder, cmd, TEST_TIMEOUT)
+}
+
+fn run_tests_with_limit(folder: &Path, cmd: &[String], seconds: u64) -> Option<(bool, String)> {
     use std::process::Stdio;
+    use std::time::{Duration, Instant};
     let mut command = Command::new(&cmd[0]);
     command
         .args(&cmd[1..])
@@ -393,37 +402,80 @@ fn run_tests(folder: &Path, cmd: &[String]) -> Option<(bool, String)> {
     let folder_text = folder.to_str()?;
     command.env("PYTHONPATH", format!("{folder_text}/src:{folder_text}"));
     let mut child = command.spawn().ok()?;
-    let mut out = child.stdout.take()?;
-    let mut err = child.stderr.take()?;
-    let out_reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = out.read_to_end(&mut buf);
-        buf
-    });
-    let err_reader = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = err.read_to_end(&mut buf);
-        buf
-    });
-    let start = std::time::Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().ok()? {
-            break Some(status);
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let mut output = [Vec::new(), Vec::new()];
+    match replay_output(&mut child, deadline, &mut output) {
+        Ok(Some(status)) => {
+            let [stdout, stderr] = output;
+            let text = decode(stdout)? + &decode(stderr)?;
+            Some((status.success(), last_line(&text)))
         }
-        if start.elapsed().as_secs() >= TEST_TIMEOUT {
+        result => {
+            // A descendant may still hold a pipe after this child exits.
+            // The readers have closed. Discard any partial output.
             let _ = child.kill();
             let _ = child.wait();
-            break None;
+            result
+                .ok()
+                .map(|_| (false, format!("timed out after {seconds} s")))
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    };
-    let stdout = out_reader.join().ok()?;
-    let stderr = err_reader.join().ok()?;
-    let Some(status) = status else {
-        return Some((false, format!("timed out after {TEST_TIMEOUT} s")));
-    };
-    let text = decode(stdout)? + &decode(stderr)?;
-    Some((status.success(), last_line(&text)))
+    }
+}
+
+/// Drain both pipes without a blocking reader join. A timeout is distinct
+/// from an I/O error, which Python would raise.
+fn replay_output(
+    child: &mut std::process::Child,
+    deadline: std::time::Instant,
+    output: &mut [Vec<u8>; 2],
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+    use std::io::{Error, ErrorKind, Read};
+    use std::os::fd::AsRawFd;
+    use std::time::Instant;
+
+    let mut stdout = child.stdout.take().expect("piped stdout");
+    let mut stderr = child.stderr.take().expect("piped stderr");
+    let mut polls = [stdout.as_raw_fd(), stderr.as_raw_fd()].map(|fd| libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    });
+    let readers: [&mut dyn Read; 2] = [&mut stdout, &mut stderr];
+    let mut buffer = [0u8; 16384];
+    loop {
+        let status = child.try_wait()?;
+        if status.is_some() && polls.iter().all(|p| p.fd < 0) {
+            return Ok(status);
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Ok(None);
+        }
+        let wait = remaining.as_millis().clamp(1, 20) as libc::c_int;
+        // SAFETY: both entries are writable and the pipes stay open for
+        // the whole call. A negative descriptor disables a finished pipe.
+        let ready = unsafe { libc::poll(polls.as_mut_ptr(), polls.len() as _, wait) };
+        if ready < 0 {
+            let error = Error::last_os_error();
+            if error.kind() == ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(error);
+        }
+        for (i, poll) in polls.iter_mut().enumerate() {
+            if poll.revents == 0 {
+                continue;
+            }
+            // A hangup can accompany unread bytes. Read once per ready
+            // pipe so continuous output cannot delay the deadline check.
+            match readers[i].read(&mut buffer) {
+                Ok(0) => poll.fd = -1,
+                Ok(n) => output[i].extend_from_slice(&buffer[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
 }
 
 /// A fresh private folder, as `tempfile.TemporaryDirectory`; removed on drop.
@@ -542,8 +594,9 @@ fn share_repr(x: f64) -> Option<String> {
 }
 
 /// `learn replay measure`: `replay.measure`, with every git step, clone and
-/// test run done here. Refuses (exit 64) a `~` repo, a git failure, no
-/// interpreter, or test output that is not UTF-8, each before any event.
+/// test run done here. The first git log error is printed with plugin terms
+/// redacted. A `~` repo, later git failure, missing interpreter or invalid
+/// UTF-8 in test output hands off before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let repo = args.text("repo")?;
     if repo.starts_with('~') {
@@ -1408,4 +1461,40 @@ fn work_collect(ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     Some(cli_error(ctx, "work.collect", "keyerror", "'kind'"))
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::run_tests_with_limit;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn the_deadline_covers_each_inherited_pipe_and_the_child() {
+        let dir = tempfile::tempdir().unwrap();
+        for script in [
+            "echo partial; sleep 4 2>/dev/null & exit 0",
+            "echo partial >&2; sleep 4 >/dev/null & exit 0",
+            "exec sleep 4 >/dev/null 2>&1",
+        ] {
+            let cmd = ["/bin/sh".into(), "-c".into(), script.into()];
+            let start = Instant::now();
+            let got = run_tests_with_limit(dir.path(), &cmd, 1);
+            assert_eq!(got, Some((false, "timed out after 1 s".into())), "{script}");
+            assert!(start.elapsed() < Duration::from_secs(3), "{script}");
+        }
+    }
+
+    #[test]
+    fn replay_drains_both_pipes_and_joins_stdout_before_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let cmd = [
+            "/bin/sh".into(),
+            "-c".into(),
+            "echo last >&2; head -c 262144 /dev/zero; echo first; exit 7".into(),
+        ];
+        assert_eq!(
+            run_tests_with_limit(dir.path(), &cmd, 3),
+            Some((false, "last".into()))
+        );
+    }
 }

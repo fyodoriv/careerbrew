@@ -722,6 +722,40 @@ fn work_project_rules_set_matches_python() {
 }
 
 #[test]
+fn archive_keeps_the_first_date_and_unarchive_restores_watching() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "archive-dates",
+        cli: &[],
+        files: &[ZONE, PLAIN, (
+            "work/projects.yaml",
+            "projects:\n  alpha:\n    archived_at: '2026-10-01T08:00:00+00:00'\n    status_reason: Earlier reason\n    title: Saved title\n",
+        )],
+    });
+    for action in ["archive", "unarchive"] {
+        let args = ["work", "project", action, "alpha"];
+        same(&home, &args, action);
+        let result = observe(&home, &args, &Side::Native);
+        assert_eq!(result.code, Some(0));
+        let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let project = &saved["projects"]["alpha"];
+        assert_eq!(project["title"], "Saved title");
+        if action == "archive" {
+            assert_eq!(project["archived_at"], "2026-10-01T08:00:00+00:00");
+            assert_eq!(project["status_since"], "2026-10-01");
+            assert_eq!(project["status_reason"], "archived");
+            assert_eq!(project["status"], "inactive");
+        } else {
+            assert!(project.get("archived_at").is_none());
+            assert_eq!(project["status_since"], "2026-11-20");
+            assert_eq!(project["status_reason"], "");
+            assert_eq!(project["status"], "active");
+        }
+    }
+}
+
+#[test]
 fn work_project_remove_and_archive_match_python() {
     strict(NOW);
     let home = projects_home("remove");
@@ -740,12 +774,17 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "remove", "beta", "--yes"],
         "work.project.remove real delete",
     );
+    refused(
+        &home,
+        &["work", "project", "archive", "prepper"],
+        "open prep gates stay with Python",
+    );
     same(
         &home,
         &["work", "project", "archive", "nope"],
         "work.project.archive unknown",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "archive", "beta"],
         "work.project.archive real write",
@@ -760,7 +799,7 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "unarchive", "nope"],
         "work.project.unarchive no projects",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "unarchive", "beta"],
         "work.project.unarchive real write",
@@ -861,18 +900,144 @@ fn work_project_update_source_check_and_prd_match_python() {
     ] {
         same(&home, &args, label);
     }
-    for (args, label) in [
-        (
-            vec!["work", "project", "update", "alpha", "team", "Synthetic"],
-            "work.project.update real write",
-        ),
-        (
-            vec!["work", "project", "prd", "alpha", "--slot", "2"],
-            "work.project.prd scaffold",
-        ),
-    ] {
-        refused(&home, &args, label);
+    same(
+        &home,
+        &["work", "project", "update", "alpha", "team", "Synthetic"],
+        "work.project.update real write",
+    );
+    refused(
+        &home,
+        &["work", "project", "prd", "alpha", "--slot", "2"],
+        "work.project.prd scaffold",
+    );
+}
+
+#[test]
+fn project_update_leaves_a_non_list_history_to_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-history-shape",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    updates: old\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "update", "alpha", "team", "Ready"];
+    assert_refused_unwritten(&home, &args, "updates is a scalar");
+    refused(&home, &args, "updates is a scalar");
+}
+
+#[test]
+fn project_update_forwards_a_naive_clock_on_an_offset_change_day() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "update-offset-change",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    updates: []\n",
+            ),
+        ],
+    });
+    let args = ["work", "project", "update", "alpha", "team", "Ready"];
+    // Toronto changes offset on November 1. Use the same wall time on
+    // both days to isolate the clock guard from the project record.
+    home.env
+        .push(("CAREERBREW_NOW".into(), "2026-11-01T09:00:00".into()));
+    assert_refused_unwritten(&home, &args, "two offsets in one day");
+    refused(&home, &args, "two offsets in one day");
+    home.env.last_mut().unwrap().1 = "2026-11-02T09:00:00".into();
+    let (saved, _) = compare_live(&home, &args, true, "one offset all day");
+    assert_eq!(saved.code, Some(0));
+    assert!(
+        saved.stdout.contains("2026-11-02T14:00:00+00:00"),
+        "{}",
+        saved.stdout
+    );
+}
+
+#[test]
+fn project_updates_drop_only_the_oldest_row() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "full-update-history",
+        cli: &[],
+        files: &[PLAIN, ZONE],
+    });
+    let mut file = String::from("projects:\n  alpha:\n    updates:\n");
+    for i in 0..20 {
+        file.push_str(&format!(
+            "    - at: '2026-11-19T08:00:00+00:00'\n      kind: team\n      text: entry {i}\n"
+        ));
     }
+    plant(&home, "work/projects.yaml", &file);
+    let args = [
+        "work",
+        "project",
+        "update",
+        "alpha",
+        "project",
+        "  Ready: checked  ",
+    ];
+    same(&home, &args, "work.project.update full history");
+    let result = observe(&home, &args, &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert_eq!(
+        result
+            .events
+            .iter()
+            .filter(|row| row.contains("event\": \"work.project\""))
+            .count(),
+        1
+    );
+    assert!(!result.stdout.contains("Ready: checked"));
+    assert!(result
+        .events
+        .iter()
+        .all(|row| !row.contains("Ready: checked")));
+    let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let rows = saved["projects"]["alpha"]["updates"].as_array().unwrap();
+    assert_eq!(rows.len(), 20);
+    for (i, row) in rows[..19].iter().enumerate() {
+        assert_eq!(row["text"], format!("entry {}", i + 1));
+    }
+    assert_eq!(
+        rows[19],
+        serde_json::json!({"at":"2026-11-20T09:00:00+00:00","kind":"project","text":"Ready: checked"})
+    );
+}
+
+#[test]
+fn project_update_checks_sealed_and_unsupported_inputs() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "update-sealed",
+        cli: &[
+            &["machine", "set", "personal"],
+            &["data", "encrypt"],
+            &["work", "project", "add", "alpha"],
+        ],
+        files: &[ZONE],
+    });
+    same(
+        &home,
+        &["work", "project", "update", "alpha", "approval", "Ready"],
+        "sealed project update",
+    );
+    refused(
+        &home,
+        &["work", "project", "update", "alpha", "other", "révision"],
+        "non-ASCII label",
+    );
 }
 
 /// What one side did, with the new record's random id masked.
@@ -3467,6 +3632,20 @@ fn route302_project_status() {
   training:
     kind: prep
 "#,
+    );
+    for action in ["archive", "unarchive"] {
+        for project in ["training", "commitment"] {
+            assert_refused_unwritten(
+                &home,
+                &["work", "project", action, project],
+                "prep and promise state",
+            );
+        }
+    }
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "archive", "training", "--force"],
+        "forced prep archive",
     );
     for project in ["current", "paused", "missing", "commitment"] {
         same(

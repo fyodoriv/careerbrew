@@ -41,5 +41,29 @@ expect "$(cb work project remove done 2>&1; true)" "rerun with --yes" "error cas
 expect "$(cb work project list)" "done" "nothing removed without --yes"
 expect "$(cb work project remove done --yes)" "done removed; its memory file stays" "remove with --yes"
 refute "$(cb work project list --all)" "done" "the record is gone"
+# Exercise the shipped writers too. On a changed write plan the launcher
+# can retry in Python, and the other writer's edit must still survive.
+write_project_update() {
+  cb work project update "$1" project "update from $1" >/dev/null || return 1
+  cb work project check "$1" "$2" --status "seen by $1" >/dev/null
+}
+printf 'name,title\nreports,Reports\n' > "$SCRATCH/reports.csv"
+write_project_update billing PROJ-1 &
+billing_writer=$!
+write_project_update ledger doc-9 &
+ledger_writer=$!
+cb work project import "$SCRATCH/reports.csv" >/dev/null &
+import_writer=$!
+failed=0
+for writer in "$billing_writer" "$ledger_writer" "$import_writer"; do
+  wait "$writer" || failed=1
+done
+[ "$failed" -eq 0 ] || fail "concurrent update, source check or import failed"
+saved="$(data_cat work/projects.yaml)"
+for project in billing ledger; do
+  expect "$saved" "update from $project" "the $project update survived"
+  expect "$saved" "seen by $project" "the $project source check survived"
+done
+expect "$(cb work project list --json)" '"name": "reports"' "the imported project survived"
 event_seen work.project
 echo "ok US-77 project watch"
