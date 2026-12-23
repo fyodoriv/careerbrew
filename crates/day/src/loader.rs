@@ -653,7 +653,14 @@ pub fn planner_with_sources(
             {
                 let rank = project["rank"].as_u64()?.try_into().ok()?;
                 let bonus = careerbrew_projects::project_priority::bonus(rank, entries.len());
-                project_bonuses.insert(task["id"].as_str()?.to_owned(), bonus);
+                project_bonuses.insert(
+                    task["id"].as_str()?.to_owned(),
+                    plan::ProjectRank {
+                        name: project["name"].as_str()?.to_owned(),
+                        rank,
+                        bonus,
+                    },
+                );
             }
         }
     }
