@@ -219,8 +219,12 @@ fn a_first_day_end_is_native_and_matches_python() {
 #[test]
 fn a_first_day_end_handles_an_empty_loop_store() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_end.json")).unwrap();
-    let case = record["cases"].as_array().unwrap().iter()
-        .find(|case| case["name"] == "busy-json").unwrap();
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "busy-json")
+        .unwrap();
     let day = &str_of(&case["now"])[..10];
     let observe = |python| {
         let temp = tempfile::tempdir().unwrap();
@@ -230,8 +234,13 @@ fn a_first_day_end_handles_an_empty_loop_store() {
         let native = native(&root, &base, case);
         let mut command = if python {
             let mut command = Command::new(common::repo().join(".venv/bin/python"));
-            command.env_clear()
-                .envs(native.get_envs().filter_map(|(key, value)| Some((key, value?))))
+            command
+                .env_clear()
+                .envs(
+                    native
+                        .get_envs()
+                        .filter_map(|(key, value)| Some((key, value?))),
+                )
                 .current_dir(native.get_current_dir().unwrap())
                 .env("CAREERBREW_NATIVE", "off")
                 .env("PYTHONPATH", common::model_guard())
