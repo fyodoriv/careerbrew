@@ -459,22 +459,32 @@ fn an_expired_suggestion_reopens_and_rebuilds_the_day_log() {
 }
 
 #[test]
-fn reopening_a_new_task_hands_over_before_the_first_write() {
+fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
     let record = fixture();
     let (ids, _) = plain(&record);
     let id = &ids[0];
-    let home = with_member(&record, id, |item| {
-        item["kind"] = json!("new-task");
-        item["status"] = json!("expired");
-        item["data"] = json!({"title":"Read the synthetic ticket","event":"jira:SYN-1"});
-        item["expired"] = json!({"at": record["now"]});
-    });
-    forwards(
-        &home,
-        &format!("/api/inbox/{id}/reopen"),
-        &json!({}),
-        "an open new-task needs the Python day log",
-    );
+    for (kind, link_with_port) in [("new-task", false), ("agent-task", true)] {
+        let home = with_member(&record, id, |item| {
+            item["kind"] = json!(kind);
+            item["status"] = json!("expired");
+            item["expired"] = json!({"at": record["now"]});
+            if kind == "new-task" {
+                item["data"] = json!({"title":"Read the synthetic ticket","event":"jira:SYN-1"});
+            }
+        });
+        if link_with_port {
+            let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+            let (before, after) = tasks.split_once("- id: t003\n").unwrap();
+            let before = before.strip_suffix("  links: []\n").unwrap();
+            home.write(
+                "work/tasks.yaml",
+                &format!(
+                    "{before}  links:\n  - {{label: Review, url: 'https://git.example.com:8443/org/repo/pull/7'}}\n- id: t003\n{after}"
+                ),
+            );
+        }
+        forwards(&home, &format!("/api/inbox/{id}/reopen"), &json!({}), kind);
+    }
 }
 
 #[test]

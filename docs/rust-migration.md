@@ -12591,9 +12591,9 @@ inventory as the work feed and resolves inherited project ranks.
 The day-log rebuild accepts expired inbox suggestions and skips them when
 collecting open questions. The web reopen action uses the shared locked inbox
 decision, writes the keep flag, clears expiry fields and rebuilds the log.
-Before saving a reopen, Rust checks whether the log can read the suggestion
-in its new open state. A suggestion that needs Python hands over before any
-record changes.
+Before saving a reopen, Rust builds the complete inbox view and its day-log
+questions from the changed rows while the inbox lock is held. A view that
+needs Python hands over before any record changes.
 The `web.python_handoff` event tracks requests that still use Python.
 
 
@@ -12640,3 +12640,6 @@ project records and leave those records in place.
 
 The web day log takes its five oldest housekeeping entries from the same
 stale source reader as Focus.
+
+Native PM delivery dates Tomorrow promises using the selected team's work
+days when personal settings do not supply them.
