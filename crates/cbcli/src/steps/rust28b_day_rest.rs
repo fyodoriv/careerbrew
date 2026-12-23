@@ -19,10 +19,8 @@ pub(super) fn probe_ok(command: &str) -> Option<()> {
     {
         return None;
     }
-    match careerbrew_vault::cli::editor_argv(command) {
-        Ok(argv) if argv.is_empty() => None,
-        _ => Some(()),
-    }
+    let argv = careerbrew_vault::cli::editor_argv(command).ok()?;
+    (!argv.is_empty()).then_some(())
 }
 
 /// The rechecks `end.morning` runs inside `day start`: the sign-in probe as
