@@ -1,5 +1,5 @@
-//! `GET /api/week` (#1256): `server.week(days)`, the week plan with its task
-//! labels, from the planner in `careerbrew_day`.
+//! `GET /api/week` and the planner's Dashboard blocks (#1256): `server.week`
+//! and `focus.Build.block`, from the planner in `careerbrew_day`.
 //!
 //! The view returns None for any input it does not read as Python does, and
 //! the front then forwards the request. That includes a calendar that gives
@@ -7,10 +7,10 @@
 //! the first write (the `work/` and `day/` folders).
 
 use crate::json::{self, J};
-use crate::{focus_views, token, tutor_views, work_views};
+use crate::{focus_views, server, token, tutor_views, work_views};
 use careerbrew_day::focus::{self, Item};
 use careerbrew_day::loader::{self, DayPlan, Files, GOALS, PROJECTS};
-use careerbrew_day::planner::{self, Inputs, Planner, WeekDay, WeekKind};
+use careerbrew_day::planner::{self, Inputs, Moment, Planner, WeekDay, WeekKind};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset};
@@ -21,8 +21,8 @@ use std::path::Path;
 /// `priorities.LABEL_MAX` and `URL_MAX`.
 const LINK_MAX: [(&str, usize); 2] = [("label", 80), ("url", 300)];
 
-/// The focus blocks that read the planner and write nothing.
-pub const BLOCKS: [&str; 4] = ["today", "week", "month", "tomorrow"];
+/// The focus blocks that need the planner. Only `now` writes a plan.
+pub const BLOCKS: [&str; 5] = ["now", "today", "week", "month", "tomorrow"];
 
 /// A built block's body, and the `(blocks, meetings)` of the Today build it
 /// used, for the `day.plan` row.
@@ -47,6 +47,10 @@ pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) ->
     // Python's week plan covers 7 days. Tomorrow reads an eighth when the next
     // workday is a week away.
     let days = if id == "tomorrow" { 8 } else { 7 };
+    // A plan that `now` builds prints offsets, as the week does.
+    if id == "now" {
+        one_offset_each(ctx, &at, 1)?;
+    }
     let loaded = load(ctx, dist, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let (planner, now) = (&loaded.planner, loaded.day_plan.now);
@@ -55,6 +59,13 @@ pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) ->
         ("at", json::s(at.format("%Y-%m-%dT%H:%M%:z").to_string())),
     ];
     let mut plan = None;
+    if id == "now" {
+        out.push(("horizon", right_now(ctx, &loaded, &labels, &at)?));
+        return Some(Block {
+            body: json::obj(out),
+            plan,
+        });
+    }
     if id == "tomorrow" {
         let next = focus::tomorrow(planner, now)?;
         let mut items = Vec::new();
@@ -120,6 +131,91 @@ pub fn block(ctx: &Context, dist: &Path, id: &str, at: DateTime<FixedOffset>) ->
         body: json::obj(out),
         plan,
     })
+}
+
+/// The `day.plan` row of one build.
+pub(crate) fn plan_event(ctx: &Context, tasks: usize, meetings: usize) {
+    server::emit(
+        &ctx.root,
+        "day.plan",
+        vec![
+            ("status", Canon::Str("ok".into())),
+            ("tasks", Canon::Int(tasks.into())),
+            ("meetings", Canon::Int(meetings.into())),
+        ],
+    );
+}
+
+/// Today's saved plan as `next_step` reads it: None to build one. An error
+/// for a file Python reads another way.
+fn saved_plan(ctx: &Context, path: &Path) -> Result<Option<Canon>, ()> {
+    match ctx.store().read_json(path, Canon::Null, false) {
+        Ok(Canon::Null) => Ok(None),
+        Ok(Canon::Map(pairs)) => Ok((!pairs.is_empty()).then_some(Canon::Map(pairs))),
+        _ => Err(()),
+    }
+}
+
+/// The "Right now" horizon. It makes the folders Python's `next_step` makes
+/// and keeps the plan it builds; every refusal comes before them.
+fn right_now(
+    ctx: &Context,
+    loaded: &Loaded,
+    labels: &Labels,
+    at: &DateTime<FixedOffset>,
+) -> Option<J> {
+    let (root, planner) = (&ctx.root, &loaded.planner);
+    let (day, now) = (loaded.day_plan.day, loaded.day_plan.now);
+    let path = root.join(format!("day/plan-{day}.json"));
+    // In a meeting and after work `next_step` does not read the plan file.
+    let saved = if matches!(planner.moment(day.0, now), Moment::Free(window) if window > 0) {
+        saved_plan(ctx, &path).ok()?
+    } else {
+        None
+    };
+    let step = focus::now_step(planner, now, at, saved.as_ref(), &|wall| {
+        loader::plan_time(root, wall)
+    })?;
+    let mut asks_folder = false;
+    let item = match step.item {
+        Some(item) => item,
+        None => {
+            // The day's results can ask for a note, and an open ask comes
+            // before "nothing fits": both are Python's.
+            let results = root.join(format!("day/{day}.jsonl"));
+            let asks = root.join("work/feed/events.jsonl");
+            if results.try_exists().ok()? || asks.try_exists().ok()? {
+                return None;
+            }
+            asks_folder = step.ask_window >= 5;
+            focus::nothing_fits(step.window?)
+        }
+    };
+    let mut row = vec![
+        ("title", json::s(&item.title)),
+        ("why", json::s(&item.why)),
+        ("ref", item.id.as_ref().map_or(J::Null, json::s)),
+    ];
+    if let Some(id) = &item.id {
+        labels.add(&mut row, planner, id)?;
+    }
+    work_views::make_dirs(ctx, &["work"])?;
+    if step.window.is_some() {
+        work_views::make_dirs(ctx, &["day"])?;
+    }
+    if asks_folder {
+        work_views::make_dirs(ctx, &["work/feed"])?;
+    }
+    if let Some((canon, tasks)) = &step.built {
+        ctx.store().write_json_if_changed(&path, canon).ok()?;
+        plan_event(ctx, *tasks, planner.inputs.calendar.day(day.0).len());
+    }
+    Some(json::obj(vec![
+        ("id", json::s("now")),
+        ("label", json::s("Right now")),
+        ("items", J::List(vec![json::obj(row)])),
+        ("empty", json::s("")),
+    ]))
 }
 
 /// The days the request asks for, as `parse_qs` and `int` read them; None for
@@ -370,7 +466,7 @@ fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Op
     Some((J::List(meetings), J::List(schedule)))
 }
 
-/// The week prints each block's offset. A clock change inside the working
+/// The week, and a plan `now` keeps, print each block's offset. A clock change inside the working
 /// hours goes to Python here, before the planner, which makes `work/`.
 fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Option<()> {
     const DAY_MINUTES: i64 = 24 * 60;

@@ -20,6 +20,8 @@ const ROUTES: &[&str] = &[
     "/api/focus/week",
     "/api/focus/month",
     "/api/focus/tomorrow",
+    // Last: it keeps a plan.
+    "/api/focus/now",
 ];
 
 /// More requests for the first case.
@@ -44,8 +46,11 @@ enum Want {
     Same,
     /// Every route goes to Python.
     Python,
-    /// The week goes to Python; the blocks, which print no offsets, answer.
+    /// The week and `now`, which print offsets, go to Python; the other
+    /// blocks answer.
     WeekPython,
+    /// Only `now` goes to Python.
+    NowPython,
 }
 
 struct Case {
@@ -110,6 +115,17 @@ fn timed(day: &str, start: &str, end: &str) -> String {
 
 /// A case file of this name makes `day` a link to a missing folder.
 const DAY_LINK: &str = "day.link";
+/// Today's saved plan under `PIN`.
+const TODAY: &str = "day/plan-2026-11-20.json";
+/// A prep project whose event is the next workday, so its gate is today's.
+const GATE: &str =
+    "projects:\n  loop:\n    kind: prep\n    event_on: '2026-11-23T14:00'\n    sources: []\n";
+
+/// A saved plan with one block.
+fn kept(task: &str, reason: &str) -> String {
+    format!(r#"{{"schedule": [{{"task": "{task}", "title": "Synthetic", "reason": "{reason}"}}]}}"#)
+}
+
 /// Working hours from midnight, so a pin half an hour in is before a change.
 const MIDNIGHT: &str = "timezone: America/Toronto\nwork_start: '00:00'\nwork_end: '05:00'\n\
                         work_days: [0, 1, 2, 3, 4, 5, 6]\n";
@@ -120,7 +136,7 @@ const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topi
                     minutes_per_day: 30, date: '2026-11-01'}\n";
 
 fn cases() -> Vec<Case> {
-    use Want::{Python, Same, WeekPython};
+    use Want::{NowPython, Python, Same, WeekPython};
     let team = |case: Case| {
         case.file("plugins.lock.json", LOCK)
             .file(
@@ -267,6 +283,25 @@ fn cases() -> Vec<Case> {
             .env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
         // `day/` is a link to nowhere: nothing is written first.
         case("bare-day-link", Python).bare().file(DAY_LINK, ""),
+        // Right now: each thing `next_step` can say.
+        case("now-meeting", Same).file("cal.ics", ics(&[timed("20261120", "0900", "1000")])),
+        case("now-prepare", Same).file("cal.ics", ics(&[timed("20261120", "0925", "1000")])),
+        case("now-after-hours", Same).pin("2026-11-20T18:30"),
+        case("now-kept-plan", Same).file(TODAY, kept("t003", "Synthetic kept")),
+        case("now-fallback", Same).file(TODAY, r#"{"schedule": []}"#),
+        case("now-study", Same).file("goals.yaml", GOAL),
+        case("now-gate", Same)
+            .file("work/tasks.yaml", "tasks: []\n")
+            .file("work/projects.yaml", GATE),
+        case("now-nothing-fits", Same)
+            .file("work/tasks.yaml", "tasks: []\n")
+            .file("work/projects.yaml", "projects: {}\n"),
+        // The day's results can ask for a note: Python's.
+        case("now-results", NowPython)
+            .file("work/tasks.yaml", "tasks: []\n")
+            .file("work/projects.yaml", "projects: {}\n")
+            .file("day/2026-11-20.jsonl", "{\"kind\": \"commit\"}\n"),
+        case("now-odd-plan", NowPython).file(TODAY, r#"{"schedule": [7]}"#),
         // Refused late, after the planner reads the home.
         case("bare-missing-calendar", Python)
             .bare()
@@ -416,7 +451,8 @@ fn check(case: &Case, paths: &[&str]) {
     let native = |path: &str| match case.want {
         Want::Same => true,
         Want::Python => false,
-        Want::WeekPython => !path.starts_with("/api/week"),
+        Want::WeekPython => !path.starts_with("/api/week") && path != "/api/focus/now",
+        Want::NowPython => path != "/api/focus/now",
     };
     let served: Vec<&str> = paths.iter().copied().filter(|p| native(p)).collect();
     let want = if served.is_empty() {
@@ -445,11 +481,12 @@ fn check(case: &Case, paths: &[&str]) {
         answered = true;
         assert_eq!(mark, "miss", "{name} {path}");
         assert_eq!(Some(&body), want.next().as_ref(), "{name} {path}");
-        assert_eq!(
-            get(&state, path),
-            Some(("hit".into(), body)),
-            "{name} {path}"
-        );
+        // `now` may keep a plan, which changes the data version.
+        let (mark, again) = get(&state, path).unwrap_or_else(|| panic!("{name} {path} again"));
+        assert_eq!(again, body, "{name} {path}");
+        if *path != "/api/focus/now" {
+            assert_eq!(mark, "hit", "{name} {path}");
+        }
     }
     if case.bare && !served.is_empty() {
         for dir in ["data/work", "data/day"] {
@@ -533,12 +570,16 @@ fn post(state: &State) {
 fn day_plan_rows_match_python() {
     const LATER: &str = "2026-11-20T09:21";
     const SECOND: &str = "2026-11-20T09:20:01";
-    let runs: [&[(&str, &str)]; 6] = [
+    let runs: [&[(&str, &str)]; 9] = [
         &[
             (PIN, "/api/focus/today"),
             (PIN, "/api/focus/week"),
             (PIN, "/api/focus/month"),
         ],
+        // `now` keeps a plan, so the next block is another build.
+        &[(PIN, "/api/focus/now"), (PIN, "/api/focus/today")],
+        &[(PIN, "/api/focus/today"), (PIN, "/api/focus/now")],
+        &[(PIN, "/api/focus/now"), (LATER, "/api/focus/now")],
         &[(PIN, "/api/focus/today"), (LATER, "/api/focus/today")],
         &[(PIN, "/api/focus/week"), (LATER, "/api/focus/month")],
         &[(PIN, "/api/focus/tomorrow")],
