@@ -1196,9 +1196,18 @@ pub fn process(root: &Path, now_: Option<DateTime<FixedOffset>>) -> Result<(Valu
 }
 
 pub fn run(root: &Path, wait: bool, now_: Option<DateTime<FixedOffset>>) -> Result<Value> {
+    run_with_browser(root, wait, now_, &|_| {})
+}
+
+pub fn run_with_browser(
+    root: &Path,
+    wait: bool,
+    now_: Option<DateTime<FixedOffset>>,
+    open: &impl Fn(&str),
+) -> Result<Value> {
     let (mut stats, popup) = process(root, now_)?;
     let launched = match &popup {
-        Some(popup) => deliver(root, popup, wait)?,
+        Some(popup) => deliver_with_browser(root, popup, wait, open)?,
         None => false,
     };
     if popup.is_some() && !launched {
@@ -1610,6 +1619,15 @@ fn output_with_timeout(mut child: Child, seconds: u64) -> Result<Output> {
 }
 
 pub fn deliver(root: &Path, popup: &Value, wait: bool) -> Result<bool> {
+    deliver_with_browser(root, popup, wait, &|_| {})
+}
+
+fn deliver_with_browser(
+    root: &Path,
+    popup: &Value,
+    wait: bool,
+    open: &impl Fn(&str),
+) -> Result<bool> {
     let (kind, exe, _) = backend(root)?;
     let popup_id = text(field(popup, "id"));
     if kind == "alerter" && !wait {
@@ -1687,7 +1705,14 @@ pub fn deliver(root: &Path, popup: &Value, wait: bool) -> Result<bool> {
     }
     if kind == "alerter" {
         let text_ = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        let _ = apply_click(root, &current, &text_, &kind)?;
+        if apply_click(root, &current, &text_, &kind)? == "open" {
+            let target = text(field(&current, "target"));
+            if target.is_empty() {
+                open("notifications");
+            } else {
+                open(&format!("notifications/{target}"));
+            }
+        }
     }
     Ok(true)
 }
@@ -1774,13 +1799,17 @@ fn click_command(nid: &str) -> String {
 }
 
 pub fn present(root: &Path, popup_id: &str) -> Result<String> {
+    present_with_browser(root, popup_id, &|_| {})
+}
+
+pub fn present_with_browser(root: &Path, popup_id: &str, open: &impl Fn(&str)) -> Result<String> {
     let (kind, _, _) = backend(root)?;
     if kind != "alerter" {
         rollback_launch(root, popup_id, "")?;
         return Ok(String::new());
     }
     let popup = json!({"id": popup_id});
-    deliver(root, &popup, true)?;
+    deliver_with_browser(root, &popup, true, open)?;
     Ok(String::new())
 }
 
@@ -1845,11 +1874,7 @@ fn apply_click(root: &Path, popup: &Value, output: &str, kind: &str) -> Result<S
         Ok(action.to_owned())
     })();
     match result {
-        Ok(action) => {
-            // Browser opening is outside the synthetic component boundary; the
-            // notification action and its content-free receipt are complete.
-            Ok(action)
-        }
+        Ok(action) => Ok(action),
         Err(error) => {
             emit(
                 root,

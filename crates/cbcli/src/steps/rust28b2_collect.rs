@@ -1149,6 +1149,19 @@ fn collect(ctx: &Ctx, refreshed: &mut bool) -> Option<Outcome> {
         .iter()
         .any(|want| matches!(want, Want::Connector(..)))
     {
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        if let Some(allowed) = policy.get("allowed_connectors")?.as_array() {
+            if wanted.iter().any(|want| {
+                matches!(want, Want::Connector(kind, _) if !allowed.iter().any(|entry| entry == kind.as_str()))
+            }) {
+                return None;
+            }
+        } else if !policy["allowed_connectors"].is_null() {
+            return None;
+        }
+        if careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff() {
+            return None;
+        }
         Some(super::rust29b_connectors::Conn::new()?)
     } else {
         None

@@ -87,10 +87,8 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.promo" | "work.feed.add") {
-        if let Some(outcome) = ctx.incomplete_feed_plugins() {
-            return Some(outcome);
-        }
+    if matches!(name, "work.promo" | "work.feed.add") && ctx.incomplete_feed_plugins() {
+        return None;
     }
     let show_name = name == "work.team.add" && ctx.terminal_write()?;
     if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
@@ -122,7 +120,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "work.feed.analyze" => one(feed_analyze(args, ctx)?),
         "work.feed.pending" => one(feed_pending(ctx)?),
-        "work.feed.rules" => lines(rules(ctx)?),
+        "work.feed.rules" => rules(ctx, &terms),
         "work.feed.show" => feed_show(args, ctx, &terms),
         "work.feed.links" => feed_links(args, ctx, &terms),
         "work.feed.open" => open(args, ctx, &terms),
@@ -233,8 +231,8 @@ const BUILTIN_RULES: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// `work feed rules` with no rules file of the owner's: the built-ins only.
-fn rules(ctx: &Ctx) -> Option<Outcome> {
+/// Redact each rule as a unit, including any line breaks inside its fields.
+fn rules(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = &ctx.root;
     let mut out = String::new();
     if !absent(&root.join("work/feed-rules.yaml")) {
@@ -287,18 +285,23 @@ fn rules(ctx: &Ctx) -> Option<Outcome> {
                 })
                 .collect::<Option<Vec<_>>>()?
                 .join(", ");
-            out.push_str(&format!("yours     {name:<16} when {when} -> {sets}\n"));
+            out.push_str(&super::say_text(
+                &format!("yours     {name:<16} when {when} -> {sets}"),
+                terms,
+            ));
         }
     }
     make_dirs(root, &["work"])?;
+    let mut builtins = String::new();
     for (name, when, sets) in BUILTIN_RULES {
-        out.push_str(&format!("built-in  {name:<16} when {when} -> {sets}\n"));
+        builtins.push_str(&format!("built-in  {name:<16} when {when} -> {sets}\n"));
     }
-    out.push_str(
+    builtins.push_str(
         "add your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n",
     );
-    out.push_str("  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\n");
-    out.push_str("then: careerbrew work feed retriage\n");
+    builtins.push_str("  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\n");
+    builtins.push_str("then: careerbrew work feed retriage\n");
+    out.push_str(&crate::say_lines(&builtins, terms));
     done(out)
 }
 

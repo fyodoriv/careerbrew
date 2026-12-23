@@ -158,13 +158,8 @@ impl Ctx<'_> {
 
     /// An interrupted plugin install must be repaired before feed commands
     /// can safely apply plugin policy or write records.
-    pub(super) fn incomplete_feed_plugins(&self) -> Option<Outcome> {
-        (self.plugins_present() && !self.root.join("plugins").is_dir()).then(|| Outcome {
-            stdout: String::new(),
-            stderr: "error: plugin lock exists but the plugin folder is missing or inaccessible. Restore the installed plugins before retrying.\n".into(),
-            code: 2,
-            emit_event: false,
-        })
+    pub(super) fn incomplete_feed_plugins(&self) -> bool {
+        self.plugins_present() && !self.root.join("plugins").is_dir()
     }
 
     /// True when a plugin may make `may_show_business()` true: its policy
@@ -286,6 +281,26 @@ pub struct Step {
     pub id: &'static str,
     pub commands: &'static [&'static str],
     pub run: fn(&str, &Parsed, &Ctx) -> Option<Outcome>,
+}
+
+/// The detached notifier child opens the same view as a waiting check.
+pub fn present_notification(id: &str, env: &Env) -> bool {
+    let Ok(reg) = Registry::load() else {
+        return false;
+    };
+    let Ok(root) = careerbrew_live::root() else {
+        return false;
+    };
+    let ctx = Ctx {
+        env,
+        root,
+        reg: &reg,
+        reason: Default::default(),
+    };
+    careerbrew_live::notify::present_with_browser(&ctx.root, id, &|view| {
+        rust28a::open_notification_view(&ctx, view);
+    })
+    .is_ok()
 }
 
 /// Every route key a step module serves.

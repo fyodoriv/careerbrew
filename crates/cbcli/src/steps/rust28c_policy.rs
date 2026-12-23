@@ -325,6 +325,9 @@ fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             });
         }
     }
+    if !args.flag("no_verify") && transport::Transport::from_env().requires_proxy_handoff() {
+        return None;
+    }
     let token = match transport::secret(reference) {
         Ok(token) => token,
         Err(error) if error.class == "MissingSecretError" => {
@@ -419,6 +422,7 @@ fn save_connector(kind: &str, cfg: Vec<(String, Cfg)>) -> Option<()> {
             Canon::List(Vec::new()),
         )])
     };
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = store.read_yaml(&path, empty(), true).ok()?;
     let Canon::Map(mut top) = data else {
         return None;

@@ -201,6 +201,12 @@ fn notify_open(
     super::said(outcome(line, code)?, terms, super::Said::One)
 }
 
+pub(super) fn open_notification_view(ctx: &Ctx, view: &str) {
+    if let Some(Ok((_, url))) = started(ctx, view) {
+        server::open_browser(&url);
+    }
+}
+
 /// The running web app's port and address for `view`. A start that failed or
 /// a port another program holds is an error to print, not a refusal: Python
 /// would start a second server.

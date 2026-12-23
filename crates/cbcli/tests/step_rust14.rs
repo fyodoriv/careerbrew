@@ -841,6 +841,56 @@ fn configured_live_cycle_reports_missing_acquisition() {
 }
 
 #[test]
+fn live_cycle_reuses_the_python_inbox_fingerprint() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "live-cycle-python-fingerprint",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+        ],
+    });
+    let inbox = home._dir.path().join("reply.json");
+    std::fs::write(&inbox, r#"{"messages":[]}"#).unwrap();
+    std::fs::write(
+        home._dir.path().join("snap/data/work/live-sources.yaml"),
+        format!(
+            "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: {}\n",
+            inbox.display()
+        ),
+    )
+    .unwrap();
+    let args = ["work", "live", "cycle"];
+    let first = observe(&home, &args, &Side::Python);
+    assert_eq!(first.code, Some(0), "{first:?}");
+    assert!(first.stdout.contains("0 item(s), 0 new"));
+    let second = observe_current(&home, &args, &Side::Native);
+    assert_eq!(second.code, Some(0), "{second:?}");
+    assert!(second.stdout.contains("no new intake"), "{second:?}");
+    assert!(second.stdout.contains("unchanged"), "{second:?}");
+}
+
+#[test]
+fn live_cycle_with_saved_standup_defers_before_writes() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "live-cycle-saved-standup",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"text":"Synthetic standup"}]}"#,
+            ),
+        ],
+    });
+    assert_refused_unwritten(&home, &["work", "live", "cycle"], "saved standup");
+}
+
+#[test]
 fn work_live_status_without_sources_matches_python() {
     strict("2026-11-20T09:00:00");
     for (id, files) in [
@@ -934,11 +984,46 @@ fn enabled_idle_check_never_launches_the_notifier() {
     let busy = prepare_setup(&Setup {
         id: "check-pending",
         cli: NOTIFY_ON,
-        files: &[("day/notifications.json", NOTIFICATIONS)],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            ("day/inbox.json", INBOX),
+        ],
     });
-    let checked = observe(&busy, &["notify", "check"], &Side::Native);
-    assert_eq!(checked.code, Some(0), "{checked:?}");
-    assert!(checked.stdout.starts_with("checked: "));
+    assert_same(&busy, &["notify", "check"], true, "check a populated queue");
+}
+
+#[test]
+fn scheduled_notification_reaches_alerter_from_the_installed_binary() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "notify-detached-binary",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nnotify_events: true\nnotify_backend: alerter\nnotify_quiet_hours: none\n",
+            ),
+            ("day/inbox.json", INBOX),
+        ],
+    });
+    fake_tools(
+        &mut home,
+        &[("alerter", "touch \"$CAREERBREW_HOME/notification-shown\"")],
+    );
+    let out = observe(&home, &["notify", "check"], &Side::Native);
+    assert_eq!(out.code, Some(0), "{out:?}");
+    assert!(out.stdout.contains("scheduled"), "{out:?}");
+    let shown = home.data.join("notification-shown");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !shown.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(
+        shown.exists(),
+        "detached notification did not reach alerter"
+    );
 }
 
 #[test]
@@ -1241,6 +1326,25 @@ fn a_term_across_two_lines_refuses_before_any_write() {
         false,
         "a line break inside one source text"
     ));
+}
+
+#[test]
+fn feed_rules_redact_a_phrase_across_a_rule_line_break() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "feed-rule-multiline-term",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("sensitive-terms.txt", "synthetic token\n"),
+            (
+                "work/feed-rules.yaml",
+                "rules:\n- name: |-\n    synthetic\n    token\n  triage: fyi\n",
+            ),
+        ],
+    });
+    let (out, _) = compare_live(&home, &["work", "feed", "rules"], true, "multiline rule");
+    assert!(out.stdout.starts_with("yours     [REDACTED]"));
 }
 
 const DEMO_PLUGIN_LOCK: (&str, &str) = (

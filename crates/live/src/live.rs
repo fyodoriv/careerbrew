@@ -543,7 +543,13 @@ fn read_inbox(
             "the inbox changed while reading (fix: finish saving the reply, then run the cycle)",
         ));
     }
-    let mut fingerprint_input = serde_json::to_vec(&stamp)?;
+    // Match json.dumps(stamp) so Python and Rust share acquisition receipts.
+    let stamp_json = stamp
+        .iter()
+        .map(u64::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut fingerprint_input = format!("[{stamp_json}]").into_bytes();
     fingerprint_input.extend(&payload);
     let fingerprint = format!("{:x}", sha2::Sha256::digest(&fingerprint_input));
     let data = reply_data(
@@ -908,6 +914,14 @@ pub fn standup_line(row: &Value) -> String {
 }
 
 pub fn cycle(root: &Path, read_allowed: bool) -> Result<Value> {
+    cycle_with_ingest(root, read_allowed, &Provider)
+}
+
+pub fn cycle_with_ingest(
+    root: &Path,
+    read_allowed: bool,
+    components: &impl ComponentProvider,
+) -> Result<Value> {
     let _lock = CycleLock::new(root)?;
     let mut state = state(root)?;
     if !truthy(field(&state, "running")) {
@@ -964,7 +978,7 @@ pub fn cycle(root: &Path, read_allowed: bool) -> Result<Value> {
                         &text(field(source, "origin")),
                         &text(field(source, "kind")),
                         &[],
-                        &Provider,
+                        components,
                     )?
                 };
                 row["new"] = got["new"].clone();
