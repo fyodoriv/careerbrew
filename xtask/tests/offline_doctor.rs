@@ -445,6 +445,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
     // What the build reads: a fixed content key, and each listed input.
     stub(&root.join("scripts/input-key.sh"), "echo fixture-key");
     let script = fs::read_to_string(root.join("scripts/build-native.sh")).unwrap();
+    fs::write(root.join("Cargo.lock"), "").unwrap();
     let listed = script.split_once("sources=(").unwrap().1;
     for input in listed.split_once(')').unwrap().0.split_whitespace() {
         let path = root.join(input);
