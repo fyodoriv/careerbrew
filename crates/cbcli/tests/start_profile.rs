@@ -33,7 +33,7 @@ fn start(base: &Path, profile: &str) -> Output {
         .env("TZ", "UTC")
         .env("CAREERBREW_HOME", &data)
         .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
-        .env("CAREERBREW_NOW", "2026-11-30T09:00:00+00:00")
+        .env("CAREERBREW_NOW", "2026-11-30T09:00:00")
         .env("CAREERBREW_ENCRYPT", "off")
         .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
         .env("DO_NOT_TRACK", "1")
