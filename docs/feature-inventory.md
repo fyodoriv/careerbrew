@@ -443,6 +443,8 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Setup (2/5)** — Tasks, project context and impact estimates.
 
+Native task changes report damaged records and invalid lock paths with a repair step. A task proposal and its inbox item are staged together. Finishing a task with actual hours stages the task and its estimate metric together. See [the task workflow](feedback-signals.md).
+
 - **Actions** — `work.focus`, `work.task-set`, `work.impact`, `work.task`, `work.done`
 - **Stories** — `US-10`, `US-87`
 

@@ -19,7 +19,7 @@
 //! `work priority show`, `set` and `remove` (`project_priority`) live in
 //! the `priority` module below, with their own limits.
 use super::rust10::work::{self, get, plain, quote, served, Pairs};
-use super::{Ctx, Said};
+use super::{record_state, Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -244,6 +244,39 @@ fn write(tasks: &Tasks, text: &str) -> Option<()> {
     tasks.vault.store().write_text(&tasks.path, text).ok()
 }
 
+fn task_records_refusal() -> Outcome {
+    record_state::refused("task records", "check or restore work/tasks.yaml, then retry")
+}
+
+fn task_lock_refusal() -> Outcome {
+    record_state::refused("the task record lock", "check access to the work directory, then retry")
+}
+
+fn task_lock(ctx: &Ctx) -> Result<std::fs::File, Outcome> {
+    let path = ctx.root.join("work/tasks.yaml");
+    if !record_state::usable(&ctx.root, &path) {
+        return Err(task_records_refusal());
+    }
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    if !record_state::usable(&ctx.root, &lock) {
+        return Err(task_lock_refusal());
+    }
+    careerbrew_projects::priorities::lock_tasks(&ctx.root).map_err(|_| task_lock_refusal())
+}
+
+// Valid legacy formats still use their parity route. Only unreadable or
+// syntactically damaged records get a terminal refusal here.
+pub(super) fn damaged_task_records(ctx: &Ctx) -> Option<Outcome> {
+    let vault = work::vault()?;
+    let path = ctx.root.join("work/tasks.yaml");
+    let damaged = match vault.store().read_text(&path, None, false) {
+        Ok(Some(text)) => careerbrew_vault::json_yaml::yaml_read(&text).is_err(),
+        Ok(None) => false,
+        Err(_) => true,
+    };
+    damaged.then(task_records_refusal)
+}
+
 // ---------- work task-set ----------
 
 fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -273,8 +306,13 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             );
         }
     }
-    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
-    let mut tasks = load(ctx)?;
+    let _lock = match task_lock(ctx) {
+        Ok(lock) => lock,
+        Err(refusal) => return Some(refusal),
+    };
+    let Some(mut tasks) = load(ctx) else {
+        return damaged_task_records(ctx);
+    };
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
         return unknown_task(ctx, "work.task-set", id);
     };
@@ -298,7 +336,9 @@ fn task_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         shown(get(t, "estimate_h")?)?
     );
     let text = dump(&tasks.tasks)?;
-    write(&tasks, &text)?;
+    if write(&tasks, &text).is_none() {
+        return Some(task_records_refusal());
+    }
     work::emit(
         ctx,
         "work.task",
@@ -336,8 +376,13 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Ok(h) => h,
         Err(message) => return cli_error(ctx, "work.done", "valueerror", &message),
     };
-    let _lock = careerbrew_projects::priorities::lock_tasks(&ctx.root).ok()?;
-    let mut tasks = load(ctx)?;
+    let _lock = match task_lock(ctx) {
+        Ok(lock) => lock,
+        Err(refusal) => return Some(refusal),
+    };
+    let Some(mut tasks) = load(ctx) else {
+        return damaged_task_records(ctx);
+    };
     let Some(at) = tasks.tasks.iter().position(|t| is_task(t, id)) else {
         return unknown_task(ctx, "work.done", id);
     };
@@ -382,19 +427,33 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "at": done_at, "metric": "estimate_ratio", "source": source, "task": id, "value": value
     }));
     let store = tasks.vault.store();
-    // A sealed append must open the existing file. Check the key before
-    // updating the task, then let Store append under the metrics lock.
-    if store.encryption_enabled() {
-        store.read_text(&metrics, None, false).ok()?;
+    let refused = || {
+        Some(record_state::refused(
+            "the task and estimate metrics",
+            "check or restore metrics.jsonl and work/tasks.yaml, then retry",
+        ))
+    };
+    let metrics_lock = careerbrew_vault::lock::lock_path(&metrics);
+    if !record_state::usable(&ctx.root, &metrics) || !record_state::usable(&ctx.root, &metrics_lock) {
+        return refused();
     }
-    write(&tasks, &text)?;
-    if store.append_jsonl(&metrics, &[row]).is_err() {
-        return cli_error(
-            ctx,
-            "work.done",
-            "oserror",
-            "could not save the estimate ratio",
-        );
+    let Ok(_metrics_lock) = careerbrew_vault::lock::acquire_exact(&metrics_lock) else {
+        return refused();
+    };
+    let Ok(old) = store.read_text(&metrics, None, false) else {
+        return refused();
+    };
+    let mut body = old.unwrap_or_default();
+    if (!body.is_empty() && !body.ends_with('\n'))
+        || body.lines().filter(|line| !line.trim().is_empty()).any(|line| {
+            !matches!(careerbrew_vault::json_yaml::json_read(line), Ok(Canon::Map(_)))
+        })
+    {
+        return refused();
+    }
+    body.push_str(&careerbrew_vault::json_yaml::json_line(&row).ok()?);
+    if store.write_text_pair((&tasks.path, &text), (&metrics, &body)).is_err() {
+        return refused();
     }
     served(
         format!("done {id} ({actual_text}h vs {planned}h planned)\n"),

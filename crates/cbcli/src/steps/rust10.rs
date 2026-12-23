@@ -424,11 +424,10 @@ fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 ///   holder (its text depends on `may_show_business`), and one Python does
 ///   not catch all refuse.
 ///
-/// Every refusal comes before any write. A store that changed between the
-/// first read and the read under its lock refuses after the lock file is
-/// made, a file Python makes too.
+/// Every handover comes before any record write. If records change before
+/// the writer takes its lock, ask the caller to retry the native command.
 pub(crate) mod work {
-    use super::super::Ctx;
+    use super::super::{record_state, Ctx};
     use crate::args::Parsed;
     use crate::Outcome;
     use careerbrew_career::when;
@@ -798,9 +797,35 @@ pub(crate) mod work {
         }
     }
 
-    /// Runs `f` under the fcntl lock Python takes on `lock`.
-    fn locked<T>(lock: &Path, f: impl FnOnce() -> Option<T>) -> Option<T> {
-        careerbrew_vault::lock::with_exact_lock(lock, f).ok()?
+    fn session_refusal() -> Option<Outcome> {
+        Some(record_state::refused(
+            "session records",
+            "check or restore work/sessions.json and check its lock, then retry (breaks US-107)",
+        ))
+    }
+
+    fn agent_log_refusal() -> Option<Outcome> {
+        Some(record_state::refused(
+            "the agent event log",
+            "check or restore work/agents/events.jsonl and check its lock, then retry (breaks US-91)",
+        ))
+    }
+
+    fn damaged_sessions(store: &Store, path: &Path) -> Option<Outcome> {
+        match store.read_text(path, None, false) {
+            Ok(Some(text)) if careerbrew_vault::json_yaml::json_read(&text).is_err() => {
+                session_refusal()
+            }
+            Err(_) => session_refusal(),
+            _ => None,
+        }
+    }
+
+    fn damaged_agent_log(store: &Store, path: &Path) -> Option<Outcome> {
+        match store.read_jsonl(path, false) {
+            Err(_) => agent_log_refusal(),
+            Ok(_) => None,
+        }
     }
 
     // ---- the session store ----
@@ -1061,7 +1086,13 @@ pub(crate) mod work {
             );
         }
         let path = ctx.root.join(SESSIONS);
-        let (raw, st) = load_sessions(&store, &path)?;
+        let lock = careerbrew_vault::lock::lock_path(&path);
+        if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
+            return session_refusal();
+        }
+        let Some((raw, st)) = load_sessions(&store, &path) else {
+            return damaged_sessions(&store, &path);
+        };
         let known = list(&st, "sessions").iter().any(|s| {
             matches!(s, Canon::Map(s) if text(s, "ended") == Some("")
                 && [text(s, "id"), text(s, "project")].contains(&Some(session)))
@@ -1084,8 +1115,7 @@ pub(crate) mod work {
         let at = when::iso_seconds(&b.clock.at);
         let until = when::iso_seconds(&plus_minutes(&b.clock, minutes)?);
         let keep = keep_date(&b.today, b.keep_days)?;
-        let lock = ctx.root.join("work").join(".sessions.json.lock");
-        let renewed = locked(&lock, || {
+        let result = careerbrew_vault::lock::with_exact_lock(&lock, || {
             let (again, mut st) = load_sessions(&store, &path)?;
             if again != raw {
                 return None;
@@ -1103,7 +1133,7 @@ pub(crate) mod work {
                 // Another session holds it: Python's message shows the
                 // resource only where business data may show.
                 if text(c, "session") != Some(sid.as_str()) {
-                    return None;
+                    return Some(None);
                 }
             }
             let claims = list_mut(&mut st, "claims")?;
@@ -1121,8 +1151,12 @@ pub(crate) mod work {
             if st != before {
                 store.write_json(&path, &Canon::Map(st)).ok()?;
             }
-            Some(held.is_some())
-        })?;
+            Some(Some(held.is_some()))
+        });
+        let Ok(Some(renewed)) = result else {
+            return session_refusal();
+        };
+        let renewed = renewed?;
         let status = if renewed { "renewed" } else { "taken" };
         emit(
             ctx,
@@ -1147,11 +1181,16 @@ pub(crate) mod work {
         let store = vault.store();
         let b = base(&store, ctx)?;
         let path = ctx.root.join(SESSIONS);
-        let (raw, _) = load_sessions(&store, &path)?;
+        let lock = careerbrew_vault::lock::lock_path(&path);
+        if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
+            return session_refusal();
+        }
+        let Some((raw, _)) = load_sessions(&store, &path) else {
+            return damaged_sessions(&store, &path);
+        };
         let now = b.clock.at.timestamp();
         let keep = keep_date(&b.today, b.keep_days)?;
-        let lock = ctx.root.join("work").join(".sessions.json.lock");
-        let gone = locked(&lock, || {
+        let result = careerbrew_vault::lock::with_exact_lock(&lock, || {
             let (again, mut st) = load_sessions(&store, &path)?;
             if again != raw {
                 return None;
@@ -1170,7 +1209,10 @@ pub(crate) mod work {
                 store.write_json(&path, &Canon::Map(st)).ok()?;
             }
             Some(gone)
-        })?;
+        });
+        let Ok(Some(gone)) = result else {
+            return session_refusal();
+        };
         let status = if gone { "released" } else { "none" };
         emit(ctx, "work.claim", &[("status", quote(status))]);
         if !gone {
@@ -1291,7 +1333,13 @@ pub(crate) mod work {
         let b = base(&store, ctx)?;
         let (mut run, mut project) = (run.to_owned(), project.to_owned());
         if !session.is_empty() {
-            let (_, st) = load_sessions(&store, &ctx.root.join(SESSIONS))?;
+            let path = ctx.root.join(SESSIONS);
+            if !record_state::usable(&ctx.root, &path) {
+                return session_refusal();
+            }
+            let Some((_, st)) = load_sessions(&store, &path) else {
+                return damaged_sessions(&store, &path);
+            };
             match live(session, &st, &b.today, &store, &ctx.root)? {
                 Live::Refused(message) => {
                     return served(format!("error: {message} (breaks US-107)\n"), 2)
@@ -1339,7 +1387,13 @@ pub(crate) mod work {
         let at = when::iso_seconds(&utc);
         let cutoff = utc_iso(utc.timestamp() - b.keep_days * 86_400)?;
         let path = ctx.root.join(AGENT_LOG);
-        let (raw, _) = agent_rows(&store, &path)?;
+        let lock = ctx.root.join("work/agents/.lock");
+        if !record_state::usable(&ctx.root, &path) || !record_state::usable(&ctx.root, &lock) {
+            return agent_log_refusal();
+        }
+        let Some((raw, _)) = agent_rows(&store, &path) else {
+            return damaged_agent_log(&store, &path);
+        };
         let s = |value: &str| Canon::Str(value.to_owned());
         let row = Canon::Map(vec![
             (s("at"), s(&at)),
@@ -1350,8 +1404,7 @@ pub(crate) mod work {
             (s("url"), s(url)),
             (s("project"), s(&project)),
         ]);
-        let lock = ctx.root.join("work").join("agents").join(".lock");
-        locked(&lock, || {
+        let result = careerbrew_vault::lock::with_exact_lock(&lock, || {
             let (again, rows) = agent_rows(&store, &path)?;
             if again != raw {
                 return None;
@@ -1363,7 +1416,10 @@ pub(crate) mod work {
                 .collect();
             kept.push(row);
             store.write_jsonl(&path, &kept).ok()
-        })?;
+        });
+        if !matches!(result, Ok(Some(()))) {
+            return agent_log_refusal();
+        }
         emit(
             ctx,
             "work.agent.event",

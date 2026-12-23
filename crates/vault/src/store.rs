@@ -208,17 +208,26 @@ impl<'a> Store<'a> {
         inputs: (&Path, &Canon),
     ) -> Result<(), StoreError> {
         let yaml = json_yaml::yaml_write(inputs.1).map_err(|_| StoreError::Codec("yaml"))?;
+        self.write_text_pair(record, (inputs.0, &yaml))
+    }
+
+    /// Stage both text records under the caller's writer locks before publishing either.
+    pub fn write_text_pair(
+        &self,
+        first: (&Path, &str),
+        second: (&Path, &str),
+    ) -> Result<(), StoreError> {
         let encode = |path: &Path, text: &str| {
             let seal = self.encryption_enabled() && self.sealable(path);
             let key = if seal { Some(self.key(true)?) } else { None };
             atomic::encode(key.as_deref(), seal, text)
         };
-        let report = encode(record.0, record.1)?;
-        let settings = encode(inputs.0, &yaml)?;
+        let first_bytes = encode(first.0, first.1)?;
+        let second_bytes = encode(second.0, second.1)?;
         crate::write_mark::mark();
-        atomic::write_pair((record.0, &report), (inputs.0, &settings))?;
-        trace_write(record.0)?;
-        trace_write(inputs.0)
+        atomic::write_pair((first.0, &first_bytes), (second.0, &second_bytes))?;
+        trace_write(first.0)?;
+        trace_write(second.0)
     }
 
     pub fn write_text_if_changed(&self, path: &Path, text: &str) -> Result<bool, StoreError> {
