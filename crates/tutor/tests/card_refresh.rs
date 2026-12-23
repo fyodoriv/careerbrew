@@ -536,13 +536,13 @@ fn check_compares_the_reviewed_answer_as_text() {
     let c = Case::new();
     c.seed_private(
         MINE,
-        &json!([{"id":"one","question":"How many?","answer":42}]),
+        &json!([{"id":"one","question":"How many?","answer":"42"}]),
     );
     c.store()
         .write_json(
             &c.root.join(LEDGER),
             &to_canon(&json!({
-                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":"42"}}
+                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":42}}
             })),
         )
         .unwrap();
@@ -550,7 +550,7 @@ fn check_compares_the_reviewed_answer_as_text() {
     assert!(report.contains("0 change(s) needed"));
     c.seed_private(
         MINE,
-        &json!([{"id":"one","question":"How many?","answer":43}]),
+        &json!([{"id":"one","question":"How many?","answer":"43"}]),
     );
     assert!(c
         .refresh(&["check", "--list"], 1)
