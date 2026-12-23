@@ -40,7 +40,7 @@ const SOURCES: [(&str, i64); 6] = [
 
 /// The settings keys a served `settings.yaml` may hold (the example's and
 /// the start's); none of them moves the top promotion gap.
-const GAP_KEYS: [&str; 7] = [
+const GAP_KEYS: &[&str] = &[
     "ladder",
     "target_level",
     "timezone",
@@ -48,12 +48,17 @@ const GAP_KEYS: [&str; 7] = [
     "serve_port",
     "start_watch",
     "start_web",
+    "web_server",
+    "work_start",
+    "work_end",
+    "watch_interval_s",
+    "watch_weekends",
 ];
 
 /// The files `inbox.regenerate` would read besides the inbox, the settings
 /// and the ladders (`rust13::INBOX_ABSENT`, less the example evidence
 /// sources). Any of them sends a rebuild to Python. `{day}` is today.
-const INBOX_ABSENT: [&str; 12] = [
+const INBOX_ABSENT: [&str; 11] = [
     "day/{day}.jsonl",
     "work/tasks.yaml",
     "work/feed/events.jsonl",
@@ -65,7 +70,6 @@ const INBOX_ABSENT: [&str; 12] = [
     "goals.yaml",
     "work/evidence.jsonl",
     "day/signal-resets.json",
-    "plugins",
 ];
 
 /// The inbox rebuild: `_merge` runs again under the lock on the items
@@ -325,7 +329,7 @@ fn regenerate(
     for _ in 0..90 {
         when = when.succ_opt()?;
     }
-    let fresh = match crate::steps::rust13::top_gap_with(ctx, at, &GAP_KEYS)? {
+    let fresh = match crate::steps::rust13::top_gap_with(ctx, at, GAP_KEYS)? {
         None => None,
         Some(gap) => Some(crate::steps::rust13::goal_item(gap, when.to_string())?),
     };
@@ -347,6 +351,19 @@ pub(super) fn plan(
     watch_on: bool,
 ) -> Option<Refresh> {
     let root = ctx.root.as_path();
+    // A terms-only plugin supplies no source, policy, team or planner input.
+    if ctx.plugins_present() {
+        if !root.join("plugins").is_dir() {
+            return None;
+        }
+        for plugin in careerbrew_setup::redaction::installed()? {
+            if !careerbrew_setup::redaction::terms_only(&plugin)
+                || !careerbrew_setup::redaction::plain_tree(&plugin.root)
+            {
+                return None;
+            }
+        }
+    }
     let at = crate::steps::rust18::py_now(ctx)?;
     let day = at.date_naive();
     let yesterday = day.pred_opt()?;
@@ -511,6 +528,11 @@ pub(super) fn pop_up(message: &str) -> Option<()> {
     None
 }
 
+pub(super) struct CycleStats {
+    pub(super) cpu_ms: i64,
+    pub(super) rss_mb: f64,
+}
+
 impl Refresh {
     /// The cycle's writes, in Python's order. `extra`: the files the
     /// start's `daylog.save` accepts. Err names the step that failed.
@@ -519,12 +541,16 @@ impl Refresh {
         ctx: &Ctx,
         store: &Store<'_>,
         extra: &dyn Fn(&str) -> bool,
-    ) -> Result<(), &'static str> {
+    ) -> Result<CycleStats, &'static str> {
         let root = ctx.root.as_path();
         let (cpu_before, _) = usage();
         let mut cursors = self.cursors.clone();
         let results_lock = root.join(format!("day/.{}.jsonl.lock", self.day));
         for name in &self.runs {
+            let state = read_state(store, root).ok_or("refresh")?;
+            if get_pair(&state, "state") == Some(&key("paused")) {
+                break;
+            }
             let mail_started = (*name == "mail").then(wall_now);
             match *name {
                 "feed" => emit_fields(
@@ -689,7 +715,7 @@ impl Refresh {
             ])
         })
         .ok_or("refresh")?;
-        Ok(())
+        Ok(CycleStats { cpu_ms, rss_mb })
     }
 }
 

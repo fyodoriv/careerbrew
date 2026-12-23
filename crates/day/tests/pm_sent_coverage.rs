@@ -420,3 +420,40 @@ fn invalid_receipts_and_unrelated_sources_do_not_identify_an_edit() {
     c.lines(ORIGINALS, &[json!({"id":ID,"text":"xxx"})]);
     assert_eq!(c.check(0, 0)["excluded"]["unidentified_source"], 1);
 }
+
+#[test]
+fn an_added_pm_line_becomes_a_lesson_after_two_updates() {
+    let case = Case::empty();
+    fs::create_dir(&case.root).unwrap();
+    let result = Command::new(std::env::current_exe().unwrap())
+        .env_clear()
+        .env("HOME", case.temp.path())
+        .env("CAREERBREW_HOME", &case.root)
+        .env("CAREERBREW_KEY_FILE", &case.key)
+        .env("CAREERBREW_ENCRYPT", "on")
+        .args(["--exact", "pm_added_line_child", "--ignored"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    assert!(
+        result.status.success() && stdout.contains("1 passed"),
+        "{stdout}{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[test]
+#[ignore = "runs in a child process with a synthetic data root"]
+fn pm_added_line_child() {
+    let root = PathBuf::from(std::env::var_os("CAREERBREW_HOME").unwrap());
+    let draft = "sample: delivered an example change.";
+    let sent = format!("{draft}\nLed the planning meeting with design.");
+    let rows = [1, 2].map(
+        |i| json!({"day": day(i), "from": "sent", "draft": draft, "shown": draft, "body": sent}),
+    );
+
+    for (count, expected) in [(1, json!({})), (2, json!({"meeting": 2}))] {
+        let learned = pm_learn::rules(&root, Some(&rows[..count])).unwrap();
+        assert_eq!(learned["added"], expected);
+    }
+}
