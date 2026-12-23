@@ -271,7 +271,13 @@ fn repair(args: &Parsed) -> Option<Outcome> {
         return Some(fail(NO_YES));
     }
     let requested = config_path()?;
-    if requested.extension().and_then(|e| e.to_str()) == Some("toml") {
+    let toml = requested.extension().and_then(|e| e.to_str()) == Some("toml");
+    // This repairs Claude JSON only. A file named TOML that parses as JSON
+    // can reach Python's second parser and produce a different error.
+    if toml
+        && std::fs::read(&requested)
+            .is_ok_and(|bytes| serde_json::from_slice::<Value>(&bytes).is_ok())
+    {
         return None;
     }
     let Ok(target) = std::fs::canonicalize(&requested) else {
@@ -308,7 +314,7 @@ fn repair(args: &Parsed) -> Option<Outcome> {
     let Ok(text) = std::str::from_utf8(&original) else {
         return Some(fail(MALFORMED));
     };
-    if text.starts_with('\u{feff}') {
+    if toml || text.starts_with('\u{feff}') {
         return Some(fail(MALFORMED));
     }
     let mut data: Value = match serde_json::from_str(text) {

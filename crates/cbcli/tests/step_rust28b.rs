@@ -1520,3 +1520,20 @@ fn day_start_repairs_github_launchd_headers_like_python() {
     assert!(protected.stdout.contains("agentbrew owns this connector"));
     assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
 }
+
+#[test]
+fn day_start_fix_refuses_a_toml_agent_config_like_python() {
+    strict(NOW);
+    let mut home = home("day-start-fix-toml", &[ZONE, PLAIN]);
+    let config = home_file(&home, "agent-config.toml", CODEX);
+    with_env(
+        &mut home,
+        "CAREERBREW_CLAUDE_CONFIG",
+        config.to_str().unwrap(),
+    );
+    let args = ["day", "start", "--fix", "--yes", "--json"];
+    let (out, _) = compare_live(&home, &args, true, "Claude repair pointed at a TOML file");
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("no repair was completed"));
+    assert_eq!(std::fs::read_to_string(config).unwrap(), CODEX);
+}
