@@ -84,7 +84,13 @@ pub fn layers(
 /// `config.effective()` from the rows of the settings vectors, which know no
 /// plugin: a defaulted key takes the layer's value and source, and the saved
 /// team is not a row. `stored` is the `settings.yaml` map. None: refuse.
-pub fn effective_rows(vault: &Context, stored: &Canon, rows: Vec<Canon>) -> Option<Vec<Canon>> {
+/// `team` is `strategy::team_defaults_present`: the rule that picks the server.
+pub fn effective_rows(
+    vault: &Context,
+    stored: &Canon,
+    rows: Vec<Canon>,
+    team: bool,
+) -> Option<Vec<Canon>> {
     let defaults = layers(vault, field(stored, "selected_team"), false).ok()?;
     let mut out = Vec::with_capacity(rows.len());
     for mut row in rows {
@@ -107,7 +113,7 @@ pub fn effective_rows(vault: &Context, stored: &Canon, rows: Vec<Canon>) -> Opti
                 }
             }
         }
-        if key == "web_server" && !defaults.is_empty() {
+        if key == "web_server" && team {
             note_python_serves(&mut row);
         }
         out.push(row);
