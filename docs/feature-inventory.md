@@ -277,7 +277,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
-The native handoff can read existing promise links in project files written in YAML flow style. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links.
+The native handoff can read existing promise links in project files written in YAML flow style. Promise scans and plugin suggestions accept the line breaks used in saved feeds. Work plans and the daily schedule use saved or inherited project priority when ranking tasks. A dated day plan uses the selected team's schedule. Standup accepts YAML row files with project fields and source links and clears notes from the previous standup window.
 
 A native late catch-up that another pass already completed stays current.
 

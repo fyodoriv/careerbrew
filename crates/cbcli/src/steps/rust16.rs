@@ -101,7 +101,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    if ctx.plugins_grant_business() {
+    if name != "day.handoff" && ctx.plugins_grant_business() {
         return None;
     }
     if matches!(name, "day.loop" | "day.next" | "day.plan") {
@@ -2212,14 +2212,8 @@ fn feed_rows(store: &careerbrew_vault::store::Store, path: &Path) -> Option<Vec<
         .read_text(path, Some(""), true)
         .ok()?
         .unwrap_or_default();
-    if text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{85}', '\u{2028}',
-        '\u{2029}',
-    ]) {
-        return None;
-    }
     let mut rows = Vec::new();
-    for line in text.split('\n') {
+    for line in careerbrew_policy::text::splitlines(&text) {
         if line.trim_matches(py_space).is_empty() {
             continue;
         }
@@ -2833,13 +2827,6 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
     Some(out(stdout, i32::from(!result.failed.is_empty())))
 }
 
-/// The characters `str.splitlines()` breaks on besides `\n`.
-fn odd_line_break(text: &str) -> bool {
-    text.contains([
-        '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
-    ])
-}
-
 /// `f"{text:<width}"`: padded with spaces to `width` characters.
 fn pad(text: &str, width: usize) -> String {
     let n = text.chars().count();
@@ -2856,13 +2843,10 @@ pub(super) fn suggestion_rows(
         return None;
     }
     let text = store.read_text(&path, None, true).ok()?.unwrap_or_default();
-    if odd_line_break(&text) {
-        return None;
-    }
     // `_suggestion_rows()`: one row per (origin, ref); the last write wins,
     // at the first one's place.
     let mut rows: Vec<((String, String), Canon)> = Vec::new();
-    for line in text.split('\n') {
+    for line in careerbrew_policy::text::splitlines(&text) {
         if line.chars().all(py_space) {
             continue;
         }
@@ -3229,9 +3213,9 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal with any plugin hands over, before `add` or `done` writes.
     // Python cannot print stored text where stdout is not UTF-8.
-    if ctx.shows_business()? && !super::unowned::utf8_stdout() {
+    let show = ctx.business_visibility()?;
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let action = args.text("action")?;
@@ -3239,13 +3223,21 @@ fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     match action {
         "add" => super::said(handoff_add(args, ctx, section)?, terms, Said::One),
         "done" => super::said(handoff_done(ctx, section)?, terms, Said::One),
-        // A reader: its lines are redacted in the guarded form.
-        "show" => printed(
-            handoff_show(args, ctx)?,
-            terms,
-            args.flag("json"),
-            Said::Unknown,
-        ),
+        "show" => {
+            let outcome = printed(
+                handoff_show(args, ctx, show)?,
+                terms,
+                args.flag("json"),
+                Said::Unknown,
+            )?;
+            // Python creates these folders when looking up the saved records.
+            for folder in ["day", "work"] {
+                if std::fs::create_dir_all(ctx.root.join(folder)).is_err() {
+                    return handoff_fail("could not open the handoff folders");
+                }
+            }
+            Some(outcome)
+        }
         _ => None,
     }
 }
@@ -3396,7 +3388,9 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
-    ctx.terminal_write()?;
+    if !ctx.plugins_present() {
+        ctx.terminal_write()?;
+    }
     let files = promise_files(ctx)?;
     let projects = match promise_record(&files.projects, name) {
         Ok(mut p) => {
@@ -3436,9 +3430,7 @@ fn handoff_promise_done(
     Some(out(format!("handoff: promise {name} done\n"), 0))
 }
 
-fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `show` hides text only when `may_show_business()` is false.
-    let show = ctx.shows_business()?;
+fn handoff_show(args: &Parsed, ctx: &Ctx, show: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let today = careerbrew_workday::today().to_string();
@@ -3460,9 +3452,6 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let open_q = careerbrew_workday::questions::open_records(root, careerbrew_workday::today())
         .ok()?
         .len();
-    // `paths.sub("day", ...)` and `paths.sub("work", ...)` make the folders.
-    std::fs::create_dir_all(root.join("day")).ok()?;
-    std::fs::create_dir_all(root.join("work")).ok()?;
     let mut stdout = String::new();
     if args.flag("json") {
         stdout.push_str("{\"day\": ");

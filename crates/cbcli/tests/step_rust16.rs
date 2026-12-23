@@ -195,7 +195,7 @@ fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
                 "day/suggestions.jsonl",
                 concat!(
                     r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
-                    "\n",
+                    "\r\n",
                     r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
                     "\n",
                     r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
@@ -210,6 +210,25 @@ fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
         &["day", "inbox"],
         true,
         "latest saved plugin suggestion",
+    );
+    assert_same(
+        &home,
+        &[
+            "day",
+            "suggest",
+            "--plugin",
+            "demo-team",
+            "--what",
+            "Updated request",
+            "--why",
+            "Synthetic evidence",
+            "--accept",
+            "Review the task",
+            "--ref",
+            "synthetic",
+        ],
+        true,
+        "replace a saved suggestion from an installed plugin",
     );
 }
 
@@ -1781,7 +1800,13 @@ fn work_promise_scan_matches_python() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&PLAIN, &FEED_TRACKED, &SEALED_EMPTY, &FEED_SEALED] {
+    for setup in [
+        &PLAIN,
+        &FEED_TRACKED,
+        &SEALED_EMPTY,
+        &FEED_SEALED,
+        &FEED_CRLF,
+    ] {
         assert_same(&prepare_setup(setup), args, true, label);
     }
 }
@@ -1791,9 +1816,7 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "work.promise.scan";
     let args = &["work", "promise", "scan"];
-    for setup in [&FEED_CRLF, &FEED_REDACTION] {
-        refuses(&prepare_setup(setup), args, label);
-    }
+    refuses(&prepare_setup(&FEED_REDACTION), args, label);
     let home = prepare_setup(&FEED_NEW);
     let (want, want_text, _) = add_run(&home, args, &Side::Python);
     let (got, got_text, ids) = add_run(&home, args, &Side::Native);
@@ -2583,7 +2606,7 @@ fn day_handoff_on_a_terminal_matches_python() {
 }
 
 #[test]
-fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
+fn day_handoff_on_a_terminal_with_a_plugin_matches_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "handoff-tty-plugin",
@@ -2595,7 +2618,7 @@ fn day_handoff_on_a_terminal_refuses_with_a_plugin() {
         &["day", "handoff", "done", "h-absent"],
         &["day", "handoff", "show"],
     ] {
-        assert_refused_tty(&home, args, &format!("plugin {args:?}"));
+        assert_same_tty(&home, args, &format!("plugin {args:?}"));
     }
 }
 
@@ -3381,6 +3404,25 @@ fn a_plugin_that_grants_business_reading_refuses() {
         "plugin grant"
     ));
     assert_refused_unwritten(&home, &["day", "question", "list"], "plugin grant");
+}
+
+#[test]
+fn a_plugin_that_grants_business_reading_shows_handoff_promises() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "handoff-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: PROMISES.files,
+    });
+    let args = &["day", "handoff", "show", "--today", "--json"];
+    let (want, _) = common::compare_live(&home, args, true, "handoff with policy grant");
+    assert!(want.stdout.contains("Send the synthetic report"));
+    assert_same(
+        &home,
+        &["day", "handoff", "done", "promise-aaaa1111"],
+        true,
+        "close a handoff promise with a plugin",
+    );
 }
 
 /// Private terms that occur in the stored text of the terminal reads (#1420).

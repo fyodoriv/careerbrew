@@ -697,6 +697,26 @@ fn standup_json_inputs_save_one_report() {
 }
 
 #[test]
+fn standup_clears_notes_from_the_previous_window() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-expired-notes",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/standup.json", r#"{"rows":[{"title":"Export"}]}"#),
+            (
+                "work/standup-notes.json",
+                r#"{"window":"2026-11-18T10:00:00+00:00","talk":{"Export":["Earlier note"]},"extra":[],"proof":null}"#,
+            ),
+        ],
+    });
+    same(&home, &["work", "standup"], "standup clears expired notes");
+    assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
 fn standup_deduplicates_and_filters_private_work() {
     strict(NOW);
     let home=prepare_setup(&Setup{

@@ -1183,21 +1183,21 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     let current = careerbrew_career::read_json(&notes_path, Value::Null).ok()?;
     let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp)?
-    } else {
+    } else if current["window"] == when::iso(&w.range.start) {
         current
+    } else {
+        Value::Null
     };
-    if save_notes || std::fs::symlink_metadata(&notes_path).is_ok() {
-        // Python owns deletion of expired notes. Do not bypass that write.
-        if notes["window"] != when::iso(&w.range.start)
-            || (!careerbrew_career::truthy(notes.get("talk"))
-                && !careerbrew_career::truthy(notes.get("extra"))
-                && !notes["proof"].is_object())
-            || (!notes["talk"].is_null() && !notes["talk"].is_object())
-            || (!notes["proof"].is_null() && !notes["proof"].is_object())
-        {
-            return None;
-        }
+    if (!notes["talk"].is_null() && !notes["talk"].is_object())
+        || (!notes["extra"].is_null() && !notes["extra"].is_array())
+        || (!notes["proof"].is_null() && !notes["proof"].is_object())
+    {
+        return None;
     }
+    let clear_notes = !careerbrew_career::truthy(notes.get("talk"))
+        && !careerbrew_career::truthy(notes.get("extra"))
+        && !notes["proof"].is_object()
+        && (save_notes || notes_path.is_file());
     let report = assembly::report(&ctx.root, &cfg, &w, &saved, &notes)?;
     for dir in ["work", "work/feed", "out"] {
         standup_dir_ok(&ctx.root.join(dir))?;
@@ -1373,10 +1373,12 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
             return None;
         }
     }
+    // Once writes start, never restart the transaction in Python.
     for dir in ["work", "work/feed", "out"] {
-        std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
+        if std::fs::create_dir_all(ctx.root.join(dir)).is_err() {
+            return Some(("error: could not prepare the standup folders\n".into(), 1));
+        }
     }
-    // After a successful save, never restart the transaction in Python.
     for (path, value, fields) in [
         (&rows_path, &saved, row_fields),
         (&notes_path, &notes, note_fields),
@@ -1387,6 +1389,12 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
             }
             standup_emit(ctx, fields);
         }
+    }
+    if clear_notes
+        && std::fs::remove_file(&notes_path)
+            .is_err_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+    {
+        return Some(("error: could not clear expired standup notes\n".into(), 1));
     }
     if std::fs::write(&page, html).is_err() {
         return Some(("error: could not write standup page\n".into(), 1));
