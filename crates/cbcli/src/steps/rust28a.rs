@@ -148,6 +148,8 @@ pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), bool> {
 fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
+    // Every refusal that can be known comes before the first write.
+    start::web_ready(&vault, ctx, port)?;
     let day = ctx.root.join("day");
     std::fs::create_dir_all(&day).ok()?;
     let lock = day.join("web.lock");
@@ -188,11 +190,16 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
-    // The server `web_server` no longer names is Python's to replace (#1499).
-    let wanted = tracked_is_wanted(&vault, ctx, field(&state, "kind"), spid)?;
-    let reused = stored
+    let answers = stored
         .as_ref()
-        .filter(|tok| sport != 0 && wanted && ping(sport, tok, 2));
+        .filter(|tok| sport != 0 && ping(sport, tok, 2));
+    // A server of another kind is replaced (#1499).
+    let other = answers.is_some() && other_server(&vault, ctx, field(&state, "kind"), sport, spid)?;
+    if other {
+        // `web_ready` proved that the new Rust server starts; anything else is Python's.
+        stop_answering(spid, sport, stored.as_deref()?)?;
+    }
+    let reused = answers.filter(|_| !other);
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
@@ -234,53 +241,75 @@ fn wanted_native(vault: &Context, ctx: &Ctx) -> Option<bool> {
     )
 }
 
-/// `not server._other_server(state)`: whether the tracked server is the kind a
-/// start launches now. The saved `kind` decides; without one the process
-/// does, and a process that is no careerbrew server passes (the ping and the
-/// port checks judge it).
-pub(super) fn tracked_is_wanted(
-    vault: &Context,
-    ctx: &Ctx,
-    kind: Option<&Canon>,
-    pid: i64,
-) -> Option<bool> {
-    let running = match kind {
-        Some(Canon::Str(kind)) => Some(kind == "native"),
-        _ => process_kind(pid),
-    };
-    Some(match running {
-        Some(native) => native == wanted_native(vault, ctx)?,
-        None => true,
+/// The kind of server a start launches now, as `day/web.json` saves it.
+fn wanted_kind(vault: &Context, ctx: &Ctx) -> Option<&'static str> {
+    Some(if wanted_native(vault, ctx)? {
+        "native"
+    } else {
+        "python"
     })
 }
 
-/// Some(true) for a Rust server process, Some(false) for a Python one.
-fn process_kind(pid: i64) -> Option<bool> {
-    if pid <= 0 {
+/// True when the tracked server is not the kind a start launches and its pid
+/// holds the port, so that the stop can be proven.
+pub(super) fn other_server(
+    vault: &Context,
+    ctx: &Ctx,
+    kind: Option<&Canon>,
+    port: u16,
+    pid: i64,
+) -> Option<bool> {
+    let wanted = wanted_kind(vault, ctx)?;
+    Some(
+        !matches!(kind, Some(Canon::Str(kind)) if kind == wanted)
+            && listening_pids(port).contains(&pid),
+    )
+}
+
+/// The holders of 127.0.0.1:`port`: only they can answer a ping there.
+fn answering_pids(port: u16) -> Vec<i64> {
+    lsof_pids(&["-i4TCP@127.0.0.1:", &port.to_string()].concat())
+}
+
+/// Stops the tracked server, only while its pid still answers the token.
+fn stop_answering(pid: i64, port: u16, tok: &str) -> Option<()> {
+    if !(answering_pids(port).contains(&pid) && ping(port, tok, 10)) {
         return None;
     }
-    // macOS has no `/proc`; a minimal Linux has no `ps`.
-    let line = match std::fs::read(format!("/proc/{pid}/cmdline")) {
-        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
-        Err(_) => {
-            let out = Command::new("/bin/ps")
-                .args(["-o", "command=", "-p", &pid.to_string()])
-                .output()
-                .ok()?;
-            String::from_utf8_lossy(&out.stdout).into_owned()
+    for signal in ["-TERM", "-KILL"] {
+        let _ = Command::new("/bin/kill")
+            .args([signal, &pid.to_string()])
+            .output();
+        for _ in 0..50 {
+            if !listening_pids(port).contains(&pid) {
+                return Some(());
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
+    }
+    None
+}
+
+/// True when the server a start launches answers on a spare port. The trial
+/// and its children are stopped again; nothing is written.
+pub(super) fn starts_on_a_spare_port(vault: &Context, ctx: &Ctx, tok: &str) -> bool {
+    let Some(port) = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|probe| probe.local_addr())
+        .ok()
+        .map(|addr| addr.port())
+    else {
+        return false;
     };
-    let words: Vec<&str> = line.split_whitespace().collect();
-    words.windows(2).find_map(|pair| {
-        if pair[1] != "serve" {
-            return None;
-        }
-        match pair[0].rsplit('/').next()? {
-            "careerbrew" => Some(false),
-            "careerbrew-native" | "web-component" => Some(true),
-            _ => None,
-        }
-    })
+    let Some(mut child) = spawn_server(vault, ctx, port, std::process::Stdio::null()) else {
+        return false;
+    };
+    let answered = answers_in_time(&mut child, port, tok);
+    // `setsid` made the trial the leader of its own group.
+    let _ = Command::new("/bin/kill")
+        .args(["-KILL", "--", &format!("-{}", child.id())])
+        .output();
+    let _ = child.wait();
+    answered
 }
 
 /// `server._write_token(token_urlsafe(32), "first")`; never printed.
@@ -307,32 +336,23 @@ fn write_first_token(vault: &Context, root: &std::path::Path) -> Option<String> 
 /// `server.START_WAIT_SECONDS`.
 const START_WAIT: Duration = Duration::from_secs(20);
 
-/// The start half of `server.start_background` for the selected backend.
-fn start_server(
+/// Starts the selected server, detached, on `port`.
+fn spawn_server(
     vault: &Context,
     ctx: &Ctx,
-    state_path: &std::path::Path,
     port: u16,
-    tok: &str,
-    timed_out: &mut bool,
-) -> Option<String> {
+    errors: std::process::Stdio,
+) -> Option<std::process::Child> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
     let mut cmd = background_serve_command(vault, ctx, port)?;
-    let logs = ctx.root.join("logs");
-    std::fs::create_dir_all(&logs).ok()?;
-    let log = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(logs.join("web.log"))
-        .ok()?;
     extern "C" {
         fn setsid() -> std::ffi::c_int;
     }
     cmd.env_remove("CAREERBREW_SERVE_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(log);
+        .stderr(errors);
     // SAFETY: setsid is async-signal-safe; it runs in the child between fork
     // and exec, as Python's `start_new_session=True` does.
     unsafe {
@@ -343,21 +363,52 @@ fn start_server(
             Ok(())
         });
     }
-    // A Python state stays `pid` and `port`, as the recorded answers have it.
-    let native = wanted_native(vault, ctx)?;
-    let mut child = cmd.spawn().ok()?;
+    cmd.spawn().ok()
+}
+
+/// True when the server answers the token before it ends or the wait does.
+fn answers_in_time(child: &mut std::process::Child, port: u16, tok: &str) -> bool {
+    let deadline = std::time::Instant::now() + START_WAIT;
+    while std::time::Instant::now() < deadline {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            return false;
+        }
+        if ping(port, tok, 1) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+/// The start half of `server.start_background` for the selected backend.
+fn start_server(
+    vault: &Context,
+    ctx: &Ctx,
+    state_path: &std::path::Path,
+    port: u16,
+    tok: &str,
+    timed_out: &mut bool,
+) -> Option<String> {
+    use std::process::Stdio;
+    let logs = ctx.root.join("logs");
+    std::fs::create_dir_all(&logs).ok()?;
+    let log = OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(logs.join("web.log"))
+        .ok()?;
+    let kind = wanted_kind(vault, ctx)?;
+    let mut child = spawn_server(vault, ctx, port, Stdio::from(log))?;
     let pair = |pid: i64| {
-        let mut pairs = vec![
+        Canon::Map(vec![
             (Canon::Str("pid".into()), Canon::Int(pid.into())),
             (
                 Canon::Str("port".into()),
                 Canon::Int(i64::from(port).into()),
             ),
-        ];
-        if native {
-            pairs.push((Canon::Str("kind".into()), Canon::Str("native".into())));
-        }
-        Canon::Map(pairs)
+            (Canon::Str("kind".into()), Canon::Str(kind.into())),
+        ])
     };
     if vault
         .store()
@@ -368,15 +419,8 @@ fn start_server(
         let _ = child.wait();
         return None;
     }
-    let deadline = std::time::Instant::now() + START_WAIT;
-    while std::time::Instant::now() < deadline {
-        if matches!(child.try_wait(), Ok(Some(_))) {
-            break;
-        }
-        if ping(port, tok, 1) {
-            return Some(format!("http://127.0.0.1:{port}/#token={tok}"));
-        }
-        std::thread::sleep(Duration::from_millis(100));
+    if answers_in_time(&mut child, port, tok) {
+        return Some(format!("http://127.0.0.1:{port}/#token={tok}"));
     }
     let _ = child.kill();
     let _ = child.wait();
@@ -390,8 +434,12 @@ fn start_server(
 /// `server.listening_pids`: pids that listen on TCP `port` (lsof); empty
 /// when lsof is missing or finds none.
 fn listening_pids(port: u16) -> Vec<i64> {
+    lsof_pids(&format!("-iTCP:{port}"))
+}
+
+fn lsof_pids(address: &str) -> Vec<i64> {
     let Ok(out) = Command::new("lsof")
-        .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
+        .args(["-nP", "-t", address, "-sTCP:LISTEN"])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()

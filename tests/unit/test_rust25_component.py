@@ -286,6 +286,13 @@ def test_a_failed_switch_leaves_the_old_server_running(home: Path, tmp_path: Pat
     with pytest.raises(RuntimeError, match="does not start"):
         server.start_background(port)
     old_still_serves()
+    with socket.socket(socket.AF_INET6) as other:  # an IPv6-only listener on the same port blocks the switch too
+        other.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        other.bind(("::1", port))
+        other.listen()
+        with pytest.raises(RuntimeError, match="is taken"):
+            server.start_background(port)
+    old_still_serves()
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
@@ -304,6 +311,27 @@ def test_a_start_stops_only_the_process_that_holds_the_answering_address(home: P
     monkeypatch.setattr(server, "_stop", lambda pids, port: pytest.fail(f"stopped {pids}"))
     monkeypatch.setattr(server.subprocess, "Popen", lambda *a, **k: pytest.fail("started a server"))
     assert server.start_background(50321) == f"http://127.0.0.1:50321/#token={server.web_token()}"
+
+
+def test_a_process_that_lost_the_address_during_the_trial_is_not_signalled(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from careerbrew import server, store
+
+    class Started(Exception):
+        pass
+
+    def popen(*args: object, **kwargs: object) -> None:
+        raise Started
+
+    holders = [4242]
+    store.write_json(server.web_state_path(), {"pid": 4242, "port": 50322, "kind": "native"})
+    monkeypatch.setattr(server, "_ping", lambda port, token, timeout=2: True)
+    monkeypatch.setattr(server, "listening_pids", lambda port, local=False: list(holders))
+    monkeypatch.setattr(server, "_starts", lambda command, env, token: holders.clear() or True)  # the old server ends during the trial
+    monkeypatch.setattr(server, "stop_untracked", lambda *a, **k: 0)
+    monkeypatch.setattr(server, "_stop", lambda pids, port: pytest.fail(f"stopped {pids}"))
+    monkeypatch.setattr(server.subprocess, "Popen", popen)
+    with pytest.raises(Started):
+        server.start_background(50322)
 
 
 def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Path) -> None:

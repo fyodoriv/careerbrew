@@ -172,27 +172,6 @@ fn start_refuses_a_missing_native_front_before_writing_a_token() {
     assert!(!h.data.join("day/web.json").exists());
 }
 
-/// A tracked Rust server after the setting left `native`: the start refuses
-/// before any write, so Python replaces it. A tracked Python one is reused.
-#[test]
-fn start_hands_over_before_any_write_when_the_tracked_server_is_the_other_kind() {
-    strict(NOW);
-    let port = fake_web();
-    let h = home("rust28j-web", port, tracked(port));
-    let state = h.data.join("day/web.json");
-    let args = &["start", "--no-watch", "--no-refresh"];
-    for (kind, code) in [("python", 0), ("native", 64)] {
-        let text = format!("{{\"pid\": 1, \"port\": {port}, \"kind\": \"{kind}\"}}");
-        std::fs::write(&state, &text).unwrap();
-        let seen = observe_current(&h, args, &Side::Native);
-        assert_eq!(seen.code, Some(code), "{kind}: {}", seen.stdout);
-        assert_eq!(std::fs::read_to_string(&state).unwrap(), text);
-        if code == 64 {
-            assert!(seen.stdout.is_empty(), "{}", seen.stdout);
-        }
-    }
-}
-
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]
@@ -342,6 +321,8 @@ fn start_files(h: &Home) -> Vec<String> {
         if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
             out.push(format!("{rel}: sealed"));
         } else {
+            // The recorded Python side predates the saved server kind (#1499).
+            let text = text.replace("\"kind\": \"python\",\n  ", "");
             out.push(format!("{rel}: {}", hide(&text, &["pid", "token"])));
         }
     }

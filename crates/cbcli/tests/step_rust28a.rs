@@ -788,10 +788,12 @@ fn open_starts_the_rust_server_over_an_old_pid() {
 fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
     let port = free_port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
-    let h = rust_home(
+    let mut h = rust_home(
         "rust28a-switch",
         vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
     );
+    // `lsof` names the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
     let browser = fake_browser(&h.home);
     let _server = RustServer(h.data.clone(), port);
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
@@ -821,6 +823,7 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
     for path in [h.path.clone(), "/nonexistent".to_owned()] {
         h.path = path;
         assert_refused(&h, &["open"], "busy port");
+        assert_refused(&h, &["start", "--no-watch", "--no-refresh"], "busy port");
         assert!(!h.data.join("day/web-token.json").exists());
         assert!(!h.data.join("day/web.json").exists());
     }
@@ -982,4 +985,42 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
             "{label}: the started server answers"
         );
     }
+}
+
+/// `web_server native` over a tracked Python server: Python cannot launch the
+/// CLI's own server, so the native `open` stops it and starts the new one.
+#[test]
+fn open_replaces_a_tracked_python_server_with_the_rust_one() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let mut h = rust_home(
+        "rust28a-replace",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    // `lsof` names the server that holds the port.
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _python = Server(h.data.clone());
+    let _rust = RustServer(h.data.clone(), port);
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    let old = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"python\""), "{state}");
+
+    std::fs::write(
+        h.data.join("settings.yaml"),
+        format!("{setting}web_server: native\n"),
+    )
+    .unwrap();
+    let again = run(&h, &browser, &["open"], true);
+    assert_eq!(again.code, Some(0), "{}", again.stdout);
+    let new = tracked_pid(&h.data);
+    assert_ne!(new, old);
+    let seen = command_line(&new);
+    assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"native\""), "{state}");
+    assert!(get(port, "/api/ping").0.contains("200"));
 }

@@ -10667,12 +10667,11 @@ Python. Issue #1499 covers the switch of the default and its gate.
   or when the port is taken (Python prints that error).
 - `start` still needs Python: the watcher loop is Python.
 
-Every background start picks the server the setting names (#1499). With
-`web_server: native` and no `CAREERBREW_WEB_BIN`, Python's `start_background`
-starts `careerbrew-native serve` too. `day/web.json` keeps `kind` for a server
-that Python started and for a Rust one, and a tracked server of the other kind
-is replaced. With team defaults or no built web app, the wanted kind is Python. Without a built binary, or with `CAREERBREW_NATIVE=off`, the
-Python CLI's foreground `serve` still runs the Python server.
+Every background start picks the server the setting names (#1499).
+`day/web.json` keeps `kind` for a server that Python started and for a Rust one, and a tracked server of the other kind is replaced.
+With team defaults or no built web app, the wanted kind is Python.
+Python cannot start `careerbrew-native serve`, so the native `open` and `start` stop a tracked Python server and start the Rust one themselves.
+They do so only after the new server answered on a spare port.
 
 - **Hypothesis**: a home with `web_server: native` runs `serve`, `open` and
   `notify open` with no Python.

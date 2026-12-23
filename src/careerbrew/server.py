@@ -1742,13 +1742,14 @@ def start_background(port: int) -> str:
         # a test run's pinned token never reaches it.
         env = {k: v for k, v in os.environ.items() if k != "CAREERBREW_SERVE_TOKEN"} | extra
         if old:
-            if port != sport:
-                stop_untracked(port)
-                if not _port_is_free(port):
-                    raise RuntimeError(f"port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)")
+            holders = listening_pids(port)
+            # Another program on the port (also on IPv6 only) would fail the start after the old server is gone.
+            if any(p != old and not is_careerbrew_server(p) for p in holders) or (port != sport and not holders and not _port_is_free(port)):
+                raise RuntimeError(f"port {port} is taken, so the web app stays on port {sport} (fix: careerbrew config set serve_port <free port>)")
             if not _starts(command, env, token):
                 raise RuntimeError(f"the new web server does not start, so the old one keeps running (see {paths.sub('logs', 'web.log')})")
-            _stop([old], sport)
+            if old in listening_pids(sport, local=True) and _ping(sport, token, timeout=10):  # the trial took time: prove it again
+                _stop([old], sport)
         if st.get("pid") and st.get("port") and int(st["port"]) != port:  # the port setting changed: stop the old one too
             stop_untracked(int(st["port"]), only={int(st["pid"])})
         stop_untracked(port)
