@@ -393,9 +393,8 @@ fn timing(ctx: &Context, body: &Body) -> Option<Answer> {
 fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
     let day = text_field(body, "day")?;
     let note = text_field(body, "text")?;
-    // Python also reads compact and ISO week dates.
-    if !iso_date(&day) {
-        return None;
+    if crate::day_views::iso_day(&day).is_none() {
+        return Some(bad_request("send {day: YYYY-MM-DD, text: ...}"));
     }
     let settings = crate::views::effective_values(ctx)?;
     let (_, ranked) = settings.iter().find(|(key, _)| key == "project_priority")?;

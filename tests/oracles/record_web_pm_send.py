@@ -119,6 +119,11 @@ def main() -> None:
             {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "Ready.\u2028See #١٢"}, "reply": SENT},
             {"path": "/api/pm/draft", "body": {"day": "2026-11-20", "text": "\x1f"}, "reply": SENT},
         ]),
+        ("draft-day-forms", plain, [
+            {"path": "/api/pm/draft", "body": {"day": "20261120", "text": "Compact date draft."}, "reply": SENT},
+            {"path": "/api/pm/draft", "body": {"day": "2026-W47-5", "text": "Week date draft."}, "reply": SENT},
+            {"path": "/api/pm/draft", "body": {"day": "2026-W99-5", "text": "Invalid date draft."}, "reply": SENT},
+        ]),
         ("unlinked-localized-update", plain, [
             one("Ready.\u2028  See #١٢", SENT) | {"path": "/api/pm/send"},
         ]),

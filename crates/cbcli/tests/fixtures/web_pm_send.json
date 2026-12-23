@@ -268,6 +268,106 @@
   {
    "events": [
     {
+     "added": 0,
+     "count": 0,
+     "cut": 0,
+     "event": "day.pm.learned",
+     "parts": 0,
+     "rename": 0,
+     "source_kind": "web",
+     "status": "ok"
+    },
+    {
+     "edited": true,
+     "event": "day.pm.draft",
+     "status": "ok"
+    },
+    {
+     "added": 0,
+     "count": 0,
+     "cut": 0,
+     "event": "day.pm.learned",
+     "parts": 0,
+     "rename": 0,
+     "source_kind": "web",
+     "status": "ok"
+    },
+    {
+     "edited": true,
+     "event": "day.pm.draft",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "day/pm-2026-W47-5.md": "Week date draft.",
+    "day/pm-20261120.md": "Compact date draft.",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "home": {
+    ".plaintext": "",
+    "settings.yaml": "pm_slack: '#synthetic'\n",
+    "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
+   },
+   "name": "draft-day-forms",
+   "posts": [
+    {
+     "answer": "{\"saved\": true, \"edited\": true}",
+     "body": {
+      "day": "20261120",
+      "text": "Compact date draft."
+     },
+     "path": "/api/pm/draft",
+     "reply": {
+      "json": {
+       "channel": "C0SYNTH01",
+       "ok": true,
+       "ts": "1700000000.000100"
+      }
+     },
+     "sent": [],
+     "status": 200
+    },
+    {
+     "answer": "{\"saved\": true, \"edited\": true}",
+     "body": {
+      "day": "2026-W47-5",
+      "text": "Week date draft."
+     },
+     "path": "/api/pm/draft",
+     "reply": {
+      "json": {
+       "channel": "C0SYNTH01",
+       "ok": true,
+       "ts": "1700000000.000100"
+      }
+     },
+     "sent": [],
+     "status": 200
+    },
+    {
+     "answer": "{\"error\": \"send {day: YYYY-MM-DD, text: ...}\"}",
+     "body": {
+      "day": "2026-W99-5",
+      "text": "Invalid date draft."
+     },
+     "path": "/api/pm/draft",
+     "reply": {
+      "json": {
+       "channel": "C0SYNTH01",
+       "ok": true,
+       "ts": "1700000000.000100"
+      }
+     },
+     "sent": [],
+     "status": 400
+    }
+   ]
+  },
+  {
+   "events": [
+    {
      "event": "day.pm.draft",
      "status": "refused",
      "unlinked": 1

@@ -11788,7 +11788,7 @@ A request goes to Python, before anything is sent, when:
 - a source or connector list does not read as Python reads it.
 
 Draft and send check ticket links using the effective ranked project setting.
-Both use Python’s Unicode word and line break rules. An unlinked reference returns the same 400 and content-free refusal event before any draft or delivery write.
+Both use Python’s Unicode word and line break rules. Drafts also use the same compact and ISO week date forms as the day-log reader. An unlinked reference returns the same 400 and content-free refusal event before any draft or delivery write.
 Send checks the saved project data and uses the first Slack source in the
 shared inventory, including installed plugin sources. It checks the page's
 destination against current settings before it resolves a token.
