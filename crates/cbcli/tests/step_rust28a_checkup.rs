@@ -219,7 +219,7 @@ fn checkup_hands_over_what_it_cannot_match() {
         &[
             (".plaintext", ""),
             ("settings.yaml", "timezone: Etc/UTC\n"),
-            ("work/projects.yaml", "projects: {}\n"),
+            ("work/projects.yaml", "projects: [broken]\n"),
         ],
     );
     assert_refused(&h, &["checkup", "--offline"], "checkup");
