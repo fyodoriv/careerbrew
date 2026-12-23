@@ -7283,6 +7283,14 @@ Review checks for #1303
 - **Pivot**: Stop if even 1 case writes before refusing.
 - **Anchor**: PyYAML 6.0.3 (2025), [scanner source](https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/scanner.py).
 
+#### Reinstall a local plugin in an encrypted home (#1277)
+
+- **Hypothesis**: The older local plugin installer rejects an encrypted home before it can read the existing lock through the vault. The same reinstall can run in Rust once it checks that lock and prepares the write key before replacing the installed copy.
+- **Measurement**: `scripts/step-oracle.sh record step_sealed_plugin_reinstall` compares output, events, the installed tree and decoded lock bytes with Python in four synthetic homes. The suite also checks both missing and wrong keys. `cargo xtask python-need --write` checks the original 28 probes.
+- **Success**: All 4 reinstalls match Python, both sealed locks stay encrypted, both key failures leave the home intact, and 0 of the original 28 probes fall back to Python.
+- **Pivot**: Stop on 1 parity difference, 1 write on a key failure or 1 regression in the original probes.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
 #### Machine and review redaction checks (#1282)
 
 - **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
