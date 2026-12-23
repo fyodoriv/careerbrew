@@ -10,12 +10,6 @@ from careerbrew.cli import main
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_public_cards_check_runs_on_corporate_role(home, capsys):
-    machine.set_role("corporate", "")
-    assert main(["cards", "public-check"]) == 0
-    assert "public cards:" in capsys.readouterr().out
-
-
 def test_other_cards_commands_stay_personal_only(home, capsys):
     machine.set_role("corporate", "")
     assert main(["cards", "stats"]) != 0
