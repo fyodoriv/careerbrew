@@ -138,6 +138,38 @@ fn day_results_orders_the_first_occurrence_of_an_ambiguous_local_time() {
 }
 
 #[test]
+fn day_results_keep_gap_wall_time_and_windows_line_endings() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "results-gap-and-crlf",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "day/2026-03-08.jsonl",
+                concat!(
+                    r#"{"kind":"note","id":"gap","title":"Synthetic note\r\nSecond line","at":"2026-03-08T02:30:00"}"#,
+                    "\n",
+                    r#"{"kind":"note","id":"aware","title":"Earlier instant","at":"2026-03-08T07:15:00+00:00"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show", "--date", "2026-03-08"];
+    common::assert_same_tty(
+        &home,
+        &args,
+        "result with a local gap and a Windows line end",
+    );
+    let shown = common::native_terminal(&home, &args).stdout;
+    let early = shown.find("- 03:15 [note] Earlier instant").unwrap();
+    let gap = shown.find("- 02:30 [note] Synthetic note").unwrap();
+    assert!(early < gap && shown.contains("Second line"));
+}
+
+#[test]
 fn day_pm_sent_expands_a_home_relative_file() {
     strict(NOW);
     let home = prepare_setup(&EMPTY);
@@ -245,6 +277,32 @@ fn an_interrupted_end_reuses_the_saved_claim() {
         let (out, _) = common::compare_live(&home, args, true, "interrupted end");
         assert!(out.stdout.contains("already"));
     }
+}
+
+#[test]
+fn interrupted_end_json_reports_running_loops() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "interrupted-end-with-loops",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"end":{"at":"2026-11-20T08:30+00:00","by":"owner"}}"#,
+            ),
+            (
+                "day/loops.json",
+                r#"{"passes":[],"inputs":{},"loops":[{"kind":"monitor","id":"synth-monitor","step":"/careerbrew","day":"2026-11-20","started":"2026-11-20T08:10+00:00","stopped":""}]}"#,
+            ),
+        ],
+    });
+    let args = ["day", "end", "--json"];
+    let (out, _) = common::compare_live(&home, &args, true, "interrupt with a running loop");
+    assert_eq!(out.code, Some(1));
+    let saved: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(saved["loops"]["running"][0]["id"], "synth-monitor");
 }
 
 fn checked_pair(home: &Home, side: Side) -> Observed {

@@ -252,7 +252,7 @@ fn result_titles(
     stdout: &mut String,
 ) -> Option<()> {
     use careerbrew_workexec::{parse_iso, Stamp};
-    use chrono::Datelike;
+    use chrono::{Datelike, Offset};
     let mut timed = Vec::with_capacity(rows.len());
     for row in rows {
         let Canon::Map(pairs) = row else { return None };
@@ -262,8 +262,15 @@ fn result_titles(
             None
         } else {
             Some(match parse_iso(text)? {
-                Stamp::Aware(at) => at.with_timezone(&zone),
-                Stamp::Naive(at) => at.and_local_timezone(zone).earliest()?,
+                Stamp::Aware(at) => at.with_timezone(&zone).fixed_offset(),
+                Stamp::Naive(at) => match at.and_local_timezone(zone).earliest() {
+                    Some(local) => local.fixed_offset(),
+                    None => {
+                        // Python's fold=0 keeps the wall time and uses the offset before the gap.
+                        let (_, prior) = chrono_tz::GapInfo::new(&at, &zone)?.begin?;
+                        at.and_local_timezone(prior.fix()).single()?
+                    }
+                },
             })
         };
         if at.is_some_and(|local| !(1..=9999).contains(&local.year())) {
@@ -280,9 +287,11 @@ fn result_titles(
             _ => return None,
         };
         if kind.chars().any(char::is_control)
-            || title
-                .chars()
-                .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+            || title.char_indices().any(|(i, c)| match c {
+                '\n' | '\t' => false,
+                '\r' => !title[i + 1..].starts_with('\n'),
+                _ => c.is_control(),
+            })
         {
             return None;
         }

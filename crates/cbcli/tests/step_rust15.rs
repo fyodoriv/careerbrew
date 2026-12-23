@@ -1974,6 +1974,79 @@ fn check_text(text: &str) -> [&str; 4] {
 }
 
 #[test]
+fn a_hostless_url_does_not_match_a_saved_pull_request() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "hostless-question-link",
+        cli: &[&[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "review the draft",
+            "--recheck",
+            "https://example.com/acme/widget/pull/12",
+        ]],
+        files: PLAIN,
+    });
+    let args = [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "select the new owner",
+        "--recheck",
+        "https:///acme/widget/pull/12",
+    ];
+    let (result, _) = compare_live(&home, &args, true, "the URL needs a host to match a PR");
+    assert_eq!(result.code, Some(0));
+    let saved = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+    assert!(saved.contains("select the new owner"));
+    assert!(saved.contains("review the draft"));
+}
+
+#[test]
+fn question_stamp_accepts_unicode_evidence() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "unicode-question-evidence",
+        cli: ASKED,
+        files: PLAIN,
+    });
+    for evidence in ["https://example.com/café", "https://exämple.com/evidence"] {
+        let (result, _) = compare_live(&home, &stamp(ASKED_ID, evidence), true, "Unicode evidence");
+        assert_eq!(result.code, Some(0));
+    }
+}
+
+#[test]
+fn question_check_text_uses_the_saved_command_result() {
+    strict(NOW);
+    for (command, code, answer) in [
+        ("/usr/bin/true", 0, "is still open"),
+        ("/usr/bin/false", 2, "recheck: closed (exit 1)"),
+    ] {
+        let day = NO_RECHECK[1]
+            .1
+            .replace(r#""recheck": """#, &format!(r#""recheck": "{command}""#));
+        let home = prepare_setup(&Setup {
+            id: "check-text-command",
+            cli: &[],
+            files: PLAIN,
+        });
+        plant(&home, NO_RECHECK[1].0, &day);
+        let (result, _) = compare_live(
+            &home,
+            &check_text("pick a base branch"),
+            true,
+            "saved command recheck",
+        );
+        assert_eq!(result.code, Some(code));
+        assert!(result.stdout.contains(answer));
+    }
+}
+
+#[test]
 fn route302_question_stamp() {
     strict(NOW);
     let asked = prepare_setup(&Setup {

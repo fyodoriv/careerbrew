@@ -727,8 +727,6 @@ fn plain_repr(text: &str) -> Option<String> {
     (printable(text) && !text.contains('\'') && !text.contains('\\')).then(|| format!("'{text}'"))
 }
 
-/// Leave reference matching, Unicode folding, and strong word overlap to Python.
-/// Two plain ASCII asks with fewer than three shared words cannot overlap strongly.
 /// Identity used by Python's question matching. Keep full URL spelling
 /// separate from the repository, ticket and issue references it can carry.
 fn ask_refs(text: &str, recheck: &str) -> std::collections::BTreeSet<String> {
@@ -763,9 +761,12 @@ fn ask_refs(text: &str, recheck: &str) -> std::collections::BTreeSet<String> {
             continue;
         };
         let before_query = remainder.split(['?', '#']).next().unwrap_or("");
-        let Some((_, path)) = before_query.split_once('/') else {
+        let Some((netloc, path)) = before_query.split_once('/') else {
             continue;
         };
+        if url_has_host(netloc) != Some(true) {
+            continue;
+        }
         let path = format!("/{path}");
         if let Some([Some(repo), Some(number)]) = PULL_PATH.captures(&path).as_deref() {
             refs.insert(format!("pr:{}#{number}", repo.to_lowercase()));
@@ -3143,7 +3144,7 @@ const STAMP_MINUTES: i64 = 15;
 
 /// The home both commands read: plain text, the plan home, the local clock,
 /// and carried day files whose questions may hold a live stamp.
-fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
+fn stamp_home_ok(ctx: &Ctx, commands: bool) -> Option<()> {
     let root = ctx.root.as_path();
     if !plan_store_ok(root)? {
         return None;
@@ -3159,6 +3160,7 @@ fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
             ended: true,
             stamped: true,
             daily: true,
+            used: commands,
             ..Opts::default()
         },
     )
@@ -3201,27 +3203,19 @@ fn live_stamp(text: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
     chrono::DateTime::parse_from_rfc3339(text).ok()
 }
 
-/// `questions.stamp`'s link test. Some(false) is "evidence must be an HTTPS
-/// link"; None leaves a link `urlsplit` could read differently (non-ASCII,
-/// a control character, a bracket) to Python.
-fn evidence_ok(evidence: &str) -> Option<bool> {
-    let Some(rest) = evidence.strip_prefix("https://") else {
-        return Some(false);
-    };
-    if !evidence.is_ascii() {
+/// Python's `urlsplit(...).hostname` for an already split authority.
+fn url_has_host(netloc: &str) -> Option<bool> {
+    use unicode_normalization::UnicodeNormalization;
+
+    if !netloc.is_ascii()
+        && netloc
+            .chars()
+            .filter(|c| !matches!(c, '@' | ':' | '#' | '?'))
+            .nfkc()
+            .any(|c| matches!(c, '/' | '?' | '#' | '@' | ':'))
+    {
         return None;
     }
-    // `str.isspace` on ASCII: `\t` to `\r`, `\x1c` to `\x1f` and the space.
-    let space = |c: char| matches!(c, '\t'..='\r' | '\x1c'..='\x1f' | ' ');
-    if evidence.len() > careerbrew_workday::questions::MAX_RECHECK || evidence.chars().any(space) {
-        return Some(false);
-    }
-    if evidence.chars().any(|c| c.is_ascii_control()) {
-        return None;
-    }
-    // `urlsplit(evidence).hostname`: the netloc ends at `/`, `?` or `#`;
-    // the host follows the last `@` and ends at the first `:`.
-    let netloc = rest.split(['/', '?', '#']).next().unwrap_or("");
     let host = netloc.rsplit('@').next().unwrap_or("");
     if netloc.contains(['[', ']']) {
         let (address, tail) = host.strip_prefix('[')?.split_once(']')?;
@@ -3232,6 +3226,22 @@ fn evidence_ok(evidence: &str) -> Option<bool> {
         return Some(true);
     }
     Some(!host.split(':').next().unwrap_or("").is_empty())
+}
+
+/// Match Python's HTTPS evidence check while leaving unusual authorities to it.
+fn evidence_ok(evidence: &str) -> Option<bool> {
+    let Some(rest) = evidence.strip_prefix("https://") else {
+        return Some(false);
+    };
+    if evidence.chars().count() > careerbrew_workday::questions::MAX_RECHECK
+        || evidence.chars().any(py_space)
+    {
+        return Some(false);
+    }
+    if evidence.chars().any(char::is_control) {
+        return None;
+    }
+    url_has_host(rest.split(['/', '?', '#']).next().unwrap_or(""))
 }
 
 fn record_id(q: &Value) -> &str {
@@ -3263,7 +3273,7 @@ fn newest_day(
 fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let ident = args.text("id")?;
     let evidence = args.text("evidence")?;
-    stamp_home_ok(ctx)?;
+    stamp_home_ok(ctx, false)?;
     if !evidence_ok(evidence)? {
         return Some(workday_fail("evidence must be an HTTPS link", "US-104"));
     }
@@ -3305,8 +3315,10 @@ fn question_stamp(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             careerbrew_workday::write_json(root, &rel, &Value::Object(document)).ok()?;
         }
         Some(true)
-    })
-    .ok()??;
+    });
+    let Ok(Some(stamped)) = stamped else {
+        return Some(day_write_recovery());
+    };
     if !stamped {
         return Some(workday_fail(
             "a live stamp needs an open question with an HTTPS recheck",
@@ -3323,7 +3335,7 @@ fn question_check_text(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if odd_space(raw) {
         return None;
     }
-    stamp_home_ok(ctx)?;
+    stamp_home_ok(ctx, true)?;
     let fail = |message: &str| Some(workday_fail(message, "US-104"));
     let text = one_line(raw);
     let length = text.chars().count();
@@ -3345,17 +3357,50 @@ fn question_check_text(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if field("recheck").is_empty() {
         return fail("matching question needs a recheck");
     }
-    // `check_one` runs a command, sign-in or review recheck: Python's.
-    if careerbrew_workday::questions::kind(field("recheck")) != "url" {
-        return None;
+    let recheck = field("recheck");
+    let id = field("id");
+    match careerbrew_workday::questions::kind(recheck).as_str() {
+        "url" => {
+            if field("evidence").is_empty() || field("checkedAt").is_empty() {
+                return fail("question needs a fresh live stamp");
+            }
+            let elapsed = py_now()?.signed_duration_since(live_stamp(field("checkedAt"))?);
+            if elapsed < chrono::Duration::zero()
+                || elapsed > chrono::Duration::minutes(STAMP_MINUTES)
+            {
+                return fail("question needs a fresh live stamp");
+            }
+        }
+        "command" => {
+            super::rust28b::day::rest::probe_ok(recheck)?;
+            let Ok((state, why)) = careerbrew_workday::questions::check_one(
+                root,
+                q,
+                &careerbrew_workday::questions::LocalRechecks,
+                None,
+            ) else {
+                return fail("could not check the saved question");
+            };
+            if state != "open" {
+                return fail(&why);
+            }
+            // The command may have changed the question while the CLI waited.
+            let same = (|| {
+                let day = newest_day(root, id, today)??;
+                let saved = careerbrew_workday::questions::records(root, day)
+                    .ok()?
+                    .into_iter()
+                    .find(|record| record_id(record) == id)?;
+                let mut expected = q.as_object()?.clone();
+                expected.remove("age");
+                expected.remove("day");
+                Some(saved == Value::Object(expected))
+            })();
+            if same != Some(true) {
+                return fail("question changed during its live check");
+            }
+        }
+        _ => return None,
     }
-    if field("evidence").is_empty() || field("checkedAt").is_empty() {
-        return fail("question needs a fresh live stamp");
-    }
-    let elapsed = py_now()?.signed_duration_since(live_stamp(field("checkedAt"))?);
-    if elapsed < chrono::Duration::zero() || elapsed > chrono::Duration::minutes(STAMP_MINUTES) {
-        return fail("question needs a fresh live stamp");
-    }
-    // No recheck ran, so `_find` still returns this record unchanged.
-    Some(out(format!("question {} is still open\n", field("id")), 0))
+    Some(out(format!("question {id} is still open\n"), 0))
 }
