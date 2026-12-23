@@ -1568,7 +1568,7 @@ fn inactive_watch_list_leaves_the_active_project_out() {
 }
 
 #[test]
-fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
+fn the_watch_list_preserves_prep_gates() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "watch-prep",
@@ -1583,9 +1583,7 @@ fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
         ],
     });
     let args = ["work", "project", "list", "--json"];
-    assert_refused_unwritten(&home, &args, "prep gates");
-    let (seen, served) = compare_live(&home, &args, false, "prep gates on a pipe");
-    assert!(!served);
+    let (seen, _) = compare_live(&home, &args, true, "prep gates on a pipe");
     assert_eq!(seen.code, Some(0), "{seen:?}");
     let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(rows.len(), 1);
@@ -4158,7 +4156,7 @@ fn route302_project_status() {
             "invalid reason",
         );
     }
-    refused(
+    same(
         &home,
         &[
             "work",
