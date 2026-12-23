@@ -812,7 +812,7 @@
   {
    "name": "accented company in the strategy",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
@@ -834,7 +834,7 @@
   {
    "name": "accented company applied",
    "sealed": false,
-   "native": false,
+   "native": true,
    "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",

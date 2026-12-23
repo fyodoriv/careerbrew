@@ -49,6 +49,10 @@ struct Slot {
 }
 
 impl Backend {
+    pub(crate) fn python(&self) -> &std::path::Path {
+        &self.python
+    }
+
     pub fn new(python: PathBuf, root: PathBuf, port: Arc<AtomicU16>, limits: Limits) -> Self {
         Self {
             python,

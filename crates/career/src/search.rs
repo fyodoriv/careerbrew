@@ -1,6 +1,6 @@
 //! The job search measure of US-116 (`jobs/search.py`), shared by the CLI
 //! and the web server. None: Python must answer.
-use crate::career_ops::{company_key, tracker_paths};
+use crate::career_ops::{application_text, company_key, tracker_paths};
 use crate::clock::{py_now, zone_name};
 use crate::py::py_string;
 use crate::stored::py_round;
@@ -462,7 +462,7 @@ pub(crate) fn application_metrics(root: &Path, rows: &[Vec<(Canon, Canon)>]) -> 
             let company = match get(row, "company") {
                 None => String::new(),
                 Some(v) if falsy(v) => String::new(),
-                Some(Canon::Str(s)) if s.is_ascii() => company_key(s),
+                Some(Canon::Str(s)) if application_text(s) => company_key(s),
                 _ => return None,
             };
             Some(App {

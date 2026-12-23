@@ -1016,7 +1016,14 @@ impl State {
             p if p.starts_with("/api/watch/") && parsed.is_object() => {
                 crate::watch_acts::post(&self.ctx, p)
             }
-            "/api/jobs/profession" => crate::profession_views::post(&self.ctx, &parsed),
+            crate::profession::PATH
+                if parsed.get("action").and_then(serde_json::Value::as_str) == Some("check") =>
+            {
+                let python = self.on_demand.get().map(Backend::python)?;
+                let fields = crate::profession::request_fields(body).ok()?;
+                Some(crate::profession::check(&self.ctx, python, &fields))
+            }
+            crate::profession::PATH => crate::profession_views::post(&self.ctx, &parsed),
             p if p.starts_with("/api/inbox/") || p.starts_with("/api/inbox-group/") => {
                 crate::day_views::inbox_post(&self.ctx, p, &parsed.to_string())
             }

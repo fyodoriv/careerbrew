@@ -11711,6 +11711,8 @@ plans, tutor clocks and input shapes that Rust cannot match use Python.
 For example, a posting URL with a query and a liveness ledger uses Python’s
 URL comparison. The route replay pins file times after sealing and verifies
 a cache miss with updated bytes when a report changes.
+The shared Unicode company-name folding also preserves names with accents
+in the saved strategy, application history, and follow-up action IDs.
 
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.
@@ -12012,7 +12014,7 @@ It also holds the refusal cases for a team's settings (#1483) and for plugin fil
 
 `GET /api/jobs/profession` answers in the native web server.
 `POST /api/jobs/profession` answers the `label` action and an unknown action there too.
-`check` stays in Python: it reads job boards, O*NET and exchange rates through a Node bridge.
+With a configured Python interpreter, Rust handles `check` and starts one source reader for job boards, O*NET and exchange rates (#1357).
 `crates/career/src/profession.rs` reads the saved report and computes every number.
 A damaged report, or a value Python would read another way, goes to Python.
 The server builds the answer once before it writes the marks, so every hand-over comes first.

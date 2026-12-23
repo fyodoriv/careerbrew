@@ -1,7 +1,9 @@
 //! The job search command center of US-117 (`jobs/center.py`).
 //! None leaves inputs that Rust cannot yet match to the Python handler.
 
-use crate::career_ops::{company_key, report_files, report_text, tracker_stages, ReportFile};
+use crate::career_ops::{
+    application_text, company_key, report_files, report_text, tracker_stages, ReportFile,
+};
 use crate::clock::{py_now, zone_name};
 use crate::py::repr;
 use crate::search::{self, civil, day_number, falsy, fmt_g, get, py_day, Io, Parsed2, J};
@@ -165,9 +167,9 @@ fn text(value: Option<&Canon>) -> Option<String> {
     }
 }
 
-/// ASCII text that Python folds, strips and compares as Rust does.
+/// A company name on one line with whitespace that both parsers handle.
 fn plain(text: &str) -> bool {
-    text.is_ascii() && report_text(text) && !text.contains('\n')
+    application_text(text) && !text.contains('\n')
 }
 
 /// `_day(value)`: `date.fromisoformat(str(value)[:10])`, or no day.
@@ -1106,7 +1108,7 @@ fn next_actions(
     if let Some(live_job) = prep {
         let (stage, quiet) = (&live_job.stage, live_job.quiet?);
         let mut row = action(
-            &format!("prep-{}", live_job.company.to_ascii_lowercase()),
+            &format!("prep-{}", careerbrew_tutor::casefold(&live_job.company)),
             &format!("Prep for {} {stage}", live_job.company),
             &format!("{stage} logged {quiet} day(s) ago: run career-ops interview-prep, then careerbrew drills"),
             J::str("careerbrew ops mode interview-prep"),
@@ -1176,7 +1178,7 @@ fn next_actions(
             )
         };
         out.push(J::Map(action(
-            &format!("follow-up-{}", live_job.company.to_ascii_lowercase()),
+            &format!("follow-up-{}", careerbrew_tutor::casefold(&live_job.company)),
             &format!("Follow up with {}", live_job.company),
             &format!(
                 "{} with no change for {} days",
