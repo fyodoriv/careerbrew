@@ -1,0 +1,40 @@
+[
+  {
+    "args": [],
+    "code": 1,
+    "stderr": "",
+    "stdout": "201-weak: mutants 38, killed 5, survivors 33\n  survives: 2 -> 3 in `LIMITS = {2: 3, 4: 5}`\n  survives: 2 -> 1 in `LIMITS = {2: 3, 4: 5}`\n  survives: 4 -> 5 in `LIMITS = {2: 3, 4: 5}`\n  survives: 4 -> 3 in `LIMITS = {2: 3, 4: 5}`\n  survives: 3 -> 4 in `LIMITS = {2: 3, 4: 5}`\n  survives: 3 -> 2 in `LIMITS = {2: 3, 4: 5}`\n  survives: 5 -> 6 in `LIMITS = {2: 3, 4: 5}`\n  survives: 5 -> 4 in `LIMITS = {2: 3, 4: 5}`\n  survives: 10 -> 11 in `def clamp(x, low=0, *, high=10):`\n  survives: 10 -> 9 in `def clamp(x, low=0, *, high=10):`\n  survives: 0 -> 1 in `def clamp(x, low=0, *, high=10):`\n  survives: 0 -> -1 in `def clamp(x, low=0, *, high=10):`\n  survives: 1 -> 0 in `one = 1 + 1`\n  survives: 1 -> 2 (#2) in `one = 1 + 1`\n  survives: 1 -> 0 (#2) in `one = 1 + 1`\n  survives: and -> or in `if not x == 7 and x > -1 or x is None:`\n  survives: 7 -> 8 in `if not x == 7 and x > -1 or x is None:`\n  survives: 7 -> 6 in `if not x == 7 and x > -1 or x is None:`\n  survives: > -> >= in `if not x == 7 and x > -1 or x is None:`\n  survives: 1 -> 2 in `if not x == 7 and x > -1 or x is None:`\n  survives: 1 -> 0 in `if not x == 7 and x > -1 or x is None:`\n  survives: < -> <= in `return 1 if x < 2 < 3 else 0`\n  survives: < -> <= (#2) in `return 1 if x < 2 < 3 else 0`\n  survives: 2 -> 3 in `return 1 if x < 2 < 3 else 0`\n  survives: 2 -> 1 in `return 1 if x < 2 < 3 else 0`\n  survives: 3 -> 4 in `return 1 if x < 2 < 3 else 0`\n  survives: 3 -> 2 in `return 1 if x < 2 < 3 else 0`\n  survives: 1 -> 2 in `return 1 if x < 2 < 3 else 0`\n  survives: 1 -> 0 in `return 1 if x < 2 < 3 else 0`\n  survives: 0 -> 1 in `return 1 if x < 2 < 3 else 0`\n  survives: 0 -> -1 in `return 1 if x < 2 < 3 else 0`\n  survives: 8 -> 9 in `@tag(8)`\n  survives: 8 -> 7 in `@tag(8)`\n202-strong: mutants 5, killed 4, survivors 1\n  survives: 0 -> -1 in `i = 0`\n  stale equivalent entry: 1 -> 2 in `gone`\ntotal: mutants 43, killed 9 (20.9%), survivors 34, exercises over the limit 2\n"
+  },
+  {
+    "args": [
+      "strong"
+    ],
+    "code": 1,
+    "stderr": "",
+    "stdout": "202-strong: mutants 5, killed 4, survivors 1\n  survives: 0 -> -1 in `i = 0`\n  stale equivalent entry: 1 -> 2 in `gone`\ntotal: mutants 5, killed 4 (80.0%), survivors 1, exercises over the limit 1\n"
+  },
+  {
+    "args": [
+      "weak"
+    ],
+    "code": 1,
+    "stderr": "",
+    "stdout": "201-weak: mutants 38, killed 5, survivors 33\n  survives: 2 -> 3 in `LIMITS = {2: 3, 4: 5}`\n  survives: 2 -> 1 in `LIMITS = {2: 3, 4: 5}`\n  survives: 4 -> 5 in `LIMITS = {2: 3, 4: 5}`\n  survives: 4 -> 3 in `LIMITS = {2: 3, 4: 5}`\n  survives: 3 -> 4 in `LIMITS = {2: 3, 4: 5}`\n  survives: 3 -> 2 in `LIMITS = {2: 3, 4: 5}`\n  survives: 5 -> 6 in `LIMITS = {2: 3, 4: 5}`\n  survives: 5 -> 4 in `LIMITS = {2: 3, 4: 5}`\n  survives: 10 -> 11 in `def clamp(x, low=0, *, high=10):`\n  survives: 10 -> 9 in `def clamp(x, low=0, *, high=10):`\n  survives: 0 -> 1 in `def clamp(x, low=0, *, high=10):`\n  survives: 0 -> -1 in `def clamp(x, low=0, *, high=10):`\n  survives: 1 -> 0 in `one = 1 + 1`\n  survives: 1 -> 2 (#2) in `one = 1 + 1`\n  survives: 1 -> 0 (#2) in `one = 1 + 1`\n  survives: and -> or in `if not x == 7 and x > -1 or x is None:`\n  survives: 7 -> 8 in `if not x == 7 and x > -1 or x is None:`\n  survives: 7 -> 6 in `if not x == 7 and x > -1 or x is None:`\n  survives: > -> >= in `if not x == 7 and x > -1 or x is None:`\n  survives: 1 -> 2 in `if not x == 7 and x > -1 or x is None:`\n  survives: 1 -> 0 in `if not x == 7 and x > -1 or x is None:`\n  survives: < -> <= in `return 1 if x < 2 < 3 else 0`\n  survives: < -> <= (#2) in `return 1 if x < 2 < 3 else 0`\n  survives: 2 -> 3 in `return 1 if x < 2 < 3 else 0`\n  survives: 2 -> 1 in `return 1 if x < 2 < 3 else 0`\n  survives: 3 -> 4 in `return 1 if x < 2 < 3 else 0`\n  survives: 3 -> 2 in `return 1 if x < 2 < 3 else 0`\n  survives: 1 -> 2 in `return 1 if x < 2 < 3 else 0`\n  survives: 1 -> 0 in `return 1 if x < 2 < 3 else 0`\n  survives: 0 -> 1 in `return 1 if x < 2 < 3 else 0`\n  survives: 0 -> -1 in `return 1 if x < 2 < 3 else 0`\n  survives: 8 -> 9 in `@tag(8)`\n  survives: 8 -> 7 in `@tag(8)`\ntotal: mutants 38, killed 5 (13.2%), survivors 33, exercises over the limit 1\n"
+  },
+  {
+    "args": [
+      "unknown-id"
+    ],
+    "code": 1,
+    "stderr": "",
+    "stdout": "total: mutants 0, killed 0 (0.0%), survivors 0, exercises over the limit 0\n"
+  },
+  {
+    "args": [
+      "broken"
+    ],
+    "code": 1,
+    "stderr": "broken: the reference solution fails its own tests\n",
+    "stdout": ""
+  }
+]
