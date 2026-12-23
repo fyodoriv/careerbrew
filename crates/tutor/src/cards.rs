@@ -3,7 +3,7 @@
 use crate::fsrs::{self, CardState, Phase};
 use crate::{
     append_jsonl, casefold, digest, emit, field, read_json, read_jsonl, read_yaml, stamp_at,
-    strings, system_zone, text, truthy, write_json, write_yaml, Result, TutorError,
+    strings, system_zone, text, truthy, write_json, Result, TutorError,
 };
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
@@ -41,11 +41,11 @@ fn meta_path() -> &'static str {
     "tutor/card-meta.json"
 }
 
-fn overrides_path() -> &'static str {
+pub(crate) fn overrides_path() -> &'static str {
     "tutor/card-overrides.json"
 }
 
-fn deck_path(name: &str) -> String {
+pub(crate) fn deck_path(name: &str) -> String {
     format!("tutor/decks/{}.yaml", slug(name))
 }
 
@@ -100,10 +100,14 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
         if truthy(field(card, "source")) {
             row["source"] = field(card, "source").cloned().unwrap_or(Value::Null);
         }
-        clean.push(row);
+        clean.push(stored_card(&row));
     }
     let count = clean.len();
-    write_yaml(root, &deck_path(name), &json!({"cards": clean}))?;
+    write_stored_deck(
+        root,
+        &deck_path(name),
+        vec![(Canon::Str("cards".into()), Canon::List(clean))],
+    )?;
     if changed {
         write_json(root, overrides_path(), &Value::Object(overrides))?;
     }
@@ -111,6 +115,21 @@ pub fn write_deck(root: &Path, name: &str, deck: &[Value]) -> Result<usize> {
 }
 
 type Pairs = Vec<(Canon, Canon)>;
+
+/// Preserve the key order used by Python's deck writer for additions and imports.
+fn stored_card(card: &Value) -> Canon {
+    Canon::Map(
+        ["id", "question", "answer", "topic", "tags", "source"]
+            .into_iter()
+            .filter_map(|key| {
+                Some((
+                    Canon::Str(key.into()),
+                    careerbrew_setup::value::to_canon(card.get(key)?),
+                ))
+            })
+            .collect(),
+    )
+}
 
 /// A deck as stored, so a rewrite keeps the key order of every card.
 fn read_deck(root: &Path, relative: &str) -> Result<Pairs> {
@@ -253,16 +272,7 @@ pub fn add(
         "topic": topic,
         "tags": tags,
     });
-    // The keys in the order Python writes them.
-    let row = Canon::Map(
-        ["id", "question", "answer", "topic", "tags"]
-            .into_iter()
-            .map(|name| {
-                let value = careerbrew_setup::value::to_canon(&card[name]);
-                (Canon::Str(name.into()), value)
-            })
-            .collect(),
-    );
+    let row = stored_card(&card);
     let mut rows = rows_of(&mut data);
     rows.retain(|old| text(field(&careerbrew_setup::value::from_canon(old), "id")) != id);
     rows.push(row);

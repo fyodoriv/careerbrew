@@ -141,7 +141,8 @@ The `careerbrew-card-refresh` skill keeps the whole deck small and current: publ
 
 - Run `cargo run --quiet --locked -p careerbrew-tutor --bin card-refresh -- check` for native review counts. Add `--list` for IDs and reasons. Exit 1 means cards need review. Exit 2 means the command could not read the inputs or options.
 - Replace `check` with `export --deck public --needs` to print the cards that need work. The private deck contains personal text. Export it only to a trusted local destination. The reader never creates a missing key. Without `CAREERBREW_HOME`, it uses the default data folder. Run `check --help` for options. A numeric answer and its text form count as the same review.
-- Use the Python script for `apply` and `reapply` while the native command only reads cards.
+- Use `reapply --dry-run` after an import to count cards to remove and rewrite. Run `reapply` to save only the changed decks. The native command refuses linked destinations or names that would select another file. It saves numeric answers as text and preserves the deck field order. It stops before writing if `Mine.yaml` would overwrite `mine.yaml`.
+- Keep using the Python script for `apply` to record a new plan.
 - `uv run python scripts/card-refresh.py check` is the dry run: per deck, how many cards need review and why (reason codes only), ending with `rules <hash>: N change(s) needed`.
 - `apply <plan> --dry-run --keep` validates a plan and prints counts per action; `apply <plan>` writes it.
 - A rewrite or a merge target keeps its id, so its review history stays. A merged or deleted card stops being scheduled.
