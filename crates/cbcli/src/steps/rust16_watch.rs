@@ -5,7 +5,7 @@ use super::{
     team_work_hours, Value,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::end_first::Wrap;
+use crate::steps::rust15::end_first::{clock_end, Wrap};
 use crate::steps::{rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
@@ -48,10 +48,11 @@ fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let (wrap, close) = end::times(root, at).ok()?;
     let mut native_wrap = false;
     if !matches!(phase, "held" | "ended") {
-        if at >= close {
+        let wrapped = careerbrew_projects::truthy(data.get("wrapup"));
+        if at >= close && !wrapped {
             return None;
         }
-        if at >= wrap && !careerbrew_projects::truthy(data.get("wrapup")) {
+        if at >= wrap && !wrapped {
             Wrap::prepare(ctx, at)?;
             native_wrap = true;
         }
@@ -195,11 +196,25 @@ fn tick(ctx: &Ctx, pin: Option<&str>, native_wrap: bool) -> Result<Value> {
     let root = ctx.root.as_path();
     let receipt_clock = std::env::var("CAREERBREW_NOW").ok();
     restore_now(pin);
-    let stamp = if pin_clock(root).is_some() {
+    let stamp = if let Some(settings) = pin_clock(root) {
         let at = now();
         match end::tick(root, at, true) {
             Err(error) if error.class == "NotPorted" => {
                 let (starts, ends) = end::times(root, at)?;
+                let wrapped = careerbrew_workexec::day_data(root, at.date_naive())?;
+                if at >= ends && careerbrew_projects::truthy(wrapped.get("wrapup")) {
+                    let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
+                    if let Some(result) = clock_end(ctx, pages) {
+                        if result.code != 0 {
+                            return Err(unavailable());
+                        }
+                        return Ok(json!({
+                            "phase": "ended", "started": false, "reminded": "", "ended": true,
+                            "wrap_at": careerbrew_workexec::iso_minutes(&starts),
+                            "end_at": careerbrew_workexec::iso_minutes(&ends),
+                        }));
+                    }
+                }
                 if native_wrap && at < ends {
                     if let Some(wrap) = Wrap::prepare(ctx, at) {
                         if let Some(result) = wrap.start(root, at, starts)? {

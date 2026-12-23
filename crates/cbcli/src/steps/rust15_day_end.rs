@@ -269,7 +269,25 @@ struct Ready {
 }
 
 pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome> {
-    let json_out = args.flag("json");
+    run_end(ctx, pages, args.flag("json"), false)
+}
+
+/// The pass already owns the watch lock. Other services keep their existing
+/// shutdown path if they are still running.
+pub(in crate::steps) fn clock_end(ctx: &Ctx, pages: bool) -> Option<Outcome> {
+    let running = careerbrew_workexec::watch::status(&ctx.root).ok()?;
+    if running["running"].as_array()?.iter().any(|loop_| {
+        matches!(
+            loop_.get("kind").and_then(Value::as_str),
+            Some("live-feed" | "day-watcher")
+        )
+    }) {
+        return None;
+    }
+    run_end(ctx, pages, false, true)
+}
+
+fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
@@ -329,8 +347,16 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
             return None;
         }
         // The first write of the run. A second caller finds `end` and leaves it.
-        if !put(root, &iso, "end", json!({"at": at, "by": "owner"}), true)? {
+        let claimed = if by_clock {
+            careerbrew_workexec::end::claim_clock_end(root, now).ok()?
+        } else {
+            put(root, &iso, "end", json!({"at": at, "by": "owner"}), true)?
+        };
+        if !claimed {
             return None;
+        }
+        if by_clock {
+            let _ = crate::steps::rust30::record_day(ctx);
         }
         // No refusal from here: a failed write is reported, never replayed.
         let done = handoff::replace_owned(root, OWNER, &items, day).is_ok()
@@ -355,7 +381,7 @@ pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome
         return failed();
     };
     finish(
-        ctx, ready, run, &plan, &outcomes, &iso, now, pages, json_out, &terms,
+        ctx, ready, run, &plan, &outcomes, &iso, now, pages, json_out, by_clock, &terms,
     )
     .map_or_else(failed, Some)
 }
@@ -373,6 +399,7 @@ fn finish(
     now: chrono::DateTime<chrono::FixedOffset>,
     pages: bool,
     json_out: bool,
+    by_clock: bool,
     terms: &[String],
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
@@ -401,7 +428,9 @@ fn finish(
             ],
         );
     }
-    careerbrew_workexec::watch::end_loops_checked(root, |_| true).ok()?;
+    let loops = careerbrew_workexec::watch::end_loops_checked(root, |_| true).ok()?;
+    let stopped = loops["stopped"].as_array()?.len();
+    let left = loops["running"].as_array()?.len();
     plan_locks(root, plan)?;
     let redact = |text: &str| careerbrew_policy::outputs::redact(text, terms);
     let mut shown_page = String::new();
@@ -423,14 +452,16 @@ fn finish(
     let [prs, questions, other] = ready.counts;
     let rec = json!({
         "at": at,
-        "by": "owner",
+        "by": if by_clock { "clock" } else { "owner" },
         "pm": {"edited": edited, "lines": lines, "checks": checks, "unlinked": unlinked, "updated_at": updated},
         "handoff": {"prs": prs, "questions": questions, "other": other},
-        "loops": {"stopped": 0, "running": 0},
+        "loops": {"stopped": stopped, "running": left},
         "page": shown_page,
     });
     put(root, iso, "end", rec, false)?;
-    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
+    if !by_clock {
+        let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
+    }
     let count = |key: &str| Canon::Int(outcomes[key].as_u64().unwrap_or(0).into());
     emit_fields(
         root,
@@ -438,10 +469,10 @@ fn finish(
         &[
             ("status", Canon::Str("ended".into())),
             ("action", Canon::Str("end".into())),
-            ("by_clock", Canon::Bool(false)),
+            ("by_clock", Canon::Bool(by_clock)),
             ("prs", canon_int(prs)),
             ("questions", canon_int(questions)),
-            ("loops_left", canon_int(0)),
+            ("loops_left", canon_int(left)),
             ("pm_edited", Canon::Bool(edited)),
             ("steps_waiting", count("steps_waiting")),
             ("steps_running", count("steps_running")),
@@ -451,6 +482,9 @@ fn finish(
             ("needs_you", count("needs_you")),
         ],
     );
+    if by_clock {
+        return Some(out(String::new(), 0));
+    }
     if json_out {
         // The loop store holds no loop: `plan_with` refuses one.
         let quoted = |value: &str| {
