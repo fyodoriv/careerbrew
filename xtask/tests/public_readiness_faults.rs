@@ -22,7 +22,7 @@ const TOOL: &str = env!("CARGO_BIN_EXE_release-tree");
 const FAULTS: &str = include_str!("fixtures/readiness/faults.json");
 const VERDICTS: &str = include_str!("fixtures/readiness/verdicts.json");
 /// Surfaces with no Rust check yet. Remove a row only with its check.
-const UNPORTED: [&str; 5] = ["S10", "S16", "S17", "S20", "S22"];
+const UNPORTED: [&str; 3] = ["S10", "S17", "S22"];
 /// Cases where the Rust answer still differs: owner-mode S3 does not read the login name, and
 /// there is no Rust dispatcher to turn a broken exclusion list into `error` lines.
 const UNPORTED_CASES: [&str; 2] = ["s3-release-account", "broken-exclusion-list"];
@@ -262,6 +262,7 @@ fn action(sid: &str, release: bool) -> Option<&'static str> {
         "S1" if release => Some("--pattern-check"),
         "S2" | "S14" if release => Some("--owner-guards"),
         "S4" | "S5" | "S6" | "S8" | "S9" | "S18" if release => Some("--review-status"),
+        "S16" | "S20" if release => Some("--owner-words"),
         _ => None,
     }
 }
@@ -354,5 +355,58 @@ fn each_check_has_a_fault_and_the_workflows_keep_the_script_while_a_check_is_mis
             step["continue-on-error"].is_badvalue(),
             "{name}: the step may fail without failing the job"
         );
+    }
+}
+
+#[test]
+fn no_git_child_inherits_the_private_pattern() {
+    let spec: Value = serde_json::from_str(FAULTS).unwrap();
+    let cases = spec["cases"].as_array().unwrap();
+    let case = cases.iter().find(|c| c["id"] == "clean-release").unwrap();
+    let mut repo = Repo::build(&spec, case);
+    let keys = [
+        concat!("OSS_READINESS_", "INTERNAL_PATTERN"),
+        "PUBLIC_READINESS_PATTERN",
+        "PUBLIC_READINESS_PATTERN_FD",
+        "PUBLIC_READINESS_PATTERN_FILE",
+    ];
+    // A `git` that writes down each call and any pattern variable, then runs the real one.
+    let tmp = repo.root.parent().unwrap().to_path_buf();
+    let log = tmp.join("git-calls");
+    let mut path: Vec<_> = env::split_paths(&repo.env[&OsString::from("PATH")]).collect();
+    let real = path.iter().map(|d| d.join("git")).find(|p| p.is_file());
+    let seen: String = keys.iter().map(|k| format!("${{{k}+{k}}}")).collect();
+    put(
+        &tmp.join("spy/git"),
+        &format!(
+            "#!/bin/sh\necho \"$1 {seen}\" >>'{}'\nexec '{}' \"$@\"\n",
+            log.display(),
+            real.unwrap().display()
+        ),
+    );
+    path.insert(0, tmp.join("spy"));
+    repo.env
+        .insert("PATH".into(), env::join_paths(path).unwrap());
+    for key in keys {
+        repo.env.insert(key.into(), "plumbago".into());
+    }
+    for action in [
+        "--release-tree-id",
+        "--pattern-check",
+        "--owner-guards",
+        "--owner-words",
+    ] {
+        let (code, _) = repo.checked(TOOL, &[action], "zzzabsent");
+        assert_eq!(code, 0, "{action}: exit status");
+    }
+    let calls = fs::read_to_string(log).unwrap();
+    let mut names = BTreeSet::new();
+    for call in calls.lines() {
+        let (name, inherited) = call.split_once(' ').unwrap();
+        assert_eq!(inherited, "", "git {name} inherited a pattern variable");
+        names.insert(name);
+    }
+    for name in ["cat-file", "diff", "grep", "log", "read-tree", "write-tree"] {
+        assert!(names.contains(name), "git {name} did not run");
     }
 }

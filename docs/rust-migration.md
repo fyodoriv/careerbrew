@@ -6983,20 +6983,22 @@ Record again after a change of the script or the faults: `.venv/bin/python tests
 | S10 licences | none | all |
 | S11 gitleaks, S13 old links, S21 left-out paths | `--audit` | none |
 | S12, S15, S19 release-day rows | none | fixed rows in the dispatcher |
-| S16 plugin names, S20 owner place | none | all |
+| S16 plugin names, S20 owner place | `--owner-words` | none |
 | S17 first run | none | all; its scratch repo must turn git auto maintenance off |
 | S22 identifiers | none | all |
 | Command line, output lines, summary, exit status | none | all |
 
 Order of the next pull requests:
 
-0. S16 and S20.
 1. S22, with its allow lines.
 2. S10, with a hint to run `cargo fetch` when a crate manifest is missing.
 3. S17, the owner-mode S3 account and `--tree-hash` parity.
 4. The dispatcher: one command that prints the same 22 lines and summary. `UNPORTED` must be empty.
 5. Move the workflows and scripts to it.
 6. Delete the script, its shell wrapper and the recorder.
+
+`--owner-words` runs the checkout's `.venv/bin/careerbrew` as the script does.
+The dispatcher pull request must name the CLI that replaces it.
 
 - **Hypothesis**: one planted fault for each check finds every verdict that the Rust port changes.
 - **Measurement**: the hosted `xtask` part (`public_readiness_faults`).

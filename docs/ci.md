@@ -793,6 +793,14 @@ without executing them. The JSON contains each status, count and note.
 Exit 0 means both passed, 1 means a check did not pass and 2 means a request
 or tree error. This mode cannot approve a release. The hosted gate stays unchanged.
 
+### Native plugin-name and owner-place checks (#303)
+
+`release-tree --owner-words` answers S16 and S20 on the owner's Mac.
+It runs the checkout's CLI and prints counts only, never a word it searched for.
+With `CAREERBREW_HOME` set both are `unmeasured`; `--allow-home-override` reads that folder on purpose.
+The hosted workflow stays on the script.
+The port status is in [rust-migration.md](rust-migration.md#public-readiness-port-planted-faults-303-2026-12-22).
+
 ### Native release tree (#303)
 
 From the repository root, try `cargo run -p careerbrew-xtask --bin release-tree -- --released --list-dangling` to list files that refer to excluded paths. Use `--tree <commit>` to select a committed snapshot. Omit `--released` only for an input that still contains excluded files.

@@ -613,6 +613,7 @@ __pycache__/
 !/xtask/src/bin/release-tree/pattern.rs
 !/xtask/tests/release_pattern.rs
 !/xtask/src/bin/release-tree/reviews.rs
+!/xtask/src/bin/release-tree/words.rs
 !/xtask/tests/release_reviews.rs
 !/xtask/tests/release_tree.rs
 !/xtask/tests/fixtures/linux-observer/supervisor.py
