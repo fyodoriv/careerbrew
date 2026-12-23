@@ -55,7 +55,14 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
     let metrics = search::application_metrics(root, &apps)?;
     let data = search::compute_with_applications(&source, metrics)?;
     let latest = latest_stages(&apps)?;
-    let plan = current_strategy(&source, knowledge, &files, report_dir, report_stamp, &picks)?;
+    let plan = current_strategy(
+        &source,
+        knowledge,
+        &files,
+        report_dir,
+        report_stamp,
+        Some(&picks),
+    )?;
     let (companies, chosen) = companies(&plan, &latest)?;
     let picked = picks.len() as i64;
     let target = target(&source, today)?;
@@ -497,6 +504,25 @@ fn latest_stages(rows: &[Vec<(Canon, Canon)>]) -> Option<Vec<Latest>> {
     Some(latest)
 }
 
+/// Read the same strategy that the Command center uses, without saving it.
+pub fn strategy_snapshot(ctx: &Context, knowledge: &Path) -> Option<Canon> {
+    let source = Io {
+        ctx,
+        root: ctx.root.clone(),
+    };
+    let (report_dir, report_stamp) = report_times(&source.root)?;
+    let reports = report_files(&source.root)?;
+    current_strategy(
+        &source,
+        Some(knowledge),
+        &reports,
+        report_dir,
+        report_stamp,
+        None,
+    )
+    .map(Canon::Map)
+}
+
 /// Use the saved strategy while it is current, otherwise calculate it in memory.
 fn current_strategy(
     source: &Io,
@@ -504,7 +530,7 @@ fn current_strategy(
     reports: &[ReportFile],
     report_dir: Option<SystemTime>,
     report_stamp: Option<SystemTime>,
-    picks: &Pairs,
+    picks: Option<&Pairs>,
 ) -> Option<Vec<(Canon, Canon)>> {
     let path = source.jobs("strategy.json")?;
     if path.is_file() {
@@ -525,7 +551,7 @@ fn current_strategy(
         source.ctx,
         knowledge?,
         reports.to_vec(),
-        Some(picks.to_vec()),
+        picks.map(<[_]>::to_vec),
     )?;
     or_map(Some(&plan.into_saved_value()))
 }

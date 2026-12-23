@@ -1391,10 +1391,25 @@ pub fn thread_key(row: &Value, entries: &[Value]) -> String {
         return thread;
     }
     let url = text(field(row, "url"));
-    let Ok(parsed) = careerbrew_sources::http::parse_url(&url) else {
+    // Match urlsplit for grouping only. The HTTP transport still validates
+    // the whole URL before sending a request.
+    let url = url
+        .trim_start_matches(|c: char| c <= ' ')
+        .replace(['\t', '\n', '\r'], "");
+    let Some((scheme, host_and_path)) = url.split_once("://") else {
         return String::new();
     };
-    let path = parsed.path.split(['?', '#']).next().unwrap_or_default();
+    let authority_end = host_and_path
+        .find(['/', '?', '#'])
+        .unwrap_or(host_and_path.len());
+    let origin_end = scheme.len() + "://".len() + authority_end;
+    let Ok(parsed) = careerbrew_sources::http::parse_url(&url[..origin_end]) else {
+        return String::new();
+    };
+    let path = url[origin_end..]
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default();
     let item = Regex::new(r"^(/.+?/(?:pulls?|pull-requests|merge_requests|issues)/\d+)")
         .expect("item regex")
         .captures(path)
@@ -1448,6 +1463,11 @@ pub fn open_asks(
             &owned
         }
     };
+    open_asks_in(root, rows, include_personal)
+}
+
+/// Select the open asks in a snapshot without creating the feed directory.
+pub fn open_asks_in(root: &Path, rows: &[Value], include_personal: bool) -> Result<Vec<Value>> {
     let rows = rows
         .iter()
         .filter(|row| field(row, "at").is_some_and(Value::is_string))
@@ -1502,6 +1522,66 @@ fn as_reviewed(mut row: Value) -> Value {
         row["project"] = review["project"].clone();
     }
     row
+}
+
+/// Count asks whose first qualifying closure is on the current local date.
+pub fn closed_today(
+    root: &Path,
+    rows: &[Value],
+    at: DateTime<chrono::FixedOffset>,
+) -> Result<usize> {
+    let entries = careerbrew_projects::project_priority::entries(root)?;
+    let zone = crate::local_zone();
+    let today = at.with_timezone(&zone).date_naive();
+    let date = |row: &Value, name| DateTime::parse_from_rfc3339(row.get(name)?.as_str()?).ok();
+    let mut replies = BTreeMap::<String, Vec<_>>::new();
+    for row in rows.iter().filter(|row| {
+        row.get("actor").and_then(Value::as_str) == Some("me") && !truthy(field(row, "personal"))
+    }) {
+        let key = thread_key(row, &entries);
+        if let (Some(reply), Some(id)) = (date(row, "at"), row.get("id").and_then(Value::as_str)) {
+            if !key.is_empty() && reply <= at {
+                replies.entry(key).or_default().push((reply, id));
+            }
+        }
+    }
+    for thread in replies.values_mut() {
+        thread.sort_unstable();
+    }
+    let mut counted = BTreeSet::new();
+    for row in rows
+        .iter()
+        .filter(|row| needs_user(row) && !truthy(field(row, "personal")))
+    {
+        let mark = row.get("ask_mark").and_then(Value::as_str);
+        let (Some(asked), Some(id)) = (date(row, "at"), row.get("id").and_then(Value::as_str))
+        else {
+            continue;
+        };
+        if asked > at || mark == Some("not-ask") {
+            continue;
+        }
+        let done = (mark == Some("done"))
+            .then(|| date(row, "ask_marked_at"))
+            .flatten()
+            .filter(|done| asked <= *done && *done <= at);
+        let reply = replies
+            .get(&thread_key(row, &entries))
+            .and_then(|thread| {
+                let start = thread.partition_point(|(stamp, _)| *stamp < asked);
+                thread[start..].iter().find(|(_, reply_id)| *reply_id != id)
+            })
+            .map(|(stamp, _)| *stamp);
+        if done
+            .into_iter()
+            .chain(reply)
+            .min()
+            .is_some_and(|stamp| stamp.with_timezone(&zone).date_naive() == today)
+        {
+            counted.insert(id);
+        }
+    }
+    Ok(counted.len())
 }
 
 pub fn summary(root: &Path, rows: &[Value]) -> Result<Value> {

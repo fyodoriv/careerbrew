@@ -3,14 +3,13 @@
 //! Each answer below is `src/careerbrew/server.py`'s answer for the same
 //! route, for the data shapes it reads the same way here:
 //!
-//! - `GET /api/feed/asks` with a work feed that holds no events;
-//! - `GET /api/indie` with no live bet (none, or only killed ones), no goal
-//!   file, and income rows that each name a month and an amount;
+//! - `GET /api/feed/asks` using the shared work feed reader;
+//! - `GET /api/indie` with no live bet (none, or only killed ones), the saved
+//!   goal, and income rows that each name a month and an amount;
 //! - `POST /api/promises/<name>/done|dropped` (`promises.close`), then the
 //!   Commitments view;
 //! - `POST /api/notifications/<id>/<action>` (`notify.act` from the browser)
-//!   when the notifications view itself is native (no suggestion, a feed with
-//!   no events), then that view.
+//!   for native feed and inbox targets, then the current notifications view.
 //!
 //! Any other data shape returns None, and the request goes to the Python
 //! handler unchanged. Every write happens only after every check passed, so
@@ -19,6 +18,7 @@
 use crate::json::{self, J};
 use crate::views::{effective_values, Answer};
 use crate::work_views::{clock_ok, make_dirs, read_stored, truthy, unique};
+use careerbrew_day::inbox;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, Datelike, Duration, FixedOffset, TimeZone, Utc};
@@ -53,15 +53,14 @@ pub fn posts(path: &str) -> bool {
 /// The answer of one served POST; None forwards the request.
 pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
     match target(path)? {
-        ("promises", name, how) => promise_close(ctx, name, how),
-        ("notifications", id, action) => notify_act(ctx, id, action),
+        ("promises", name, how) => promise_close(ctx, &crate::acts::unquote(name)?, how),
+        ("notifications", id, action) => notify_act(ctx, &crate::acts::unquote(id)?, action),
         _ => None,
     }
 }
 
 /// `(route, name, action)` for a served POST path. Python reads the name as
-/// `path.split("/")[3]` and unquotes it; a name with an escape, outside
-/// printable ASCII, or a path with more parts goes to Python.
+/// `path.split("/")[3]` and unquotes it before looking up an existing target.
 fn target(path: &str) -> Option<(&str, &str, &str)> {
     let parts: Vec<&str> = path.split('/').collect();
     let ["", "api", route, name, action] = parts.as_slice() else {
@@ -75,7 +74,7 @@ fn target(path: &str) -> Option<(&str, &str, &str)> {
     let plain_name = !name.is_empty()
         && name
             .bytes()
-            .all(|b| (0x21..0x7f).contains(&b) && b != b'%' && b != b'?' && b != b'#');
+            .all(|b| (0x21..0x7f).contains(&b) && b != b'?' && b != b'#');
     (known && plain_name).then_some((*route, *name, *action))
 }
 
@@ -145,49 +144,91 @@ fn emit(ctx: &Context, event: &str, fields: Vec<(&str, Canon)>) {
 
 // ---------- GET /api/feed/asks ----------
 
-/// `server.feed_asks(count)` for a feed with no events: no ask to list,
-/// nothing closed today, whatever the `limit` query asks for.
-pub(crate) fn feed_asks(ctx: &Context) -> Option<J> {
+/// `server.feed_asks(count)`: analyzed feed rows only, with a bounded answer.
+pub(crate) fn feed_asks(ctx: &Context, target: &str) -> Option<J> {
+    use careerbrew_feed::feed;
     if !clock_ok(ctx) {
         return None;
     }
-    let values = effective_values(ctx)?;
-    // `feed.work_hours()` and `project_priority.entries()` read these.
+    let settings = Value::Object(effective_values(ctx)?.into_iter().collect());
     for key in ["work_start", "work_end"] {
-        let Value::String(hhmm) = value_of(&values, key)? else {
-            return None;
-        };
-        chrono::NaiveTime::parse_from_str(hhmm, "%H:%M").ok()?;
+        chrono::NaiveTime::parse_from_str(settings[key].as_str()?, "%H:%M").ok()?;
     }
-    let Value::Array(days) = value_of(&values, "work_days")? else {
+    let days = settings["work_days"].as_array()?;
+    if !days.iter().all(Value::is_i64)
+        || !matches!(&settings["project_priority"], Value::Null | Value::Array(_))
+    {
         return None;
+    }
+    let hours = settings["feed_ask_overdue_hours"].as_i64()?;
+    let limit = match crate::plan_views::query_value(target, "limit") {
+        Some(Some(value)) if value.chars().all(careerbrew_policy::text::is_digit) => {
+            if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            value
+                .parse::<usize>()
+                .unwrap_or(ASKS_LIMIT as usize)
+                .clamp(1, ASKS_LIMIT as usize)
+        }
+        _ => 50,
     };
-    if !days.iter().all(Value::is_i64) {
-        return None;
+    let at = crate::token::local_now(ctx);
+    let rows = feed::load(&ctx.root).ok()?;
+    let mut open = feed::open_asks_in(&ctx.root, &rows, false).ok()?;
+    for row in &open {
+        row.get("at")?.as_str()?;
+        row.get("id")?.as_str()?;
     }
-    match value_of(&values, "project_priority") {
-        None | Some(Value::Null) | Some(Value::Array(_)) => {}
-        Some(_) => return None,
-    }
-    let hours = value_of(&values, "feed_ask_overdue_hours")?.as_i64()?;
+    open.sort_by(|a, b| {
+        b["at"]
+            .as_str()
+            .cmp(&a["at"].as_str())
+            .then_with(|| b["id"].as_str().cmp(&a["id"].as_str()))
+    });
+    let asks = open
+        .iter()
+        .take(limit)
+        .map(|row| {
+            let stamp = DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+            let mut fields = Vec::new();
+            for key in ["id", "source", "kind", "at", "title"] {
+                fields.push((
+                    key,
+                    crate::views::canon_to_j(&careerbrew_setup::value::to_canon(row.get(key)?))?,
+                ));
+            }
+            let url = row
+                .get("url")
+                .and_then(Value::as_str)
+                .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+                .unwrap_or_default();
+            let worked = feed::work_minutes(row, at, &settings);
+            fields.extend([
+                ("url", json::s(url)),
+                ("waiting_minutes", J::Int((at - stamp).num_minutes().max(0))),
+                ("work_minutes", J::Int(worked)),
+                ("overdue", J::Bool(worked > hours.saturating_mul(60))),
+            ]);
+            Some(json::obj(fields))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let closed = feed::closed_today(&ctx.root, &rows, at).ok()?;
     make_dirs(ctx, &["work", "work/feed"])?;
-    if !jsonl(ctx, "work/feed/events.jsonl")?.is_empty() {
-        return None;
-    }
     Some(json::obj(vec![
-        ("asks", J::List(Vec::new())),
-        ("total", J::Int(0)),
+        ("asks", J::List(asks)),
+        ("total", J::Int(open.len().try_into().ok()?)),
         ("limit", J::Int(ASKS_LIMIT)),
-        ("events", J::Int(0)),
+        ("events", J::Int(rows.len().try_into().ok()?)),
         ("overdue_hours", J::Int(hours)),
-        ("closed_today", J::Int(0)),
+        ("closed_today", J::Int(closed.try_into().ok()?)),
     ]))
 }
 
 // ---------- GET /api/indie ----------
 
 /// `indie_dashboard.board()` with no live bet: no project rows, empty totals,
-/// and the income goal's progress with no goal set.
+/// and progress toward the saved income goal.
 fn indie(ctx: &Context) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
@@ -216,30 +257,8 @@ fn indie(ctx: &Context) -> Option<J> {
         other if !truthy(other) => {}
         _ => return None,
     }
-    if !matches!(read_stored(ctx, "indie/goal.yaml", true)?, Canon::Null) {
-        return None;
-    }
-    let mut months: Vec<String> = Vec::new();
-    for row in jsonl(ctx, "indie/income.jsonl")? {
-        let Canon::Map(row) = row else { return None };
-        if !unique(&row) {
-            return None;
-        }
-        let Some(Canon::Str(month)) = mget(&row, "month") else {
-            return None;
-        };
-        match mget(&row, "amount") {
-            Some(Canon::Int(_)) => {}
-            Some(Canon::Float(f)) if f.is_finite() => {}
-            _ => return None,
-        }
-        if !months.contains(month) {
-            months.push(month.clone());
-        }
-    }
     let at = crate::token::local_now(ctx);
-    let first = at.date_naive().with_day(1)?;
-    let last = (first - Duration::days(1)).format("%Y-%m").to_string();
+    let goal = indie_goal(ctx, at)?;
     emit(
         ctx,
         "indie.dashboard",
@@ -263,20 +282,82 @@ fn indie(ctx: &Context) -> Option<J> {
         ("agent_hours", J::Null),
         ("needs_you", J::Int(0)),
     ]);
-    let goal = json::obj(vec![
-        ("set", J::Bool(false)),
-        ("by", json::s("")),
-        ("month", json::s(last)),
-        ("percent", J::Null),
-        ("previous_percent", J::Null),
-        ("months_recorded", J::Int(months.len() as i64)),
-    ]);
     Some(json::obj(vec![
         ("generated_at", json::s(iso_seconds(at))),
         ("projects", J::List(Vec::new())),
         ("totals", totals),
         ("cache_hours", J::Num("6.0".into())),
         ("goal", goal),
+    ]))
+}
+
+fn indie_amount(value: &Canon) -> Option<f64> {
+    match value {
+        Canon::Float(value) if value.is_finite() => Some(*value),
+        Canon::Int(value) => value
+            .to_string()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite()),
+        _ => None,
+    }
+}
+
+/// `indie.progress`: only percentages leave this reader.
+fn indie_goal(ctx: &Context, at: DateTime<FixedOffset>) -> Option<J> {
+    let goal = read_stored(ctx, "indie/goal.yaml", true)?;
+    let goal = match &goal {
+        Canon::Map(goal) if unique(goal) => goal.as_slice(),
+        other if !truthy(other) => &[],
+        _ => return None,
+    };
+    let target = match mget(goal, "monthly").filter(|value| truthy(value)) {
+        None => 0.0,
+        Some(value) => indie_amount(value)?,
+    };
+    let by = match mget(goal, "by") {
+        None => json::s(""),
+        Some(Canon::Null) => J::Null,
+        Some(Canon::Str(by)) => json::s(by),
+        _ => return None,
+    };
+    let mut months = std::collections::BTreeMap::new();
+    for row in jsonl(ctx, "indie/income.jsonl")? {
+        let Canon::Map(row) = row else { return None };
+        if !unique(&row) {
+            return None;
+        }
+        let Canon::Str(month) = mget(&row, "month")? else {
+            return None;
+        };
+        let amount = mget(&row, "amount")?;
+        // Preserve the existing no-goal route for large integers it never displays.
+        let amount = if target == 0.0 && matches!(amount, Canon::Int(_)) {
+            0.0
+        } else {
+            indie_amount(amount)?
+        };
+        *months.entry(month.clone()).or_insert(0.0) += amount;
+    }
+    let first = at.date_naive().with_day(1)?;
+    let last = first.pred_opt()?;
+    let previous = last.with_day(1)?.pred_opt()?;
+    let label = |day: chrono::NaiveDate| day.format("%Y-%m").to_string();
+    let (last, previous) = (label(last), label(previous));
+    let percent = |month: &str| {
+        let Some(amount) = months.get(month).filter(|_| target != 0.0) else {
+            return Some(J::Null);
+        };
+        let value = careerbrew_projects::python_round(100.0 * amount / target, 1);
+        value.is_finite().then(|| J::Num(format!("{value:.1}")))
+    };
+    Some(json::obj(vec![
+        ("set", J::Bool(target != 0.0)),
+        ("by", by),
+        ("month", json::s(&last)),
+        ("percent", percent(&last)?),
+        ("previous_percent", percent(&previous)?),
+        ("months_recorded", J::Int(months.len().try_into().ok()?)),
     ]))
 }
 
@@ -310,34 +391,26 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
-    // The answer is the Commitments view: it must be one this front builds.
-    crate::work_views::promises(ctx)?;
     make_dirs(ctx, &["work"])?;
-    let (_, projects) = load_projects(ctx)?;
-    // `promises._get(name)`.
-    let found = match mget(&projects, name) {
-        None => false,
-        Some(p) if !truthy(p) => false,
-        Some(Canon::Map(p)) => matches!(mget(p, "kind"), Some(Canon::Str(k)) if k == "promise"),
-        Some(_) => return None,
-    };
-    if !found {
-        return Some(Err((
-            400,
-            format!("no promise {name} (see: careerbrew work promise list)"),
-        )));
-    }
-    let archived_at = iso_seconds(crate::token::now(ctx).with_timezone(&Utc).fixed_offset());
     let path = ctx.root.join(PROJECTS);
-    // `projects.close_promise` under `projects.locked()`: load again, change, save.
-    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<()> {
+    let saved = careerbrew_vault::lock::with_lock(&path, || -> Option<Result<(), String>> {
+        crate::work_views::promises(ctx)?;
         let (_, mut projects) = load_projects(ctx)?;
         let slot = projects
             .iter_mut()
-            .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))?;
-        let Canon::Map(p) = &mut slot.1 else {
-            return None;
+            .find(|(k, _)| matches!(k, Canon::Str(k) if k == name));
+        let missing = || {
+            Some(Err(format!(
+                "no promise {name} (see: careerbrew work promise list)"
+            )))
         };
+        let Some((_, Canon::Map(p))) = slot else {
+            return missing();
+        };
+        if !matches!(mget(p, "kind"), Some(Canon::Str(k)) if k == "promise") {
+            return missing();
+        }
+        let archived_at = iso_seconds(crate::token::now(ctx).with_timezone(&Utc).fixed_offset());
         let mut promise: Pairs = match mget(p, "promise") {
             None => Vec::new(),
             Some(Canon::Map(pr)) => pr
@@ -355,10 +428,13 @@ fn promise_close(ctx: &Context, name: &str, how: &str) -> Option<Answer> {
         set(p, "archived_at", text(&archived_at));
         let written =
             pyyaml::safe_dump(&Canon::Map(vec![(text("projects"), Canon::Map(projects))]))?;
-        ctx.store().write_text(&path, &written).ok()
+        ctx.store().write_text(&path, &written).ok()?;
+        Some(Ok(()))
     })
-    .ok()?;
-    saved?;
+    .ok()??;
+    if let Err(message) = saved {
+        return Some(Err((400, message)));
+    }
     emit(
         ctx,
         "work.promise",
@@ -436,9 +512,6 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
     if !clock_ok(ctx) {
         return None;
     }
-    // The answer is the notifications view: it must be one this front builds
-    // (no suggestion, so `accept` never reaches the inbox).
-    crate::views::notifications_get(ctx)?;
     let values = effective_values(ctx)?;
     let snooze_minutes = value_of(&values, "notify_snooze_minutes")?.as_i64()?;
     let now = crate::token::local_now(ctx);
@@ -452,7 +525,8 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
     let path = ctx.root.join(NOTIFICATIONS);
     let outcome = careerbrew_vault::lock::with_exact_lock(
         &ctx.root.join("day/notifications.lock"),
-        || -> Option<Result<(), String>> {
+        || -> Option<Result<(), (u16, String)>> {
+            crate::views::notifications_get(ctx)?;
             let (mut items, popups) = notify_state(ctx)?;
             for item in &items {
                 let Some(Canon::Str(_)) = mget(item, "id") else {
@@ -463,8 +537,9 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 .iter()
                 .position(|x| matches!(mget(x, "id"), Some(Canon::Str(id)) if id == nid))
             else {
-                return Some(Err(format!(
-                    "no notification {nid} (see: careerbrew notify list)"
+                return Some(Err((
+                    400,
+                    format!("no notification {nid} (see: careerbrew notify list)"),
                 )));
             };
             let r = &mut items[index];
@@ -474,16 +549,14 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
             let Some(Canon::Str(kind)) = mget(r, "kind") else {
                 return None;
             };
-            if kind == "suggestion" {
-                return None;
-            }
             let open = OPEN.contains(&status.as_str());
             if action != "read" && !open {
-                return Some(Err(format!("{nid} is already {status}")));
+                return Some(Err((400, format!("{nid} is already {status}"))));
             }
-            if action == "accept" {
-                return Some(Err(format!(
-                    "{nid} is not a suggestion: open it, snooze it, or dismiss it"
+            if action == "accept" && kind != "suggestion" {
+                return Some(Err((
+                    400,
+                    format!("{nid} is not a suggestion: open it, snooze it, or dismiss it"),
                 )));
             }
             // `set(r.get("held_refs") or []) | set(r.get("snoozed_until_by_ref") or {})`
@@ -499,6 +572,17 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 Some(other) if !truthy(other) => {}
                 Some(_) => return None,
             }
+            let stale = if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
+                let Canon::Str(item) = mget(r, "item")? else {
+                    return None;
+                };
+                match decide_notice(ctx, &stamp, item, action)? {
+                    Ok(stale) => stale,
+                    Err(failure) => return Some(Err(failure)),
+                }
+            } else {
+                false
+            };
             match action {
                 "read" => {
                     if open {
@@ -519,8 +603,13 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                     set(r, "snoozes", Canon::List(snoozes.split_off(keep)));
                 }
                 _ => {
-                    set(r, "status", text("dismissed"));
-                    set(r, "resolved", text("dismissed"));
+                    let (status, resolved) = match (stale, action) {
+                        (true, _) => ("done", "decided"),
+                        (false, "accept") => ("done", "accepted"),
+                        _ => ("dismissed", "dismissed"),
+                    };
+                    set(r, "status", text(status));
+                    set(r, "resolved", text(resolved));
                 }
             }
             set(r, "acted_at", text(&stamp));
@@ -532,13 +621,17 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 ),
                 (text("popups"), Canon::List(popups)),
             ]);
-            ctx.store().write_json_if_changed(&path, &state).ok()?;
-            Some(Ok(()))
+            let saved = ctx.store().write_json_if_changed(&path, &state);
+            Some(match saved {
+                Err(_) => Err((500, "the notification could not be saved; open Notifications and check its current state".into())),
+                Ok(_) if stale => Err((400, format!("{nid}: the suggestion is already decided in the inbox; nothing changed"))),
+                Ok(_) => Ok(()),
+            })
         },
     )
     .ok()??;
-    if let Err(message) = outcome {
-        return Some(Err((400, message)));
+    if let Err(failure) = outcome {
+        return Some(Err(failure));
     }
     emit(
         ctx,
@@ -550,6 +643,75 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
         None => Err((
             500,
             "the notification changed, but its view did not build".into(),
+        )),
+    })
+}
+
+/// A native inbox decision. True means the inbox already held a decision.
+fn decide_notice(
+    ctx: &Context,
+    stamp: &str,
+    id: &str,
+    action: &str,
+) -> Option<Result<bool, (u16, String)>> {
+    let action = if action == "accept" {
+        inbox::Action::Accept
+    } else {
+        inbox::Action::Dismiss
+    };
+    let store = ctx.store();
+    let mut stale = false;
+    let check = |item: Option<&Canon>| {
+        let status = item.and_then(|item| inbox::cstr(item, "status"));
+        if status != Some("open") {
+            stale = true;
+            return Err(inbox::Stop::Refuse(
+                "a suggestion already decided in the inbox",
+            ));
+        }
+        // The UI can approve a goal, which the terminal decision does not apply.
+        if action == inbox::Action::Accept
+            && item.and_then(|item| inbox::cstr(item, "kind")) == Some("goal")
+        {
+            return Err(inbox::Stop::Refuse("a suggestion approving a goal"));
+        }
+        Ok(())
+    };
+    let decision = inbox::decide_checked(&store, &ctx.root, stamp, id, action, check);
+    if stale {
+        return Some(Ok(true));
+    }
+    let mut plan = match decision {
+        Ok(plan) => plan,
+        Err(inbox::Stop::Raise {
+            class: "InboxError",
+            message,
+        }) => {
+            return Some(Err((400, message)));
+        }
+        Err(_) => return None,
+    };
+    let committed = plan
+        .commit(&mut |event| {
+            let fields = event
+                .fields
+                .iter()
+                .map(|(key, value)| {
+                    let value = match value {
+                        inbox::Field::Text(value) => text(value),
+                        inbox::Field::Int(value) => Canon::Int((*value as u64).into()),
+                    };
+                    (*key, value)
+                })
+                .collect();
+            emit(ctx, event.name, fields);
+        })
+        .ok()?;
+    Some(match committed {
+        Ok(()) => Ok(false),
+        Err(_) => Err((
+            500,
+            "the inbox update could not finish; check Today before you retry".into(),
         )),
     })
 }

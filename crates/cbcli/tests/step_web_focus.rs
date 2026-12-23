@@ -242,6 +242,18 @@ fn the_focus_blocks_answer_as_python() {
         }
         std::env::set_var("CAREERBREW_NOW", PINS[0].1);
         match name {
+            "focus-empty" => {
+                // The removed plugin left a saved name and an empty lock.
+                let settings = "selected_team: synthetic\n";
+                std::fs::write(home.data.join("settings.yaml"), settings).unwrap();
+                std::fs::write(home.data.join("plugins.lock.json"), "{\"plugins\": {}}\n").unwrap();
+                let python = include_str!("fixtures/web_focus_removed_team.json").trim_end();
+                assert_eq!(native("quarter").as_deref(), Some(python));
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join("settings.yaml")).unwrap(),
+                    settings
+                );
+            }
             "focus-filled" => {
                 // 7 of zeta's and alpha's sources are stale tracked ones.
                 let stale = native("stale").unwrap();
@@ -250,7 +262,7 @@ fn the_focus_blocks_answer_as_python() {
                     &home,
                     "quarter",
                     "settings.yaml",
-                    "selected_team: synthetic\n",
+                    "selected_team: [synthetic]\n",
                 );
                 forwards(&home, "year", "settings.yaml", "ladder: missing\n");
                 forwards(

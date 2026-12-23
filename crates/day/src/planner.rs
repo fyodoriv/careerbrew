@@ -640,12 +640,21 @@ impl Planner {
 
     /// `planner._reason(t, gp)`.
     pub fn reason(&self, r: &Ranked) -> String {
+        self.reason_text(r, true)
+    }
+
+    /// Fallback tasks outside the saved plan omit the promotion gaps.
+    pub fn fallback_reason(&self, r: &Ranked) -> String {
+        self.reason_text(r, false)
+    }
+
+    fn reason_text(&self, r: &Ranked, include_gaps: bool) -> String {
         let t = &self.tasks[r.task];
         let mut bits = Vec::new();
         if let Some(due) = &t.due {
             bits.push(format!("due {due}"));
         }
-        if r.promo_bonus != 0.0 {
+        if include_gaps && r.promo_bonus != 0.0 {
             let gaps: Vec<&str> = t
                 .competencies
                 .iter()

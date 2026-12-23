@@ -5,25 +5,13 @@
 //! handler. A view reads every input it needs before it creates a file.
 //!
 //! Served now:
-//! - `GET /api/overview`: the machine role, no installed plugin, and the
-//!   watcher (`watch.status()`): its stored state and reloads, the lock
-//!   probe (it creates `day/watch.lock`, as Python does) and today's result
-//!   counts by kind. A plugin lock file, an odd stored shape or a result
-//!   row with a kind that is not text keeps Python.
-//! - `GET /api/daylog/<YYYY-MM-DD>`: a kept day log, 404 for a day with no
-//!   log, 400 for a day Python's `date.fromisoformat` refuses. Other ISO
-//!   forms (`20261120`, `2026-W47-5`) and an escaped path keep Python.
-//! - `GET /api/daylog` (#1368): see `daylog_get`.
-//!
-//! - `GET /api/inbox` (#1255): `inbox.view()` from `careerbrew_day::inbox`,
-//!   with no installed plugin.
-//!
-//! Still Python: `/api/today`, `/api/week` and every inbox decision (it
-//! answers with the rebuilt day log).
+//! Overview reads installed plugin metadata, and Inbox uses the shared
+//! proposal reader. Saved day links accept Python's calendar and ISO week dates.
 use crate::json::{self, J};
 use crate::reads::Answer;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
+use chrono::{Datelike, NaiveDate, Weekday};
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -184,9 +172,6 @@ fn watcher_running(ctx: &Context) -> Option<bool> {
 
 /// `server.inbox_view()`.
 pub fn inbox_get(ctx: &Context) -> Option<J> {
-    if ctx.root.join("plugins.lock.json").exists() {
-        return None;
-    }
     let now = crate::token::local_now(ctx).with_timezone(&chrono::Utc);
     let view = careerbrew_day::inbox::view(&ctx.store(), &ctx.root, now).ok()?;
     crate::views::canon_to_j(&view)
@@ -194,9 +179,23 @@ pub fn inbox_get(ctx: &Context) -> Option<J> {
 
 /// `server.overview()`.
 pub fn overview_get(ctx: &Context) -> Option<J> {
-    if ctx.root.join("plugins.lock.json").exists() {
-        return None;
-    }
+    let mut installed = careerbrew_setup::plugins::installed_in(ctx, true).ok()?;
+    installed.sort_by(|a, b| a.name.cmp(&b.name));
+    let plugins = installed
+        .into_iter()
+        .map(|plugin| {
+            let field = |name| {
+                crate::views::canon_to_j(&careerbrew_setup::value::to_canon(
+                    plugin.entry.get(name).unwrap_or(&serde_json::Value::Null),
+                ))
+            };
+            Some(json::obj(vec![
+                ("name", json::s(plugin.entry.get("name")?.as_str()?)),
+                ("version", field("version")?),
+                ("extends", field("extends")?),
+            ]))
+        })
+        .collect::<Option<Vec<_>>>()?;
     let (state, reloads) = watch_state(ctx)?;
     let today = result_counts(ctx)?;
     let cursors = ctx.root.join("day").join("cursors.json");
@@ -207,7 +206,7 @@ pub fn overview_get(ctx: &Context) -> Option<J> {
     let running = watcher_running(ctx)?;
     Some(json::obj(vec![
         ("role", role),
-        ("plugins", J::List(Vec::new())),
+        ("plugins", J::List(plugins)),
         (
             "watcher",
             json::obj(vec![
@@ -222,20 +221,28 @@ pub fn overview_get(ctx: &Context) -> Option<J> {
 
 // ---------- /api/daylog ----------
 
-/// `daylog_view()`, today's log rebuilt. The planner loader is in the CLI, so
-/// the `careerbrew-native` beside this binary builds it. None (no such binary,
-/// or it refuses) hands the request to Python.
-pub(crate) fn daylog_get(ctx: &Context) -> Option<Vec<u8>> {
+/// The CLI beside this binary holds the planner. Only its clean refusal
+/// forwards. A failed or lost answer can follow a saved file.
+pub(crate) fn daylog_get(ctx: &Context) -> Option<Result<Vec<u8>, (u16, String)>> {
     let native = std::env::current_exe()
         .ok()?
         .with_file_name("careerbrew-native");
-    let out = std::process::Command::new(native)
+    let child = std::process::Command::new(native)
         .arg("__web-daylog")
         .env("CAREERBREW_HOME", &ctx.root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
-    out.status.success().then_some(out.stdout)
+    match child.wait_with_output() {
+        Ok(out) if out.status.success() => Some(Ok(out.stdout)),
+        Ok(out) if out.status.code() == Some(64) => None,
+        _ => Some(Err((
+            500,
+            "the rebuild did not finish; check the day log before you retry".into(),
+        ))),
+    }
 }
 
 /// `POST /api/inbox/*` and `/api/inbox-group/*`, by the `careerbrew-native`
@@ -303,34 +310,66 @@ pub fn inbox_answer(out: std::io::Result<std::process::Output>) -> Option<Answer
 
 const BAD_DAY: &str = "use a date like 2026-10-20";
 
-/// `daylog_view(day)` for one kept day.
-pub fn daylog_day_get(ctx: &Context, day: &str) -> Option<Answer> {
-    if day.is_empty() || day.contains('%') {
-        return None;
-    }
-    let bad = || Some(Err((400, BAD_DAY.to_owned())));
-    // `date.fromisoformat` reads only digits, `W` and `-`.
+/// The calendar and week forms accepted by Python's `date.fromisoformat`.
+fn iso_day(day: &str) -> Option<NaiveDate> {
     if !day
-        .chars()
-        .all(|c| c.is_ascii_digit() || c == 'W' || c == '-')
+        .bytes()
+        .all(|c| c.is_ascii_digit() || matches!(c, b'W' | b'-'))
     {
-        return bad();
-    }
-    let b = day.as_bytes();
-    let shaped = b.len() == 10
-        && b[4] == b'-'
-        && b[7] == b'-'
-        && b.iter()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
-    if !shaped {
         return None;
     }
-    match chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") {
-        Ok(d) if chrono::Datelike::year(&d) >= 1 => {}
-        _ => return bad(),
+    let date = match day.as_bytes() {
+        [_, _, _, _, b'-', _, _, b'-', _, _]
+            if day
+                .bytes()
+                .enumerate()
+                .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) =>
+        {
+            NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?
+        }
+        [_, _, _, _, b'-', b'W', _, _] | [_, _, _, _, b'-', b'W', _, _, b'-', _] => {
+            week_day(&day[..4], &day[6..8], day.get(9..))?
+        }
+        [_, _, _, _, b'W', _, _] | [_, _, _, _, b'W', _, _, _] => week_day(
+            &day[..4],
+            &day[5..7],
+            day.get(7..).filter(|s| !s.is_empty()),
+        )?,
+        bytes if bytes.len() == 8 && bytes.iter().all(u8::is_ascii_digit) => {
+            NaiveDate::parse_from_str(day, "%Y%m%d").ok()?
+        }
+        _ => return None,
+    };
+    (1..=9999).contains(&date.year()).then_some(date)
+}
+
+fn week_day(year: &str, week: &str, day: Option<&str>) -> Option<NaiveDate> {
+    if !year.bytes().chain(week.bytes()).all(|b| b.is_ascii_digit()) {
+        return None;
     }
-    let path = day_dir(ctx)?.join(format!("log-{day}.md"));
+    let year = year.parse::<i32>().ok()?;
+    if year == 0 {
+        return None;
+    }
+    let week = week.parse::<u32>().ok()?;
+    let day = day.unwrap_or("1").parse::<u32>().ok()?;
+    let weekday = Weekday::try_from(day.checked_sub(1)? as u8).ok()?;
+    NaiveDate::from_isoywd_opt(year, week, weekday)
+}
+
+/// `daylog_view(day)` preserves the decoded label and reads the canonical filename.
+pub fn daylog_day_get(ctx: &Context, day: &str) -> Option<Answer> {
+    if day.is_empty() {
+        return Some(
+            daylog_get(ctx)?.map(|body| J::Raw(String::from_utf8_lossy(&body).into_owned())),
+        );
+    }
+    let Some((day, date)) =
+        crate::acts::unquote(day).and_then(|day| iso_day(&day).map(|date| (day, date)))
+    else {
+        return Some(Err((400, BAD_DAY.to_owned())));
+    };
+    let path = day_dir(ctx)?.join(format!("log-{date}.md"));
     match ctx.store().read_text(&path, None, true).ok()? {
         None => Some(Err((404, format!("no log kept for {day}")))),
         Some(text) => Some(Ok(json::obj(vec![

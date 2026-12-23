@@ -210,7 +210,6 @@ fn a_proxy_or_a_host_policy_is_handed_over() {
 
 #[test]
 fn what_python_must_do_is_handed_over() {
-    let ranked = "pm_slack: '#synthetic'\nproject_priority: [synthetic]\n";
     let unset = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_OTHER'}\n";
     let number = "connectors:\n- {kind: slack, token: 5}\n";
     let sources = "sources:\n- {kind: slack, token: 'env:CB_SYNTH_OTHER'}\n";
@@ -228,8 +227,6 @@ fn what_python_must_do_is_handed_over() {
             "update\u{200d}1",
         ),
         (Some(("plugins.lock.json", "{}")), "update"),
-        (Some(("work/projects.yaml", "projects: {}\n")), "update"),
-        (Some(("settings.yaml", ranked)), "update"),
         (Some(("settings.yaml", "pm_slack: 5\n")), "update"),
         (Some(("settings.yaml", "pm_slack: \"\\x1f\"\n")), "update"),
         (Some(("work/connectors.yaml", unset)), "update"),
@@ -250,6 +247,121 @@ fn what_python_must_do_is_handed_over() {
             None,
             "{extra:?} {text:?}"
         );
+    }
+}
+
+#[test]
+fn configured_plugin_and_ranked_project_choose_the_expected_slack_source() {
+    let dir = home([
+        (".plaintext", ""),
+        (
+            "settings.yaml",
+            "pm_slack: '#synthetic'\nproject_priority: ['Synthetic=PLAN-*']\n",
+        ),
+        ("work/projects.yaml", "projects: {}\n"),
+        (
+            "plugins.lock.json",
+            r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+        ),
+        (
+            "plugins/sample/careerbrew-plugin.yaml",
+            "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n",
+        ),
+        ("plugins/sample/sources.yaml", SLACK),
+    ]);
+    let text = "Shipped [PLAN-3](https://example.com/browse/PLAN-3) after NOTE-9 review";
+    let body = json!({"text": text, "to": "#synthetic"});
+    at(dir.path(), "2026-11-20T10:00", |ctx| {
+        let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+            .expect("native PM route")
+            .expect("valid destination and linked content");
+        assert_eq!(message.token, "synthetic");
+        let body: Value = serde_json::from_str(&message.body).unwrap();
+        assert_eq!(body, json!({"text": text, "channel": "#synthetic"}));
+    });
+}
+
+#[test]
+fn a_friday_slack_send_uses_team_work_days_for_tomorrow() {
+    for (personal, due) in [
+        ("", "2026-11-21"),
+        ("work_days: [0, 1, 2, 3, 4]\n", "2026-11-23"),
+    ] {
+        let settings = format!("pm_slack: '#synthetic'\nselected_team: sample\n{personal}");
+        let dir = home([
+            (".plaintext", ""),
+            ("settings.yaml", settings.as_str()),
+            ("work/connectors.yaml", SLACK),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0","origin":"plugin:sample"}}}"#,
+            ),
+            (
+                "plugins/sample/careerbrew-plugin.yaml",
+                "name: sample\nversion: 1.0.0\nteam_settings: teams.yaml\n",
+            ),
+            (
+                "plugins/sample/teams.yaml",
+                "sample: {work_days: [0, 1, 2, 3, 4, 5]}\n",
+            ),
+        ]);
+        let body = json!({"text": "Tomorrow:\n- Review the plan", "to": "#synthetic"});
+        at(dir.path(), "2026-11-20T10:00", |ctx| {
+            let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+                .expect("native PM send")
+                .expect("valid destination");
+            deliver(ctx, &message, &mut |_, _, _| Ok(br#"{"ok":true}"#.to_vec()))
+                .expect("sent through the fake Slack transport");
+        });
+        let projects = std::fs::read_to_string(dir.path().join("work/projects.yaml")).unwrap();
+        let projects = careerbrew_vault::json_yaml::yaml_read(&projects).unwrap();
+        let projects = careerbrew_setup::value::from_canon(&projects);
+        let promise = projects["projects"]
+            .as_object()
+            .unwrap()
+            .values()
+            .find(|project| project["title"] == "Review the plan")
+            .expect("saved promise");
+        assert_eq!(promise["promise"]["due"], due);
+    }
+}
+
+#[test]
+fn an_unavailable_delivery_record_refuses_without_a_send_or_write() {
+    for file in [
+        "day/pm-sending-2026-11-20.json",
+        "day/pm-sending-2026-11-19.json",
+    ] {
+        let dir = home([
+            (".plaintext", ""),
+            ("settings.yaml", SETTINGS),
+            ("work/connectors.yaml", SLACK),
+        ]);
+        let first = if file.contains("2026-11-19") {
+            "2026-11-19T23:59"
+        } else {
+            "2026-11-20T09:59"
+        };
+        let mut calls = 0;
+        assert_eq!(post_once(dir.path(), first, &mut calls).0, 200);
+        let path = dir.path().join(file);
+        let saved = std::fs::read(&path).unwrap();
+        std::fs::write(&path, r#"{"synthetic": "incomplete"}"#).unwrap();
+        let mut before = Map::new();
+        files(dir.path(), dir.path(), &mut before);
+        let prior_events = events(dir.path());
+
+        let (status, message) = post_once(dir.path(), "2026-11-20T10:00", &mut calls);
+        assert_eq!(status, 503);
+        assert!(message.contains("PM delivery record"), "{message}");
+        let mut after = Map::new();
+        files(dir.path(), dir.path(), &mut after);
+        assert_eq!(after, before);
+        assert_eq!(events(dir.path()), prior_events);
+
+        std::fs::write(&path, saved).unwrap();
+        assert_eq!(post_once(dir.path(), "2026-11-20T10:01", &mut calls).0, 409);
+        assert_eq!(calls, 1);
     }
 }
 
