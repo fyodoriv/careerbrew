@@ -8332,9 +8332,8 @@ one needs the checkout's Python; the usual second run (a running watcher, a
 tracked server that answers) needs none. Python still runs: the refresh
 (`watch.run_cycle`: the feed, evidence, memory, calendar, mail and changes
 sources, then the inbox, the log, PM learning and notifications), so a plain
-`careerbrew` with no flags still hands over; an expired or adopted token; a
-program on the port; a slow tracked server; and no checkout Python for a
-child. A server it started that exits or does not answer in 20 s prints
+`careerbrew` with no flags still hands over; an adopted token; and no checkout
+Python for a child. A server it started that exits or does not answer in 20 s prints
 Python's `error: the web app did not start ...` line (exit 2, a `cli.error`
 row); every other refusal is checked before the first write, and a write
 that fails after it ends the run (exit 1, a `cli.error` row) instead of
@@ -12212,8 +12211,31 @@ A read error or concurrent edit keeps the reference for a later attempt.
 
 `notify open <id>` is native. It is what a pop-up click runs.
 It marks the notification read, records `notify.act`, and opens `#/notifications/<id>`.
-The web app starts before the mark, so a server that cannot start leaves the notification unread for Python.
+The web app starts before the mark, so a hand-over leaves the mark to Python.
+A web app that fails to start still leaves the notification read, as in Python.
+A second start waits for `day/web.lock`, as in Python, so two starts at once make one token.
 An id the store does not hold, or a row with an unexpected shape, hands over before any write.
+The printed id is redacted like every printed line.
+A `BROWSER` entry with `%s` is a command line with arguments, as in Python.
+
+#### An expired web token (#1499)
+
+The native `open`, `notify open` and `start` renew a token past `web_token_max_days`, with the same file and the same `web.token` event (`age`) as Python.
+They did hand over to Python, which cannot start the Rust server.
+With a tracked server of the other kind, an expired token still hands over before any write: no ping can prove the switch.
+
+#### A held web port (#1499)
+
+The native CLI stops a careerbrew server that nothing tracks, as `server.stop_untracked` does.
+It stops it only when it belongs to this user, its command line is a careerbrew `serve`, and it answers as one.
+For any other program it prints Python's message and exits 2.
+A foreground `serve` stops nothing, as in Python.
+
+#### A slow tracked web server (#1499)
+
+While the tracked server still listens, the native CLI waits up to 10 s for its answer, as Python does.
+After that it stops that server and starts a new one.
+If `serve_port` changed, it stops the old server too.
 `cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.
 
 ## A day plan with a task list (#1710)
