@@ -10476,7 +10476,7 @@ An Outlook source in `work/sources.yaml` or `work/connectors.yaml` is a calendar
 `work focus` now answers natively on a home that `init` made.
 The home guard of the `rust28c` step accepts `mail.yaml` and `work/sources.yaml` for this command, because the focus horizons read neither.
 The census moves `work.focus` in the `init` home to native (1 row).
-The plugin home and terminal output still use Python.
+Terminal output is served since #1634 (below).
 
 - **Hypothesis**: the two files do not change what `work focus` prints.
 - **Measurement**: `step_rust28c_focus` on hosted Linux.
@@ -10543,6 +10543,19 @@ Two spellings together still go to Python because declaration order can
 change the result. The failed sign-in case checks the message and the
 blocked list on the next plan. The synthetic home has no MCP configuration.
 Linux emits no MCP rows.
+
+## `work focus` on a terminal (#1634)
+
+On the owner's terminal `work focus` prints each horizon's title and why, as Python does.
+The same homes are served as on a pipe.
+It hands over with a plugin, a stdout that is not UTF-8, `CAREERBREW_EXTRA_KNOWLEDGE`, or a kept gate or study block with no title.
+`day pm-grade` and `day send` still hand over on a terminal.
+
+- **Hypothesis**: the native planner and ladder hold every number that Python's reason lines print.
+- **Measurement**: `step_focus_terminal` on hosted Linux, which compares live Python with native on a terminal.
+- **Success**: 1 census row (`work.focus`, `tty`) moves to native with 0 bytes different.
+- **Pivot**: any difference after two fix rounds. Then keep the terminal form in Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## The first day end of a day (#1401)
 

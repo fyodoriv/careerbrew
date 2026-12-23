@@ -26,6 +26,8 @@ pub struct Build {
     pub today_first: Option<String>,
     /// This week's first item: id and title.
     pub week_first: Option<(String, String)>,
+    /// The day that item is planned on.
+    pub week_day: Option<i64>,
     /// This month's first item, by ranked index.
     pub month_first: Option<usize>,
     /// This quarter's first item: competency id and title.
@@ -153,6 +155,7 @@ pub fn build(
     let today_first = used.first().cloned();
     // This week: the week plan from now, minus Today's items, three at most.
     let mut week_first = None;
+    let mut week_day = None;
     let mut week_count = 0;
     for (d, built) in (day..).zip(planner.week_built(day, now, 7)) {
         let titles = built
@@ -170,6 +173,7 @@ pub fn build(
                 continue;
             }
             week_count += 1;
+            week_day.get_or_insert(d);
             week_first.get_or_insert_with(|| (id.clone(), title.to_string()));
             used.push(id);
         }
@@ -190,6 +194,7 @@ pub fn build(
         today_n: today.len(),
         today_first,
         week_first,
+        week_day,
         month_first,
         quarter_first: ladder.quarter,
         year_first: ladder.year,
