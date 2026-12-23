@@ -444,3 +444,12 @@ fn queued_promise_close(home: &Home) {
     });
     assert_eq!(std::fs::read_to_string(path).unwrap(), replacement);
 }
+
+#[test]
+fn review_reply_with_a_trailing_space_joins_the_same_thread() {
+    let ask = json!({"url":"https://example.com/synthetic/repo/pull/7"});
+    let reply = json!({"url":"https://example.com/synthetic/repo/pull/7 "});
+    let thread = |row: &Value| careerbrew_feed::feed::thread_key(row, &[]);
+    assert_eq!(thread(&ask), "link:example.com/synthetic/repo/pull/7");
+    assert_eq!(thread(&reply), thread(&ask));
+}
