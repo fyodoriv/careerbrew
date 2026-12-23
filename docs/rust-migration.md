@@ -4077,6 +4077,10 @@ for 08:00 UTC on November 20, even on a UTC runner.
 
 #### Reading a linked sealed results log (#1608, #303)
 
+The Python fallback reads result logs with key creation off (#1623).
+The same reader covers compact dates, links to individual logs and `day watch status`.
+The hosted terminal comparison checks the launcher and forced Python with a missing key and with the original key.
+
 The reader checks linked settings without creating a key before it sets the clock.
 The native reader checks and parses the same log bytes. A linked day folder
 can be missing from the vault's scan for sealed files. With a missing key

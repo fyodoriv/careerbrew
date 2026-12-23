@@ -1893,19 +1893,18 @@ fn linked_settings_cannot_create_a_key_during_clock_setup() {
     linked_results(true);
 }
 
-fn linked_results(linked_settings: bool) {
-    use std::{fs, os::unix::fs::symlink, path::Path};
+fn linked_home(disk: &std::path::Path, linked_settings: bool, link_log: bool) -> Home {
+    use std::{fs, os::unix::fs::symlink};
 
     strict(NOW);
     // Keep all sealed files outside the scanned tree. A regular sealed
     // file gives the key provider a separate reason to refuse.
-    let disk = tempfile::tempdir().unwrap();
-    let original = disk.path().join("original.key");
-    let folder = disk.path().join("results");
+    let original = disk.join("original.key");
+    let folder = disk.join("results");
     fs::create_dir(&folder).unwrap();
     let log = folder.join("2026-11-20.jsonl");
-    let settings = disk.path().join("settings.yaml");
-    let mut home = prepare_step(
+    let settings = disk.join("settings.yaml");
+    prepare_step(
         &Setup {
             id: "linked-results",
             cli: &[],
@@ -1917,7 +1916,13 @@ fn linked_results(linked_settings: bool) {
             let key = careerbrew_vault::synthetic::key_for_data(&h.data, &original, true).unwrap();
             let sealed = careerbrew_vault::seal(&key, RESULTS.as_bytes()).unwrap();
             fs::write(&log, sealed).unwrap();
-            symlink(&folder, h.data.join("day")).unwrap();
+            let day = h.data.join("day");
+            if link_log {
+                fs::create_dir(&day).unwrap();
+                symlink(&log, day.join("2026-11-20.jsonl")).unwrap();
+            } else {
+                symlink(&folder, day).unwrap();
+            }
             let zone = b"timezone: Etc/UTC\n";
             if linked_settings {
                 fs::write(&settings, careerbrew_vault::seal(&key, zone).unwrap()).unwrap();
@@ -1926,7 +1931,15 @@ fn linked_results(linked_settings: bool) {
                 fs::write(h.data.join("settings.yaml"), zone).unwrap();
             }
         },
-    );
+    )
+}
+
+fn linked_results(linked_settings: bool) {
+    use std::{fs, path::Path};
+    let disk = tempfile::tempdir().unwrap();
+    let original = disk.path().join("original.key");
+    let log = disk.path().join("results/2026-11-20.jsonl");
+    let mut home = linked_home(disk.path(), linked_settings, false);
     let original_settings = fs::read(home.data.join("settings.yaml")).unwrap();
     let before = fs::read(&log).unwrap();
     let args = ["day", "results", "--date", "2026-11-20", "--show"];
@@ -1945,4 +1958,47 @@ fn linked_results(linked_settings: bool) {
     assert!(!Path::new(&home.key).exists());
     assert!(fs::read(&log).unwrap() == before);
     assert!(fs::read(home.data.join("settings.yaml")).unwrap() == original_settings);
+}
+
+#[test]
+fn python_day_readers_never_create_a_key_for_a_linked_log() {
+    use std::{fs, path::Path};
+    for (link_log, args) in [
+        (
+            false,
+            &["day", "results", "--date", "20261120", "--show"][..],
+        ),
+        (
+            true,
+            &["day", "results", "--date", "2026-11-20", "--show"][..],
+        ),
+        (false, &["day", "watch", "status"][..]),
+    ] {
+        let disk = tempfile::tempdir().unwrap();
+        let mut home = linked_home(disk.path(), false, link_log);
+        let log = disk.path().join("results/2026-11-20.jsonl");
+        let original = disk.path().join("original.key");
+        let before = fs::read(&log).unwrap();
+        for side in [Side::Python, Side::Console] {
+            let seen = observe_tty(&home, args, &side);
+            assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
+            assert_eq!(seen.code, Some(2), "{args:?}");
+            assert!(seen.stdout.contains("restore"), "{args:?}");
+            assert!(!seen.stdout.contains("Synthetic"));
+            assert!(fs::read(&log).unwrap() == before);
+        }
+        with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
+        for side in [Side::Python, Side::Console] {
+            let seen = observe_tty(&home, args, &side);
+            assert_eq!(seen.code, Some(0), "{args:?}");
+            let expected = if args[1] == "watch" {
+                "today: pr=2"
+            } else {
+                "Synthetic one"
+            };
+            assert!(seen.stdout.contains(expected), "{args:?}");
+            assert!(!Path::new(&home.key).exists());
+            assert!(fs::read(&log).unwrap() == before);
+        }
+    }
 }
