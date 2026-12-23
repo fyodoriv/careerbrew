@@ -58,7 +58,8 @@ pub fn scan_graph(
     let token = crate::transport::outlook_bearer(transport, account, allowed)?;
     let headers = [("Authorization", format!("Bearer {token}"))];
     let url = format!("{api}/me/mailFolders/inbox/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top={MAIL_PAGE_SIZE}&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}");
-    scan_graph_pages(&origin, url, |url| {
+    let account_name = account["name"].as_str().unwrap_or("graph");
+    scan_graph_pages(&origin, url, account_name, |url| {
         transport.get_json(url, &headers, allowed)
     })
 }
@@ -66,6 +67,7 @@ pub fn scan_graph(
 fn scan_graph_pages(
     origin: &crate::http::Url,
     mut url: String,
+    account_name: &str,
     mut fetch: impl FnMut(&str) -> Result<Value>,
 ) -> Result<MailboxRead> {
     let mut messages = Vec::new();
@@ -82,7 +84,7 @@ fn scan_graph_pages(
                 sender: text(field(&row["from"]["emailAddress"], "address")).to_lowercase(),
                 subject: text(field(row, "subject")),
                 received: text(field(row, "receivedDateTime")),
-                account: account["name"].as_str().unwrap_or("graph").to_owned(),
+                account: account_name.to_owned(),
             });
         }
         let Some(next) = data["@odata.nextLink"]
@@ -496,7 +498,7 @@ mod tests {
         let first = "https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages";
         let origin = crate::http::parse_url(first).unwrap();
         let mut requests = 0;
-        let result = scan_graph_pages(&origin, first.into(), |url| {
+        let result = scan_graph_pages(&origin, first.into(), "synthetic", |url| {
             requests += 1;
             assert_eq!(url, first);
             Ok(json!({
