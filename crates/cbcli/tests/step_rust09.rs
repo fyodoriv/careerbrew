@@ -1469,10 +1469,10 @@ fn feed_pull_reads_a_plugin_outlook_device_source_like_python() {
     // Keep file bytes and the relative order of every other event exact.
     let observe_mixed = |side: &Side| {
         let mut result = observe(&h, &["work", "feed", "pull"], side);
-        let (mut connectors, rest): (Vec<_>, Vec<_>) = result
-            .events
-            .into_iter()
-            .partition(|row| row.contains(r#""event": "connector.feed""#));
+        let (mut connectors, rest): (Vec<_>, Vec<_>) = result.events.into_iter().partition(|row| {
+            row.split(';')
+                .any(|field| field == r#"event": "connector.feed""#)
+        });
         assert_eq!(connectors.len(), 2, "{connectors:?}");
         connectors.sort();
         result.events = connectors.into_iter().chain(rest).collect();
