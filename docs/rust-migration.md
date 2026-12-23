@@ -12268,6 +12268,7 @@ Today. A saved rank such as `sync**` still applies to matching tasks.
 Work displays a legacy single task link without rewriting the task. The
 link also counts when Work checks which project rank applies.
 Standup reads saved timestamps with a UTC suffix and fractional seconds.
+The live feed review keeps those fractions in the saved time, age and expiry.
 Team defaults set the Standup days, window and project ranks when the user
 has not saved personal values for those settings.
 
@@ -12278,7 +12279,8 @@ Group actions skip members already decided while the request waited.
 The inbox reads the decision clock under the lock, including decisions
 started in Notifications.
 An inbox source suggestion can be accepted after the project already has
-that source. The lock check leaves the project record as it is.
+that source. The day-log preflight skips open source proposals when it
+reads questions. The lock check leaves the project record as it is.
 An empty lock left after the last plugin was removed allows the day log
 to rebuild without the plugin folder.
 
