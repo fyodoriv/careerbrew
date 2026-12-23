@@ -505,3 +505,36 @@ fn release_reply_follows_the_latest_deploy_and_preserves_approval() {
         }
     }
 }
+
+#[test]
+fn live_sessions_with_handoffs_still_count_at_the_cap() {
+    let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let (root, _restore) = sealed_home(scratch.path());
+    careerbrew_sessions::set_setting(&root, "work_session_cap", 13).unwrap();
+    for number in 1..=14 {
+        let project = format!("sample-{number}");
+        careerbrew_projects::projects::add(&root, &project, Default::default()).unwrap();
+        if number <= 13 {
+            let id = format!("session-{number}");
+            assert_eq!(
+                sessions::open_session(&root, &project, &id).unwrap()["id"],
+                id
+            );
+        }
+    }
+
+    sessions::write_handoff(&root, "session-1", "Continue the sample tomorrow", "").unwrap();
+    let before = sessions::load(&root).unwrap();
+    let refused = sessions::open_session(&root, "sample-14", "session-14").unwrap_err();
+    assert!(
+        refused.message.contains("13 of 13 sessions are live"),
+        "{refused}"
+    );
+    assert_eq!(sessions::load(&root).unwrap(), before);
+    sessions::end(&root, "session-1", false).unwrap();
+    assert_eq!(
+        sessions::open_session(&root, "sample-14", "session-14").unwrap()["id"],
+        "session-14"
+    );
+}
