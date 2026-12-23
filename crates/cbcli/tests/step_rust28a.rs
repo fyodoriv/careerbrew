@@ -947,19 +947,20 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
 }
 
 /// Holds the port and gives every request one fixed answer. `tail` ends its
-/// command line.
-const HOLDER: &str = "
-import socket, sys
-s = socket.socket()
-s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-s.bind(('127.0.0.1', int(sys.argv[1])))
-s.listen()
-while True:
-    c = s.accept()[0]
-    c.recv(4096)
-    c.sendall(('HTTP/1.1 ' + sys.argv[2]).replace('|', chr(13) + chr(10)).encode())
-    c.close()
-";
+/// command line. Perl: replay allows no Python process.
+const HOLDER: &str = r#"
+use IO::Socket::INET;
+my $s = IO::Socket::INET->new(
+    LocalAddr => "127.0.0.1", LocalPort => shift, Listen => 5, ReuseAddr => 1
+) or die;
+my $answer = shift;
+$answer =~ s/\|/\r\n/g;
+while (my $c = $s->accept) {
+    sysread($c, my $request, 4096);
+    print $c "HTTP/1.1 $answer";
+    close $c;
+}
+"#;
 
 /// Both checks must pass before a stop: a careerbrew command line alone and
 /// careerbrew's ping answer alone each leave the program running.
@@ -976,8 +977,8 @@ fn open_stops_nothing_that_only_looks_half_like_careerbrew() {
         let setting =
             Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
         let mut holder = Child(
-            Command::new("/usr/bin/python3")
-                .args(["-c", HOLDER, &port.to_string(), answer])
+            Command::new("/usr/bin/perl")
+                .args(["-e", HOLDER, &port.to_string(), answer])
                 .args(tail)
                 .spawn()
                 .unwrap(),
