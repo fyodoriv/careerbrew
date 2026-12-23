@@ -31,6 +31,14 @@ fn s(text: &str) -> Canon {
     Canon::Str(text.to_owned())
 }
 
+/// Match the UTC timestamp written by Python's local plugin installer.
+pub(super) fn install_stamp() -> String {
+    careerbrew_feed::now()
+        .with_timezone(&chrono::Utc)
+        .format("%Y-%m-%dT%H:%M:%S+00:00")
+        .to_string()
+}
+
 /// True when nothing is at `path` (a dangling link counts as something).
 fn absent(path: &Path) -> bool {
     matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
@@ -317,10 +325,7 @@ impl Prepared {
                 .ok()?;
         }
         let tree_sha = careerbrew_setup::plugins::tree_hash(&dest).ok()?;
-        let now = careerbrew_feed::now()
-            .with_timezone(&chrono::Utc)
-            .format("%Y-%m-%dT%H:%M:%S+00:00")
-            .to_string();
+        let now = install_stamp();
         let entry = Canon::Map(vec![
             (s("name"), s(&self.name)),
             (s("version"), s(&self.version)),

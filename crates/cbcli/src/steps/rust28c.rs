@@ -41,14 +41,19 @@
 //! - `day pm-grade --record` would record a line as evidence;
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
-//! - plugin policy grants business reading, or `day send` prints to a
-//!   terminal; both forms can show business text. On a terminal `work focus`
+//! - plugin policy grants business reading, for `work focus` and
+//!   `day pm-grade`: both can show business text. On a terminal `work focus`
 //!   serves with no plugin and UTF-8 output (`rust28c_shown.rs`, #1634), and
-//!   `day pm-grade` serves the owner's view unless a team sets defaults;
+//!   `day pm-grade` serves the owner's view unless a team sets defaults, as
+//!   `day send` does;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
-//! - `day send --yes` (posts to Slack).
+//! - `day send --yes`, when the web route's send decision
+//!   (`careerbrew_web::pm_send`) would hand over or refuse, or the update is
+//!   already marked as sent;
+//! - on the owner's view, `day send` with an unlinked reference, or a preview
+//!   with a content check.
 //!
 //! Since rust-29g (#452, `rust29g_real.rs`) these three commands also
 //! serve the inbox's dismissed items and signal resets (the questions'
@@ -115,6 +120,9 @@ const COMPETENCIES: &[(&str, &str)] = &[
 /// The draft `pm_report` builds when nothing is recorded.
 const EMPTY_DRAFT: &str = "Nothing recorded yet.";
 
+const NOT_YET: &str =
+    "not sent: add --yes to post it to Slack (agents: only after the user says yes)";
+
 const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
@@ -125,19 +133,20 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The owner's terminal gets `work focus` with its titles (#1634), and
     // `day pm-grade` with the graded lines and hints.
     let owner = ctx.terminal() && matches!(name, "work.focus" | "day.pm-grade");
+    let local_defaults =
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
+    let hidden = !owner && hidden_view(ctx)?;
+    // `day send` also serves the owner's view; the other two show too much.
+    let send_owner = name == "day.send" && !hidden && local_defaults();
     let served = match (owner, name) {
         (true, "work.focus") => owner_view(ctx)?,
-        (true, _) => {
-            std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present()
-        }
-        _ => hidden_view(ctx)?,
+        (true, _) => local_defaults(),
+        _ => hidden || send_owner,
     };
     if !served {
         return None;
     }
-    if name == "day.send" && args.flag("yes") {
-        return None;
-    }
+    let yes = name == "day.send" && args.flag("yes");
     let terms = ctx.say_terms()?;
     own_ladder(ctx)?;
     let started = std::time::Instant::now();
@@ -158,10 +167,19 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // `init` writes these; the focus horizons read neither.
             || (focus && (rel == "mail.yaml" || rel == "work/sources.yaml"))
             || output_terms_file(rel)
+            // `day send` reads the Slack connector from this list. A source
+            // in `work/sources.yaml` keeps the command on Python.
+            || (name == "day.send" && rel == "work/connectors.yaml")
+            // The marks of earlier posts; the check below reads them.
+            || (name == "day.send" && send_marks_file(rel))
             // A plugin that may set the title or the hours (team settings)
-            // is already Python's: `hidden_view` refuses it above.
+            // is already Python's: the check above refuses it.
             || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     })?;
+    // Python words a connector list it cannot read.
+    if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
+        return None;
+    }
     let planner = planner(
         ctx,
         &store,
@@ -235,10 +253,42 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if !careerbrew_day::pm_checks::plain_text(text) {
                 return None;
             }
-            save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
             let checks = careerbrew_day::pm_checks::content_checks(text);
             let unlinked = careerbrew_day::pm_checks::unlinked_refs(text);
-            let (stdout, code) = if unlinked > 0 {
+            // The owner reads the lines behind a refusal or a check: Python words them.
+            if send_owner && (unlinked > 0 || (!yes && via == "slack" && !checks.is_empty())) {
+                return None;
+            }
+            let subject = format!("{} {day}", cfg.title);
+            // Every reason not to send is found before the first write. A
+            // refusal and a repeat are Python's to word.
+            let live = if yes && via == "slack" && unlinked == 0 {
+                let update = format!("*{subject}*\n{text}");
+                let body = serde_json::json!({
+                    "text": update,
+                    "to": cfg.slack.trim(),
+                    "again": args.flag("again"),
+                });
+                let live = careerbrew_web::pm_send::prepare(&store_ctx, body.as_object()?)?;
+                if !args.flag("again")
+                    && careerbrew_day::pm_learn::marked(
+                        &ctx.root,
+                        &day.to_string(),
+                        cfg.slack.trim(),
+                        &update,
+                    )
+                    .ok()?
+                {
+                    return None;
+                }
+                Some(live)
+            } else {
+                None
+            };
+            save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
+            // One entry per Python `say`: each text is redacted whole, so a term
+            // split over two of its lines is found.
+            let (texts, code): (Vec<String>, i32) = if unlinked > 0 {
                 emit(
                     ctx,
                     "day.pm.draft",
@@ -251,24 +301,55 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     ],
                 );
                 (
-                    format!("not sent: {unlinked} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number\n"),
+                    vec![format!("not sent: {unlinked} line(s) name a PR or ticket with no link; add a link (for example [#12](https://...)) or remove the number")],
                     1,
                 )
             } else if via == "email" {
                 (
-                    format!(
-                        "mailto:{}?subject={}&body={}\nopen that link to get a draft in your mail app; you press send\n",
-                        quote(&cfg.email),
-                        quote(&format!("{} {day}", cfg.title)),
-                        quote(text)
-                    ),
+                    vec![
+                        format!(
+                            "mailto:{}?subject={}&body={}",
+                            quote(&cfg.email),
+                            quote(&subject),
+                            quote(text)
+                        ),
+                        "open that link to get a draft in your mail app; you press send".to_owned(),
+                    ],
                     0,
                 )
+            } else if let Some(live) = live {
+                match careerbrew_web::pm_send::send_live(&store_ctx, &live) {
+                    Ok(sent) => {
+                        let warning = if sent.saved {
+                            String::new()
+                        } else {
+                            format!(
+                                " ({}; do not send it again)",
+                                careerbrew_web::pm_send::NOT_SAVED
+                            )
+                        };
+                        (vec![format!("sent to Slack {}{warning}", sent.to)], 0)
+                    }
+                    Err(failure) => return send_failed(ctx, failure, &terms),
+                }
+            } else if send_owner {
+                let to = if cfg.slack.is_empty() {
+                    "(pm_slack not set)"
+                } else {
+                    &cfg.slack
+                };
+                let mut out = vec![format!("would post to {to}:\n{subject}\n\n{text}")];
+                // The draft's one line has no project and no impact record.
+                if log.draft != EMPTY_DRAFT {
+                    out.push("\nWhy it matters (for you only, never sent):\n  Other: Not sure: no impact recorded yet (careerbrew work impact).".to_owned());
+                }
+                out.push(NOT_YET.to_owned());
+                (out, 2)
             } else {
-                let mut out = String::new();
+                let mut out = Vec::new();
                 if log.draft != EMPTY_DRAFT {
                     // `_why_shown`: one owner-only note for the draft's one line.
-                    out.push_str("why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)\n");
+                    out.push("why it matters: 1 note(s) for the owner (never sent; they read them in a terminal or the web app)".to_owned());
                 }
                 if !checks.is_empty() {
                     // `dict.fromkeys`: each rule once, in order of appearance.
@@ -278,15 +359,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                             rules.push(rule);
                         }
                     }
-                    out.push_str(&format!(
-                        "content checks: {} ({})\n",
+                    out.push(format!(
+                        "content checks: {} ({})",
                         checks.len(),
                         rules.join(", ")
                     ));
                 }
-                out.push_str(
-                    "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n",
-                );
+                out.push(NOT_YET.to_owned());
                 (out, 2)
             };
             // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
@@ -302,10 +381,46 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     ("via", F::S(ctx.env.caps.via)),
                 ],
             );
-            super::said(done(stdout, code, false), &terms, super::Said::Lines)
+            let stdout = texts
+                .iter()
+                .map(|text| super::say_text(text, &terms))
+                .collect::<String>();
+            Some(done(stdout, code, false))
         }
         _ => None,
     }
+}
+
+/// A send that failed, as `cli.main` ends Python's exception.
+fn send_failed(
+    ctx: &Ctx,
+    failure: careerbrew_web::pm_send::Failure,
+    terms: &[String],
+) -> Option<Outcome> {
+    use careerbrew_web::pm_send::{Failure, NOT_JSON};
+    let (class, message) = match failure {
+        Failure::Mark => ("oserror", "the send could not be marked".to_string()),
+        Failure::Already(text) => ("alreadysenterror", text),
+        Failure::Send(text) => ("senderror", text),
+        Failure::Json => ("jsondecodeerror", NOT_JSON.to_string()),
+        // Python's `resp.get` fails here and the command crashes.
+        Failure::NotObject(kind) => {
+            emit(
+                ctx,
+                "cli.error",
+                &[
+                    ("command", F::S("day.send")),
+                    ("error", F::S("attributeerror")),
+                    ("via", F::S(ctx.env.caps.via)),
+                ],
+            );
+            let mut out = done(String::new(), 1, false);
+            out.stderr = format!("AttributeError: '{kind}' object has no attribute 'get'\n");
+            return Some(out);
+        }
+    };
+    let out = super::rust14::cli_error(ctx, "day.send", class, &message);
+    super::said(out, terms, super::Said::Lines)
 }
 
 fn done(stdout: String, code: i32, emit_event: bool) -> Outcome {
@@ -376,6 +491,13 @@ fn day_file(rel: &str) -> Option<&str> {
         }
     }
     None
+}
+
+/// `day/pm-sending-<YYYY-MM-DD>.json`.
+fn send_marks_file(rel: &str) -> bool {
+    rel.strip_prefix("day/pm-sending-")
+        .and_then(|rest| rest.strip_suffix(".json"))
+        .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
 /// `calendar.now()` for this process: its pin and the home's zone.

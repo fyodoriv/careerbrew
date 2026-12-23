@@ -975,14 +975,54 @@ fn indie_bets(args: &Parsed, files: &Files) -> Option<Outcome> {
 }
 
 /// `indie bet <id>`: served only for an unknown id (with or without
-/// fields, `set_bet` looks the bet up first).
+/// fields, `set_bet` looks the bet up first) and for a change of a stored
+/// measure command or line with no `--yes` (issue #1230).
 fn indie_bet(args: &Parsed, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
-    if files.bet(ident)?.is_some() {
+    let Some(b) = files.bet(ident)? else {
+        files.touch("indie")?;
+        return indie_error(&no_bet(ident));
+    };
+    if args.flag("yes") || !plain_map(&b) {
+        return None;
+    }
+    let changed = owner_changes(args, &b)?;
+    if changed.is_empty() {
         return None;
     }
     files.touch("indie")?;
-    indie_error(&no_bet(ident))
+    indie_error(&format!(
+        "changing {} of bet {ident} is the owner's call: add --yes after the owner says so",
+        changed.join(", ")
+    ))
+}
+
+/// `indie.owner_changes`; None for a stored value or an argument that
+/// Python could compare differently.
+fn owner_changes(args: &Parsed, bet: &Canon) -> Option<Vec<&'static str>> {
+    let mut changed = Vec::new();
+    let stored = get(bet, "measure").filter(|value| !falsy(value));
+    if let (Some(stored), Some(new)) = (stored, args.text("measure")) {
+        let Canon::Str(stored) = stored else {
+            return None;
+        };
+        // Python also splits at these four control characters.
+        if new.contains(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+            return None;
+        }
+        if new.split_whitespace().collect::<Vec<_>>().join(" ") != *stored {
+            changed.push("--measure");
+        }
+    }
+    for (key, flag) in [("success", "--success"), ("pivot", "--pivot")] {
+        let stored = get(bet, key).filter(|value| !matches!(value, Canon::Null));
+        if let (Some(stored), Some(new)) = (stored, float_arg(args, key)?) {
+            if number(stored)? != new {
+                changed.push(flag);
+            }
+        }
+    }
+    Some(changed)
 }
 
 fn indie_decide(args: &Parsed, files: &Files) -> Option<Outcome> {

@@ -234,6 +234,15 @@ fn word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
+/// True when a reference could touch a character that is part of a word for
+/// Rust's `\b` and not for Python's: a combining mark, a join control or a
+/// connector other than `_`. The two then disagree on where a ticket ends.
+pub fn reads_marks_apart(text: &str) -> bool {
+    static APART: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"[[\p{M}\p{Join_Control}\p{Pc}]--_]").expect("fixed pattern"));
+    text.chars().any(|c| c.is_ascii_digit()) && APART.is_match(text)
+}
+
 /// `_PR_REF.search(bare)`: `(?<![\w&/#])#\d+\b`.
 fn pr_ref(bare: &str) -> bool {
     let chars: Vec<char> = bare.chars().collect();

@@ -7322,6 +7322,31 @@ Review checks for #1303
 - **Pivot**: Stop if even 1 case writes before refusing.
 - **Anchor**: PyYAML 6.0.3 (2025), [scanner source](https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/scanner.py).
 
+#### Reinstall a local plugin in an encrypted home (#1277)
+
+- **Hypothesis**: The older local plugin installer rejects an encrypted home before it can read the existing lock through the vault. The same reinstall can run in Rust once it checks that lock and prepares the write key before replacing the installed copy.
+- **Measurement**: `scripts/step-oracle.sh record step_sealed_plugin_reinstall` compares output, events, the installed tree and decoded lock bytes with Python in four synthetic homes. The suite also checks both missing and wrong keys. `cargo xtask python-need --write` checks the original 28 probes.
+- **Success**: All 4 reinstalls match Python, both sealed locks stay encrypted, both key failures leave the home intact, and 0 of the original 28 probes fall back to Python.
+- **Pivot**: Stop on 1 parity difference, 1 write on a key failure or 1 regression in the original probes.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
+The initialized-home census on main already serves all 28 original probes.
+The extra reinstall case reads the prior lock through the vault before staging.
+On Linux, all four reinstalls matched Python. Both sealed locks stayed encrypted,
+and both key failures left the prior lock and installed files in place.
+
+The focused suite also checks one reinstall without a pinned clock.
+It must exit 0, preserve the first install time and save a UTC timestamp
+within the run. Stop on one fallback or one timestamp outside that interval.
+
+Review checks for #1798
+
+- **Hypothesis**: Checking the staged manifest and reading settings without creating a key will protect native reinstalls when the source changes or settings cannot be read. Copying directory modes will preserve Python's permissions.
+- **Measurement**: From this checkout, run `gh workflow run ci.yml --ref "$(git branch --show-current)" -f part=native-cli`. The staged manifest unit test and the reinstall suite check refusal, stored bytes and permissions.
+- **Success**: All 4 regression checks pass. The 2 settings refusals change 0 records and the staged manifest check returns 0 confirmation lines for changed input.
+- **Pivot**: Stop on 1 unexpected write, confirmation or permission difference.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Machine and review redaction checks (#1282)
 
 - **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
@@ -8371,9 +8396,8 @@ one needs the checkout's Python; the usual second run (a running watcher, a
 tracked server that answers) needs none. Python still runs: the refresh
 (`watch.run_cycle`: the feed, evidence, memory, calendar, mail and changes
 sources, then the inbox, the log, PM learning and notifications), so a plain
-`careerbrew` with no flags still hands over; an expired or adopted token; a
-program on the port; a slow tracked server; and no checkout Python for a
-child. A server it started that exits or does not answer in 20 s prints
+`careerbrew` with no flags still hands over; an adopted token; and no checkout
+Python for a child. A server it started that exits or does not answer in 20 s prints
 Python's `error: the web app did not start ...` line (exit 2, a `cli.error`
 row); every other refusal is checked before the first write, and a write
 that fails after it ends the run (exit 1, a `cli.error` row) instead of
@@ -11722,6 +11746,28 @@ The key file has mode 600 before it holds the key.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
 
+## Sending the PM update on the web (#1280)
+
+The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
+
+A request goes to Python, before anything is sent, when:
+
+- a plugin is installed, a project is ranked, or `work/projects.yaml` exists;
+- the text names a PR or ticket with no link, so Python words the refusal;
+- a proxy or a host policy applies to `slack.com`, or the token does not resolve;
+- a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
+- a source or connector list does not read as Python reads it.
+
+After the send call nothing forwards, so one request is never posted by both servers.
+The guards of `send_pm` are ported.
+A request that names no destination is refused, and so is a destination that changed.
+A second post of the same update today or the day before needs `again`.
+Each attempt has its own mark, so a refused resend keeps the earlier one.
+The receipt is saved before the events, and a failed save answers "sent, but the receipt was not saved".
+The request body is what `json.dumps` writes, so non-ASCII text goes as `\uXXXX`.
+`tests/oracles/record_web_pm_send.py` records Python's answers, files, events and sent bytes, with a fake opener in place of the network.
+The Rust tests replay them with a fake sender and count its calls.
+
 
 **Job search measure as a library (#1356, part 1):** `search.compute` moved from
 `crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the
@@ -11739,6 +11785,20 @@ clocks, a strategy that Python would plan again, or a stored value Python reads
 another way.
 The route stops the plan pace at the weekly limit, as Python does.
 
+**Native career-ops inputs (#1356, part 3):** The same route reads evaluated
+reports, their latest liveness verdicts, and the application tracker in Rust.
+Reports carry the posting location and pay text from their Machine Summary.
+Tracker stages feed the funnel, pipeline and interview cooldown. A stale or
+missing strategy can be rebuilt in memory from these inputs without saving
+a strategy or emitting a strategy event. The route also reads the job-hunt
+skill’s plain HTML news reports, with the same freshness action. Job-switch
+plans, tutor clocks and input shapes that Rust cannot match use Python.
+For example, a posting URL with a query and a liveness ledger uses Python’s
+URL comparison. The route replay pins file times after sealing and verifies
+a cache miss with updated bytes when a report changes.
+The shared Unicode company-name folding also preserves names with accents
+in the saved strategy, application history, and follow-up action IDs.
+
 **Hypothesis.** Porting the search view as a library first moves the route with
 no copied logic in the web crate.
 **Measurement.** `uv run python tests/oracles/record_jobs_search.py` records
@@ -11753,6 +11813,28 @@ equals Python's, key order included.
 port one part of the view per pull request.
 **Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
+
+## Day send on a terminal and with --yes (#1589)
+
+`careerbrew day send` prints the owner's preview on a terminal and posts with `--yes` without Python.
+The send uses the web route's decision, marks and receipt (`crates/web/src/pm_send.rs`).
+
+It hands over to Python (exit 64) before the first write, when:
+
+- the web route would hand over or refuse (no destination, no connector, a proxy, a ranked project, a plugin);
+- the update is already marked as sent and `--again` is not given;
+- the preview has a content check or an unlinked reference;
+- the home holds a file this command does not serve, such as an earlier sent update or a source in `work/sources.yaml`.
+
+After the post nothing hands over, so one command never posts twice.
+The output is redacted one Python `say` text at a time, so a private word split over two lines is found.
+`tests/oracles/record_day_send.py` records Python's output, files and events, with a recorded Slack reply.
+
+**Hypothesis.** The web route's send decision serves the command with no second copy of the guards.
+**Measurement.** `cargo test --locked -p careerbrew-cli --test step_day_send` replays 14 recorded cases; `config/python-need.csv` counts the command.
+**Success.** `day send` needs no Python on a terminal in the census home, and every compared output, file and event equals Python's.
+**Pivot.** If more than 5 compared cases differ, hand over every send with `--yes` and keep only the preview.
+**Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).
 
 ## Read-only commands with a company plugin (#302)
 
@@ -12237,8 +12319,31 @@ A read error or concurrent edit keeps the reference for a later attempt.
 
 `notify open <id>` is native. It is what a pop-up click runs.
 It marks the notification read, records `notify.act`, and opens `#/notifications/<id>`.
-The web app starts before the mark, so a server that cannot start leaves the notification unread for Python.
+The web app starts before the mark, so a hand-over leaves the mark to Python.
+A web app that fails to start still leaves the notification read, as in Python.
+A second start waits for `day/web.lock`, as in Python, so two starts at once make one token.
 An id the store does not hold, or a row with an unexpected shape, hands over before any write.
+The printed id is redacted like every printed line.
+A `BROWSER` entry with `%s` is a command line with arguments, as in Python.
+
+#### An expired web token (#1499)
+
+The native `open`, `notify open` and `start` renew a token past `web_token_max_days`, with the same file and the same `web.token` event (`age`) as Python.
+They did hand over to Python, which cannot start the Rust server.
+With a tracked server of the other kind, an expired token still hands over before any write: no ping can prove the switch.
+
+#### A held web port (#1499)
+
+The native CLI stops a careerbrew server that nothing tracks, as `server.stop_untracked` does.
+It stops it only when it belongs to this user, its command line is a careerbrew `serve`, and it answers as one.
+For any other program it prints Python's message and exits 2.
+A foreground `serve` stops nothing, as in Python.
+
+#### A slow tracked web server (#1499)
+
+While the tracked server still listens, the native CLI waits up to 10 s for its answer, as Python does.
+After that it stops that server and starts a new one.
+If `serve_port` changed, it stops the old server too.
 `cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.
 
 ## A day plan with a task list (#1710)
