@@ -1360,6 +1360,8 @@ pub fn thread_key(row: &Value, entries: &[Value]) -> String {
         return format!("link:{}{}", parsed.host, item);
     }
     let named = careerbrew_projects::project_priority::ticket_projects(entries);
+    // A tracker link's own prefix counts, configured or not.
+    let linked = careerbrew_projects::project_priority::tracker_prefixes(&url);
     let standards = [
         "AES", "ANSI", "CVE", "CWE", "ECMA", "IEC", "IEEE", "ISO", "PEP", "RFC", "RSA", "SHA",
         "TLS", "UCS", "UTF",
@@ -1371,7 +1373,10 @@ pub fn thread_key(row: &Value, entries: &[Value]) -> String {
                 .get(1)
                 .map(|value| value.as_str())
                 .unwrap_or_default();
-            if (named.is_empty() && !standards.contains(&prefix)) || named.contains(prefix) {
+            if (named.is_empty() && !standards.contains(&prefix))
+                || named.contains(prefix)
+                || linked.contains(prefix)
+            {
                 return format!("ticket:{}:{part}", parsed.host);
             }
         }

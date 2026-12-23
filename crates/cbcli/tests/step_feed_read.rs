@@ -70,3 +70,78 @@ fn feed_show_and_links_with_events_match_python() {
         }
     }
 }
+
+/// An ask on a tracker ticket outside the configured prefixes, and a later
+/// reply of mine on the same ticket.
+const TRACKER_EVENTS: &str = concat!(
+    r#"{"id":"ev-1","at":"2026-11-17T10:00:00+00:00","source":"slack","kind":"message","actor":"other","title":"Synthetic ask","triage":"act","url":"https://tracker.example.com/browse/OTHER-5"}"#,
+    "\n",
+    r#"{"id":"ev-2","at":"2026-11-18T10:00:00+00:00","source":"jira","kind":"comment","actor":"me","title":"Synthetic reply","triage":"mine","url":"https://tracker.example.com/browse/OTHER-5"}"#,
+    "\n",
+);
+
+#[test]
+fn a_reply_on_a_tracker_link_outside_the_prefixes_closes_the_ask() {
+    strict("2026-11-20T15:00:00");
+    let home = prepare_setup(&Setup {
+        id: "feed-read-tracker",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nproject_priority:\n- synth=PROJ-*\n",
+            ),
+            ("work/feed/events.jsonl", TRACKER_EVENTS),
+        ],
+    });
+    assert_same(&home, &["work", "feed", "show"], true, "counts");
+    assert_same_tty(&home, &["work", "feed", "show", "--show", "--open"], "open");
+}
+
+#[test]
+fn feed_links_with_top_zero_stays_with_python_and_writes_nothing() {
+    strict("2026-11-20T15:00:00");
+    let home = prepare_setup(&Setup {
+        id: "feed-read-top",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/feed/events.jsonl", EVENTS),
+        ],
+    });
+    restore(&home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let args = ["work", "feed", "links", "--top", "0"];
+    let got = observe(&home, &args, &Side::Native);
+    assert_eq!(got.code, Some(64));
+    assert!(got.stdout.is_empty() && got.events.is_empty());
+    assert_eq!(got.files, before);
+}
+
+#[test]
+fn feed_show_with_plugin_work_hours_stays_with_python() {
+    strict("2026-11-20T15:00:00");
+    let home = prepare_setup(&Setup {
+        id: "feed-read-plugin",
+        cli: &[],
+        files: &[
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {feed_ask_overdue_hours: 1}\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/feed/events.jsonl", EVENTS),
+        ],
+    });
+    assert_refused(&home, &["work", "feed", "show"], "plugin hours");
+}
