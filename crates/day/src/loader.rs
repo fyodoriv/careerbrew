@@ -227,7 +227,7 @@ pub fn settings_with_schedule(
             continue;
         }
         if !(matches!(key.as_str(), "work_start" | "work_end" | "work_days")
-            || (grading && matches!(key.as_str(), "target_level" | "ladder" | "pm_report_title")))
+            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title")))
         {
             return None;
         }
