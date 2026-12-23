@@ -11197,3 +11197,11 @@ Gap until #1499: only the native CLI serves in-process. With
 `work team feed` now reads stored events, including their project matches and outstanding links.
 A pipe gets counts only. A terminal shows the newest rows up to `--top`, with each line redacted.
 The totals cover all eligible rows. Selected teams, plugin priority defaults and agent access to business text still go to Python.
+
+#### Review cases for team feed (#1713)
+
+- **Hypothesis**: Match a project ticket in the original title before case folding.
+- **Measurement**: Compare with Python on hosted native-cli using a ticket prefix in a project match and a mixed-case title.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1713 and the Python CLI in this checkout (2026).
