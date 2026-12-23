@@ -594,6 +594,7 @@ fn focus_why(goal: &Goal) -> Option<&'static str> {
         "learn" => "your learning topics",
         "job-search" => "the jobs you chose",
         "promotion" => "your promotion case",
+        "grow" => "growing at your current job",
         _ => "your goal",
     })
 }

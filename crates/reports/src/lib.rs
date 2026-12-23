@@ -14,6 +14,7 @@ pub mod charts;
 pub mod checklist;
 pub mod field;
 pub mod funnel;
+pub mod plan_checks;
 pub mod plant;
 pub mod repo_health;
 pub mod review;

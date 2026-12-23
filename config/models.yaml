@@ -23,6 +23,7 @@ routes:
 judge:                          # EVALS_LLM=1 evals/run.sh (src/careerbrew/judge.py, evals/README.md)
   route: local                  # eval grader; a paid judge only for disagreements
   answer_route: local           # answers the eval cases the judge grades (synthetic input only)
+  frozen_answer_model: sonnet   # the frozen set (evals/frozen.yaml): the coding agent that runs the skills answers with this model
 # Model ids from Anthropic's models overview, https://docs.anthropic.com/en/docs/about-claude/models (checked 2026-11-29),
 # and the ids Claude Code reports for its Claude 5 models. No test checks an id: each line below names its last host check,
 # a Claude Code agent started on that alias (Agent tool, model=<alias>) that reported its own model id. Redo it when an id changes.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
-pin=7a3aa98ffb12d28af038aab77113b62b2bfed486
+pin=fcdc6b83870db7791602c9866eb8ec6fedec2421
 tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
