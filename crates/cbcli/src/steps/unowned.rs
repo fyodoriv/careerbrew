@@ -616,8 +616,18 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return fail();
     };
     for path in &targets {
-        if !matches!(store.read_bytes(path, false), Ok(Some(_))) {
-            return fail();
+        match store.read_bytes(path, false) {
+            Ok(Some(_)) => {}
+            Err(careerbrew_vault::atomic::StoreError::Vault)
+                if matches!(context.key_file.try_exists(), Ok(false)) =>
+            {
+                return ctx.python_error(
+                    "data.decrypt",
+                    "vaulterror",
+                    &format!("the key at {} is missing but data files are encrypted (fix: restore the key from your password manager)", context.key_file.display()),
+                );
+            }
+            _ => return fail(),
         }
     }
     let Ok(n) = careerbrew_vault::bulk::decrypt_all(&store) else {

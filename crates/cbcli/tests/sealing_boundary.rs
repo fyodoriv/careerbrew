@@ -1,6 +1,8 @@
 //! Which files are sealed, through the native binary (issue #423): research
 //! logs, replay checkouts, a missing key and the checkup warning.
 //! Synthetic data only.
+mod common;
+
 use careerbrew_vault::{atomic::StoreError, canon::Canon, store::Store};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -43,8 +45,18 @@ impl Home {
 
     /// `run` for the careerbrew checkout at `repo`.
     fn run_in(&self, repo: &Path, args: &[&str]) -> (Option<i32>, String) {
-        let done = Command::new(BIN)
+        let done = self
+            .command_in(Command::new(BIN), repo)
             .args(args)
+            .output()
+            .unwrap();
+        let mut text = String::from_utf8_lossy(&done.stdout).into_owned();
+        text.push_str(&String::from_utf8_lossy(&done.stderr));
+        (done.status.code(), text)
+    }
+
+    fn command_in(&self, mut command: Command, repo: &Path) -> Command {
+        command
             .current_dir(repo)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -55,12 +67,8 @@ impl Home {
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
             .env("TZ", "UTC")
-            .env("DO_NOT_TRACK", "1")
-            .output()
-            .unwrap();
-        let mut text = String::from_utf8_lossy(&done.stdout).into_owned();
-        text.push_str(&String::from_utf8_lossy(&done.stderr));
-        (done.status.code(), text)
+            .env("DO_NOT_TRACK", "1");
+        command
     }
 
     fn ok(&self, args: &[&str]) -> String {
@@ -290,11 +298,41 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
     )
     .unwrap();
     std::fs::remove_file(&home.key).unwrap();
-    // Exit 64: native hands the run over and writes nothing.
-    let (code, text) = home.run(&["data", "decrypt", "--yes"]);
-    assert_eq!(code, Some(64), "{text}");
-    assert!(!home.key.exists());
-    assert!(sealed(&head));
+    let before = std::fs::read(&head).unwrap();
+    let repo = common::repo();
+    let observe = |command, python| {
+        let mut files = Vec::new();
+        common::walk(&home.root, &home.root, &mut files);
+        files.sort();
+        let log = home.root.join("logs/events.jsonl");
+        let mut command = home.command_in(command, &repo);
+        if python {
+            command.env("CAREERBREW_NATIVE", "off");
+        }
+        let out = command
+            .args(["data", "decrypt", "--yes"])
+            .env("CAREERBREW_EVENTS", "on")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("restore the key"));
+        assert_eq!(std::fs::read(&head).unwrap(), before);
+        assert!(!home.key.exists());
+        let events: Vec<_> = std::fs::read_to_string(&log)
+            .unwrap()
+            .lines()
+            .map(common::normalize)
+            .collect();
+        std::fs::remove_file(log).unwrap();
+        let mut after = Vec::new();
+        common::walk(&home.root, &home.root, &mut after);
+        after.sort();
+        assert_eq!(after, files);
+        (out.stdout, out.stderr, events)
+    };
+    let mut python = Command::new(repo.join(".venv/bin/python"));
+    python.args(["-m", "careerbrew"]);
+    assert_eq!(observe(Command::new(BIN), false), observe(python, true));
 }
 
 /// A checkout with a built web app and nothing to scan, so that the only

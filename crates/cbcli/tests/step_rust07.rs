@@ -565,7 +565,24 @@ fn plugin_refresh_and_split_refuse_what_python_must_run() {
             cli: &[],
             files,
         });
-        assert!(!split(&home, false, false), "{id}");
+        let args = ["machine", "split-plugin-evidence"];
+        let python = observe(&home, &args, &Side::Python);
+        let rust = observe(&home, &args, &Side::Native);
+        // Python crashes on these malformed shapes. Rust reports a recovery
+        // error and preserves the same files.
+        assert_eq!(python.code, Some(1), "{id}: {python:?}");
+        assert!(python.stdout.is_empty(), "{id}: {python:?}");
+        assert!(
+            python.events.iter().any(|row| row.contains("cli.error")),
+            "{id}"
+        );
+        assert_eq!(rust.code, Some(2), "{id}: {rust:?}");
+        assert!(rust.stdout.contains("check work/sources.yaml"), "{id}");
+        assert!(
+            rust.events.iter().any(|row| row.contains("oserror")),
+            "{id}"
+        );
+        assert_eq!(rust.files, python.files, "{id}");
     }
 }
 
@@ -1364,9 +1381,7 @@ fn damaged_setup_records_stop_before_changing_plugins_or_evidence() {
             ),
         ],
     });
-    let outcome = observe(&broken_lock, &["plugin", "remove", "demo"], &Side::Native);
-    assert_eq!(outcome.code, Some(2));
-    assert!(outcome.stdout.contains("repair plugins.lock.json"));
+    assert_refused_unwritten(&broken_lock, &["plugin", "remove", "demo"], "damaged lock");
     assert_eq!(
         std::fs::read_to_string(broken_lock.data.join("plugins.lock.json")).unwrap(),
         "{broken\n"
