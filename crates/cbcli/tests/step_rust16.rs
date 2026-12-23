@@ -1054,13 +1054,29 @@ fn day_loop_refuses_what_it_cannot_match() {
         "day.loop",
     );
     refuses(&home, &["day", "loop", "stop", "--id", "it's"], "day.loop");
-    for setup in [&ODD_LOOP, &BAD_LOOPS, &REDACTION] {
+    for setup in [&ODD_LOOP, &REDACTION] {
         let home = prepare_setup(setup);
         refuses(&home, &["day", "loop", "status"], "day.loop");
         refuses(
             &home,
             &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
             "day.loop",
+        );
+    }
+    let damaged = prepare_setup(&BAD_LOOPS);
+    for args in [
+        &["day", "loop", "status"][..],
+        &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
+    ] {
+        let got = observe(&damaged, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(
+            got.stdout.contains("saved loop records are invalid; repair the loop store"),
+            "{got:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(damaged.data.join("day/loops.json")).unwrap(),
+            r#"{"loops": {}}"#
         );
     }
 }
@@ -3378,12 +3394,12 @@ fn terminal_reads_refuse_with_a_plugin() {
         &["work", "team", "list"],
         &["day", "question", "list"],
         &["day", "history"],
-        &["signals"],
         &["day", "results", "--date", "2026-11-20"],
         &["data", "show", "work/team.yaml"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
     }
+    assert_same_tty(&plugin, &["signals"], "signals in the owner terminal");
 }
 
 // Keep the process-wide clock, key and data folder out of sibling tests.
