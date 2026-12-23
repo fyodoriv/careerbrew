@@ -1,0 +1,3 @@
+crates/cbcli/tests/step_day_send.rs,keep-native,rust-00,Day send parity cases with a recorded Slack reply
+tests/oracles/record_day_send.py,keep-native,rust-00,Record Python's day send answers on synthetic homes
+crates/cbcli/tests/fixtures/day_send.json,keep-native,rust-00,Hold the recorded day send runs

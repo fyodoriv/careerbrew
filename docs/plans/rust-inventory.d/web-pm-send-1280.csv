@@ -1,0 +1,4 @@
+crates/web/src/pm_send.rs,keep-native,rust-00,Answer POST /api/pm/send: post the PM update to Slack and learn from it
+crates/cbcli/tests/web_pm_send.rs,keep-native,rust-00,Web PM send tests with a fake sender that counts calls
+tests/oracles/record_web_pm_send.py,keep-native,rust-00,Record Python's web PM send answers with a fake opener
+crates/cbcli/tests/fixtures/web_pm_send.json,keep-native,rust-00,Hold the recorded web PM send runs
