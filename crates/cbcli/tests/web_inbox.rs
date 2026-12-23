@@ -230,32 +230,38 @@ fn an_empty_plugin_lock_allows_native_dismiss() {
 }
 
 #[test]
-fn a_ranked_project_allows_a_current_inbox_decision() {
+fn ranked_and_empty_project_accepts_match_python() {
+    let record = fixture();
+    let cases = record["ranked_accepts"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let home = Home::new(&record, "plain");
+        for (path, content) in case["before"].as_object().unwrap() {
+            home.write(path, content.as_str().unwrap());
+        }
+        let (status, answer) = served(&home.post(case["path"].as_str().unwrap(), &json!({})));
+        assert_eq!(json!(status), case["status"], "{name}: {answer}");
+        assert_eq!(answer, case["answer"].as_str().unwrap(), "{name}");
+        assert_eq!(home.files(), case["files"], "{name}");
+        assert_eq!(home.events(), case["events"], "{name}");
+    }
+}
+
+#[test]
+fn an_unsupported_priority_pattern_forwards_before_writing() {
     let record = fixture();
     let (ids, _) = plain(&record);
     let home = Home::new(&record, "plain");
     home.write(
         "settings.yaml",
-        "timezone: Etc/UTC\nproject_priority: [synthetic]\n",
+        "timezone: Etc/UTC\nproject_priority: ['sync=sync[']\n",
     );
-    let projects = concat!(
-        "projects:\n  synthetic:\n    kind: project\n    title: Synthetic project\n",
-        "    tasks: [t002]\n    sources:\n",
-        "    - {kind: url, ref: 'https://example.com/synthetic-source', reference: false}\n",
-    );
-    home.write("work/projects.yaml", projects);
-    let accept = format!("/api/inbox/{}/accept", ids[0]);
-    let (status, answer) = served(&home.post(&accept, &json!({})));
-    assert_eq!(status, 200);
-    let answer: Value = serde_json::from_str(&answer).unwrap();
-    assert_eq!(answer["item"]["status"], "accepted");
-    assert_eq!(
-        answer["log"]["housekeeping"],
-        json!(["synthetic: url https://example.com/synthetic-source not read for ever"])
-    );
-    assert_eq!(
-        std::fs::read_to_string(home.data().join("work/projects.yaml")).unwrap(),
-        projects
+    forwards(
+        &home,
+        &format!("/api/inbox/{}/accept", ids[0]),
+        &json!({}),
+        "a priority pattern the native planner cannot read",
     );
 }
 

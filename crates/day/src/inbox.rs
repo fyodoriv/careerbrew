@@ -641,7 +641,7 @@ impl Context {
             let settings = yaml(store, root, "settings.yaml")?;
             if get(&settings, "project_priority").is_none() {
                 if let Some((priority, _)) = careerbrew_career::strategy::team_layers(root)
-                    .ok_or(rank_error)?
+                    .ok_or_else(|| rank_error.clone())?
                     .remove("project_priority")
                 {
                     ranked = project_priority::entries_from(careerbrew_setup::value::from_canon(
@@ -649,6 +649,9 @@ impl Context {
                     ));
                 }
             }
+        }
+        if !project_priority::patterns_supported(&ranked) {
+            return Err(rank_error);
         }
         let mut tasks = BTreeMap::new();
         for task in list(&yaml(store, root, "work/tasks.yaml")?, "tasks")? {

@@ -264,9 +264,13 @@ fn planner_settings(store: &Store, root: &Path, wide: bool, web: bool) -> Option
                 if !items.iter().all(|item| matches!(item, Canon::Str(_))) {
                     return None;
                 }
-                cfg.inputs.project_priority = careerbrew_projects::project_priority::entries_from(
-                    careerbrew_setup::value::from_canon(value),
-                );
+                use careerbrew_projects::project_priority;
+                let entries =
+                    project_priority::entries_from(careerbrew_setup::value::from_canon(value));
+                if !project_priority::patterns_supported(&entries) {
+                    return None;
+                }
+                cfg.inputs.project_priority = entries;
             }
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,

@@ -239,13 +239,13 @@ fn cases() -> Vec<Case> {
         // Python's short label.
         case("link-port", Same).file("work/tasks.yaml", tasks + linked),
         case("ranked-project", Same)
-            .file("settings.yaml", format!("{HOURS}project_priority: ['synthetic=SYN-*']\n"))
+            .file("settings.yaml", format!("{HOURS}project_priority: ['synthetic=sync**']\n"))
             .file(
                 "work/tasks.yaml",
                 concat!(
                     "tasks:\n",
                     "- {id: t001, title: Ordinary follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
-                    "- {id: t002, title: SYN-2 Synthetic follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
+                    "- {id: t002, title: Sync queue follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
                 ),
             ),
         case("outlook-recorded", Same)
