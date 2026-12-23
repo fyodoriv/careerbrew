@@ -17,7 +17,7 @@ mod common;
 mod linked_day;
 
 use careerbrew_cli::registry::Registry;
-use careerbrew_cli::routed::COMMANDS;
+use careerbrew_cli::routed::{BACKUP_WRITERS, COMMANDS};
 use careerbrew_cli::steps;
 use common::*;
 
@@ -232,7 +232,11 @@ fn every_registry_action_has_one_route_line() {
 
 #[test]
 fn every_native_route_has_a_native_handler() {
-    let served = |name: &str| COMMANDS.contains(&name) || steps::commands().any(|c| c == name);
+    let served = |name: &str| {
+        COMMANDS.contains(&name)
+            || BACKUP_WRITERS.contains(&name)
+            || steps::commands().any(|c| c == name)
+    };
     for (name, route) in routes() {
         assert!(route == "native" || route == "python", "{name}: {route}");
         if route == "native" {
@@ -242,7 +246,12 @@ fn every_native_route_has_a_native_handler() {
             );
         }
     }
-    for name in COMMANDS.iter().copied().chain(steps::commands()) {
+    for name in COMMANDS
+        .iter()
+        .chain(BACKUP_WRITERS)
+        .copied()
+        .chain(steps::commands())
+    {
         assert!(
             routes().iter().any(|(n, r)| n == name && r == "native"),
             "{name} has a native handler but is not a registry action routed native"
@@ -254,7 +263,7 @@ fn every_native_route_has_a_native_handler() {
 /// them, and no command is served by two modules.
 #[test]
 fn every_step_command_has_a_parity_test() {
-    let mut seen: Vec<&str> = COMMANDS.to_vec();
+    let mut seen: Vec<&str> = COMMANDS.iter().chain(BACKUP_WRITERS).copied().collect();
     for step in steps::STEPS {
         if step.commands.is_empty() {
             continue;
@@ -402,7 +411,8 @@ print(json.dumps(actions.run(sys.argv[1], {})))
                 if explicit_file { "1" } else { "0" },
             );
     } else {
-        cmd.env("CAREERBREW_NATIVE", "off");
+        cmd.env("CAREERBREW_NATIVE", "off")
+            .env("CAREERBREW_NATIVE_BIN", BIN);
     }
     let out = cmd.output().unwrap();
     assert!(out.status.success(), "{name}: {out:?}");
@@ -478,7 +488,8 @@ fn web_read_actions_match_python() {
     walk(&home.data, &home.data, &mut before);
     before.sort();
     let result = web_read(&home, "backup.verify", true, true);
-    assert_eq!(result.stdout, "null");
+    let answer: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(answer["exit"], 2);
     assert!(result.events.is_empty());
     assert_eq!(result.files, before);
 }

@@ -4,10 +4,13 @@ use crate::backup::{self, Role};
 use crate::canon::Canon;
 use crate::keyfile::{require_outside_data_root, resolve};
 use crate::restic::{self, Repository};
-use crate::transfer::{expand_user, map_get, Context, TransferError};
+use crate::transfer::{expand_user, Context, TransferError};
 use std::ffi::CString;
-use std::fs;
-use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+use std::fs::{self, OpenOptions};
+use std::os::unix::{
+    ffi::OsStrExt,
+    fs::{OpenOptionsExt, PermissionsExt},
+};
 use std::path::{Path, PathBuf};
 
 const CONFIGURE: &str = "configure a local repository with RESTIC_REPOSITORY (or backup_targets)";
@@ -31,64 +34,43 @@ pub struct Backups<'a> {
 }
 
 impl Backups<'_> {
-    fn configured(&self) -> Result<Vec<PathBuf>, TransferError> {
-        let ctx = self.context;
-        let settings = ctx
-            .store()
-            .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, true)?;
-        let explicit = std::env::var_os("RESTIC_REPOSITORY").filter(|value| !value.is_empty());
-        let mut paths = if let Some(repo) = explicit {
-            vec![expand_user(Path::new(&repo), &ctx.home)]
-        } else if std::env::var_os("CAREERBREW_BACKUP_DIRS").is_some_and(|dirs| !dirs.is_empty())
-            || matches!(map_get(&settings, "backup_targets"), Some(Canon::List(items)) if !items.is_empty())
-        {
-            ctx.configured_targets()?
-        } else {
-            Vec::new()
-        };
-        if matches!(map_get(&settings, "backup_icloud"), Some(Canon::Bool(true))) {
-            let icloud = std::env::var_os("CAREERBREW_ICLOUD_DIR")
-                .filter(|path| !path.is_empty())
-                .map(|path| expand_user(Path::new(&path), &ctx.home))
-                .unwrap_or_else(|| {
-                    ctx.home
-                        .join("Library/Mobile Documents/com~apple~CloudDocs/careerbrew")
-                });
-            if !paths.contains(&icloud) {
-                paths.push(icloud);
-            }
-        }
-        Ok(paths)
-    }
-
     fn allowed_paths(&self, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, TransferError> {
         let mut result = Vec::new();
         for path in paths {
-            let path = self.validate_path(&path)?;
-            if !result.contains(&path) {
+            let path = self.validate_location(&path)?;
+            if self.is_allowed(&path) && !result.contains(&path) {
                 result.push(path);
             }
         }
         Ok(result)
     }
 
-    fn validate_path(&self, path: &Path) -> Result<PathBuf, TransferError> {
+    fn validate_location(&self, path: &Path) -> Result<PathBuf, TransferError> {
         let ctx = self.context;
         let path = resolve(path);
         if ctx.backup_role()? == Role::Corporate && !ctx.cloud_synced(&path).is_empty() {
             return Err(error("backup target is in a cloud-synced folder; configure a local repository on a corporate machine"));
         }
-        if self.allowed.is_some_and(|allowed| {
-            !allowed
-                .iter()
-                .any(|item| resolve(&expand_user(Path::new(item), &ctx.home)) == path)
-        }) {
-            return Err(error("backup target is not allowed by plugin policy; configure a target the policy lists"));
-        }
         if path.starts_with(resolve(&ctx.root)) || resolve(&ctx.root).starts_with(&path) {
             return Err(error(
                 "configure a repository outside the vault that does not contain it",
             ));
+        }
+        Ok(path)
+    }
+
+    fn is_allowed(&self, path: &Path) -> bool {
+        self.allowed.is_none_or(|allowed| {
+            allowed
+                .iter()
+                .any(|item| resolve(&expand_user(Path::new(item), &self.context.home)) == path)
+        })
+    }
+
+    fn approved_location(&self, path: &Path) -> Result<PathBuf, TransferError> {
+        let path = self.validate_location(path)?;
+        if !self.is_allowed(&path) {
+            return Err(error("backup target is not allowed by plugin policy; configure a target the policy lists"));
         }
         Ok(path)
     }
@@ -102,7 +84,12 @@ impl Backups<'_> {
             .ok_or_else(|| error(PASSWORD))?;
         if require_outside_data_root(&password, &ctx.root).is_err()
             || password.starts_with(&path)
-            || !fs::metadata(&password).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+            || !OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .open(&password)
+                .and_then(|file| file.metadata())
+                .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
         {
             return Err(error(PASSWORD));
         }
@@ -110,7 +97,7 @@ impl Backups<'_> {
     }
 
     pub fn create(&self) -> Result<String, TransferError> {
-        let configured = self.configured()?;
+        let configured = self.context.backup_locations(None)?;
         if configured.is_empty() {
             return Err(error(CONFIGURE));
         }
@@ -119,9 +106,15 @@ impl Backups<'_> {
             .into_iter()
             .map(|path| self.repository(path))
             .collect::<Result<Vec<_>, _>>()?;
+        if repositories.is_empty() {
+            return Err(error(
+                "no backup target is allowed by plugin policy; configure a target the policy lists",
+            ));
+        }
         let mut output = String::new();
         for repo in &repositories {
-            repo.init().map_err(|_| restic_error("init"))?;
+            let _lock = crate::lock::acquire_parent(&repo.path.join("config"))?;
+            init(repo)?;
             let id = repo
                 .backup(&self.context.root)
                 .map_err(|_| restic_error("backup"))?;
@@ -138,7 +131,7 @@ impl Backups<'_> {
     }
 
     fn select_latest(&self) -> Result<Option<(Repository, String)>, TransferError> {
-        let paths = self.allowed_paths(self.configured()?)?;
+        let paths = self.allowed_paths(self.context.backup_locations(None)?)?;
         let mut latest = None;
         for path in paths
             .into_iter()
@@ -155,11 +148,13 @@ impl Backups<'_> {
     }
 
     pub fn verify(&self, file: Option<&Path>) -> Result<Option<String>, TransferError> {
-        let selected = match file {
+        let file = file.map(|path| expand_user(path, &self.context.home));
+        let selected = match file.as_deref() {
             Some(path) => match restic::reference(path) {
-                Some((repo, id)) => {
-                    Some((self.repository(self.validate_path(repo)?)?, id.to_owned()))
-                }
+                Some((repo, id)) => Some((
+                    self.repository(self.approved_location(repo)?)?,
+                    id.to_owned(),
+                )),
                 None => None,
             },
             None => self.select_latest()?,
@@ -172,7 +167,7 @@ impl Backups<'_> {
         }
 
         let path = match file {
-            Some(path) => path.to_path_buf(),
+            Some(path) => path,
             None => {
                 let paths = self.allowed_paths(self.context.configured_targets()?)?;
                 let Some(path) = backup::latest(&paths)? else {
@@ -190,7 +185,7 @@ impl Backups<'_> {
     }
 
     fn verify_snapshot(&self, repo: &Repository, id: &str) -> Result<usize, TransferError> {
-        let scratch = tempfile::tempdir()?;
+        let scratch = tempfile::tempdir_in("/tmp")?;
         let stage = scratch.path().join("vault");
         repo.restore(id, &stage)
             .map_err(|_| restic_error("verification"))?;
@@ -226,9 +221,10 @@ impl Backups<'_> {
         if corporate && !ctx.cloud_synced(&dest).is_empty() {
             return Err(error("restore destination is in a cloud-synced folder; choose a local folder on a corporate machine"));
         }
-        let repo = restic::reference(file)
+        let file = expand_user(file, &ctx.home);
+        let repo = restic::reference(&file)
             .map(|(path, id)| {
-                let path = self.validate_path(path)?;
+                let path = self.approved_location(path)?;
                 if dest.starts_with(&path) || path.starts_with(&dest) {
                     return Err(error("choose a restore folder outside the repository"));
                 }
@@ -243,8 +239,8 @@ impl Backups<'_> {
                 .map_err(|_| restic_error("restore"))?;
             self.check_tree(&stage, &stage, corporate)?
         } else {
-            backup::restore(file, &stage, &ctx.key_file, &ctx.root, ctx.backup_role()?)
-                .map_err(|failure| error(failure.message(file)))?
+            backup::restore_legacy(&file, &stage, &ctx.key_file, &ctx.root, ctx.backup_role()?)
+                .map_err(|failure| error(failure.message(&file)))?
         };
         fs::set_permissions(&stage, fs::Permissions::from_mode(0o700))?;
         if corporate {
@@ -263,6 +259,13 @@ impl Backups<'_> {
             let entry = entry?;
             let kind = entry.file_type()?;
             let path = entry.path();
+            if dir == root && entry.file_name().eq_ignore_ascii_case("machine.yaml") {
+                if !kind.is_file() {
+                    return Err(error("snapshot holds an unsupported role marker"));
+                }
+                fs::remove_file(path)?;
+                continue;
+            }
             if kind.is_dir() {
                 let count = self.check_tree(root, &path, corporate)?;
                 if count == 0 {
@@ -278,10 +281,6 @@ impl Backups<'_> {
                 return Err(error(
                     "snapshot holds an unsupported entry; nothing restored",
                 ));
-            }
-            if relative.as_os_str().eq_ignore_ascii_case("machine.yaml") {
-                fs::remove_file(path)?;
-                continue;
             }
             if corporate
                 && backup::job_hunt_path(&relative.to_string_lossy(), || {
@@ -310,6 +309,28 @@ impl Backups<'_> {
             ]),
         )
     }
+}
+
+fn init(repo: &Repository) -> Result<(), TransferError> {
+    if repo.path.join("config").exists() {
+        return Ok(());
+    }
+    // Refuse an unknown directory. A previous careerbrew archive may
+    // share this target and stays available for explicit recovery.
+    for entry in fs::read_dir(&repo.path)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file()
+            || !entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("careerbrew-") && name.ends_with(".cbk"))
+        {
+            return Err(error(
+                "choose an empty restic repository folder or a folder with careerbrew archives",
+            ));
+        }
+    }
+    repo.init().map_err(|_| restic_error("init"))
 }
 
 fn publish(stage: &Path, dest: &Path) -> Result<(), TransferError> {

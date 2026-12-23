@@ -161,84 +161,6 @@
     },
     "an_init_home_gets_pythons_answers#11": {
       "args": [
-        "backup",
-        "restore",
-        "<home>/odd.cbk",
-        "<home>/restored"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"backup.restore\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 233",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: backup odd.cbk failed verification: wrong key or corrupted file\n"
-      },
-      "served": true,
-      "start": "03eb9c18b6dfc969933eaaab6f0c8ff65fef4fcb9df612dc7c255a476d2d4bb2"
-    },
-    "an_init_home_gets_pythons_answers#12": {
-      "args": [
-        "backup",
-        "restore",
-        "<home>/short.cbk",
-        "<home>/restored"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"backup.restore\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 233",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: backup short.cbk failed verification: wrong key or corrupted file\n"
-      },
-      "served": true,
-      "start": "9208cf8774b0928b5e4b6b1aa975587e1922167b35ebe0ccd87351d518fe80c6"
-    },
-    "an_init_home_gets_pythons_answers#13": {
-      "args": [
-        "backup",
-        "restore",
-        "<home>/marks.cbk",
-        "<home>/restored"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"backup.restore\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 233",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: backup marks.cbk failed verification: wrong key or corrupted file\n"
-      },
-      "served": true,
-      "start": "bdc9778c5c9d35b367ad77d8b17eec4ea8d46674dbdceea7dcaf1a5ff92bfea0"
-    },
-    "an_init_home_gets_pythons_answers#14": {
-      "args": [
         "pair",
         "join"
       ],
@@ -261,7 +183,7 @@
       "served": true,
       "start": "ba831cb89169a659e39dbd01036a413c51ce7abc76143a8463990a765c0c7fd2"
     },
-    "an_init_home_gets_pythons_answers#15": {
+    "an_init_home_gets_pythons_answers#12": {
       "args": [
         "import",
         "notion"
@@ -285,7 +207,7 @@
       "served": true,
       "start": "c4fbfc24d2c2e62cf5845a56178dfeda9ae443e59056a742652270cbc9b9b09e"
     },
-    "an_init_home_gets_pythons_answers#16": {
+    "an_init_home_gets_pythons_answers#13": {
       "args": [
         "import",
         "notion",
@@ -310,7 +232,7 @@
       "served": true,
       "start": "b0c985d1669265466f4441bda0ca70435b14346ffe58c387a9fbf888f8346534"
     },
-    "an_init_home_gets_pythons_answers#17": {
+    "an_init_home_gets_pythons_answers#14": {
       "args": [
         "import",
         "notion",
@@ -336,7 +258,7 @@
       "served": true,
       "start": "ea605a1dc2be7900d1f1078b7e533ec0910e338c78598df9b5472d0eb6ddaf49"
     },
-    "an_init_home_gets_pythons_answers#18": {
+    "an_init_home_gets_pythons_answers#15": {
       "args": [
         "ladder",
         "import",
@@ -361,7 +283,7 @@
       "served": true,
       "start": "671671028b2d05f5435e825e1cc088ac5d66f14ac99c104ffa28f5f18780b908"
     },
-    "an_init_home_gets_pythons_answers#19": {
+    "an_init_home_gets_pythons_answers#16": {
       "args": [
         "ladder",
         "import",
@@ -385,6 +307,81 @@
       },
       "served": true,
       "start": "d8bb9fdb30b5253241542006cf73fa22923b95dc7f6c67838f6fdfdb53efb3f8"
+    },
+    "an_init_home_gets_pythons_answers#17": {
+      "args": [
+        "ladder",
+        "import",
+        "<home>/empty.yaml"
+      ],
+      "label": "six in an init home",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 45 69ff798125ecc42d",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "error: a [REDACTED] needs id, levels, and competencies\n"
+      },
+      "served": true,
+      "start": "f703234c6d1bd061857599325f083836e3712edda29dea6436dc0a7a79c71abe"
+    },
+    "an_init_home_gets_pythons_answers#18": {
+      "args": [
+        "ladder",
+        "import",
+        "<home>/no-levels.yaml"
+      ],
+      "label": "six in an init home",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 45 69ff798125ecc42d",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "error: a [REDACTED] needs id, levels, and competencies\n"
+      },
+      "served": true,
+      "start": "7dde663d2d987d0f0e23cccf9a7fb7ca4a721958198e02ab900f81d1d8ebf1e5"
+    },
+    "an_init_home_gets_pythons_answers#19": {
+      "args": [
+        "ladder",
+        "import",
+        "<home>/missing.yaml"
+      ],
+      "label": "six in an init home",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 45 69ff798125ecc42d",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "error: a [REDACTED] needs id, levels, and competencies\n"
+      },
+      "served": true,
+      "start": "c943fed4790e1e65c2d953f6b38225f45d6071f74fb190ed3c441ac319bd1d99"
     },
     "an_init_home_gets_pythons_answers#2": {
       "args": [
@@ -414,81 +411,6 @@
     },
     "an_init_home_gets_pythons_answers#20": {
       "args": [
-        "ladder",
-        "import",
-        "<home>/empty.yaml"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 45 69ff798125ecc42d",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: a [REDACTED] needs id, levels, and competencies\n"
-      },
-      "served": true,
-      "start": "f703234c6d1bd061857599325f083836e3712edda29dea6436dc0a7a79c71abe"
-    },
-    "an_init_home_gets_pythons_answers#21": {
-      "args": [
-        "ladder",
-        "import",
-        "<home>/no-levels.yaml"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 45 69ff798125ecc42d",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: a [REDACTED] needs id, levels, and competencies\n"
-      },
-      "served": true,
-      "start": "7dde663d2d987d0f0e23cccf9a7fb7ca4a721958198e02ab900f81d1d8ebf1e5"
-    },
-    "an_init_home_gets_pythons_answers#22": {
-      "args": [
-        "ladder",
-        "import",
-        "<home>/missing.yaml"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"ladder.import\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 45 69ff798125ecc42d",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: a [REDACTED] needs id, levels, and competencies\n"
-      },
-      "served": true,
-      "start": "c943fed4790e1e65c2d953f6b38225f45d6071f74fb190ed3c441ac319bd1d99"
-    },
-    "an_init_home_gets_pythons_answers#23": {
-      "args": [
         "peer",
         "import",
         "--file",
@@ -513,7 +435,7 @@
       "served": true,
       "start": "fd1f903bad7800e71304d796d892835bcb48193a5da5bdf80a27ddbec58026e3"
     },
-    "an_init_home_gets_pythons_answers#24": {
+    "an_init_home_gets_pythons_answers#21": {
       "args": [
         "peer",
         "import",
@@ -539,7 +461,7 @@
       "served": true,
       "start": "1eb99927964cf0a1871e1882db5e50984f0ac97be482f46ea5cb4abff89cc113"
     },
-    "an_init_home_gets_pythons_answers#25": {
+    "an_init_home_gets_pythons_answers#22": {
       "args": [
         "peer",
         "import",
@@ -565,85 +487,7 @@
       "served": true,
       "start": "20b1a6680e0c9da4d520a61649ac768a8a109812af41e197534f58f114107fe2"
     },
-    "an_init_home_gets_pythons_answers#26": {
-      "args": [
-        "backup",
-        "restore",
-        "<home>/odd.cbk",
-        "<home>/restored"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"backup.restore\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 45 69ff798125ecc42d",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: [REDACTED] odd.cbk failed verification: wrong key or corrupted file\n"
-      },
-      "served": true,
-      "start": "02d36a3894e2549e0894ee907db191f78ab471a5f8f0b4736ff45464d9486964"
-    },
-    "an_init_home_gets_pythons_answers#27": {
-      "args": [
-        "backup",
-        "restore",
-        "<home>/short.cbk",
-        "<home>/restored"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"backup.restore\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 45 69ff798125ecc42d",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: [REDACTED] short.cbk failed verification: wrong key or corrupted file\n"
-      },
-      "served": true,
-      "start": "7bc11a9cb28a1e434d67db8160e12c2ce0dd12d30f7bd674ca5b2c5773677ec3"
-    },
-    "an_init_home_gets_pythons_answers#28": {
-      "args": [
-        "backup",
-        "restore",
-        "<home>/marks.cbk",
-        "<home>/restored"
-      ],
-      "label": "six in an init home",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"backup.restore\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 745",
-          "mail.yaml 721",
-          "profile.yaml 893",
-          "sensitive-terms.txt 45 69ff798125ecc42d",
-          "settings.yaml 209",
-          "work/sources.yaml 381"
-        ],
-        "stdout": "error: [REDACTED] marks.cbk failed verification: wrong key or corrupted file\n"
-      },
-      "served": true,
-      "start": "acf9275e2f429336f0820d860c956bcdb8a576e51aea3aade56617d5573ed1a0"
-    },
-    "an_init_home_gets_pythons_answers#29": {
+    "an_init_home_gets_pythons_answers#23": {
       "args": [
         "pair",
         "join"
@@ -949,23 +793,6 @@
       ],
       "start": "d3bf95d958fcfd55a2aed67c285077b1aefa1e48068f9f4fbd1b95d48453a341"
     },
-    "environment": {
-      "answer": [
-        0,
-        "backup written and verified: <home>/third/<bundle>\nbackup written and verified: <home>/fourth/<bundle>\n",
-        [
-          "event\": \"backup.create\";status\": \"ok\";targets\": 2;v\": \"0.1.0\";",
-          "command\": \"backup.create\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        [
-          0,
-          0,
-          1,
-          1
-        ]
-      ],
-      "start": "be8318a4ac366c2bd294ea7149b0e5a9987cb3c16ffbb9b45bbba110b55fab1d"
-    },
     "first line": {
       "answer": [
         {
@@ -1134,38 +961,6 @@
       ],
       "start": "9649b2bdc279b3ac5a8fe3326f359b7236b452c37902de3504f26fab815cffb9"
     },
-    "restored": {
-      "answer": [
-        0,
-        "restored 2 file(s) to restored\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n",
-        [
-          "event\": \"backup.restore\";files\": 2;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"backup.restore\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        {
-          ".plaintext": "",
-          "notes/synthetic.md": "synthetic\n"
-        }
-      ],
-      "start": "5501900c6648dd9b5fcfd56d62e7fed884423d0300584f8d9c9728068d814162"
-    },
-    "settings": {
-      "answer": [
-        0,
-        "backup written and verified: <home>/first/<bundle>\nbackup written and verified: <home>/second/deeper/<bundle>\n",
-        [
-          "event\": \"backup.create\";status\": \"ok\";targets\": 2;v\": \"0.1.0\";",
-          "command\": \"backup.create\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        [
-          1,
-          1,
-          0,
-          0
-        ]
-      ],
-      "start": "b81cba1e2fd2010003c606d6226d6e3b5065fbe3827dee274b0953ae9ec94a1b"
-    },
     "short": {
       "answer": [
         {
@@ -1249,21 +1044,6 @@
         "9b7e2e1fb3ab846e92dcf229323da0f37aa9bf0d612ed2e68d779cc0f29e8131"
       ],
       "start": "b92e07a5e05583da5d5084674fec427bd0f55d9ffaee488ed85b8a31a52c303f"
-    },
-    "~/restored": {
-      "answer": [
-        0,
-        "restored 2 file(s) to ~/restored\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n",
-        [
-          "event\": \"backup.restore\";files\": 2;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"backup.restore\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        {
-          ".plaintext": "",
-          "notes/synthetic.md": "synthetic\n"
-        }
-      ],
-      "start": "dc6068c5455a131ae05d7b739f4c128b82a019ca6b341703f62fece7b6302226"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

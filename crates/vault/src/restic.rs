@@ -59,23 +59,6 @@ impl Repository {
     }
 
     pub fn init(&self) -> io::Result<()> {
-        fs::create_dir_all(&self.path)?;
-        if self.path.join("config").exists() {
-            return Ok(());
-        }
-        // Refuse an unknown directory. A previous careerbrew archive may
-        // share this target and stays available for explicit recovery.
-        for entry in fs::read_dir(&self.path)? {
-            let entry = entry?;
-            if !entry.file_type()?.is_file()
-                || !entry
-                    .file_name()
-                    .to_str()
-                    .is_some_and(|name| name.starts_with("careerbrew-") && name.ends_with(".cbk"))
-            {
-                return Err(io::Error::other("repository directory is not empty"));
-            }
-        }
         run(self.command().arg("init")).map(drop)
     }
 

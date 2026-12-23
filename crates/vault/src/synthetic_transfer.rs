@@ -1,6 +1,6 @@
 //! Synthetic-only rust-06 stateful differential workload for `vault-sync --all`.
 
-use crate::backup::{self, Role as BackupRole};
+use crate::backup::{self, BackupError, Role as BackupRole};
 use crate::canon::Canon;
 use crate::keyfile;
 use crate::store::Store;
@@ -10,8 +10,108 @@ use base64::{engine::general_purpose, Engine as _};
 use flate2::{write::GzEncoder, Compression};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
 use std::path::{Path, PathBuf};
+
+fn excluded(relative: &Path) -> bool {
+    relative
+        .components()
+        .any(|part| matches!(part.as_os_str().to_str(), Some("cache" | ".staging")))
+}
+
+fn collect_files(root: &Path, folder: &Path, found: &mut Vec<PathBuf>) -> Result<(), BackupError> {
+    for entry in std::fs::read_dir(folder)? {
+        let path = entry?.path();
+        let metadata = std::fs::symlink_metadata(&path)?;
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        let relative = path.strip_prefix(root).map_err(|_| BackupError::Io)?;
+        if excluded(relative) {
+            continue;
+        }
+        if metadata.is_dir() {
+            collect_files(root, &path, found)?;
+        } else if metadata.is_file() {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Create the uncompressed tar bytes. Symlinks stay out; hard links become
+/// independent regular files, matching Python's dereference=True.
+fn archive(root: &Path) -> Result<Vec<u8>, BackupError> {
+    std::fs::create_dir_all(root)?;
+    let _ = std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700));
+    let mut files = Vec::new();
+    if root.exists() {
+        collect_files(root, root, &mut files)?;
+    }
+    files.sort_by_key(|path| {
+        path.strip_prefix(root)
+            .map(|relative| relative.as_os_str().as_bytes().to_vec())
+            .unwrap_or_default()
+    });
+    let encoder = GzEncoder::new(Vec::new(), Compression::default());
+    let mut tar = tar::Builder::new(encoder);
+    for path in files {
+        let relative = path.strip_prefix(root).map_err(|_| BackupError::Io)?;
+        tar.append_path_with_name(&path, relative)?;
+    }
+    let encoder = tar.into_inner()?;
+    Ok(encoder.finish()?)
+}
+
+/// Write a synthetic archive for the old-format recovery tests.
+pub fn write_legacy_fixture(
+    root: &Path,
+    key_path: &Path,
+    targets: &[PathBuf],
+    stamp: &str,
+) -> Result<Vec<PathBuf>, BackupError> {
+    write_legacy_raw(&archive(root)?, root, key_path, targets, stamp)
+}
+
+/// Write and verify already assembled tar.gz bytes. The synthetic differential
+/// workload uses this to supply malformed member names and link entries.
+fn write_legacy_raw(
+    raw: &[u8],
+    root: &Path,
+    key_path: &Path,
+    targets: &[PathBuf],
+    stamp: &str,
+) -> Result<Vec<PathBuf>, BackupError> {
+    let digest = sha(raw);
+    let key = backup::load_key(root, key_path, true)?;
+    let token = fernet::Fernet::new(&key)
+        .ok_or(BackupError::Value)?
+        .encrypt(raw);
+    let mut written = Vec::new();
+    for target in targets {
+        std::fs::create_dir_all(target)?;
+        let path = target.join(format!("careerbrew-{stamp}-{}.cbk", &digest[..12]));
+        std::fs::write(&path, token.as_bytes())?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+        backup::verify(&path, key_path, root, Some(&digest))?;
+        written.push(path);
+        let mut backups = std::fs::read_dir(target)?
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("careerbrew-") && name.ends_with(".cbk"))
+            })
+            .collect::<Vec<_>>();
+        backups.sort_by_key(|path| path.file_name().unwrap_or_default().to_owned());
+        let remove = backups.len().saturating_sub(10);
+        for old in backups.into_iter().take(remove) {
+            std::fs::remove_file(old)?;
+        }
+    }
+    Ok(written)
+}
 
 pub const CANARY: &str = "SYNTHETIC-RUST06-CANARY-7Q9";
 
@@ -216,7 +316,7 @@ fn set_corporate(w: &Workspace, label: &str) -> CaseResult<()> {
 
 fn create(w: &Workspace) -> CaseResult<Vec<PathBuf>> {
     let context = w.context()?;
-    backup::create(
+    write_legacy_fixture(
         &w.root,
         &w.key,
         &context.targets().map_err(|error| error.class)?,
@@ -380,7 +480,7 @@ fn create_raw(w: &Workspace, raw: &[u8]) -> CaseResult<PathBuf> {
     let context = w.context()?;
     let targets = context.targets().map_err(|error| error.class)?;
     Ok(
-        backup::create_raw(raw, &w.root, &w.key, &targets, &backup_stamp())
+        write_legacy_raw(raw, &w.root, &w.key, &targets, &backup_stamp())
             .map_err(|error| error.python_kind())?[0]
             .clone(),
     )
@@ -527,7 +627,7 @@ fn archive_key_guards(base: &Path) -> CaseResult<Value> {
     );
     let inside = Workspace::new(base, "archive-key-inside")?;
     std::env::set_var("CAREERBREW_KEY_FILE", inside.root.join("keys/backup.key"));
-    let outcome = backup::create(
+    let outcome = write_legacy_fixture(
         &inside.root,
         &inside.root.join("keys/backup.key"),
         &inside.context()?.targets().map_err(|error| error.class)?,

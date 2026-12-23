@@ -2,8 +2,6 @@ activation-manifest-v2	e18041d	partial
 node	approvals.decide	rust-05	src/careerbrew/approvals.py
 node	approvals.load	rust-05	src/careerbrew/approvals.py
 node	approvals.request	rust-05	src/careerbrew/approvals.py
-node	backup.key_path	rust-05	src/careerbrew/backup.py
-node	backup.load_key	rust-05	src/careerbrew/backup.py
 node	calendar.local_tz	rust-02	src/careerbrew/calendar.py
 node	calendar.now	rust-02	src/careerbrew/calendar.py
 node	calendar.now_utc	rust-02	src/careerbrew/calendar.py
@@ -43,9 +41,9 @@ cross	config._file	config_io.read_settings	1	config_io.read_settings(
 cross	config.set_value	config_io.write_settings	10	config_io.write_settings(
 cross	config.set_value	events.emit	11	events.emit("config.set"
 cross	config.unset	config_io.write_settings	4	config_io.write_settings(
-cross	vault._fernet	backup.load_key	3	backup.load_key(create=True)
-cross	vault._key	backup.key_path	3	backup.key_path()
-cross	vault.open_bytes	backup.key_path	14	backup.key_path()
+cross	vault._fernet	keyfile.load_key	3	keyfile.load_key(create=True, path=Path(key_file))
+cross	vault._key	keyfile.key_path	3	keyfile.key_path()
+cross	vault.open_bytes	keyfile.key_path	14	keyfile.key_path()
 cross	approvals.load	store.read_json	1	store.read_json(
 cross	approvals.request	store.write_json	6	store.write_json(
 cross	approvals.request	events.emit	7	events.emit("approvals.request"
@@ -53,7 +51,7 @@ cross	approvals.request	calendar.now_utc	4	calendar.now_utc()
 cross	approvals.decide	store.write_json	11	store.write_json(
 cross	approvals.decide	events.emit	12	events.emit("approvals.decide"
 cross	approvals.decide	calendar.now_utc	10	calendar.now_utc()
-cross	cli.main	machine.guard	20	machine.guard(args.cmd)
+cross	cli.main	machine.guard	22	machine.guard(args.cmd)
 cross	cli.may_show_business	plugins.effective_policy	1	plugins.effective_policy()
 cross	server.Handler._guard	machine.role	4	machine.role()
 cross	machine.info	store.read_yaml	1	store.read_yaml(
@@ -65,8 +63,6 @@ cross	store.write_text	vault.encode	4	vault.encode(
 cross	calendar.local_tz	store.read_yaml	1	store.read_yaml(
 cross	config_io.read_settings	store.read_yaml	2	store.read_yaml(
 cross	config_io.write_settings	store.write_yaml	1	store.write_yaml(
-cross	backup.key_path	keyfile.key_path	2	keyfile.key_path(
-cross	backup.load_key	keyfile.load_key	1	keyfile.load_key(
 local	config.get	config._file	5	_file()
 local	config.effective	config._file	1	_file()
 local	config.set_value	config._file	8	_file()
@@ -76,7 +72,6 @@ local	vault.encode	vault.seal_bytes	2	seal_bytes(raw)
 local	vault.decode	vault.open_bytes	2	open_bytes(raw, create_key=create_key)
 local	vault.seal_bytes	vault._key	1	_key()
 local	vault.open_bytes	vault._key	5	_key()
-local	backup.load_key	backup.key_path	1	key_path()
 local	approvals.request	approvals.load	6	load()
 local	approvals.decide	approvals.load	4	load()
 local	machine.guard	machine.role	1	role()
@@ -91,6 +86,6 @@ local	calendar.now_utc	calendar.now	2	now()
 local	calendar.now	calendar.local_tz	8	local_tz()
 local	keyfile.load_key	keyfile.key_path	2	key_path()
 unresolved	config.set_value	4	DEFAULTS[key][1](raw)	setting registry selects a validator
-unresolved	cli.main	21	args.fn(args)	parser selects the command implementation
+unresolved	cli.main	23	args.fn(args)	parser selects the command implementation
 unresolved	vault._fernet	-1	@lru_cache(maxsize=4)	module cache controls whether key loading executes
 unresolved	cli.may_show_business	1	sys.stdout.isatty() or _owner_ui()	terminal and request context control whether plugin policy runs

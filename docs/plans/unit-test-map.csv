@@ -43,7 +43,7 @@ tests/unit/test_vault.py,gap,,"Lost data: Check legacy plaintext, encrypted repl
 tests/unit/test_career_gains.py,partly,crates/cbcli/tests/step_rust28g.rs::career_gain_add_errors_match_python,"Leak: Check blind, cited voting, encrypted gain details, round limits and unattended output redaction."
 tests/unit/test_connect_wizard.py,gap,,"Leak: Check Jira gateway selection, failed credential probe with no save, missing email and interactive secret input."
 tests/unit/test_connectors_machines.py,gap,,"Leak: Check evidence mapping for each connector, Slack message omission, deduplication and role restrictions."
-tests/unit/test_corporate_exits.py,partly,crates/cbcli/tests/step_rust06.rs::backup_restore_refuses_what_python_must_run,"Leak: Check corporate sync export, cloud-root/backup refusals and hosted routes under corporate policy."
+tests/unit/test_corporate_exits.py,partly,crates/cbcli/tests/step_rust06.rs::backup_restore_refuses_legacy_job_data_on_a_corporate_machine,"Leak: Check corporate sync export, cloud-root/backup refusals and hosted routes under corporate policy."
 tests/unit/test_corporate_ready.py,partly,crates/cbcli/tests/step_rust08.rs::pair_init_prints_the_corporate_line_first,"Leak: Check corporate profile fields, duplicate setup completion and readiness with the full synthetic tool set."
 tests/unit/test_data_show.py,partly,crates/cbcli/tests/step_unowned.rs::data_show_matches_python,"Leak: Add the protected folder matrix, symlinks and stdout redaction for unknown or restricted business paths."
 tests/unit/test_day_sessions_page.py,gap,,"Leak: Check host session document validation, error redaction, ordering, merge-by-ID and status lifting."

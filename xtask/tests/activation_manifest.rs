@@ -276,7 +276,7 @@ fn components<'a>(
 }
 
 #[test]
-fn verifies_twenty_eight_cross_module_calls() {
+fn verifies_twenty_six_cross_module_calls() {
     let manifest = parse(MANIFEST).unwrap();
     let calls: Vec<_> = manifest
         .calls
@@ -296,7 +296,7 @@ fn verifies_twenty_eight_cross_module_calls() {
             by_area("vault"),
             by_area("approvals")
         ],
-        [28, 4, 3, 7]
+        [26, 4, 3, 7]
     );
     let expected = [
         ("config._file", "config_io.read_settings"),
@@ -305,11 +305,9 @@ fn verifies_twenty_eight_cross_module_calls() {
         ("config.unset", "config_io.write_settings"),
         ("config_io.read_settings", "store.read_yaml"),
         ("config_io.write_settings", "store.write_yaml"),
-        ("backup.key_path", "keyfile.key_path"),
-        ("backup.load_key", "keyfile.load_key"),
-        ("vault._fernet", "backup.load_key"),
-        ("vault._key", "backup.key_path"),
-        ("vault.open_bytes", "backup.key_path"),
+        ("vault._fernet", "keyfile.load_key"),
+        ("vault._key", "keyfile.key_path"),
+        ("vault.open_bytes", "keyfile.key_path"),
         ("approvals.load", "store.read_json"),
         ("approvals.request", "store.write_json"),
         ("approvals.request", "events.emit"),
@@ -342,14 +340,14 @@ fn verifies_twenty_eight_cross_module_calls() {
 }
 
 #[test]
-fn verifies_twenty_three_local_bridges() {
+fn verifies_twenty_two_local_bridges() {
     let manifest = parse(MANIFEST).unwrap();
     let calls: Vec<_> = manifest
         .calls
         .iter()
         .filter(|call| call.kind == "local")
         .collect();
-    assert_eq!(calls.len(), 23);
+    assert_eq!(calls.len(), 22);
     for call in calls {
         assert!(call.expression.contains(&format!("{}(", name(call.to))));
         check_anchor(&manifest, call.from, call.offset, call.expression);
@@ -359,7 +357,7 @@ fn verifies_twenty_three_local_bridges() {
 #[test]
 fn requires_unique_owned_nodes_and_valid_edges() {
     let manifest = parse(MANIFEST).unwrap();
-    assert_eq!(manifest.nodes.len(), 40);
+    assert_eq!(manifest.nodes.len(), 38);
     let node = MANIFEST
         .lines()
         .find(|row| row.starts_with("node\t"))
@@ -414,12 +412,12 @@ fn has_only_singleton_components_in_bounded_graph() {
 #[test]
 fn detects_planted_three_function_cycle() {
     let manifest = parse(MANIFEST).unwrap();
-    let groups = components(&manifest, Some(("backup.load_key", "vault._key")));
+    let groups = components(&manifest, Some(("keyfile.load_key", "vault._key")));
     let nontrivial: Vec<_> = groups.into_iter().filter(|group| group.len() > 1).collect();
     assert_eq!(
         nontrivial,
         [BTreeSet::from([
-            "backup.load_key",
+            "keyfile.load_key",
             "vault._fernet",
             "vault._key"
         ])]

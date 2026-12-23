@@ -1,6 +1,5 @@
 //! Six commands that went to Python in a home `careerbrew init` wrote
-//! (#1278): `import notion`, `ladder import`, `peer import`, `backup create`,
-//! `backup restore` and `pair join`. Each case compares the native binary
+//! (#1278): `import notion`, `ladder import`, `peer import` and `pair join`. Each case compares the native binary
 //! with a recorded Python answer.
 mod common;
 #[path = "common/oracle.rs"]
@@ -83,9 +82,6 @@ fn an_init_home_gets_pythons_answers() {
         let inside = h.data.join("profile.yaml").display().to_string();
         for file in [at(&h, "missing.txt"), at(&h, "folder"), inside] {
             same(&["peer", "import", "--file", &file]);
-        }
-        for name in ["odd.cbk", "short.cbk", "marks.cbk"] {
-            same(&["backup", "restore", &at(&h, name), &at(&h, "restored")]);
         }
         same(&["pair", "join"]);
     }
@@ -244,110 +240,4 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
     set_mode(&folder, 0o500);
     assert_refused_unread(&h, "a read-only folder");
     set_mode(&folder, 0o700);
-}
-
-/// The bundles under the home folders `dirs`, and the lines that name them,
-/// without the wall-clock names.
-fn created(h: &Home, side: &Side, dirs: &[&str]) -> Value {
-    let mut result = piped(h, &["backup", "create"], side, b"");
-    let mut counts = Vec::new();
-    let mut stdout = result["stdout"].as_str().unwrap().to_owned();
-    for dir in dirs {
-        let found: Vec<_> = fs::read_dir(h.home.join(dir))
-            .into_iter()
-            .flatten()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        counts.push(found.len());
-        for path in found {
-            let name = path.file_name().unwrap().to_str().unwrap().to_owned();
-            stdout = stdout.replace(&name, "<bundle>");
-        }
-    }
-    result["stdout"] = stdout.replace(&at(h, ""), "<home>/").into();
-    // The restore test reads the files a bundle holds (step_rust06).
-    json!([result["code"], result["stdout"], result["events"], counts])
-}
-
-#[test]
-fn backup_create_expands_a_tilde_as_python_does() {
-    strict(NOW);
-    let settings = "backup_targets: [~/first, ~/second/deeper]\n";
-    for (label, env) in [
-        ("settings", None),
-        ("environment", Some("~/third:~/fourth")),
-    ] {
-        let mut h = oracle::prepare_setup(&Setup {
-            id: "six-create",
-            cli: &[],
-            files: &[(".plaintext", ""), ("notes/synthetic.md", "synthetic\n")],
-        });
-        let path = h._dir.path().join("snap/data/settings.yaml");
-        fs::write(path, settings).unwrap();
-        if let Some(value) = env {
-            common::with_env(&mut h, "CAREERBREW_BACKUP_DIRS", value);
-        }
-        let dirs = ["first", "second/deeper", "third", "fourth"];
-        let want = oracle::answer(label, json!([NOW, label, settings, env]), || {
-            created(&h, &Side::Python, &dirs)
-        });
-        assert_eq!(created(&h, &Side::Native, &dirs), want, "{label}");
-    }
-    let mut other = oracle::prepare_setup(&Setup {
-        id: "six-create-user",
-        cli: &[],
-        files: &[(".plaintext", "")],
-    });
-    common::with_env(&mut other, "CAREERBREW_BACKUP_DIRS", "~nobody/x");
-    common::restore(&other);
-    common::assert_refused(&other, &["backup", "create"], "another user's home");
-}
-
-/// Each restored file with its bytes.
-fn tree(dir: PathBuf) -> Value {
-    let mut out = std::collections::BTreeMap::new();
-    let mut stack = vec![dir.clone()];
-    while let Some(folder) = stack.pop() {
-        for entry in fs::read_dir(folder).into_iter().flatten() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                stack.push(path);
-            } else {
-                let text = String::from_utf8_lossy(&fs::read(&path).unwrap()).into_owned();
-                let name = path.strip_prefix(&dir).unwrap().display().to_string();
-                out.insert(name, text);
-            }
-        }
-    }
-    json!(out)
-}
-
-#[test]
-fn backup_restore_reads_relative_and_tilde_paths() {
-    strict(NOW);
-    let h = oracle::prepare_setup(&Setup {
-        id: "six-restore",
-        cli: &[&["backup", "create"]],
-        files: &[(".plaintext", ""), ("notes/synthetic.md", "synthetic\n")],
-    });
-    // Joined in parts: the readiness scan reads a `home/` path as a user's.
-    let snap = h._dir.path().join("snap").join("home");
-    let folder = snap.join("Backups").join("careerbrew");
-    let name = fs::read_dir(folder).unwrap().next().unwrap().unwrap();
-    let file = format!("Backups/careerbrew/{}", name.file_name().to_str().unwrap());
-    for dest in ["restored", "~/restored"] {
-        let args = ["backup", "restore", file.as_str(), dest];
-        let run = |side: &Side| {
-            let result = piped(&h, &args, side, b"");
-            json!([
-                result["code"],
-                result["stdout"],
-                result["events"],
-                tree(h.home.join("restored"))
-            ])
-        };
-        let want = oracle::answer(dest, json!([NOW, dest]), || run(&Side::Python));
-        assert_eq!(run(&Side::Native), want, "{dest}");
-        assert_eq!(want[0], 0, "{dest}");
-    }
 }

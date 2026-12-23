@@ -53,6 +53,8 @@ pub fn command_of(args: &[String]) -> Option<&'static str> {
 }
 
 /// Runs a routed command, or returns None when `args` names none.
+pub const BACKUP_WRITERS: &[&str] = &["backup.create", "backup.restore"];
+
 const NO_BACKUP: &str = "no backup found (run `careerbrew backup create`)";
 
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {

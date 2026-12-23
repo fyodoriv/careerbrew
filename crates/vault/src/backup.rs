@@ -1,18 +1,12 @@
-//! Component-only encrypted tar.gz backup create, verify and restore.
-//!
-//! The caller supplies the data root, external key path, targets, role and
-//! corporate destination policy. No production dispatch selects this module.
+//! Reader for encrypted tar.gz backups written before restic.
 
 use crate::{json_yaml, keyfile, VaultError};
 use base64::{engine::general_purpose, Engine as _};
-use flate2::{read::GzDecoder, write::GzEncoder, Compression};
+use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
-use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-
-pub const KEEP: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -101,56 +95,6 @@ pub fn load_key(root: &Path, path: &Path, create: bool) -> Result<String, Backup
     String::from_utf8(bytes).map_err(|_| BackupError::Value)
 }
 
-fn excluded(relative: &Path) -> bool {
-    relative
-        .components()
-        .any(|part| matches!(part.as_os_str().to_str(), Some("cache" | ".staging")))
-}
-
-fn collect_files(root: &Path, folder: &Path, found: &mut Vec<PathBuf>) -> Result<(), BackupError> {
-    for entry in std::fs::read_dir(folder)? {
-        let path = entry?.path();
-        let metadata = std::fs::symlink_metadata(&path)?;
-        if metadata.file_type().is_symlink() {
-            continue;
-        }
-        let relative = path.strip_prefix(root).map_err(|_| BackupError::Io)?;
-        if excluded(relative) {
-            continue;
-        }
-        if metadata.is_dir() {
-            collect_files(root, &path, found)?;
-        } else if metadata.is_file() {
-            found.push(path);
-        }
-    }
-    Ok(())
-}
-
-/// Create the uncompressed tar bytes. Symlinks stay out; hard links become
-/// independent regular files, matching Python's dereference=True.
-pub fn archive(root: &Path) -> Result<Vec<u8>, BackupError> {
-    std::fs::create_dir_all(root)?;
-    let _ = std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700));
-    let mut files = Vec::new();
-    if root.exists() {
-        collect_files(root, root, &mut files)?;
-    }
-    files.sort_by_key(|path| {
-        path.strip_prefix(root)
-            .map(|relative| relative.as_os_str().as_bytes().to_vec())
-            .unwrap_or_default()
-    });
-    let encoder = GzEncoder::new(Vec::new(), Compression::default());
-    let mut tar = tar::Builder::new(encoder);
-    for path in files {
-        let relative = path.strip_prefix(root).map_err(|_| BackupError::Io)?;
-        tar.append_path_with_name(&path, relative)?;
-    }
-    let encoder = tar.into_inner()?;
-    Ok(encoder.finish()?)
-}
-
 fn cipher(key: &str) -> Result<fernet::Fernet, BackupError> {
     fernet::Fernet::new(key).ok_or(BackupError::Value)
 }
@@ -201,53 +145,6 @@ pub fn verify(
         count += 1;
     }
     Ok(count)
-}
-
-pub fn create(
-    root: &Path,
-    key_path: &Path,
-    targets: &[PathBuf],
-    stamp: &str,
-) -> Result<Vec<PathBuf>, BackupError> {
-    create_raw(&archive(root)?, root, key_path, targets, stamp)
-}
-
-/// Write and verify already assembled tar.gz bytes. The synthetic differential
-/// workload uses this to supply malformed member names and link entries.
-pub fn create_raw(
-    raw: &[u8],
-    root: &Path,
-    key_path: &Path,
-    targets: &[PathBuf],
-    stamp: &str,
-) -> Result<Vec<PathBuf>, BackupError> {
-    let digest = sha(raw);
-    let key = load_key(root, key_path, true)?;
-    let token = cipher(&key)?.encrypt(raw);
-    let mut written = Vec::new();
-    for target in targets {
-        std::fs::create_dir_all(target)?;
-        let path = target.join(format!("careerbrew-{stamp}-{}.cbk", &digest[..12]));
-        std::fs::write(&path, token.as_bytes())?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-        verify(&path, key_path, root, Some(&digest))?;
-        written.push(path);
-        let mut backups = std::fs::read_dir(target)?
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| {
-                path.file_name()
-                    .and_then(|name| name.to_str())
-                    .is_some_and(|name| name.starts_with("careerbrew-") && name.ends_with(".cbk"))
-            })
-            .collect::<Vec<_>>();
-        backups.sort_by_key(|path| path.file_name().unwrap_or_default().to_owned());
-        let remove = backups.len().saturating_sub(KEEP);
-        for old in backups.into_iter().take(remove) {
-            std::fs::remove_file(old)?;
-        }
-    }
-    Ok(written)
 }
 
 pub fn latest(targets: &[PathBuf]) -> Result<Option<PathBuf>, BackupError> {
@@ -461,6 +358,34 @@ pub fn restore(
     root: &Path,
     role: Role,
 ) -> Result<usize, BackupError> {
+    restore_archive(path, destination, key_path, root, role, |mode| mode)
+}
+
+/// Restore an archive through the former CLI's tarfile data-mode filter.
+pub(crate) fn restore_legacy(
+    path: &Path,
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+) -> Result<usize, BackupError> {
+    restore_archive(path, destination, key_path, root, role, |mode| {
+        let mut mode = mode & 0o755;
+        if mode & 0o100 == 0 {
+            mode &= !0o111;
+        }
+        mode | 0o600
+    })
+}
+
+fn restore_archive(
+    path: &Path,
+    destination: &Path,
+    key_path: &Path,
+    root: &Path,
+    role: Role,
+    filter_mode: impl Fn(u32) -> u32,
+) -> Result<usize, BackupError> {
     verify(path, key_path, root, None)?;
     let raw = read_archive(path, key_path, root)?;
     let all = members(&raw)?;
@@ -507,17 +432,14 @@ pub fn restore(
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        let mode = filter_mode(member.mode);
         let mut options = std::fs::OpenOptions::new();
-        options
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(member.mode);
+        options.write(true).create(true).truncate(true).mode(mode);
         let mut file = options.open(path)?;
         file.write_all(&member.data)?;
         std::fs::set_permissions(
             destination.join(&member.name),
-            std::fs::Permissions::from_mode(member.mode),
+            std::fs::Permissions::from_mode(mode),
         )?;
     }
     Ok(count)

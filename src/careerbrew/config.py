@@ -11,8 +11,10 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import json
+import os
 import re
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 from . import config_io, events, paths
@@ -400,3 +402,25 @@ def workflow_settings() -> dict[str, Any]:
     data = _file()
     inherited = {key: value for key, (value, _) in team_settings.layers(data.get("selected_team")).items()}
     return {**inherited, **data}
+
+
+def _backup_icloud_dir() -> Path:
+    """The opt-in iCloud Drive target; macOS uploads this folder, careerbrew only writes files to it."""
+    env = os.environ.get("CAREERBREW_ICLOUD_DIR")
+    if env:
+        return Path(env).expanduser()
+    return Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "careerbrew"
+
+
+def configured_backup_targets(repository: str | None = None) -> list[Path]:
+    settings = config_io.read_settings()
+    configured = settings.get("backup_targets") or [str(Path.home() / "Backups" / "careerbrew")]
+    env = os.environ.get("CAREERBREW_BACKUP_DIRS")
+    if repository:
+        configured = [repository]
+    elif env:
+        configured = env.split(os.pathsep)
+    out = [Path(os.path.expanduser(t)) for t in configured]
+    if settings.get("backup_icloud") is True and _backup_icloud_dir() not in out:
+        out.append(_backup_icloud_dir())
+    return out

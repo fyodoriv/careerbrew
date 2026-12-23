@@ -75,6 +75,7 @@ jobs:
           uv sync --locked
           cargo build --locked -p careerbrew-cli --bin careerbrew-native
           CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native" bash tests/e2e/us-08-backup.sh
+          cargo test --locked -p careerbrew-cli --test step_rust06 backup_restore
 
   record-steps:
     if: github.event_name == 'workflow_dispatch' && inputs.part == 'record-steps'

@@ -206,10 +206,11 @@ fn connector_denied_skips_outlook() {
 
 #[test]
 fn backup_target_denied_creates_no_archive() {
-    let h = policy("policy:\n  backup_targets: []");
-    let (out, _) = oracle::compare_live(&h, &["backup", "create"], true, "backup denied");
+    let mut h = policy("policy:\n  backup_targets: []");
+    common::with_env(&mut h, "RESTIC_REPOSITORY", "/synthetic/backups");
+    let out = common::observe(&h, &["backup", "create"], &Side::Native);
     assert_eq!(out.code, Some(2));
-    assert!(out.stdout.contains("no backup target allowed"));
+    assert!(out.stdout.contains("plugin policy"));
     assert!(!h.home.join("Backups").exists());
 }
 
@@ -243,7 +244,6 @@ fn grant_and_unreadable_policy_defer_before_writing() {
         for args in [
             &["mail", "scan"][..],
             &["report", "list"],
-            &["backup", "create"],
             &["peer", "export"],
             &["ops", "coverage"],
             &["work", "proofs", "list"],
