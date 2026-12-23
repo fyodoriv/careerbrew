@@ -1351,7 +1351,10 @@ impl SavedLog {
 
 /// See `SavedLog`.
 pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
-    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    // `daylog.save` reads no terminal. A terminal matters only when a plugin
+    // may hold business text to show there.
+    let shown = ctx.terminal() && ctx.plugins_present();
+    if shown || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
