@@ -539,7 +539,7 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
 fn start_on_a_terminal_prints_the_sign_in_link() {
     strict(NOW);
     let port = fake_web();
-    let mut h = home("rust28j-tty", port, tracked(port));
+    let mut h = home("rust28j-web", port, tracked(port));
     let args = ["start", "--no-watch", "--no-refresh"];
     let served = native_terminal(&h, &args);
     assert_eq!(served.code, Some(0), "{served:?}");
