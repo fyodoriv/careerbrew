@@ -24,7 +24,8 @@
 //! - `work project source <name> <kind> <ref>` with a known kind: the add
 //!   (`rust28absorb::source`, #452) with its canonical ref and errors;
 //! - `work project check --since --status`, and `work project prd --slot`
-//!   out of range (Python's `SystemExit`);
+//!   out of range (Python's `SystemExit`), PRD outlines with at most one
+//!   unchecked source and checks of ASCII requirements documents;
 //! - wave 4 writers in plaintext and encrypted homes, saved with
 //!   `pyyaml::safe_dump` under the project lock: `next` (`link_task`),
 //!   `reference` for a ref saved literally, `memory` for an empty path or
@@ -180,7 +181,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         // `--check` writes its event row first; each problem is one
         // printable line.
-        "work.project.explain" if args.text("check").is_some_and(|c| !c.is_empty()) => Said::Lines,
+        "work.project.explain" | "work.project.prd"
+            if args.text("check").is_some_and(|c| !c.is_empty()) =>
+        {
+            Said::Lines
+        }
         // One `say` text: one line, a rules text, or a JSON text.
         _ => Said::One,
     };
@@ -206,7 +211,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.project.update" => project_update(args, ctx),
         "work.project.source" => project_source(args, ctx),
         "work.project.check" => project_check(args, ctx),
-        "work.project.prd" => project_prd(args),
+        "work.project.prd" => project_prd(args, ctx),
         "work.project.next" => project_next(args, ctx),
         "work.project.reference" => project_reference(args, ctx),
         "work.project.memory" => project_memory(args, ctx),
@@ -736,35 +741,56 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Ok(value) => value,
     };
-    super::rust16::pin_clock(&ctx.root)?;
-    let stamp = careerbrew_teacher::now_local(&ctx.root)
-        .to_utc()
-        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    project_write(ctx, |store| {
-        let mut every = load_projects(store, &ctx.root)?;
-        if let Some(message) = unknown_text(&every, name)? {
-            return Some(Change::Error(message));
+    // Validate explicit clocks before creating a lock file. With no pin,
+    // pin_clock would freeze the wall time while this writer waits.
+    if std::env::var_os("CAREERBREW_NOW").is_some() {
+        super::rust16::pin_clock(&ctx.root)?;
+    } else {
+        super::rust16::zone_settings(&ctx.root)?;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let mut every = load_projects(&store, &ctx.root)?;
+    if unknown_text(&every, name)?.is_some() {
+        return writer_error(ctx, |every| unknown(every, name));
+    }
+    // projects.UPDATES_KEPT includes the new row.
+    const KEPT: usize = 20;
+    let mut updates = match get(record_mut(&mut every, name)?, "updates") {
+        None | Some(Canon::Null) => Vec::new(),
+        Some(Canon::List(rows)) => rows[rows.len().saturating_sub(KEPT - 1)..].to_vec(),
+        _ => return None,
+    };
+    save_yaml(&every)?;
+    store.prepare_write_key().ok()?;
+    let stamp = under_lock(ctx, || {
+        if load_projects(&store, &ctx.root)? != every {
+            return None;
         }
-        let record = record_mut(&mut every, name)?;
-        // projects.UPDATES_KEPT includes the new row.
-        const KEPT: usize = 20;
-        let mut updates = match get(record, "updates") {
-            None | Some(Canon::Null) => Vec::new(),
-            Some(Canon::List(rows)) => rows[rows.len().saturating_sub(KEPT - 1)..].to_vec(),
-            _ => return None,
-        };
+        let stamp = careerbrew_teacher::now_local(&ctx.root)
+            .to_utc()
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
         updates.push(Canon::Map(vec![
             (Canon::Str("at".into()), Canon::Str(stamp.clone())),
             (Canon::Str("kind".into()), Canon::Str(kind.into())),
-            (Canon::Str("text".into()), Canon::Str(value.clone())),
+            (Canon::Str("text".into()), Canon::Str(value)),
         ]));
-        put(record, "updates", Canon::List(updates));
-        Some(Change::Save {
-            yaml: save_yaml(&every)?,
-            out: format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"),
-            event: Some(vec![("action", quoted("update")), ("status", quoted("ok"))]),
-        })
-    })
+        put(
+            record_mut(&mut every, name)?,
+            "updates",
+            Canon::List(updates),
+        );
+        store
+            .write_text(&ctx.root.join("work/projects.yaml"), &save_yaml(&every)?)
+            .ok()?;
+        Some(stamp)
+    })??;
+    emit(
+        ctx,
+        "work.project",
+        &[("action", "update"), ("status", "ok")],
+    );
+    said(format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"), 0)
 }
 
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
@@ -877,28 +903,35 @@ fn fmt_g(text: &str) -> Option<String> {
     (significant <= 6).then_some(shown)
 }
 
-fn project_prd(args: &Parsed) -> Option<Outcome> {
-    printable_name(args)?;
-    if args.text("check").is_some_and(|c| !c.is_empty()) {
-        return None;
+fn project_prd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let name = printable_name(args)?;
+    if let Some(check) = args.text("check").filter(|c| !c.is_empty()) {
+        return check_document(ctx, check, Document::Prd(None));
     }
-    let Value::Number(slot) = args.get("slot") else {
-        return None;
+    let slot = match args.get("slot") {
+        Value::Missing => None,
+        Value::Number(slot) => {
+            let value: f64 = slot.parse().ok()?;
+            let shown = fmt_g(slot)?;
+            if !(0.0 < value && value <= 520.0) {
+                // Python exits without emitting a row for a bad plan slot.
+                return Some(Outcome {
+                    stdout: String::new(),
+                    stderr: format!(
+                        "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got {shown})\n"
+                    ),
+                    code: 1,
+                    emit_event: false,
+                });
+            }
+            if shown != careerbrew_projects::python_g(value) {
+                return None;
+            }
+            Some(value)
+        }
+        _ => return None,
     };
-    let value: f64 = slot.parse().ok()?;
-    if 0.0 < value && value <= 520.0 {
-        return None;
-    }
-    // An uncaught `SystemExit(text)`: the text on stderr, exit 1, no row.
-    Some(Outcome {
-        stdout: String::new(),
-        stderr: format!(
-            "error: --slot is the plan slot in dev weeks, more than 0 and at most 520 (got {})\n",
-            fmt_g(slot)?
-        ),
-        code: 1,
-        emit_event: false,
-    })
+    project_outline(ctx, name, Document::Prd(slot))
 }
 
 // ---------- project writers: next, reference, memory, set ----------
@@ -1443,21 +1476,37 @@ fn scaffold_text(name: &str, short: bool, deep: bool) -> String {
     lines.join("\n") + "\n"
 }
 
+#[derive(Clone, Copy)]
+enum Document {
+    Explain { short: bool, deep: bool },
+    Prd(Option<f64>),
+}
+
+impl Document {
+    fn command(self) -> &'static str {
+        match self {
+            Self::Explain { .. } => "explain",
+            Self::Prd(_) => "prd",
+        }
+    }
+}
+
 fn project_explain(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let (short, deep) = (args.flag("short"), args.flag("deep"));
     if short && deep {
         return None;
     }
+    let doc = Document::Explain { short, deep };
     match args.text("check") {
-        Some(check) if !check.is_empty() => explain_check(ctx, check, short, deep),
-        _ => explain_scaffold(ctx, name, short, deep),
+        Some(check) if !check.is_empty() => check_document(ctx, check, doc),
+        _ => project_outline(ctx, name, doc),
     }
 }
 
-/// `explain --check <file>` for a file outside the data root (Python reads
-/// it with `Path.read_text`): ASCII text with no carriage return only.
-fn explain_check(ctx: &Ctx, check: &str, short: bool, deep: bool) -> Option<Outcome> {
+/// Python uses the store for documents in the data root and plain text elsewhere.
+fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
+    let command = doc.command();
     if !printable(check) {
         return None;
     }
@@ -1467,14 +1516,29 @@ fn explain_check(ctx: &Ctx, check: &str, short: bool, deep: bool) -> Option<Outc
     }
     let real = std::fs::canonicalize(file).ok()?;
     let root = std::fs::canonicalize(&ctx.root).ok()?;
-    if real.starts_with(&root) {
+    let text = if real.starts_with(&root) {
+        if !matches!(doc, Document::Prd(_)) || root.join(file.strip_prefix(&ctx.root).ok()?) != real
+        {
+            return None;
+        }
+        vault_context()?
+            .store()
+            .read_text_nofollow(file, false)
+            .ok()?
+    } else {
+        std::fs::read_to_string(real).ok()?
+    };
+    // Python splitlines and strip recognize more separators than Rust.
+    if text
+        .bytes()
+        .any(|b| !matches!(b, b'\n' | b'\t' | b' '..=b'~'))
+    {
         return None;
     }
-    let text = String::from_utf8(std::fs::read(&real).ok()?).ok()?;
-    if !text.is_ascii() || text.contains('\r') {
-        return None;
-    }
-    let problems = careerbrew_learn::explain::check(&text, short, deep);
+    let problems = match doc {
+        Document::Explain { short, deep } => careerbrew_learn::explain::check(&text, short, deep),
+        Document::Prd(_) => careerbrew_learn::prd::check(&text),
+    };
     if !problems.iter().all(|p| printable(p)) {
         return None;
     }
@@ -1483,14 +1547,14 @@ fn explain_check(ctx: &Ctx, check: &str, short: bool, deep: bool) -> Option<Outc
         out.push_str(&format!("problem: {problem}\n"));
     }
     if problems.is_empty() {
-        out.push_str("explain check: pass\n");
+        out.push_str(&format!("{command} check: pass\n"));
     } else {
-        out.push_str(&format!("explain check: {} problem(s)\n", problems.len()));
+        out.push_str(&format!("{command} check: {} problem(s)\n", problems.len()));
     }
     let status = if problems.is_empty() { "ok" } else { "fail" };
     emit_json(
         ctx,
-        "work.explain",
+        &format!("work.{command}"),
         &[
             ("problems", problems.len().to_string()),
             ("status", quoted(status)),
@@ -1499,22 +1563,12 @@ fn explain_check(ctx: &Ctx, check: &str, short: bool, deep: bool) -> Option<Outc
     said(out, i32::from(!problems.is_empty()))
 }
 
-/// `explain <name>`: the outline of a project with no source yet, or the
-/// unknown-project error `projects.show` raises.
-fn explain_scaffold(ctx: &Ctx, name: &str, short: bool, deep: bool) -> Option<Outcome> {
+fn project_outline(ctx: &Ctx, name: &str, doc: Document) -> Option<Outcome> {
     if !valid_name(name) {
         return None;
     }
-    // The printed path is `paths.sub("out")`: the data root as given.
-    let root_text = ctx.root.to_str()?;
-    let given = std::env::var("CAREERBREW_HOME").ok()?;
-    let odd = root_text.contains("//")
-        || root_text.contains("/./")
-        || root_text.ends_with("/.")
-        || root_text.ends_with('/');
-    if given != root_text || odd || !printable(root_text) {
-        return None;
-    }
+    printed_root(ctx)?;
+    let command = doc.command();
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -1538,9 +1592,27 @@ fn explain_scaffold(ctx: &Ctx, name: &str, short: bool, deep: bool) -> Option<Ou
     }
     // `projects.show`: every field it reads must read as Python reads it.
     let record = plain_map(&every.iter().find(|(n, _)| n == name)?.1)?;
-    if !matches!(get(record, "sources"), Some(Canon::List(items)) if items.is_empty()) {
+    let Canon::List(sources) = get(record, "sources")? else {
         return None;
-    }
+    };
+    // Python sorts by reference status and age. More than one source
+    // needs that sort, and a checked source needs a timestamp parser.
+    let locator = match (doc, sources.as_slice()) {
+        (_, []) => None,
+        (Document::Prd(_), [source]) => {
+            let fields = plain_map(source)?;
+            if !matches!(get(fields, "checked_at"), None | Some(Canon::Null))
+                || !matches!(get(fields, "kind"), Some(Canon::Str(_)))
+            {
+                return None;
+            }
+            match get(fields, "ref") {
+                Some(Canon::Str(value)) if printable(value) => Some(value.clone()),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
     if !matches!(get(record, "tasks"), Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))))
     {
         return None;
@@ -1560,28 +1632,36 @@ fn explain_scaffold(ctx: &Ctx, name: &str, short: bool, deep: bool) -> Option<Ou
         }
     }
     task_ids(&store, &ctx.root)?;
-    // Project inputs are protected. The generated outline goes in the
-    // same plaintext output folder as Python's other templates.
-    make_dirs(&ctx.root, &["out"])?;
-    let out = ctx.root.join("out").join(format!("explain-{name}.md"));
-    store
-        .write_text(&out, &scaffold_text(name, short, deep))
-        .ok()?;
-    let shown = out.display();
-    let depth = if short {
-        " --short"
-    } else if deep {
-        " --deep"
-    } else {
-        ""
+    let out = ctx.root.join("out").join(format!("{command}-{name}.md"));
+    if matches!(doc, Document::Prd(_))
+        && (ctx.root.join("out").is_symlink()
+            || !(absent(&out) || out.symlink_metadata().ok()?.is_file()))
+    {
+        return None;
+    }
+    let (text, depth) = match doc {
+        Document::Explain { short, deep } => {
+            let depth = if short {
+                " --short"
+            } else if deep {
+                " --deep"
+            } else {
+                ""
+            };
+            (scaffold_text(name, short, deep), depth)
+        }
+        Document::Prd(slot) => (careerbrew_learn::prd::outline(name, slot, locator), ""),
     };
+    make_dirs(&ctx.root, &["out"])?;
+    store.write_text(&out, &text).ok()?;
+    let shown = out.display();
     emit_json(
         ctx,
-        "work.explain",
+        &format!("work.{command}"),
         &[("problems", "-1".into()), ("status", quoted("ok"))],
     );
     said(
-        format!("wrote {shown}: fill it from the sources, then: careerbrew work project explain {name} --check {shown}{depth}\n"),
+        format!("wrote {shown}: fill it from the sources, then: careerbrew work project {command} {name} --check {shown}{depth}\n"),
         0,
     )
 }
@@ -3419,7 +3499,7 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
 // ---------- wave 7: drill progress ----------
 
 /// The data root as `paths.data_root()` prints it, or None when `pathlib`
-/// could print it another way (copied from `explain_scaffold`).
+/// could print it another way.
 fn printed_root(ctx: &Ctx) -> Option<String> {
     let root_text = ctx.root.to_str()?;
     let given = std::env::var("CAREERBREW_HOME").ok()?;
