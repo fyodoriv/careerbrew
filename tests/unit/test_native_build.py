@@ -52,7 +52,8 @@ def checkout(tmp_path, monkeypatch):
     # make the build fail, produce nothing, or change the source while it runs.
     _tool(
         tools / "cargo",
-        f'case "$1" in --version) echo "cargo {PIN} (fixture)" ;; build)\n'
+        f'case "$1" in --version) echo "cargo {PIN} (fixture)" ;;\n'
+        f'fetch) echo "$*" >>"{tmp_path}/fetches"; [ ! -f "{tmp_path}/no-network" ] || exit 101 ;; build)\n'
         f'  echo build >>"{tmp_path}/builds"\n'
         f'  [ ! -f "{tmp_path}/break-build" ] || exit 101\n'
         f'  [ ! -f "{tmp_path}/no-output" ] || exit 0\n'
@@ -109,6 +110,17 @@ def test_build_puts_a_whole_program_in_place_and_leaves_a_current_one_alone(chec
     _old_rust(checkout)  # a machine with no usable cargo keeps a current program
     assert _run(checkout, "scripts/build-native.sh").returncode == 0
     assert _builds(checkout) == 1 and program.stat().st_ino == inode, "cargo not called, file not replaced"
+
+
+@pytest.mark.parametrize("network", [True, False])
+def test_a_build_downloads_the_libraries_of_the_doctor_checks(checkout, network):
+    """Issue #1868: the doctor runs careerbrew-xtask offline, so its libraries must be here already."""
+    if not network:
+        (checkout.parent / "no-network").write_text("")
+    done = _run(checkout, "scripts/build-native.sh")
+    assert done.returncode == 0 and _check(checkout) == 0, "a failed download never costs the program"
+    assert (checkout.parent / "fetches").read_text() == "fetch --locked\n"
+    assert ("run: cargo fetch --locked" in done.stdout) is not network
 
 
 def test_a_changed_file_with_an_old_time_is_old_and_compiled_again(checkout):

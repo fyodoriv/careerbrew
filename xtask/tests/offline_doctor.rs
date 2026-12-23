@@ -256,7 +256,7 @@ fn installed() -> tempfile::TempDir {
 [ "$RUSTUP_AUTO_INSTALL" = 0 ]
 case "$*" in
   --version) echo 'cargo 1.100.1 (fixture)' ;;
-  fetch) [ "$#" = 1 ] ;;
+  fetch | "fetch --locked") ;;
   'build --release --locked --manifest-path crates/example/Cargo.toml --target fixture-host')
     made="$CARGO_TARGET_DIR/fixture-host/release"
     mkdir -p "$made"
@@ -465,7 +465,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
     assert_eq!(
         default_calls,
         format!(
-            "{skip_calls}rustc -Vv\ncargo --version auto=0\nrustfmt --version\nclippy-driver --version\nrustc -vV\ncargo build --release --locked --manifest-path crates/example/Cargo.toml --target fixture-host auto=0\n"
+            "{skip_calls}rustc -Vv\ncargo --version auto=0\nrustfmt --version\nclippy-driver --version\nrustc -vV\ncargo build --release --locked --manifest-path crates/example/Cargo.toml --target fixture-host auto=0\ncargo fetch --locked auto=0\n"
         )
     );
     stub(&root.join("bin/rustc"), "echo 'release: 1.98.0'");

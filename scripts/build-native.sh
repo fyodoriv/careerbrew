@@ -113,3 +113,8 @@ done
 staged="$program.key.$$"
 printf '%s\n' "$before" >"$staged" && mv -f "$staged" "$program.key" || unwritable
 rm -f "$program.old"
+
+# The doctor runs the checkers of careerbrew-xtask offline, and the build above downloads only what the
+# program itself needs (#1868). A failed download never fails the build: the doctor names the same command.
+PATH="$RUST_READY_BIN:$PATH" RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" fetch --locked </dev/null ||
+  echo "the libraries of the doctor checks were not downloaded; run: cargo fetch --locked"
