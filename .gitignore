@@ -315,6 +315,7 @@ __pycache__/
 !/crates/cbcli/tests/fixtures/web_indie_stripe.json
 !/crates/cbcli/tests/fixtures/web_indie_red_pr.json
 !/crates/cbcli/tests/fixtures/web_choose_levels.json
+!/crates/cbcli/tests/fixtures/web_jobs_measurements.json
 !/crates/cbcli/tests/fixtures/web_outlook_daylog.json
 !/crates/cbcli/tests/fixtures/web_daylog_mixed_home.json
 !/crates/cbcli/tests/fixtures/web_standup_clock.json

@@ -346,7 +346,11 @@ impl Switch {
     }
 }
 
-pub(super) fn read(source: &Io, today: i64) -> Option<Option<Switch>> {
+pub(super) fn read(
+    source: &Io,
+    today: i64,
+    check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
+) -> Option<Option<Switch>> {
     let folder = source.root.join("out/reports");
     if !folder.exists() {
         return Some(None);
@@ -462,7 +466,7 @@ pub(super) fn read(source: &Io, today: i64) -> Option<Option<Switch>> {
     let excluded = excluded.into_iter().map(|r| J::Map(r.row)).collect();
     let limit = search::settings(source)?.hours_per_week;
     let weeks = weeks(study, today, limit, &mut plan_problems)?;
-    let (phases, measures) = phases_and_measures(study, &mut plan_problems)?;
+    let (phases, measures) = phases_and_measures(study, &mut plan_problems, check_measurement)?;
     let (questions, resources) =
         questions_and_resources(study, today, &mut overdue, &mut plan_problems);
     let coverage = coverage(study, &weeks, &mut plan_problems)?;
@@ -547,7 +551,11 @@ fn weeks(study: &Canon, today: i64, limit: f64, problems: &mut Vec<J>) -> Option
     Some(weeks)
 }
 
-fn phases_and_measures(study: &Canon, problems: &mut Vec<J>) -> Option<(Vec<J>, Vec<J>)> {
+fn phases_and_measures(
+    study: &Canon,
+    problems: &mut Vec<J>,
+    check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
+) -> Option<(Vec<J>, Vec<J>)> {
     let mut phases = Vec::new();
     for (i, entry) in rows(study, "phases").iter().enumerate() {
         if matches!(entry, Canon::Map(_)) {
@@ -585,8 +593,10 @@ fn phases_and_measures(study: &Canon, problems: &mut Vec<J>) -> Option<(Vec<J>, 
             problems.push(J::Str(format!("measures[{i}]: the pivot has no number")));
         }
         let command = text(entry, "command");
-        if !command.is_empty() && command != "careerbrew jobs week" {
-            return None;
+        if !command.is_empty() {
+            if let Some(problem) = check_measurement(&command)? {
+                problems.push(J::Str(format!("measures[{i}]: {problem}")));
+            }
         }
         measures.push(J::map(row));
     }

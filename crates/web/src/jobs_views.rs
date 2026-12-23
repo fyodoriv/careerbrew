@@ -35,9 +35,10 @@ use careerbrew_tutor::casefold;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::Value;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
 type Pairs = Vec<(Canon, Canon)>;
@@ -75,10 +76,47 @@ pub fn search(ctx: &Context, dist: &Path) -> Option<J> {
         center_j(&careerbrew_career::center::build(
             ctx,
             knowledge.as_deref(),
+            check_measurement,
         )?)
     }))
     .ok()
     .flatten()
+}
+
+fn check_measurement(command: &str) -> Option<Option<&'static str>> {
+    const BAD_PREFIX: &str = "the command is not a careerbrew command";
+    const BAD_ARGV: &str = "careerbrew does not know this command or one of its arguments";
+    let Ok(argv) = careerbrew_voice::shlex::split(command) else {
+        return Some(Some(BAD_PREFIX));
+    };
+    let ["careerbrew", _, ..] = argv.iter().map(String::as_str).collect::<Vec<_>>()[..] else {
+        return Some(Some(BAD_PREFIX));
+    };
+    if argv[1..] == ["jobs", "week"] {
+        return Some(None);
+    }
+    let request = serde_json::to_vec(&argv[1..]).ok()?;
+    if request.len() >= 65_536 {
+        return None;
+    }
+    let mut child = Command::new(crate::actions_run::native_bin()?)
+        .arg("__check-measurement")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let wrote = child.stdin.take()?.write_all(&request);
+    if wrote.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    match child.wait().ok()?.code()? {
+        0 => Some(None),
+        2 => Some(Some(BAD_ARGV)),
+        _ => None,
+    }
 }
 
 fn center_j(value: &Center) -> Option<J> {

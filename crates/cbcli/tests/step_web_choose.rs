@@ -418,6 +418,7 @@ fn choose_and_unchoose_match_the_python_handler() {
         ],
     );
     same_saved_inputs();
+    saved_measurement_commands_match_python();
     let damaged = home(
         "web-choose-damaged",
         &[],
@@ -490,4 +491,45 @@ fn same_saved_inputs() {
             assert_eq!(json!(events), step["events"], "{name}: events");
         }
     }
+}
+
+fn saved_measurement_commands_match_python() {
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/web_jobs_measurements.json")).unwrap();
+    let home = home("web-jobs-measurements", &[], &[PLAIN]);
+    for (rel, text) in case["files"].as_object().unwrap() {
+        let path = home.data.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    let state = front(&home, case["zone"].as_str().unwrap());
+    std::env::set_var("CAREERBREW_NOW", case["now"].as_str().unwrap());
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    let original_bin = std::env::var_os("CAREERBREW_NATIVE_BIN");
+    std::env::set_var("CAREERBREW_NATIVE_BIN", BIN);
+    let request = Request {
+        method: "GET".into(),
+        target: "/api/jobs/search".into(),
+        headers: vec![
+            ("Host".into(), format!("127.0.0.1:{PORT}")),
+            ("X-Careerbrew-Token".into(), TOKEN.into()),
+        ],
+        http09: false,
+    };
+    let before = files(&home);
+    let outcome = state.handle(&request, b"");
+    if let Some(original) = original_bin {
+        std::env::set_var("CAREERBREW_NATIVE_BIN", original);
+    } else {
+        std::env::remove_var("CAREERBREW_NATIVE_BIN");
+    }
+    let Outcome::Answer(answer) = outcome else {
+        panic!("the saved study measurements handed over");
+    };
+    assert_eq!(answer.status, 200);
+    assert_eq!(
+        std::str::from_utf8(&answer.body).unwrap(),
+        case["answer"].as_str().unwrap()
+    );
+    assert_eq!(files(&home), before);
 }

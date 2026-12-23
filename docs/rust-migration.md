@@ -12914,6 +12914,8 @@ The web day log can rebuild in a home with saved Indie records, job selections, 
 
 A single Inbox decision can add or close a task and rebuild the day log. Rust checks the next Inbox and planner views from the staged task rows under the same lock before it saves. The comparison covers ordinary task, plugin and analyzed feed suggestions. Group accepts check the final view before saving the first member. A completed-task suggestion refuses when its target has a different title under the task lock.
 
+Jobs Search can use the native command registry and parser to check saved study measurements. It sends the words to a parse-only helper and reports invalid help flags or malformed quoting without running the command.
+
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)

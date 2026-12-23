@@ -36,7 +36,11 @@ const TIERS: [&str; 3] = ["dream", "target", "practice"];
 const PREFERENCES: &str = "jobs/preferences-2027.yaml";
 
 /// `center.build()`.
-pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
+pub fn build(
+    ctx: &Context,
+    knowledge: Option<&Path>,
+    check_measurement: impl Fn(&str) -> Option<Option<&'static str>>,
+) -> Option<J> {
     let source = Io {
         ctx,
         root: ctx.root.clone(),
@@ -55,7 +59,7 @@ pub fn build(ctx: &Context, knowledge: Option<&Path>) -> Option<J> {
     let picks = or_map(Some(&chosen))?;
     let apps = applications(&source, &files, &picks)?;
     let metrics = search::application_metrics(root, &apps)?;
-    let switch = switch::read(&source, today)?;
+    let switch = switch::read(&source, today, check_measurement)?;
     let plan_target = switch.as_ref().and_then(|plan| plan.target(today));
     let data = search::compute_with_applications(&source, metrics, plan_target)?;
     let latest = latest_stages(&apps)?;

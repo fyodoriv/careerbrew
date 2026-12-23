@@ -15,6 +15,22 @@ fn main() {
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
+    // Parse-only check for a stored Jobs study measurement. The request
+    // goes on stdin and no CLI action is dispatched.
+    if args == ["__check-measurement"] {
+        let mut body = String::new();
+        let checked = std::io::stdin()
+            .take(65_536)
+            .read_to_string(&mut body)
+            .ok()
+            .and_then(|_| serde_json::from_str::<Vec<String>>(&body).ok())
+            .and_then(|argv| careerbrew_cli::check_measurement_argv(&argv));
+        std::process::exit(match checked {
+            Some(true) => 0,
+            Some(false) => 2,
+            None => careerbrew_cli::UNSUPPORTED,
+        });
+    }
     // The native web front's own request: no command, so no parser and no
     // `cli.command` row.
     if args == ["__web-daylog"] {
