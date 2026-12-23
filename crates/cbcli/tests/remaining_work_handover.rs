@@ -204,3 +204,60 @@ fn promise_accept_creates_missing_lock_files_under_the_same_lock_order() {
         want
     );
 }
+
+#[test]
+fn proof_save_accepts_a_yaml_list_on_standard_input() {
+    strict(NOW);
+    let home = common::prepare_setup(&Setup {
+        id: "proof-from-stdin",
+        cli: &[],
+        files: &[PLAIN, ZONE],
+    });
+    let input = home.home.parent().unwrap().join("proof-input.yaml");
+    fs::write(&input, "- claim: Reviewed a synthetic document\n").unwrap();
+    // The input sits beside the data root. Restore the home before each child.
+    let outside = home._dir.path().join("proof-input.yaml");
+    fs::copy(input, &outside).unwrap();
+    let args = ["work", "proofs", "save", "--file", "-", "--json"];
+    let read = |side| {
+        common::restore(&home);
+        common::observe_configured(&home, &args, side, |cmd| {
+            cmd.stdin(fs::File::open(&outside).unwrap());
+        })
+    };
+    let expected = read(&Side::Python);
+    assert_eq!(expected.code, Some(0), "{expected:?}");
+    assert_eq!(read(&Side::Native), expected);
+    assert_eq!(read(&Side::Console), expected);
+}
+
+#[test]
+fn proof_import_accepts_an_index_with_a_separate_text_snapshot() {
+    strict(NOW);
+    let home = common::prepare_step(
+        &Setup {
+            id: "proof-index-attachment",
+            cli: &[],
+            files: &[PLAIN, ZONE],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let cache = home.home.join("cache");
+            fs::create_dir(&cache).unwrap();
+            fs::write(cache.join("source.txt"), "Matched synthetic source.\n").unwrap();
+            fs::write(cache.join("index.yaml"),
+                "proofs:\n- claim: Saved one synthetic proof\n  url: https://example.com/demo\n  files: [{file: source.txt, fetched_at: '2026-11-20T08:45:01+00:00'}]\n").unwrap();
+        },
+    );
+    let (seen, _) = common::compare_live(
+        &home,
+        &["work", "proofs", "import", "~/cache", "--json"],
+        true,
+        "save a snapshot from a proof index",
+    );
+    assert_eq!(seen.code, Some(0));
+    assert!(seen
+        .files
+        .iter()
+        .any(|file| file.starts_with("work/proofs/snapshots/")));
+}

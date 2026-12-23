@@ -511,7 +511,7 @@ pub(super) fn load_projects(store: &Store, root: &Path) -> Option<Vec<(String, C
     project_pairs(&top)
 }
 
-fn project_pairs(top: &Pairs) -> Option<Vec<(String, Canon)>> {
+pub(super) fn project_pairs(top: &Pairs) -> Option<Vec<(String, Canon)>> {
     let projects = match get(top, "projects") {
         None => return Some(Vec::new()),
         Some(value) if !truthy(value) => return Some(Vec::new()),

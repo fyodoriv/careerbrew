@@ -2214,7 +2214,7 @@ fn work_project_explain_matches_python() {
         "work.project.explain project with sources",
     );
     let inside = home.data.join("settings.yaml").display().to_string();
-    refused(
+    same(
         &home,
         &["work", "project", "explain", "gamma", "--check", &inside],
         "work.project.explain check inside the data root",

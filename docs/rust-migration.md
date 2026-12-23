@@ -12785,3 +12785,9 @@ The terminal data reader applies the installed plugin's redaction terms.
 When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
+
+The work parity suite compares proof saves from standard input and indexed
+text snapshots with Python. Promise outcomes and stats take the sent-day
+lock before the feed lock, including in a new home where neither exists.
+A session draft with no saved project reports an unknown project and leaves
+the session and draft unchanged.

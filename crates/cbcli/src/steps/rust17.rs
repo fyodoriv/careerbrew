@@ -85,14 +85,24 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.pm-sent" => super::said(pm_sent(args, ctx)?, &terms, Said::One),
         "work.promise.outcomes" => logged(
             "work.promise",
-            printed(outcomes_cmd(args, ctx)?, &terms, json, Said::Unknown)?,
+            printed(
+                outcome_read(args, ctx, outcomes_cmd)?,
+                &terms,
+                json,
+                Said::Unknown,
+            )?,
             ctx,
             started,
         ),
         // Fixed key names and numbers: each line is one `say` text.
         "work.promise.stats" => logged(
             "work.promise",
-            printed(stats_cmd(args, ctx)?, &terms, json, Said::Lines)?,
+            printed(
+                outcome_read(args, ctx, stats_cmd)?,
+                &terms,
+                json,
+                Said::Lines,
+            )?,
             ctx,
             started,
         ),
@@ -884,9 +894,55 @@ struct Review {
     resolutions: Vec<serde_json::Value>,
 }
 
+/// After creating a lock file, end the native invocation even if a later
+/// receipt or output field cannot be read.
+fn outcome_read(
+    args: &Parsed,
+    ctx: &Ctx,
+    command: impl FnOnce(&Parsed, &Ctx, &std::cell::Cell<bool>) -> Option<Outcome>,
+) -> Option<Outcome> {
+    let created = std::cell::Cell::new(false);
+    command(args, ctx, &created).or_else(|| {
+        created.get().then(|| {
+            out(
+                "error: could not read the saved promise outcome (breaks US-99)\n".into(),
+                2,
+            )
+        })
+    })
+}
+
+fn revision_with_locks(
+    root: &std::path::Path,
+    day: &str,
+    created: &std::cell::Cell<bool>,
+) -> Option<String> {
+    let sent = root.join(format!("day/.pm-sent-{day}.lock"));
+    let feed = root.join("work/feed/.lock");
+    if [&sent, &feed]
+        .iter()
+        .any(|path| !super::record_state::usable(root, path))
+    {
+        return None;
+    }
+    if [&sent, &feed]
+        .iter()
+        .any(|path| super::rust24::absent(path))
+    {
+        created.set(true);
+    }
+    let _sent = careerbrew_vault::lock::acquire_exact(&sent).ok()?;
+    let _feed = careerbrew_vault::lock::acquire_exact(&feed).ok()?;
+    careerbrew_day::pm_learn::outcome_revision_locked(root, day).ok()
+}
+
 /// One invocation shares one committed revision per source day. Never
 /// reuse a revision after the command returns, even in the same process.
-fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<PromiseOutcome>> {
+fn outcomes_of(
+    root: &std::path::Path,
+    every: &[(String, Canon)],
+    created: &std::cell::Cell<bool>,
+) -> Option<Vec<PromiseOutcome>> {
     use std::collections::btree_map::Entry;
     let mut revisions = std::collections::BTreeMap::<String, String>::new();
     let mut current = |day: &str| -> Option<String> {
@@ -894,7 +950,7 @@ fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<
         Some(match slot {
             Entry::Occupied(entry) => entry.get().clone(),
             Entry::Vacant(entry) => {
-                let revision = careerbrew_day::pm_learn::outcome_revision(root, day).ok()?;
+                let revision = revision_with_locks(root, day, created)?;
                 entry.insert(revision).clone()
             }
         })
@@ -999,9 +1055,9 @@ fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<
     Some(rows)
 }
 
-fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn outcomes_cmd(args: &Parsed, ctx: &Ctx, created: &std::cell::Cell<bool>) -> Option<Outcome> {
     let every = records(ctx.root.as_path())?;
-    let rows = outcomes_of(&ctx.root, &every)?;
+    let rows = outcomes_of(&ctx.root, &every, created)?;
     let mut s = String::new();
     if args.flag("json") {
         s.push_str("{\"outcomes\": [");
@@ -1172,7 +1228,7 @@ fn stored_text(value: Option<&Canon>) -> Option<&str> {
 }
 
 /// `promises.stats(days)` when `outcomes_of` serves.
-fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn stats_cmd(args: &Parsed, ctx: &Ctx, created: &std::cell::Cell<bool>) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let days = args.int("days")?;
     if !(1..=3660).contains(&days) {
@@ -1185,7 +1241,7 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let today = ordinal_of(&careerbrew_workday::today().to_string())?;
     let start = today - (days - 1);
     let every = records(root)?;
-    let outcomes = outcomes_of(root, &every)?;
+    let outcomes = outcomes_of(root, &every, created)?;
     let states: std::collections::BTreeMap<_, _> = outcomes
         .iter()
         .map(|r| (&r.promise, r.state.as_str()))

@@ -960,6 +960,7 @@ pub(crate) mod work {
 
     enum Live {
         Session(Pairs),
+        MissingProject(String),
         /// A `SessionError` whose text is fixed or built from plain store text.
         Refused(String),
     }
@@ -996,7 +997,13 @@ pub(crate) mod work {
             Some(value) if !truthy(value) => Vec::new(),
             Some(value) => map(value)?.clone(),
         };
-        let record = map(get(&projects, project)?)?;
+        let Some(record) = get(&projects, project) else {
+            let every = super::super::rust24::project_pairs(&top)?;
+            return Some(Live::MissingProject(super::super::rust24::unknown_text(
+                &every, project,
+            )??));
+        };
+        let record = map(record)?;
         let quiet = match get(record, "quiet_until") {
             None => false,
             Some(value) if !truthy(value) => false,
@@ -1158,6 +1165,8 @@ pub(crate) mod work {
         let s = match live(session, &st, &b.today, &store, &ctx.root)? {
             Live::Session(s) => s,
             Live::Refused(message) => return session_error(&message),
+            Live::MissingProject(message) if for_draft => return draft_fail(&message, 2),
+            Live::MissingProject(_) => return None,
         };
         let sid = text(&s, "id")?.to_owned();
         let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
@@ -1417,6 +1426,7 @@ pub(crate) mod work {
                 Live::Refused(message) => {
                     return served(format!("error: {message} (breaks US-107)\n"), 2)
                 }
+                Live::MissingProject(_) => return None,
                 Live::Session(s) => {
                     let (id, own) = (text(&s, "id")?, text(&s, "project")?);
                     if (!run.is_empty() && run != id) || (!project.is_empty() && project != own) {

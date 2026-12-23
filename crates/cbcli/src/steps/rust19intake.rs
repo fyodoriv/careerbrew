@@ -1,5 +1,4 @@
-//! US-129. Save and merge proofs in one locked write. Source snapshots
-//! and cache indexes that reference separate source files still hand over.
+//! US-129. Plan the proof merge and its snapshots before writing either store.
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -7,7 +6,8 @@ use crate::{args::Parsed, Outcome};
 use careerbrew_setup::value::{from_canon, to_canon};
 use careerbrew_vault::{json_yaml::json_line, store::Store, transfer::Context};
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::io::Read;
 use std::path::Path;
 
 pub const STEP: super::Step = super::Step {
@@ -17,12 +17,12 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Intake reports counts and ids. Only the display commands show business text.
     let argument = if name == "work.proofs.save" {
-        args.text("file").filter(|file| *file != "-")?
+        args.text("file")?
     } else {
         args.text("folder")?
     };
+    let stdin = name == "work.proofs.save" && argument == "-";
     let path_arg = crate::events::expand_user(argument, std::env::var("HOME").ok())?;
     let terms = ctx.say_terms()?;
     let vault = Context::from_env().ok()?;
@@ -30,28 +30,63 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
-    if let Some(message) = bad_input(name, &path_arg)? {
-        let failed = out(format!("error: {message} (breaks US-129)\n"), 2);
-        return super::said(failed, &terms, super::Said::One);
-    }
-    let (action, verb, items) = match name {
-        "work.proofs.save" => ("save", "saved", save_file(&path_arg)?),
-        "work.proofs.import" => ("import", "imported", cache(&store, &path_arg)?),
-        _ => return None,
-    };
-    if items.is_empty() {
-        return None;
-    }
     pin_clock(&ctx.root)?;
     let now = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    let records = items
-        .iter()
-        .map(|item| record(item, args, &now))
-        .collect::<Option<Vec<_>>>()?;
     let path = ctx.root.join("work/proofs/records.jsonl");
-    let result = careerbrew_vault::lock::with_lock(&path, || {
+    let unsupported = |message: &str| out(format!("error: {message} (breaks US-129)\n"), 2);
+    // Once stdin has been read, this invocation owns the input. The launcher
+    // cannot give the same pipe data to Python a second time.
+    let plan_and_write = || -> Option<Outcome> {
+        let mut input = String::new();
+        if stdin && std::io::stdin().read_to_string(&mut input).is_err() {
+            return Some(unsupported("cannot read the proofs file"));
+        }
+        if !stdin {
+            if let Some(message) = bad_input(name, &path_arg)? {
+                return Some(unsupported(message));
+            }
+        }
+        let (action, verb, items) = match name {
+            "work.proofs.save" if stdin => {
+                let data = match careerbrew_vault::json_yaml::yaml_read(&input) {
+                    Ok(data) => data,
+                    Err(_) => return Some(unsupported("the file is not JSON or YAML")),
+                };
+                let Some(items) = list_entries(from_canon(&data)) else {
+                    return Some(unsupported(
+                        "the file holds a list of proofs, or {proofs: [...]}",
+                    ));
+                };
+                ("save", "saved", items)
+            }
+            "work.proofs.save" => ("save", "saved", save_file(&path_arg)?),
+            "work.proofs.import" => ("import", "imported", cache(&store, &path_arg)?),
+            _ => return None,
+        };
+        let mut records = Vec::new();
+        for (index, item) in items.iter().enumerate() {
+            let Some(record) = record(item, args, &now) else {
+                return stdin.then(|| {
+                    let message = if !item.is_object() {
+                        "a proof is a mapping with a claim"
+                    } else if item
+                        .get("claim")
+                        .and_then(Value::as_str)
+                        .is_none_or(|claim| claim.trim().is_empty())
+                    {
+                        "a proof needs a claim"
+                    } else {
+                        "check the proof fields and save it again"
+                    };
+                    unsupported(&format!("proof {}: {message}", index + 1))
+                });
+            };
+            records.push(record);
+        }
+        let snapshots = plan_snapshots(ctx, &mut records)?;
+        careerbrew_vault::lock::with_lock(&path, || {
         let before = store.read_jsonl(&path, false).ok()?;
         let mut rows = before.iter().map(from_canon).collect::<Vec<_>>();
         // Refuse a representation we could not write back without changing it.
@@ -61,27 +96,30 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         let counts = fold_records(&mut rows, records, &now)?;
+        let new_snapshots = snapshots.into_iter().filter(|(path, _)| super::rust24::absent(path)).collect::<Vec<_>>();
+        let snapshot_count = new_snapshots.len();
         let Intake { added, merged, unchanged, retired, ids } = counts;
         let text = if args.flag("json") {
-            json_line(&to_canon(&json!({"added":added,"merged":merged,"unchanged":unchanged,"skipped":0,"snapshots":0,"retired":retired,"ids":ids}))).ok()?
+            json_line(&to_canon(&json!({"added":added,"merged":merged,"unchanged":unchanged,"skipped":0,"snapshots":snapshot_count,"retired":retired,"ids":ids}))).ok()?
         } else {
             let mut text = format!(
-                "proofs {verb}: {added} added, {merged} merged, {unchanged} unchanged, 0 skipped; 0 new snapshot(s)\n"
+                "proofs {verb}: {added} added, {merged} merged, {unchanged} unchanged, 0 skipped; {snapshot_count} new snapshot(s)\n"
             );
             if retired != 0 {
                 text.push_str(&format!("  {retired} of them stay retired: readers skip a retired proof\n"));
             }
             text
         };
+        let io_failure = || super::rust14::cli_error(ctx, "work.proofs", "oserror", "could not save proofs");
+        for (path, text) in new_snapshots {
+            if store.write_text(&path, &text).is_err() {
+                return Some(io_failure());
+            }
+        }
         if added + merged != 0 {
             let rows = rows.iter().map(to_canon).collect::<Vec<_>>();
             if store.write_jsonl(&path, &rows).is_err() {
-                return Some(super::rust14::cli_error(
-                    ctx,
-                    "work.proofs",
-                    "oserror",
-                    "could not save proofs",
-                ));
+                return Some(io_failure());
             }
         }
         emit_json(
@@ -94,12 +132,15 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 ("merged", merged.to_string()),
                 ("unchanged", unchanged.to_string()),
                 ("skipped", "0".into()),
-                ("snapshots", "0".into()),
+                ("snapshots", snapshot_count.to_string()),
             ],
         );
         Some(out(text, 0))
     })
-    .ok()??;
+    .ok()?
+    };
+    let result = plan_and_write()
+        .or_else(|| stdin.then(|| unsupported("could not save the proofs from standard input")))?;
     if args.flag("json") && result.code == 0 {
         Some(result)
     } else {
@@ -169,6 +210,7 @@ fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
     if folder.starts_with('~') || folder.is_empty() {
         return None;
     }
+    let canonical = Path::new(folder).canonicalize().ok()?;
     let mut paths = Vec::new();
     for entry in std::fs::read_dir(folder).ok()? {
         let entry = entry.ok()?;
@@ -206,7 +248,84 @@ fn cache(store: &Store, folder: &str) -> Option<Vec<Value>> {
             items.extend(list_entries(from_canon(&data))?);
         }
     }
-    Some(items)
+    items
+        .into_iter()
+        .map(|mut item| {
+            let fields = item.as_object_mut()?;
+            if !fields.contains_key("file") && !fields.contains_key("files") {
+                return Some(item);
+            }
+            let listed = fields.remove("files").or_else(|| fields.remove("file"))?;
+            fields.remove("file");
+            let files = listed.as_array().cloned().unwrap_or_else(|| vec![listed]);
+            let default_url = fields.remove("url");
+            fields.remove("fetched_at");
+            let mut sources = fields
+                .remove("sources")
+                .map(|value| value.as_array().cloned())
+                .unwrap_or_else(|| Some(Vec::new()))?;
+            for source in files {
+                let (name, meta) = match &source {
+                    Value::String(name) => (name.as_str(), None),
+                    Value::Object(meta) => (
+                        meta.get("file").or_else(|| meta.get("path"))?.as_str()?,
+                        Some(meta),
+                    ),
+                    _ => return None,
+                };
+                let actual = canonical.join(name).canonicalize().ok()?;
+                if !actual.starts_with(&canonical) || !actual.is_file() {
+                    return None;
+                }
+                let snapshot = store.read_text_nofollow(&actual, false).ok()?;
+                if snapshot.trim_start().starts_with('{') {
+                    // An embedded JSON source can have its own URL and text fields.
+                    return None;
+                }
+                let url = meta
+                    .and_then(|meta| meta.get("url"))
+                    .or(default_url.as_ref())?;
+                let stamp = match meta.and_then(|meta| meta.get("fetched_at")) {
+                    Some(stamp) => stamp.as_str()?.to_owned(),
+                    None => {
+                        let modified = actual.metadata().ok()?.modified().ok()?;
+                        chrono::DateTime::<chrono::Utc>::from(modified)
+                            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+                    }
+                };
+                sources.push(json!({"url":url, "fetched_at":stamp, "snapshot":snapshot}));
+            }
+            fields.insert("sources".into(), json!(sources));
+            Some(item)
+        })
+        .collect()
+}
+
+fn plan_snapshots(
+    ctx: &Ctx,
+    records: &mut [Value],
+) -> Option<BTreeMap<std::path::PathBuf, String>> {
+    let mut planned = BTreeMap::new();
+    for record in records {
+        for source in record["sources"].as_array_mut()? {
+            let fields = source.as_object_mut()?;
+            let Some(raw) = fields.remove("snapshot_text") else {
+                continue;
+            };
+            let text = raw.as_str()?;
+            let sha = careerbrew_sessions::digest(text);
+            let path = ctx
+                .root
+                .join("work/proofs/snapshots")
+                .join(format!("{sha}.txt"));
+            if !super::record_state::usable(&ctx.root, &path) {
+                return None;
+            }
+            fields.insert("snapshot".into(), json!(sha));
+            planned.insert(path, text.to_owned());
+        }
+    }
+    Some(planned)
 }
 
 fn source(item: &Value) -> Option<Value> {
@@ -233,7 +352,15 @@ fn source(item: &Value) -> Option<Value> {
         return None;
     }
     let url = format!("https://{}/{path}", host.to_ascii_lowercase());
-    Some(json!({"url":url.trim_end_matches('/'),"fetched_at":fetched,"snapshot":""}))
+    let mut row = json!({"url":url.trim_end_matches('/'),"fetched_at":fetched,"snapshot":""});
+    if let Some(value) = item.get("snapshot") {
+        let snapshot = value.as_str()?;
+        if snapshot.chars().count() > 2_000_000 {
+            return None;
+        }
+        row["snapshot_text"] = json!(snapshot);
+    }
+    Some(row)
 }
 
 fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
@@ -257,6 +384,7 @@ fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
                 | "url"
                 | "fetched_at"
                 | "sources"
+                | "snapshot"
                 | "metric"
                 | "metric_scope"
         )
@@ -315,7 +443,10 @@ fn record(item: &Value, args: &Parsed, now: &str) -> Option<Value> {
             return None;
         }
         for s in list.as_array()? {
-            if s.as_object()?.len() != 2 {
+            if s.as_object()?
+                .keys()
+                .any(|key| !matches!(key.as_str(), "url" | "fetched_at" | "snapshot"))
+            {
                 return None;
             }
             let normalized = source(s)?;
@@ -550,13 +681,20 @@ fn merge_record(row: &mut Value, new: &Value, now: &str) -> Option<bool> {
         };
         let fetched = source["fetched_at"].as_str()?;
         let previous = old["fetched_at"].as_str()?;
-        if fetched != previous && instant(fetched)? >= instant(previous)? {
+        let snapshot = source["snapshot"].as_str()?;
+        let previous_snapshot = old["snapshot"].as_str()?;
+        if (fetched != previous || (!snapshot.is_empty() && snapshot != previous_snapshot))
+            && instant(fetched)? >= instant(previous)?
+        {
             changes.push(
                 json!({"at":now, "kind":"source", "field":"refetched", "old":{
                     "fetched_at":previous,"snapshot":old.get("snapshot")?
                 }}),
             );
             old["fetched_at"] = source["fetched_at"].clone();
+            if !snapshot.is_empty() {
+                old["snapshot"] = json!(snapshot);
+            }
         }
     }
     if newer && (new["verdict"] != row["verdict"] || new["round"] != row["round"]) {
