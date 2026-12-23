@@ -57,7 +57,11 @@ pub(super) fn project_links<'a>(
     Ok((name, users))
 }
 
-fn markers(tree: &Tree, project: &toml::Table) -> Result<BTreeSet<String>, &'static str> {
+fn markers(
+    tree: &Tree,
+    project: &toml::Table,
+    release: bool,
+) -> Result<BTreeSet<String>, &'static str> {
     let mut found = BTreeSet::new();
     if let Some(authors) = project.get("authors") {
         for author in authors.as_array().ok_or("invalid project authors")? {
@@ -81,9 +85,28 @@ fn markers(tree: &Tree, project: &toml::Table) -> Result<BTreeSet<String>, &'sta
     let (_, users) = project_links(tree, project)?;
     found.extend(users);
     // Public mode never infers an account from the machine running the audit.
-    if let Ok(account) = env::var("PUBLIC_READINESS_ACCOUNT") {
-        found.insert(account);
-    }
+    let account = env::var("PUBLIC_READINESS_ACCOUNT")
+        .ok()
+        .filter(|s| !s.is_empty());
+    let account = account.or_else(|| {
+        release
+            .then(|| {
+                ["LOGNAME", "USER", "LNAME", "USERNAME"]
+                    .into_iter()
+                    .find_map(|k| env::var(k).ok().filter(|s| !s.is_empty()))
+                    .or_else(|| {
+                        super::super::Command::new("id")
+                            .arg("-un")
+                            .output()
+                            .ok()
+                            .filter(|o| o.status.success())
+                            .and_then(|o| String::from_utf8(o.stdout).ok())
+                            .map(|s| s.trim_end().to_owned())
+                    })
+            })
+            .flatten()
+    });
+    found.extend(account);
     let normalized: BTreeSet<_> = found
         .iter()
         .map(|s| text::strip(s))
@@ -119,8 +142,8 @@ fn exceptions(source: &str) -> Option<BTreeSet<&str>> {
     Some(paths)
 }
 
-pub(super) fn check(tree: &Tree, project: &toml::Table) -> Finding {
-    let markers = match markers(tree, project) {
+pub(crate) fn check(tree: &Tree, project: &toml::Table, release: bool) -> Finding {
+    let markers = match markers(tree, project, release) {
         Err(note) => return ("error", 0, note.into()),
         Ok(m) if m.is_empty() => return ("fail", 0, "no author in pyproject.toml".into()),
         Ok(m) => m,

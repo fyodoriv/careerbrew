@@ -5,6 +5,8 @@ mod audit;
 mod media;
 #[path = "release-tree/pattern.rs"]
 mod pattern;
+#[path = "release-tree/readiness.rs"]
+mod readiness;
 
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -42,6 +44,7 @@ struct Tree {
     drop: Vec<String>,
     keep: Vec<String>,
     released: bool,
+    problem: Option<(usize, &'static str)>,
 }
 fn covers(rule: &str, path: &str) -> bool {
     if rule.ends_with('/') {
@@ -117,7 +120,6 @@ impl Tree {
         let mut files = BTreeMap::new();
         let mut order = vec![];
         let mut modules = 0;
-        let problem = |count: usize, reason: &str| error(format!("{LIST}: {reason} ({count})"));
         for entry in git(&["ls-tree", "-r", "-z", &commit])?.split_terminator('\0') {
             let (meta, path) = entry.split_once('\t').ok_or_else(|| error("bad listing"))?;
             let mut fields = meta.split(' ');
@@ -145,14 +147,14 @@ impl Tree {
             );
             order.push(path.to_owned());
         }
-        if modules > 0 {
-            return Err(problem(modules, "the tree holds a submodule"));
-        }
         let list = files
             .get(LIST)
-            .ok_or_else(|| problem(0, "the exclusion list is missing"))?;
+            .map(|file| git(&["cat-file", "blob", &file.oid]))
+            .transpose()?;
         let (mut drop, mut keep) = (vec![], vec![]);
-        for rule in git(&["cat-file", "blob", &list.oid])?
+        for rule in list
+            .as_deref()
+            .unwrap_or_default()
             .lines()
             .map(str::trim)
             .filter(|s| !s.is_empty() && !s.starts_with('#'))
@@ -162,12 +164,6 @@ impl Tree {
             } else {
                 drop.push(rule.to_string())
             }
-        }
-        if drop.is_empty() {
-            return Err(problem(
-                0,
-                "no line of the exclusion list leaves a path out",
-            ));
         }
         let dropped: BTreeSet<_> = files
             .keys()
@@ -179,32 +175,11 @@ impl Tree {
             .filter(|p| !matches(&keep, p))
             .cloned()
             .collect();
-        if omitted.len() == files.len() {
-            return Err(problem(
-                omitted.len(),
-                "the exclusion list leaves every file out",
-            ));
-        }
-        if omitted.contains(LIST) {
-            return Err(problem(1, "the exclusion list leaves itself out"));
-        }
         let lower: Vec<_> = drop.iter().map(|s| s.to_lowercase()).collect();
         let variants = files
             .keys()
             .filter(|p| !dropped.contains(*p) && matches(&lower, &p.to_lowercase()))
             .count();
-        if variants > 0 {
-            return Err(problem(
-                variants,
-                "a path differs from a line of the exclusion list only by letter case",
-            ));
-        }
-        if released && !omitted.is_empty() {
-            return Err(problem(
-                omitted.len(),
-                "the release commit holds files that the exclusion list leaves out",
-            ));
-        }
         let stale = if released {
             keep.iter()
                 .filter(|r| !files.keys().any(|p| covers(r, p)))
@@ -218,15 +193,33 @@ impl Tree {
                     .filter(|r| !dropped.iter().any(|p| covers(r, p)))
                     .count()
         };
-        if stale > 0 {
-            return Err(problem(
-                stale,
-                "a line of the exclusion list matches no file",
-            ));
-        }
-        if !released && omitted.is_empty() {
-            return Err(problem(0, "the exclusion list leaves no file out"));
-        }
+        let problem = if modules > 0 {
+            Some((modules, "the tree holds a submodule"))
+        } else if list.is_none() {
+            Some((0, "the exclusion list is missing"))
+        } else if drop.is_empty() {
+            Some((0, "no line of the exclusion list leaves a path out"))
+        } else if omitted.len() == files.len() {
+            Some((omitted.len(), "the exclusion list leaves every file out"))
+        } else if omitted.contains(LIST) {
+            Some((1, "the exclusion list leaves itself out"))
+        } else if variants > 0 {
+            Some((
+                variants,
+                "a path differs from a line of the exclusion list only by letter case",
+            ))
+        } else if released && !omitted.is_empty() {
+            Some((
+                omitted.len(),
+                "the release commit holds files that the exclusion list leaves out",
+            ))
+        } else if stale > 0 {
+            Some((stale, "a line of the exclusion list matches no file"))
+        } else if !released && omitted.is_empty() {
+            Some((0, "the exclusion list leaves no file out"))
+        } else {
+            None
+        };
         files.retain(|p, _| !omitted.contains(p));
         order.retain(|p| !omitted.contains(p));
         Ok(Self {
@@ -237,8 +230,16 @@ impl Tree {
             drop,
             keep,
             released,
+            problem,
         })
     }
+    fn require_valid(&self) -> Result<()> {
+        match self.problem {
+            Some((count, note)) => Err(error(format!("{LIST}: {note} ({count})"))),
+            None => Ok(()),
+        }
+    }
+
     fn gone(&self, path: &str, folder: bool) -> bool {
         if self.files.contains_key(path) {
             return false;
@@ -323,11 +324,6 @@ impl Tree {
                 symlink(OsStr::from_bytes(&file.bytes), target.join(name))?
             }
         }
-        println!(
-            "public-readiness: wrote {} file(s), left out {}",
-            self.files.len(),
-            self.omitted.len()
-        );
         Ok(())
     }
 }
@@ -451,6 +447,7 @@ fn dangling(tree: &Tree) -> Result<BTreeMap<&str, usize>> {
 
 fn run() -> Result<ExitCode> {
     let mut pattern_check = false;
+    let (mut readiness, mut release, mut first_run) = (false, false, false);
     let mut audit = false;
     let mut reviews = false;
     let mut owner_guards = false;
@@ -461,6 +458,23 @@ fn run() -> Result<ExitCode> {
         (false, false, false, false, false);
     let mut target = None;
     while let Some(arg) = args.next() {
+        if let Some(value) = arg.strip_prefix("--tree=") {
+            if value.is_empty() || value.starts_with('-') {
+                return Err(error("argument --tree: expected one argument"));
+            }
+            reference = value.to_owned();
+            continue;
+        }
+        if let Some(value) = arg.strip_prefix("--write-release-tree=") {
+            if value.is_empty() {
+                return Err(error(
+                    "argument --write-release-tree: expected one argument",
+                ));
+            }
+            target = Some(value.to_owned());
+            continue;
+        }
+
         match arg.as_str() {
             "--tree" => {
                 reference = args
@@ -469,6 +483,13 @@ fn run() -> Result<ExitCode> {
                     .ok_or_else(|| error("argument --tree: expected one argument"))?
             }
             "--released" => released = true,
+            "--readiness" => readiness = true,
+            "--release" => release = true,
+            "--first-run" => first_run = true,
+            "--help" | "-h" => {
+                println!("Usage: scripts/public-readiness.sh [--release] [--released] [--first-run] [--allow-home-override] [--tree <git-ref>] [--tree-hash | --release-tree-id | --write-release-tree <dir> | --list-dangling | --list-binaries]");
+                return Ok(ExitCode::SUCCESS);
+            }
             "--pattern-check" => pattern_check = true,
             "--audit" => audit = true,
             "--review-status" => reviews = true,
@@ -492,15 +513,22 @@ fn run() -> Result<ExitCode> {
         }
     }
     let other = hash || id || links || binaries || target.is_some();
+    if readiness && (pattern_check || audit || reviews || owner_guards || owner_words)
+        || !readiness && (release || first_run)
+    {
+        return Err(error("incompatible release tree actions"));
+    }
     if pattern_check {
         if audit || reviews || owner_guards || owner_words || other {
             return Err(error(
                 "use --pattern-check on its own with --tree or --released",
             ));
         }
-        return pattern::run(&Tree::select(&reference, released)?);
+        let tree = Tree::select(&reference, released)?;
+        tree.require_valid()?;
+        return pattern::run(&tree);
     }
-    if allow_override && !owner_words {
+    if allow_override && !owner_words && !readiness {
         return Err(error("use --allow-home-override with --owner-words"));
     }
     if owner_words && (audit || reviews || owner_guards || other) {
@@ -521,10 +549,14 @@ fn run() -> Result<ExitCode> {
     if audit && other {
         return Err(error("use --audit on its own with --tree or --released"));
     }
-    if !audit && !owner_guards && !owner_words && !reviews && !other {
+    if !audit && !owner_guards && !owner_words && !reviews && !other && !readiness {
         return Err(error("select a release tree action"));
     }
     let mut tree = Tree::select(&reference, released)?;
+    if readiness && !other {
+        return readiness::run(tree, release, first_run, allow_override);
+    }
+    tree.require_valid()?;
     if audit || owner_guards || owner_words || reviews || links || binaries || target.is_some() {
         load_blobs(&mut tree.files)?
     }
@@ -556,7 +588,12 @@ fn run() -> Result<ExitCode> {
         println!("{}", tree.tree_id()?)
     }
     if let Some(path) = target {
-        tree.export(Path::new(&path))?
+        tree.export(Path::new(&path))?;
+        println!(
+            "public-readiness: wrote {} file(s), left out {}",
+            tree.files.len(),
+            tree.omitted.len()
+        );
     }
     Ok(ExitCode::SUCCESS)
 }

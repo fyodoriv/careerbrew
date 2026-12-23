@@ -1700,3 +1700,8 @@ any check fails. The input checks apply to every revision.
 - **Success**: 100% of recorded rows agree, 0 disclosures, and 1 Python readiness entry point removed.
 - **Pivot**: Keep any check on its old runner if 1 mismatch persists after 2 fixes or any input failure returns a pass.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`scripts/public-readiness.sh` runs the native `release-tree` command and still checks the committed tree.
+It builds the tool before loading the owner pattern and keeps the pattern off command lines and out of child environments.
+S10 reads the local Cargo sources, web lock and Python package metadata without starting a Python interpreter.
+S17 gives its subprocesses a scratch Git checkout, scratch home and per-step time limit.

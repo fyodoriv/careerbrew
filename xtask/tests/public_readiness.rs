@@ -487,10 +487,10 @@ fn fixture() -> Fixture {
     let root = tmp.join("repo");
     fs::create_dir_all(root.join("scripts")).unwrap();
     let mut r = Repo::at(root, tmp);
-    for name in ["public-readiness.sh", "public-readiness.py"] {
-        let source = fs::read(project().join("scripts").join(name)).unwrap();
-        put(&r.root.join("scripts").join(name), &source, Some(0o755));
-    }
+    let wrapper = "scripts/public-readiness.sh";
+    let source = fs::read(project().join(wrapper)).unwrap();
+    put(&r.root.join(wrapper), &source, Some(0o755));
+    r.set("PUBLIC_READINESS_BIN", env!("CARGO_BIN_EXE_release-tree"));
     r.script("scripts/leak-check.sh", CLEAN_SCAN);
     r.write("pyproject.toml", pyproject());
     r.write(
@@ -3198,29 +3198,15 @@ fn an_unexpected_failure_of_the_script_ends_with_status_2_and_one_summary_line()
     }
 }
 
-/// Call one function of the script, for a case that no command line can ask for.
-fn call(repo: &Repo, code: &str, argument: &str) -> String {
-    let load = "import json,runpy,sys\nm=runpy.run_path('scripts/public-readiness.py')\n";
-    let out =
-        output(
-            repo.command("python3")
-                .args(["-B", "-c", &format!("{load}{code}"), argument]),
-        );
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    text(&out.stdout).trim_end_matches('\n').to_string()
-}
-
 #[test]
 fn an_indented_comment_in_the_allowlist_is_a_comment() {
     let repo = fixture();
-    let code = "class OneFile:\n    def text(self, _path):\n        return sys.argv[1]\nprint(json.dumps(m['allow_lines'](OneFile())))";
-    let lines = call(
-        &repo,
-        code,
-        "  # a note\n\t#another\nREADME.md  \n\n  S10 python:x MIT why\n",
+    repo.write(
+        ALLOW,
+        "  # a note\n\t#another\npyproject.toml  \nREADME.md  \n",
     );
-    let lines: Vec<String> = serde_json::from_str(&lines).unwrap();
-    assert_eq!(lines, ["README.md", "S10 python:x MIT why"]);
+    repo.commit();
+    repo.public().all(&["S3", "S10", "S22"], ("pass", 0));
 }
 
 #[test]
@@ -3291,18 +3277,25 @@ fn a_damaged_gate_log_never_breaks_the_failed_step_names() {
         ),
     ];
     for (id, line) in bad {
-        let copy = repo.tmp.join(id);
         let after = good.replace("unit", "types");
         let log = [good.as_bytes(), &line, after.as_bytes()].concat();
-        put(&copy.join(".metrics/events.jsonl"), &log, None);
-        let names = call(
-            &repo,
-            "print(m['failed_steps'](sys.argv[1]))",
-            copy.to_str().unwrap(),
+        let bytes = log.iter().map(|b| format!("\\{b:03o}")).collect::<String>();
+        for path in ["scripts/setup.sh", "scripts/doctor.sh"] {
+            repo.script(path, PASSING);
+        }
+        repo.script(
+            "scripts/check.sh",
+            &format!(
+                "#!/bin/sh\nmkdir -p .metrics\nprintf '{bytes}' > .metrics/events.jsonl\nexit 1\n"
+            ),
         );
-        assert!(
-            ["(unit+types)", "(unit)"].contains(&names.as_str()),
-            "{id}: {names}"
-        );
+        repo.commit();
+        let result = repo.line("S17", &["--first-run"]);
+        let expected = if id == "partial-last-line" {
+            "(unit)"
+        } else {
+            "(unit+types)"
+        };
+        assert!(result.contains(expected), "{id}: {result}");
     }
 }
