@@ -533,6 +533,7 @@ pub fn run_watcher(args: &[String]) -> i32 {
         env: &env,
         root: root.clone(),
         reg: &reg,
+        reason: Default::default(),
     };
     watch(&ctx, interval, turns).unwrap_or_else(|message| {
         log(&format!("error: {message}"));

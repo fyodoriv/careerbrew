@@ -5906,6 +5906,7 @@ mod competing_writer {
                 caps: crate::events::Caps::from_env(|_| None),
             },
             reg: &crate::registry::Registry::load().unwrap(),
+            reason: Default::default(),
         };
         let args: Vec<_> = tail.iter().map(|s| (*s).to_owned()).collect();
         let parsed = crate::args::parse(ctx.reg, command, &args).unwrap();

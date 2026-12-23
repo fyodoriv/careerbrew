@@ -762,6 +762,12 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
 
 // ---------- teach next ----------
 
+/// None when Python could not load the goals file, or could read it another
+/// way.
+pub(super) fn goals_readable(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+    upcoming_goal(vault).map(|_| ())
+}
+
 /// Only the current goal selects the AI track. Let Python handle non-list
 /// topics because membership in a string is a substring check.
 pub(super) fn drill_ai_goal(vault: &careerbrew_vault::transfer::Context) -> Option<bool> {
@@ -1178,6 +1184,7 @@ fn indented(out: &mut String, value: &J, depth: usize) {
         J::Int(n) => out.push_str(&n.to_string()),
         J::Num(n) => out.push_str(n),
         J::Str(text) => quoted(out, text),
+        J::Raw(text) => out.push_str(text),
         J::List(items) if items.is_empty() => out.push_str("[]"),
         J::Obj(items) if items.is_empty() => out.push_str("{}"),
         J::List(items) => {

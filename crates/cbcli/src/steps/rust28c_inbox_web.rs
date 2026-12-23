@@ -121,6 +121,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         env: &env,
         root,
         reg: &reg,
+        reason: Default::default(),
     };
     // Every refusal of the day log comes before the decision.
     daylog_web::ready()?;
