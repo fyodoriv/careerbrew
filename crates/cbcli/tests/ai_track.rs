@@ -3,7 +3,7 @@
 //! side agrees with Python.
 mod common;
 use careerbrew_teacher::seams::{catalog, AI_PATTERNS, PATTERNS};
-use careerbrew_teacher::teacher::{lesson_check, lesson_name};
+use careerbrew_teacher::teacher::{lesson_check, lesson_name, plain_check};
 use common::{
     assert_refused_unwritten, assert_same, compare_live, observe, prepare_setup, repo, strict,
     with_env, Setup, Side,
@@ -87,6 +87,7 @@ fn every_ai_lesson_has_its_own_check_question() {
         assert!(!check.contains("when would you use"), "{pattern}: {check}");
         assert!(seen.insert(check), "{pattern}: a question is used twice");
     }
+    assert!(plain_check(AI_PATTERNS[0]).contains("the trap in this lesson"));
     assert_eq!(
         lesson_check(&repo(), "graphs").unwrap(),
         "In one sentence, when would you use graphs?"
@@ -97,11 +98,10 @@ const AT_WORK: &[(&str, &str)] = &[
     (".plaintext", ""),
     ("machine.yaml", "role: corporate\n"),
     ("settings.yaml", "timezone: UTC\n"),
-    (
-        "goals.yaml",
-        "queue:\n- {id: grow at work, kind: promotion, title: Promotion case, date: '2027-03-01', topics: [], minutes_per_day: 20}\n- {id: g, kind: grow, title: Grow at work, topics: [ai engineering], minutes_per_day: 30}\n",
-    ),
+    ("goals.yaml", TWO_GOALS),
 ];
+
+const TWO_GOALS: &str = "queue:\n- {id: grow at work, kind: promotion, title: Promotion case, date: '2027-03-01', topics: [], minutes_per_day: 20}\n- {id: g, kind: grow, title: Grow at work, topics: [ai engineering], minutes_per_day: 30}\n";
 
 /// At work the growth goal drives lessons from any place in the queue. The
 /// goal list says so, and `goals set` does not tell you to remove a goal first.
@@ -138,8 +138,10 @@ fn the_goal_list_names_the_goal_that_drives_lessons() {
         "--minutes",
         "45",
     ];
-    assert_same(&home, set, true, "goals set at work");
-    let said = observe(&home, set, &Side::Native).stdout;
+    // On a work machine Python still serves a goal change.
+    let said = compare_live(&home, set, false, "goals set at work")
+        .0
+        .stdout;
     assert!(
         said.contains("Your lessons already follow the new goal."),
         "{said}"
@@ -154,7 +156,11 @@ fn only_the_owner_removes_a_goal() {
     let setup = Setup {
         id: "goals-remove",
         cli: &[],
-        files: AT_WORK,
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: UTC\n"),
+            ("goals.yaml", TWO_GOALS),
+        ],
     };
     let agent = prepare_setup(&setup);
     let ask = &["goals", "remove", "Grow at work"];

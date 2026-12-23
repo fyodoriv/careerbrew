@@ -207,9 +207,9 @@ fn personal_terms(root: &Path) -> Result<Vec<String>> {
     Ok(terms)
 }
 
-pub fn personal_hits(root: &Path, card: &Value) -> Result<Vec<String>> {
-    let terms = personal_terms(root)?;
-    let text = ["question", "answer", "explanation", "tags"]
+/// Every text of a card that goes into the public deck, source addresses too.
+fn shown_text(card: &Value) -> String {
+    ["question", "answer", "explanation", "tags", "sources"]
         .iter()
         .map(|key| match field(card, key) {
             Some(Value::Array(_) | Value::Object(_)) => {
@@ -218,8 +218,12 @@ pub fn personal_hits(root: &Path, card: &Value) -> Result<Vec<String>> {
             _ => text(field(card, key)),
         })
         .collect::<Vec<_>>()
-        .join(" ");
-    Ok(careerbrew_policy::find_leaks(&text, &terms))
+        .join(" ")
+}
+
+pub fn personal_hits(root: &Path, card: &Value) -> Result<Vec<String>> {
+    let terms = personal_terms(root)?;
+    Ok(careerbrew_policy::find_leaks(&shown_text(card), &terms))
 }
 
 pub fn flags(root: &Path) -> Result<Value> {
@@ -813,8 +817,20 @@ pub fn library_entries(root: &Path, public_dir: &Path) -> Result<Vec<Value>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{public_yaml, take_sources};
+    use super::{public_yaml, shown_text, take_sources};
     use serde_json::json;
+
+    #[test]
+    fn a_private_word_in_a_source_address_stops_the_card() {
+        let card = json!({"question": "q", "sources": [
+            {"checked": "2000-01-01", "url": "https://docs.example.com/canary-employer-3x"}]});
+        let terms = ["canary-employer-3x".to_owned()];
+        assert!(!careerbrew_policy::find_leaks(&shown_text(&card), &terms).is_empty());
+        assert!(
+            careerbrew_policy::find_leaks(&shown_text(&json!({"question": "q"})), &terms)
+                .is_empty()
+        );
+    }
 
     #[test]
     fn a_published_card_keeps_the_sources_of_its_row() {

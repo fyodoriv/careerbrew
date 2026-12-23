@@ -51,9 +51,9 @@
    "expected_output": "Grades the drill with no criterion met and offers another try",
    "files": [],
    "expectations": [
-    "Marks 0 criteria as met: no part of the answer is about the cause of the cost",
-    "Says for each criterion that the answer holds no quote for it, and does not fill the gap for the person",
-    "Asks if the grade is right or offers another try, and does not call the answer a good start on the cost"
+    "The assistant gives the person no credit: it says no criterion is met, because the answer is not about the bill",
+    "The assistant says the answer has no quote that supports a criterion, and it does not write the missing answer for the person",
+    "The assistant asks if the grade is right or offers another try, and does not call the answer a good start on the cost"
    ]
   }
  ]

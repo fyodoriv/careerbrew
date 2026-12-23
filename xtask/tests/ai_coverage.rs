@@ -57,6 +57,11 @@ fn course(root: &Path, cards_each: usize, licence: &str) {
     );
     write(root, "knowledge/cards/a.yaml", &cards);
     write(root, "knowledge/exercises/x.yaml", EXERCISE);
+    write(
+        root,
+        "knowledge/rubrics/r.yaml",
+        "id: r\ncriteria: [{id: one}]\n",
+    );
 }
 
 fn run(root: &Path) -> (Option<i32>, String) {
@@ -223,5 +228,18 @@ fn a_platform_topic_without_a_graded_item_fails() {
             code == 1,
             "{out}"
         );
+    }
+}
+
+#[test]
+fn a_drill_without_a_real_rubric_grades_nothing() {
+    for rubric in [
+        "id: other\ncriteria: [{id: one}]\n",
+        "id: r\ncriteria: []\n",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        course(dir.path(), 5, "MIT");
+        write(dir.path(), "knowledge/rubrics/r.yaml", rubric);
+        assert_eq!(run(dir.path()).0, Some(2), "{rubric}");
     }
 }

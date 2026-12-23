@@ -1,6 +1,7 @@
 # The ten skill areas, in teaching order. `cargo xtask ai-coverage` reads this file.
 # pattern: the `pattern` of the graded exercises in knowledge/exercises/ (null: drills only).
-# check: the question that ends the area's lesson. It asks about the trap the lesson warns of.
+# check: the question that ends the area's first lesson. It asks about the trap the lesson warns of.
+# A later lesson of the area asks the person to name its trap.
 areas:
   - id: python
     title: "Python for AI work"

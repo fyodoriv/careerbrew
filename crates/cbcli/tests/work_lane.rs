@@ -123,6 +123,12 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
                 args.extend(["--answer-file", answer, "--met", &met]);
             }
             run(home, &now, &args);
+            if hard {
+                // No quote for any criterion (`--met ''`): the answer earns nothing.
+                let log = fs::read_to_string(home.join("tutor/attempts.jsonl")).unwrap();
+                let row: Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+                assert_eq!((&row["met"], &row["score"]), (&json!([]), &json!(0.0)));
+            }
             if kind == "drill" {
                 served.insert(step["drill"]["id"].as_str().unwrap().to_owned());
                 break;
@@ -133,4 +139,13 @@ fn after_the_ai_exercises_every_drill_follows_and_no_other_subject() {
         }
     }
     assert_eq!(served, wanted);
+}
+
+/// The skill tells the agent when an answer earns nothing.
+#[test]
+fn the_lesson_skill_gives_no_credit_for_an_answer_about_something_else() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let skill = fs::read_to_string(repo.join("skills/careerbrew-ai-lessons/SKILL.md")).unwrap();
+    assert!(skill.contains("An answer about something else meets no criterion."));
+    assert!(skill.contains("No quote at all: `--met ''`"));
 }

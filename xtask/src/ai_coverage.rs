@@ -90,7 +90,8 @@ fn source_problem(card: &Value) -> Option<String> {
             .strip_prefix("https://")
             .and_then(|rest| rest.split('/').next())
             .unwrap_or_default();
-        if !host.contains('.') || url.contains(char::is_whitespace) {
+        let named = host.contains('.') && host.split('.').all(|part| !part.is_empty());
+        if !named || url.contains(char::is_whitespace) {
             return Some(format!("'{url}' is not an https:// page"));
         }
         let day = text(&source["checked"]);
@@ -125,7 +126,7 @@ fn check_sources(areas: &[Value], cards: &[Value]) -> (Vec<String>, bool) {
 }
 
 /// One line per platform topic with its count of graded items: exercises with tests and drills
-/// with a rubric. False when a topic has none.
+/// with a rubric (`drills` holds only those). False when a topic has none.
 fn check_platform(
     topics: &[Value],
     exercises: &[Value],
@@ -140,9 +141,7 @@ fn check_platform(
                 let exercise = exercises
                     .iter()
                     .any(|e| e["id"] == *item && !rows(&e["tests"]).is_empty());
-                let drill = drills
-                    .iter()
-                    .any(|d| d["id"] == *item && !text(&d["rubric"]).is_empty());
+                let drill = drills.iter().any(|d| d["id"] == *item);
                 if text(item).is_empty() || !(exercise || drill) {
                     return Err(format!(
                         "areas.yaml: {id}: '{}' is no exercise with tests and no drill with a rubric",
@@ -249,11 +248,18 @@ fn report(root: &Path) -> Result<Report, String> {
             if ok { "ready" } else { "not ready" },
         ));
     }
-    let (platform, graded) = check_platform(
-        rows(&file["platform_topics"]),
-        &exercises,
-        rows(&drills["items"]),
-    )?;
+    let rubrics = folder(&root.join("knowledge/rubrics"))?;
+    let graded_drills = rows(&drills["items"])
+        .iter()
+        .filter(|drill| {
+            rubrics
+                .iter()
+                .any(|r| r["id"] == drill["rubric"] && !rows(&r["criteria"]).is_empty())
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let (platform, graded) =
+        check_platform(rows(&file["platform_topics"]), &exercises, &graded_drills)?;
     let (sources, sourced) = check_sources(areas, &cards);
     lines.extend(platform.into_iter().chain(sources));
     Ok(Report {

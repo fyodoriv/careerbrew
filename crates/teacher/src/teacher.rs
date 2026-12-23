@@ -147,7 +147,11 @@ pub fn lesson_check(repo: &std::path::Path, pattern: &str) -> Result<String> {
     course_text(repo, pattern, "check", &plain_check(pattern))
 }
 
-fn plain_check(pattern: &str) -> String {
+/// Each AI lesson names its trap, so a later lesson of an area can ask for it.
+pub fn plain_check(pattern: &str) -> String {
+    if seams::AI_PATTERNS.contains(&pattern) {
+        return "In one sentence, what is the trap in this lesson, and how do you avoid it?".into();
+    }
     format!("In one sentence, when would you use {pattern}?")
 }
 

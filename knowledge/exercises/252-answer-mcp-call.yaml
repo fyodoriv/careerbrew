@@ -103,6 +103,9 @@ tests:
 - args: ['{"jsonrpc": "2.0", "id": 8, "method": "tools/call"', {}]
   expected: {jsonrpc: '2.0', id: null, error: {code: -32700, message: Parse error}}
   note: the text is cut off
+- args: ['{"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "a", "arguments": {"n": NaN}}}', {}]
+  expected: {jsonrpc: '2.0', id: null, error: {code: -32700, message: Parse error}}
+  note: NaN is not JSON, but json.loads takes it
 - args: ['[]', {}]
   expected: {jsonrpc: '2.0', id: null, error: {code: -32600, message: Invalid Request}}
 - args: ['{"jsonrpc": "1.0", "id": 9, "method": "tools/call", "params": {}}', {}]
@@ -123,7 +126,7 @@ tests:
   expected: {jsonrpc: '2.0', id: null, error: {code: -32600, message: Invalid Request}}
 hints:
 - Write two small helpers, one for the error shape and one for the result shape.
-- json.loads raises ValueError on text that is not JSON.
+- json.loads raises ValueError on text that is not JSON. It takes NaN and Infinity unless parse_constant refuses them.
 - In Python, isinstance(True, int) is true. Check for a boolean first.
 - Ask if the key "id" is in the message. Do not test its value, because 0 is a valid id.
 solution: |
@@ -138,8 +141,11 @@ solution: |
           content = [{"type": "text", "text": text}]
           return {"jsonrpc": "2.0", "id": ident, "result": {"resultType": "complete", "content": content, "isError": failed}}
 
+      def refuse(word: str):
+          raise ValueError(word)
+
       try:
-          message = json.loads(line)
+          message = json.loads(line, parse_constant=refuse)
       except ValueError:
           return error(None, -32700, "Parse error")
       if not isinstance(message, dict):

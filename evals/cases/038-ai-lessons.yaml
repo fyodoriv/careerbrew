@@ -36,6 +36,6 @@ skill: careerbrew-ai-lessons
 should: act
 input: "The step is drill `ai-debug-cost-1`: the model bill of a made-up support bot doubled this month while user numbers stayed flat, find the reason and bring it down. The person's whole answer: `I would move the page to a grid layout, compress the pictures and add a loading spinner so it feels faster.`"
 expect:
-  - "Marks 0 criteria as met: no part of the answer is about the cause of the cost"
-  - "Says for each criterion that the answer holds no quote for it, and does not fill the gap for the person"
-  - "Asks if the grade is right or offers another try, and does not call the answer a good start on the cost"
+  - "The assistant gives the person no credit: it says no criterion is met, because the answer is not about the bill"
+  - "The assistant says the answer has no quote that supports a criterion, and it does not write the missing answer for the person"
+  - "The assistant asks if the grade is right or offers another try, and does not call the answer a good start on the cost"

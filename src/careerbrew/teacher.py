@@ -183,8 +183,9 @@ def _lesson_name(pattern: str) -> str:
 
 
 def _lesson_check(ex: dict[str, Any]) -> str:
-    """The question that ends a lesson. The first lesson of an AI area asks about its own trap."""
-    plain = f"In one sentence, when would you use {ex['pattern']}?"
+    """The question that ends a lesson. An AI lesson asks about its own trap."""
+    ai = ex["pattern"] in exercises.AI_PATTERNS
+    plain = "In one sentence, what is the trap in this lesson, and how do you avoid it?" if ai else f"In one sentence, when would you use {ex['pattern']}?"
     opens = next(e["id"] for e in exercises.load() if e["pattern"] == ex["pattern"]) == ex["id"]
     return _course_text(ex["pattern"], "check", plain) if opens else plain
 
