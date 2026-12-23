@@ -440,3 +440,22 @@ fn an_unavailable_plugin_step_does_not_take_the_owners_prompt() {
         .unwrap()
         .contains("plugin source unavailable"));
 }
+
+#[test]
+fn owner_step_resolution_prefers_the_skill_in_the_same_root() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let skill = root.join("skills/sample-step/SKILL.md");
+    let command = root.join("commands/sample-step.md");
+    for (path, description) in [(&skill, "Skill"), (&command, "Command")] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, format!("---\ndescription: {description}\n---\n")).unwrap();
+    }
+
+    let roots = [root.to_path_buf()];
+    let selected = steps::resolve("/sample-step", &roots).unwrap();
+    assert_eq!(selected["description"], "Skill");
+    std::fs::remove_file(skill).unwrap();
+    let selected = steps::resolve("/sample-step", &roots).unwrap();
+    assert_eq!(selected["description"], "Command");
+}

@@ -613,3 +613,41 @@ fn reversing_an_ask_mark_restores_only_the_target_ask() {
         assert_eq!(row.get("ask_marked_at").is_none(), expected, "{mark}");
     }
 }
+
+#[test]
+fn saving_task_links_keeps_the_target_and_migrates_the_legacy_field() {
+    use careerbrew_projects::priorities;
+
+    let h = home("2026-12-01T13:00:00", true);
+    let _env = enter(&h);
+    put(
+        &h,
+        "work/tasks.yaml",
+        "tasks:\n- id: t001\n  title: Earlier example\n  link: https://example.test/old\n",
+    );
+    let inputs: Vec<_> = ["Ticket = https://example.test/new?q=a=b", "not-a-url"]
+        .into_iter()
+        .map(String::from)
+        .chain((1..=8).map(|index| format!("https://example.test/more/{index}")))
+        .collect();
+    let added = priorities::add(&h.data, "Sample task", 3, 3, json!(1.0), None, &inputs).unwrap();
+    assert_eq!(added["id"], "t002");
+    let saved = get(&h, "work/tasks.yaml");
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let earlier = &saved["tasks"][0];
+    assert!(earlier.get("link").is_none());
+    assert_eq!(
+        earlier["links"],
+        json!([{"label": "", "url": "https://example.test/old"}])
+    );
+
+    let links = saved["tasks"][1]["links"].as_array().unwrap();
+    assert_eq!(links.len(), 8);
+    assert_eq!(
+        links[0],
+        json!({"label": "Ticket", "url": "https://example.test/new?q=a=b"})
+    );
+    assert_eq!(links[1], json!({"label": "", "url": "not-a-url"}));
+    assert!(!priorities::is_web(links[1]["url"].as_str().unwrap()));
+    assert_eq!(links[7]["url"], "https://example.test/more/6");
+}

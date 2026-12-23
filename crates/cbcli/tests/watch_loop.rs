@@ -749,3 +749,44 @@ fn start_without_a_clock_leaves_the_watcher_to_python() {
     assert_eq!(served.status.code(), Some(0), "{served:?}");
     assert_eq!(home.python_starts(), handed, "{served:?}");
 }
+
+#[test]
+fn concurrent_status_probes_neither_see_nor_stop_a_watcher() {
+    use careerbrew_workexec::watch::day_watcher_running;
+
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let root = home.data();
+    let pending_probe = fs::File::create(root.join("day/watch.lock")).unwrap();
+    pending_probe.lock_shared().unwrap();
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            let root = &root;
+            scope.spawn(move || {
+                for _ in 0..32 {
+                    assert!(!day_watcher_running(root).unwrap());
+                }
+            });
+        }
+    });
+    assert!(home.state()["pid"].is_null());
+
+    let mut watcher = Watcher(
+        home.command(&["__day-watch"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    drop(pending_probe);
+    let pid = u64::from(watcher.0.id());
+    until("the watcher starts after the status probe", || {
+        home.state()["pid"].as_u64() == Some(pid)
+    });
+    assert!(day_watcher_running(&root).unwrap());
+    watcher.signal("-TERM");
+    until("the watcher releases the lock", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(watcher.0.wait().unwrap().success());
+    assert!(!day_watcher_running(&root).unwrap());
+}
