@@ -255,16 +255,13 @@ impl Backups<'_> {
 
     fn select_latest(
         &self,
+        paths: &[PathBuf],
         vault_tag: Option<&str>,
     ) -> Result<Option<(Repository, String)>, TransferError> {
-        let paths = self.allowed_paths(self.context.configured_targets()?)?;
         let mut latest = None;
         let mut seen = None;
-        for path in paths
-            .into_iter()
-            .filter(|path| path.join("config").is_file())
-        {
-            let repo = self.repository(path)?;
+        for path in paths {
+            let repo = self.repository(path.clone())?;
             for snapshot in repo
                 .verified(vault_tag)
                 .map_err(|failure| restic_error("snapshots", failure))?
@@ -288,64 +285,62 @@ impl Backups<'_> {
 
     pub fn verify(&self, file: Option<&Path>) -> Result<Option<String>, TransferError> {
         let file = file.map(|path| expand_user(path, &self.context.home));
-        let vault_tag = if file
-            .as_deref()
-            .is_none_or(|path| restic::reference(path).is_some())
-        {
+        if let Some(path) = file.as_deref() {
+            let Some((repo, id)) = restic::reference(path) else {
+                return self.verify_legacy(path).map(Some);
+            };
             let tag = self.vault_tag(false)?;
             if tag.is_none() && vault_has_files(&self.context.root)? {
-                return Err(error(
-                    "this vault has no backup; run `careerbrew backup create`",
-                ));
+                return Err(no_vault_backup());
             }
-            tag
-        } else {
-            None
-        };
-        let selected = match file.as_deref() {
-            Some(path) => match restic::reference(path) {
-                Some((repo, id)) => Some((
-                    self.repository(self.approved_location(repo)?)?,
-                    id.to_owned(),
-                )),
-                None => None,
-            },
-            None => self.select_latest(vault_tag.as_deref())?,
-        };
-        if let Some((repo, id)) = selected {
-            let count = self.verify_snapshot(&repo, &id, vault_tag.as_deref())?;
-            return Ok(Some(format!(
-                "ok: {id} restores and verifies, {count} file(s)\n"
-            )));
+            let repo = self.repository(self.approved_location(repo)?)?;
+            return self.verify_snapshot(&repo, id, tag.as_deref()).map(Some);
         }
 
-        let path = match file {
-            Some(path) => path,
-            None if vault_tag.is_some() => {
-                return Err(error(
-                    "this vault has no verified backup; run `careerbrew backup create`",
-                ));
+        let paths = self.allowed_paths(self.context.configured_targets()?)?;
+        let mut repositories = Vec::new();
+        let mut legacy = Vec::new();
+        for path in paths {
+            if path.join("config").is_file() && has_snapshot_files(&path)? {
+                repositories.push(path);
+            } else {
+                legacy.push(path);
             }
-            None => {
-                let paths = self.allowed_paths(self.context.configured_targets()?)?;
-                let Some(path) = backup::latest(&paths)? else {
-                    return Ok(None);
-                };
-                path
+        }
+        let tag = self.vault_tag(false)?;
+        let unidentified = tag.is_none() && vault_has_files(&self.context.root)?;
+        if !unidentified {
+            if let Some((repo, id)) = self.select_latest(&repositories, tag.as_deref())? {
+                return self.verify_snapshot(&repo, &id, tag.as_deref()).map(Some);
             }
-        };
+        }
+        // A legacy-only target is still useful after an upgrade. An
+        // unidentified vault cannot choose an archive in a shared repository.
+        if !unidentified && tag.is_none() {
+            legacy.extend(repositories);
+        }
+        if let Some(path) = backup::latest(&legacy)? {
+            return self.verify_legacy(&path).map(Some);
+        }
+        if unidentified || tag.is_some() {
+            return Err(no_vault_backup());
+        }
+        Ok(None)
+    }
+
+    fn verify_legacy(&self, path: &Path) -> Result<String, TransferError> {
         if !path.try_exists()? {
             return Err(TransferError::new(
                 "FileNotFoundError",
                 format!("backup file not found: {}", path.display()),
             ));
         }
-        let count = backup::verify(&path, &self.context.key_file, &self.context.root, None)
-            .map_err(|failure| error(failure.message(&path)))?;
-        Ok(Some(format!(
+        let count = backup::verify(path, &self.context.key_file, &self.context.root, None)
+            .map_err(|failure| error(failure.message(path)))?;
+        Ok(format!(
             "ok: {} decrypts, hash matches, {count} file(s)\n",
             path.file_name().unwrap_or_default().to_string_lossy()
-        )))
+        ))
     }
 
     fn verify_snapshot(
@@ -353,18 +348,33 @@ impl Backups<'_> {
         repo: &Repository,
         id: &str,
         vault_tag: Option<&str>,
-    ) -> Result<usize, TransferError> {
+    ) -> Result<String, TransferError> {
         require_verified(repo, id, vault_tag)?;
         let scratch = Stage::new(&self.context.home, &Path::new("/tmp").canonicalize()?)?;
         repo.restore(id, &scratch)
             .map_err(|failure| restic_error("verification", failure))?;
-        Ok(manifest(&scratch.path(), false)?.len())
+        let count = manifest(&scratch.path(), false)?.len();
+        Ok(format!("ok: {id} restores and verifies, {count} file(s)\n"))
     }
 
     pub fn restore(&self, file: &Path, destination: &Path) -> Result<String, TransferError> {
         let ctx = self.context;
         let role = ctx.backup_role()?;
         let corporate = role == Role::Corporate;
+        let file = expand_user(file, &ctx.home);
+        let reference = restic::reference(&file);
+        if reference.is_none() {
+            match fs::metadata(&file) {
+                Ok(meta) if meta.is_file() => {}
+                Err(failure) if failure.kind() == io::ErrorKind::NotFound => {
+                    return Err(TransferError::new(
+                        "FileNotFoundError",
+                        format!("[Errno 2] No such file or directory: '{}'", file.display()),
+                    ));
+                }
+                _ => return Err(TransferError::new("OSError", UNREADABLE_ARCHIVE)),
+            }
+        }
         let destination = expand_user(destination, &ctx.home);
         if destination
             .components()
@@ -372,23 +382,10 @@ impl Backups<'_> {
         {
             return Err(restore_destination_error());
         }
-        let file = expand_user(file, &ctx.home);
-        let reference = restic::reference(&file);
         let replace_empty = match fs::symlink_metadata(&destination) {
-            Ok(meta)
-                if reference.is_none()
-                    && meta.is_dir()
-                    && fs::read_dir(&destination)
-                        .map_err(|_| restore_destination_error())?
-                        .next()
-                        .is_none() =>
-            {
-                true
-            }
             Ok(meta) if meta.is_dir() => {
-                return Err(error(
-                    "restore destination already exists; choose a new folder",
-                ))
+                check_unused_destination(&destination)?;
+                true
             }
             Err(failure) if failure.kind() == io::ErrorKind::NotFound => false,
             _ => return Err(restore_destination_error()),
@@ -425,17 +422,6 @@ impl Backups<'_> {
             .transpose()?;
         if let Some((repo, id)) = &repo {
             require_verified(repo, id, None)?;
-        } else {
-            match fs::metadata(&file) {
-                Ok(meta) if meta.is_file() => {}
-                Err(failure) if failure.kind() == io::ErrorKind::NotFound => {
-                    return Err(TransferError::new(
-                        "FileNotFoundError",
-                        format!("[Errno 2] No such file or directory: '{}'", file.display()),
-                    ));
-                }
-                _ => return Err(TransferError::new("OSError", UNREADABLE_ARCHIVE)),
-            }
         }
         let stage_parent = parent
             .ancestors()
@@ -561,6 +547,18 @@ impl Backups<'_> {
 
 fn mismatch() -> TransferError {
     error("restored files differ from the source; backup remains unverified")
+}
+
+fn no_vault_backup() -> TransferError {
+    error("this vault has no backup; run `careerbrew backup create`")
+}
+
+fn has_snapshot_files(repo: &Path) -> io::Result<bool> {
+    match fs::read_dir(repo.join("snapshots")) {
+        Ok(mut entries) => Ok(entries.next().transpose()?.is_some()),
+        Err(failure) if failure.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(failure) => Err(failure),
+    }
 }
 
 fn binary() -> Result<PathBuf, TransferError> {
@@ -756,16 +754,55 @@ fn init(repo: &Repository) -> Result<(), TransferError> {
     repo.init().map_err(|failure| restic_error("init", failure))
 }
 
+fn check_unused_destination(dest: &Path) -> Result<bool, TransferError> {
+    let mut finder_metadata = false;
+    for entry in fs::read_dir(dest).map_err(|_| restore_destination_error())? {
+        let entry = entry.map_err(|_| restore_destination_error())?;
+        if entry.file_name() == ".DS_Store"
+            && entry
+                .file_type()
+                .map_err(|_| restore_destination_error())?
+                .is_file()
+        {
+            finder_metadata = true;
+        } else {
+            return Err(error(
+                "restore destination already exists and contains files; choose an empty folder",
+            ));
+        }
+    }
+    Ok(finder_metadata)
+}
+
 fn publish(stage: &Path, dest: &Path, replace_empty: bool) -> Result<(), TransferError> {
     if replace_empty {
+        if check_unused_destination(dest)? {
+            let finder = dest.join(".DS_Store");
+            let saved = stage.with_file_name("finder-metadata");
+            fs::rename(&finder, &saved).map_err(|_| restore_destination_error())?;
+            if !fs::symlink_metadata(&saved).is_ok_and(|meta| meta.is_file()) {
+                let _ = rename_exclusive(&saved, &finder);
+                return Err(restore_destination_error());
+            }
+            let restored_finder = stage.join(".DS_Store");
+            if (!restored_finder.exists() && fs::copy(&saved, restored_finder).is_err())
+                || fs::rename(stage, dest).is_err()
+            {
+                let _ = rename_exclusive(&saved, &finder);
+                return Err(restore_destination_error());
+            }
+            return Ok(());
+        }
         // Renaming a directory over an existing directory fails if it has
         // gained any entries or was replaced by a file or link.
         return fs::rename(stage, dest).map_err(|_| restore_destination_error());
     }
-    let stage =
-        CString::new(stage.as_os_str().as_bytes()).map_err(|_| error("invalid restore stage"))?;
-    let dest = CString::new(dest.as_os_str().as_bytes())
-        .map_err(|_| error("invalid restore destination"))?;
+    rename_exclusive(stage, dest).map_err(|_| restore_destination_error())
+}
+
+fn rename_exclusive(stage: &Path, dest: &Path) -> io::Result<()> {
+    let stage = CString::new(stage.as_os_str().as_bytes())?;
+    let dest = CString::new(dest.as_os_str().as_bytes())?;
     // Both strings remain alive and point to NUL-terminated paths.
     #[cfg(target_os = "macos")]
     let status = unsafe { libc::renamex_np(stage.as_ptr(), dest.as_ptr(), libc::RENAME_EXCL) };
@@ -780,7 +817,7 @@ fn publish(stage: &Path, dest: &Path, replace_empty: bool) -> Result<(), Transfe
         )
     };
     if status != 0 {
-        return Err(restore_destination_error());
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }

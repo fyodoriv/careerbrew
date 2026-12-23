@@ -601,15 +601,23 @@ fn backup_restore_reads_both_legacy_archive_writers() {
     let home = prepare_setup(&Setup {
         id: "legacy-archive",
         cli: &[],
-        files: &[("work/note.txt", "synthetic legacy record\n")],
+        files: &[
+            ("work/note.txt", "synthetic legacy record\n"),
+            ("work/shared.txt", "synthetic shared record\n"),
+            ("work/read-only.txt", "synthetic read-only record\n"),
+        ],
     });
     restore(&home);
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(
-        home.data.join("work/note.txt"),
-        std::fs::Permissions::from_mode(0o777),
-    )
-    .unwrap();
+    let modes = [
+        ("work/note.txt", 0o775, 0o755),
+        ("work/shared.txt", 0o666, 0o644),
+        ("work/read-only.txt", 0o400, 0o600),
+    ];
+    for (file, mode, _) in modes {
+        std::fs::set_permissions(home.data.join(file), std::fs::Permissions::from_mode(mode))
+            .unwrap();
+    }
     let python_target = home.home.join("python-archives");
     let since_epoch = std::time::Duration::new(1_600_000_000, 125_000_000);
     std::fs::File::open(home.data.join("work/note.txt"))
@@ -643,6 +651,7 @@ fn backup_restore_reads_both_legacy_archive_writers() {
     ] {
         let dest = home.home.join(label);
         std::fs::create_dir(&dest).unwrap();
+        std::fs::write(dest.join(".DS_Store"), "synthetic Finder metadata").unwrap();
         let run = |args: &[&str]| {
             let mut child = Command::new(BIN);
             base(&mut child, &home);
@@ -657,14 +666,17 @@ fn backup_restore_reads_both_legacy_archive_writers() {
             std::fs::read(dest.join("work/note.txt")).unwrap(),
             std::fs::read(home.data.join("work/note.txt")).unwrap()
         );
-        let mode = std::fs::metadata(dest.join("work/note.txt"))
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777;
+        for (file, _, expected) in modes {
+            let mode = std::fs::metadata(dest.join(file))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, expected, "{label} archive mode for {file}");
+        }
         assert_eq!(
-            mode, 0o755,
-            "{label} archive uses the historical mode filter"
+            std::fs::read_to_string(dest.join(".DS_Store")).unwrap(),
+            "synthetic Finder metadata"
         );
         let mtime = std::fs::metadata(dest.join("work/note.txt"))
             .unwrap()
@@ -678,8 +690,75 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         assert_eq!(mtime, std::time::UNIX_EPOCH + expected, "{label} mtime");
         let repeat = run(&["backup", "restore", archive, dest.to_str().unwrap()]);
         assert_eq!(repeat.status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&repeat.stdout).contains("already exists"));
+        assert!(String::from_utf8_lossy(&repeat.stdout).contains("choose an empty folder"));
     }
+}
+
+#[test]
+fn backup_restore_checks_legacy_input_before_writing() {
+    use std::io::Write;
+    use std::os::unix::fs::symlink;
+
+    let home = prepare_setup(&Setup {
+        id: "legacy-restore-guards",
+        cli: &[],
+        files: &[("work/note.txt", "synthetic record\n")],
+    });
+    restore(&home);
+    let folder = home.home.join("archives");
+    let archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &home.data,
+        Path::new(&home.key),
+        std::slice::from_ref(&folder),
+        "20261223T000000Z",
+    )
+    .unwrap();
+    let archive = &archives[0];
+    for initialized in [false, true] {
+        if initialized {
+            std::fs::write(folder.join("config"), "synthetic repository config").unwrap();
+            std::fs::create_dir(folder.join("snapshots")).unwrap();
+        }
+        let mut verify = Command::new(BIN);
+        base(&mut verify, &home);
+        let result = verify
+            .env("CAREERBREW_BACKUP_DIRS", &folder)
+            .args(["backup", "verify"])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stdout)
+            .contains(archive.file_name().unwrap().to_str().unwrap()));
+    }
+
+    let used = home.home.join("used");
+    std::fs::create_dir_all(used.join("work")).unwrap();
+    let outside = home.home.join("untouched");
+    std::fs::write(&outside, "keep").unwrap();
+    let linked = used.join("work/note.txt");
+    symlink(&outside, &linked).unwrap();
+    let missing = native_restore(&home, &folder.join("missing.cbk"), &used);
+    assert_eq!(missing.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&missing.stdout);
+    assert!(message.contains("No such file or directory") && message.contains("missing.cbk"));
+
+    let blocked = native_restore(&home, archive, &used);
+    assert_eq!(blocked.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&blocked.stdout).contains("choose an empty folder"));
+    assert_eq!(std::fs::read_link(linked).unwrap(), outside);
+    assert_eq!(std::fs::read_to_string(outside).unwrap(), "keep");
+
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(archive)
+        .unwrap()
+        .write_all(b"junk")
+        .unwrap();
+    let unused = home.home.join("unused");
+    let corrupt = native_restore(&home, archive, &unused);
+    assert_eq!(corrupt.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&corrupt.stdout).contains("failed verification"));
+    assert!(!unused.exists());
 }
 
 #[test]

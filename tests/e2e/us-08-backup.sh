@@ -133,6 +133,12 @@ for file in '' "$f"; do
 done
 cb backup restore "$f" "$SCRATCH/recovered/nested/vault" >/dev/null
 diff -rq "$SCRATCH/expected" "$SCRATCH/recovered/nested/vault"
+mkdir "$SCRATCH/finder-only"
+printf 'synthetic Finder metadata' > "$SCRATCH/finder-only/.DS_Store"
+cb backup restore "$f" "$SCRATCH/finder-only" >/dev/null
+diff -rq -x .DS_Store "$SCRATCH/expected" "$SCRATCH/finder-only"
+[ "$(cat "$SCRATCH/finder-only/.DS_Store")" = 'synthetic Finder metadata' ] ||
+  fail "restore did not preserve Finder metadata"
 cb backup restore "$f" "$SCRATCH/restored" >/dev/null
 diff -rq "$SCRATCH/expected" "$SCRATCH/restored"
 for excluded in deep/cache .staging deep/link machine.yaml; do
