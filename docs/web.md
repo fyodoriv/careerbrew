@@ -33,6 +33,8 @@ Or run `uv run careerbrew open [--view week | --report latest]`: it starts the a
 
 The sidebar has three groups: **Plan** (Dashboard, Teach me, Today, Standup, Notifications, Goals, Week, Indie, Work: your day, your goals, your own projects, and your promotion case), **Job search** (Command center, Job hunt, Interviews, Practice, Library), and **System** (Review, Reports, Actions, Setup: careerbrew itself, how well it works, what its runs did, and how it runs). Each page starts with a one-line hint of what it is for. The groups live in `web/src/router.ts` (`VIEWS`).
 
+On the native server, a Goals save returns the same queue it used to build today's plan. If a clock change repeats a local time, the plan uses the first occurrence. Review can load the Hand-overs to Python card when its ping fails, as long as the summary endpoint responds.
+
 On a corporate-role machine, Command center, Job hunt, Interviews, Practice, Library, and Indie answer 403. The app hides each blocked view from the sidebar, and a group whose every view is blocked (Job search) disappears; it never calls their endpoints, and a direct link shows why. The sidebar waits for the machine role (`/api/overview`) before it shows any group, so a blocked link never flashes and no group pops in and shifts the others. The rule lives in `web/src/router.ts` (`personalOnly`, `navGroups`).
 
 The PM update's cut banner follows the current text in the editor. Restoring a

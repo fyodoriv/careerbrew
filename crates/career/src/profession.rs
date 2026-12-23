@@ -1859,7 +1859,9 @@ fn my_inputs(root: &Path, vault: &Context) -> Option<Canon> {
     if !logged.iter().all(|r| matches!(r, Canon::Map(_))) {
         return None;
     }
-    if !tracker_stages(root, &report_files(root)?)?.is_empty() {
+    // Only tracked applications use evaluation reports to resolve company names.
+    if !tracker_stages(root, &[])?.is_empty() {
+        report_files(root)?;
         let picks = vault
             .store()
             .read_json(

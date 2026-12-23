@@ -405,6 +405,8 @@ career-ops's own providers read every board. `src/careerbrew/jobs/career_ops_pos
 
 ## What the web views read
 
+The native profession-switch view reads career-ops evaluation reports for the application funnel only when the tracker has application stages.
+
 - Job hunt (its suggestions and Choose buttons) and the Command center
   (Target companies) read the season strategy as the reports stand now.
   When a report or the liveness record is newer than the saved

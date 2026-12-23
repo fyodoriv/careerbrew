@@ -615,7 +615,7 @@ fn apply_queue<T>(
     let Some(plan) = day_plan(ctx, day, inputs, now) else {
         return Some(Err(failed()));
     };
-    let Some(answer) = respond(&data, plan.answer, plan.study) else {
+    let Some(answer) = respond(&saved, plan.answer, plan.study) else {
         return Some(Err(failed()));
     };
     if let Some(file) = plan.write {
@@ -874,7 +874,7 @@ fn day_plan(
         let naive = DateTime::from_timestamp_micros(wall)?.naive_utc();
         let secs = zone
             .from_local_datetime(&naive)
-            .single()?
+            .earliest()?
             .offset()
             .fix()
             .local_minus_utc();
