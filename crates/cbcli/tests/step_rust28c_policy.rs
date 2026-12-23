@@ -467,7 +467,14 @@ fn verification_hands_proxy_settings_to_python_before_token_resolution() {
     with_env(&mut h, "NO_PROXY", "api.github.com");
     assert_refused_unwritten(
         &h,
-        &["connect", "github", "--ref", "env:MISSING_SYNTHETIC"],
+        &[
+            "connect",
+            "github",
+            "--user",
+            "synthetic",
+            "--ref",
+            "env:MISSING_SYNTHETIC",
+        ],
         "configured proxy",
     );
 }
