@@ -197,7 +197,7 @@ show([load(knowledge / "cards" / "ai-engineering.yaml"), load(course / "concepts
 show([area["title"] for area in load(course / "areas.yaml")["areas"]])
 show(drills)
 show([load(p) for p in sorted((knowledge / "rubrics").glob("*.yaml")) if p.stem in rubrics])
-show([e for e in exercises.load() if 201 <= e["order"] <= 251])
+show([e for e in exercises.load() if 201 <= e["order"] <= 252])
 PY
 printf '%s\n' "$seen" >> "$SCRATCH/lane-text"
 [ "$(wc -l < "$SCRATCH/lane-text")" -gt 1000 ] || fail "the word scan read too little"

@@ -33,13 +33,15 @@ The text is our own. No guide is copied.
 - **Reading course**: [`concepts.yaml`](../knowledge/curricula/ai-engineering/concepts.yaml), cited concepts for `careerbrew learn` ([learn.md](learn.md)).
   It has 68 concepts. Seven of them teach the platform around an agent:
 
-| Topic | Concepts |
-|---|---|
-| MCP server and tool permissions | `ag-mcp`, `ag-tool-permissions` |
-| Agent memory, per user and deleted on time | `cx-memory`, `cx-memory-scope` |
-| LLM gateway: routing, limits, cost, backup model | `pr-gateway` |
-| Cloud AI host: what it runs and what stays your job | `pr-host` |
-| Continue after a crash without doing a step twice | `ag-resume` |
+| Topic | Concepts | Graded practice |
+|---|---|---|
+| MCP server and tool permissions | `ag-mcp`, `ag-tool-permissions` | exercise `answer-mcp-call` |
+| Agent memory, per user and deleted on time | `cx-memory`, `cx-memory-scope` | exercise `agent-memory` |
+| LLM gateway: routing, limits, cost, backup model | `pr-gateway` | drill `ai-sd-gateway-1` |
+| Cloud AI host: what it runs and what stays your job | `pr-host` | drill `ai-sd-host-1` |
+| Continue after a crash without doing a step twice | `ag-resume` | none |
+
+`platform_topics` in `areas.yaml` lists the graded practice of the first four topics.
 
 ## The text is also read at work
 
@@ -112,6 +114,9 @@ An area is ready with all of these:
 - at least 4 exercises or 4 drills,
 - at least 5 cards,
 - at least 1 guide with an open licence.
+
+Then it prints one line per platform topic with its count of graded items: exercises with tests and drills with a rubric.
+It exits 1 when a topic has none, and 2 when a listed item does not exist or nothing grades it.
 
 Then it prints `card sources: N of M`.
 It names each AI card without a source and exits 1.

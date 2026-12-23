@@ -7,6 +7,13 @@ use std::{collections::HashSet, fs, path::Path, process::ExitCode};
 const COURSE: &str = "knowledge/curricula/ai-engineering";
 const OPEN: &[&str] = &["MIT", "Apache-2.0", "CC-BY-SA-4.0"];
 const AREAS: usize = 10;
+/// The platform around an agent. Each topic needs something the learner is graded on.
+const PLATFORM: [&str; 4] = [
+    "mcp-servers",
+    "agent-memory",
+    "llm-gateways",
+    "cloud-ai-hosting",
+];
 
 fn rows(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
@@ -117,6 +124,44 @@ fn check_sources(areas: &[Value], cards: &[Value]) -> (Vec<String>, bool) {
     (lines, ok)
 }
 
+/// One line per platform topic with its count of graded items: exercises with tests and drills
+/// with a rubric. False when a topic has none.
+fn check_platform(
+    topics: &[Value],
+    exercises: &[Value],
+    drills: &[Value],
+) -> Result<(Vec<String>, bool), String> {
+    let mut lines = Vec::new();
+    let mut ok = true;
+    for id in PLATFORM {
+        let mut graded = HashSet::new();
+        for topic in topics.iter().filter(|topic| text(&topic["id"]) == id) {
+            for item in rows(&topic["graded"]) {
+                let exercise = exercises
+                    .iter()
+                    .any(|e| e["id"] == *item && !rows(&e["tests"]).is_empty());
+                let drill = drills
+                    .iter()
+                    .any(|d| d["id"] == *item && !text(&d["rubric"]).is_empty());
+                if text(item).is_empty() || !(exercise || drill) {
+                    return Err(format!(
+                        "areas.yaml: {id}: '{}' is no exercise with tests and no drill with a rubric",
+                        text(item)
+                    ));
+                }
+                graded.insert(text(item));
+            }
+        }
+        ok &= !graded.is_empty();
+        lines.push(format!(
+            "topic {id}: graded items {}{}",
+            graded.len(),
+            if graded.is_empty() { " · missing" } else { "" }
+        ));
+    }
+    Ok((lines, ok))
+}
+
 struct Report {
     lines: Vec<String>,
     ready: usize,
@@ -124,16 +169,16 @@ struct Report {
     ok: bool,
 }
 
-/// One line per area, then the card sources.
+/// One line per area, then the platform topics and the card sources.
 fn report(root: &Path) -> Result<Report, String> {
     let course = root.join(COURSE);
-    let areas = read(&course.join("areas.yaml"))?;
+    let file = read(&course.join("areas.yaml"))?;
     let guides = read(&course.join("guides.yaml"))?;
     let drills = read(&root.join("knowledge/topics.yaml"))?;
     let exercises = folder(&root.join("knowledge/exercises"))?;
     let cards = folder(&root.join("knowledge/cards"))?;
     let concepts = read(&course.join("concepts.yaml"))?;
-    let areas = rows(&areas["areas"]);
+    let areas = rows(&file["areas"]);
     if areas.len() != AREAS {
         return Err(format!(
             "areas.yaml: {} areas, expected {AREAS}",
@@ -204,12 +249,21 @@ fn report(root: &Path) -> Result<Report, String> {
             if ok { "ready" } else { "not ready" },
         ));
     }
-    let (more, ok) = check_sources(areas, &cards);
-    lines.extend(more);
-    Ok(Report { lines, ready, ok })
+    let (platform, graded) = check_platform(
+        rows(&file["platform_topics"]),
+        &exercises,
+        rows(&drills["items"]),
+    )?;
+    let (sources, sourced) = check_sources(areas, &cards);
+    lines.extend(platform.into_iter().chain(sources));
+    Ok(Report {
+        lines,
+        ready,
+        ok: graded && sourced,
+    })
 }
 
-/// Exit 0: all areas ready and every card sourced; 1: not yet; 2: a file is missing or wrong.
+/// Exit 0: all areas ready, every platform topic graded and every card sourced; 1: not yet; 2: a file is missing or wrong.
 pub fn command(root: &Path) -> ExitCode {
     match report(root) {
         Ok(Report { lines, ready, ok }) => {

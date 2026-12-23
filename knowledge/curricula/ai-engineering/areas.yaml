@@ -68,6 +68,16 @@ areas:
     title: "LLM system design"
     pattern: null
     card_tag: ai-system-design
-    drills: [ai-sd-support-1-worked, ai-sd-support-2-faded, ai-sd-support-3-solo, ai-sd-actions-1, ai-sd-evals-1, ai-sd-extract-1, ai-sd-gateway-1, ai-sd-search-1, ai-sd-code-1, ai-sd-voice-1, ai-deep-overview-1, ai-deep-failure-1, ai-deep-no-ai-1]
+    drills: [ai-sd-support-1-worked, ai-sd-support-2-faded, ai-sd-support-3-solo, ai-sd-actions-1, ai-sd-evals-1, ai-sd-extract-1, ai-sd-gateway-1, ai-sd-host-1, ai-sd-search-1, ai-sd-code-1, ai-sd-voice-1, ai-deep-overview-1, ai-deep-failure-1, ai-deep-no-ai-1]
     guides: [ai-engineering-interview-questions, AIMLInterviews]
     course_section: system-design
+# The platform around an agent. `graded` lists exercise ids and drill ids; each topic needs at least one.
+platform_topics:
+  - id: mcp-servers
+    graded: [answer-mcp-call]
+  - id: agent-memory
+    graded: [agent-memory]
+  - id: llm-gateways
+    graded: [ai-sd-gateway-1]
+  - id: cloud-ai-hosting
+    graded: [ai-sd-host-1]

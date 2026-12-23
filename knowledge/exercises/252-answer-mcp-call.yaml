@@ -1,0 +1,174 @@
+id: answer-mcp-call
+order: 252
+pattern: agents and tools
+difficulty: medium
+title: Answer a tool call as an MCP server
+lesson: |
+  An MCP server offers tools to any assistant through one shared protocol, so you write the tool once.
+  The client sends JSON-RPC messages: a method, params and an id. The server answers with the same id.
+  There are two kinds of failure. A broken message or an unknown tool is a protocol error, for the client program.
+  A tool that ran and failed is a normal result with `isError` set to true, so the model can read it and try again.
+  A message without an id is a notification, and it never gets an answer.
+  The trap: sending a failed tool run as a protocol error hides it from the model, so the model cannot correct its call.
+statement: |
+  Write `answer_message(line, tools)`, the part of an MCP server that answers one message.
+
+  `line` is the text the client sent. A good call looks like this (we leave out the `_meta` field that real requests carry):
+
+  `{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "get_ticket", "arguments": {"key": "A-1"}}}`
+
+  `tools` maps each tool name to a stand-in for the real tool: `{"required": [names], "text": str, "failed": bool}`.
+  `required` lists the arguments the tool needs, `text` is what the run gives back, and `failed` says if the run failed.
+
+  Return a dict, or `None` for no answer. There are two shapes:
+
+  - error: `{"jsonrpc": "2.0", "id": ID, "error": {"code": CODE, "message": MESSAGE}}`
+  - result: `{"jsonrpc": "2.0", "id": ID, "result": {"resultType": "complete", "content": [{"type": "text", "text": TEXT}], "isError": BOOL}}`
+
+  `ID` is the message's id. It is `None` when the text is not JSON or not an object, or when the id is missing or not valid.
+  A valid id is a string or a whole number. `true`, `null` and `1.5` are not valid ids.
+
+  Check in this order, and stop at the first match:
+
+  1. The text is not JSON: error -32700, `"Parse error"`.
+  2. It is not an object, `jsonrpc` is not `"2.0"`, `method` is not a string, or there is an `id` that is not valid: error -32600, `"Invalid Request"`.
+  3. There is no `id`: return `None`.
+  4. `method` is not `"tools/call"`: error -32601, `"Method not found: METHOD"`.
+  5. `params` is missing or not an object, its `name` is not a string, or its `arguments` is there but not an object: error -32602, `"Invalid params"`.
+  6. No tool has that name: error -32602, `"Unknown tool: NAME"`.
+  7. A required argument is missing: result with `isError` true and the text `"Missing argument: P"`. `P` is the first missing one in the order of `required`.
+  8. Otherwise: result with the tool's `text`, and `isError` equal to `failed`.
+
+  Missing `arguments` means no arguments. Extra arguments are ignored.
+function: answer_message
+signature: 'def answer_message(line: str, tools: dict) -> dict | None:'
+starter: |
+  def answer_message(line: str, tools: dict) -> dict | None:
+      pass
+tests:
+- args:
+  - '{"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "get_ticket", "arguments": {"key": "A-1"}}}'
+  - {get_ticket: {required: [key], text: 'A-1: open', failed: false}}
+  expected: {jsonrpc: '2.0', id: 7, result: {resultType: complete, content: [{type: text, text: 'A-1: open'}], isError: false}}
+- args:
+  - '{"jsonrpc": "2.0", "id": "a", "method": "tools/call", "params": {"name": "get_ticket", "arguments": {"key": "A-1"}}}'
+  - {get_ticket: {required: [key], text: ticket service is down, failed: true}}
+  expected: {jsonrpc: '2.0', id: a, result: {resultType: complete, content: [{type: text, text: ticket service is down}], isError: true}}
+  note: a failed run is a result the model can read; an id can be a string
+- args:
+  - '{"jsonrpc": "2.0", "id": 0, "method": "tools/call", "params": {"name": "move", "arguments": {"to": "done"}}}'
+  - {move: {required: [key, to, by], text: moved, failed: false}}
+  expected: {jsonrpc: '2.0', id: 0, result: {resultType: complete, content: [{type: text, text: 'Missing argument: key'}], isError: true}}
+  note: the first missing argument is named; 0 is a valid id
+- args:
+  - '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "move", "arguments": {"key": null, "extra": 1}}}'
+  - {move: {required: [key, to], text: moved, failed: false}}
+  expected: {jsonrpc: '2.0', id: 1, result: {resultType: complete, content: [{type: text, text: 'Missing argument: to'}], isError: true}}
+  note: an argument with the value null is there
+- args:
+  - '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_teams"}}'
+  - {list_teams: {required: [], text: 'red, blue', failed: false}}
+  expected: {jsonrpc: '2.0', id: 2, result: {resultType: complete, content: [{type: text, text: 'red, blue'}], isError: false}}
+  note: arguments may be left out
+- args:
+  - '{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "delete_all", "arguments": {}}}'
+  - {list_teams: {required: [], text: 'red, blue', failed: false}}
+  expected: {jsonrpc: '2.0', id: 3, error: {code: -32602, message: 'Unknown tool: delete_all'}}
+- args:
+  - '{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "delete_all", "arguments": [1]}}'
+  - {}
+  expected: {jsonrpc: '2.0', id: 4, error: {code: -32602, message: Invalid params}}
+  note: the shape is checked before the name
+- args:
+  - '{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "list_teams", "arguments": null}}'
+  - {list_teams: {required: [], text: 'red, blue', failed: false}}
+  expected: {jsonrpc: '2.0', id: 4, error: {code: -32602, message: Invalid params}}
+  note: null is not an object
+- args: ['{"jsonrpc": "2.0", "id": 5, "method": "tools/call"}', {}]
+  expected: {jsonrpc: '2.0', id: 5, error: {code: -32602, message: Invalid params}}
+- args: ['{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": ["list_teams"]}', {}]
+  expected: {jsonrpc: '2.0', id: 5, error: {code: -32602, message: Invalid params}}
+- args: ['{"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": 3}}', {}]
+  expected: {jsonrpc: '2.0', id: 5, error: {code: -32602, message: Invalid params}}
+- args: ['{"jsonrpc": "2.0", "id": 6, "method": "tools/run", "params": {}}', {}]
+  expected: {jsonrpc: '2.0', id: 6, error: {code: -32601, message: 'Method not found: tools/run'}}
+- args:
+  - '{"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "list_teams"}}'
+  - {list_teams: {required: [], text: 'red, blue', failed: false}}
+  expected: null
+  note: no id means a notification, so no answer
+- args: ['{"jsonrpc": "2.0", "method": "notifications/cancelled"}', {}]
+  expected: null
+  note: an unknown notification gets no error
+- args: ['{"jsonrpc": "2.0", "id": 8, "method": "tools/call"', {}]
+  expected: {jsonrpc: '2.0', id: null, error: {code: -32700, message: Parse error}}
+  note: the text is cut off
+- args: ['[]', {}]
+  expected: {jsonrpc: '2.0', id: null, error: {code: -32600, message: Invalid Request}}
+- args: ['{"jsonrpc": "1.0", "id": 9, "method": "tools/call", "params": {}}', {}]
+  expected: {jsonrpc: '2.0', id: 9, error: {code: -32600, message: Invalid Request}}
+  note: the id is valid, so the answer has it
+- args: ['{"jsonrpc": "2.0", "id": 9, "params": {}}', {}]
+  expected: {jsonrpc: '2.0', id: 9, error: {code: -32600, message: Invalid Request}}
+- args: ['{"jsonrpc": "2.0"}', {}]
+  expected: {jsonrpc: '2.0', id: null, error: {code: -32600, message: Invalid Request}}
+  note: a broken message without an id still gets an error
+- args: ['{"jsonrpc": "2.0", "id": true, "method": "tools/run"}', {}]
+  expected: {jsonrpc: '2.0', id: null, error: {code: -32600, message: Invalid Request}}
+  note: true is not a number here
+- args: ['{"jsonrpc": "2.0", "id": null, "method": "tools/run"}', {}]
+  expected: {jsonrpc: '2.0', id: null, error: {code: -32600, message: Invalid Request}}
+  note: a null id is not the same as no id
+- args: ['{"jsonrpc": "2.0", "id": 1.5, "method": "tools/run"}', {}]
+  expected: {jsonrpc: '2.0', id: null, error: {code: -32600, message: Invalid Request}}
+hints:
+- Write two small helpers, one for the error shape and one for the result shape.
+- json.loads raises ValueError on text that is not JSON.
+- In Python, isinstance(True, int) is true. Check for a boolean first.
+- Ask if the key "id" is in the message. Do not test its value, because 0 is a valid id.
+solution: |
+  import json
+
+
+  def answer_message(line: str, tools: dict) -> dict | None:
+      def error(ident, code: int, message: str) -> dict:
+          return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": message}}
+
+      def result(ident, text: str, failed: bool) -> dict:
+          content = [{"type": "text", "text": text}]
+          return {"jsonrpc": "2.0", "id": ident, "result": {"resultType": "complete", "content": content, "isError": failed}}
+
+      try:
+          message = json.loads(line)
+      except ValueError:
+          return error(None, -32700, "Parse error")
+      if not isinstance(message, dict):
+          return error(None, -32600, "Invalid Request")
+      ident = message.get("id")
+      valid = isinstance(ident, (str, int)) and not isinstance(ident, bool)
+      method = message.get("method")
+      if message.get("jsonrpc") != "2.0" or not isinstance(method, str) or ("id" in message and not valid):
+          return error(ident if valid else None, -32600, "Invalid Request")
+      if "id" not in message:
+          return None
+      if method != "tools/call":
+          return error(ident, -32601, f"Method not found: {method}")
+      params = message.get("params")
+      if not isinstance(params, dict):
+          return error(ident, -32602, "Invalid params")
+      name = params.get("name")
+      arguments = params.get("arguments", {})
+      if not isinstance(name, str) or not isinstance(arguments, dict):
+          return error(ident, -32602, "Invalid params")
+      if name not in tools:
+          return error(ident, -32602, f"Unknown tool: {name}")
+      tool = tools[name]
+      for need in tool["required"]:
+          if need not in arguments:
+              return result(ident, f"Missing argument: {need}", True)
+      return result(ident, tool["text"], tool["failed"])
+guides:
+- title: 'MCP specification: tools'
+  url: https://modelcontextprotocol.io/specification/2026-07-28/server/tools
+- title: 'Microsoft AI Agents: agentic protocols'
+  url: https://github.com/microsoft/ai-agents-for-beginners/tree/main/11-agentic-protocols

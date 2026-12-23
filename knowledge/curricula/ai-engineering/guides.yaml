@@ -84,6 +84,7 @@ links:
   - {url: "https://www.promptingguide.ai", from: dair-ai/Prompt-Engineering-Guide, licence: MIT, checked: "2026-12-22"}
   - {url: "https://inspect.aisi.org.uk", from: UKGovernmentBEIS/inspect_ai, licence: MIT, checked: "2026-12-22"}
   - {url: "https://github.com/openai/openai-cookbook", from: openai/openai-cookbook, licence: MIT, checked: "2026-12-22"}
+  - {url: "https://modelcontextprotocol.io/specification", from: modelcontextprotocol/modelcontextprotocol, licence: Apache-2.0, checked: "2026-12-23"}
 # Link only: no open licence, so no concept cites these and start.sh does not clone them.
 link_only:
   - url: https://github.com/chiphuyen/aie-book
