@@ -125,7 +125,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let ladders = plugins
                 .iter()
                 .any(|p| p.manifest["provides"].get("ladders").is_some());
-            if (name == "day.end" && ladders)
+            if (name == "day.end" && (ladders || !end_first::team_settings_ok(ctx)?))
                 || (name.starts_with("day.question.") && !ctx.team_layers()?.is_empty())
             {
                 return None;
@@ -1563,13 +1563,13 @@ fn plan(ctx: &Ctx) -> Option<Plan> {
     )
 }
 
-fn writable_plan(ctx: &Ctx, team: bool) -> Option<Plan> {
+fn writable_plan(ctx: &Ctx, team: bool, question_sources: bool) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
             linked_day: true,
             team,
-            question_sources: !team,
+            question_sources,
             ..day_opts()
         },
     )
@@ -1660,10 +1660,16 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
             || (opts.used && used_day_file(rel))
             || (opts.started && pm_plan_file(rel))
             || (opts.question_sources && review_file(rel))
-            || (opts.growth && matches!(rel,
-                "goals.yaml" | "work/tasks.yaml" | "work/.tasks.yaml.lock"
-                | "day/inbox.json" | "day/inbox.lock" | "growth/days.jsonl"
-            ))
+            || (opts.growth
+                && matches!(
+                    rel,
+                    "goals.yaml"
+                        | "work/tasks.yaml"
+                        | "work/.tasks.yaml.lock"
+                        | "day/inbox.json"
+                        | "day/inbox.lock"
+                        | "growth/days.jsonl"
+                ))
             || plugin_file(rel)
     })?;
     let installed = plan_plugins(ctx)?;
@@ -2222,7 +2228,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = writable_plan(ctx, true)?;
+    let plan = writable_plan(ctx, true, false)?;
     plan_locks_ready(root, &plan)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
     let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
@@ -2379,7 +2385,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = writable_plan(ctx, false)?;
+    let plan = writable_plan(ctx, false, provider.is_some())?;
     plan_locks_ready(root, &plan)?;
     let step = careerbrew_workday::steps::normalize(raw_step).ok()?;
     let fail = |message: String| -> Option<Outcome> {
@@ -3240,7 +3246,13 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     } else if get(end, "pm").is_none() {
         None
     } else {
-        Some(end_first::ended_text(end, running, hidden, &plan.steps, terms)?)
+        Some(end_first::ended_text(
+            end,
+            running,
+            hidden,
+            &plan.steps,
+            terms,
+        )?)
     };
     if hidden {
         plan_locks_ready(root, &plan)?;
@@ -3253,7 +3265,10 @@ fn day_end(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let _ = crate::steps::rust30::record_day(ctx);
     Some(answer.unwrap_or_else(|| {
         let mut error = cli_error(ctx, "day.end", "keyerror", "'edited'");
-        error.stdout.insert_str(0, &say_text(&end_first::waiting_text(at, running.len()), terms));
+        error.stdout.insert_str(
+            0,
+            &say_text(&end_first::waiting_text(at, running.len()), terms),
+        );
         error
     }))
 }

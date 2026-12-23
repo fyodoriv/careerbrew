@@ -954,7 +954,11 @@ fn build_run(args: &Parsed, ctx: &Ctx, started: &mut bool) -> Option<Outcome> {
         plan_locks_ready(root, &plan)?;
         *started = true;
         plan_locks(root, &plan)?;
-        return crate::steps::said(crate::steps::rust16::out(text, 0), &terms, crate::steps::Said::Lines);
+        return crate::steps::said(
+            crate::steps::rust16::out(text, 0),
+            &terms,
+            crate::steps::Said::Lines,
+        );
     }
 
     // `start.view`'s checkouts: a dev checkout is watched before a clone of

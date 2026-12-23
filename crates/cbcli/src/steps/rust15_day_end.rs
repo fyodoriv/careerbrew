@@ -285,6 +285,16 @@ struct Ready {
     counts: [usize; 3],
 }
 
+/// Refuse unmodeled team defaults before the day-end path can open a lock.
+pub(super) fn team_settings_ok(ctx: &Ctx) -> Option<bool> {
+    Some(ctx.team_layers()?.keys().all(|key| {
+        matches!(
+            key.as_str(),
+            "work_days" | "work_start" | "work_end" | "work_wrap_minutes" | "pm_report_title"
+        )
+    }))
+}
+
 pub(super) fn first_end(args: &Parsed, ctx: &Ctx, pages: bool) -> Option<Outcome> {
     run_end(ctx, pages, args.flag("json"), false)
 }
@@ -317,6 +327,31 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let root = ctx.root.as_path();
     let terms = ctx.say_terms()?;
     let wall = wall_now(ctx)?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let team_cfg = if ctx.plugins_present() {
+        if !team_settings_ok(ctx)? {
+            return None;
+        }
+        let layers = ctx.team_layers()?;
+        if layers.is_empty() {
+            None
+        } else {
+            let cfg = careerbrew_day::loader::settings_with_schedule(
+                &store,
+                root,
+                true,
+                Some(layers),
+                true,
+            )?;
+            if cfg.level != "senior" {
+                return None;
+            }
+            Some(cfg)
+        }
+    } else {
+        None
+    };
     let plan = plan_with(
         ctx,
         Opts {
@@ -363,33 +398,11 @@ fn run_end(ctx: &Ctx, pages: bool, json_out: bool, by_clock: bool) -> Option<Out
     let counts = [of("prs"), of("questions"), others];
     let counted = json!({"prs": counts[0], "questions": counts[1], "other": counts[2]});
 
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = vault.store();
     let slack_source = super::super::rust28b2_collect::evidence_sources(
         root, &store, &plan.installed,
     )?
     .iter()
     .any(|(_, source)| matches!(super::get(source, "kind"), Some(Canon::Str(kind)) if kind == "slack"));
-    let team_cfg = if ctx.plugins_present() {
-        let layers = ctx.team_layers()?;
-        if layers.is_empty() {
-            None
-        } else {
-            let cfg = careerbrew_day::loader::settings_with_schedule(
-                &store,
-                root,
-                true,
-                Some(layers),
-                true,
-            )?;
-            if cfg.level != "senior" {
-                return None;
-            }
-            Some(cfg)
-        }
-    } else {
-        None
-    };
     let mut claim_failed = false;
     let check = |saved: &daylog::Saved| {
         let workday = |date| daylog::is_workday(&saved.work_days, date);
