@@ -3752,10 +3752,11 @@ outside the native parser still go to Python.
     Both runners discard standard streams, wait with a timeout and reap
     their child. The synthetic loop ends during its first five-second
     wait. The next pass sees the end marker before loading inputs.
-  - Python retains production dispatch of due passes, `run`, review
-    inventory and clock-driven handoff and day-log writes. The activation closure
-    still requires rust-17 and rust-24. See the later rust-28 and rust-29
-    entries for the native startup and plan cases.
+  - #1664 wires free passes, overdue catch-up claims, and self-rearming
+    runs to the Rust executor. Preflight checks the feed, declared steps,
+    and work clock before changing loop state. Python still owns running
+    live-feed cycles, approved review inventory, and clock-driven wrap-up
+    and ending. A wall-clock run uses Rust while wrap-up is held.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15

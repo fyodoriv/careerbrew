@@ -538,16 +538,135 @@ fn day_loop_catch_up_checks_the_five_minute_boundary() {
             assert_same(&home, args, true, "day.loop");
         }
     }
-    let late = prepare_setup(&Setup {
-        id: "late",
+}
+
+#[test]
+fn day_loop_dispatch_matches_python() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "dispatch",
         cli: &[],
         files: &[
             (".plaintext", ""),
             ("day/loops.json", r#"{"next_at":"2026-11-20T08:54:59"}"#),
+            (
+                "settings.yaml",
+                "work_steps:\n  - step: /example-cycle\n    cycle: /bin/sh -c 'test \"$CAREERBREW_WATCH_PHASE\" = skip'\n    watch: [file:~/synthetic-watch-input]\n",
+            ),
         ],
     });
-    assert_refused(&late, &["day", "loop", "catch-up"], "day.loop");
-    assert!(!late.data.join("day/.loops.json.lock").exists());
+    with_env(&mut home, "TZ", "Etc/UTC");
+    for (action, json) in [
+        ("pass", false),
+        ("pass", true),
+        ("catch-up", false),
+        ("catch-up", true),
+        ("run", false),
+    ] {
+        let measure = |side| {
+            restore(&home);
+            let state = home.data.join("day/loops.json");
+            let stop = (action == "run").then(|| {
+                let state = state.clone();
+                std::thread::spawn(move || stop_test_watch_run(&state))
+            });
+            let mut args = vec!["day", "loop", action];
+            if json {
+                args.push("--json");
+            }
+            let mut got = observe_current(&home, &args, &side);
+            assert_ne!(got.code, Some(64), "{action} fell back to Python");
+            if let Some(stop) = stop {
+                assert!(stop.join().unwrap(), "no pass completed before shutdown");
+                assert_eq!(got.stdout, "watch loop ended after 1 pass(es)\n");
+            }
+
+            let mut saved: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(state).unwrap()).unwrap();
+            assert_eq!(saved["last"]["results"]["/example-cycle"], "ok");
+            assert_eq!(saved["interval"], 60);
+            assert_eq!(saved["passes"].as_array().unwrap().len(), 1);
+            assert!(saved["last"]["seconds"].as_f64().unwrap() >= 0.0);
+            assert_eq!(saved["passes"][0], saved["last"]["seconds"]);
+            if action == "catch-up" {
+                assert_eq!(saved["catchup"]["status"], "done");
+                assert!(saved["catchup"]["pid"].as_u64().unwrap() > 0);
+                saved["catchup"]["pid"] = 0.into();
+            }
+            saved["passes"][0] = 0.into();
+            saved["last"]["seconds"] = 0.into();
+            got.files
+                .retain(|line| !line.starts_with("day/loops.json "));
+            let duration = regex::Regex::new(r#""seconds": [0-9.]+|[0-9.]+ s; next pass"#).unwrap();
+            got.stdout = duration.replace_all(&got.stdout, "<seconds>").into_owned();
+            for row in &mut got.events {
+                *row = duration.replace_all(row, "<seconds>").into_owned();
+            }
+            (got, saved)
+        };
+        let python = measure(Side::Python);
+        assert_eq!(measure(Side::Native), python, "{action}, JSON={json}");
+    }
+}
+
+fn stop_test_watch_run(state: &std::path::Path) -> bool {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let ready = || {
+            std::fs::read_to_string(state)
+                .ok()
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+                .is_some_and(|value| value.get("last").is_some())
+        };
+        let passed = ready();
+        if passed || Instant::now() >= deadline {
+            careerbrew_vault::lock::with_lock(state, || {
+                let mut value: serde_json::Value =
+                    serde_json::from_str(&std::fs::read_to_string(state).unwrap()).unwrap();
+                value["ended"] = "2026-11-20T09:00+00:00".into();
+                // Use rename so a reader outside the write lock sees a complete record.
+                let next = state.with_extension("next");
+                std::fs::write(&next, value.to_string()).unwrap();
+                std::fs::rename(next, state).unwrap();
+            })
+            .unwrap();
+            return passed;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn day_loop_refuses_unsupported_work_before_writing() {
+    strict(NOW);
+    for setup in [
+        Setup {
+            id: "running-feed",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
+                ("work/live/state.json", r#"{"running":true}"#),
+            ],
+        },
+        Setup {
+            id: "due-wrap-up",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                (
+                    "day/work-2026-11-20.json",
+                    r#"{"wrap_control":{"at":"08:50"}}"#,
+                ),
+            ],
+        },
+    ] {
+        let home = prepare_setup(&setup);
+        for action in ["pass", "catch-up", "run"] {
+            assert_refused_unwritten(&home, &["day", "loop", action], setup.id);
+        }
+    }
 }
 
 #[test]

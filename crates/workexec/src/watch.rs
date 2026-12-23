@@ -644,6 +644,21 @@ pub fn run<'a>(
     root: &Path,
     mut inputs: impl FnMut() -> Result<PassInputs<'a>>,
     clock: Clock,
+    sleep: impl FnMut(u64) -> Result<()>,
+    max_passes: Option<usize>,
+) -> Result<usize> {
+    run_with(
+        root,
+        || run_pass_inner(root, &mut inputs, clock, &mut run_cycle, false, false),
+        sleep,
+        max_passes,
+    )
+}
+
+/// Re-arm a production pass using fresh inputs at each dispatch.
+pub fn run_with(
+    root: &Path,
+    mut pass: impl FnMut() -> Result<Value>,
     mut sleep: impl FnMut(u64) -> Result<()>,
     max_passes: Option<usize>,
 ) -> Result<usize> {
@@ -653,7 +668,7 @@ pub fn run<'a>(
     })?;
     let mut count = 0;
     while max_passes.is_none_or(|limit| count < limit) {
-        let pass = run_pass_inner(root, &mut inputs, clock, &mut run_cycle, false, false)?;
+        let pass = pass()?;
         match pass["status"].as_str() {
             Some("ended") => break,
             Some("ok" | "failed") => count += 1,
@@ -714,6 +729,17 @@ pub fn run_pass(
     restart: bool,
 ) -> Result<Value> {
     run_pass_inner(root, || Ok(inputs.clone()), clock, runner, restart, false)
+}
+
+/// Read the pass inputs under the pass lock, after recording the active loop.
+pub fn run_pass_with<'a>(
+    root: &Path,
+    inputs: impl FnOnce() -> Result<PassInputs<'a>>,
+    clock: Clock,
+    runner: Runner,
+    restart: bool,
+) -> Result<Value> {
+    run_pass_inner(root, inputs, clock, runner, restart, false)
 }
 
 pub(crate) fn run_pass_inner<'a>(
@@ -896,6 +922,11 @@ fn process_alive(pid: &Value) -> bool {
 
 /// At turn start, claim a more-than-5-minute-late due event once, then run the normal locked pass.
 pub fn catch_up(root: &Path, inputs: &PassInputs, clock: Clock, runner: Runner) -> Result<Value> {
+    catch_up_with(root, || run_pass(root, inputs, clock, runner, false))
+}
+
+/// Own the catch-up claim while dispatching one production pass.
+pub fn catch_up_with(root: &Path, pass: impl FnOnce() -> Result<Value>) -> Result<Value> {
     let at = now();
     if catchup_due(root, &load(root)?, at)?.is_empty() {
         return Ok(json!({"status": "current"}));
@@ -928,7 +959,7 @@ pub fn catch_up(root: &Path, inputs: &PassInputs, clock: Clock, runner: Runner) 
             .iter()
             .all(|(k, v)| state.get("catchup").and_then(|c| c.get(k)) == Some(v))
     };
-    let result = match run_pass(root, inputs, clock, runner, false) {
+    let result = match pass() {
         Ok(result) => result,
         Err(failure) => {
             changing(root, |state| {

@@ -1,7 +1,7 @@
 //! Native CLI handlers owned by `rust-16` (see `steps/mod.rs`): the work
 //! day's wrap-up control (`day wrap`), its question records (`day
 //! question list`, `day question close`), the watch loop's records (`day
-//! loop status`, `add`, `stop`, `end`, busy passes and current catch-ups) and
+//! loop status`, `add`, `stop`, `end`, and dispatch of supported passes) and
 //! the step history (`day history`, only in a home that holds nothing else
 //! its plan could read), and closing a promise or recording one of its
 //! steps (`work promise done`, `dropped` and `step`, only in a
@@ -36,6 +36,8 @@
 //! The helpers marked `pub(crate)` are shared with `rust17`.
 #[path = "rust16_suggest.rs"]
 mod suggest;
+#[path = "rust16_watch.rs"]
+mod watch_dispatch;
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
@@ -942,6 +944,10 @@ fn loop_stamp(text: &str) -> bool {
 fn loop_store(root: &Path) -> Option<Canon> {
     // `paths.sub` makes the folder before Python reads the file.
     std::fs::create_dir_all(root.join("day")).ok()?;
+    read_loop_store(root)
+}
+
+fn read_loop_store(root: &Path) -> Option<Canon> {
     let state = super::rust14::read_json(root, "day/loops.json")?;
     if !plain_canon(&state) || !matches!(state, Canon::Map(_)) {
         return None;
@@ -998,15 +1004,29 @@ fn loop_line(lp: &Canon) -> String {
 
 fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
+    let original_pin = std::env::var("CAREERBREW_NOW").ok();
     let settings = pin_clock(root)?;
-    let (outcome, how) = match args.text("action")? {
+    let action = args.text("action")?;
+    if matches!(action, "pass" | "run" | "catch-up") {
+        let outcome = match action {
+            "pass" => watch_dispatch::run(args, ctx, terms, &settings, original_pin.as_deref())
+                .or_else(|| printed(busy_pass(args, root)?, terms, args.flag("json"), Said::One)),
+            "catch-up" => current_catchup(args, root, &settings)
+                .and_then(|outcome| printed(outcome, terms, args.flag("json"), Said::One))
+                .or_else(|| {
+                    watch_dispatch::run(args, ctx, terms, &settings, original_pin.as_deref())
+                }),
+            _ => watch_dispatch::run(args, ctx, terms, &settings, original_pin.as_deref()),
+        };
+        restore_now(original_pin.as_deref());
+        return outcome;
+    }
+    let (outcome, how) = match action {
         "status" => (loop_status(args, root)?, Said::Unknown),
         "add" => (loop_add(args, root)?, Said::One),
         "stop" => (loop_stop(args, root)?, Said::One),
         // Redacted inside: it prints more than one text after its write.
         "end" => return loop_end(args, root, &settings, terms),
-        "pass" => (busy_pass(args, root)?, Said::One),
-        "catch-up" => (current_catchup(args, root, &settings)?, Said::One),
         _ => return None,
     };
     printed(outcome, terms, args.flag("json"), how)
@@ -1029,7 +1049,7 @@ fn busy_pass(args: &Parsed, root: &Path) -> Option<Outcome> {
 
 fn current_catchup(args: &Parsed, root: &Path, settings: &Value) -> Option<Outcome> {
     use careerbrew_workexec::watch;
-    let state = loop_store(root)?;
+    let state = read_loop_store(root)?;
     if let Some(next) = get(&state, "next_at") {
         if !matches!(next, Canon::Str(s) if s.is_empty() || loop_stamp(s)) {
             return None;
@@ -1041,6 +1061,7 @@ fn current_catchup(args: &Parsed, root: &Path, settings: &Value) -> Option<Outco
     if !watch::catchup_due(root, &state, at).ok()?.is_empty() {
         return None;
     }
+    std::fs::create_dir_all(root.join("day")).ok()?;
     let line = if args.flag("json") {
         r#"{"status": "current"}"#
     } else {
