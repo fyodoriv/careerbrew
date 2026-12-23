@@ -3740,6 +3740,10 @@ outside the native parser still go to Python.
   - Review-round prediction: the same hosted CLI suite should show 0 replayed
     cycles, 0 lost shutdown markers, and 0 unsupported path or review
     dispatches. Pivot at 1 replay or lost marker.
+  - Second review prediction: the hosted CLI suite should show 0 split
+    no-break-space arguments, 0 lost cycle digests on a clock refusal,
+    and 1 real Python continuation after a team change. Pivot at 1
+    dropped receipt or unsupported native pass.
 - **Production coverage (#290, 2026-12-14).** All ten route keys already
   select native handlers on main. This slice extends `day.loop`:
   - `end` takes the session lock before the loop lock. It marks owned loops
