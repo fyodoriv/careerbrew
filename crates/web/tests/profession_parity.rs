@@ -1,12 +1,17 @@
 //! Replay synthetic HTTP responses recorded by tests/oracles/record_profession.py.
 
+use base64::Engine;
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{self, Outcome, Owner, State};
 use serde_json::{json, Value};
 use std::fs;
+#[cfg(target_os = "linux")]
+use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 const ROUTE: &str = "/api/jobs/profession";
@@ -41,6 +46,10 @@ fn write(root: &Path, name: &str, text: &str) {
     let path = root.join(name);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
+}
+
+fn python() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python")
 }
 
 fn fixture() -> (tempfile::TempDir, PathBuf, Context, State, Value) {
@@ -104,7 +113,7 @@ fn profession_replies_match_python_and_only_new_searches_spawn_a_reader() {
         }
         let request = (!case["request"].is_null()).then_some(&case["request"]);
         let method = if request.is_some() { "POST" } else { "GET" };
-        if matches!(name, "damaged GET" | "damaged POST") {
+        if name == "damaged POST" {
             assert!(matches!(
                 send(&local, method, request),
                 Outcome::Forward("rust-19")
@@ -272,17 +281,307 @@ fn a_new_check_counts_a_tracker_and_ledger_with_unicode_spaces() {
     );
 }
 
+fn event(root: &Path, name: &str, status: &str) -> Value {
+    fs::read_to_string(root.join("logs/events.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .find(|row| {
+            row["event"] == name && row["status"] == status && row["route"] == "jobs.profession"
+        })
+        .expect("profession event")
+}
+
 #[test]
-fn a_check_refuses_a_job_log_control_before_saving() {
+fn a_non_object_post_emits_a_refusal() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, _ctx, front, _packet) = fixture();
+    let (status, body) = ask(&front, "POST", Some(&json!([])));
+    assert_eq!(status, 400);
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["error"],
+        "the request body must be a JSON object"
+    );
+    event(&data, "web.act", "refused");
+}
+
+#[test]
+fn a_truncated_report_emits_a_read_error() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, front, packet) = fixture();
+    ctx.store()
+        .write_text(&data.join(packet["path"].as_str().unwrap()), "{")
+        .unwrap();
+    assert_eq!(ask(&front, "GET", None).0, 500);
+    assert_eq!(event(&data, "web.api", "error")["error"], "jsondecodeerror");
+}
+
+#[test]
+fn a_get_uses_the_python_server_header_without_starting_a_child() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (tmp, _data, ctx, _front, _packet) = fixture();
+    write(
+        tmp.path(),
+        "venv/pyvenv.cfg",
+        "version_info = 3.12.16.final.0\n",
+    );
+    let front = State::new(ctx, PORT, Some(TOKEN.into()), "web/dist".into());
+    front.handler_on_demand(tmp.path().join("venv/bin/python"));
+    let Outcome::Answer(reply) = send(&front, "GET", None) else {
+        panic!("GET forwarded");
+    };
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.header("Server"), Some("BaseHTTP/0.6 Python/3.12.16"));
+    assert!(!tmp.path().join("request").exists());
+}
+
+#[test]
+fn a_mark_without_a_report_creates_no_report_lock() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, _ctx, front, _packet) = fixture();
+    let (status, body) = ask(&front, "POST", Some(&json!({"action": "label"})));
+    assert_eq!(status, 400);
+    assert!(body.contains("no report yet"));
+    assert!(!data.join("jobs/profession/.reports.lock").exists());
+}
+
+// Linux exposes whether the native thread is actually blocked in flock.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_python_setter_shares_the_native_check_lock() {
+    use std::os::unix::fs::MetadataExt;
+    use std::time::{Duration, Instant};
+
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, front, packet) = fixture();
+    let path = data.join("jobs/profession.yaml");
+    let lock = careerbrew_vault::lock::lock_path(&path);
+    let mut setter = Command::new(python())
+        .args([
+            "-u",
+            "-c",
+            r#"
+import fcntl
+import sys
+from careerbrew.jobs import profession
+
+flock = fcntl.flock
+def pause_under_lock(*args):
+    flock(*args)
+    print("locked")
+    sys.stdin.read()
+fcntl.flock = pause_under_lock
+profession.set_input("weeks=31")
+"#,
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("run the Python setter with the project venv");
+    let mut line = String::new();
+    BufReader::new(setter.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert_eq!(line.trim(), "locked");
+
+    let metadata = fs::metadata(lock).unwrap();
+    let lock_id = format!(
+        "{:02x}:{:02x}:{}",
+        libc::major(metadata.dev()),
+        libc::minor(metadata.dev()),
+        metadata.ino(),
+    );
+    let (waited, (status, body)) = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| ask(&front, "POST", Some(&packet["cases"][2]["request"])));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let waited = loop {
+            if fs::read_to_string("/proc/locks").is_ok_and(|locks| {
+                locks.lines().any(|line| {
+                    let fields: Vec<_> = line.split_whitespace().collect();
+                    matches!(fields.as_slice(), [_, "->", "FLOCK", _, "WRITE", _, file, ..]
+                        if *file == lock_id)
+                })
+            }) {
+                break true;
+            }
+            if worker.is_finished() || Instant::now() >= deadline {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        drop(setter.stdin.take());
+        (waited, worker.join().unwrap())
+    });
+    assert!(setter.wait().unwrap().success());
+    assert!(
+        waited,
+        "the native check never waited for the Python settings lock"
+    );
+    assert_eq!(status, 200, "{body}");
+    let inputs = ctx
+        .store()
+        .read_yaml(&path, careerbrew_vault::canon::Canon::Null, true)
+        .unwrap();
+    let stored = careerbrew_vault::json_yaml::json_write(&inputs).unwrap();
+    let inputs: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(inputs["weeks"], 31.0);
+    assert_eq!(inputs["pay_floor"], 150_000.0);
+}
+
+#[test]
+fn an_unwritable_report_keeps_the_saved_inputs() {
     let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
     let (_tmp, data, _ctx, front, packet) = fixture();
+    let input = data.join("jobs/profession.yaml");
+    let report = data.join(packet["path"].as_str().unwrap());
+    let folder = report.parent().unwrap();
+    write(&data, "jobs/profession.yaml", "pay_floor: 100000.0\n");
+    write(folder, ".reports.lock", "");
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o500)).unwrap();
+    let result = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(result.0, 500, "{}", result.1);
+    assert_eq!(fs::read(input).unwrap(), b"pay_floor: 100000.0\n");
+    assert!(!report.exists());
+}
+
+#[test]
+fn a_source_reader_error_does_not_echo_search_words() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (tmp, data, _ctx, front, packet) = fixture();
+    write(
+        tmp.path(),
+        "source",
+        &json!({"error": "could not read postings for AI engineer"}).to_string(),
+    );
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert!((400..600).contains(&status));
+    assert!(!body.contains("AI engineer"), "{body}");
+    assert!(!data.join("jobs/profession.yaml").exists());
+}
+
+#[test]
+fn posting_reader_refusals_keep_the_python_recovery_message() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    for message in [
+        "the posting reader took more than 10 minutes; ask about fewer meanings, or try again later",
+        "the posting reader stopped with exit code 1",
+    ] {
+        let (tmp, data, _ctx, front, packet) = fixture();
+        write(tmp.path(), "source", &json!({"error": message}).to_string());
+        let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+        assert_eq!(status, 400);
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["error"], message);
+        assert!(!data.join("jobs/profession.yaml").exists());
+    }
+}
+
+#[test]
+fn the_python_source_reader_refuses_a_sensitive_term_without_echoing_it() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, _mock, packet) = fixture();
+    let term = "syntheticpostingcanary";
+    write(&data, "sensitive-terms.txt", term);
+    let front = State::new(ctx, PORT, Some(TOKEN.into()), "web/dist".into());
+    front.handler_on_demand(python());
+    let mut request = packet["cases"][2]["request"].clone();
+    request["to"] = json!(term);
+    let (status, body) = ask(&front, "POST", Some(&request));
+    assert_eq!(status, 400, "{body}");
+    assert!(
+        body.contains("the public job search contains a sensitive term"),
+        "{body}"
+    );
+    assert!(!body.contains(term));
+    event(&data, "web.act", "refused");
+    assert!(!data.join("jobs/profession.yaml").exists());
+}
+
+#[test]
+fn a_wrong_key_emits_both_profession_error_events() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, front, packet) = fixture();
+    let inputs = data.join("jobs/profession.yaml");
+    ctx.store()
+        .write_text(&inputs, "pay_floor: 100000.0\n")
+        .unwrap();
+    let before = fs::read(&inputs).unwrap();
+    let other_key = base64::engine::general_purpose::URL_SAFE.encode([1; 32]);
+    fs::write(&ctx.key_file, other_key).unwrap();
+
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 500, "{body}");
+    assert!(body.contains("cannot decrypt a data file"), "{body}");
+    assert_eq!(event(&data, "web.api", "error")["error"], "vaulterror");
+    event(&data, "web.act", "error");
+    assert_eq!(fs::read(inputs).unwrap(), before);
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
+}
+
+#[test]
+fn the_python_source_reader_reports_a_wrong_profile_key() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, _mock, packet) = fixture();
+    let front = State::new(ctx.clone(), PORT, Some(TOKEN.into()), "web/dist".into());
+    front.handler_on_demand(python());
+
+    let profile = data.join("profile.yaml");
+    ctx.store()
+        .write_text(&profile, "name: Synthetic Profile\n")
+        .unwrap();
+    let before = fs::read(&profile).unwrap();
+    assert!(before.starts_with(careerbrew_vault::MAGIC));
+    let other_key = base64::engine::general_purpose::URL_SAFE.encode([1; 32]);
+    fs::write(&ctx.key_file, other_key).unwrap();
+
+    let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
+    assert_eq!(status, 500, "{body}");
+    assert!(body.contains("cannot decrypt a data file"), "{body}");
+    assert_eq!(event(&data, "web.api", "error")["error"], "vaulterror");
+    event(&data, "web.act", "error");
+    assert_eq!(fs::read(profile).unwrap(), before);
+    assert!(!data.join("jobs/profession.yaml").exists());
+    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
+}
+
+#[test]
+fn the_history_readers_keep_python_rows_and_columns() {
+    let _env = ENV.lock().unwrap_or_else(|error| error.into_inner());
+    let (_tmp, data, ctx, front, packet) = fixture();
     write(
         &data,
         "jobs/applications.jsonl",
-        r#"{"at":"2026-12-01","company":"Example\u001fCompany","stage":"applied"}"#,
+        concat!(
+            r#"{"at":"2026-12-01","company":"First\u001fCompany","stage":"applied"}"#,
+            "\u{85}\u{1f}\r",
+            r#"{"at":"2026-12-02","company":"First Company Inc.","stage":"screen"}"#,
+            "\u{2029}",
+            r#"{"at":"2026-12-03","company":"Other\u0000Company","stage":"applied"}"#,
+        ),
     );
+    write(
+        &data,
+        "career-ops/reports/01-first.md",
+        "Evaluation\u{2028}#\u{a0}First\u{a0}Company Inc.\u{a0}—\u{a0}Engineer\r",
+    );
+    write(
+        &data,
+        "career-ops/data/applications.md",
+        "\u{1f}| # | Date | Company | Status | Report | Notes |\r\n\
+         |---|---|---|---|---|---|\u{2028}\
+         | 01 | 2026-12-01 | Tracked\0Company | Applied | [01](reports/01-first.md) | before\u{b}after |\r",
+    );
+    write(&data, "career-ops/data/status-log.tsv",
+        "junk\u{1c}\u{1f}01\t2026-12-02\u{1f}\tApplied\tOnline\u{1f}Assessment\tmanual\tbefore\u{c}after\n\
+         01\t2026-12-03\tAssessment\tInterview\tmanual\tnote\u{1e}");
     let (status, body) = ask(&front, "POST", Some(&packet["cases"][2]["request"]));
-    assert_eq!(status, 500, "{body}");
-    assert!(!data.join("jobs/profession.yaml").exists());
-    assert!(!data.join(packet["path"].as_str().unwrap()).exists());
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(ask(&front, "GET", None), (200, body));
+    let path = data.join(packet["path"].as_str().unwrap());
+    let saved = ctx.store().read_text(&path, None, true).unwrap().unwrap();
+    let report: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        report["private"]["funnel"],
+        json!({"applied": 2, "screen": 1, "onsite": 1, "offer": 0})
+    );
 }
