@@ -288,6 +288,26 @@ pub struct Step {
     pub run: fn(&str, &Parsed, &Ctx) -> Option<Outcome>,
 }
 
+/// The detached notifier child opens the same view as a waiting check.
+pub fn present_notification(id: &str, env: &Env) -> bool {
+    let Ok(reg) = Registry::load() else {
+        return false;
+    };
+    let Ok(root) = careerbrew_live::root() else {
+        return false;
+    };
+    let ctx = Ctx {
+        env,
+        root,
+        reg: &reg,
+        reason: Default::default(),
+    };
+    careerbrew_live::notify::present_with_browser(&ctx.root, id, &|view| {
+        rust28a::open_notification_view(&ctx, view);
+    })
+    .is_ok()
+}
+
 /// Every route key a step module serves.
 pub fn commands() -> impl Iterator<Item = &'static str> {
     STEPS.iter().flat_map(|step| step.commands.iter().copied())
