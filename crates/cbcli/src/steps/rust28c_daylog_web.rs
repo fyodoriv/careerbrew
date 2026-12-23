@@ -138,25 +138,35 @@ fn grade_counts(ladder: &Value) -> Option<Option<[i64; 3]>> {
 
 /// The response body of `GET /api/daylog`, as Python's handler writes it.
 pub fn web_daylog() -> Option<String> {
-    run(false, true, None)
+    run(false, true, None, None)
 }
 
 /// After a decision, keep the same local-only calendar used by its preflight.
 pub(super) fn after_inbox_decision() -> Option<String> {
-    run(false, false, None)
+    run(false, false, None, None)
 }
 
 /// Every check of `web_daylog`, with no write: None where it would refuse.
 pub(super) fn ready() -> Option<()> {
-    run(true, false, None).map(|_| ())
+    run(true, false, None, None).map(|_| ())
 }
 
-/// Check the prospective plan before an Inbox decision saves its task file.
-pub(super) fn ready_with_tasks(tasks: Vec<serde_json::Value>) -> Option<()> {
-    run(true, false, Some(tasks)).map(|_| ())
+/// Check the prospective plan before an Inbox decision saves its task or feed files.
+pub(super) fn ready_with_changes(tasks: Option<&[Canon]>, feed: Option<&[Canon]>) -> Option<()> {
+    let values = |rows: &[Canon]| {
+        rows.iter()
+            .map(careerbrew_setup::value::from_canon)
+            .collect()
+    };
+    run(true, false, tasks.map(values), feed.map(values)).map(|_| ())
 }
 
-fn run(dry: bool, remote_calendars: bool, tasks: Option<Vec<serde_json::Value>>) -> Option<String> {
+fn run(
+    dry: bool,
+    remote_calendars: bool,
+    tasks: Option<Vec<serde_json::Value>>,
+    feed: Option<Vec<serde_json::Value>>,
+) -> Option<String> {
     let env = Env {
         columns: None,
         stdout_is_terminal: false,
@@ -209,7 +219,7 @@ fn run(dry: bool, remote_calendars: bool, tasks: Option<Vec<serde_json::Value>>)
         pm.remember(&ctx.root).ok()?;
         Some((pm, grade, log, report))
     };
-    let saved = daylog::save_web(&ctx, wall, remote_calendars, tasks, check);
+    let saved = daylog::save_web(&ctx, wall, remote_calendars, tasks, feed, check);
     if dry {
         return passed.get().then(String::new);
     }

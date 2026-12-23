@@ -496,5 +496,74 @@
         "strong": 0
       }
     ]
+  },
+  {
+    "route": "/api/inbox/proposal-rule/accept",
+    "before": {
+      "day/inbox.json": "{\"items\": [{\"id\": \"proposal-rule\", \"type\": \"proposal\", \"kind\": \"feed-rule\", \"status\": \"open\", \"text\": \"Treat messages in the synthetic room as updates\", \"why\": \"Several messages were marked\", \"data\": {\"rule\": {\"name\": \"sample-room-updates\", \"when\": {\"channel\": \"sample-room\"}, \"triage\": \"fyi\"}, \"where\": \"#sample-room\", \"source\": \"slack\"}}]}",
+      "work/feed/events.jsonl": "{\"id\": \"synthetic-feed\", \"source\": \"slack\", \"kind\": \"dm\", \"actor\": \"other\", \"title\": \"Original synthetic ask\", \"project\": \"sample\", \"at\": \"2026-11-20T09:15:00+00:00\", \"triage\": \"act\", \"url\": \"https://example.com/synthetic\", \"personal\": false, \"agent_analysis\": {\"project\": \"sample\", \"needs_user\": true, \"summary\": \"Review the synthetic guide\"}, \"channel\": \"sample-room\", \"to_me\": true}\n",
+      "work/feed/originals.jsonl": "{\"id\": \"synthetic-feed\", \"at\": \"2026-11-20T09:15:00+00:00\", \"text\": \"Synthetic original message\"}\n",
+      "work/feed-rules.yaml": "# Keep this owner comment\nrules:\n  - name: ask-first\n    when: {kind: dm}\n    triage: act\n"
+    },
+    "status": 200,
+    "answer": "{\"item\": {\"id\": \"proposal-rule\", \"type\": \"proposal\", \"kind\": \"feed-rule\", \"status\": \"accepted\", \"text\": \"Treat messages in the synthetic room as updates\", \"why\": \"Several messages were marked\", \"data\": {\"rule\": {\"name\": \"sample-room-updates\", \"when\": {\"channel\": \"sample-room\"}, \"triage\": \"fyi\"}, \"where\": \"#sample-room\", \"source\": \"slack\"}, \"decided_at\": \"2026-11-20T10:00:00+00:00\"}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 1, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: write the synthetic doc.\", \"draft\": \"Other: next: write the synthetic doc.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: write the synthetic doc.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+    "files": {
+      ".plaintext": "",
+      "day/inbox.json": "{\n  \"items\": [\n    {\n      \"data\": {\n        \"rule\": {\n          \"name\": \"sample-room-updates\",\n          \"triage\": \"fyi\",\n          \"when\": {\n            \"channel\": \"sample-room\"\n          }\n        },\n        \"source\": \"slack\",\n        \"where\": \"#sample-room\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"id\": \"proposal-rule\",\n      \"kind\": \"feed-rule\",\n      \"status\": \"accepted\",\n      \"text\": \"Treat messages in the synthetic room as updates\",\n      \"type\": \"proposal\",\n      \"why\": \"Several messages were marked\"\n    }\n  ]\n}",
+      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    }\n  ],\n  \"unplaced\": []\n}",
+      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: write the synthetic doc.\",\n  \"shown\": \"Other: next: write the synthetic doc.\"\n}",
+      "work/feed/events.jsonl": "{\"actor\": \"other\", \"actor_id\": null, \"agent_analysis\": {\"needs_user\": true, \"project\": \"sample\", \"summary\": \"Review the synthetic guide\"}, \"at\": \"2026-11-20T09:15:00+00:00\", \"channel\": \"sample-room\", \"evidence\": false, \"evidence_rule\": \"\", \"from\": null, \"id\": \"synthetic-feed\", \"importance\": null, \"kind\": \"dm\", \"links\": [], \"origin\": \"user\", \"personal\": false, \"personal_by\": \"\", \"project\": \"sample\", \"rule\": \"sample-room-updates\", \"signal\": \"\", \"source\": \"slack\", \"status\": null, \"tags\": null, \"team\": [], \"thread\": null, \"title\": \"Original synthetic ask\", \"to_me\": true, \"triage\": \"fyi\", \"url\": \"https://example.com/synthetic\"}\n",
+      "work/feed/originals.jsonl": "{\"at\": \"2026-11-20T09:15:00+00:00\", \"id\": \"synthetic-feed\", \"text\": \"Synthetic original message\"}\n",
+      "work/feed-rules.yaml": "# Keep this owner comment\nrules:\n  - name: sample-room-updates\n    when:\n      channel: sample-room\n    triage: fyi\n  - name: ask-first\n    when: {kind: dm}\n    triage: act\n",
+      "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: synthetic agent step alpha\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t003\n  title: synthetic agent step beta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t004\n  title: synthetic agent step gamma\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t005\n  title: synthetic agent step delta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n"
+    },
+    "events": [
+      {
+        "changed": 1,
+        "count": 1,
+        "event": "work.feed.retriage",
+        "status": "ok"
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 1
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 1
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 1
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "work.ladder_grade",
+        "lines": 1,
+        "none": 7,
+        "status": "ok",
+        "strong": 0
+      }
+    ]
   }
 ]

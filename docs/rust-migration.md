@@ -12918,6 +12918,8 @@ Jobs Search can use the native command registry and parser to check saved study 
 
 Career-ops application history accepts UTF-8 names and notes with Windows line endings. The fixture compares a tracked application that moved through Spanish status names.
 
+Accepting a feed rule in Today or Notifications stages the recalculated feed under its lock. The new rule keeps the owner’s existing comments and takes priority. Rust builds the next view from the staged feed before saving it.
+
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 
 ## Feed and connector input audit (#1833)

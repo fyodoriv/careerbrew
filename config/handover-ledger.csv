@@ -49,7 +49,7 @@ POST /api/drill/voice;POST /api/teach/complete;POST /api/teach/draft;POST /api/t
 POST /api/goals,Saving a valid goal change that needs a full day replan,crates/web/src/goals_act.rs::post,normal,port,#1836
 POST /api/goals,"The goal request contains invalid fields, so correct the goal form and resubmit.",crates/web/src/goals_act.rs::post,rare,refuse,
 POST /api/inbox/*;POST /api/inbox-group/*,A busy or changed decision target needs the current inbox and day state before it can be applied,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,state,done,#1923
-POST /api/inbox/*;POST /api/inbox-group/*,Goal and feed rule decisions or prep source changes that still need a prospective day log,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,port,#1831
+POST /api/inbox/*;POST /api/inbox-group/*,Goal decisions or prep source changes that still need a prospective day log,crates/web/src/day_views.rs::inbox_post;crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox,normal,port,#1831
 POST /api/jobs/choose;POST /api/jobs/unchoose,"An existing goal, project or saved selection cannot be updated safely",crates/web/src/jobs_views.rs::post,state,done,#1923
 POST /api/jobs/profession,A new profession check with the Python public-facts reader,crates/web/src/server.rs::native_post;crates/web/src/profession_views.rs::post;crates/web/src/profession/mod.rs::public_facts,normal,port,#1831
 POST /api/notifications/*;POST /api/promises/*,Existing notice or open promise cannot be updated safely,crates/web/src/work_rest.rs::post,state,done,#1923
@@ -367,7 +367,7 @@ GET /api/work,"The selected team is saved as a number, so select the team again 
 POST /api/tasks;POST /api/tasks/*,"The saved task list is unreadable, so repair or restore it before changing a task.",crates/web/src/acts.rs::read_tasks,rare,refuse,
 POST /api/approvals/*,"The approval records are unreadable, so restore a valid copy before deciding a receipt.",crates/web/src/acts.rs::approval_decide,rare,refuse,
 GET /api/week,Show working hours across a skipped or repeated hour with the same local offsets as Python.,crates/web/src/plan_views.rs::week;crates/web/src/plan_views.rs::day_parts,normal,done,#1923
-POST /api/notifications/*,Accept a notification for a goal or feed proposal that changes its saved goal or feed records.,crates/web/src/work_rest.rs::plan_notice;crates/day/src/inbox.rs::Plan::accept,normal,port,#1831
+POST /api/notifications/*,Accept a notification for a goal proposal that changes the saved goal queue.,crates/web/src/work_rest.rs::plan_notice;crates/day/src/inbox.rs::Plan::accept,normal,port,#1831
 POST /api/inbox/*,Acknowledge a plugin suggestion with no task and rebuild the day log.,crates/cbcli/src/steps/rust28c_inbox_web.rs::web_inbox;crates/day/src/inbox.rs::Plan::accept,normal,done,#1923
 POST /api/notifications/*,Accept a task from the current feed analysis and refuse when that analysis has changed.,crates/day/src/inbox.rs::Plan::accept_feed_task;crates/web/src/work_rest.rs::plan_notice,normal,done,#1923
 GET /api/daylog,Rebuild the log in a home with saved Indie records and approval receipts.,crates/cbcli/src/steps/rust28c_daylog.rs::save,normal,done,#1923
@@ -382,3 +382,4 @@ POST /api/inbox-group/*,Accept a confirmed group of new tasks or plugin tasks an
 GET /api/today;GET /api/week;GET /api/focus;GET /api/focus/*,Read a replacement ladder supplied by an installed plugin and show the reconnect note when a saved Outlook sign-in expired.,crates/web/src/focus_views.rs::ladder_block;crates/day/src/meetings.rs::load,normal,done,#1923
 GET /api/jobs/search,"Read saved study measurements with a flag, a quoted project, a help flag and malformed quoting.",crates/web/src/jobs_views.rs::check_measurement;crates/cbcli/src/lib.rs::check_measurement_argv,normal,done,#1923
 GET /api/jobs/search,Read career-ops tracker and status history with UTF-8 names and notes and Windows line endings.,crates/career/src/career_ops.rs::tracker_stages,normal,done,#1923
+POST /api/inbox/*;POST /api/notifications/*,Accept a proposed feed rule and retriage the saved feed while preserving comments in the owner rules file.,crates/day/src/inbox.rs::Plan::accept_feed_rule;crates/feed/src/feed.rs::prepare_retriage,normal,done,#1923

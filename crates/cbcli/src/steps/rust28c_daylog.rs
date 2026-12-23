@@ -70,7 +70,10 @@ pub(super) fn invalid_log_record(
 fn data_file(rel: &str) -> bool {
     matches!(
         rel,
-        "work/evidence.jsonl" | "work/feed/events.jsonl" | "work/feed/originals.jsonl"
+        "work/evidence.jsonl"
+            | "work/feed/events.jsonl"
+            | "work/feed/originals.jsonl"
+            | "work/feed-rules.yaml"
     ) || rel
         .strip_prefix("day/")
         .and_then(|name| name.strip_suffix(".jsonl"))
@@ -254,11 +257,13 @@ pub(super) fn save_web<T>(
     wall: i64,
     remote_calendars: bool,
     task_rows: Option<Vec<Value>>,
+    feed_rows: Option<Vec<Value>>,
     check: impl FnOnce(&Saved) -> Option<T>,
 ) -> Option<Option<(Saved, T)>> {
     let mut today = DayPlan::new(wall);
     today.remote_calendars = remote_calendars;
     today.task_rows = task_rows;
+    today.feed_rows = feed_rows;
     save(ctx, today, false, true, None, &|_| false, check)
 }
 
@@ -374,7 +379,13 @@ fn save<T>(
     let planned = last.iter().map(placed).collect::<Vec<_>>();
 
     let ranked = &planner.inputs.project_priority;
-    let events = careerbrew_feed::feed::load(root).ok()?;
+    let saved_events;
+    let events = if let Some(rows) = today.feed_rows.as_deref() {
+        rows
+    } else {
+        saved_events = careerbrew_feed::feed::load(root).ok()?;
+        &saved_events
+    };
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
     let stored_tasks;
@@ -398,9 +409,9 @@ fn save<T>(
         day: date,
         tomorrow,
         rows: &rows,
-        personal: &personal_ids(&events)?,
+        personal: &personal_ids(events)?,
         links: &log_parts::evidence_links(),
-        events: &events,
+        events,
         originals: &originals,
         ranked,
         held: &held,

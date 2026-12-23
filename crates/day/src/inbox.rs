@@ -1319,9 +1319,55 @@ fn event(name: &'static str, fields: Vec<(&'static str, &str)>) -> Event {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action<'a> {
     Accept,
+    AcceptWeb,
     Dismiss,
     Reopen,
     Answer(&'a str),
+}
+
+struct FeedEdit {
+    rules: String,
+    rows: Vec<Canon>,
+    texts: Option<(String, String)>,
+}
+
+const FEED_RULES: &str = "work/feed-rules.yaml";
+
+fn prepend_feed_rule(rule: &Canon, old: &str, original: Vec<Canon>) -> Option<String> {
+    let mut rules = Vec::with_capacity(original.len() + 1);
+    rules.push(rule.clone());
+    rules.extend(original);
+    let candidate = |lines: &[&str], index: usize| {
+        let next = lines[index + 1..]
+            .iter()
+            .find(|line| line.trim_start().starts_with("- "))?;
+        let padding = &next[..next.len() - next.trim_start().len()];
+        let new = pyyaml::safe_dump(&Canon::List(vec![rule.clone()]))?;
+        let inserted = new
+            .split_inclusive('\n')
+            .map(|line| format!("{padding}{line}"))
+            .collect::<String>();
+        let proposed = [
+            lines[..=index].concat(),
+            inserted,
+            lines[index + 1..].concat(),
+        ]
+        .concat();
+        let parsed = careerbrew_vault::json_yaml::yaml_read(&proposed).ok()?;
+        let Canon::List(values) = get(&parsed, "rules")? else {
+            return None;
+        };
+        (values.len() == rules.len() && values.first() == Some(rule)).then_some(proposed)
+    };
+    let lines = old.split_inclusive('\n').collect::<Vec<_>>();
+    if let Some(kept) = lines
+        .iter()
+        .position(|line| line.trim_end() == "rules:")
+        .and_then(|index| candidate(&lines, index))
+    {
+        return Some(kept);
+    }
+    pyyaml::safe_dump(&map(vec![("rules", Canon::List(rules))]))
 }
 
 /// The new state of one decision, built under the data locks.
@@ -1334,6 +1380,7 @@ pub struct Plan<'s> {
     tasks: Option<Vec<Canon>>,
     projects: Option<Pairs>,
     evidence: Vec<Canon>,
+    feed_edit: Option<FeedEdit>,
     pub events: Vec<Event>,
     locks: Vec<(PathBuf, File)>,
     tasks_changed: bool,
@@ -1350,6 +1397,7 @@ impl<'s> Plan<'s> {
             tasks: None,
             projects: None,
             evidence: Vec::new(),
+            feed_edit: None,
             events: Vec::new(),
             locks: Vec::new(),
             tasks_changed: false,
@@ -1660,7 +1708,77 @@ impl<'s> Plan<'s> {
         self.add_task(ctext(title), why, None)
     }
 
-    fn accept(&mut self, id: &str) -> R<()> {
+    fn accept_feed_rule(&mut self, data: &Canon) -> R<()> {
+        use careerbrew_feed::feed;
+        let refused = || Stop::Refuse("the feed rule or its saved feed cannot be read");
+        let rule = get(data, "rule")
+            .filter(|value| matches!(value, Canon::Map(_)))
+            .ok_or_else(refused)?;
+        let path = self.root.join(FEED_RULES);
+        self.lock(feed::feed_dir(&self.root).join(".lock"))?;
+        self.lock(careerbrew_vault::lock::lock_path(&path))?;
+        let old = self
+            .store
+            .read_text(&path, Some(""), false)
+            .map_err(store_error)?
+            .ok_or_else(refused)?;
+        let initial = careerbrew_vault::json_yaml::yaml_read(&old).map_err(|_| refused())?;
+        let own = list(&initial, "rules")?;
+        if own.contains(rule) {
+            return inbox_error(
+                "this rule is already saved; refresh suggestions before accepting".into(),
+            );
+        }
+        let value = careerbrew_setup::value::from_canon;
+        let validated =
+            feed::rules_from(&own.iter().map(value).collect::<Vec<_>>()).map_err(|_| refused())?;
+        let normalized = validated
+            .into_iter()
+            .take(own.len())
+            .map(|mut row| {
+                if let Some(fields) = row.as_object_mut() {
+                    fields.remove("builtin");
+                }
+                careerbrew_setup::value::to_canon(&row)
+            })
+            .collect();
+        let rules = prepend_feed_rule(rule, &old, normalized).ok_or_else(refused)?;
+        let parsed = careerbrew_vault::json_yaml::yaml_read(&rules).map_err(|_| refused())?;
+        let effective = feed::rules_from(
+            &list(&parsed, "rules")?
+                .iter()
+                .map(value)
+                .collect::<Vec<_>>(),
+        )
+        .map_err(|_| refused())?;
+        let retriage = feed::prepare_retriage(&self.root, &effective).map_err(|_| refused())?;
+        let canon = careerbrew_setup::value::to_canon;
+        let rows = retriage.rows().iter().map(canon).collect::<Vec<_>>();
+        let encode = |rows: &[Canon]| {
+            rows.iter()
+                .map(careerbrew_vault::json_yaml::json_line)
+                .collect::<Result<String, _>>()
+                .map_err(|_| refused())
+        };
+        let texts = if retriage.changed == 0 {
+            None
+        } else {
+            let originals = retriage.originals().iter().map(canon).collect::<Vec<_>>();
+            Some((encode(&rows)?, encode(&originals)?))
+        };
+        self.feed_edit = Some(FeedEdit { rules, rows, texts });
+        self.events.push(Event {
+            name: "work.feed.retriage",
+            fields: vec![
+                ("status", Field::Text("ok".into())),
+                ("count", Field::Int(retriage.seen)),
+                ("changed", Field::Int(retriage.changed)),
+            ],
+        });
+        Ok(())
+    }
+
+    fn accept(&mut self, id: &str, web: bool) -> R<()> {
         let at = self.find(id)?;
         if cstr(&self.items[at], "type") != Some("proposal") {
             return inbox_error(format!(
@@ -1685,8 +1803,9 @@ impl<'s> Plan<'s> {
                 let why = py_str(get(&self.items[at], "why"), "")?;
                 self.accept_feed_task(&d, &why)?;
             }
+            "feed-rule" if web => self.accept_feed_rule(&d)?,
             "feed-rule" => return Err(Stop::Refuse("accept of a feed-rule suggestion")),
-            "task-done" => self.task_done(&need("task")?, cstr(&d, "title"))?,
+            "task-done" => self.task_done(&need("task")?, if web { cstr(&d, "title") } else { None })?,
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
             "agent-task" => self.set_task_status(&need("task")?, "open")?,
             "source" => {
@@ -1919,6 +2038,26 @@ impl<'s> Plan<'s> {
             self.store.write_text(path, text).map_err(write_kind)?;
             saved(name, emit);
         }
+        if let Some(feed) = &self.feed_edit {
+            use careerbrew_feed::feed::{events_path, originals_path};
+            let rules_path = self.root.join(FEED_RULES);
+            if let Some((events, originals)) = &feed.texts {
+                self.store
+                    .write_text_pair(
+                        (&rules_path, &feed.rules),
+                        (&events_path(&self.root), events),
+                    )
+                    .map_err(write_kind)?;
+                self.store
+                    .write_text_if_changed(&originals_path(&self.root), originals)
+                    .map_err(write_kind)?;
+            } else {
+                self.store
+                    .write_text(&rules_path, &feed.rules)
+                    .map_err(write_kind)?;
+            }
+            saved("work.feed.retriage", emit);
+        }
         if !self.evidence.is_empty() {
             self.store
                 .append_jsonl(&self.root.join("work/evidence.jsonl"), &self.evidence)
@@ -1938,6 +2077,7 @@ impl<'s> Plan<'s> {
         self.tasks_changed = false;
         self.projects_changed = false;
         self.evidence.clear();
+        self.feed_edit = None;
         self.events.clear();
     }
 
@@ -1965,7 +2105,7 @@ impl<'s> Plan<'s> {
     /// decided.
     fn member(&mut self, id: &str, accept: bool) -> R<Option<String>> {
         let done = if accept {
-            self.accept(id)
+            self.accept(id, false)
         } else {
             self.dismiss(id)
         };
@@ -1985,6 +2125,11 @@ impl<'s> Plan<'s> {
     /// Task records in the pending decision, still under the task lock.
     pub fn updated_tasks(&self) -> Option<&[Canon]> {
         self.tasks.as_deref().filter(|_| self.tasks_changed)
+    }
+
+    /// The feed rows after applying a staged rule.
+    pub fn updated_feed(&self) -> Option<&[Canon]> {
+        self.feed_edit.as_ref().map(|edit| edit.rows.as_slice())
     }
 
     /// Build the Inbox view from the staged decisions and tasks under their locks.
@@ -2091,7 +2236,7 @@ pub fn decide_checked<'s>(
     check(plan.item(id))?;
     plan.now = clock()?;
     match action {
-        Action::Accept => plan.accept(id)?,
+        Action::Accept | Action::AcceptWeb => plan.accept(id, action == Action::AcceptWeb)?,
         Action::Dismiss => plan.dismiss(id)?,
         Action::Reopen => plan.reopen(id)?,
         Action::Answer(text) => plan.answer(id, text)?,

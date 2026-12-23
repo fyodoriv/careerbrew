@@ -624,7 +624,8 @@ fn notify_act(ctx: &Context, nid: &str, action: &str) -> Option<Answer> {
                 Err((400, format!("{nid}: the suggestion is already decided in the inbox; nothing changed")))
             } else {
                 let inbox = decision.as_ref().map(inbox::Plan::items);
-                Ok(crate::views::notifications_in(ctx, &state, inbox)?)
+                let feed = decision.as_ref().and_then(inbox::Plan::updated_feed);
+                Ok(crate::views::notifications_in(ctx, &state, inbox, feed)?)
             };
             if let Some(plan) = &mut decision {
                 if let Err(failure) = commit_notice(ctx, plan)? {
@@ -661,7 +662,7 @@ fn plan_notice<'s>(
     action: &str,
 ) -> Option<NoticePlan<'s>> {
     let action = if action == "accept" {
-        inbox::Action::Accept
+        inbox::Action::AcceptWeb
     } else {
         inbox::Action::Dismiss
     };
@@ -675,7 +676,7 @@ fn plan_notice<'s>(
             ));
         }
         // The UI can approve a goal, which the terminal decision does not apply.
-        if action == inbox::Action::Accept
+        if action == inbox::Action::AcceptWeb
             && item.and_then(|item| inbox::cstr(item, "kind")) == Some("goal")
         {
             return Err(inbox::Stop::Refuse("a suggestion approving a goal"));

@@ -790,6 +790,8 @@ pub struct DayPlan {
     pub remote_calendars: bool,
     /// Task rows staged under the Inbox decision lock for a dry rebuild.
     pub task_rows: Option<Vec<serde_json::Value>>,
+    /// Feed rows after applying a staged Inbox rule.
+    pub feed_rows: Option<Vec<serde_json::Value>>,
 }
 
 impl DayPlan {
@@ -802,6 +804,7 @@ impl DayPlan {
             calendar_notes: true,
             remote_calendars: false,
             task_rows: None,
+            feed_rows: None,
         }
     }
 }

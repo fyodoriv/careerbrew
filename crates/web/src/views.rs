@@ -1150,7 +1150,7 @@ fn note_row(
 /// notifications and the status block with their current feed and inbox targets.
 pub fn notifications_get(ctx: &Context) -> Option<J> {
     let state = read_map(ctx, "day/notifications.json")?;
-    notifications_in(ctx, &state, None)
+    notifications_in(ctx, &state, None, None)
 }
 
 /// Build Notifications from the proposed state and any staged Inbox decision.
@@ -1158,6 +1158,7 @@ pub(crate) fn notifications_in(
     ctx: &Context,
     state: &[(Canon, Canon)],
     changed_inbox: Option<&[Canon]>,
+    changed_feed: Option<&[Canon]>,
 ) -> Option<J> {
     let items = map_list(state, "items")?;
     let popups = map_list(state, "popups")?;
@@ -1174,7 +1175,13 @@ pub(crate) fn notifications_in(
     }
     let mut rows: Vec<NoteRow> = Vec::new();
     if !items.is_empty() {
-        let feed = read_rows(ctx, "work/feed/events.jsonl")?;
+        let saved_feed;
+        let feed = if let Some(feed) = changed_feed {
+            feed
+        } else {
+            saved_feed = read_rows(ctx, "work/feed/events.jsonl")?;
+            &saved_feed
+        };
         let feed_values = feed
             .iter()
             .map(careerbrew_setup::value::from_canon)
@@ -1199,7 +1206,7 @@ pub(crate) fn notifications_in(
                 .collect()
         }
         let targets = NoticeTargets {
-            feed: index(&feed)?,
+            feed: index(feed)?,
             inbox: index(inbox)?,
             live,
         };
