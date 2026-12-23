@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU16, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
@@ -39,6 +39,7 @@ pub struct Backend {
     port: Arc<AtomicU16>,
     limits: Limits,
     slot: Mutex<Slot>,
+    server_header: OnceLock<Option<String>>,
 }
 
 #[derive(Default)]
@@ -60,7 +61,48 @@ impl Backend {
             port,
             limits,
             slot: Mutex::default(),
+            server_header: OnceLock::new(),
         }
+    }
+
+    /// The Python HTTP header, without starting the handler. Most venvs record
+    /// the full version. Use a one-time version probe when they omit the patch.
+    pub(crate) fn server_header(&self) -> Option<&str> {
+        self.server_header
+            .get_or_init(|| {
+                let config = self.python.parent()?.parent()?.join("pyvenv.cfg");
+                let meta = std::fs::read_to_string(config).unwrap_or_default();
+                let parse = |version: &str| {
+                    let parts: Vec<_> = version.trim().split('.').take(3).collect();
+                    (parts.len() == 3 && parts.iter().all(|part| part.parse::<u16>().is_ok()))
+                        .then(|| format!("BaseHTTP/0.6 Python/{}", parts.join(".")))
+                };
+                if let Some(header) = meta.lines().find_map(|line| {
+                    let (key, value) = line.split_once('=')?;
+                    matches!(key.trim(), "version_info" | "version" | "python-version")
+                        .then(|| parse(value))
+                        .flatten()
+                }) {
+                    return Some(header);
+                }
+                if meta.is_empty() {
+                    return None;
+                }
+                let output = Command::new(&self.python)
+                    .args(["-I", "-S", "--version"])
+                    .stderr(Stdio::null())
+                    .output()
+                    .ok()?;
+                if !output.status.success() {
+                    return None;
+                }
+                parse(
+                    std::str::from_utf8(&output.stdout)
+                        .ok()?
+                        .strip_prefix("Python ")?,
+                )
+            })
+            .as_deref()
     }
 
     /// The handler's port, after starting it when it is not up; 0 when none

@@ -10,6 +10,7 @@ A request carries only profession names and public ids; `check` refuses a name t
 from __future__ import annotations
 
 import csv
+import fcntl
 import io
 import json
 import math
@@ -96,25 +97,27 @@ def set_input(pair: str) -> str:
         raise ProfessionError(f"use KEY=VALUE with one of: {', '.join((*NUMBERS, *TEXTS))}")
     allowed = {"education": rules.LEVELS, "country": tuple(rules.COUNTRIES), "place": rules.PLACES}
     path = paths.sub(*INPUTS_FILE)
-    kept = store.read_yaml(path, {}) or {}
-    if not value:  # an empty value removes the old one
-        kept.pop(key, None)
-        store.write_yaml(path, kept)
-        return f"{key} (removed)"
     clean: Any = value.upper() if key in ("country", "currency") else value.lower()
-    if key in NUMBERS:
+    if value and key in NUMBERS:
         try:
             clean = float(value)
         except ValueError:
             raise ProfessionError(f"{key} must be a number") from None
         if not 0 < clean < 100_000_000:
             raise ProfessionError(f"{key} must be above 0")
-    elif key in allowed and clean not in allowed[key]:
+    elif value and key in allowed and clean not in allowed[key]:
         raise ProfessionError(f"{key} must be one of: {', '.join(allowed[key])}")
-    elif key == "currency" and not re.fullmatch(r"[A-Z]{3}", clean):
+    elif value and key == "currency" and not re.fullmatch(r"[A-Z]{3}", clean):
         raise ProfessionError("currency must be a three-letter code, such as CAD")
-    store.write_yaml(path, {**kept, key: clean})
-    return key
+    with path.with_name(f".{path.name}.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        kept = store.read_yaml(path, {}) or {}
+        if value:
+            kept[key] = clean
+        else:
+            kept.pop(key, None)
+        store.write_yaml(path, kept)
+    return key if value else f"{key} (removed)"
 
 
 # ---------- O*NET ----------
@@ -180,7 +183,7 @@ def meanings(to: str, given: Sequence[str], table: dict[str, Any]) -> list[dict[
         titles, _, soc = rest.partition("@")
         soc = soc.strip()
         if soc and table and soc not in table:
-            raise ProfessionError(f"{soc} is not an O*NET 31.1 occupation code")
+            raise ProfessionError("use a valid O*NET 31.1 occupation code")
         names = [t.strip() for t in titles.split(",") if t.strip()] or [name.strip()]
         out.append({"name": name.strip(), "titles": names[:TITLES_MAX], "soc": soc or next(iter(find_occupations(names[0], table)), "")})
     if not given:

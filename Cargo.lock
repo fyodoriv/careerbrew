@@ -632,6 +632,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "crc32fast",
+ "csv",
  "flate2",
  "glob",
  "icu_casemap",

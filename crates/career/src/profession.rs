@@ -5,7 +5,7 @@
 //! None means Python answers: a damaged file, or a value Python would read
 //! another way or crash on. Every None comes before the first data write.
 
-use crate::career_ops::{company_key, report_files, tracker_stages_utf8};
+use crate::career_ops::{company_key, report_files_utf8, tracker_stages_utf8};
 use crate::profession_rules::{
     self as rules, commas, general, map, percent, text, Check, Pay, ASK_FIRST, DAY, LEVELS,
 };
@@ -1861,7 +1861,7 @@ fn my_inputs(root: &Path, vault: &Context) -> Option<Canon> {
     }
     // Only tracked applications use evaluation reports to resolve company names.
     if !tracker_stages_utf8(root, &[])?.is_empty() {
-        report_files(root)?;
+        report_files_utf8(root)?;
         let picks = vault
             .store()
             .read_json(
