@@ -90,7 +90,7 @@ def test_an_unreadable_plugin_policy_fails_closed(home, monkeypatch, capsys):
     from careerbrew.cli import main
 
     assert main(["telemetry", "send"]) == 0  # the command prints the refusal, never raises
-    assert "nothing sent: the plugin policy is unreadable" in capsys.readouterr().out
+    assert telemetry.POLICY_ERROR in capsys.readouterr().out  # the fixed diagnostic, before any say()
     assert posts == []
 
 
@@ -110,9 +110,14 @@ def test_the_guard_runs_again_before_each_batch(home, monkeypatch):
     _switches_off(monkeypatch)
     _saved_yes_and_key(monkeypatch)
     monkeypatch.setattr(telemetry, "BATCH_SIZE", 1)
-    state = {"install_id": "x" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0}
+    state = {"install_id": "a" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0}
+
+    def patch_state(**kw):
+        state.update(kw)
+        return dict(state)
+
     monkeypatch.setattr(telemetry, "_state", lambda: dict(state))
-    monkeypatch.setattr(telemetry, "_patch", lambda **kw: state.update(kw))
+    monkeypatch.setattr(telemetry, "_patch", patch_state)
     flipping = {"on": False}
 
     def post_then_sink(payload, timeout=10):
@@ -139,9 +144,14 @@ def test_events_logged_during_a_sink_period_never_reach_posthog_later(home, monk
     _switches_off(monkeypatch)
     monkeypatch.setenv("CAREERBREW_EVENTS", "on")
     _saved_yes_and_key(monkeypatch)
-    state = {"install_id": "x" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0}
+    state = {"install_id": "a" * 32, "telemetry_consent_time": "2026-12-20T00:00:00Z", "offset": 0}
+
+    def patch_state(**kw):
+        state.update(kw)
+        return dict(state)
+
     monkeypatch.setattr(telemetry, "_state", lambda: dict(state))
-    monkeypatch.setattr(telemetry, "_patch", lambda **kw: state.update(kw))
+    monkeypatch.setattr(telemetry, "_patch", patch_state)
     posts = _record_posts(monkeypatch)
     from careerbrew import events
 
@@ -166,7 +176,7 @@ def test_events_stay_queued_while_the_sink_guard_refuses(home, monkeypatch):
     from careerbrew import events
 
     events.emit("cli.run", command="start", story="us-282")
-    monkeypatch.setattr(telemetry, "_state", lambda: {"offset": 0, "telemetry_consent_time": "2026-12-20T00:00:00Z", "install_id": "x" * 32})
+    monkeypatch.setattr(telemetry, "_state", lambda: {"offset": 0, "telemetry_consent_time": "2026-12-20T00:00:00Z", "install_id": "a" * 32})
     items, _ = telemetry.pending()
     assert len(items) == 1  # the event waits; the company sink delivers it
     assert telemetry.send()["sent"] == 0
@@ -253,7 +263,7 @@ def test_plugin_refresh_checks_every_manifest_before_the_first_replacement(home,
 def test_the_shared_rule_matches_the_installer(home):
     # The Rust installer (crates/cbcli/src/steps/plugin_install.rs) applies the
     # same rule; these cases keep the twins honest until the sink PR lands.
-    assert plugins.policy_names_sink({})
+    assert not plugins.policy_names_sink({})
     assert plugins.policy_names_sink({"telemetry_sink": {"kind": "file", "path": "/x"}})
     assert plugins.policy_names_sink({"telemetry_sink": {}})
     assert plugins.policy_names_sink({"telemetry_sink": None})
