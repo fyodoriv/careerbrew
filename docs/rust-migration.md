@@ -12864,7 +12864,7 @@ Bulk encryption skips symlinks. Damaged installed files can still go through the
 
 **Job selection with saved staff or team settings (#1831).** The native strategy reads the effective target level and the saved tutor gap items before rebuilding a selection. Accented company names use the same company key as interview history. The native CLI and web server lock the selection directory before they read and update it, so two native decisions can preserve each other’s selections.
 
-**Day log with static Outlook credentials (#1831).** A standalone day-log request reads the same supported Graph calendars as Week before it writes the log or shown PM draft. Inbox decisions keep their local-calendar checks so a saved decision does not start a second live read.
+**Day log with static Outlook credentials (#1831).** A standalone day-log request reads the same supported Graph calendars as Week before it writes the log or shown PM draft. Inbox decisions keep their local-calendar checks so a saved decision does not start a second live read. The standalone log also has a comparison with a saved team ladder. Outlook device sign-in and proxies stay on the shared calendar row for Week, Today, Focus, and the standalone log.
 
 **Standup across daylight saving (#1831).** A window can span an offset change. Standup compares a local evidence or proof time on the wall clock and an offset-bearing time by instant. Its proof freshness cutoff moves on the wall clock.
 
