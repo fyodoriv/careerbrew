@@ -2992,6 +2992,16 @@ fn not_identifiers() -> Vec<String> {
     ]
 }
 
+#[test]
+fn s22_scans_the_end_of_a_large_text_file() {
+    let repo = fixture();
+    let mut text = "read the handbook for next steps and record a trace here\n".repeat(18_000);
+    text.push_str(&format!("{}\n", ip([10, 97, 23, 1])));
+    repo.write("docs/long.md", text);
+    repo.commit();
+    assert_eq!(repo.public().at("S22"), ("fail", 1));
+}
+
 /// A tree with one planted identifier fails S22 with one finding.
 fn one_identifier(repo: &Repo) {
     let r = repo.public();

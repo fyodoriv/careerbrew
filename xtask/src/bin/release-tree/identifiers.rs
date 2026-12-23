@@ -1,6 +1,6 @@
 //! S22 identifies and counts machine and account references in the selected tree.
 use super::{allow_rules, Finding, Tree, ALLOW, BAD_ALLOW};
-use fancy_regex::Regex;
+use fancy_regex::{Regex, RegexBuilder};
 use ruff_python_ast::{
     visitor::{walk_expr, Visitor},
     Expr,
@@ -113,7 +113,10 @@ static RULES: LazyLock<Vec<(&str, Regex)>> = LazyLock::new(|| {
         .map(|(name, source)| {
             (
                 *name,
-                Regex::new(&source.replace("@HOST_END@", HOST_END)).expect("fixed identifier rule"),
+                RegexBuilder::new(&source.replace("@HOST_END@", HOST_END))
+                    .backtrack_limit(32_000_000)
+                    .build()
+                    .expect("fixed identifier rule"),
             )
         })
         .collect()
@@ -233,7 +236,7 @@ fn identifiers(
     data: &[u8],
     python: bool,
     mut found: impl FnMut(usize, &[u8]),
-) -> Result<(), fancy_regex::Error> {
+) -> Result<(), &'static str> {
     // Byte patterns see non-ASCII bytes as non-word characters. Keep their offsets.
     let ascii;
     let text = if data.is_ascii() {
@@ -247,25 +250,38 @@ fn identifiers(
     };
     let mut attributes = None;
     for (index, (rule, pattern)) in RULES.iter().enumerate() {
-        for hit in pattern.captures_iter(text) {
-            let hit = hit?;
-            let inner = hit.name("t");
-            let matched = inner.or_else(|| hit.get(0)).unwrap();
-            if python
-                && *rule == "host"
-                && HOST_SUFFIX
-                    .find(&text[matched.end()..])
-                    .is_some_and(|suffix| {
+        let mut scan = |line: &str, start: usize| -> Result<(), &'static str> {
+            for hit in pattern.captures_iter(line) {
+                let hit = hit.map_err(|_| *rule)?;
+                let inner = hit.name("t");
+                let matched = inner.or_else(|| hit.get(0)).unwrap();
+                let end = start + matched.end();
+                if python
+                    && *rule == "host"
+                    && HOST_SUFFIX.find(&text[end..]).is_some_and(|suffix| {
                         attributes
                             .get_or_insert_with(|| python_attribute_ends(data))
                             .0
-                            .contains(&(matched.end() + suffix.end()))
+                            .contains(&(end + suffix.end()))
                     })
-            {
-                continue;
+                {
+                    continue;
+                }
+                if !safe(rule, matched.as_str(), inner.is_some()).map_err(|_| *rule)? {
+                    found(index, &data[start + matched.start()..end]);
+                }
             }
-            if !safe(rule, matched.as_str(), inner.is_some())? {
-                found(index, &data[matched.range()]);
+            Ok(())
+        };
+        // Only a MAC prefix can contain a newline. Bound the other rules to
+        // one line so a large file cannot spend their whole search budget.
+        if *rule == "mac" {
+            scan(text, 0)?;
+        } else {
+            let mut start = 0;
+            for line in text.split_inclusive('\n') {
+                scan(line, start)?;
+                start += line.len();
             }
         }
     }
@@ -273,13 +289,14 @@ fn identifiers(
     let known = &RULES[label].1;
     let mut start = 0;
     for line in text.split_inclusive('\n') {
-        if LAUNCH_CONTEXT.is_match(line)? {
+        if LAUNCH_CONTEXT.is_match(line).map_err(|_| "label")? {
             for hit in LAUNCH_NAME.find_iter(line) {
-                let hit = hit?;
+                let hit = hit.map_err(|_| "label")?;
                 let covered = known
-                    .find(hit.as_str())?
+                    .find(hit.as_str())
+                    .map_err(|_| "label")?
                     .is_some_and(|m| m.start() == 0 && m.end() == hit.as_str().len());
-                if !covered && !safe("label", hit.as_str(), true)? {
+                if !covered && !safe("label", hit.as_str(), true).map_err(|_| "label")? {
                     found(label, &data[start + hit.start()..start + hit.end()]);
                 }
             }
@@ -344,13 +361,18 @@ pub(super) fn check(tree: &Tree) -> Finding {
         } else {
             &file.bytes
         };
-        if identifiers(path.as_bytes(), false, &mut scan).is_err()
-            || (!data.contains(&0) && identifiers(data, path.ends_with(".py"), &mut scan).is_err())
-        {
+        let result = identifiers(path.as_bytes(), false, &mut scan).and_then(|()| {
+            if data.contains(&0) {
+                Ok(())
+            } else {
+                identifiers(data, path.ends_with(".py"), &mut scan)
+            }
+        });
+        if let Err(rule) = result {
             return (
                 "error",
                 0,
-                "an identifier rule could not read its input".into(),
+                format!("an identifier rule could not read its input: {rule}"),
             );
         }
     }
