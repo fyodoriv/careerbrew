@@ -509,10 +509,17 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
     fs::create_dir(&external).unwrap();
     let output_link = external.join("weekly-2026-W47.json");
     symlink(&original, &output_link).unwrap();
+    let existing_file = h.home.join("existing-file");
+    fs::write(&existing_file, "synthetic file").unwrap();
     let review = h.data.join("review.jsonl");
     let before = fs::read(&review).ok();
 
-    for dir in [protected.join("new"), parent_link.join("new"), external] {
+    for dir in [
+        protected.join("new"),
+        parent_link.join("new"),
+        external,
+        existing_file.clone(),
+    ] {
         let mut cmd = Command::new(BIN);
         base(&mut cmd, &h);
         let run = cmd
@@ -525,5 +532,9 @@ fn weekly_metrics_declines_protected_and_linked_destinations_before_writing() {
         assert_eq!(fs::read_to_string(&original).unwrap(), "synthetic original");
         assert!(!protected.join("new").exists());
         assert!(output_link.is_symlink());
+        assert_eq!(
+            fs::read_to_string(&existing_file).unwrap(),
+            "synthetic file"
+        );
     }
 }

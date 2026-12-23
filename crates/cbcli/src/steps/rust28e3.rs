@@ -319,19 +319,23 @@ fn out_dir() -> Option<String> {
 fn safe_destination(dir: &Path, name: &str, root: &Path) -> bool {
     !dir.starts_with(root)
         && super::rust28c_policy::outside_root(dir, root) == Some(true)
+        && dir.try_exists().is_ok_and(|exists| !exists || dir.is_dir())
         && !dir.join(name).is_symlink()
 }
 
-fn write_private_export(dir: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
+fn export_parent(dir: &Path, name: &str, root: &Path) -> io::Result<PathBuf> {
     if !safe_destination(dir, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     std::fs::create_dir_all(dir)?;
-    let parent = dir.canonicalize()?;
-    if !safe_destination(&parent, name, root) {
+    dir.canonicalize()
+}
+
+fn write_private_export(parent: &Path, name: &str, root: &Path, text: &str) -> io::Result<()> {
+    if !safe_destination(parent, name, root) {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    let mut temporary = tempfile::NamedTempFile::new_in(&parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
     writeln!(temporary, "{text}")?;
     temporary
         .persist(parent.join(name))
@@ -413,7 +417,9 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             // `write()` collects again: a second review row and event.
             let (id, metrics) = collect(&reader, &vault, &clock, &repo, true)?;
             let text = payload_text(&id, &week, &metrics);
-            if write_private_export(Path::new(&dir), &name, &ctx.root, &text).is_err() {
+            let written = export_parent(Path::new(&dir), &name, &ctx.root)
+                .and_then(|parent| write_private_export(&parent, &name, &ctx.root, &text));
+            if written.is_err() {
                 return Some(Outcome {
                     stdout: "error: could not write weekly metrics to a safe export folder\n"
                         .into(),
@@ -440,4 +446,21 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_final_export_writer_rejects_a_protected_parent() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().join("records");
+        let protected = root.join("work");
+        std::fs::create_dir_all(&protected).unwrap();
+        let parent = protected.canonicalize().unwrap();
+        let result = write_private_export(&parent, "weekly.json", &root, "{}");
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(std::fs::read_dir(&parent).unwrap().count(), 0);
+    }
 }
