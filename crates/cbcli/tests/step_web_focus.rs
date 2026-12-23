@@ -275,9 +275,14 @@ fn check_team_schedule() {
         ),
         (
             "plugins/sample/teams.yaml",
-            "sample: {work_start: '10:00', work_end: '16:00', work_days: [0, 1, 2, 3, 4, 5]}\n",
+            "sample: {work_start: '10:00', work_end: '16:00', work_days: [0, 1, 2, 3, 4, 5], target_level: staff, project_priority: ['sync=sync**']}\n",
+        ),
+        (
+            "work/tasks.yaml",
+            "tasks:\n- {id: t001, title: 'Design an API', estimate_h: 1}\n- {id: t002, title: 'Sync queue follow-up', estimate_h: 1}\n",
         ),
     ];
+    std::fs::create_dir_all(root.join("work")).unwrap();
     for (name, value) in files {
         std::fs::write(root.join(name), value).unwrap();
     }

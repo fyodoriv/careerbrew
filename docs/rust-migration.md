@@ -12244,8 +12244,8 @@ They also show its project, if one links to the task. Focus explains a
 missing ladder or level and reads stale HTTP links with either scheme case.
 
 Today, Week, the day log and the planner parts of Focus read team work
-hours and work days when personal settings omit them. The planner uses its existing
-preflight for team values it cannot apply.
+hours and work days when personal settings omit them. Today, Week and the
+planner in Focus also read the team's promotion target and project rankings.
 
 If a native dashboard rebuild has already written a record, the server
 returns an error when the rebuild cannot finish. It keeps the saved record

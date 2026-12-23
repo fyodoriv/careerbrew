@@ -206,6 +206,24 @@ pub fn settings_with_schedule(
     layers: Option<careerbrew_setup::team_settings::Layers>,
     grading: bool,
 ) -> Option<Cfg> {
+    planner_settings(store, root, wide, layers, grading, false)
+}
+
+/// Effective schedule and ranking for Today, Week and the planner in Focus.
+pub fn web_planner_settings(store: &Store, root: &Path) -> Option<Cfg> {
+    let layers = careerbrew_career::strategy::team_layers(root)?;
+    planner_settings(store, root, true, Some(layers), false, true)
+}
+
+fn planner_settings(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+    grading: bool,
+    web: bool,
+) -> Option<Cfg> {
+    let mut ladder = "generic-swe".to_owned();
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -232,7 +250,8 @@ pub fn settings_with_schedule(
             continue;
         }
         if !(matches!(key.as_str(), "work_start" | "work_end" | "work_days")
-            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title")))
+            || (grading && matches!(key.as_str(), "target_level" | "pm_report_title"))
+            || (web && matches!(key.as_str(), "ladder" | "target_level" | "project_priority")))
         {
             return None;
         }
@@ -267,8 +286,9 @@ pub fn settings_with_schedule(
                 }
                 cfg.inputs.days = days;
             }
+            "ladder" if web => ladder = text()?.to_owned(),
             "ladder" if text()? == "generic-swe" => {}
-            "target_level" if grading => cfg.level = text()?.to_owned(),
+            "target_level" if grading || web => cfg.level = text()?.to_owned(),
             "target_level" if text()? == "senior" => {}
             "pm_report_title" => cfg.title = text()?.to_string(),
             "pm_send_via" => {
@@ -305,6 +325,9 @@ pub fn settings_with_schedule(
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
             _ => return None,
         }
+    }
+    if web {
+        cfg.inputs.promotion = Some((ladder, cfg.level.clone()));
     }
     Some(cfg)
 }

@@ -328,7 +328,6 @@ pub(crate) fn load(
         return None;
     }
     let store = ctx.store();
-    // Use the same validated schedule defaults as the native work plan.
     careerbrew_setup::plugins::installed().ok()?;
     if careerbrew_career::promo::ladders()
         .ok()?
@@ -338,8 +337,7 @@ pub(crate) fn load(
     {
         return None;
     }
-    let layers = careerbrew_career::strategy::team_layers(root)?;
-    let cfg = loader::settings_with_schedule(&store, root, true, Some(layers), false)?;
+    let cfg = loader::web_planner_settings(&store, root)?;
     // Python keeps a pin's own offset: it names the day, and it is printed on
     // the blocks that start now. Another offset is Python's.
     let zone = careerbrew_tutor::local_zone(root);
