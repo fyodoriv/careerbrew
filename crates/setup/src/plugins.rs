@@ -301,6 +301,39 @@ fn symlink_paths(root: &Path, current: &Path, out: &mut Vec<String>) -> Result<(
     Ok(())
 }
 
+/// Match a plugin ladder pattern without following a linked resource.
+pub fn ladder_matches(root: &Path, pattern: &str) -> Option<Vec<PathBuf>> {
+    let relative = Path::new(pattern);
+    if relative.is_absolute() || has_parent(relative) || relative.file_name()? == "**" {
+        return None;
+    }
+    let root_pattern = glob::Pattern::escape(root.to_str()?);
+    let full_pattern = format!("{root_pattern}/{pattern}");
+    let options = glob::MatchOptions {
+        case_sensitive: true,
+        require_literal_separator: true,
+        require_literal_leading_dot: false,
+    };
+    let mut paths = glob::glob_with(&full_pattern, options)
+        .ok()?
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .ok()?;
+    for path in &paths {
+        path.strip_prefix(root).ok()?;
+        for part in path.ancestors().take_while(|part| *part != root) {
+            if std::fs::symlink_metadata(part)
+                .ok()?
+                .file_type()
+                .is_symlink()
+            {
+                return None;
+            }
+        }
+    }
+    paths.sort();
+    Some(paths)
+}
+
 /// `plugins.read_team_settings`: the team file as `(name, settings)` pairs.
 /// None: the path or the content is not a team file.
 pub fn read_team_settings(root: &Path, rel: &str) -> Option<Vec<(Canon, Canon)>> {

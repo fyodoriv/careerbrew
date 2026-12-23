@@ -5,11 +5,8 @@
 //!
 //! Every reader here returns None (the caller refuses, exit 64, and Python
 //! runs the command) when an input could read differently from Python:
-//! - a manifest `provides` pattern other than a plain path or one `*` in its
-//!   last part, a match that is a folder, a symlink or a hidden name in a
-//!   globbed folder;
-//! - a ladder that fails validation, holds a float (Python compares `1` and
-//!   `1.0` as equal), or a user ladder that is not a plain file;
+//! - an unsupported evidence pattern or an unsafe linked resource;
+//! - a ladder that fails validation or points outside the data root;
 //! - a profile that is not a map, or a name or employer that is not text;
 //! - a plugin lock or manifest the setup crate refuses.
 use super::unowned::repo_root;
@@ -227,7 +224,12 @@ pub(super) fn plugin_resources(
         };
         let origin = plugin.entry.get("origin")?.as_str()?.to_owned();
         for item in items {
-            for found in glob(&plugin.root, &item)? {
+            let matches = if kind == "ladders" {
+                careerbrew_setup::plugins::ladder_matches(&plugin.root, &item)?
+            } else {
+                glob(&plugin.root, &item)?
+            };
+            for found in matches {
                 let meta = std::fs::symlink_metadata(&found).ok()?;
                 if meta.is_dir() {
                     if kind != "ladders" {
