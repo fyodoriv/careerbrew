@@ -3165,9 +3165,11 @@ struct Row {
     marked: bool,
     stale: bool,
     stale_reason: String,
+    /// The last check's note; read only for the owner's terminal.
+    status: String,
 }
 
-fn show_rows(record: &Pairs, limit: i64, now: Option<i64>) -> Option<Vec<Row>> {
+fn show_rows(record: &Pairs, limit: i64, now: Option<i64>, show: bool) -> Option<Vec<Row>> {
     let Some(Canon::List(sources)) = get(record, "sources") else {
         return None;
     };
@@ -3202,6 +3204,11 @@ fn show_rows(record: &Pairs, limit: i64, now: Option<i64>) -> Option<Vec<Row>> {
         };
         let stale = !marked && age.is_none_or(|tenths| tenths > limit * 10);
         let stale_reason = shown_text(s, "stale_reason")?;
+        let status = if show {
+            shown_text(s, "status")?
+        } else {
+            String::new()
+        };
         rows.push(Row {
             kind: kind.clone(),
             reference: reference.clone(),
@@ -3209,6 +3216,7 @@ fn show_rows(record: &Pairs, limit: i64, now: Option<i64>) -> Option<Vec<Row>> {
             marked,
             stale,
             stale_reason,
+            status,
         });
     }
     // Never checked first, then oldest; references last (a stable sort).
@@ -3218,7 +3226,7 @@ fn show_rows(record: &Pairs, limit: i64, now: Option<i64>) -> Option<Vec<Row>> {
 
 /// The open task ids `priorities.load()` keeps, when every task has a
 /// shape it reads the same way.
-fn open_task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
+fn open_tasks(store: &Store, root: &Path) -> Option<Vec<(String, Option<Canon>)>> {
     let top = read_map(store, &root.join("work").join("tasks.yaml"))?;
     let tasks = match get(&top, "tasks") {
         None => return Some(Vec::new()),
@@ -3240,7 +3248,7 @@ fn open_task_ids(store: &Store, root: &Path) -> Option<Vec<String>> {
             let Some(Canon::Str(id)) = get(pairs, "id") else {
                 return None;
             };
-            open.push(id.clone());
+            open.push((id.clone(), get(pairs, "title").cloned()));
         }
     }
     Some(open)
@@ -3288,11 +3296,10 @@ fn proposed_of(record: &Pairs) -> Option<Vec<(String, String)>> {
     }
 }
 
-/// `work project show <name>` with business text hidden and native readers.
+/// `work project show <name>` with native readers. The owner's terminal
+/// also gets the title, each status note and each next step's title.
 fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() {
-        return None;
-    }
+    let show = ctx.shows_business()?;
     let name = printable_name(args)?;
     let vault = vault_context()?;
     let store = vault.store();
@@ -3323,7 +3330,7 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !(-1_000_000..=1_000_000).contains(&limit) {
         return None;
     }
-    let rows = show_rows(record, limit, pinned_utc(&settings))?;
+    let rows = show_rows(record, limit, pinned_utc(&settings), show)?;
     let plugins = careerbrew_setup::redaction::installed()?;
     // A matching agent reader can change the "read by" label.
     if rows.iter().any(|row| {
@@ -3373,8 +3380,14 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     children.sort_unstable();
     linked_from.sort_unstable();
-    let open = open_task_ids(&store, &ctx.root)?;
+    let open = open_tasks(&store, &ctx.root)?;
     let mut out = format!("{name}: stale after {limit}d\n");
+    if show {
+        let title = shown_text(record, "title")?;
+        if !title.is_empty() {
+            out.push_str(&format!("  title: {title}\n"));
+        }
+    }
     for (key, value) in [("group", &group), ("parent", &parent)] {
         if !value.is_empty() {
             out.push_str(&format!("  {key}: {value}\n"));
@@ -3400,11 +3413,15 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "ok   "
         };
         out.push_str(&format!(
-            "  {mark}  {:<8} {}  {}  read by {who}\n",
+            "  {mark}  {:<8} {}  {}  read by {who}",
             row.kind,
             row.reference,
             age_text(row.age)?
         ));
+        if !row.status.is_empty() {
+            out.push_str(&format!("  {}", row.status));
+        }
+        out.push('\n');
         if row.marked {
             out.push_str(&format!(
                 "         reference, never stale: marked as a reference (track it: careerbrew work project reference {name} {} --off)\n",
@@ -3420,8 +3437,18 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     for task in linked {
-        if open.iter().any(|id| id == task) {
-            out.push_str(&format!("  next: {task}\n"));
+        // Python keys the open tasks by id: the last one wins.
+        if let Some((_, title)) = open.iter().rfind(|(id, _)| id == task) {
+            out.push_str(&format!("  next: {task}"));
+            if show {
+                match title {
+                    Some(Canon::Str(title)) if printable(title) => {
+                        out.push_str(&format!(" {title}"));
+                    }
+                    _ => return None,
+                }
+            }
+            out.push('\n');
         }
     }
     said(out, 0)
@@ -3435,16 +3462,15 @@ const SYNC_OFF: &str =
 const SYNC_IDLE: &str = concat!(
     "memory in: 0 changed file(s): 0 new source(s), 0 proposed, 0 link(s), 0 status line(s)\n",
     "memory out: 0 new note(s) in 0 project(s)\n",
-    "note: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n",
 );
 
+const SYNC_NOTES_OFF: &str = "note: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n";
+
 /// `work project sync` when it changes nothing: every project has no
-/// source and no memory file, no feed event exists, and stdout is not a
-/// terminal (so no note may be written).
+/// source and no memory file, and no feed event exists. On the owner's
+/// terminal Python may write notes, so no evidence may exist either.
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() {
-        return None;
-    }
+    let show = ctx.shows_business()?;
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -3461,6 +3487,17 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }
     // `feed.personal_ids()` reads every feed event: none here.
     if !absent(&work.join("feed").join("events.jsonl")) {
+        return None;
+    }
+    // Python reads the evidence and the priority list before it writes
+    // notes; neither is ported here.
+    if show
+        && (!absent(&work.join("evidence.jsonl"))
+            || !matches!(
+                get(&settings, "project_priority"),
+                None | Some(Canon::List(_))
+            ))
+    {
         return None;
     }
     let every = load_projects(&store, &ctx.root)?;
@@ -3490,7 +3527,8 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }
     make_dirs(&ctx.root, &["work", "feed"])?;
     if enabled {
-        said(SYNC_IDLE.to_owned(), 0)
+        let note = if show { "" } else { SYNC_NOTES_OFF };
+        said(format!("{SYNC_IDLE}{note}"), 0)
     } else {
         said(format!("{SYNC_OFF}\n"), 0)
     }

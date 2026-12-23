@@ -728,6 +728,8 @@ fn civil_days(text: &str) -> Option<Option<i64>> {
 /// One ranked task: its id, score, promotion bonus and estimate.
 struct Ranked {
     id: String,
+    /// None when the task stores none.
+    title: Option<String>,
     score: f64,
     bonus: f64,
     estimate: f64,
@@ -853,6 +855,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         ));
         out.push(Ranked {
             id,
+            title: task.contains_key("title").then_some(title),
             score: py::round(score, 2),
             bonus: py::round(bonus, 2),
             estimate,
@@ -882,8 +885,10 @@ fn plain_repr(value: f64) -> Option<String> {
 }
 
 fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // A terminal shows each title; that output stays Python.
-    if ctx.terminal() {
+    // The owner's terminal shows each title.
+    let show = ctx.shows_business()?;
+    // Python cannot print stored text where stdout is not UTF-8.
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let crate::args::Value::Number(hours) = args.get("hours") else {
@@ -915,8 +920,14 @@ fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         terms,
     );
     for task in &chosen {
+        // Python stops on a task with no title once it may show one.
+        let title = if show {
+            task.title.as_deref()?
+        } else {
+            "(title hidden; run in your terminal)"
+        };
         let row = format!(
-            "- {} score {} promo+{} est {}h  (title hidden; run in your terminal)",
+            "- {} score {} promo+{} est {}h  {title}",
             task.id,
             plain_repr(task.score)?,
             plain_repr(task.bonus)?,
