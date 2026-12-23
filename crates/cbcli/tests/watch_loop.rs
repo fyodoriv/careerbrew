@@ -715,3 +715,23 @@ fn day_watch_on_without_a_clock_hands_over_before_it_writes() {
     let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
     assert_eq!(after, state);
 }
+
+#[test]
+fn start_without_a_clock_leaves_the_watcher_to_python() {
+    let home = Home::new();
+    let state = "{\"state\": \"off\"}";
+    home.write("day/watch.json", state);
+    // No saved zone, no pinned time, and a zone name that no table holds.
+    let run = |args: &[&str]| {
+        let mut cmd = home.command(args);
+        cmd.env_remove("CAREERBREW_NOW").env("TZ", "Not/AZone");
+        cmd.output().unwrap()
+    };
+    let out = run(&["start", "--no-web", "--no-refresh"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    let after = fs::read_to_string(home.data().join("day/watch.json")).unwrap();
+    assert_eq!(after, state);
+    // Only the watcher needs the clock.
+    let served = run(&["start", "--no-watch", "--no-web", "--no-refresh"]);
+    assert_eq!(served.status.code(), Some(0), "{served:?}");
+}

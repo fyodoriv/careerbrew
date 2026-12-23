@@ -374,6 +374,9 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // What `watch.start()` and `server.start_background()` will do, checked
     // before any write.
     let watch_plan = if want_watch {
+        // As `day watch on`: with no clock here the loop would skip every
+        // turn, so Python, which falls back to UTC, starts its own.
+        super::super::rust18::py_now(ctx)?;
         Some(watch_ready(&store, &root)?)
     } else {
         None
