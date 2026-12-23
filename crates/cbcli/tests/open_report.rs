@@ -7,7 +7,10 @@ use std::process::{Command, Output};
 const ID: &str = "start-20261130-090000";
 
 fn open(base: &Path, report: &str) -> Output {
-    let data = base.join("data");
+    open_in(base, &base.join("data"), report)
+}
+
+fn open_in(base: &Path, data: &Path, report: &str) -> Output {
     let pages = data.join("out/reports");
     std::fs::create_dir_all(&pages).unwrap();
     std::fs::create_dir_all(base.join("repo")).unwrap();
@@ -31,7 +34,7 @@ fn open(base: &Path, report: &str) -> Output {
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", base)
         .env("BROWSER", &browser)
-        .env("CAREERBREW_HOME", &data)
+        .env("CAREERBREW_HOME", data)
         .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
         .env("CAREERBREW_ENCRYPT", "off")
         .env("CAREERBREW_NATIVE_REPO", base.join("repo"))
@@ -70,5 +73,16 @@ fn an_unknown_page_opens_nothing() {
         String::from_utf8_lossy(&out.stdout),
         "no run page checkup (see: careerbrew report list)\n"
     );
+    assert!(!base.join("seen").exists());
+}
+
+/// Python escapes a space in the `file://` address, so it opens such a page.
+#[test]
+fn a_data_folder_with_a_space_is_left_to_python() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let out = open_in(&base, &base.join("Career Reports"), ID);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert!(!base.join("seen").exists());
 }
