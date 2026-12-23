@@ -1610,6 +1610,34 @@ impl<'s> Plan<'s> {
         }
     }
 
+    /// The proposal names the rendered ask, not just its source event.
+    fn accept_feed_task(&mut self, data: &Canon, why: &str) -> R<()> {
+        let unsupported = Stop::Refuse("a feed task with no saved event, title, project or reason");
+        let (Some(event), Some(title), Some(project)) = (
+            cstr(data, "event"),
+            cstr(data, "title"),
+            cstr(data, "project"),
+        ) else {
+            return Err(unsupported);
+        };
+        if crate::strip(why).is_empty() || crate::strip(why) != why.trim() {
+            return Err(unsupported);
+        }
+        use careerbrew_feed::feed;
+        self.lock(feed::feed_dir(&self.root).join(".lock"))?;
+        let asks = feed::open_asks(&self.root, None, false)
+            .map_err(|_| Stop::Refuse("the current feed asks cannot be read"))?;
+        let current = asks
+            .iter()
+            .find(|row| row["id"] == event && row.get("agent_analysis").is_some());
+        if current.is_none_or(|row| row["title"] != title || row["project"] != project) {
+            return inbox_error(
+                "feed analysis changed; refresh suggestions before accepting".to_owned(),
+            );
+        }
+        self.add_task(ctext(title), why, None)
+    }
+
     fn accept(&mut self, id: &str) -> R<()> {
         let at = self.find(id)?;
         if cstr(&self.items[at], "type") != Some("proposal") {
@@ -1631,7 +1659,10 @@ impl<'s> Plan<'s> {
                         .to_owned(),
                 )
             }
-            "feed-task" => return Err(Stop::Refuse("accept of a feed-task suggestion")),
+            "feed-task" => {
+                let why = py_str(get(&self.items[at], "why"), "")?;
+                self.accept_feed_task(&d, &why)?;
+            }
             "feed-rule" => return Err(Stop::Refuse("accept of a feed-rule suggestion")),
             "task-done" => self.task_done(&need("task")?)?,
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,

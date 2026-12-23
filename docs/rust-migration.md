@@ -12887,3 +12887,5 @@ The Week reader uses the offset before the clock change for a skipped or repeate
 When Today already decided a suggestion, Notifications compares the saved resolution and refusal with Python. Notifications for goal and feed changes stay open in the ledger.
 
 An Inbox plugin suggestion without a task can be acknowledged natively. The acknowledgement keeps the task list and rebuilds the same day log.
+
+An analyzed feed task accepted from Notifications checks the current ask under the feed lock before adding the task. The refusal for changed analysis keeps the task and notification files intact.
