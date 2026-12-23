@@ -99,8 +99,8 @@ fn day_results_shows_titles_with_minute_precision_timestamps() {
         ],
     });
     let args = ["day", "results", "--show"];
-    assert_same_tty(&home, &args, "minute precision result clocks");
-    let report = native_terminal(&home, &args);
+    common::assert_same_tty(&home, &args, "minute precision result clocks");
+    let report = common::native_terminal(&home, &args);
     assert!(
         report
             .stdout
