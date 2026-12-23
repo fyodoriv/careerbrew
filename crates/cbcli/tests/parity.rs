@@ -414,6 +414,25 @@ fn web_read_actions_match_python() {
     assert_eq!(result.files, before);
 }
 
+/// Public repositories can be checked on either machine role (#26).
+/// Card statistics still require the personal role, including via Python.
+#[test]
+fn corporate_content_checks_keep_personal_cards_off_limits() {
+    let home = prepare(scenario("corporate"));
+    let (seen, _) = compare_live(&home, &["cards", "public-check"], true, "public cards");
+    assert_eq!(seen.code, Some(0));
+    assert!(seen.stdout.contains("public cards:"));
+    // Complete exercises require the reference runner. The corporate gate
+    // test still checks the launcher's result for the full catalog.
+    assert_refused_unwritten(&home, &["exercises", "check"], "reference runner");
+    let stats = ["cards", "stats"];
+    assert_refused_unwritten(&home, &stats, "corporate card statistics");
+    let (refusal, served) = compare_live(&home, &stats, false, "personal cards");
+    assert!(!served);
+    assert_eq!(refusal.code, Some(2));
+    assert!(refusal.stdout.contains("personal-only"));
+}
+
 /// Negative controls: the comparison sees a real difference, and the
 /// refusal rules fire. The corporate and personal homes print different
 /// `machine show` lines; a flag the native handler does not take, and a key
