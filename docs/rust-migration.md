@@ -6299,11 +6299,53 @@ It runs the unchanged `scripts/public-readiness.sh` on synthetic repositories.
 The script stays Python for now.
 `release-tree` has no licence, dispatcher or output code, and not all content surfaces.
 The black-box tests are the oracle for that port, which must land before 8 February 2027.
+[Planted faults and the port order](#public-readiness-port-planted-faults-303-2026-12-22) records what is left.
 
 - **Hypothesis**: Rust tests reject each planted defect that the Python tests rejected.
 - **Measurement**: the hosted `xtask` part, and `git ls-files '*.py' | wc -l` before and after.
 - **Success**: every Python test function has a Rust test, all pass on hosted CI, and both Python files are gone (-100%).
 - **Pivot**: 1 Python assertion without a Rust owner keeps its Python file.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Public readiness port: planted faults (#303, 2026-12-22)
+
+`xtask/tests/fixtures/readiness/faults.json` plants one fault for each check in a made-up repo.
+`tests/oracles/record_readiness.py` records the answers of the script in `verdicts.json`.
+`xtask/tests/public_readiness_faults.rs` holds the script and `release-tree` to those answers.
+It also fails when a workflow leaves the script while a check has no Rust twin.
+
+Record again after a change of the script or the faults: `.venv/bin/python tests/oracles/record_readiness.py`.
+
+| Check | Rust `release-tree` | Left to port |
+|---|---|---|
+| Release tree, exclusion list, `--released` | all tree actions | a broken list as `error` lines, not exit 2 |
+| S1 private pattern | `--pattern-check` | loading the pattern file |
+| S2 privacy scan, S14 guards | `--owner-guards` | none |
+| S3 owner identity | `--audit` | the login name in owner mode |
+| S4, S5, S6, S8, S9, S18 signatures | `--review-status` | none |
+| S7 binaries | `--audit`, `--review-status` | none |
+| S10 licences | none | all |
+| S11 gitleaks, S13 old links, S21 left-out paths | `--audit` | none |
+| S12, S15, S19 release-day rows | none | fixed rows in the dispatcher |
+| S16 plugin names, S20 owner place | none | all |
+| S17 first run | none | all; its scratch repo must turn git auto maintenance off |
+| S22 identifiers | none | all |
+| Command line, output lines, summary, exit status | none | all |
+
+Order of the next pull requests:
+
+0. S16 and S20.
+1. S22, with its allow lines.
+2. S10, with a hint to run `cargo fetch` when a crate manifest is missing.
+3. S17, the owner-mode S3 account and `--tree-hash` parity.
+4. The dispatcher: one command that prints the same 22 lines and summary. `UNPORTED` must be empty.
+5. Move the workflows and scripts to it.
+6. Delete the script, its shell wrapper and the recorder.
+
+- **Hypothesis**: one planted fault for each check finds every verdict that the Rust port changes.
+- **Measurement**: the hosted `xtask` part (`public_readiness_faults`).
+- **Success**: 28 cases; 19 of 19 checks fail on their planted fault; 0 differences on ported checks.
+- **Pivot**: 1 difference keeps the workflows on the script.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 #### Small test twins (#452, 2026-12-16)
