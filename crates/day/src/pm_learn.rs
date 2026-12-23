@@ -277,6 +277,19 @@ pub fn mark_send(root: &Path, day: &str, target: &str, value: &str, again: bool)
     })
 }
 
+/// True when an attempt today or the day before is marked, so a send without
+/// `again` would be refused. Reads only.
+pub fn marked(root: &Path, day: &str, target: &str, value: &str) -> Result<bool> {
+    let key = careerbrew_vault::helpers::digest(&[
+        Canon::Str("pm-sending-v1".into()),
+        Canon::Str(target.into()),
+        Canon::Str(strip(value).into()),
+    ])?;
+    let before = day_before(day)?;
+    Ok(!attempts(&send_marks(root, day)?, &key)?.is_empty()
+        || !attempts(&send_marks(root, &before)?, &key)?.is_empty())
+}
+
 /// `pm_learn.settle_send`: mark one attempt as done, or drop its mark, and
 /// only its own, when Slack refused it.
 pub fn settle_send(root: &Path, day: &str, key: &str, attempt: &str, sent: bool) -> Result<()> {

@@ -614,3 +614,5 @@ __pycache__/
 !/crates/cbcli/tests/gone_terms.rs
 !/crates/cbcli/tests/web_pm_send.rs
 !/crates/cbcli/tests/fixtures/web_pm_send.json
+!/crates/cbcli/tests/step_day_send.rs
+!/crates/cbcli/tests/fixtures/day_send.json
