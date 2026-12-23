@@ -688,42 +688,13 @@ fn py_estimate(task: &Map) -> Option<f64> {
     })
 }
 
-/// Days since 1970-01-01 for a strict `YYYY-MM-DD`, or Some(None) for a date
-/// of that shape that does not exist (`date.fromisoformat` raises, which
-/// `rank` reads as no due date). None for another shape.
-fn civil_days(text: &str) -> Option<Option<i64>> {
-    let b = text.as_bytes();
-    if b.len() != 10
-        || b[4] != b'-'
-        || b[7] != b'-'
-        || ![0, 1, 2, 3, 5, 6, 8, 9]
-            .iter()
-            .all(|&i| b[i].is_ascii_digit())
-    {
-        return None;
-    }
-    let year: i64 = text[0..4].parse().ok()?;
-    let month: i64 = text[5..7].parse().ok()?;
-    let day: i64 = text[8..10].parse().ok()?;
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let last = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return Some(None),
-    };
-    if year < 1 || day < 1 || day > last {
-        return Some(None);
-    }
-    // Howard Hinnant's days_from_civil.
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(Some(era * 146_097 + doe - 719_468))
+/// Days since 1970-01-01 for the ISO dates Python accepts.
+fn civil_days(text: &str) -> Option<i64> {
+    use chrono::Datelike;
+    let date = super::rust16::iso_date(text)?
+        .parse::<chrono::NaiveDate>()
+        .ok()?;
+    Some(i64::from(date.num_days_from_ce()) - 719_163)
 }
 
 /// One ranked task: its id, score, promotion bonus and estimate.
@@ -751,12 +722,6 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     use careerbrew_projects::{project_priority, projects};
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let layers = ctx.team_layers()?;
-    if layers
-        .keys()
-        .any(|key| !matches!(key.as_str(), "project_priority" | "ladder" | "target_level"))
-    {
-        return None;
-    }
     let priority = settings.get("project_priority").cloned().or_else(|| {
         layers
             .get("project_priority")
@@ -779,23 +744,26 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     };
     let lid = target(ctx)?.0;
     let day = when::strftime(&py_now(ctx)?, "%Y-%m-%d");
-    let today = civil_days(&day)??;
+    let today = civil_days(&day)?;
     let push = careerbrew_projects::growth::push(&ctx.root, day.parse().ok()?).ok()?;
     let top = py_max(gaps.iter().map(|(_, p)| *p));
     let top = if top == 0.0 { 1.0 } else { top };
     let file = read_map_yaml(&ctx.root.join("work").join("tasks.yaml"))?;
-    let tasks = match file.get("tasks") {
+    let mut tasks = match file.get("tasks") {
         None => Vec::new(),
         Some(value) => value.as_array()?.clone(),
     };
     let mut out = Vec::new();
     let mut soon = Vec::new();
-    for task_value in &tasks {
-        let task = task_value.as_object()?;
-        // `_migrate` rewrites an old `link`; that path stays Python.
-        if task.contains_key("link") {
+    for task_value in &mut tasks {
+        if task_value
+            .get("link")
+            .is_some_and(|link| !(link.is_null() || link.is_string()))
+        {
             return None;
         }
+        careerbrew_projects::priorities::migrate_link(task_value);
+        let task = task_value.as_object()?;
         let open = match task.get("status") {
             None => true,
             Some(value) => value.as_str() == Some("open"),
@@ -824,10 +792,9 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         if let Some(due) = task.get("due") {
             if careerbrew_career::truthy(Some(due)) {
                 let days = match due.as_str() {
-                    Some(text) => civil_days(text)?,
-                    // `str(True)` never parses; a number may (`20261120`).
-                    None if due.is_boolean() => None,
-                    None => return None,
+                    Some(text) => civil_days(text),
+                    None if due.is_i64() || due.is_u64() => civil_days(&due.to_string()),
+                    None => None,
                 };
                 if days.is_some_and(|d| d - today <= 2) {
                     urgency += 3.0;
@@ -1099,7 +1066,44 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
 /// (with `saves`, which the shared row has no field for).
 fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    let (stdout, code) = standup_report(args, ctx, terms)?;
+    let streams = ["rows", "talk", "extra", "proof"]
+        .into_iter()
+        .filter(|key| args.text(key) == Some("-"))
+        .count();
+    let (stdout, code) = if streams > 1 {
+        (
+            super::say_text(
+                "only one of --rows, --talk, --extra, and --proof can read stdin (-); pass the others as files",
+                terms,
+            ),
+            2,
+        )
+    } else {
+        let mut bytes = Vec::new();
+        let input = if streams == 1 {
+            use std::io::Read;
+            if std::io::stdin().read_to_end(&mut bytes).is_err() {
+                return super::said(
+                    super::rust16::fail(
+                        "could not read standup stdin; pass an input file and retry",
+                        "US-110",
+                    ),
+                    terms,
+                    super::Said::One,
+                );
+            }
+            Some(bytes.as_slice())
+        } else {
+            None
+        };
+        match standup_report(args, ctx, terms, input) {
+            Some(result) => result,
+            None if input.is_some() && !careerbrew_vault::write_mark::started() => {
+                return standup_handover(args, ctx, terms, &bytes);
+            }
+            None => return None,
+        }
+    };
     let ms = started.elapsed().as_millis().to_string();
     let quote = |text: &str| {
         let mut out = String::new();
@@ -1125,7 +1129,67 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     })
 }
 
-fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
+/// Replay a consumed stream only when the native report has written nothing.
+fn standup_handover(args: &Parsed, ctx: &Ctx, terms: &[String], input: &[u8]) -> Option<Outcome> {
+    use std::io::ErrorKind;
+    use std::process::{Command, Stdio};
+
+    let delegate = || {
+        let python = super::rust28a::checkout_python()?;
+        let mut command = Command::new(python);
+        command.args(["-m", "careerbrew", "work", "standup"]);
+        for (key, flag) in [
+            ("rows", "--rows"),
+            ("talk", "--talk"),
+            ("extra", "--extra"),
+            ("proof", "--proof"),
+        ] {
+            if let Some(text) = given(args, key) {
+                command.arg(format!("{flag}={text}"));
+            }
+        }
+        if args.flag("show") {
+            command.arg("--show");
+        }
+        let mut child = command
+            .env("CAREERBREW_NATIVE", "off")
+            .env("CAREERBREW_HOME", &ctx.root)
+            .stdin(Stdio::piped())
+            .spawn()
+            .ok()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            let sent = stdin.write_all(input);
+            if sent.is_err_and(|error| error.kind() != ErrorKind::BrokenPipe) {
+                let _ = child.wait();
+                return None;
+            }
+        }
+        let status = child.wait().ok()?;
+        Some(Outcome {
+            stdout: String::new(),
+            stderr: String::new(),
+            code: status.code().unwrap_or(1),
+            emit_event: false,
+        })
+    };
+    delegate().or_else(|| {
+        super::said(
+            super::rust16::fail(
+                "could not use standup stdin; pass an input file and retry",
+                "US-110",
+            ),
+            terms,
+            super::Said::One,
+        )
+    })
+}
+
+fn standup_report(
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    stdin: Option<&[u8]>,
+) -> Option<(String, i32)> {
     // `--show` adds row titles when the current output can show business text.
     let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
@@ -1134,11 +1198,18 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     let mut inputs = serde_json::json!({});
     for key in ["rows", "talk", "extra", "proof"] {
         if let Some(name) = given(args, key) {
-            let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
-            if name == "-" || !Path::new(&path).is_file() {
-                return None;
-            }
-            let text = std::fs::read_to_string(path).ok()?;
+            let text = if name == "-" {
+                std::str::from_utf8(stdin?)
+                    .ok()?
+                    .replace("\r\n", "\n")
+                    .replace('\r', "\n")
+            } else {
+                let path = crate::events::expand_user(name, std::env::var("HOME").ok())?;
+                if !Path::new(&path).is_file() {
+                    return None;
+                }
+                std::fs::read_to_string(path).ok()?
+            };
             // JSON is also YAML. Use the same loader for both input forms.
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
             if !super::rust16::plain_canon(&data) {

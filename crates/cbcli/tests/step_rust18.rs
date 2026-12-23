@@ -495,6 +495,36 @@ fn standup_home(id: &'static str, settings: &'static str) -> Home {
 }
 
 #[test]
+fn work_plan_uses_legacy_links_and_week_dates_with_team_settings() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "plan-legacy-task",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/tasks.yaml", "tasks:\n- {id: t1, title: Review the synthetic draft, estimate_h: 1, due: '2026-W47-6', link: ' https://github.example.com/synthetic/test/pull/12 '}\n- {id: t2, title: Update synthetic notes, estimate_h: 1, due: 20261121}\n"),
+        ],
+    });
+    native_checkout(&mut home);
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let existing = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        manifest,
+        format!("{existing}\nsettings_defaults:\n  work_start: '08:30'\n  project_priority: [synthetic/test]\n"),
+    )
+    .unwrap();
+    same(
+        &home,
+        &["work", "plan"],
+        "legacy source link and saved task dates",
+    );
+}
+
+#[test]
 fn work_standup_matches_python() {
     strict(NOW);
     let empty = prepare_setup(&Setup {
@@ -601,7 +631,7 @@ fn work_standup_saved_work_and_input_fallback() {
         files: &[ZONE, PLAIN, ("work/standup.json", ROWS_GROUPED)],
     });
     same(&grouped, &["work", "standup"], "work.standup groups");
-    refused(
+    same(
         &grouped,
         &["work", "standup", "--rows", "-", "--talk", "-"],
         "work.standup two stdin inputs",
@@ -706,6 +736,68 @@ fn standup_json_inputs_save_one_report() {
     );
     assert!(!home.data.join("work/standup.json").exists());
     assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn standup_reads_each_input_from_stdin_with_python_disabled() {
+    use std::io::{Seek, Write};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "standup-stream",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "rows.json",
+                r#"[{"title":"Rollout","owner":"me","key":"syn-12"}]"#,
+            ),
+            ("talk.json", r#"{"Rollout":["Next: review"]}"#),
+            (
+                "extra.json",
+                r#"[{"title":"Checked status","kind":"call","at":"2026-11-20T08:15","row":"Rollout"}]"#,
+            ),
+            (
+                "proof.json",
+                r#"{"Rollout":{"verdict":"pass","proofs":[{"source":"git","url":"https://example.com/12","checked_at":"2026-11-20T08:45"}]}}"#,
+            ),
+        ],
+    });
+    let options = [
+        ("--rows", "rows.json"),
+        ("--talk", "talk.json"),
+        ("--extra", "extra.json"),
+        ("--proof", "proof.json"),
+    ];
+    for (stream, name) in options {
+        restore(&home);
+        let text = std::fs::read(home.data.join(name)).unwrap();
+        let mut arguments = vec!["work".to_owned(), "standup".to_owned()];
+        for (flag, file) in options {
+            arguments.push(flag.to_owned());
+            arguments.push(if flag == stream {
+                "-".to_owned()
+            } else {
+                home.data.join(file).display().to_string()
+            });
+        }
+        let args = arguments.iter().map(String::as_str).collect::<Vec<_>>();
+        let observe = |side| {
+            restore(&home);
+            let mut stdin = tempfile::tempfile().unwrap();
+            stdin.write_all(&text).unwrap();
+            stdin.rewind().unwrap();
+            observe_configured(&home, &args, &side, |cmd| {
+                cmd.stdin(stdin)
+                    .env("CAREERBREW_NATIVE_PYTHON", home.home.join("no-python"));
+            })
+        };
+        let expected = observe(Side::Python);
+        assert_eq!(expected.code, Some(0), "{stream}: {expected:?}");
+        assert_eq!(observe(Side::Native), expected, "{stream}");
+        assert_eq!(observe(Side::Console), expected, "{stream}");
+    }
 }
 
 #[test]
