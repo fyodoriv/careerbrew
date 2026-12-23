@@ -2861,16 +2861,20 @@ fn work_project_show_names_the_matching_agent_reader() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "show-agent-reader",
-        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
-        files: &[
-            ZONE,
-            PLAIN,
-            (
-                "work/projects.yaml",
-                "projects:\n  alpha:\n    sources: [{kind: repo, ref: example/synthetic}]\n  beta: {sources: []}\n",
-            ),
-            ("work/tasks.yaml", SHOWN_TASKS),
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-policy-1249"],
+            &["work", "project", "add", "alpha"],
+            &["work", "project", "add", "beta"],
+            &[
+                "work",
+                "project",
+                "source",
+                "alpha",
+                "repo",
+                "example/synthetic",
+            ],
         ],
+        files: &[ZONE, PLAIN],
     });
     let (seen, _) = compare_live(
         &home,
@@ -2888,6 +2892,22 @@ fn work_project_show_names_the_matching_agent_reader() {
         &["work", "project", "show", "beta"],
         "no source uses a plugin reader",
     );
+}
+
+#[test]
+fn work_project_show_reports_a_missing_tasks_key_like_python() {
+    strict(NOW);
+    let home = shown_home(
+        "show-missing-tasks",
+        "projects: {alpha: {sources: [{kind: repo, ref: example/synthetic}]}}\n",
+    );
+    let args = ["work", "project", "show", "alpha"];
+    let path = home.data.join("work/projects.yaml");
+    let before = std::fs::read(&path).unwrap();
+    let (seen, _) = compare_live(&home, &args, true, "missing project tasks list");
+    assert_eq!(seen.code, Some(2));
+    assert_eq!(seen.stdout, "error: 'tasks'\n");
+    assert_eq!(std::fs::read(path).unwrap(), before);
 }
 
 #[test]

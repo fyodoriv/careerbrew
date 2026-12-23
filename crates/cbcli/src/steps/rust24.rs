@@ -4463,8 +4463,11 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     super::rust16::pin_clock(&ctx.root)?;
     let rows = show_rows(record, limit, Some(reading.now.timestamp()), show, &reading)?;
-    let Some(Canon::List(tasks)) = get(record, "tasks") else {
-        return None;
+    let open = open_tasks(&store, &ctx.root)?;
+    let tasks = match get(record, "tasks") {
+        Some(Canon::List(tasks)) => tasks,
+        None => return cli_error(ctx, "work.project", "keyerror", "'tasks'"),
+        Some(_) => return None,
     };
     let mut linked: Vec<&str> = Vec::new();
     for task in tasks {
@@ -4493,7 +4496,6 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     children.sort_unstable();
     linked_from.sort_unstable();
-    let open = open_tasks(&store, &ctx.root)?;
     let mut out = format!("{name}: stale after {limit}d\n");
     if show {
         let title = owner_text(record, "title")?;
