@@ -378,7 +378,10 @@ fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
     if vault.root != ctx.root {
         return None;
     }
-    let rows = careerbrew_setup::team_settings::effective_rows(&vault, &settings, rows)?;
+    let web_built = super::rust28a::checkout_root()?
+        .join("web/dist/index.html")
+        .is_file();
+    let rows = careerbrew_setup::team_settings::effective_rows(&vault, &settings, rows, web_built)?;
     let mut out = String::new();
     for row in &rows {
         let key = map_text(row, "key")?;

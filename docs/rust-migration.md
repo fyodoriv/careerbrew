@@ -10667,6 +10667,10 @@ Python. Issue #1499 covers the switch of the default and its gate.
   or when the port is taken (Python prints that error).
 - `start` still needs Python: the watcher loop is Python.
 
+When the setting says `native` and Python serves (no built web app, or team
+settings), `config show` and the settings page say so next to `web_server`
+(#1499).
+
 Every background start picks the server the setting names (#1499). With
 `web_server: native` and no `CAREERBREW_WEB_BIN`, Python's `start_background`
 starts `careerbrew-native serve` too. `day/web.json` keeps `kind` for a server

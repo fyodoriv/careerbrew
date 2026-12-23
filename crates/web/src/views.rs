@@ -81,7 +81,7 @@ fn settings_op(op: &str, settings: &Canon, key: Option<(&str, &str)>) -> Option<
 }
 
 /// The rows of `config.effective()`, with the installed plugins' team layers.
-fn effective_rows(ctx: &Context, settings: &Canon) -> Option<Vec<Canon>> {
+fn effective_rows(ctx: &Context, settings: &Canon, web_built: bool) -> Option<Vec<Canon>> {
     let Value::Array(rows) = settings_op("effective", settings, None)? else {
         return None;
     };
@@ -89,12 +89,12 @@ fn effective_rows(ctx: &Context, settings: &Canon) -> Option<Vec<Canon>> {
         .iter()
         .map(|row| Canon::from_json(row).ok())
         .collect::<Option<Vec<_>>>()?;
-    careerbrew_setup::team_settings::effective_rows(ctx, settings, rows)
+    careerbrew_setup::team_settings::effective_rows(ctx, settings, rows, web_built)
 }
 
 /// `{"settings": config.effective()}` for a settings map.
-fn effective(ctx: &Context, settings: &Canon) -> Option<J> {
-    let rows = effective_rows(ctx, settings)?
+fn effective(ctx: &Context, settings: &Canon, web_built: bool) -> Option<J> {
+    let rows = effective_rows(ctx, settings, web_built)?
         .iter()
         .map(canon_to_j)
         .collect::<Option<Vec<_>>>()?;
@@ -102,8 +102,8 @@ fn effective(ctx: &Context, settings: &Canon) -> Option<J> {
 }
 
 /// `GET /api/config`.
-pub fn config_get(ctx: &Context) -> Option<J> {
-    effective(ctx, &stored_settings(ctx)?)
+pub fn config_get(ctx: &Context, web_built: bool) -> Option<J> {
+    effective(ctx, &stored_settings(ctx)?, web_built)
 }
 
 /// A string Python's `repr` quotes with `'` and no escapes, so
@@ -144,7 +144,7 @@ fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<Plan> {
 }
 
 /// `POST /api/config` with a parsed JSON object body.
-pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
+pub fn config_post(ctx: &Context, body: &Value, web_built: bool) -> Option<Answer> {
     if !body.is_object() {
         return None;
     }
@@ -170,7 +170,7 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         let Plan::Write(written) = set_plan(&stored_settings(ctx)?, key, raw)? else {
             return None;
         };
-        let answer = effective(ctx, &written)?;
+        let answer = effective(ctx, &written, web_built)?;
         Some((written, answer))
     };
     plan()?;
@@ -191,7 +191,7 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
 
 /// `{r["key"]: r["value"] for r in config.effective()}` for the stored settings.
 pub(crate) fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
-    effective_rows(ctx, &stored_settings(ctx)?)?
+    effective_rows(ctx, &stored_settings(ctx)?, true)?
         .iter()
         .map(|row| {
             let J::Obj(fields) = canon_to_j(row)? else {

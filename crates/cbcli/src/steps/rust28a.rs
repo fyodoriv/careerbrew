@@ -514,7 +514,7 @@ fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
     Some(argv)
 }
 
-fn checkout_root() -> Option<PathBuf> {
+pub(super) fn checkout_root() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,

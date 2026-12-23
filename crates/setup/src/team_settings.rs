@@ -84,7 +84,13 @@ pub fn layers(
 /// `config.effective()` from the rows of the settings vectors, which know no
 /// plugin: a defaulted key takes the layer's value and source, and the saved
 /// team is not a row. `stored` is the `settings.yaml` map. None: refuse.
-pub fn effective_rows(vault: &Context, stored: &Canon, rows: Vec<Canon>) -> Option<Vec<Canon>> {
+/// `web_built` is whether `web/dist/index.html` exists, for `config._in_use`.
+pub fn effective_rows(
+    vault: &Context,
+    stored: &Canon,
+    rows: Vec<Canon>,
+    web_built: bool,
+) -> Option<Vec<Canon>> {
     let defaults = layers(vault, field(stored, "selected_team"), false).ok()?;
     let mut out = Vec::with_capacity(rows.len());
     for mut row in rows {
@@ -107,9 +113,31 @@ pub fn effective_rows(vault: &Context, stored: &Canon, rows: Vec<Canon>) -> Opti
                 }
             }
         }
+        if key == "web_server" && !(web_built && defaults.is_empty()) {
+            note_python_serves(&mut row);
+        }
         out.push(row);
     }
     Some(out)
+}
+
+/// `config._in_use`: a `native` value that cannot run says who serves.
+fn note_python_serves(row: &mut Canon) {
+    if !matches!(field(row, "value"), Some(Canon::Str(value)) if value == "native") {
+        return;
+    }
+    let Canon::Map(items) = row else {
+        return;
+    };
+    for (name, item) in items {
+        if let (Canon::Str(name), Canon::Str(help)) = (name, item) {
+            if name == "help" {
+                help.push_str(
+                    " (python serves now: native needs a built web app and no team settings)",
+                );
+            }
+        }
+    }
 }
 
 fn field<'a>(map: &'a Canon, key: &str) -> Option<&'a Canon> {
