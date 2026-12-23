@@ -788,20 +788,67 @@ fn open_starts_the_rust_server_over_an_old_pid() {
     assert_eq!(tracked_pid(&h.data), pid);
 }
 
-/// A port another program holds is Python's to explain; nothing is written.
+/// A port another program holds: Python's message, no token and no stop.
 #[test]
 fn open_refuses_a_busy_port_for_the_rust_server() {
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
     let mut h = rust_home("rust28a-busy", vec![("settings.yaml", &*setting), PLAIN]);
-    // With `lsof` to find the holder, then without it: the bind sees it too.
-    for path in [h.path.clone(), "/nonexistent".to_owned()] {
-        h.path = path;
-        assert_refused(&h, &["open"], "busy port");
+    let pid = format!(
+        "pid {} uses it and is not a careerbrew server",
+        std::process::id()
+    );
+    let browser = fake_browser(&h.home);
+    // With `lsof` to name the holder, then without it: the bind sees it too.
+    let cases = [
+        ("/usr/bin:/bin:/usr/sbin".to_owned(), pid.as_str()),
+        ("/nonexistent".to_owned(), "did not start on port"),
+    ];
+    for (path, said) in cases {
+        with_env(&mut h, "PATH", &path);
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(2), "{}", out.stdout);
+        assert!(
+            out.stdout.starts_with("error: the web app "),
+            "{}",
+            out.stdout
+        );
+        assert!(out.stdout.contains(said), "{}", out.stdout);
+        assert!(out.links.is_empty());
         assert!(!h.data.join("day/web-token.json").exists());
         assert!(!h.data.join("day/web.json").exists());
     }
+}
+
+/// A careerbrew server that nothing tracks is stopped and replaced (#118).
+#[test]
+fn open_replaces_an_untracked_careerbrew_server() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let files = vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN];
+    // Its own data folder, as a server left by a test run has.
+    let other = rust_home("rust28a-untracked-other", files.clone());
+    let mut left = Command::new(BIN);
+    left.args(["serve", "--port", &port.to_string()]);
+    base(&mut left, &other);
+    let mut left = Child(left.stdout(std::process::Stdio::null()).spawn().unwrap());
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let mut h = rust_home("rust28a-untracked", files);
+    with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+    let browser = fake_browser(&h.home);
+    let _server = RustServer(h.data.clone(), port);
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    assert!(left.0.try_wait().unwrap().is_some(), "the old server runs");
+    assert_eq!(out.links.len(), 1);
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert_eq!(events.matches("\"web.untracked\"").count(), 1, "{events}");
 }
 
 /// A foreground `serve` on a taken port: Python takes over where there is

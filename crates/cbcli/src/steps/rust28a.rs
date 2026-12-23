@@ -89,7 +89,11 @@ fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let view = args.text("view").unwrap_or("today");
-    let (port, url) = running_url(ctx, view)?;
+    let (port, url) = match running_url(ctx, view) {
+        Ok(running) => running,
+        Err(Failed::Refused(why)) => return ctx.python_error("open", "runtimeerror", &why),
+        Err(_) => return None,
+    };
     if !server::open_browser(&url) {
         return outcome(
             format!(
@@ -119,10 +123,19 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         || "notifications".to_owned(),
         |id| format!("notifications/{id}"),
     );
-    let (_, url) = running_url(ctx, &view)?;
+    let running = running_url(ctx, &view);
+    if matches!(running, Err(Failed::HandOver | Failed::TimedOut)) {
+        return None;
+    }
+    // Python marks the notification read before it starts the web app.
     if let Some(id) = id {
         careerbrew_live::notify::act(&ctx.root, id, "read", "cli", None).ok()?;
     }
+    let url = match running {
+        Ok((_, url)) => url,
+        Err(Failed::Refused(why)) => return ctx.python_error("notify.open", "runtimeerror", &why),
+        Err(_) => return None,
+    };
     let (line, code) = if server::open_browser(&url) {
         (format!("opened the web app in your browser: #/{view}\n"), 0)
     } else {
@@ -142,19 +155,27 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// find who owns the port. It also refuses an unavailable launcher or a
 /// server that did not answer within the wait (the
 /// child is stopped and `day/web.json` cleared first, as Python does).
-fn running_url(ctx: &Ctx, view: &str) -> Option<(i64, String)> {
-    running_url_into(ctx, view, &mut false)
+fn running_url(ctx: &Ctx, view: &str) -> Result<(i64, String), Failed> {
+    let mut failed = Failed::HandOver;
+    running_url_into(ctx, view, &mut failed).ok_or(failed)
 }
 
-/// `running_url` for the start: Err(true) when a server was started and
-/// did not answer within the wait (Python raises its RuntimeError there),
-/// Err(false) for every other refusal.
-pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), bool> {
-    let mut timed_out = false;
-    running_url_into(ctx, "", &mut timed_out).ok_or(timed_out)
+/// Why there is no running web app.
+pub(super) enum Failed {
+    /// Python runs the whole command.
+    HandOver,
+    /// A server was started and did not answer within the wait.
+    TimedOut,
+    /// The port cannot be used; the message is Python's.
+    Refused(String),
 }
 
-fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64, String)> {
+/// `running_url` for the start.
+pub(super) fn start_url(ctx: &Ctx) -> Result<(i64, String), Failed> {
+    running_url(ctx, "")
+}
+
+fn running_url_into(ctx: &Ctx, view: &str, failed: &mut Failed) -> Option<(i64, String)> {
     let vault = Context::from_env().ok()?;
     let port = serve_port(&vault)?;
     let day = ctx.root.join("day");
@@ -203,27 +224,27 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
-        // Python waits longer for a slow tracked pid, or stops what it
-        // finds on the port: both are rare, and Python does them.
+        // Python waits longer for a slow tracked pid: Python does that.
         if sport != 0 && spid != 0 && listening_pids(sport).contains(&spid) {
             return None;
         }
         let port16 = u16::try_from(port).ok()?;
-        // lsof may be missing from PATH; the bind sees a busy port anyway.
-        if !listening_pids(port16).is_empty()
-            || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
-        {
+        // Every refusal that can be known comes before a stop or a write.
+        background_serve_command(&vault, ctx, port16)?;
+        if let Err(why) = clear_port(ctx, port16) {
+            *failed = Failed::Refused(why);
             return None;
         }
         let tok = match stored {
             Some(tok) => tok,
-            None => {
-                // Every refusal that can be known comes before the write.
-                background_serve_command(&vault, ctx, port16)?;
-                write_token(&vault, &ctx.root, "first")?
-            }
+            None => write_token(&vault, &ctx.root, "first")?,
         };
-        start_server(&vault, ctx, &state_path, port16, &tok, timed_out)?
+        let mut timed_out = false;
+        let url = start_server(&vault, ctx, &state_path, port16, &tok, &mut timed_out);
+        if url.is_none() && timed_out {
+            *failed = Failed::TimedOut;
+        }
+        url?
     };
     if !view.is_empty() {
         let (base, frag) = url.split_once('#').unwrap_or((&url, ""));
@@ -330,11 +351,103 @@ fn start_server(
     None
 }
 
+/// `server.stop_untracked(port)`: stops the careerbrew servers of this user on
+/// `port` that nothing tracks. Err says why the port stays taken.
+fn clear_port(ctx: &Ctx, port: u16) -> Result<(), String> {
+    let own = i64::from(std::process::id());
+    let holders: Vec<i64> = listening_pids(port)
+        .into_iter()
+        .filter(|pid| *pid != own)
+        .collect();
+    if !holders.is_empty() {
+        let answers = answers_as_careerbrew(port);
+        // SAFETY: getuid has no preconditions.
+        let user = unsafe { libc::getuid() }.to_string();
+        let mine = lsof_pids(&["-a", "-u", &user, &format!("-iTCP:{port}")]);
+        let (ours, others): (Vec<i64>, Vec<i64>) = holders
+            .into_iter()
+            .partition(|pid| answers && mine.contains(pid) && runs_serve(*pid));
+        if !others.is_empty() {
+            let pids: Vec<String> = others.iter().map(i64::to_string).collect();
+            return Err(format!(
+                "the web app cannot start on port {port}: pid {} uses it and is not a careerbrew server (fix: careerbrew config set serve_port <free port>, or stop that program)",
+                pids.join(", ")
+            ));
+        }
+        stop_pids(&ours, port);
+        emit_fields(
+            &ctx.root,
+            "web.untracked",
+            &[
+                ("status", Canon::Str("stopped".into())),
+                ("count", Canon::Int(ours.len().into())),
+            ],
+        );
+    }
+    // `lsof` may be missing from PATH, or the holder another user's.
+    std::net::TcpListener::bind(("127.0.0.1", port))
+        .map(drop)
+        .map_err(|_| start_failed(port))
+}
+
+/// Python's message for a server that did not answer on `port`.
+pub(super) fn start_failed(port: impl std::fmt::Display) -> String {
+    format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)")
+}
+
+/// `server.is_careerbrew_server`: the process runs a careerbrew `serve`.
+fn runs_serve(pid: i64) -> bool {
+    let command = match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
+        // macOS has no `/proc`.
+        Err(_) => Command::new("/bin/ps")
+            .args(["-o", "command=", "-p", &pid.to_string()])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default(),
+    };
+    let words: Vec<_> = command.split_whitespace().collect();
+    words.windows(2).any(|pair| {
+        let name = pair[0].rsplit('/').next().unwrap_or_default();
+        pair[1] == "serve" && matches!(name, "careerbrew" | "careerbrew-native" | "web-component")
+    })
+}
+
+/// The answer every careerbrew server gives a ping with no token.
+fn answers_as_careerbrew(port: u16) -> bool {
+    exchange(port, "", 2)
+        .is_some_and(|(code, body)| code == "401" && body.contains("missing or wrong token"))
+}
+
+/// `server._stop`: SIGTERM, then SIGKILL, until none of `pids` listens.
+fn stop_pids(pids: &[i64], port: u16) {
+    for signal in ["-TERM", "-KILL"] {
+        for pid in pids {
+            let _ = Command::new("/bin/kill")
+                .args([signal, &pid.to_string()])
+                .output();
+        }
+        for _ in 0..30 {
+            let held = listening_pids(port);
+            if !pids.iter().any(|pid| held.contains(pid)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
 /// `server.listening_pids`: pids that listen on TCP `port` (lsof); empty
 /// when lsof is missing or finds none.
 fn listening_pids(port: u16) -> Vec<i64> {
+    lsof_pids(&[&format!("-iTCP:{port}")])
+}
+
+fn lsof_pids(select: &[&str]) -> Vec<i64> {
     let Ok(out) = Command::new("lsof")
-        .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
+        .args(["-nP", "-t"])
+        .args(select)
+        .arg("-sTCP:LISTEN")
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output()
@@ -377,11 +490,22 @@ fn serve_port(vault: &Context) -> Option<i64> {
 
 /// `server._ping`: GET /api/ping with the token answers 200 and `{"ok": true}`.
 fn ping(port: u16, tok: &str, secs: u64) -> bool {
+    exchange(port, tok, secs).is_some_and(|(code, body)| {
+        code.starts_with('2')
+            && body
+                .split_whitespace()
+                .collect::<String>()
+                .contains("\"ok\":true")
+    })
+}
+
+/// One `GET /api/ping`: the status code and the body.
+fn exchange(port: u16, tok: &str, secs: u64) -> Option<(String, String)> {
     let Ok(mut stream) = TcpStream::connect_timeout(
         &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
         Duration::from_secs(secs),
     ) else {
-        return false;
+        return None;
     };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(secs)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(secs)));
@@ -389,23 +513,16 @@ fn ping(port: u16, tok: &str, secs: u64) -> bool {
         "GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {tok}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n"
     );
     if stream.write_all(request.as_bytes()).is_err() {
-        return false;
+        return None;
     }
     let mut answer = Vec::new();
     if stream.read_to_end(&mut answer).is_err() && answer.is_empty() {
-        return false;
+        return None;
     }
     let text = String::from_utf8_lossy(&answer);
-    let Some((head, body)) = text.split_once("\r\n\r\n") else {
-        return false;
-    };
-    let status_ok = head
-        .lines()
-        .next()
-        .and_then(|line| line.split_whitespace().nth(1))
-        .is_some_and(|code| code.starts_with('2'));
-    let compact = body.split_whitespace().collect::<String>();
-    status_ok && compact.contains("\"ok\":true")
+    let (head, body) = text.split_once("\r\n\r\n")?;
+    let code = head.lines().next()?.split_whitespace().nth(1)?;
+    Some((code.to_owned(), body.to_owned()))
 }
 
 /// An exclusive `flock` on `day/web.lock`, released on drop. A lock another

@@ -11175,4 +11175,11 @@ A `BROWSER` entry with `%s` is a command line with arguments, as in Python.
 
 The native `open`, `notify open` and `start` renew a token past `web_token_max_days`, with the same file and the same `web.token` event (`age`) as Python.
 They did hand over to Python, which cannot start the Rust server.
+
+#### A held web port (#1499)
+
+The native CLI stops a careerbrew server that nothing tracks, as `server.stop_untracked` does.
+It stops it only when it belongs to this user, its command line is a careerbrew `serve`, and it answers as one.
+For any other program it prints Python's message and exits 2.
+A foreground `serve` stops nothing, as in Python.
 `cargo xtask python-need` still lists `notify.open` for a new home: the web server it starts is Python until `web_server` is `native`.

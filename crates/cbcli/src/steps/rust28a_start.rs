@@ -31,8 +31,8 @@
 //! stdout (the telemetry question, the sign-in link), any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
-//! adopted web token, a program on the web port, a tracked server that is
-//! slow, and no checkout Python when a watcher or server must start.
+//! adopted web token, a tracked server that is slow, and no checkout Python
+//! when a watcher or server must start.
 use crate::args::Parsed;
 use crate::registry::Json;
 use crate::steps::unowned::{
@@ -522,14 +522,11 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         match super::start_url(ctx) {
             Ok(_) => {}
-            // Python's RuntimeError: the server it started did not answer.
-            Err(true) => {
-                return cli_error(
-                    ctx,
-                    &format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"),
-                );
-            }
-            Err(false) => return crash(ctx, "web"),
+            // Python's RuntimeError: the server it started did not answer,
+            // or another program holds the port.
+            Err(super::Failed::TimedOut) => return cli_error(ctx, &super::start_failed(port)),
+            Err(super::Failed::Refused(why)) => return cli_error(ctx, &why),
+            Err(super::Failed::HandOver) => return crash(ctx, "web"),
         }
     }
     if let Some(plan) = &cycle {
@@ -924,9 +921,6 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
         }
     };
     if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
-        return None;
-    }
-    if !super::listening_pids(port16).is_empty() {
         return None;
     }
     super::background_serve_command(vault, ctx, port16)?;
