@@ -1648,6 +1648,28 @@ fn route302_session_pr_state() {
 }
 
 #[test]
+fn session_pr_state_preserves_a_legacy_claim() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "pr-state-legacy-claim",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","project":"synthetic","day":"2026-11-20","started":"2026-11-20T08:00:00+00:00","ended":""}],"claims":[{"resource":"pr:example/sample#1","session":"sess-1","until":"2026-11-20T16:00:00"}]}"#,
+            ),
+        ],
+    });
+    assert_same(
+        &home,
+        &["work", "session", "pr-state", "sess-1", "ready"],
+        true,
+        "legacy claim",
+    );
+}
+
+#[test]
 fn route302_day_active() {
     strict(NOW);
     const DAY: &str = "day/work-2026-11-20.json";

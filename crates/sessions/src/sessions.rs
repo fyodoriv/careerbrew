@@ -5,7 +5,7 @@ use crate::{
     Result,
 };
 use careerbrew_projects::projects;
-use chrono::{DateTime, Duration, FixedOffset};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -84,6 +84,19 @@ pub fn load(root: &Path) -> Result<Value> {
     if unique.len() != identities.len() {
         return Err(error("SessionError", "saved session identities are invalid or duplicated; repair the session store before continuing"));
     }
+    for claim in state["claims"].as_array().into_iter().flatten() {
+        if ["resource", "session", "until"].iter().any(|key| {
+            field(claim, key)
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+        }) || claim_time(&text(field(claim, "until")), *now().offset()).is_none()
+        {
+            return Err(error(
+                "SessionError",
+                "saved claims are invalid; repair the session store before continuing",
+            ));
+        }
+    }
     Ok(state)
 }
 
@@ -117,10 +130,27 @@ fn later(at: DateTime<FixedOffset>, floor: DateTime<FixedOffset>) -> DateTime<Fi
     }
 }
 
+fn claim_time(value: &str, offset: FixedOffset) -> Option<DateTime<FixedOffset>> {
+    let value = value.replace(' ', "T");
+    parse_time(&value)
+        .or_else(|| DateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M%:z").ok())
+        .or_else(|| {
+            let local = NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
+                .or_else(|_| NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
+                .ok()
+                .or_else(|| {
+                    NaiveDate::parse_from_str(&value, "%Y-%m-%d")
+                        .ok()?
+                        .and_hms_opt(0, 0, 0)
+                })?;
+            local.and_local_timezone(offset).single()
+        })
+}
+
 fn valid_claim(claim: &Value, at: DateTime<FixedOffset>) -> bool {
     field(claim, "until")
         .and_then(Value::as_str)
-        .and_then(parse_time)
+        .and_then(|value| claim_time(value, *at.offset()))
         .is_some_and(|until| until > at)
 }
 
@@ -237,11 +267,52 @@ pub fn live(root: &Path, target: &str) -> Result<Value> {
 }
 
 fn load_loops(root: &Path) -> Result<Value> {
-    read_json(
-        root,
-        "day/loops.json",
-        json!({"passes": [], "inputs": {}, "loops": []}),
-    )
+    let invalid = || {
+        error(
+            "WatchError",
+            "saved loop records are invalid; repair the loop store before continuing",
+        )
+    };
+    let mut state = read_json(root, "day/loops.json", json!({}))?;
+    let object = state.as_object_mut().ok_or_else(invalid)?;
+    let passes = object.entry("passes").or_insert_with(|| json!([]));
+    if !passes.is_array() {
+        return Err(invalid());
+    }
+    let inputs = object.entry("inputs").or_insert_with(|| json!({}));
+    if !inputs.is_object() {
+        return Err(invalid());
+    }
+    let loops = object
+        .entry("loops")
+        .or_insert_with(|| json!([]))
+        .as_array()
+        .ok_or_else(invalid)?;
+    let zone = *now().offset();
+    for row in loops {
+        let get = |key| field(row, key).and_then(Value::as_str).ok_or_else(invalid);
+        let kind = get("kind")?;
+        let stopped = get("stopped")?;
+        get("step")?;
+        if get("id")?.is_empty()
+            || ![
+                "watch",
+                "live-feed",
+                "day-watcher",
+                "cron",
+                "monitor",
+                "agent",
+                "session",
+            ]
+            .contains(&kind)
+            || NaiveDate::parse_from_str(get("day")?, "%Y-%m-%d").is_err()
+            || claim_time(get("started")?, zone).is_none()
+            || (!stopped.is_empty() && claim_time(stopped, zone).is_none())
+        {
+            return Err(invalid());
+        }
+    }
+    Ok(state)
 }
 
 fn validate_loop_state(state: &Value, id: &str, record: &str) -> Result<()> {
@@ -867,7 +938,6 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
         let rows = state["loops"].as_array_mut().ok_or_else(|| error(
             "SessionError", "session loop records cannot be verified; repair the loop store before ending the session",
         ))?;
-        let mut changed = false;
         for row in rows {
             if text(field(row, "id")) == id
                 && text(field(row, "stopped")).is_empty()
@@ -875,13 +945,9 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
                 && text(field(row, "session_record")) == record
             {
                 row["stopped"] = json!(now().format("%Y-%m-%dT%H:%M%:z").to_string());
-                changed = true;
             }
         }
-        if changed {
-            write_json(root, "day/loops.json", &state)?;
-        }
-        Ok(())
+        write_json(root, "day/loops.json", &state)
     })??;
     Ok(())
 }
@@ -911,7 +977,10 @@ pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
                     root,
                     &text(field(&session, "id")),
                     &text(field(&session, "record_id")),
-                )?;
+                ).map_err(|_| error(
+                    "SessionError",
+                    "session loop records cannot be verified; repair the loop store before ending the session",
+                ))?;
             }
             let current = {
                 let current = state["sessions"]
