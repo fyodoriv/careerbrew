@@ -1123,6 +1123,9 @@ pub(crate) mod work {
         };
         let before = st.clone();
         let open = open_ids(&st);
+        if !open.contains(&sid) {
+            return session_refusal();
+        }
         let held = list(&st, "claims")
             .iter()
             .find(|c| {
