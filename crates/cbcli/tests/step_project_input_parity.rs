@@ -62,3 +62,30 @@ fn a_local_document_gets_a_checked_stamp_without_printing_its_body() {
     assert!(observed.stdout.contains("no memory path"));
     assert!(!observed.stdout.contains("synthetic canary"));
 }
+
+#[test]
+fn replacing_a_draft_saves_unix_line_endings() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "crlf-draft-replace",
+        cli: &[],
+        files: &[PLAIN, ZONE, ("reply.txt", "First\r\nSecond\r\n")],
+    });
+    let reply = home.data.join("reply.txt");
+    let args = [
+        "draft",
+        "replace",
+        "C123/1",
+        "--file",
+        reply.to_str().unwrap(),
+    ];
+    let (saved, _) = compare_live(&home, &args, true, "CRLF draft replacement");
+    assert_eq!(saved.code, Some(0));
+    let drafts = std::fs::read_dir(home.data.join("drafts")).unwrap();
+    let contents: Vec<_> = drafts
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "txt"))
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect();
+    assert_eq!(contents, ["First\nSecond\n"]);
+}
