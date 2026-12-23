@@ -1,5 +1,6 @@
 //! The `career_ops` readers that the CLI and the web server share.
 use crate::stored::printable;
+use careerbrew_policy::text::{is_space, split, splitlines, strip};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -31,12 +32,6 @@ pub fn digits_id(v: &str) -> Option<Option<String>> {
     ))
 }
 
-/// Python's `\s` on the lines this port reads: other whitespace refuses
-/// the whole report folder first (`report_text`).
-pub fn ws(c: char) -> bool {
-    c == ' ' || c == '\t'
-}
-
 /// The company and role of one `_HEADS` pattern on one line, in the order Python's
 /// backtracking finds it: `^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+SEP\s+(.+?)\s*$`.
 /// A match can have an empty company after stripping whitespace.
@@ -44,7 +39,7 @@ pub fn head_company(line: &[char], sep: &[&[char]]) -> Option<(String, String)> 
     if line.first() != Some(&'#') {
         return None;
     }
-    let run = |from: usize| line[from..].iter().take_while(|c| ws(**c)).count();
+    let run = |from: usize| line[from..].iter().take_while(|c| is_space(**c)).count();
     let lead = run(1);
     // `\s+` after `#`, greedy: the longest run first.
     for j in (2..=1 + lead).rev() {
@@ -73,15 +68,12 @@ pub fn head_company(line: &[char], sep: &[&[char]]) -> Option<(String, String)> 
                 for kind in sep {
                     let end = s + kind.len();
                     if line.get(s..end) == Some(*kind)
-                        && line.get(end).is_some_and(|c| ws(*c))
+                        && line.get(end).is_some_and(|c| is_space(*c))
                         && line.len() > end + 1
                     {
                         let company: String = line[p..q].iter().collect();
                         let role: String = line[end..].iter().collect();
-                        return Some((
-                            company.trim_matches(ws).to_owned(),
-                            role.trim_matches(ws).to_owned(),
-                        ));
+                        return Some((strip(&company).to_owned(), strip(&role).to_owned()));
                     }
                 }
             }
@@ -203,8 +195,12 @@ impl TrackerRow<'_> {
 pub fn tracker_rows(text: &str) -> Option<Vec<TrackerRow<'_>>> {
     let mut rows = Vec::new();
     let mut header = std::collections::BTreeMap::new();
-    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
+    for line in splitlines(text)
+        .into_iter()
+        .map(strip)
+        .filter(|s| s.starts_with('|'))
+    {
+        let cells: Vec<_> = line.trim_matches('|').split('|').map(strip).collect();
         if header.is_empty() {
             for (i, cell) in cells.iter().enumerate() {
                 let mut name = cell.to_ascii_lowercase();
@@ -249,6 +245,15 @@ pub fn tracker_rows(text: &str) -> Option<Vec<TrackerRow<'_>>> {
 /// read error) or might read the file another way (not UTF-8, another line
 /// break or whitespace, a name outside ASCII or a `.MD` case variant).
 pub fn report_files(root: &Path) -> Option<Vec<ReportFile>> {
+    read_report_files(root, true)
+}
+
+/// The profession funnel reads headings with Python's line and space rules.
+pub fn report_files_utf8(root: &Path) -> Option<Vec<ReportFile>> {
+    read_report_files(root, false)
+}
+
+fn read_report_files(root: &Path, strict: bool) -> Option<Vec<ReportFile>> {
     let folder = root.join("career-ops").join("reports");
     let Ok(entries) = std::fs::read_dir(&folder) else {
         // A missing folder globs nothing; another error stays Python.
@@ -259,11 +264,11 @@ pub fn report_files(root: &Path) -> Option<Vec<ReportFile>> {
     entries.sort_by_key(|entry| entry.file_name());
     for entry in entries {
         let name = entry.file_name().into_string().ok()?;
-        if !name.is_ascii() || name.chars().any(char::is_control) {
+        if strict && (!name.is_ascii() || name.chars().any(char::is_control)) {
             return None;
         }
         if !name.ends_with(".md") {
-            if name.to_ascii_lowercase().ends_with(".md") {
+            if strict && name.to_ascii_lowercase().ends_with(".md") {
                 return None;
             }
             continue;
@@ -271,16 +276,19 @@ pub fn report_files(root: &Path) -> Option<Vec<ReportFile>> {
         if !entry.file_type().ok()?.is_file() {
             return None;
         }
-        let text = String::from_utf8(std::fs::read(entry.path()).ok()?).ok()?;
-        if !report_text(&text) {
-            return None;
-        }
+        let bytes = std::fs::read(entry.path()).ok()?;
+        let text = if strict {
+            let text = String::from_utf8(bytes).ok()?;
+            report_text(&text).then_some(text)?
+        } else {
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
         let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
         if digits.is_empty() || !name[digits.len()..].starts_with('-') {
             continue;
         }
         let id = digits_id(&digits)??;
-        let found = text.lines().take(40).find_map(|line| {
+        let found = splitlines(&text).into_iter().take(40).find_map(|line| {
             let chars: Vec<char> = line.chars().collect();
             heading(&chars).filter(|(company, _)| !company.is_empty())
         });
@@ -407,7 +415,7 @@ pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<Tracker
 
 /// Profession reports can use UTF-8 company names and ledger notes.
 pub fn tracker_stages_utf8(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
-    read_tracker_stages(root, reports, application_text)
+    read_tracker_stages(root, reports, |_| true)
 }
 
 fn read_tracker_stages(
@@ -425,12 +433,12 @@ fn read_tracker_stages(
         if !accepts_text(&text) {
             return None;
         }
-        for line in text.lines() {
+        for line in splitlines(&text) {
             let cols: Vec<_> = line.split('\t').collect();
             if cols.len() >= 4 {
-                if let Some(id) = digits_id(cols[0].trim())? {
+                if let Some(id) = digits_id(strip(cols[0]))? {
                     history.entry(id).or_default().push((
-                        cols[1].trim().to_owned(),
+                        strip(cols[1]).to_owned(),
                         stage(cols[2]),
                         stage(cols[3]),
                     ));
@@ -491,11 +499,7 @@ fn read_tracker_stages(
 }
 
 fn stage(status: &str) -> Option<&'static str> {
-    let words = status
-        .replace('*', "")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let words = split(&status.replace('*', "")).join(" ");
     match careerbrew_tutor::casefold(&words).as_str() {
         "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
         "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
@@ -656,20 +660,6 @@ mod tests {
                 ["Globex", "5", "rejected", "day-09"],
             ]
         );
-    }
-
-    #[test]
-    fn application_text_accepts_spaces_and_refuses_control_or_extra_line_breaks() {
-        for space in ['\u{a0}', '\u{2009}', '\u{202f}', '\u{3000}'] {
-            assert!(application_text(&format!("a{space}b")), "{space:?}");
-        }
-        assert!(application_text("company\tstage\n"));
-        for refused in [
-            '\0', '\u{b}', '\u{c}', '\r', '\u{1c}', '\u{1d}', '\u{1e}', '\u{1f}', '\u{7f}',
-            '\u{85}', '\u{2028}', '\u{2029}',
-        ] {
-            assert!(!application_text(&format!("a{refused}b")), "{refused:?}");
-        }
     }
 
     #[test]
