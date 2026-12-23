@@ -2674,28 +2674,42 @@ fn plugin_inbox_groups_use_inherited_priorities_and_business_visibility() {
     use std::process::Command;
 
     strict(NOW);
-    let home = prepare_setup(&Setup {
+    let mut home = prepare_setup(&Setup {
         id: "inbox-groups-team-priority",
         cli: &[
             &["plugin", "add", "tests/fixtures/plugin-1249-team"],
+            &[
+                "work",
+                "task",
+                "Synthetic release notes",
+                "--source",
+                "agent",
+                "--why",
+                "Synthetic reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic release tests",
+                "--source",
+                "agent",
+                "--why",
+                "Synthetic reason",
+            ],
+            &[
+                "work",
+                "task",
+                "Synthetic release checks",
+                "--source",
+                "agent",
+                "--why",
+                "Synthetic reason",
+            ],
             &["day", "inbox"],
         ],
-        files: &[
-            (".plaintext", ""),
-            (
-                "settings.yaml",
-                "timezone: Etc/UTC\n",
-            ),
-            (
-                "work/tasks.yaml",
-                "tasks:
-- {id: t001, title: Synthetic release notes, estimate_h: 1, source: agent, status: proposed, why: Synthetic reason}
-- {id: t002, title: Synthetic release tests, estimate_h: 1, source: agent, status: proposed, why: Synthetic reason}
-- {id: t003, title: Synthetic release checks, estimate_h: 1, source: agent, status: proposed, why: Synthetic reason}
-",
-            ),
-        ],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
     });
+    native_checkout(&mut home);
     let path = home
         ._dir
         .path()
@@ -2712,7 +2726,7 @@ fn plugin_inbox_groups_use_inherited_priorities_and_business_visibility() {
     let result = probe
         .args([
             "-c",
-            "from careerbrew.day import inbox; print(inbox.view()['groups'][0]['id'])",
+            "from careerbrew.day import inbox; group, = inbox.view()['groups']; assert (group['project'], group['priority'], group['count']) == ('alpha', 1, 3), group; print(group['id'])",
         ])
         .output()
         .unwrap();
