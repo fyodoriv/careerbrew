@@ -2727,3 +2727,77 @@ fn first_day_end_matches_python_with_a_recorded_outlook_calendar() {
     );
     assert_eq!(plugin.code, Some(0));
 }
+
+#[test]
+fn github_review_recheck_uses_the_https_proxy_without_sending_the_bearer_to_it() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "questions-review-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: github, api: 'https://api.example.com', token: 'env:SYNTH_REVIEW_TOKEN'}]\n",
+            ),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"day":"2026-11-20","rows":[],"handled":{},"questions":[{"id":"q-review","step":"/careerbrew","text":"Ask for review","options":[],"pick":"","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://example.com/sample/widget/pull/7","source":"agent","closed":"","closedAt":""}]}"#,
+            ),
+        ],
+    });
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    with_env(
+        &mut home,
+        "https_proxy",
+        &format!("http://{}", listener.local_addr().unwrap()),
+    );
+    with_env(&mut home, "SYNTH_REVIEW_TOKEN", "synthetic-review");
+    let proxy = std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut count = 0;
+        while count < 3 && Instant::now() < end {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(2)))
+                        .unwrap();
+                    let mut reader = BufReader::new(&stream);
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    assert!(line.starts_with("CONNECT api.example.com:443 "));
+                    while !line.trim().is_empty() {
+                        assert!(!line.to_lowercase().starts_with("authorization:"));
+                        assert!(!line.contains("synthetic-review"));
+                        line.clear();
+                        if reader.read_line(&mut line).unwrap() == 0 {
+                            break;
+                        }
+                    }
+                    stream.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                    count += 1;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("proxy accept: {error}"),
+            }
+        }
+        count
+    });
+    let (out, _) = compare_live(
+        &home,
+        &["day", "question", "recheck", "--json"],
+        true,
+        "review recheck uses the configured proxy",
+    );
+    assert!(out
+        .stdout
+        .contains("review recheck: could not verify PR state"));
+    assert_eq!(proxy.join().unwrap(), 3);
+}

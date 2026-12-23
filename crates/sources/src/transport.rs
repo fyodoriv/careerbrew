@@ -66,6 +66,26 @@ impl Transport {
         headers: &[(&str, String)],
         allowed: Option<&[String]>,
     ) -> Result<Value> {
+        self.json(url, headers, allowed, false)
+    }
+
+    /// GET through the configured HTTPS proxy, with every redirect refused.
+    pub fn get_json_no_redirect(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        self.json(url, headers, allowed, true)
+    }
+
+    fn json(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        allowed: Option<&[String]>,
+        review: bool,
+    ) -> Result<Value> {
         match self {
             Self::Recorded(root) => http::get_json(root, url, allowed),
             Self::Network { deadline } => {
@@ -76,7 +96,7 @@ impl Transport {
                         None => all.push((name, value.clone())),
                     }
                 }
-                let (code, reason, body) = request(url, &all, None, *deadline, allowed)?;
+                let (code, reason, body) = request(url, &all, None, *deadline, allowed, review)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -90,7 +110,7 @@ impl Transport {
         match self {
             Self::Recorded(root) => http::get_bytes(root, url, allowed),
             Self::Network { deadline } => {
-                let (code, reason, body) = request(url, &[], None, *deadline, allowed)?;
+                let (code, reason, body) = request(url, &[], None, *deadline, allowed, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -146,7 +166,8 @@ impl Transport {
                     ("Content-Type", "application/json".to_owned()),
                 ];
                 all.extend(headers.iter().cloned());
-                let (code, reason, data) = request(url, &all, Some(text), *deadline, allowed)?;
+                let (code, reason, data) =
+                    request(url, &all, Some(text), *deadline, allowed, false)?;
                 if !(200..300).contains(&code) {
                     return Err(status_error(code, &reason));
                 }
@@ -182,7 +203,8 @@ impl Transport {
                         "application/x-www-form-urlencoded".to_owned(),
                     ),
                 ];
-                let (code, reason, body) = request(url, &headers, Some(&form), *deadline, allowed)?;
+                let (code, reason, body) =
+                    request(url, &headers, Some(&form), *deadline, allowed, false)?;
                 if !(200..300).contains(&code) && code != 400 && code != 401 {
                     return Err(status_error(code, &reason));
                 }
@@ -290,6 +312,74 @@ fn system_proxy() -> bool {
     })
 }
 
+/// HTTPS requests use the HTTPS proxy only. An environment configuration
+/// takes precedence over macOS system proxy settings.
+fn https_proxy(host: &str) -> Result<Option<ureq::Proxy>> {
+    let invalid = || SourceError::connector("the HTTPS proxy configuration is unsupported");
+    let env = |name: &str| std::env::var(name).ok();
+    let configured = || PROXY_VARS.iter().any(|name| env(name).is_some());
+    let address = if configured() || env("no_proxy").is_some() || env("NO_PROXY").is_some() {
+        if bypassed(&env, host) {
+            return Ok(None);
+        }
+        env("https_proxy").or_else(|| env("HTTPS_PROXY"))
+    } else if cfg!(target_os = "macos") {
+        let mut command = Command::new("/usr/sbin/scutil");
+        command.arg("--proxy");
+        let (ok, settings) = run(command, None, SCUTIL_LIMIT).map_err(|_| invalid())?;
+        if !ok {
+            return Err(invalid());
+        }
+        let field = |key: &str| {
+            settings.lines().find_map(|line| {
+                let (name, value) = line.trim().split_once(" : ")?;
+                (name == key).then_some(value)
+            })
+        };
+        if field("HTTPSEnable") != Some("1") {
+            if field("ProxyAutoConfigEnable") == Some("1")
+                || field("ProxyAutoDiscoveryEnable") == Some("1")
+            {
+                return Err(invalid());
+            }
+            return Ok(None);
+        }
+        let exceptions = settings
+            .split_once("ExceptionsList : <array> {")
+            .and_then(|(_, array)| array.split_once('}'))
+            .map(|(array, _)| {
+                array
+                    .lines()
+                    .filter_map(|line| {
+                        line.trim()
+                            .split_once(" : ")
+                            .map(|(_, name)| name.trim_start_matches("*."))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .unwrap_or_default();
+        if bypassed(
+            &|name| (name == "no_proxy").then(|| exceptions.clone()),
+            host,
+        ) || (!host.contains('.') && field("ExcludeSimpleHostnames") == Some("1"))
+        {
+            return Ok(None);
+        }
+        let server = field("HTTPSProxy").ok_or_else(invalid)?;
+        let port = field("HTTPSPort")
+            .and_then(|value| value.parse::<u16>().ok())
+            .ok_or_else(invalid)?;
+        Some(format!("http://{server}:{port}"))
+    } else {
+        None
+    };
+    address
+        .filter(|address| !address.is_empty())
+        .map(|address| ureq::Proxy::new(address).map_err(|_| invalid()))
+        .transpose()
+}
+
 /// Why a tool gave no answer.
 #[derive(Debug, PartialEq, Eq)]
 enum NoAnswer {
@@ -372,6 +462,7 @@ fn request(
     body: Option<&str>,
     deadline: Option<Instant>,
     allowed: Option<&[String]>,
+    no_redirect_with_proxy: bool,
 ) -> Result<(u16, String, Vec<u8>)> {
     http::check_host(url, allowed)?;
     let mut url = url.to_owned();
@@ -389,7 +480,10 @@ fn request(
                 )));
             }
             let env = |name: &str| std::env::var(name).ok();
-            if let Some(source) = proxy_source(&env, &system_proxy, &host) {
+            if let Some(source) = (!no_redirect_with_proxy)
+                .then(|| proxy_source(&env, &system_proxy, &host))
+                .flatten()
+            {
                 return Err(SourceError::connector(format!(
                     "{source} names a proxy and the native reader does not use one, so {host} was not read (fix: add the host to NO_PROXY if it is reachable directly)"
                 )));
@@ -403,10 +497,16 @@ fn request(
             }
             limit = limit.min(left);
         }
-        let agent = ureq::AgentBuilder::new()
-            .redirects(0)
-            .timeout(limit)
-            .build();
+        let mut builder = ureq::AgentBuilder::new().redirects(0).timeout(limit);
+        if no_redirect_with_proxy {
+            if parsed.scheme != "https" {
+                return Err(SourceError::connector("a review recheck needs HTTPS"));
+            }
+            if let Some(proxy) = https_proxy(&host)? {
+                builder = builder.proxy(proxy);
+            }
+        }
+        let agent = builder.build();
         let mut call = agent.request(if body.is_some() { "POST" } else { "GET" }, &url);
         call = call.set("User-Agent", "careerbrew");
         for (name, value) in headers {
@@ -429,7 +529,7 @@ fn request(
         };
         let code = response.status();
         let reason = response.status_text().trim().to_owned();
-        if (300..400).contains(&code) && body.is_none() {
+        if (300..400).contains(&code) && body.is_none() && !no_redirect_with_proxy {
             if let Some(next) = response
                 .header("location")
                 .and_then(|location| target(&url, location))

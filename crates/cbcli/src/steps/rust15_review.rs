@@ -1,6 +1,6 @@
 //! Verify a question's GitHub review with its configured connector.
-use super::super::rust29b_connectors::Conn;
 use super::super::Ctx;
+use careerbrew_sources::transport::Transport;
 use careerbrew_vault::canon::Canon;
 use careerbrew_workday::questions::{LocalRechecks, RecheckProvider};
 use serde_json::Value;
@@ -45,11 +45,6 @@ impl Reviews {
         } else {
             None
         };
-        if connector.is_some()
-            && careerbrew_sources::transport::Transport::from_env().requires_proxy_handoff()
-        {
-            return None;
-        }
         Some(Self { connector, allowed })
     }
 }
@@ -112,7 +107,7 @@ fn recheck(
         return None;
     }
     check_host(api, allowed).ok()?;
-    let mut client = Conn::new()?;
+    let client = Transport::from_env();
     let Canon::Str(reference) = super::get(cfg, "token")? else {
         return None;
     };
@@ -135,7 +130,9 @@ fn recheck(
         "{api}/repos/{}/{}/pulls/{}",
         link.owner, link.repository, link.number
     );
-    let state = client.http_json(&endpoint, &auth).ok()?;
+    let state = client
+        .get_json_no_redirect(&endpoint, &auth, allowed)
+        .ok()?;
     let reported = pull(state["html_url"].as_str()?)?;
     if !reported.host.eq_ignore_ascii_case(link.host)
         || !reported.owner.eq_ignore_ascii_case(link.owner)
@@ -174,7 +171,7 @@ fn recheck(
         return Some(("closed", "review recheck: reviewer requested"));
     }
     let reviews = client
-        .http_json(&format!("{endpoint}/reviews?per_page=100"), &auth)
+        .get_json_no_redirect(&format!("{endpoint}/reviews?per_page=100"), &auth, allowed)
         .ok()?;
     let reviews = reviews.as_array()?;
     if reviews.len() >= 100 {
