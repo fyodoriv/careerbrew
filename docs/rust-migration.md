@@ -8205,6 +8205,10 @@ plan, a plain task list, the event log and earlier run pages. It runs
 lines. Every other start (a watcher, the web app, a refresh, a terminal
 stdout, any other file) still hands over to Python, so `start` moved from
 the hand-over row to the narrow row.
+Later steps serve the watcher, the web app, the refresh and the terminal
+(#1421): a terminal start prints the sign-in link first. It hands over only
+when Python could ask the one-time telemetry question: stdin, stdout and
+stderr are terminals, no off switch is set and a PostHog key exists.
 
 **rust-28j, the start with the watcher and the web app (2026-12-02,
 #452).** `careerbrew start --no-refresh` now also starts the watcher and the

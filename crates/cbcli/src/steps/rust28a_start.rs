@@ -23,12 +23,13 @@
 //! the first token when none is stored, then `rust28a::running_url` (reuse a
 //! tracked server that answers, or start the checkout's server).
 //!
-//! A terminal stdout still runs in Python.
+//! On a terminal the sign-in link prints first, as `cmd_start` says it. A
+//! start that could ask the one-time telemetry question runs in Python.
 //!
 //! Every other run returns None before its first write, and `rust28a`
 //! hands it over to Python:
-//! a refresh `rust29f_refresh` cannot plan, a terminal
-//! stdout (the telemetry question, the sign-in link), any other file in the
+//! a refresh `rust29f_refresh` cannot plan, a possible
+//! telemetry question, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
 //! adopted web token, a program on the web port, a tracked server that is
@@ -345,7 +346,7 @@ fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
 
 /// Serves the start, or None (nothing written) for `rust28a` to hand over.
 pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() || !super::super::rust18::same_repo() || !review_clock_ok() {
+    if !super::super::rust18::same_repo() || !review_clock_ok() {
         return None;
     }
     let root: PathBuf = ctx.root.clone();
@@ -396,6 +397,20 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None => refresh::stored_goal(&store, &root)?,
     };
     let proposals = usize::from(goal.is_some());
+
+    // On a terminal: what `say` redacts in the link, and Python's telemetry
+    // question.
+    let (link_terms, missing_key) = if ctx.terminal() {
+        let missing = no_question()?;
+        let terms = if want_web {
+            Some(ctx.say_terms()?)
+        } else {
+            None
+        };
+        (terms, missing)
+    } else {
+        (None, false)
+    };
 
     // `runs.start`.
     let tomorrow = saved.tomorrow().to_owned();
@@ -537,12 +552,18 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         };
         run.done[watch_at].evidence = format!("state {state}");
     }
+    let mut link = String::new();
     if let Some(first) = new_token {
         if first && super::write_first_token(&vault, &root).is_none() {
             return crash(ctx, "web");
         }
         match super::start_url(ctx) {
-            Ok(_) => {}
+            Ok((_, url)) => {
+                if let Some(terms) = &link_terms {
+                    let line = format!("web app: {url}");
+                    link = careerbrew_policy::outputs::redact(&line, terms) + "\n";
+                }
+            }
             // Python's RuntimeError: the server it started did not answer.
             Err(true) => {
                 return cli_error(
@@ -594,6 +615,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let _ = std::fs::remove_file(reports.join(format!("{old_id}.html")));
         }
     }
+    // Python's `key()` reports the Keychain secret it did not find.
+    if missing_key {
+        super::super::rust24::emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
     emit_fields(
         &root,
         "report.write",
@@ -606,11 +631,31 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ],
     );
     Some(Outcome {
-        stdout,
+        stdout: link + &stdout,
         stderr: String::new(),
         code: 0,
         emit_event: true,
     })
+}
+
+/// `telemetry.ask_on_start()` on a terminal stdout. None when it could ask:
+/// every stream is a terminal, no off switch is set and a key exists (saved
+/// answers, other files and limits are not read, so this hands over more
+/// often than Python asks). Otherwise whether the Keychain held no key.
+fn no_question() -> Option<bool> {
+    use super::super::rust24::{telemetry_env_off, telemetry_key, telemetry_keychain_key};
+    use std::io::IsTerminal;
+    if !(std::io::stdin().is_terminal() && std::io::stderr().is_terminal()) {
+        return Some(false);
+    }
+    if !telemetry_env_off()?.is_empty() {
+        return Some(false);
+    }
+    if std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some() {
+        return (!telemetry_key()?.0).then_some(false);
+    }
+    let (has_key, missing) = telemetry_keychain_key()?;
+    (!has_key).then_some(missing)
 }
 
 /// The watcher and web app state files a served home may hold.

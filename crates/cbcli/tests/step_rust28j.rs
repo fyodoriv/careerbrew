@@ -531,3 +531,28 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
     assert_eq!(got.2, want.2, "files");
     assert_eq!(got.3, want.3, "event rows");
 }
+
+/// On a terminal the native start prints the sign-in link, then the two
+/// report lines. It hands over only when Python could ask the telemetry
+/// question.
+#[test]
+fn start_on_a_terminal_prints_the_sign_in_link() {
+    strict(NOW);
+    let port = fake_web();
+    let mut h = home("rust28j-web", port, tracked(port));
+    let args = ["start", "--no-watch", "--no-refresh"];
+    let served = native_terminal(&h, &args);
+    assert_eq!(served.code, Some(0), "{served:?}");
+    let lines: Vec<&str> = served.stdout.lines().collect();
+    assert_eq!(
+        lines[0],
+        "web app: http://127.0.0.1:<port>/#token=synthetic_token_0123456789abcdef"
+    );
+    assert!(lines[1].starts_with("page: "), "{served:?}");
+    assert!(lines[2].starts_with("start: ok: "), "{served:?}");
+    with_env(&mut h, "DO_NOT_TRACK", "0");
+    with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "phc_synthetic0000");
+    let asked = native_terminal(&h, &args);
+    assert_eq!(asked.code, Some(64), "a telemetry question: {asked:?}");
+    assert!(!asked.stdout.contains("#token="), "{asked:?}");
+}
