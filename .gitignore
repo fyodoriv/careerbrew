@@ -266,7 +266,6 @@ __pycache__/
 !/crates/cbcli/tests/repository_contracts.rs
 !/crates/cbcli/tests/day_log.rs
 !/crates/cbcli/tests/web_backend.rs
-!/crates/cbcli/tests/web_server_in_use.rs
 !/crates/cbcli/tests/fixtures/
 /crates/cbcli/tests/fixtures/*
 !/crates/cbcli/tests/fixtures/day_end.json

@@ -1,22 +1,18 @@
-"""The `web_server` row says when Python serves although the setting says native (#1499)."""
-
-from pathlib import Path
+"""The `web_server` row says when team settings keep Python serving (#1499)."""
 
 import pytest
 
-from careerbrew import config, server
+from careerbrew import config, team_settings
 
-NOTE = "(python serves now: native needs a built web app and no team settings)"
+NOTE = "(python serves now: team settings are on)"
 
 
 def _help() -> str:
     return next(row["help"] for row in config.effective() if row["key"] == "web_server")
 
 
-def test_the_row_says_which_server_is_in_use(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(server, "DIST", tmp_path)
-    assert NOTE not in _help()
+def test_the_row_says_that_team_settings_keep_python(monkeypatch: pytest.MonkeyPatch) -> None:
     config.set_value("web_server", "native")
-    assert _help().endswith(NOTE)
-    (tmp_path / "index.html").write_text("<p>app</p>")
     assert NOTE not in _help()
+    monkeypatch.setattr(team_settings, "layers", lambda *_a, **_k: {"work_start": ("09:00", "team:example")})
+    assert _help().endswith(NOTE)

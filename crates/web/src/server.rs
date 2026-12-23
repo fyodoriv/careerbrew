@@ -730,11 +730,6 @@ impl State {
         }
     }
 
-    /// `server.dist_exists()`.
-    fn web_built(&self) -> bool {
-        self.dist.join("index.html").is_file()
-    }
-
     /// `Handler._static`: built files from the dist folder, else index.html.
     fn static_file(&self, path: &str) -> Response {
         let rel = if path.is_empty() || path == "/" {
@@ -769,7 +764,7 @@ impl State {
                 ("ok", J::Bool(true)),
                 ("warm", json::s(self.response_cache.warm_state(&self.ctx))),
             ])),
-            "/api/config" => crate::views::config_get(&self.ctx, self.web_built()),
+            "/api/config" => crate::views::config_get(&self.ctx),
             "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
             "/api/notifications" => crate::views::notifications_get(&self.ctx),
@@ -965,7 +960,7 @@ impl State {
             serde_json::from_slice(body).ok()?
         };
         let answer = once(|| match path {
-            "/api/config" => crate::views::config_post(&self.ctx, &parsed, self.web_built()),
+            "/api/config" => crate::views::config_post(&self.ctx, &parsed),
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),

@@ -339,15 +339,6 @@ def _outside(key: str, stored: Any, parser: Any) -> str:
     return f" (stored value {stored} is outside {bounds[0]} to {bounds[1]}: run `careerbrew config set {key} <n>`)"
 
 
-def _in_use(key: str, value: Any) -> str:
-    """A note when `web_server` says native and Python serves (#1499)."""
-    from . import server
-
-    if key != "web_server" or value != "native" or server._wanted_server() == "native":
-        return ""
-    return " (python serves now: native needs a built web app and no team settings)"
-
-
 def effective() -> list[dict[str, Any]]:
     data = _file()
     from . import team_settings
@@ -358,7 +349,8 @@ def effective() -> list[dict[str, Any]]:
         for k, (d, p, h) in DEFAULTS.items()
     ]
     for row in rows:
-        row["help"] += _in_use(row["key"], row["value"])
+        if layers and row["key"] == "web_server" and row["value"] == "native":  # team settings keep Python (#1499)
+            row["help"] += " (python serves now: team settings are on)"
     rows += [{"key": k, "value": v, "source": "settings.yaml", "default": None, "help": "not a known setting (kept as is)"} for k, v in data.items() if k not in DEFAULTS and k != "selected_team"]
     return rows
 
