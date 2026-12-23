@@ -557,6 +557,28 @@ describe("Slack setup for the PM update (issue #375)", () => {
     await waitFor(() => expect(posts.map((post) => (JSON.parse(post) as { again: boolean; to: string }).again)).toEqual([false, true]));
   });
 
+  it("requires a fresh duplicate refusal after an unavailable receipt", async () => {
+    const attempts: boolean[] = [];
+    const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/pm/send") && init?.method === "POST") {
+        attempts.push((JSON.parse(String(init.body)) as { again: boolean }).again);
+        const unavailable = attempts.length === 1;
+        const error = unavailable ? "The PM delivery record is unavailable" : "Already sent";
+        return Promise.resolve(new Response(JSON.stringify({ error }), { status: unavailable ? 503 : 409 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(data), { status: 200 }));
+    }));
+    render(<DayLogPanel />);
+    const send = await screen.findByRole("button", { name: "Send to Slack #billing-pm" });
+    fireEvent.click(send);
+    expect(await screen.findByRole("alert")).toHaveTextContent("delivery record is unavailable");
+    expect(screen.queryByRole("button", { name: "Send to Slack #billing-pm again" })).not.toBeInTheDocument();
+    fireEvent.click(send);
+    expect(await screen.findByRole("button", { name: "Send to Slack #billing-pm again" })).toBeEnabled();
+    expect(attempts).toEqual([false, false]);
+  });
+
   it("C02 keeps the destination hint when Slack is configured without a destination", async () => {
     const posts = renderPm("slack", "", true);
     expect(await screen.findByRole("button", { name: "Send to Slack" })).toBeDisabled();

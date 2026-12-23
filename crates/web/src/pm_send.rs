@@ -272,7 +272,7 @@ pub fn decide(
         });
         if !readable {
             return Some(Err((
-                409,
+                503,
                 "the PM delivery record is unavailable; check the earlier send before you retry"
                     .into(),
             )));
