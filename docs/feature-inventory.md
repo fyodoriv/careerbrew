@@ -441,6 +441,8 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Work · Rank 30.** `careerbrew work focus`, `careerbrew work task`, `careerbrew work impact`. [Workflow guide](feedback-signals.md).
 
+Native impact updates accept accented text and preserve the saved evidence links.
+
 **Setup (2/5)** — Tasks, project context and impact estimates.
 
 - **Actions** — `work.focus`, `work.task-set`, `work.impact`, `work.task`, `work.done`

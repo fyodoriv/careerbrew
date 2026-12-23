@@ -18,6 +18,7 @@ Only decisions from the last 90 days count, so an old run of dismissals fades. O
 | See the reference solution after three failed tries | `teach/state.json` (`retry_later`) | The exercise comes back in Teach me 3 days after the last try, until you solve it |
 | Rate a Teach me step 2 or lower (twice in 30 days, one step kind) | `teach/feedback.jsonl` | Low-rated card steps move after exercises: Teach me offers the next exercise before due cards |
 | Add a task from the web app, CLI or inbox | `work/tasks.yaml` | Each writer waits for the previous update to finish. The next ID follows the highest numbered task, even when there are gaps. |
+| `careerbrew work impact <id>` | `work/tasks.yaml` and work evidence | Native impact updates keep saved links and accept Unicode text in the recorded result. |
 | `careerbrew work task-set <id> --impact --urgency --hours` | `work/tasks.yaml` | An accepted task starts at impact 3, urgency 3, 1 hour; your grade replaces it, and the ranks and the plan use it |
 | Finish a task with actual hours (`work done <id> <hours>`) | `metrics.jsonl` (`estimate_ratio` with the task and its source) | The plan uses the project's median ratio once it has 3 measured tasks. It falls back to the task source's median with 3 measured tasks, then to everyone's median. |
 | Accept a suggestion to mark a task done from the inbox or a notification | `work/tasks.yaml` (status and completion date) | Closes the task. Accepting records no actual hours and adds no calibration sample. |

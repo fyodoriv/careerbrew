@@ -41,6 +41,7 @@ A save never makes a duplicate:
 - Two judged claims about one source are two proofs: a judged save whose normalized claim differs from a judged
   record on the same URL gets its own record, keyed by the URL plus its claim, with its own metric. A claim the owner
   corrected away from still counts as the record's claim, so the judge's old wording lands on the same record.
+- Native proof saves and cache imports apply the same merge rules for supported records without new snapshots.
 - A re-save of the same key merges: new sources are added, a newer fetch replaces the older snapshot of the same URL,
   and the newest verdict is kept. An `unjudged` re-save, or an older judgment, adds sources only: it never replaces a
   verdict or a field that a judge passed.

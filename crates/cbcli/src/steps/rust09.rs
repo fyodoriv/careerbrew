@@ -419,7 +419,7 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// reads the clock twice, microseconds apart (the same second unless the
 /// run crosses a second boundary, which a pinned clock never does).
 mod impact {
-    use super::super::rust10::work::{self, get, keys_unique, plain, quote, served, Pairs};
+    use super::super::rust10::work::{self, get, keys_unique, quote, served, Pairs};
     use super::super::Ctx;
     use super::{dump, is_task, load, plain_id, set, write};
     use crate::args::Parsed;
@@ -429,10 +429,20 @@ mod impact {
 
     const MAX_LINKS: usize = 8;
 
-    /// `" ".join(text.split())[:300]` for printable ASCII.
+    fn python_space(c: char) -> bool {
+        c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+    }
+
+    fn line_text(text: &str) -> bool {
+        !text
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    }
+
+    /// `" ".join(text.split())[:300]` uses character counts.
     fn squeeze(text: &str) -> String {
         let joined = text
-            .split(' ')
+            .split(python_space)
             .filter(|w| !w.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
@@ -447,7 +457,7 @@ mod impact {
                 if keys_unique(pairs)
                     && pairs
                         .iter()
-                        .all(|(k, _)| matches!(k, Canon::Str(k) if plain(k))) =>
+                        .all(|(k, _)| matches!(k, Canon::Str(k) if line_text(k))) =>
             {
                 Some(pairs.clone())
             }
@@ -458,11 +468,11 @@ mod impact {
     /// The stored evidence links, when they are printable ASCII texts.
     fn links_of(got: &Pairs) -> Option<Vec<String>> {
         match get(got, "evidence") {
-            None => Some(Vec::new()),
+            None | Some(Canon::Null) => Some(Vec::new()),
             Some(Canon::List(items)) => items
                 .iter()
                 .map(|item| match item {
-                    Canon::Str(s) if plain(s) => Some(s.clone()),
+                    Canon::Str(s) if line_text(s) => Some(s.clone()),
                     _ => None,
                 })
                 .collect(),
@@ -473,8 +483,8 @@ mod impact {
     /// The stored result as text ("" when absent).
     fn result_of(got: &Pairs) -> Option<String> {
         match get(got, "result") {
-            None => Some(String::new()),
-            Some(Canon::Str(s)) if plain(s) => Some(s.clone()),
+            None | Some(Canon::Null) => Some(String::new()),
+            Some(Canon::Str(s)) if line_text(s) => Some(s.clone()),
             Some(_) => None,
         }
     }
@@ -491,7 +501,7 @@ mod impact {
             Some(Canon::List(items)) => items
                 .iter()
                 .map(|c| match c {
-                    Canon::Str(s) if plain(s) => Some(s.clone()),
+                    Canon::Str(s) if line_text(s) => Some(s.clone()),
                     _ => None,
                 })
                 .collect(),
@@ -508,14 +518,18 @@ mod impact {
         let raw_links = args.list("evidence");
         let unsure = args.flag("not_sure");
         if !plain_id(id)
-            || ![expected, who, metric, result].iter().all(|t| plain(t))
-            || !raw_links.iter().all(|t| plain(t))
+            || ![expected, who, metric, result]
+                .iter()
+                .all(|t| t.chars().all(|c| !c.is_control() || python_space(c)))
+            || !raw_links
+                .iter()
+                .all(|t| line_text(t.trim_matches(python_space)))
         {
             return None;
         }
         let links_in: Vec<String> = raw_links
             .iter()
-            .map(|x| x.trim_matches(' ').to_owned())
+            .map(|x| x.trim_matches(python_space).to_owned())
             .filter(|x| !x.is_empty())
             .collect();
         if [expected, who, metric, result].iter().all(|t| t.is_empty()) && links_in.is_empty() {
@@ -541,7 +555,7 @@ mod impact {
             let Some(Canon::Str(title)) = get(t, "title") else {
                 return None;
             };
-            if !plain(title) {
+            if !line_text(title) {
                 return None;
             }
             Some((title.clone(), competencies(t)?))
