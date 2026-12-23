@@ -45,7 +45,10 @@ mod tests {
         std::fs::write(source.join("first"), "first").unwrap();
         let prepared = Prepared {
             source: source.clone(),
-            entries: vec![(PathBuf::from("first"), false), (PathBuf::from("second"), false)],
+            entries: vec![
+                (PathBuf::from("first"), false),
+                (PathBuf::from("second"), false),
+            ],
             local_text: String::new(),
             name: "fixture".into(),
             version: "1".into(),
@@ -58,7 +61,10 @@ mod tests {
         assert_eq!(std::fs::read_dir(&plugins).unwrap().count(), 0);
         std::fs::write(source.join("second"), "second").unwrap();
         let files = prepared.stage_copy(&plugins).unwrap();
-        assert_eq!(std::fs::read_to_string(files.path().join("second")).unwrap(), "second");
+        assert_eq!(
+            std::fs::read_to_string(files.path().join("second")).unwrap(),
+            "second"
+        );
     }
 }
 
@@ -327,7 +333,10 @@ impl Prepared {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return None,
         }
-        let scratch = tempfile::Builder::new().prefix(".staging-").tempdir_in(plugins).ok()?;
+        let scratch = tempfile::Builder::new()
+            .prefix(".staging-")
+            .tempdir_in(plugins)
+            .ok()?;
         let staging = scratch.path();
         for (relative, is_dir) in &self.entries {
             let target = staging.join(relative);
@@ -450,7 +459,15 @@ pub(super) fn serve_refresh(
     allow_exec: bool,
     first: &str,
 ) -> Option<Outcome> {
-    let prepared = prepare_source(ctx, store, source, allow_exec, Some((name, first)), false, false)?;
+    let prepared = prepare_source(
+        ctx,
+        store,
+        source,
+        allow_exec,
+        Some((name, first)),
+        false,
+        false,
+    )?;
     prepared.terms_after(ctx)?;
     // Once writes begin, neither an IO error nor a redaction error can
     // return exit 64. The console would replay the refresh in Python.
