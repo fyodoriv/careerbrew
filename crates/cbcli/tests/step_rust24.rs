@@ -2147,7 +2147,7 @@ fn work_project_explain_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &["work", "project", "explain", "alpha"],
         "work.project.explain project with sources",
@@ -4375,10 +4375,9 @@ fn project_requirements_match_python() {
         ],
         files: &[ZONE, PLAIN],
     });
-    let forwarded = observe(&many, &write, &Side::Native);
-    assert_eq!(forwarded.code, Some(64));
-    assert!(!many.data.join(rel).exists());
-    refused(&many, &write, "requirements with multiple sources");
+    same(&many, &write, "requirements with multiple sources");
+    let document = std::fs::read_to_string(many.data.join(rel)).unwrap();
+    assert!(document.contains("| S1 | primary | PROJ-1 | TODO |\n| S2 | primary | PROJ-2 | TODO |"));
 }
 
 fn skill_file(name: &str) -> String {
@@ -4984,4 +4983,25 @@ fn day_inbox_after_dismissed_questions_stays_with_python() {
     let python = observe(&muted, &["day", "inbox"], &Side::Python).stdout;
     assert!(python.contains("competency-7c2b4931"), "{python}");
     assert!(!python.contains(fifth), "{python}");
+}
+
+#[test]
+fn project_import_reads_recorded_sheets_with_the_same_merge_path() {
+    strict(NOW);
+    let mut home = empty_home("sheet-import");
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    for link in [
+        "https://docs.google.com/spreadsheets/d/sheet-cutline-q4/edit",
+        "https://docs.google.com/spreadsheets/d/sheet-private/edit",
+    ] {
+        same(
+            &home,
+            &["work", "project", "import", link, "--dry-run"],
+            "recorded sheet preview",
+        );
+    }
 }

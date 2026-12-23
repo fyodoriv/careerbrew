@@ -418,3 +418,5 @@ It preserves the real target of a configuration symlink, file permissions and un
 Reconnect using an exposed host tool, then run `careerbrew day start` to recheck wiring. Verify one read-only GitHub MCP request through that client before calling the connection fixed. The configuration check alone cannot prove live authentication. When the host has no reconnect tool, or the client does not execute the helper, retain the read-only preflight and manual recovery step. Never put a token in chat or a task.
 
 Claude documents [dynamic authentication headers](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication). This repair targets Claude JSON settings; the native Codex preflight remains read-only.
+
+Native project imports accept paths under `~/` and read shared Sheets through the host and redirect checks. Project explain and PRD outlines list saved sources in the same order as `work project show`.

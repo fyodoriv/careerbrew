@@ -85,6 +85,20 @@ impl Transport {
         }
     }
 
+    /// Fetch a non-JSON response through the same host and redirect checks.
+    pub fn get_bytes(&self, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let (code, reason, body) = request(url, &[], None, *deadline, allowed)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
     /// True when a proxy applies to this host, so this client would refuse
     /// it. A command checks this first and leaves such a run to Python.
     pub fn proxied(&self, host: &str) -> bool {

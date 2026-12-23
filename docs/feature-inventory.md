@@ -148,6 +148,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Work · Rank 5.** `careerbrew work linkedin --pack`. [Workflow guide](privacy.md).
 
+The native LinkedIn draft uses the plugin’s public metrics policy.
+
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
 - The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
