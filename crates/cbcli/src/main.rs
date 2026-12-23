@@ -105,7 +105,10 @@ fn main() {
         }
     }
     // `--version` and `where` never reach Python, and launchers ask them often.
-    if args != ["--version"] && args != ["where"] {
+    if args != ["--version"]
+        && args != ["where"]
+        && !(args.first().is_some_and(|arg| arg == "backup") && !outcome.emit_event)
+    {
         let command = careerbrew_cli::command_name(&args).unwrap_or(
             if args.first().map(String::as_str) == Some("actions") {
                 "actions"

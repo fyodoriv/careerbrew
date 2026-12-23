@@ -232,6 +232,8 @@ fn pings(h: &Home, port: &u16) -> bool {
 }
 
 /// Stops a web app a command left running, so the next one finds the port free.
+/// Waits for its end: a server that still writes makes the next `restore` fail
+/// with "Directory not empty".
 fn stop_web(h: &Home) {
     let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
     let store = Store::new(&h.data, true, &keys);
@@ -243,6 +245,15 @@ fn stop_web(h: &Home) {
     if let Some(pid) = state["pid"].as_i64().filter(|pid| *pid > 1) {
         // SAFETY: the pid is the server this census just started.
         unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+        for _ in 0..100 {
+            // SAFETY: signal 0 sends nothing; it asks if the server is there.
+            if unsafe { libc::kill(pid as libc::pid_t, 0) } != 0 {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        // SAFETY: as above; the server had ten seconds to end by itself.
+        unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
     }
 }
 

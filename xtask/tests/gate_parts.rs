@@ -1060,7 +1060,7 @@ fn run_of(
     });
     let holds = |node: &Yaml, context: &Value| truthy(&expr(text(node), context));
     let mut started = BTreeSet::new();
-    for name in ["quick", "record-steps", "proof"] {
+    for name in ["quick", "restic", "record-steps", "proof"] {
         if holds(&jobs[name]["if"], &context) {
             started.insert(name.to_owned());
         }
@@ -1145,6 +1145,7 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
         "native",
         "native-cli",
         "xtask",
+        "restic",
         "transport-repeat",
         "record-steps",
         "proof",

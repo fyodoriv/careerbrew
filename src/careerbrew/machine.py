@@ -414,9 +414,7 @@ def readiness() -> list[dict[str, Any]]:
     facts["target_level"] = str(settings.get("target_level", "senior"))
     facts["active_levels"] = active.get("levels", [])
     facts["cloud"] = cloud_synced(root)
-    from . import backup
-
-    facts["synced_targets"] = [str(t) for t in backup.configured_targets() if cloud_synced(t)]
+    facts["synced_targets"] = [str(t) for t in config.configured_backup_targets(os.environ.get("RESTIC_REPOSITORY")) if cloud_synced(t)]
     facts["shared"] = per_user_values_in_plugins()
     terms = plugin_terms()
     facts["terms_count"] = len(terms)
