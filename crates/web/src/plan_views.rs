@@ -329,14 +329,6 @@ pub(crate) fn load(
     }
     let store = ctx.store();
     careerbrew_setup::plugins::installed().ok()?;
-    if careerbrew_career::promo::ladders()
-        .ok()?
-        .get("generic-swe")?["origin"]
-        .as_str()?
-        != "base"
-    {
-        return None;
-    }
     let cfg = loader::web_planner_settings(&store, root)?;
     // Python keeps a pin's own offset: it names the day, and it is printed on
     // the blocks that start now. Another offset is Python's.

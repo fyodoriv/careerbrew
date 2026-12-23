@@ -12248,6 +12248,8 @@ root, and links with IPv6 addresses or international domain names.
 Today, Week, the day log and the planner parts of Focus read team work
 hours and work days when personal settings omit them. Today, Week and the
 planner in Focus also read the team's promotion target and project rankings.
+A plugin ladder can replace the bundled ladder when the web planner ranks
+tasks. The plugin can name the ladder file or its folder.
 The web planner can use a plugin's Outlook calendar with the same
 supported token and transport as a personal Outlook connector.
 The day log also shows Slack delivery when the installed plugin supplies

@@ -278,7 +278,7 @@ fn cases() -> Vec<Case> {
         case("one-work-day", Same).file("settings.yaml", format!("{HOURS}work_days: [4]\n")),
         // Plugins and added knowledge.
         team(case("team-plugin", Same)),
-        case("ladder-plugin", Python)
+        case("ladder-plugin", Same)
             .file("plugins.lock.json", LOCK)
             .file(
                 MANIFEST,
