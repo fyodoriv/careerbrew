@@ -134,7 +134,7 @@ Today uses the summary for an open ask when `needs_user` is true. The next inbox
 
 The native session commands read saved agent activity, carried questions and PR state from the same local records. Restricted JSON hides project names, handoffs, activity titles and claim targets. A session can record the host's observed model and effort with `work session handoff --actual-model <model> --actual-effort <effort>`. Ending a reused session ID archives the open record and releases its claims. An older loop without a verified ownership record stays available for the owner to check. A PR-state update preserves active legacy claims, including expiration times saved in the local time zone.
 
-If a work-day record or its lock path is damaged, restore the record or repair the lock path before retrying `day update` or `day question add`. If `day results` reports an unreadable log, restore that day's results log from a readable backup.
+If a work-day record or its lock path is damaged, restore the record or repair the lock path before retrying `day update` or `day question add`. If an encrypted day or PM record cannot be opened, restore its original key. These checks run before replacing any saved data. If `day results` reports an unreadable log, restore that day's results log from a readable backup.
 
 Native `day run` uses the saved work-day schedule when it picks the prior day for PM promises. `day start` reconciles those promises against the recorded sent update. A repeated `day end --json` reads the saved end record and checks which loops still run. Native link and local command rechecks keep the existing plugin execution permission. Source refresh uses the configured checkouts and the standard plugin refresh command.
 

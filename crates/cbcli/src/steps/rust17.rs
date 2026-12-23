@@ -672,6 +672,7 @@ pub(crate) fn save_pm_projects(
 /// Check the input and store before the first lock. Once the sent-day
 /// transaction starts, an error ends this invocation without a retry.
 fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_vault::atomic::StoreError;
     let root = ctx.root.as_path();
     let context = store_of()?;
     let store = context.store();
@@ -702,6 +703,7 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         false,
     ) {
         Ok(shown) => shown,
+        Err(StoreError::Vault | StoreError::NoKey) => return None,
         Err(_) => return Some(pm_recovery()),
     };
     if truthy(Some(&shown))? {
@@ -724,7 +726,7 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
         // Manual saves can clear receipts and update promises before
         // learning reads the history or looks up a sent message in the feed.
-        let check_records = || -> careerbrew_day::Result<()> {
+        let check_records = || -> Result<(), StoreError> {
             use careerbrew_feed::feed;
             let sent = root.join(pm_learn::sent_relative(&day));
             store.read_text(&sent, None, false)?;
@@ -735,12 +737,12 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ] {
                 let value = store.read_json(&root.join(relative), Canon::Map(Vec::new()), false)?;
                 if !matches!(value, Canon::Map(_)) {
-                    return Err(careerbrew_day::value_error("invalid PM record"));
+                    return Err(StoreError::Codec("json"));
                 }
             }
             let history = store.read_jsonl(&root.join(pm_learn::HISTORY), false)?;
             if history.iter().any(|row| !matches!(row, Canon::Map(_))) {
-                return Err(careerbrew_day::value_error("invalid PM history"));
+                return Err(StoreError::Codec("jsonl"));
             }
             for relative in ["work/sources.yaml", "work/connectors.yaml"] {
                 store.read_bytes(&root.join(relative), false)?;
@@ -750,12 +752,12 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             Ok(())
         };
-        if check_records().is_err() {
-            return Some(pm_recovery());
+        match check_records() {
+            Ok(()) => {}
+            Err(StoreError::Vault | StoreError::NoKey) => return None,
+            Err(_) => return Some(pm_recovery()),
         }
-        if store.prepare_write_key().is_err() {
-            return Some(pm_recovery());
-        }
+        store.prepare_write_key().ok()?;
         let writer = WithWriter(save_pm_projects);
         let result = pm_learn::with_sent_lock(root, &day, || {
             if check_records().is_err() {

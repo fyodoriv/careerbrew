@@ -576,7 +576,12 @@ fn local_plugin_checkout_stays_with_python_before_plan_writes() {
     let mut change: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
     change["plugins"]["demo"]["local_path"] = "/synthetic/checkout".into();
     fs::write(lock, change.to_string()).unwrap();
-    refuses(&h, checks[1]);
+    oracle::assert_same(
+        &h,
+        checks[1],
+        true,
+        "question with a missing local checkout",
+    );
     // `day update` builds the plan with a missing checkout, as `day check` does.
     let got = common::observe_current(&h, checks[0], &Side::Native);
     assert_eq!(got.code, Some(0));

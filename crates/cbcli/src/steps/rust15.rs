@@ -889,6 +889,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         Some((pairs, have))
     };
     read_days()?;
+    store.prepare_write_key().ok()?;
     if kind == "command" {
         let (ok, why) = careerbrew_workexec::gate::run_verify(recheck);
         if !ok && why.starts_with("exit ") {
@@ -950,10 +951,9 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let mut body = String::new();
     dump_sorted(&Canon::Map(pairs), 0, &mut body);
     let options_count = Canon::Int((opts.len() as u64).into());
-    if store.prepare_write_key().is_err()
-        || store
-            .write_text(&root.join("day").join(&name), &body)
-            .is_err()
+    if store
+        .write_text(&root.join("day").join(&name), &body)
+        .is_err()
     {
         return Some(day_write_recovery());
     }
@@ -1942,31 +1942,38 @@ fn handled_ok(item: &str) -> bool {
 }
 
 /// Validate the question carry window before building the plan or taking a writer lock.
-fn day_write_ready(root: &Path) -> bool {
+fn day_write_ready(root: &Path) -> Option<bool> {
     let Some((_, date, _)) = super::rust16::local_now(root) else {
-        return true; // The regular clock guard handles unsupported clocks.
+        return Some(true); // The regular clock guard handles unsupported clocks.
     };
     let Ok(today) = date.parse::<chrono::NaiveDate>() else {
-        return true;
+        return Some(true);
     };
     if std::fs::symlink_metadata(root.join("day")).is_ok_and(|meta| !meta.is_dir()) {
-        return false;
+        return Some(false);
     }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
     for offset in 0..=CARRY_DAYS {
         let Some(day) = today.checked_sub_days(chrono::Days::new(offset as u64)) else {
-            return false;
+            return Some(false);
         };
         let rel = format!("day/work-{day}.json");
-        if !read_json(root, &rel).is_some_and(|data| matches!(data, Canon::Map(_))) {
-            return false;
+        match store.read_json(&root.join(rel), Canon::Map(Vec::new()), false) {
+            Ok(Canon::Map(_)) => {}
+            Err(
+                careerbrew_vault::atomic::StoreError::Vault
+                | careerbrew_vault::atomic::StoreError::NoKey,
+            ) => return None,
+            _ => return Some(false),
         }
         if std::fs::symlink_metadata(root.join(format!("day/.work-{day}.json.lock")))
             .is_ok_and(|meta| !meta.is_file())
         {
-            return false;
+            return Some(false);
         }
     }
-    true
+    Some(true)
 }
 
 fn day_write_recovery() -> Outcome {
@@ -2005,7 +2012,7 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     {
         return None;
     }
-    if !day_write_ready(root) {
+    if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
     let plan = plan(ctx)?;
@@ -2122,7 +2129,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else if !matches!(kind.as_str(), "none" | "url") {
         return None;
     }
-    if !day_write_ready(root) {
+    if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
     let plan = plan(ctx)?;

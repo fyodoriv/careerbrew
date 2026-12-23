@@ -160,7 +160,7 @@ fn refuses(home: &Home, args: &[&str], label: &str) {
 fn day_results_matches_python() {
     strict(NOW);
     let label = "day.results";
-    for setup in [&EMPTY, &DAY_ROWS, &DAY_ROWS_SEALED, &ODD_BREAK] {
+    for setup in [&EMPTY, &DAY_ROWS, &DAY_ROWS_SEALED] {
         let home = prepare_setup(setup);
         for args in [
             &["day", "results"][..],
@@ -182,6 +182,7 @@ fn day_results_refuses_what_it_cannot_match() {
     refuses(&empty, &["day", "results", "--date", "20261119"], label);
     // Year 0: chrono reads it, `date.fromisoformat` raises.
     refuses(&empty, &["day", "results", "--date", "0000-01-01"], label);
+    assert_same(&prepare_setup(&ODD_BREAK), &["day", "results"], true, label);
     refuses(&prepare_setup(&REDACTION), &["day", "results"], label);
 }
 
