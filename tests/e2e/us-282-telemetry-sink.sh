@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # US-282: exercise the native company collector with synthetic data only.
 source "$(dirname "$0")/lib.sh"
+trap 'status=$?; printf "US-282: unexpected exit %d at line %d\n" "$status" "$LINENO" >&2' ERR
 cb init >/dev/null
 unset CI DO_NOT_TRACK CAREERBREW_TELEMETRY
 export CAREERBREW_EVENTS=off
@@ -172,8 +173,10 @@ dry="$(CAREERBREW_EVENTS=on run send --dry-run --json)"
 [ "$(request_count)" = 0 ] || fail "dry run sent a request"
 refute "$dry" "$CB_TEST_HEC_TOKEN" "dry run contains no token"
 refute "$dry" "$CANARY_EMPLOYER" "dry run contains no event text"
-jq -e '.events_pending == 501 and (.body | split("\n") | map(fromjson | .event) | length) == 500' <<< "$dry" >/dev/null
-jq -er '.body' <<< "$dry" | jq -se 'all(.event.event == "work.task") and ([.[].event.count] == [range(1;501)])' >/dev/null
+jq -e '.events_pending == 501 and (.body | split("\n") | length) == 500' <<< "$dry" >/dev/null ||
+  fail "preview must report 501 eligible events and contain one batch of 500"
+jq -er '.body' <<< "$dry" | jq -se 'all(.event.event == "work.task") and ([.[].event.count] == [range(1;501)])' >/dev/null ||
+  fail "preview must name work.task and exclude rows before consent or outside 30 days"
 
 # JSON on a live send sends. HTTP success with a nonzero HEC code does
 # not acknowledge the last record, and accepted rows stay checkpointed.
@@ -196,7 +199,8 @@ expect "$(run on)" "telemetry on" "the user can restore company consent"
 cursor="$(cksum "$CAREERBREW_HOME/telemetry-hec.json")"
 expect "$(run on)" "telemetry on" "the user can repeat the same consent"
 [ "$cursor" = "$(cksum "$CAREERBREW_HOME/telemetry-hec.json")" ] || fail "repeating consent reset the cursor"
-jq -se 'map([.events[].count]) == [[range(1;501)],[501],[501],[501]]' "$SCRATCH/received" >/dev/null
+jq -se 'map([.events[].count]) == [[range(1;501)],[501],[501],[501]]' "$SCRATCH/received" >/dev/null ||
+  fail "retries must resend only the record the collector refused"
 
 # Change the installed policy while the first request is in flight.
 append_rows 1 501
@@ -211,7 +215,8 @@ wait "$sender"
 expect "$(cat "$SCRATCH/out")" "sent 500 event(s)" "checkpoint the accepted in-flight batch"
 expect "$(cat "$SCRATCH/out")" "telemetry is off" "policy reload stops the next batch"
 [ "$(request_count)" = 5 ] || fail "policy change let the next batch through"
-jq -es '.[-1] | [.events[].count] == [range(1;501)]' "$SCRATCH/received" >/dev/null
+jq -es '.[-1] | [.events[].count] == [range(1;501)]' "$SCRATCH/received" >/dev/null ||
+  fail "the accepted batch must exclude the event recorded during opt-out"
 
 sink "$base/blocked" managed splunk.example.com > "$installed"
 expect "$(run send)" "host policy forbids this collector" "loopback needs an exact allowlist entry"
@@ -244,7 +249,8 @@ expect "$(run status)" "consent: managed" "status names the managed mode"
 expect "$(run send)" "sent 0 event(s); managed telemetry" "managed consent starts at the end of the log"
 append_rows 7 7
 expect "$(run send)" "sent 1 event(s)" "managed consent sends new events without an answer"
-jq -es '.[-1] | .path == "/managed" and [.events[].count] == [7]' "$SCRATCH/received" >/dev/null
+jq -es '.[-1] | .path == "/managed" and [.events[].count] == [7]' "$SCRATCH/received" >/dev/null ||
+  fail "managed consent must send only the new event to the new collector"
 append_rows 8 8
 printf 'redirect\n' > "$SCRATCH/reply"
 if run send > "$SCRATCH/out"; then fail "redirect was accepted"; fi

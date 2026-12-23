@@ -2581,10 +2581,10 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** an engineer on a corporate machine, **I want** my company plugin to send anonymous usage counts to our Splunk HEC collector, **so that** we can measure use in our own log system.
 - **Acceptance criteria**:
-  - Install rejects an invalid collector URL or a literal token. A plugin that sets `kind: off` keeps its other restrictions (tests: `telemetry_sink_validation_names_the_field_never_the_token`, `telemetry_sink_merges_strictest_and_refuses_two_sinks`).
-  - Status and the consent question name the collector. At a new destination, ask again and skip old events. A dry run previews JSON and leaves the log and cursor untouched (e2e below).
-  - Send a batch only under the lock and with readable host policy. Reload the policy before the next batch. Stop at the first refusal and retry only the unaccepted batch (e2e below).
-  - Each row names the event. Accept an HTTP success only with HEC code zero. A refusal prints its numeric status and keeps gateway or collector text private (tests: `hec_body_matches_the_documented_shape`, `hec_delivery_checks_the_answer_and_keeps_remote_text_private`; e2e below).
+  - Given a local plugin with a malformed or unsupported sink, when I add or refresh it, then careerbrew names the invalid field and leaves the installation intact (test: `telemetry_sink_validation_names_the_field_never_the_token`; e2e below).
+  - Given an ask-mode collector, when I grant consent for a new destination or after opting out, then older rows stay local. Status names the collector, and a dry run leaves the log and cursor untouched (e2e below).
+  - Given queued events and a readable host policy, when I send them, then the sender checks policy between batches and stops at the first refusal. A retry starts with the unaccepted batch (e2e below).
+  - Given a collector response, when I send an event, then the row names the event and only HTTP success with HEC code zero advances the cursor. A redirect sends nothing to its target, and refusal text keeps remote content private (tests: `hec_body_matches_the_documented_shape`, `hec_delivery_checks_the_answer_and_keeps_remote_text_private`; e2e below).
 - **Metric**: with a plugin sink set, requests reaching PostHog from the company's machines. **Target**: 0, with usage counts visible in the company's log system.
 - **Skill**: `skills/careerbrew-corporate-plugin` (the manifest contract; `careerbrew telemetry status` names the sink)
 - **Web views**: none
