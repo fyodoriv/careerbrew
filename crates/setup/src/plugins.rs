@@ -1107,11 +1107,20 @@ fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
 /// Write only the private source fragment. The synthetic adapter deliberately
 /// does not invoke an external deployer; production activation is out of scope.
 pub fn sync_command_sources(lock: &Value) -> Result<()> {
-    sync_command_sources_with(lock, |_| Ok(()))
+    sync_command_sources_as(lock, value::yaml_write)
+}
+
+/// Write the private fragment using the caller's YAML format.
+pub fn sync_command_sources_as(
+    lock: &Value,
+    render: impl FnOnce(&Value) -> std::result::Result<String, String>,
+) -> Result<()> {
+    sync_command_sources_with(lock, render, |_| Ok(()))
 }
 
 fn sync_command_sources_with(
     lock: &Value,
+    render: impl FnOnce(&Value) -> std::result::Result<String, String>,
     before_replace: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<()> {
     let ctx = context()?;
@@ -1142,12 +1151,13 @@ fn sync_command_sources_with(
     if files.is_empty() && !fragment.exists() {
         return Ok(());
     }
-    write_metadata(&folder, &files, |file, _| file.metadata(), before_replace)
+    let text = render(&json!({"commands": files})).map_err(SetupError::plugin)?;
+    write_metadata(&folder, &text, |file, _| file.metadata(), before_replace)
 }
 
 fn write_metadata(
     folder: &Path,
-    files: &[String],
+    text: &str,
     identify: impl FnOnce(&std::fs::File, &Path) -> std::io::Result<std::fs::Metadata>,
     before_replace: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<()> {
@@ -1159,8 +1169,6 @@ fn write_metadata(
         ));
     }
     std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
-    let document = json!({"commands": files});
-    let text = value::yaml_write(&document).map_err(SetupError::plugin)?;
     // Automatic cleanup unlinks by name even if someone replaced the
     // entry. Hold the descriptor until the last ownership check.
     let (mut file, path) = tempfile::Builder::new()
@@ -1647,7 +1655,7 @@ mod metadata_tests {
         let mut created = None;
         let result = write_metadata(
             folder,
-            &[],
+            "commands: []\n",
             |fd, path| {
                 fd.lock()?;
                 created = Some(path.to_owned());
@@ -1674,7 +1682,7 @@ mod metadata_tests {
         let mut swapped = None;
         let result = write_metadata(
             folder,
-            &[],
+            "commands: []\n",
             |file, _| file.metadata(),
             |path| {
                 fs::remove_file(path)?;
@@ -1697,7 +1705,7 @@ mod metadata_tests {
         let mut swapped = None;
         let error = write_metadata(
             dir.path(),
-            &[],
+            "commands: []\n",
             |file, _| file.metadata(),
             |path| {
                 fs::remove_file(path)?;
@@ -1723,7 +1731,7 @@ mod metadata_tests {
         let mut attempted = false;
         let result = write_metadata(
             folder,
-            &[],
+            "commands: []\n",
             |file, _| file.metadata(),
             |_| {
                 attempted = true;
@@ -1742,8 +1750,13 @@ mod metadata_tests {
         let outside = tempfile::tempdir().unwrap();
         let folder = dir.path().join("agentbrew");
         symlink(outside.path(), &folder).unwrap();
-        let error =
-            write_metadata(&folder, &[], |file, _| file.metadata(), |_| Ok(())).unwrap_err();
+        let error = write_metadata(
+            &folder,
+            "commands: []\n",
+            |file, _| file.metadata(),
+            |_| Ok(()),
+        )
+        .unwrap_err();
         assert!(error.message.contains("metadata directory"));
         assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
     }
@@ -1804,7 +1817,7 @@ mod metadata_tests {
                 let (resume, start) = mpsc::channel();
                 scope.spawn(move || {
                     let lock = serde_json::json!({"plugins":{(name):{"commands":true}}});
-                    super::sync_command_sources_with(&lock, |path| {
+                    super::sync_command_sources_with(&lock, super::value::yaml_write, |path| {
                         send.send(path.to_owned()).unwrap();
                         start.recv_timeout(wait).unwrap();
                         Ok(())

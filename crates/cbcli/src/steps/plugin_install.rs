@@ -542,7 +542,11 @@ impl Prepared {
             .write_json(&ctx.root.join("plugins.lock.json"), &lock)
             .ok()?;
         if let Some(deployment) = &self.deployment {
-            plugins::sync_command_sources(&value::from_canon(&lock)).ok()?;
+            plugins::sync_command_sources_as(&value::from_canon(&lock), |document| {
+                crate::pyyaml::safe_dump_ascii_width(&value::to_canon(document), 80)
+                    .ok_or_else(|| "could not write plugin command metadata".to_owned())
+            })
+            .ok()?;
             deployment.sync(
                 &ctx.root.join("agentbrew"),
                 &dest,

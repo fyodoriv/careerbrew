@@ -251,7 +251,7 @@ case " $* " in
 version: 1.0.0
 ' > "$folder/careerbrew-plugin.yaml"
     ;;
-  *) exit 1 ;;
+  *) exec /usr/bin/git "$@" ;;
 esac
 "#,
         )],

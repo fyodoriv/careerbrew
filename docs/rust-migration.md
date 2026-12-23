@@ -12284,7 +12284,7 @@ It removes matching examples and derived reports and keeps work records.
 New-user setup uses the same role-transition checks before it installs a plugin or changes the profile.
 
 Local plugin installation can extend an installed base and adopt the extension's defaults when settings still use the base defaults.
-A first command plugin writes the source fragment and runs Agentbrew in that fragment.
+A first command plugin writes the same YAML source fragment as Python and runs Agentbrew in that folder.
 It checks configured clients against the deployer's report when clients are present.
 The evidence mover saves private records first, updates the shared local evidence file and reinstalls that copy.
 Terminal and plugin visibility also applies to the supported draft, team and day readers.

@@ -177,8 +177,8 @@ fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
 
 fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = args.flag("show") && ctx.business_visibility()?;
-    // Python cannot print a stored kind where stdout is not UTF-8.
-    if show && !super::unowned::utf8_stdout() {
+    // The summary includes stored kinds even without --show.
+    if (ctx.terminal() || show) && !super::unowned::utf8_stdout() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -218,7 +218,7 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         count,
         if summary.is_empty() { "none" } else { &summary }
     );
-    if show && args.flag("show") {
+    if show {
         if args.text("date").is_some() {
             super::rust16::zone_settings(root)?;
         }
