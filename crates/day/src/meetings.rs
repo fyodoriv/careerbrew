@@ -2,7 +2,7 @@
 //!
 //! Plans keep busy events as local wall-clock microseconds and display the
 //! minutes with the event's offset. The web planner can read Graph with a
-//! configured static credential. A missing local file has Python's error
+//! configured static credential or a device sign-in. A missing local file has Python's error
 //! note. Unsupported remote inputs or failures leave the caller to hand off.
 use crate::planner::DAY_US;
 use careerbrew_sources::calendar;
@@ -86,22 +86,23 @@ fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
 
 enum Source {
     Ics(String),
-    Graph(String),
+    Graph(Fields),
 }
 
-fn graph_token(row: &Fields) -> Option<String> {
-    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
-        return None;
-    }
+fn graph_config(row: &Fields, network: &Transport) -> Option<()> {
     match field(row, "api") {
         None => {}
         Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
         _ => return None,
     }
-    let Canon::Str(reference) = field(row, "token")? else {
+    let Some(Canon::Str(_)) = field(row, "token") else {
         return None;
     };
-    transport::secret(reference).ok()
+    (!device(row) || !network.proxied("login.microsoftonline.com")).then_some(())
+}
+
+fn device(row: &Fields) -> bool {
+    matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device")
 }
 
 fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
@@ -239,26 +240,62 @@ pub fn load(
                     }
                     allowed_hosts = Some(allowed);
                 }
-                sources.push(Source::Graph(graph_token(&row)?));
+                graph_config(&row, &network)?;
+                sources.push(Source::Graph(row));
             }
             _ => return None,
+        }
+    }
+    enum CalendarFeed {
+        Ics(String),
+        Graph { token: String, device: bool },
+    }
+    let mut calendars = Vec::new();
+    for source in sources {
+        match source {
+            Source::Ics(text) => calendars.push(CalendarFeed::Ics(text)),
+            Source::Graph(row) => {
+                let device = device(&row);
+                if device {
+                    // Refresh may replace the credential. A later view failure
+                    // cannot restart this request in Python.
+                    careerbrew_vault::write_mark::mark();
+                }
+                let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
+                let allowed = allowed_hosts.as_ref()?.as_deref();
+                match transport::outlook_bearer(&network, &cfg, allowed) {
+                    Ok(token) => calendars.push(CalendarFeed::Graph { token, device }),
+                    Err(error) if device => out.errors.push(graph_error(error)),
+                    Err(_) => return None,
+                }
+            }
         }
     }
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
     for day in days {
         let date = epoch.checked_add_signed(chrono::Duration::days(day))?;
         let mut meetings = Vec::new();
-        for source in &sources {
+        for source in &calendars {
             let events = match source {
-                Source::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
-                Source::Graph(token) => {
+                CalendarFeed::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                CalendarFeed::Graph { token, device } => {
                     let headers = [
                         ("Authorization", format!("Bearer {token}")),
                         ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
                     ];
                     let allowed = allowed_hosts.as_ref()?.as_deref();
                     let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
-                    calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch).ok()?
+                    match calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch) {
+                        Ok(events) => events,
+                        Err(error) if *device => {
+                            let error = graph_error(error);
+                            if !out.errors.contains(&error) {
+                                out.errors.push(error);
+                            }
+                            continue;
+                        }
+                        Err(_) => return None,
+                    }
                 }
             };
             for event in events {
@@ -283,6 +320,14 @@ pub fn load(
         out.days.insert(day, meetings);
     }
     Some(out)
+}
+
+fn graph_error(error: careerbrew_sources::SourceError) -> String {
+    if error.class == "ReconnectNeeded" {
+        "Reconnect Outlook: run `careerbrew connect outlook` in your terminal".into()
+    } else {
+        format!("graph: {}", error.class)
+    }
 }
 
 #[cfg(test)]

@@ -143,6 +143,29 @@ const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topi
 /// No goal, so no study block fills the free time.
 const NO_GOAL: &str = "queue: []\n";
 
+fn with_recorded_calendar(case: Case) -> Case {
+    case.file(
+        "http/graph.microsoft.com/v1.0_me_calendarView.json",
+        r#"{"value":[{"id":"test-event","subject":"Synthetic calendar review",
+                    "start":{"dateTime":"2026-11-20T14:30:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"},
+                    {"id":"test-free","subject":"Synthetic free time",
+                    "start":{"dateTime":"2026-11-20T15:00:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:30:00.0000000"},"showAs":"free"}]}"#,
+    )
+    .env("SYNTHETIC_OUTLOOK", "synthetic")
+}
+
+fn outlook_device_case() -> Case {
+    with_recorded_calendar(case("outlook-device", Want::Same))
+        .file("work/connectors.yaml", "connectors:\n- {kind: outlook, auth: device, client_id: synthetic-client, token: 'env:SYNTHETIC_OUTLOOK'}\n")
+        .file("work/outlook-auth.json", "{\"reconnect\": false}\n")
+        .file(
+            "http/login.microsoftonline.com/organizations_oauth2_v2.0_token.json",
+            r#"{"access_token":"synthetic-outlook","expires_in":3600}"#,
+        )
+}
+
 fn cases() -> Vec<Case> {
     use Want::{NowPython, Python, Same};
     let team = |case: Case| {
@@ -245,18 +268,9 @@ fn cases() -> Vec<Case> {
                     "- {id: t002, title: Sync queue follow-up, impact: 3, urgency: 3, estimate_h: 1}\n",
                 ),
             ),
-        case("outlook-recorded", Same)
-            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))
-            .file(
-                "http/graph.microsoft.com/v1.0_me_calendarView.json",
-                r#"{"value":[{"id":"test-event","subject":"Synthetic calendar review",
-                    "start":{"dateTime":"2026-11-20T14:30:00.0000000"},
-                    "end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"},
-                    {"id":"test-free","subject":"Synthetic free time",
-                    "start":{"dateTime":"2026-11-20T15:00:00.0000000"},
-                    "end":{"dateTime":"2026-11-20T15:30:00.0000000"},"showAs":"free"}]}"#,
-            )
-            .env("SYNTHETIC_OUTLOOK", "synthetic"),
+        with_recorded_calendar(case("outlook-recorded", Same)
+            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))),
+        outlook_device_case(),
         // A source with no token value still hands over for Python's error.
         case("outlook-source", Python)
             .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n")),
@@ -778,6 +792,26 @@ fn an_open_ask_stays_native() {
     check(&asked_case, &["/api/focus", "/api/focus/now"]);
 }
 
+fn outlook_refresh_clears_the_saved_reconnect_flag() {
+    let case = outlook_device_case().file("work/outlook-auth.json", r#"{"reconnect": true}"#);
+    let dir = tempfile::tempdir().unwrap();
+    let (ours, theirs) = (dir.path().join("native"), dir.path().join("python"));
+    make(&case, &ours);
+    make(&case, &theirs);
+    let state = front(&vars(&case, &ours));
+    let expected = python(VIEWS, &vars(&case, &theirs), &[TODAY]);
+    let (_, actual) = get(&state, TODAY).expect("the device refresh stays native");
+    assert_eq!(expected, [actual]);
+    let receipt = |root: &Path| {
+        serde_json::from_str::<serde_json::Value>(
+            &fs::read_to_string(root.join("data/work/outlook-auth.json")).unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(receipt(&ours), receipt(&theirs));
+    assert_eq!(receipt(&ours)["reconnect"], false);
+}
+
 /// One test: the views read the data folder from the process environment.
 #[test]
 fn the_planner_views_answer_as_python_or_hand_over() {
@@ -796,6 +830,7 @@ fn the_planner_views_answer_as_python_or_hand_over() {
     for case in today_cases() {
         check(&case, &[TODAY]);
     }
+    outlook_refresh_clears_the_saved_reconnect_flag();
     day_plan_rows_match_python();
     today_hand_overs_write_nothing();
     an_open_ask_stays_native();

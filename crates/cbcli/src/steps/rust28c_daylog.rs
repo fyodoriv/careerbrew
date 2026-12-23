@@ -249,7 +249,7 @@ fn save<T>(
                             | "jobs/strategy.json"
                             | "out/strategy.md"
                     )))
-            || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml"))
+            || (today.remote_calendars && matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json"))
             || also(rel)
             // The empty lists `careerbrew init` writes.
             || crate::steps::rust15::initial_list_ok(root, rel)
