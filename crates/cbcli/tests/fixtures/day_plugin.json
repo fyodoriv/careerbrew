@@ -679,6 +679,83 @@
   },
   {
    "args": [
+    "start"
+   ],
+   "code": 0,
+   "events": [
+    {
+     "checkouts": 1,
+     "event": "workday.start",
+     "signin": "no-probe",
+     "traps": 4
+    },
+    {
+     "event": "work.session",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\nwork_checkouts: []\n",
+    "work/sessions.json": "{\"sessions\": [{\"project\": \"Sample\", \"day\": \"2026-11-04\", \"started\": \"2026-11-04T09:00:00+00:00\", \"ended\": \"\", \"handoff\": \"Next: the review.\", \"handoff_link\": \"\", \"handoff_id\": \"\", \"id\": \"sess-done\", \"handoff_at\": \"2026-11-04T16:00:00+00:00\"}, {\"project\": \"Sample\", \"day\": \"2026-11-04\", \"started\": \"2026-11-04T09:00:00+00:00\", \"ended\": \"\", \"handoff\": \"\", \"handoff_link\": \"\", \"handoff_id\": \"\", \"id\": \"sess-open\"}], \"claims\": []}"
+   },
+   "name": "start-old-session",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "  plugin:demo  not touched: no upstream\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  warn  python3 ~/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  plan-steps 1 missing legacy step(s): move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in: no probe set for /demo-mail (careerbrew config set work_signin_probe '<command>')\n  sessions: 1 from an earlier day archived with their handoff; 1 still open from an earlier day (listed as stale, not counted against work_session_cap)\nwork day start: 1 checkout(s), 0 fast-forwarded, 1 not touched; 4 shell trap(s); sign-in no probe; 0 question(s)\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [],\n  \"start\": {\n    \"at\": \"2026-11-05T09:40:00+00:00\",\n    \"handoff\": {\n      \"from\": \"\",\n      \"items\": []\n    },\n    \"preflight\": [\n      {\n        \"check\": \"shell\",\n        \"ok\": true,\n        \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\",\n        \"status\": \"ok\",\n        \"value\": \"sh\"\n      },\n      {\n        \"check\": \"sed\",\n        \"ok\": true,\n        \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\",\n        \"status\": \"warn\",\n        \"value\": \"GNU\"\n      },\n      {\n        \"check\": \"bash\",\n        \"ok\": true,\n        \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\",\n        \"value\": \"5\"\n      },\n      {\n        \"check\": \"python3\",\n        \"ok\": true,\n        \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\",\n        \"status\": \"warn\",\n        \"value\": \"~/bin/python3\"\n      },\n      {\n        \"check\": \"push guard\",\n        \"ok\": true,\n        \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\",\n        \"status\": \"warn\",\n        \"value\": \"on\"\n      },\n      {\n        \"check\": \"installed-command\",\n        \"ok\": true,\n        \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\",\n        \"value\": \"ready\"\n      },\n      {\n        \"check\": \"command-paths\",\n        \"ok\": true,\n        \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\",\n        \"value\": \"0 missing path(s)\"\n      },\n      {\n        \"check\": \"plan-steps\",\n        \"ok\": false,\n        \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\",\n        \"value\": \"1 missing legacy step(s)\"\n      },\n      {\n        \"check\": \"step-files\",\n        \"ok\": true,\n        \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\",\n        \"value\": \"0 unresolved step(s)\"\n      },\n      {\n        \"check\": \"goal and cron\",\n        \"ok\": true,\n        \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\",\n        \"value\": \"goal hook unknown; 0 active session cron(s)\"\n      }\n    ],\n    \"refresh\": [\n      {\n        \"after\": \"1d68c0025b7b\",\n        \"before\": \"1d68c0025b7b\",\n        \"behind\": 0,\n        \"duplicate_of\": \"\",\n        \"for\": [\n          \"plugin:demo\",\n          \"step:/demo-mail\",\n          \"step:/demo-notes\"\n        ],\n        \"path\": \"~/src\",\n        \"status\": \"no upstream\"\n      }\n    ],\n    \"signin\": {\n      \"status\": \"no probe\",\n      \"steps\": [\n        \"/demo-mail\"\n      ],\n      \"why\": \"set work_signin_probe to check sign-in before stage 1\"\n    }\n  }\n}",
+    "settings.yaml": "timezone: Etc/UTC\nwork_checkouts: []\n",
+    "work/sessions.json": "{\n  \"claims\": [],\n  \"sessions\": [\n    {\n      \"day\": \"2026-11-04\",\n      \"ended\": \"2026-11-05T09:40:00+00:00\",\n      \"handoff\": \"Next: the review.\",\n      \"handoff_at\": \"2026-11-04T16:00:00+00:00\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-done\",\n      \"project\": \"Sample\",\n      \"started\": \"2026-11-04T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-11-04\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-open\",\n      \"project\": \"Sample\",\n      \"started\": \"2026-11-04T09:00:00+00:00\"\n    }\n  ]\n}"
+   }
+  },
+  {
+   "args": [
+    "start",
+    "--json"
+   ],
+   "code": 0,
+   "events": [
+    {
+     "checkouts": 1,
+     "event": "workday.start",
+     "signin": "no-probe",
+     "traps": 4
+    },
+    {
+     "event": "work.session",
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\nwork_checkouts: []\n",
+    "work/sessions.json": "{\"sessions\": [{\"project\": \"Sample\", \"day\": \"2026-11-04\", \"started\": \"2026-11-04T09:00:00+00:00\", \"ended\": \"\", \"handoff\": \"Next: the review.\", \"handoff_link\": \"\", \"handoff_id\": \"\", \"id\": \"sess-done\", \"handoff_at\": \"2026-11-04T16:00:00+00:00\"}, {\"project\": \"Sample\", \"day\": \"2026-11-04\", \"started\": \"2026-11-04T09:00:00+00:00\", \"ended\": \"\", \"handoff\": \"\", \"handoff_link\": \"\", \"handoff_id\": \"\", \"id\": \"sess-open\"}], \"claims\": []}"
+   },
+   "name": "start-json-old-session",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "{\"at\": \"2026-11-05T09:40:00+00:00\", \"refresh\": [{\"path\": \"plugin:demo\", \"status\": \"no upstream\", \"before\": \"1d68c0025b7b\", \"after\": \"1d68c0025b7b\", \"behind\": 0, \"for\": [\"plugin:demo\", \"step:/demo-mail\", \"step:/demo-notes\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"sh\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"5\", \"ok\": true, \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\"}, {\"check\": \"python3\", \"value\": \"~/bin/python3\", \"ok\": true, \"status\": \"warn\", \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": false, \"value\": \"1 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"no probe\", \"steps\": [\"/demo-mail\"], \"why\": \"set work_signin_probe to check sign-in before stage 1\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": [], \"sessions\": {\"ended\": [\"sess-done\"], \"stale\": [\"sess-open\"]}}\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [],\n  \"start\": {\n    \"at\": \"2026-11-05T09:40:00+00:00\",\n    \"handoff\": {\n      \"from\": \"\",\n      \"items\": []\n    },\n    \"preflight\": [\n      {\n        \"check\": \"shell\",\n        \"ok\": true,\n        \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\",\n        \"status\": \"ok\",\n        \"value\": \"sh\"\n      },\n      {\n        \"check\": \"sed\",\n        \"ok\": true,\n        \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\",\n        \"status\": \"warn\",\n        \"value\": \"GNU\"\n      },\n      {\n        \"check\": \"bash\",\n        \"ok\": true,\n        \"safe\": \"bash 4 or later: `declare -A` and `mapfile` work\",\n        \"value\": \"5\"\n      },\n      {\n        \"check\": \"python3\",\n        \"ok\": true,\n        \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\",\n        \"status\": \"warn\",\n        \"value\": \"~/bin/python3\"\n      },\n      {\n        \"check\": \"push guard\",\n        \"ok\": true,\n        \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\",\n        \"status\": \"warn\",\n        \"value\": \"on\"\n      },\n      {\n        \"check\": \"installed-command\",\n        \"ok\": true,\n        \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\",\n        \"value\": \"ready\"\n      },\n      {\n        \"check\": \"command-paths\",\n        \"ok\": true,\n        \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\",\n        \"value\": \"0 missing path(s)\"\n      },\n      {\n        \"check\": \"plan-steps\",\n        \"ok\": false,\n        \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\",\n        \"value\": \"1 missing legacy step(s)\"\n      },\n      {\n        \"check\": \"step-files\",\n        \"ok\": true,\n        \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\",\n        \"value\": \"0 unresolved step(s)\"\n      },\n      {\n        \"check\": \"goal and cron\",\n        \"ok\": true,\n        \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\",\n        \"value\": \"goal hook unknown; 0 active session cron(s)\"\n      }\n    ],\n    \"refresh\": [\n      {\n        \"after\": \"1d68c0025b7b\",\n        \"before\": \"1d68c0025b7b\",\n        \"behind\": 0,\n        \"duplicate_of\": \"\",\n        \"for\": [\n          \"plugin:demo\",\n          \"step:/demo-mail\",\n          \"step:/demo-notes\"\n        ],\n        \"path\": \"~/src\",\n        \"status\": \"no upstream\"\n      }\n    ],\n    \"signin\": {\n      \"status\": \"no probe\",\n      \"steps\": [\n        \"/demo-mail\"\n      ],\n      \"why\": \"set work_signin_probe to check sign-in before stage 1\"\n    }\n  }\n}",
+    "settings.yaml": "timezone: Etc/UTC\nwork_checkouts: []\n",
+    "work/sessions.json": "{\n  \"claims\": [],\n  \"sessions\": [\n    {\n      \"day\": \"2026-11-04\",\n      \"ended\": \"2026-11-05T09:40:00+00:00\",\n      \"handoff\": \"Next: the review.\",\n      \"handoff_at\": \"2026-11-04T16:00:00+00:00\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-done\",\n      \"project\": \"Sample\",\n      \"started\": \"2026-11-04T09:00:00+00:00\"\n    },\n    {\n      \"day\": \"2026-11-04\",\n      \"ended\": \"\",\n      \"handoff\": \"\",\n      \"handoff_id\": \"\",\n      \"handoff_link\": \"\",\n      \"id\": \"sess-open\",\n      \"project\": \"Sample\",\n      \"started\": \"2026-11-04T09:00:00+00:00\"\n    }\n  ]\n}"
+   }
+  },
+  {
+   "args": [
     "suggest",
     "--plugin",
     "demo",

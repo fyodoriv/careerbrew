@@ -1709,20 +1709,6 @@ fn question_j(q: &Value) -> Option<J> {
     Some(J::M(pairs))
 }
 
-/// Whether an open session record is left from an earlier day; None when the
-/// store cannot be read (Python then reports it).
-fn earlier_day_session(root: &Path) -> Option<bool> {
-    let state = careerbrew_sessions::sessions::load(root).ok()?;
-    let day = careerbrew_workday::today();
-    Some(
-        state["sessions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|session| careerbrew_sessions::sessions::session_state(session, day) == "stale"),
-    )
-}
-
 /// The plain `day start`, with or without `--json`.
 pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_workday::questions;
@@ -1732,14 +1718,15 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     let json = args.flag("json");
     let root = ctx.root.as_path();
-    // Python's `work.sessions.sweep` archives or lists an earlier-day session record (issue #47).
-    if earlier_day_session(root) != Some(false) {
-        return None;
-    }
+    // The sweep after the start reads these two. A store it cannot read
+    // refuses here, before the first write.
+    careerbrew_sessions::sessions::load(root).ok()?;
+    careerbrew_sessions::agents::runs(root).ok()?;
     let plan = plan_with(
         ctx,
         Opts {
             started: true,
+            sessions: true,
             ..Opts::default()
         },
     )?;
@@ -1940,6 +1927,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx,
         Opts {
             started: true,
+            sessions: true,
             ..Opts::default()
         },
     );
@@ -2037,6 +2025,26 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
     .ok()?;
 
+    // `work.sessions.sweep` (issue #47); the saved record has no `sessions`.
+    let (ended, stale) = careerbrew_sessions::sessions::sweep(root).ok()?;
+    if !ended.is_empty() || !stale.is_empty() {
+        careerbrew_workday::emit(
+            root,
+            "work.session",
+            serde_json::json!({
+                "action": "sweep",
+                "status": "ok",
+                "ended": ended.len(),
+                "stale": stale.len(),
+            }),
+        )
+        .ok()?;
+        record.push((
+            "sessions",
+            J::M(vec![("ended", names(&ended)), ("stale", names(&stale))]),
+        ));
+    }
+
     // `cmd_day_start`: a folder name may name the company.
     let got = if hidden {
         rest::redact(&J::M(record), &labels)
@@ -2119,6 +2127,13 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             say(&format!(
                 "  sign-in: no probe set for {} (careerbrew config set work_signin_probe '<command>')",
                 steps.join(", ")
+            ));
+        }
+        if jf(&got, "sessions").is_some() {
+            say(&format!(
+                "  sessions: {} from an earlier day archived with their handoff; {} still open from an earlier day (listed as stale, not counted against work_session_cap)",
+                ended.len(),
+                stale.len()
             ));
         }
         say_handoff(jf(&got, "handoff")?, &mut say);

@@ -9,6 +9,7 @@ use std::process::Command;
 
 const EVENTS: &[&str] = &[
     "day.inbox.suggest",
+    "work.session",
     "workday.start",
     "workday.end",
     "report.write",

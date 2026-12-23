@@ -988,6 +988,18 @@ fn plugin_file(rel: &str) -> bool {
 
 /// The files only `day start` reads beyond the plan home: projects, the
 /// machine record and the dated handoffs (`rust28b_day.rs` checks them).
+fn session_file_ok(rel: &str) -> bool {
+    matches!(
+        rel,
+        "work/sessions.json"
+            | "work/.sessions.json.lock"
+            | "work/agents/events.jsonl"
+            | "work/agents/.lock"
+            | "day/loops.json"
+            | "day/.loops.json.lock"
+    )
+}
+
 fn start_file_ok(rel: &str) -> bool {
     if matches!(
         rel,
@@ -1280,6 +1292,8 @@ pub(super) struct Opts {
     /// what the start wrote (its record, settings, sign-in question and
     /// handoffs).
     pub(super) daily: bool,
+    /// The folder may hold the files `session_file_ok` names.
+    pub(super) sessions: bool,
 }
 
 impl Opts {
@@ -1304,6 +1318,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
+            || (opts.sessions && session_file_ok(rel))
             || plugin_file(rel)
     })?;
     let installed = plan_plugins(ctx)?;

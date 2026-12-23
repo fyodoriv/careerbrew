@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = "3efe58ea1e5fe4496008083a61e96b90eed124d4"
-EVENTS = ("day.inbox.suggest", "workday.start", "workday.end", "report.write", "cli.error")
+EVENTS = ("day.inbox.suggest", "work.session", "workday.start", "workday.end", "report.write", "cli.error")
 FIELDS = ("event", "status", "source_kind", "checkouts", "traps", "signin", "command")
 NOW = "2026-11-05T09:40:00+00:00"
 DAY = NOW[:10]
@@ -125,6 +125,15 @@ def inputs():
     }
     first.append(case("check-long-running", ["check"], long_home))
     first.append(case("check-json-long-running", ["check", "--json"], long_home))
+    # Two sessions of the day before: one wrote its handoff, one did not.
+    day_before = {"project": "Sample", "day": "2026-11-04", "started": "2026-11-04T09:00:00+00:00", "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""}
+    sessions = [
+        {**day_before, "id": "sess-done", "handoff": "Next: the review.", "handoff_at": "2026-11-04T16:00:00+00:00"},
+        {**day_before, "id": "sess-open"},
+    ]
+    swept = {**home, "work/sessions.json": json.dumps({"sessions": sessions, "claims": []})}
+    first.append(case("start-old-session", ["start"], swept))
+    first.append(case("start-json-old-session", ["start", "--json"], swept))
     seeded = {**home, "day/suggestions.jsonl": rows}
     first.append(case("suggest-again", suggest, seeded))
     return first
