@@ -1072,11 +1072,23 @@ pub fn expired_items(items: &[Canon]) -> R<Vec<Canon>> {
         .collect()
 }
 
+/// The open items and their groups over `every`, so a caller can build the
+/// view before it saves them.
+pub fn open_view(
+    store: &Store,
+    root: &Path,
+    every: &[Canon],
+    now: DateTime<Utc>,
+) -> R<(Vec<Canon>, Vec<Canon>)> {
+    let items = open_of(store, root, every, now)?;
+    let grouped = groups(&items)?;
+    Ok((items, grouped))
+}
+
 /// `inbox.view()`: open items, their groups, and the expired suggestions.
 pub fn view(store: &Store, root: &Path, now: DateTime<Utc>) -> R<Canon> {
     let every = load(store, root)?.1;
-    let items = open_of(store, root, &every, now)?;
-    let grouped = groups(&items)?;
+    let (items, grouped) = open_view(store, root, &every, now)?;
     Ok(map(vec![
         ("inbox", Canon::List(items)),
         ("groups", Canon::List(grouped)),
