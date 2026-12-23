@@ -281,11 +281,13 @@ fn day_start_update_only_isolates_agentbrew_environment() {
         let stdout = String::from_utf8(result.stdout).unwrap();
         assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
         let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
-        assert_eq!(
-            rows["repairs"][3],
-            serde_json::json!({"check": "agent commands", "ok": true}),
-            "{name}"
-        );
+        for (at, check) in [(1, "native program"), (5, "agent commands")] {
+            assert_eq!(
+                rows["repairs"][at],
+                serde_json::json!({"check": check, "ok": true}),
+                "{name}"
+            );
+        }
     }
 }
 
@@ -875,6 +877,68 @@ fn connector_repair_error_is_served_with_a_plugin() {
     }
 }
 
+/// The refresh puts a new file over the running program, then carries on. A
+/// failed build leaves the day usable and is not a recent success.
+#[test]
+fn day_start_update_only_survives_a_new_program_and_retries_a_failed_build() {
+    strict(NOW);
+    for (id, code) in [("rust28b-own-file", 0), ("rust28b-failed-build", 1)] {
+        let h = start_home(id, &[ZONE, PLAIN], "current", "0", false);
+        let build = format!(
+            "#!/bin/sh\n[ \"$1\" = scripts/build-native.sh ] || exit 0\n[ \"$2\" != --check ] || exit 1\ncp /bin/sh \"$PROGRAM.new\" && mv -f \"$PROGRAM.new\" \"$PROGRAM\"\nexit {code}\n"
+        );
+        std::fs::write(h._dir.path().join("fake-bin/bash"), build).unwrap();
+        restore(&h);
+        // A child process copies the program, so no test thread holds it open
+        // for writing when it starts.
+        let program = h._dir.path().join("careerbrew-native");
+        let copied = std::process::Command::new("cp")
+            .arg(BIN)
+            .arg(&program)
+            .status()
+            .unwrap();
+        assert!(copied.success());
+        let mut cmd = std::process::Command::new(&program);
+        base(&mut cmd, &h);
+        cmd.env("PROGRAM", &program)
+            .args(["day", "start", "--update-only", "--json"]);
+        let result = cmd.current_dir(h._dir.path()).output().unwrap();
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert_eq!(result.status.code(), Some(0), "{id}: {stdout}{stderr}");
+        assert!(stderr.contains("native program: building"), "{stderr}");
+        let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        let checks: Vec<&str> = rows["repairs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["check"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            checks,
+            [
+                "dependencies",
+                "native program",
+                "web pages",
+                "launcher",
+                "plugins"
+            ],
+            "{id}"
+        );
+        assert_eq!(rows["repairs"][1]["ok"], code == 0, "{id}");
+        assert_eq!(
+            std::fs::metadata(&program).unwrap().len(),
+            std::fs::metadata("/bin/sh").unwrap().len(),
+            "{id}: the file was replaced while the program ran"
+        );
+        assert_eq!(
+            h.data.join("work/update-success.json").exists(),
+            code == 0,
+            "{id}"
+        );
+    }
+}
+
 #[test]
 fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     strict(NOW);
@@ -904,6 +968,8 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
         json(),
         serde_json::json!([
             {"check":"dependencies","ok":true},
+            {"check":"native program","ok":true},
+            {"check":"web pages","ok":true},
             {"check":"launcher","ok":true},
             {"check":"plugins","ok":true},
             {"check":"agent commands","ok":false,"detail":"exit code 1\nMemory sync skipped"}
@@ -911,7 +977,9 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
     );
     assert_eq!(
         std::fs::read_to_string(h.home.join("seen")).unwrap(),
-        "uv\nbash\nuv\nagentbrew\n"
+        // bash: the pages check before the cached success, each build's check
+        // and run, then the launcher.
+        "bash\nuv\nbash\nbash\nbash\nbash\nbash\nuv\nagentbrew\n"
     );
 
     std::fs::remove_file(h._dir.path().join("launcher-bin/careerbrew")).unwrap();
@@ -919,6 +987,8 @@ fn update_only_keeps_the_detail_on_just_the_failed_repair() {
         json(),
         serde_json::json!([
             {"check":"dependencies","ok":true},
+            {"check":"native program","ok":true},
+            {"check":"web pages","ok":true},
             {"check":"launcher","ok":false,"detail":"exit code 0\nlauncher not ready"}
         ])
     );

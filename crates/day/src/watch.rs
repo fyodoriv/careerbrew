@@ -4,7 +4,7 @@
 use crate::{results, value_error, Result};
 use careerbrew_feed::{emit, read_json, write_json};
 use careerbrew_vault::{canon::Canon, lock::with_exact_lock};
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -45,6 +45,35 @@ fn elapsed(time: NaiveDateTime, at: &str) -> Result<chrono::Duration> {
         .parse::<NaiveDateTime>()
         .map_err(|_| value_error("invalid watch cursor"))?;
     Ok(time - last)
+}
+
+/// `watch.MAX_INTERVAL`: the longest back-off, in seconds.
+const MAX_INTERVAL: u64 = 1800;
+
+/// `watch.loop`: the wait after a turn. New rows return to `base`; a quiet
+/// turn doubles the last wait, up to `MAX_INTERVAL`.
+pub fn next_wait(base: u64, wait: u64, added: u64) -> u64 {
+    if added > 0 {
+        base
+    } else {
+        MAX_INTERVAL.min(wait.saturating_mul(2))
+    }
+}
+
+/// `watch._in_work_hours`: from 30 minutes before `start` to 30 minutes
+/// after `end` (`HH:MM`). None for a time Python would refuse.
+pub fn in_work_hours(now: NaiveDateTime, start: &str, end: &str, weekends: bool) -> Option<bool> {
+    // Monday to Friday, not the `work_days` setting: Python's answer (#819).
+    if now.weekday().num_days_from_monday() >= 5 && !weekends {
+        return Some(false);
+    }
+    let at = |text: &str| {
+        let (h, m) = text.split_once(':')?;
+        let time = NaiveTime::from_hms_opt(h.parse().ok()?, m.parse().ok()?, 0)?;
+        Some(now.date().and_time(time))
+    };
+    let margin = chrono::Duration::minutes(30);
+    Some(at(start)? - margin <= now && now <= at(end)? + margin)
 }
 
 pub fn state(root: &Path) -> Result<Value> {

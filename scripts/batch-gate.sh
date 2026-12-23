@@ -61,8 +61,14 @@ gate_file() {
   return 1
 }
 
-if command -v heavy-run >/dev/null 2>&1; then heavy=(heavy-run); else
-  echo "batch-gate: heavy-run is not on PATH, so the gates run without the Mac-wide lock" >&2; heavy=()
+if command -v heavy-run >/dev/null 2>&1; then
+  heavy=(heavy-run) heavy_browser=(heavy-run)
+  # A run that starts browser stories queues as a browser run when heavy-run knows the flag
+  # (heavy_run_browser_slots, dotfiles #887): the full gates, and a solo check that has stories.
+  heavy_usage="$(heavy-run 2>&1 || true)"
+  [[ "$heavy_usage" == *--browser* ]] && heavy_browser=(heavy-run --browser)
+else
+  echo "batch-gate: heavy-run is not on PATH, so the gates run without the Mac-wide lock" >&2; heavy=() heavy_browser=()
 fi
 export CAREERBREW_E2E_PORT="${BATCH_GATE_E2E_PORT:-8897}"
 git_s=(git -c user.name=batch-gate -c user.email=batch-gate@localhost -c commit.gpgsign=false -c core.hooksPath=/dev/null)
@@ -150,8 +156,10 @@ setup_if_needed() {
 for i in "${!prs[@]}"; do
   n="${prs[$i]}" log="$logdir/solo-$n.log"
   echo "batch-gate: solo #$n: check.sh fast + stories: ${stories[$i]:-none}" >&2
+  solo_heavy=(${heavy[@]+"${heavy[@]}"})
+  [ -z "${stories[$i]:-}" ] || solo_heavy=(${heavy_browser[@]+"${heavy_browser[@]}"})
   if ! { git -C "$wt" checkout -q -f --detach "${shas[$i]}" && setup_if_needed "$log" &&
-         (cd "$wt" && ${heavy[@]+"${heavy[@]}"} bash -c 'scripts/check.sh fast && for s in "$@"; do [ ! -f "$s" ] || bash "$s" || exit 1; done' solo ${stories[$i]}); } >> "$log" 2>&1; then
+         (cd "$wt" && ${solo_heavy[@]+"${solo_heavy[@]}"} bash -c 'scripts/check.sh fast && for s in "$@"; do [ ! -f "$s" ] || bash "$s" || exit 1; done' solo ${stories[$i]}); } >> "$log" 2>&1; then
     summary "failed: #$n fails its own fast gate or e2e stories alone, so nothing merged; it goes back to its worker ($log)"; exit 1
   fi
 done
@@ -176,7 +184,7 @@ gate_set() {
   done
   echo "batch-gate: full gate on main + #${label%-} ($log)" >&2
   setup_if_needed "$log" || return 1
-  (cd "$wt" && ${heavy[@]+"${heavy[@]}"} scripts/check.sh) >> "$log" 2>&1
+  (cd "$wt" && ${heavy_browser[@]+"${heavy_browser[@]}"} scripts/check.sh) >> "$log" 2>&1
 }
 
 all=("${!prs[@]}")
@@ -215,7 +223,7 @@ fi
 main_gate() {
   local log="$logdir/main-gate.log"
   if git fetch -q "$remote" main >> "$log" 2>&1 && git -C "$wt" checkout -q -f --detach "$remote/main" >> "$log" 2>&1 &&
-     setup_if_needed "$log" && (cd "$wt" && ${heavy[@]+"${heavy[@]}"} scripts/check.sh) >> "$log" 2>&1; then
+     setup_if_needed "$log" && (cd "$wt" && ${heavy_browser[@]+"${heavy_browser[@]}"} scripts/check.sh) >> "$log" 2>&1; then
     verdict="main gate passed ($log)"
   else
     verdict="MAIN GATE FAILED: fix main first ($log)"

@@ -233,6 +233,7 @@ fn native_readiness_requires_the_expected_front_and_handler() {
     for port in [8799, 8798] {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
+        fs::write(dir.join(".synthetic.careerbrew-test-owner"), "").unwrap();
         let front = dir.join("front.py");
         fs::write(
             &front,
@@ -280,5 +281,48 @@ print(json.dumps(result),file=sys.stderr)"#,
             assert!(out.is_empty());
             assert!(!dir.join("handler-checked").exists());
         }
+    }
+}
+
+#[test]
+fn web_seed_refuses_an_unmarked_home_before_any_write() {
+    for entry in ["python", "native", "next-step", "shell"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let records = dir.join("synthetic");
+        fs::create_dir(&records).unwrap();
+        fs::write(records.join("sentinel"), "unchanged").unwrap();
+        let mut cmd = if entry == "shell" {
+            let mut shell = command(dir, "/bin/bash");
+            shell.arg(root().join("tests/e2e/web-seed-and-serve.sh"));
+            shell
+        } else {
+            let mut seed = python(dir);
+            seed.args(["-I", "-B"])
+                .arg(root().join("tests/e2e/web_seed.py"));
+            if entry == "native" {
+                seed.args(["--serve-native", "8799"]);
+            } else if entry == "next-step" {
+                seed.env("CAREERBREW_NEXT_STEP_DAY", "2026-10-19")
+                    .arg("--next-step");
+            } else {
+                seed.arg(root().join("tests/fixtures"));
+            }
+            seed
+        };
+        let (_, err) = run(
+            cmd.env("CAREERBREW_CLIENT_HOME", dir.join("client"))
+                .env("CAREERBREW_TEST_OWNER", "1"),
+            15,
+            2,
+        );
+        assert!(err.contains("web seed requires a test home"), "{entry}");
+        assert!(!dir.join("client").exists());
+        assert!(!dir.join(".synthetic.careerbrew-test-owner").exists());
+        assert_eq!(fs::read_dir(&records).unwrap().count(), 1);
+        assert_eq!(
+            fs::read_to_string(records.join("sentinel")).unwrap(),
+            "unchanged"
+        );
     }
 }

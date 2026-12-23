@@ -326,6 +326,8 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         }
     }
 
+    rows.extend(machine_facts::native_problem());
+
     let mut checks_rows = Vec::new();
     for row in &rows {
         checks_rows.push(CheckRow {
@@ -345,6 +347,8 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
         terms: &terms,
     };
     finish_checks(ctx, &checks, &checks_rows, pages, &kept, &root_text)
+        .ok()
+        .flatten()
 }
 
 /// One row of a checks run: its label, whether it passed, and its fix.
@@ -375,7 +379,7 @@ pub(super) fn finish_checks(
     pages: bool,
     kept: &[super::unowned::Summary],
     root_text: &str,
-) -> Option<Outcome> {
+) -> std::io::Result<Option<Outcome>> {
     let reports = reports_folder(ctx);
     let mut lines = String::new();
     let (mut done, mut blockers, mut next) = (Vec::new(), Vec::new(), Vec::new());
@@ -440,13 +444,13 @@ pub(super) fn finish_checks(
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
     );
     if !pages {
-        return ok(printable(say_lines(&lines, checks.terms))?, code);
+        return Ok(printable(say_lines(&lines, checks.terms)).and_then(|text| ok(text, code)));
     }
     let now = careerbrew_feed::now();
     let at = now.format("%Y-%m-%dT%H:%M:%S%:z").to_string();
     let digits: String = at[..19].chars().filter(char::is_ascii_digit).collect();
     if digits.len() != 14 {
-        return None;
+        return Ok(None);
     }
     let seq = 1 + kept.iter().map(|s| s.seq).max().unwrap_or(0).max(0);
     // `report._new_id`: a second page in the same second takes its seq.
@@ -464,7 +468,7 @@ pub(super) fn finish_checks(
     };
     let page_path = format!("{root_text}/out/reports/{id}.html");
     let status = if bad > 0 { "blocked" } else { "ok" };
-    let stdout = printable(say_lines(
+    let Some(stdout) = printable(say_lines(
         &format!(
             "page: {page_path}\n{}: {status}: {headline}; {} done, {bad} blocker(s), {} next action(s); next: {} (agents: careerbrew report latest --json)\n",
             checks.run,
@@ -473,7 +477,7 @@ pub(super) fn finish_checks(
             next[0].command
         ),
         checks.terms,
-    ))?;
+    )) else { return Ok(None); };
     let run = Run {
         at,
         id,
@@ -491,11 +495,11 @@ pub(super) fn finish_checks(
     );
     let html = page(&run, &when, checks);
     let data = summary(&run, &page_path, seq, checks);
-    std::fs::create_dir_all(&reports).ok()?;
-    std::fs::write(reports.join(format!("{}.html", run.id)), &html).ok()?;
-    std::fs::write(reports.join(format!("{}.json", run.id)), &data).ok()?;
-    std::fs::write(reports.join("latest.html"), &html).ok()?;
-    std::fs::write(reports.join("latest.json"), &data).ok()?;
+    std::fs::create_dir_all(&reports)?;
+    std::fs::write(reports.join(format!("{}.html", run.id)), &html)?;
+    std::fs::write(reports.join(format!("{}.json", run.id)), &data)?;
+    std::fs::write(reports.join("latest.html"), &html)?;
+    std::fs::write(reports.join("latest.json"), &data)?;
     // `report._prune`: the new page is the newest of its run; older ones
     // past the newest twenty go.
     for old in kept
@@ -519,5 +523,5 @@ pub(super) fn finish_checks(
             ("next", canon_int(run.next.len())),
         ],
     );
-    ok(stdout, code)
+    Ok(ok(stdout, code))
 }

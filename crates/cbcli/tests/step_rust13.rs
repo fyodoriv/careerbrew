@@ -774,7 +774,7 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
     strict(NOW);
     let grouped = r#"{"items": [{"id": "goal-c0a5abd6", "type": "proposal", "kind": "goal", "status": "open", "group": "grp-1", "data": {}}]}"#;
     let cases: [(&'static str, Vec<(&'static str, &'static str)>); 5] = [
-        // An open task: task and competency candidates stay Python.
+        // A hand-written task list: Python's reader decides what it holds.
         (
             "inbox-task",
             vec![

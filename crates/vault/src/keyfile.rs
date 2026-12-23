@@ -7,9 +7,9 @@
 
 use std::ffi::{CStr, CString, OsStr, OsString};
 use std::fs::OpenOptions;
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -59,6 +59,42 @@ impl From<std::io::Error> for KeyError {
     fn from(e: std::io::Error) -> Self {
         KeyError::Io(e)
     }
+}
+
+/// Follow links only to detect existing sealed data. A scan error must
+/// never authorize a new key. Directory identity breaks cycles and also
+/// prevents scanning the same linked tree under several names.
+pub(crate) fn has_sealed_data(root: &Path) -> bool {
+    scan(root).unwrap_or(true)
+}
+
+fn scan(root: &Path) -> std::io::Result<bool> {
+    let mut pending = vec![root.to_path_buf()];
+    let mut seen = std::collections::HashSet::new();
+    while let Some(path) = pending.pop() {
+        let meta = match std::fs::metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == ErrorKind::NotFound || e.raw_os_error() == Some(libc::ELOOP) => {
+                continue
+            }
+            Err(e) => return Err(e),
+        };
+        if !seen.insert((meta.dev(), meta.ino())) {
+            continue;
+        }
+        if meta.is_dir() {
+            for child in std::fs::read_dir(path)? {
+                pending.push(child?.path());
+            }
+        } else if meta.is_file() && meta.len() >= crate::MAGIC.len() as u64 {
+            let mut prefix = [0; crate::MAGIC.len()];
+            std::fs::File::open(path)?.read_exact(&mut prefix)?;
+            if prefix.as_slice() == crate::MAGIC {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
 }
 
 /// Facts the Python provider reads from the process; supplied by the caller.

@@ -7,7 +7,6 @@ import subprocess
 import sys
 import threading
 import time
-from pathlib import Path
 
 import pytest
 
@@ -156,12 +155,11 @@ if release.exists(): marker.touch()
     gh.write_text(f"#!/bin/sh\nexec {command}\n")
     gh.chmod(0o700)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    script = Path(__file__).resolve().parents[2] / "scripts/review-github-inventory.py"
     outcome = []
 
     def run():
         try:
-            review_cycle._inventory(shlex.join([sys.executable, str(script), "example/review-demo"]), 3)
+            review_cycle._inventory(shlex.join([str(gh)]), 3)
         except Exception as exc:
             outcome.append(exc)
 
@@ -171,7 +169,7 @@ if release.exists(): marker.touch()
         deadline = time.monotonic() + 2
         while not ready.exists() and time.monotonic() < deadline:
             time.sleep(0.01)
-        assert ready.exists(), "synthetic GitHub descendant did not start"
+        assert ready.exists(), "synthetic descendant did not start"
         worker.join(timeout=5)
         assert not worker.is_alive()
         assert len(outcome) == 1 and isinstance(outcome[0], subprocess.TimeoutExpired)
@@ -185,7 +183,7 @@ if release.exists(): marker.touch()
                 break
             time.sleep(0.02)
         else:
-            pytest.fail("adapter hid its live GitHub descendant from the outer owner")
+            pytest.fail("the live descendant survived the outer owner")
         assert not marker.exists()
     finally:
         release.touch()

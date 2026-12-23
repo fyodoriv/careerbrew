@@ -36,13 +36,18 @@ pub fn block(ctx: &Context, id: &str) -> Option<J> {
         "quarter" | "year" | "company" => out.extend(ladder_block(ctx, id, &now)?),
         _ => return None,
     }
-    make_dirs(ctx, &["work"])?;
+    work_folder(ctx)?;
     Some(json::obj(out))
+}
+
+/// The folder Python's reads of the task list leave behind.
+pub(crate) fn work_folder(ctx: &Context) -> Option<()> {
+    make_dirs(ctx, &["work"])
 }
 
 /// `calendar.now()`. None for a pin or a zone Python reads another way: a
 /// pinned wall time that a clock change skips is one of them.
-fn clock(ctx: &Context) -> Option<DateTime<FixedOffset>> {
+pub(crate) fn clock(ctx: &Context) -> Option<DateTime<FixedOffset>> {
     if !crate::work_views::clock_ok(ctx) {
         return None;
     }
@@ -172,7 +177,7 @@ fn local_file(ctx: &Context, kind: &str, reference: &str) -> Option<bool> {
 }
 
 /// `projects.stale_sources()`: never checked first, then oldest.
-fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
+pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
     let file = read_stored(ctx, "work/projects.yaml", true)?;
     let readers = Readers::load(&careerbrew_setup::plugins::installed().ok()?)?;
     let mut rows: Vec<(Option<f64>, J)> = Vec::new();
@@ -296,7 +301,7 @@ fn plain_ladder(ladder: &Value) -> bool {
 }
 
 /// The evidence rows and goals are ones Python can assess.
-fn plain_evidence(ctx: &Context) -> Option<()> {
+pub(crate) fn plain_evidence(ctx: &Context) -> Option<()> {
     let rows = ctx
         .store()
         .read_jsonl(&ctx.root.join("work/evidence.jsonl"), true)
@@ -394,7 +399,7 @@ fn item(title: String, why: String, id: &str) -> J {
 }
 
 /// `horizon`, `ladder` and `company_ladder` of one ladder block.
-fn ladder_block(
+pub(crate) fn ladder_block(
     ctx: &Context,
     block: &str,
     now: &DateTime<FixedOffset>,

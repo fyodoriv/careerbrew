@@ -68,8 +68,17 @@ SEED_REPORTS = [
 ]
 
 
-def main(fix: Path) -> None:
+def require_test_home() -> None:
+    from careerbrew import cli
+
     os.environ["CAREERBREW_TEST_OWNER"] = "1"
+    if not cli._test_owner():
+        print("web seed requires a test home", file=sys.stderr)
+        raise SystemExit(2)
+
+
+def main(fix: Path) -> None:
+    require_test_home()
     home = Path(os.environ["CAREERBREW_HOME"])
     cb("init")
     # career-ops evaluation reports (docs/career-ops.md): the strategy and the Command center rank them by score.
@@ -154,6 +163,7 @@ def main(fix: Path) -> None:
 
 def serve_seeded_native(port: int) -> int:
     """Announce readiness only after this front binds and its handler answers."""
+    require_test_home()
     from careerbrew import server
 
     token = os.environ.get("CAREERBREW_SERVE_TOKEN")
@@ -198,6 +208,8 @@ def serve_seeded_native(port: int) -> int:
 
 def serve_next_step(fix: Path, day: date) -> None:
     """Own one minimal synthetic world for the Next step case."""
+    if os.environ.get("CAREERBREW_HOME"):
+        require_test_home()
     with tempfile.TemporaryDirectory(prefix="careerbrew-next-step-") as folder:
         root = Path(folder)
         home = root / "home"

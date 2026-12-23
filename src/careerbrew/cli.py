@@ -636,9 +636,25 @@ def cmd_exercises_submit(a: argparse.Namespace) -> int:
     return 0 if g["correct"] else 1
 
 
+def _test_owner() -> bool:
+    """Only a fixture can opt a specific home into piped owner input."""
+    import stat
+
+    if os.environ.get("CAREERBREW_TEST_OWNER") != "1" or not os.environ.get("CAREERBREW_HOME"):
+        return False
+    root = paths.data_root(create=False)
+    try:
+        if not root.name or root.name == ".." or root.is_symlink():
+            return False
+        marker = root.with_name(f".{root.name}.careerbrew-test-owner").lstat()
+    except OSError:
+        return False
+    return stat.S_ISREG(marker.st_mode) and marker.st_size == 0
+
+
 def _owner_terminal() -> bool:
     """Goals belong to the owner: the CLI changes them only on an interactive terminal (agents run without one)."""
-    if sys.stdin.isatty() or _owner_ui() or os.environ.get("CAREERBREW_TEST_OWNER") == "1":
+    if sys.stdin.isatty() or _owner_ui() or _test_owner():
         return True
     say("only you set goals: run this in your own terminal, or use Goals in the web app")
     return False
@@ -1911,7 +1927,7 @@ def cmd_work_impact(a: argparse.Namespace) -> int:
 
 def cmd_work_task(a: argparse.Namespace) -> int:
     """The owner (a terminal or the web app) adds a task directly; anything else is an agent and proposes it (issue #46)."""
-    owner = sys.stdin.isatty() or _owner_ui() or os.environ.get("CAREERBREW_TEST_OWNER") == "1"
+    owner = sys.stdin.isatty() or _owner_ui() or _test_owner()
     source = a.source or ("user" if owner else "agent")
     if source == "user" and not owner:
         say('only you add tasks directly: agents pass --source agent --why "..." and the task waits in your inbox')
@@ -1933,6 +1949,19 @@ def cmd_work_task(a: argparse.Namespace) -> int:
             say(f"proposed {t['id']} (added by {source}): it waits in the inbox until the owner accepts it (inbox {receipt['id']}; owner: careerbrew day accept {receipt['id']})")
     else:
         say(f"added {t['id']}")
+    return 0
+
+
+def cmd_work_growth(a: argparse.Namespace) -> int:
+    """The native growth report (US-133); this runs only when the native route did not."""
+    from .work import growth
+
+    flags = [f for f, on in (("--json", a.json), ("--propose", a.propose), ("--record-day", a.record_day)) if on]
+    try:
+        print(growth.native(*flags, show=may_show_business()), end="")
+    except RuntimeError as e:
+        say(f"error: {e}")
+        return 1
     return 0
 
 
@@ -2147,8 +2176,11 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
     """Open a data file in $EDITOR as plaintext, then encrypt it again. The plaintext copy lives in the data root, mode 600, and is deleted after."""
     import shlex
     import subprocess
+    import tempfile
 
     import yaml
+
+    from .work import projects
 
     root = paths.data_root()
     target = _data_file(a.file)
@@ -2157,10 +2189,15 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
     if not sys.stdin.isatty():
         say("data edit needs a terminal: it opens your $EDITOR")
         return 1
-    tmp = root / ".edit" / target.name
-    tmp.parent.mkdir(mode=0o700, exist_ok=True)
-    try:
-        tmp.write_text(store.read_text(target) or "", encoding="utf-8")
+    editing_projects = target == (root / "work" / "projects.yaml").resolve()
+    scratch = root / ".edit"
+    scratch.mkdir(mode=0o700, exist_ok=True)
+    # Two editors must never share their plaintext copy. Only hold the
+    # project lock while checking the original and committing the edit.
+    with tempfile.TemporaryDirectory(dir=scratch) as folder:
+        tmp = Path(folder) / target.name
+        original = store.read_text(target)
+        tmp.write_text(original or "", encoding="utf-8")
         tmp.chmod(0o600)
         subprocess.run([*shlex.split(os.environ.get("EDITOR", "vi")), str(tmp)], check=True)  # noqa: S603 (the user's own editor)
         text = tmp.read_text(encoding="utf-8")
@@ -2168,9 +2205,11 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
             yaml.safe_load(text)
         elif target.suffix == ".json":
             json.loads(text)
-        store.write_text(target, text)
-    finally:
-        tmp.unlink(missing_ok=True)
+        with projects.locked() if editing_projects else contextlib.nullcontext():
+            if editing_projects and (target != projects.path().resolve() or store.read_text(target, create_key=False) != original):
+                say("projects changed while the editor was open. Reopen the file and apply your edit again.")
+                return 1
+            store.write_text(target, text)
     say(f"saved {a.file} (encrypted)" if vault.enabled() else f"saved {a.file}")
     return 0
 
@@ -2366,7 +2405,7 @@ def _connect_outlook_device(a: argparse.Namespace) -> int:
     if actions.OWNER_UI.get():
         say("Outlook sign-in waits for you to type a code: run `careerbrew connect outlook` in your terminal")
         return 3
-    if not (sys.stdout.isatty() or os.environ.get("CAREERBREW_TEST_OWNER") == "1"):  # the code must not reach a pipe or a log
+    if not (sys.stdout.isatty() or _test_owner()):  # the code must not reach a pipe or a log
         say("Outlook sign-in shows a one-time code: run `careerbrew connect outlook` in your own terminal")
         return 3
     cfg: dict[str, Any] = {"kind": "outlook", "auth": "device", "client_id": client_id, "tenant": tenant}
@@ -3544,6 +3583,9 @@ def cmd_day_run(a: argparse.Namespace) -> int:
             out["pm_promises"] = pm_promises.public(out["pm_promises"])
             out["question_records"] = [workday_questions.public(q) for q in p["question_records"]]  # a question's text is business data (#261)
             out = workday_start.redact(out, workday_start.labels(p["steps"], lookup=lookup))  # a plugin's folder name may name the company (#260)
+        from .work import growth
+
+        out["growth"] = growth.summary(show)  # computed on every run, so a goal change steers the next one (US-133)
         print(json.dumps(out))
         return 0
     c = p["dashboard"]["counts"]
@@ -3694,8 +3736,9 @@ def cmd_day_start(a: argparse.Namespace) -> int:
                 say(f"  changed: {name}")
             for result in got["refresh"]:
                 say(f"  {result['path']}: {result['status']}")
+            goes_on = {"native program": "failed; the work day still starts, on Python", "web pages": "failed; the work day still starts, with the web app as it was"}
             for result in got["repairs"]:
-                say(f"  {result['check']}: {'ok' if result['ok'] else 'failed; repair this before starting /work'}")
+                say(f"  {result['check']}: {'ok' if result['ok'] else goes_on.get(result['check'], 'failed; repair this before starting /work')}")
                 for line in result.get("detail", "").splitlines():
                     say(f"    {line}")
             say("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.")
@@ -3719,6 +3762,9 @@ def cmd_day_start(a: argparse.Namespace) -> int:
         declared = workday_plan.build()["steps"]
         got = workday_start.run(declared)
         swept = sessions.sweep()  # issue #47: earlier-day records leave the cap; those with a handoff are archived
+        from .work import growth
+
+        growth.keep("--propose")  # one idea a day while a grow goal exists (US-133)
     except StepError as e:
         return _workday_fail(str(e), "US-102")
     if swept["ended"] or swept["stale"]:  # absent when there was nothing to sweep: the native start hands over to Python for these stores
@@ -5056,7 +5102,7 @@ def build_parser() -> argparse.ArgumentParser:
     add(gl, "show", cmd_goals_show, "your goals and what they focus on")
     sp = add(gl, "set", cmd_goals_set, "set the upcoming goal; today re-plans at once")
     sp.add_argument("title")
-    sp.add_argument("--kind", default="custom", choices=["interview", "learn", "job-search", "promotion", "custom"])
+    sp.add_argument("--kind", default="custom", choices=["interview", "learn", "job-search", "promotion", "custom", "grow"])
     sp.add_argument("--date")
     sp.add_argument("--company")
     sp.add_argument("--topics", default="")
@@ -5403,6 +5449,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("title")
     sp.add_argument("--tags", default="")
     sp.add_argument("--impact", default="")
+    sp = add(work, "growth", cmd_work_growth, "how much of your work is AI engineering, and the next moves (a grow goal)")
+    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--propose", action="store_true", help="put today's growth idea in your inbox as a proposed task (at most one a day)")
+    sp.add_argument("--record-day", action="store_true", help="save today's AI hours and all hours, counts only (day end does this)")
     for name, fn, h in (("promo", cmd_work_promo, "write the promotion doc"), ("gaps", cmd_work_gaps, "what is missing, by priority"), ("plan", cmd_work_plan, "plan today's work")):
         sp = add(work, name, fn, h)
         sp.add_argument("--ladder")
