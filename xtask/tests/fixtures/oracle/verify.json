@@ -1,5 +1,5 @@
 {
-  "revision": "041e26d01c0f3c4880c3b63eb56a4cfb01732007",
+  "revision": "7c87800ed9b262e709d78e4bef22c9dac05fc7d9",
   "steps": {
     "rust-07": {
       "start": "34f88279a61c505b9c475545b3362895d247897b0d0644a7f895a2f1a33d6d4b",
@@ -3791,7 +3791,7 @@
       ]
     },
     "rust-17": {
-      "start": "80101de5f229097ac6bb5561d5fc4e5d3e60a5eab0416ef8c9e877242deb64ce",
+      "start": "b04dd948008d59daed8af8f32a624a1c79e78f40d7a1faf998cef7fa30556bc8",
       "cases": [
         {
           "id": "difflib-vectors",
