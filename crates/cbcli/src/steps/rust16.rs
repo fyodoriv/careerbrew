@@ -3536,6 +3536,8 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         let page = if !pages {
             None
         } else if careerbrew_day::page::writable(root) {
+            // The page carries the run's time: pin it as `plan_ctx` does.
+            pin_clock(root)?;
             let run = careerbrew_day::page::day_plan(&data)?;
             Some((run, ctx.say_terms()?, careerbrew_workday::now()))
         } else {
