@@ -55,7 +55,7 @@ def test_with_a_sink_set_python_never_sends_to_posthog(home, monkeypatch, kind):
     posts = _record_posts(monkeypatch)
     assert "a plugin telemetry sink is set" in telemetry.blocked()
     assert telemetry.enabled() == (False, telemetry.blocked())
-    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked()}
+    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked(), "sink_refusal": True}
     assert posts == []  # zero requests reach the PostHog transport
 
 
@@ -151,7 +151,7 @@ def test_events_stay_queued_while_the_sink_guard_refuses(home, monkeypatch):
     monkeypatch.setattr(telemetry, "_state", lambda: {"offset": 0, "telemetry_consent_time": "2026-12-20T00:00:00Z", "install_id": "a" * 32})
     items, _ = telemetry.pending()
     assert len(items) == 1  # the event waits; the company sink delivers it
-    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked()}
+    assert telemetry.send() == {"sent": 0, "status": "off", "why": telemetry.blocked(), "sink_refusal": True}
     assert posts == []  # and nothing reached the PostHog transport
     items, _ = telemetry.pending()
     assert len(items) == 1  # and still waits after the refused send
@@ -234,9 +234,9 @@ def test_plugin_refresh_refuses_the_sink_source_before_that_plugin_changes(home,
     assert all(name != "acme" for name in rows)
 
 
-def test_the_answer_is_checked_again_before_each_batch(home, monkeypatch):
-    """The saved answer is no by the time the batch check runs: 0 posts, and the
-    queue and position stay as they are."""
+def test_the_gate_runs_again_between_the_first_and_the_locked_check(home, monkeypatch):
+    """The answer or a switch turns off between send()'s checks and the locked
+    check after pending(): zero posts, and the position stays after the first batch."""
     _switches_off(monkeypatch)
     _saved_yes_and_key(monkeypatch)
     monkeypatch.setattr(telemetry, "BATCH_SIZE", 1)
@@ -248,23 +248,82 @@ def test_the_answer_is_checked_again_before_each_batch(home, monkeypatch):
 
     monkeypatch.setattr(telemetry, "_state", lambda: dict(state))
     monkeypatch.setattr(telemetry, "_patch", patch_state)
-    flipping = {"no": False}
+    flipping = {"off": False}
+    answers = [{"telemetry_consent": "yes", "telemetry_consent_time": "2026-12-20T00:00:00Z"}, {"telemetry_consent": "no"}]
 
     def consent_now(*args, **kwargs):
-        return {"telemetry_consent": "no"} if flipping["no"] else {"telemetry_consent": "yes", "telemetry_consent_time": "2026-12-20T00:00:00Z"}
+        return answers[1] if flipping["off"] else answers[0]
 
-    def post_then_no(payload, timeout=10):
+    def post_then_off(payload, timeout=10):
         posts.append(payload)
-        flipping["no"] = True  # the user says no after the first batch
+        flipping["off"] = True  # the answer turns off after the first batch
 
     monkeypatch.setattr(telemetry.config, "_file", consent_now)
     monkeypatch.setattr(telemetry, "pending", lambda: ([({"event": "cli.run"}, 10), ({"event": "cli.run"}, 20)], 20))
     posts: list[dict] = []
-    monkeypatch.setattr(telemetry, "_post", post_then_no)
+    monkeypatch.setattr(telemetry, "_post", post_then_off)
     result = telemetry.send()
     assert [p["batch"][0]["event"] for p in posts] == ["cli.run"]  # only the first batch went out
-    assert result == {"sent": 1, "status": "off", "why": "you said no; turn on: careerbrew telemetry on"}
+    assert result["sent"] == 1 and result["status"] == "off" and result["why"] == "you said no; turn on: careerbrew telemetry on"
     assert state["offset"] == 10  # the position stays after the first batch; the rest waits
+
+
+def test_a_telemetry_false_between_the_two_checks_sends_nothing(home, monkeypatch):
+    """The sink guard and enabled() pass at the first checks; a telemetry: false
+    plugin appears before the locked check: zero posts."""
+    _switches_off(monkeypatch)
+    _saved_yes_and_key(monkeypatch)
+    none = []
+    forbidden = _installed({"telemetry": False})
+    flipping = {"on": False}
+
+    def installed_now(*args, **kwargs):
+        return forbidden if flipping["on"] else none
+
+    def pending_flips(*args, **kwargs):
+        flipping["on"] = True  # the plugin appears just before the locked check
+        return [({"event": "cli.run"}, 10)], 10
+
+    monkeypatch.setattr(telemetry.plugins, "installed", installed_now)
+    monkeypatch.setattr(telemetry, "pending", pending_flips)
+    posts: list[dict] = []
+    monkeypatch.setattr(telemetry, "_post", lambda payload, timeout=10: posts.append(payload))
+    result = telemetry.send()
+    assert posts == []
+    assert result["status"] == "off" and result["why"] == "a plugin policy forbids telemetry on this machine"
+
+
+def test_a_damaged_list_with_an_old_yes_refuses_without_moving_the_position(home, monkeypatch):
+    """An old yes without a time stamp, a damaged list and a filled log: the
+    send refuses at the first check, never reaches consent() (no stamping, no
+    position move), and never looks the key up."""
+    _switches_off(monkeypatch)
+    monkeypatch.delenv("CAREERBREW_POSTHOG_KEY", raising=False)
+    monkeypatch.setattr(telemetry.config, "_file", lambda: {"telemetry_consent": "yes"})
+    state = {"install_id": "a" * 32, "offset": 0}
+
+    def patch_state(**kw):
+        state.update(kw)
+        return dict(state)
+
+    monkeypatch.setattr(telemetry, "_state", lambda: dict(state))
+    monkeypatch.setattr(telemetry, "_patch", patch_state)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("damaged lock")
+
+    monkeypatch.setattr(telemetry.plugins, "installed", boom)
+    from careerbrew import events
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    events.emit("cli.run", command="start", story="us-282")
+    key_lookups = {"n": 0}
+    real_key = telemetry.key
+    monkeypatch.setattr(telemetry, "key", lambda: (key_lookups.__setitem__("n", key_lookups["n"] + 1), real_key())[1])
+    result = telemetry.send()
+    assert result["status"] == "off" and "unreadable" in result["why"]
+    assert state == {"install_id": "a" * 32, "offset": 0}  # no stamping, no position move
+    assert key_lookups["n"] == 0  # a refused send never looks the key up
 
 
 def test_the_shared_rule_matches_the_installer(home):
