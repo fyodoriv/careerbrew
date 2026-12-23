@@ -716,7 +716,7 @@ fn local_now(root: &Path) -> Result<DateTime<FixedOffset>> {
     Ok(chrono::Utc::now().with_timezone(&zone).fixed_offset())
 }
 
-fn aliases(id: &str) -> BTreeSet<String> {
+pub fn aliases(id: &str) -> BTreeSet<String> {
     Regex::new(r"^slack:[^:]+:(\d+\.\d+)$")
         .unwrap()
         .captures(id)
@@ -1157,6 +1157,11 @@ fn drop_empty_sections(text: &str) -> String {
         out.push_str(block);
     }
     out
+}
+
+/// Remove the notes for exactly the events marked personal by this command.
+pub fn forget(root: &Path, ids: &BTreeSet<String>) -> Result<usize> {
+    forget_with(root, ids, &mut |_| Ok(()))
 }
 
 fn forget_with(

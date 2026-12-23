@@ -56,3 +56,27 @@ fn personal_drops_the_alias_but_keeps_other_evidence() {
     let h = home(&[PLAIN, EVENTS, ("work/memory-sync.json", "{")]);
     assert_refused_unwritten(&h, &args, "broken project memory");
 }
+
+#[test]
+fn personal_forgets_only_the_recorded_note() {
+    use careerbrew_memory::digest;
+    let h = home(&[
+        PLAIN,
+        EVENTS,
+        ("settings.yaml", "project_memory_sync: false\n"),
+        ("notes.md", "- retain\n- linked\n"),
+    ]);
+    let path = h.data.join("notes.md");
+    let state = serde_json::json!({"files":{(path.to_str().unwrap()):{"notes":{(digest("slack:123.456")):[digest("- linked"),"2026-11-19"]}}}});
+    let snap = h.data.parent().unwrap().with_file_name("snap").join("data");
+    std::fs::write(snap.join("work/memory-sync.json"), state.to_string()).unwrap();
+    let (out, _) = compare_live(
+        &h,
+        &["work", "feed", "mark", ID, "personal"],
+        true,
+        "forget note",
+    );
+    assert_eq!(out.code, Some(0));
+    assert!(out.stdout.contains("1 project memory note(s) removed"));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "- retain\n");
+}
