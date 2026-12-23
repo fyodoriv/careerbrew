@@ -280,6 +280,23 @@ fn team_home(default: &str, personal: &str, tasks: bool) -> Home {
 }
 
 #[test]
+fn a_teams_wrap_hold_matches_python_and_is_saved() {
+    let h = plugin_home(
+        "team_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:00'\n  notify_min_priority: 2",
+        &[("teams.yaml", "example: {}\n")],
+        &[],
+    );
+    let args = ["day", "wrap", "--hold"];
+    assert_same(&h, &args, true, "plugin wrap hold");
+    let path = h.data.join("day/work-2026-12-03.json");
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let stored = Store::new(&h.data, true, &keys);
+    let text = stored.read_text(&path, None, false).unwrap().unwrap();
+    let row: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(row["wrap_control"]["hold"], true);
+}
+
+#[test]
 fn a_teams_work_hours_match_python_in_an_empty_home() {
     for (default, personal) in HOURS {
         let h = team_home(default, personal, false);

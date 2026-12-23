@@ -76,6 +76,36 @@ fn work_note_matches_python() {
 }
 
 #[test]
+fn work_note_keeps_existing_evidence_permissions() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "note-permissions",
+        cli: &[&["work", "note", "First synthetic note"]],
+        files: &[ZONE, (".plaintext", "")],
+    });
+    let args = ["work", "note", "Second synthetic note"];
+    for side in [Side::Python, Side::Native] {
+        restore(&home);
+        let record = home.data.join("work/evidence.jsonl");
+        fs::set_permissions(&home.data, fs::Permissions::from_mode(0o750)).unwrap();
+        fs::set_permissions(&record, fs::Permissions::from_mode(0o600)).unwrap();
+        let seen = observe_current(&home, &args, &side);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        assert_eq!(
+            fs::metadata(&home.data).unwrap().permissions().mode() & 0o777,
+            0o750
+        );
+        assert_eq!(
+            fs::metadata(&record).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(fs::read_to_string(&record).unwrap().lines().count(), 2);
+    }
+}
+
+#[test]
 fn work_note_does_not_append_to_a_half_written_evidence_row() {
     strict(NOW);
     let home = prepare_setup(&Setup {
