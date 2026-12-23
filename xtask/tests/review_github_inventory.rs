@@ -282,7 +282,18 @@ fn a_stable_inventory_needs_two_identical_traversals() {
         run([same.clone(), changed]).unwrap_err(),
         "inventory changed during traversal"
     );
-    assert_eq!(run([same.clone(), same]).unwrap(), [URL]);
+    assert_eq!(run([same.clone(), same.clone()]).unwrap(), [URL]);
+
+    // Not ready in both reads, so only the comparison of the facts can see this.
+    let [first, second] = ["CONFLICTING", "UNKNOWN"].map(|value| {
+        let mut read = same.clone();
+        read["data"]["repository"]["pullRequests"]["nodes"][0]["mergeable"] = json!(value);
+        read
+    });
+    assert_eq!(
+        run([first, second]).unwrap_err(),
+        "inventory changed during traversal"
+    );
 }
 
 fn inventory(dir: &Path, repo: &str) -> Output {

@@ -4,13 +4,16 @@ import json
 import os
 import selectors
 import shlex
+import shutil
 import signal
 import subprocess
 import threading
 import time
 from datetime import date
+from pathlib import Path
 from typing import Any
 
+from .. import paths
 from ..work import review_ask
 from . import questions, watch
 
@@ -56,14 +59,26 @@ def _stop_owned_group(process: subprocess.Popen[Any]) -> None:
     process.wait()
 
 
-def _inventory(command: str, seconds: float) -> list[Any]:
+def _command(command: str) -> tuple[list[str], Path | None]:
+    """A setting that still names the retired script runs the Rust program, built from this checkout."""
     argv = shlex.split(command)
+    for at, word in enumerate(argv):
+        if Path(word).name == "review-github-inventory.py" and not Path(word).exists():
+            cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+            build = [cargo, "run", "--quiet", "--locked", "--release", "-p", "careerbrew-xtask", "--bin", "review-github-inventory", "--"]
+            return build + argv[at + 1 :], paths.REPO_ROOT  # rustup reads the toolchain pin from here
+    return argv, None
+
+
+def _inventory(command: str, seconds: float) -> list[Any]:
+    argv, cwd = _command(command)
     deadline = time.monotonic() + seconds
     data = bytearray()
     if seconds <= 0:
         raise subprocess.TimeoutExpired(argv, seconds)
     process = subprocess.Popen(  # noqa: S603 (approved work step)
         argv,
+        cwd=cwd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,

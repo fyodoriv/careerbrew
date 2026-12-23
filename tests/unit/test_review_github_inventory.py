@@ -5,9 +5,29 @@ import shlex
 
 import yaml
 
-from careerbrew import cli, plugins
+from careerbrew import cli, paths, plugins
 from careerbrew.work import review_ask
-from careerbrew.workday import questions, watch
+from careerbrew.workday import questions, review_cycle, watch
+
+
+def test_a_setting_that_names_the_retired_script_runs_the_native_program(tmp_path, monkeypatch):
+    seen = tmp_path / "seen"
+    cargo = tmp_path / "cargo"
+    cargo.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$PWD" "$@" > {shlex.quote(str(seen))}\necho \'{{"complete": true, "pull_requests": []}}\'\n')
+    cargo.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+
+    old = shlex.join(["python3", str(tmp_path / "scripts/review-github-inventory.py"), "example/review-demo"])
+    assert review_cycle._inventory(old, 20) == []
+
+    cwd, *argv = seen.read_text().splitlines()
+    assert cwd == str(paths.REPO_ROOT)
+    assert argv == ["run", "--quiet", "--locked", "--release", "-p", "careerbrew-xtask", "--bin", "review-github-inventory", "--", "example/review-demo"]
+
+    # A script of that name which exists is the owner's own command.
+    own = tmp_path / "review-github-inventory.py"
+    own.write_text("")
+    assert review_cycle._command(shlex.join(["python3", str(own)])) == (["python3", str(own)], None)
 
 
 def test_watch_offers_a_review_only_from_a_listed_pr(tmp_path, home, monkeypatch):
