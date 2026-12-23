@@ -48,12 +48,10 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The installer would create a missing plugin folder while reading the lock.
-    if matches!(name, "work.feed.pull" | "work.review-ask")
-        && ctx.plugins_present()
-        && !ctx.root.join("plugins").is_dir()
-    {
-        return None;
+    if matches!(name, "work.feed.pull" | "work.review-ask") {
+        if let Some(outcome) = ctx.incomplete_feed_plugins() {
+            return Some(outcome);
+        }
     }
     // `project_priority` is a workflow setting a plugin or team can default.
     if name.starts_with("work.priority.")
@@ -1346,12 +1344,11 @@ pub(super) mod populated {
             if let Some(rows) = map.get(key) {
                 for row in rows.as_array()? {
                     match row.get("kind")?.as_str()? {
-                        "slack" | "pagerduty" => {
+                        "slack" | "pagerduty" | "outlook" => {
                             let mut cfg = row.clone();
                             cfg["origin"] = Value::from("user");
                             configs.push(cfg);
                         }
-                        "outlook" => return None,
                         _ => (),
                     }
                 }
@@ -1361,8 +1358,7 @@ pub(super) mod populated {
             return None;
         };
         if std::env::var_os("CAREERBREW_RUST13_SOURCE_FAILURE").is_some()
-            || !cfg["token"].as_str()?.starts_with("env:")
-            || cfg.get("api").is_some()
+            || careerbrew_sources::secret_backend(cfg["token"].as_str()?).is_err()
             || cfg.get("feed_queries").is_some_and(|queries| {
                 !queries.is_null()
                     && queries
@@ -1375,12 +1371,24 @@ pub(super) mod populated {
         {
             return None;
         }
-        let host = match cfg["kind"].as_str()? {
+        let default = match cfg["kind"].as_str()? {
             "slack" => "slack.com",
             "pagerduty" => "api.pagerduty.com",
+            "outlook" => "graph.microsoft.com",
             _ => return None,
         };
-        if careerbrew_sources::transport::Transport::from_env().proxied(host) {
+        let host = match cfg.get("api") {
+            Some(value) => {
+                careerbrew_sources::http::parse_url(value.as_str()?)
+                    .ok()?
+                    .host
+            }
+            None => default.to_owned(),
+        };
+        let transport = careerbrew_sources::transport::Transport::from_env();
+        if transport.proxied(&host)
+            || (cfg["auth"] == "device" && transport.proxied("login.microsoftonline.com"))
+        {
             return None;
         }
         let allowed = ready(ctx)?;

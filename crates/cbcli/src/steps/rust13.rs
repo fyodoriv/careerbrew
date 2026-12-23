@@ -22,8 +22,7 @@
 //!
 //! File ingest and early errors:
 //! - `work feed add FILE` with JSONL events or an early input error,
-//! - `work feed transcript` with no `feed_tool_sources`, or with a tool map
-//!   and no transcript file,
+//! - `work feed transcript` for configured tool replies and its input errors,
 //! - `work feed cycle` with no required source or a stored direct batch.
 //!
 //! Wave 8 adds `day inbox` (and `--group G`) when names are hidden.
@@ -88,11 +87,10 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if matches!(name, "work.promo" | "work.feed.add")
-        && ctx.plugins_present()
-        && !ctx.root.join("plugins").is_dir()
-    {
-        return None;
+    if matches!(name, "work.promo" | "work.feed.add") {
+        if let Some(outcome) = ctx.incomplete_feed_plugins() {
+            return Some(outcome);
+        }
     }
     let show_name = name == "work.team.add" && ctx.terminal_write()?;
     if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
@@ -145,7 +143,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.feed.mark" => one(feed_mark(args, ctx)?),
         "work.feed.research" => one(feed_research(args, ctx)?),
         "work.feed.add" => one(feed_add(args, ctx)?),
-        "work.feed.transcript" => one(feed_transcript(args, ctx)?),
+        "work.feed.transcript" => {
+            let outcome = feed_transcript(args, ctx)?;
+            if outcome.code == 2 {
+                one(outcome)
+            } else {
+                lines(outcome)
+            }
+        }
         "work.feed.cycle" => lines(feed_cycle(args, ctx)?),
         // An item id comes from the stored inbox, and the inbox is written
         // after the lines are built: this one redacts each text inside.
@@ -2027,10 +2032,10 @@ fn tool_source_count(root: &Path) -> Option<usize> {
     }
 }
 
-/// `work feed transcript FILE`: `transcript.store` raises before it reads
-/// the file when no tool map is set, and before it reads anything else when
-/// the file is not there.
 fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use super::rust09::populated::{memory, ready, Ingest};
+    use careerbrew_feed::transcript;
+
     let file = args.text("file")?;
     let root = &ctx.root;
     let tools = tool_source_count(root)?;
@@ -2038,12 +2043,44 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         make_dirs(root, &[])?;
         return cli_error(ctx, "work.feed", "feederror", NO_TOOL_MAP);
     }
-    // `Path.expanduser`, and `Path("")` (the current folder), go to Python.
-    if file.is_empty() || file.starts_with('~') || Path::new(file).is_file() {
-        return None;
+    let path = Path::new(file);
+    if !file.starts_with('~') && !path.is_file() {
+        make_dirs(root, &[])?;
+        return cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT);
     }
-    make_dirs(root, &[])?;
-    cli_error(ctx, "work.feed", "feederror", NO_TRANSCRIPT)
+
+    let allowed = ready(ctx)?;
+    let sources = transcript::mapped_sources(&transcript::tool_map(root).ok()?);
+    let result =
+        match transcript::store(root, path, args.text("since").unwrap_or(""), &Ingest(root)) {
+            Ok(result) => result,
+            Err(error) => {
+                return cli_error(
+                    ctx,
+                    "work.feed",
+                    &error.class.to_ascii_lowercase(),
+                    &error.message,
+                )
+            }
+        };
+    let (code, mut stdout) = careerbrew_feed::cli::transcript_output(&result, &sources);
+    if (result["new"].as_u64().unwrap_or_default() > 0
+        || result["updated"].as_u64().unwrap_or_default() > 0)
+        && !memory(ctx, allowed, &mut stdout)
+    {
+        return cli_error(
+            ctx,
+            "work.feed",
+            "oserror",
+            "could not update project memory",
+        );
+    }
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code,
+        emit_event: true,
+    })
 }
 
 /// `work feed cycle` when `feed.mark_cycle` finds no required source: no
@@ -2143,10 +2180,13 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
     {
         return None;
     }
-    // Raw tool envelopes have their own schema. Only accept the JSONL
-    // form here, including a one-event file. Python coerces non-text
-    // fields differently from serde_json.
-    for line in text.lines().filter(|line| !line.trim().is_empty()) {
+    let raw = serde_json::from_str::<Value>(text)
+        .ok()
+        .and_then(|value| feed::raw_events(&value, source).ok().flatten())
+        .is_some();
+    // JSONL imports still require rows whose fields Rust and Python
+    // interpret the same way.
+    for line in text.lines().filter(|line| !raw && !line.trim().is_empty()) {
         let row: Value = serde_json::from_str(line).ok()?;
         for key in ["id", "at", "title"] {
             row.get(key)?.as_str()?;
@@ -2184,7 +2224,11 @@ fn ingest_file(ctx: &Ctx, text: &str, plugin: &str, source: &str) -> Option<Outc
         Ok(stats) => stats,
         Err(e) => return cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
     };
-    let mut stdout = format!("added {} event(s), updated {}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
+    let skipped = match result["skipped"].as_u64().unwrap_or_default() {
+        0 => String::new(),
+        count => format!(", {count} skipped (no id, time, or title)"),
+    };
+    let mut stdout = format!("added {} event(s), updated {}{skipped}; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n",result["new"],result["updated"]);
     if !memory(ctx, allowed, &mut stdout) {
         return cli_error(
             ctx,
@@ -3274,28 +3318,34 @@ fn feed_analyze(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return refused("analysis requires exactly summary, project and needs_user");
     }
-    let mut review = careerbrew_vault::json_yaml::json_read(raw).ok()?;
-    if !matches!(&review, Canon::Map(fields) if fields.len() == 3)
-        || !matches!(
-            super::rust14::get(&review, "needs_user"),
-            Some(Canon::Bool(_))
-        )
+    let input = careerbrew_vault::json_yaml::json_read(raw).ok()?;
+    if !matches!(&input, Canon::Map(fields) if fields.len() == 3)
+        || ["summary", "project", "needs_user"]
+            .iter()
+            .any(|key| super::rust14::get(&input, key).is_none())
     {
-        return None;
+        return refused("analysis requires exactly summary, project and needs_user");
     }
-    for (key, limit) in [("summary", 500), ("project", 120)] {
-        let value = cstr(&review, key)?;
-        let trimmed =
-            value.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c));
-        if value.chars().count() > limit || (key == "summary" && trimmed.is_empty()) {
-            return None;
-        }
-        let clean = ctext(trimmed);
-        let Canon::Map(fields) = &mut review else {
-            return None;
-        };
-        set_key(fields, key, clean);
+    fn trim(value: &str) -> &str {
+        value.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
     }
+    let Some(summary) = cstr(&input, "summary")
+        .filter(|value| value.chars().count() <= 500 && !trim(value).is_empty())
+    else {
+        return refused("summary must be nonempty text of at most 500 characters");
+    };
+    let project = cstr(&input, "project").filter(|value| value.chars().count() <= 120);
+    let needs_user = super::rust14::get(&input, "needs_user");
+    let (Some(project), Some(Canon::Bool(needs_user))) = (project, needs_user) else {
+        return refused(
+            "project must be text of at most 120 characters and needs_user must be a boolean",
+        );
+    };
+    let review = Canon::Map(vec![
+        (ctext("summary"), ctext(trim(summary))),
+        (ctext("project"), ctext(trim(project))),
+        (ctext("needs_user"), Canon::Bool(*needs_user)),
+    ]);
     let vault = vault_context()?;
     let store = vault.store();
     let path = ctx.root.join("work/feed/events.jsonl");

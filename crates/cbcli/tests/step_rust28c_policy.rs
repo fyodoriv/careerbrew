@@ -43,20 +43,42 @@ fn connect_from_a_pipe_matches_python() {
     }
 }
 
-/// Network, secret and Enterprise-host cases go to Python.
 #[test]
-fn connect_refuses_what_it_cannot_match() {
+fn connect_with_references_and_enterprise_guidance_matches_python() {
     strict(NOW);
     let mut h = home();
     with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token-value");
-    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    fake_tools(
+        &mut h,
+        &[
+            ("security", "printf '%s\n' synthetic-token-value"),
+            ("op", "printf '%s\n' synthetic-token-value"),
+        ],
+    );
     for args in [
-        vec!["connect", "slack", "--ref", "keychain:careerbrew.slack"],
-        vec!["connect", "slack", "--ref", "op://vault/item/field"],
+        vec![
+            "connect",
+            "github",
+            "--user",
+            "synthetic",
+            "--ref",
+            "keychain:careerbrew.github",
+        ],
+        vec![
+            "connect",
+            "github",
+            "--user",
+            "synthetic",
+            "--ref",
+            "op://vault/item/field",
+        ],
         vec!["connect", "slack", "--ref", "env:SYNTHETIC_UNSET"],
-        // A who-am-I call with no recorded fixtures would reach the network.
         vec!["connect", "slack", "--ref", "env:SYNTHETIC_TOKEN"],
-        vec!["connect", "outlook"],
         vec![
             "connect",
             "github",
@@ -66,8 +88,10 @@ fn connect_refuses_what_it_cannot_match() {
             "https://github.example.com/api/v3",
         ],
     ] {
-        assert_eq!(observe(&h, &args, &Side::Native).code, Some(64), "{args:?}");
+        let (observed, _) = compare_live(&h, &args, true, "secret reference and guidance");
+        assert!(!observed.stdout.contains("synthetic-token-value"));
     }
+    assert_refused(&h, &["connect", "outlook"], "initial device sign-in");
 }
 
 /// "plugin.new" argument errors: no plugin name, unknown tools.

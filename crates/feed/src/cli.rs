@@ -18,50 +18,52 @@ pub fn transcript_command(
 ) -> Value {
     match transcript::store(root, path, since, components) {
         Ok(result) => {
-            let mut out = format!(
+            let pairs = transcript::tool_map(root).unwrap_or_default();
+            let (exit, out) = transcript_output(&result, &transcript::mapped_sources(&pairs));
+            invocation(exit, out)
+        }
+        Err(error) => invocation(2, format!("error: {}\n", error.message)),
+    }
+}
+
+pub fn transcript_output(result: &Value, sources: &[String]) -> (i32, String) {
+    let mut out = format!(
                 "stored {} new event(s), {} updated, {} already stored, {} skipped (no id, time, or title)\n",
                 result["new"].as_i64().unwrap_or_default(),
                 result["updated"].as_i64().unwrap_or_default(),
                 result["already"].as_i64().unwrap_or_default(),
                 result["skipped"].as_i64().unwrap_or_default(),
             );
-            let pairs = transcript::tool_map(root).unwrap_or_default();
-            let replies = transcript::mapped_sources(&pairs)
-                .iter()
-                .map(|source| {
-                    format!(
-                        "{source}={}",
-                        field(&result["replies"], source)
-                            .and_then(Value::as_i64)
-                            .unwrap_or_default()
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            let pointers = &result["pointers"];
-            out.push_str(&format!(
+    let replies = sources
+        .iter()
+        .map(|source| {
+            format!(
+                "{source}={}",
+                field(&result["replies"], source)
+                    .and_then(Value::as_i64)
+                    .unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let pointers = &result["pointers"];
+    out.push_str(&format!(
                 "replies: {replies}; {} error(s); saved-output files: {} read, {} refused (outside the transcript's folder or missing)\n",
                 result["errors"].as_i64().unwrap_or_default(),
                 pointers["followed"].as_i64().unwrap_or_default(),
                 pointers["refused"].as_i64().unwrap_or_default(),
             ));
-            for source in result["gaps"].as_array().into_iter().flatten() {
-                out.push_str(&format!("gap  {}: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n", text(Some(source))));
-            }
-            invocation(
-                if result["gaps"]
-                    .as_array()
-                    .is_some_and(|gaps| gaps.is_empty())
-                {
-                    0
-                } else {
-                    1
-                },
-                out,
-            )
-        }
-        Err(error) => invocation(2, format!("error: {}\n", error.message)),
+    for source in result["gaps"].as_array().into_iter().flatten() {
+        out.push_str(&format!("gap  {}: nothing stored this cycle (fix: run its tool again, or check its replies have id, at, and title)\n", text(Some(source))));
     }
+    (
+        i32::from(
+            result["gaps"]
+                .as_array()
+                .is_none_or(|gaps| !gaps.is_empty()),
+        ),
+        out,
+    )
 }
 
 pub fn cycle_command(

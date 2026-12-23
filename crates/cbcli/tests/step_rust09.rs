@@ -955,14 +955,37 @@ fn work_commands_match_python_in_a_plugin_home() {
 }
 
 #[test]
-fn missing_plugin_folder_stays_missing_for_promo_and_review() {
+fn incomplete_plugin_install_refuses_without_writing() {
     strict(NOW);
-    let h = empty_home("promo-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    let h = empty_home(
+        "feed-no-plugin-folder",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            ("work/feed/events.jsonl", "{\"id\":\"existing\"}\n"),
+        ],
+    );
+    let mut before = Vec::new();
+    walk(&h.data, &h.data, &mut before);
+    before.sort();
     for args in [
         &["work", "promo"][..],
         &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+        &["work", "feed", "pull"],
+        &["work", "feed", "add", "/nonexistent/events.jsonl"],
     ] {
-        assert_refused_unwritten(&h, args, "missing plugin folder");
+        restore(&h);
+        let mut command = std::process::Command::new(BIN);
+        base(&mut command, &h);
+        let output = command.args(args).output().unwrap();
+        assert!(String::from_utf8_lossy(&output.stderr)
+            .contains("Restore the installed plugins before retrying"));
+        let observed = observation(&h, output);
+        assert_eq!(observed.code, Some(2), "{args:?}");
+        assert!(observed.stdout.is_empty());
+        assert!(observed.events.is_empty());
+        assert_eq!(observed.files, before);
+        assert!(!h.data.join("plugins").exists());
     }
 }
 
@@ -1082,12 +1105,10 @@ fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
 }
 
 #[test]
-fn missing_plugin_folder_stays_missing_for_feed_and_draft() {
+fn missing_plugin_folder_stays_missing_for_linkedin() {
     strict(NOW);
     let h = empty_home("feed-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
-    for args in [&["work", "feed", "pull"][..], &["work", "linkedin"]] {
-        assert_refused_unwritten(&h, args, "missing plugin folder");
-    }
+    assert_refused_unwritten(&h, &["work", "linkedin"], "missing plugin folder");
 }
 
 #[test]
@@ -1291,6 +1312,10 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         "work/connectors.yaml",
         "connectors:\n- kind: slack\n  token: env:CB_PULL_TEST\n",
     );
+    const OUTLOOK: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: outlook\n  token: env:CB_PULL_TEST\n",
+    );
     const PLAIN: (&str, &str) = (".plaintext", "");
     const ARGS: &[&str] = &["work", "feed", "pull"];
     const ORIGINAL: (&str, &str) = (
@@ -1307,6 +1332,7 @@ fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
         ("page", empty_home("page", &[PLAIN, OLD, ORIGINAL, PAGES])),
         ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
         ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
+        ("outlook", empty_home("outlook", &[PLAIN, OLD, OUTLOOK])),
         ("denied", empty_home("denied", &[
             PLAIN, OLD, PAGES, PLUGIN_LOCK,
             ("plugins/example-plugin/careerbrew-plugin.yaml",

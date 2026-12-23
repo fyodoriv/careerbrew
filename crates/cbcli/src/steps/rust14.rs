@@ -2,8 +2,8 @@
 //! feed's `work live stop`, `notify list`, `notify status` and `notify act`
 //! over `careerbrew_live`, and the project sessions' `work session list`
 //! and the argument error of `work session end`. Configured live starts,
-//! status, recorded review asks and idle notification checks share the
-//! domain adapters. Active cycles still need the external providers.
+//! status, active cycles, recorded review asks and notification checks share
+//! the domain adapters.
 //!
 //! Each handler checks, before any write, that the Python code would read
 //! the same inputs the same way; any doubt refuses (exit 64) and Python runs
@@ -54,7 +54,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || ctx.plugins_grant_business() {
         return None;
     }
-    if matches!(name, "work.live.start" | "work.live.status")
+    if name == "work.live.status"
         && !careerbrew_live::live::plugin_files("sources")
             .ok()?
             .is_empty()
@@ -87,10 +87,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.session.end" => (session_end(args)?, Said::One),
         // One `say` per line; `live_start` checks that before it writes.
         "work.live.start" => (live_start(args, ctx, started, &terms)?, Said::Lines),
-        "work.live.cycle" => (live_cycle(ctx)?, Said::One),
+        "work.live.cycle" => {
+            let out = live_cycle(ctx, &terms)?;
+            let how = if out.code == 2 {
+                Said::One
+            } else {
+                Said::Lines
+            };
+            (out, how)
+        }
         "work.live.status" if json => return live_status(args, ctx),
         "work.live.status" => (live_status(args, ctx)?, Said::Unknown),
-        "notify.check" => (notify_check(ctx)?, Said::One),
+        "notify.check" => (notify_check(ctx, args.flag("wait"))?, Said::One),
         _ => return None,
     };
     super::said(out, &terms, how)
@@ -410,11 +418,9 @@ fn inbox_item_ok(item: &Canon) -> bool {
         && get(item, "data").is_none_or(|data| null_or_map(get(data, "rule")))
 }
 
-/// Every input `notify.view` and `notify.status` read, checked before the
-/// domain view runs. The work feed is left to Python: its rows decide which
-/// asks are still open, and this handler does not check them.
+/// Check the persisted inputs before the notification view or check runs.
 fn notify_inputs_ok(root: &Path) -> bool {
-    if root.join("work/feed/events.jsonl").exists() {
+    if careerbrew_feed::feed::load(root).is_err() {
         return false;
     }
     let Some(settings) = read_yaml(root, "settings.yaml") else {
@@ -461,16 +467,24 @@ fn notify_inputs_ok(root: &Path) -> bool {
 fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let all = args.flag("all");
     let show = args.flag("show");
-    // Titles show only on a terminal (or under a plugin policy, which
-    // `run` already refuses); that path stays with Python.
-    if show && ctx.terminal() {
-        return None;
-    }
+    let show_titles = show && ctx.terminal();
     let root = &ctx.root;
     if !notify_inputs_ok(root) {
         return None;
     }
-    let view = careerbrew_live::notify::view(root).ok()?;
+    let view = if show_titles {
+        careerbrew_live::notify::view_with_suggestion_title(root, |item| {
+            let item = careerbrew_setup::value::to_canon(item);
+            let explained = careerbrew_day::inbox::explain(&item)
+                .map_err(|_| careerbrew_live::notify_error("could not explain the suggestion"))?;
+            Ok(string(&Canon::Map(explained), "what")
+                .unwrap_or_default()
+                .to_owned())
+        })
+    } else {
+        careerbrew_live::notify::view(root)
+    }
+    .ok()?;
     let view = careerbrew_setup::value::to_canon(&view);
     let status = get(&view, "status")?;
     let open = int(get(status, "open"))?;
@@ -483,7 +497,7 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notifications: {open} open ({unread} unread), {}\n",
         if enabled { "on" } else { "off" }
     );
-    if show {
+    if show && !show_titles {
         out.push_str("titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
     }
     let mut shown = 0;
@@ -501,6 +515,13 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
         if count > 1 {
             out.push_str(&format!(" ({count}x)"));
+        }
+        if show_titles {
+            let title = string(row, "title")?;
+            if !title.is_empty() {
+                out.push_str(": ");
+                out.push_str(title);
+            }
         }
         out.push('\n');
         let mut actions = Vec::new();
@@ -769,15 +790,27 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     if !notify_settings_ok(&settings) {
         return None;
     }
-    let (state, items, _) = notify_state(root)?;
-    if !plain(&state) {
-        return None;
+    let invalid_state = || {
+        Outcome {
+        stdout: String::new(),
+        stderr: "error: notification queue could not be safely read. Check day/notifications.json with careerbrew data show day/notifications.json --keys before retrying.\n".into(),
+        code: 2,
+        emit_event: false,
     }
-    if !items
-        .iter()
-        .all(|row| matches!(row, Canon::Map(_)) && string(row, "id").is_some())
+    };
+    let Some((state, items, _)) = notify_state(root) else {
+        return Some(invalid_state());
+    };
+    if !plain(&state)
+        || !items.iter().all(|row| {
+            matches!(row, Canon::Map(_))
+                && ["id", "status", "kind"]
+                    .iter()
+                    .all(|key| string(row, key).is_some())
+                && row_lists_ok(row)
+        })
     {
-        return None;
+        return Some(invalid_state());
     }
     let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) else {
         // Python reads the clock, then looks the row up under the notify lock.
@@ -788,20 +821,10 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         let message = format!("no notification {id} (see: careerbrew notify list)");
         return ctx.python_error("notify.act", "notifyerror", &message);
     };
-    // Accept, and Dismiss of a suggestion, decide an inbox item, and the
-    // other refusals Python raises (`NotifyError`) stay with Python.
-    if action == "accept" {
-        return None;
-    }
-    let status = string(row, "status")?;
     let kind = string(row, "kind")?;
-    if action != "read" && !OPEN.contains(&status) {
-        return None;
-    }
-    if kind == "suggestion" && action == "dismiss" {
-        return None;
-    }
-    if !row_lists_ok(row) {
+    // Decisions can update the inbox and other records, so only handle
+    // ordinary queue transitions here.
+    if kind == "suggestion" && matches!(action, "accept" | "dismiss") {
         return None;
     }
     if action == "snooze" {
@@ -813,7 +836,17 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return None;
         }
     }
-    let done = careerbrew_live::notify::act(root, id, action, "cli", None).ok()?;
+    let done = match careerbrew_live::notify::act(root, id, action, "cli", None) {
+        Ok(done) => done,
+        Err(error) => {
+            // Under the queue lock, the action may have already saved a row.
+            // Report the failure without asking the launcher to retry it.
+            if error.class == "NotifyError" {
+                return Some(cli_error(ctx, "notify.act", "notifyerror", &error.message));
+            }
+            return Some(invalid_state());
+        }
+    };
     let done = careerbrew_setup::value::to_canon(&done);
     let status = string(&done, "status")?;
     let mut line = format!("{id}: {status}");
@@ -941,7 +974,8 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
         return None;
     }
     let input = args.text("sources").filter(|name| !name.is_empty());
-    if input.is_none() && no_live_sources(root) {
+    let plugin_sources = careerbrew_live::live::plugin_files("sources").ok()?;
+    if input.is_none() && no_live_sources(root) && plugin_sources.is_empty() {
         return Some(cli_error(
             ctx, "work.live", "liveerror",
             "no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)",
@@ -957,12 +991,25 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
             return None;
         }
         Some(source_yaml(&config)?)
-    } else {
+    } else if !no_live_sources(root) {
         let config = read_yaml(root, "work/live-sources.yaml")?;
         if !terms.is_empty() && !one_line_texts(&config) {
             return None;
         }
         source_yaml(&config)?;
+        None
+    } else {
+        // The installed plugin supplies the sources. Check them before
+        // saving state, including multiline values that affect redaction.
+        let sources = live::sources(root).ok()?;
+        if sources.is_empty()
+            || (!terms.is_empty()
+                && sources
+                    .iter()
+                    .any(|source| !one_line_texts(&careerbrew_setup::value::to_canon(source))))
+        {
+            return None;
+        }
         None
     };
     let state = read_json(root, "work/live/state.json")?;
@@ -1019,10 +1066,9 @@ pub(super) fn recorded_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `work live cycle` while the feed is stopped: Python takes the cycle lock
-/// (creating `work/live/.cycle.lock`), reads the state and raises
-/// `LiveError`. A running feed stays with Python.
-fn live_cycle(ctx: &Ctx) -> Option<Outcome> {
+/// A running feed uses the same locked cycle and health path as the domain
+/// adapter. When stopped, keep the existing lock and diagnostic.
+fn live_cycle(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !event_version_ok() {
         return None;
     }
@@ -1031,11 +1077,40 @@ fn live_cycle(ctx: &Ctx) -> Option<Outcome> {
     match &state {
         Canon::Null => {}
         Canon::Map(_) => {
-            if !matches!(
-                get(&state, "running"),
-                None | Some(Canon::Null) | Some(Canon::Bool(false))
-            ) {
-                return None;
+            match get(&state, "running") {
+                Some(Canon::Bool(true)) => {
+                    use careerbrew_live::{cli, live};
+                    let sources = live::sources(root).ok()?;
+                    if ctx.terminal()
+                        || terms.iter().any(|term| term.contains('\n'))
+                        || !plain(&state)
+                        || sources.is_empty()
+                        || !live::plugin_files("team").ok()?.is_empty()
+                    {
+                        return None;
+                    }
+                    // The adapter is called only once. A failed cycle may
+                    // have already stored events or advanced a receipt.
+                    return Some(match live::cycle(root, false) {
+                        Ok(rec) => {
+                            let (code, stdout) = cli::cycle_output(&rec, &sources);
+                            Outcome {
+                                code,
+                                stdout,
+                                stderr: String::new(),
+                                emit_event: true,
+                            }
+                        }
+                        Err(error) => cli_error(
+                            ctx,
+                            "work.live",
+                            &error.class.to_ascii_lowercase(),
+                            &error.message,
+                        ),
+                    });
+                }
+                None | Some(Canon::Null) | Some(Canon::Bool(false)) => {}
+                _ => return None,
             }
         }
         _ => return None,
@@ -1221,7 +1296,7 @@ fn live_status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// Disabled checks skip the feed. Idle checks may save an empty queue.
 /// Defer any work requiring delivery before changing notification state.
-fn notify_check(ctx: &Ctx) -> Option<Outcome> {
+fn notify_check(ctx: &Ctx, wait: bool) -> Option<Outcome> {
     if !event_version_ok() || !notifier_path_ok() {
         return None;
     }
@@ -1250,8 +1325,13 @@ fn notify_check(ctx: &Ctx) -> Option<Outcome> {
             ]
             .iter()
             .all(|path| absent(root, path))
-            || !careerbrew_live::notify::check_idle(root).ok()?
         {
+            if !notify_inputs_ok(root) {
+                return None;
+            }
+            return Some(populated_notify_check(ctx, wait));
+        }
+        if !careerbrew_live::notify::check_idle(root).ok()? {
             return None;
         }
     }
@@ -1278,6 +1358,57 @@ fn notify_check(ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+fn populated_notify_check(ctx: &Ctx, wait: bool) -> Outcome {
+    use careerbrew_live::notify;
+    let run = || -> careerbrew_live::Result<String> {
+        let report = notify::run(&ctx.root, wait, None)?;
+        let status = notify::status(&ctx.root)?;
+        let count = &report["batched"];
+        let reason = match report["reason"].as_str().unwrap_or_default() {
+            "sent" => format!("1 pop-up ({count} together)"),
+            "scheduled" => {
+                format!("1 pop-up scheduled ({count} together); delivery is not yet confirmed")
+            }
+            "not_sent" => "pop-up not sent; check the Notifications view".into(),
+            "quiet" => format!(
+                "no pop-up: quiet hours ({}); {count} arrive together after them",
+                status["quiet_hours"].as_str().unwrap_or_default()
+            ),
+            "cap" => format!(
+                "no pop-up: the daily cap ({}) is reached; {count} wait in the Notifications view",
+                status["daily_cap"]
+            ),
+            "batch" => {
+                format!("no pop-up yet: {count} arrive with the next one (notify_batch_minutes)")
+            }
+            "off" => {
+                let note = status["backend_note"].as_str().unwrap_or_default();
+                let note = note.split(';').next().unwrap_or_default();
+                format!("no pop-up ({note}); {count} wait in the Notifications view")
+            }
+            _ => "nothing new to pop up".into(),
+        };
+        Ok(format!(
+            "checked: {} new, {} open; {reason}\n",
+            report["new"], report["open"]
+        ))
+    };
+    match run() {
+        Ok(stdout) => Outcome {
+            stdout,
+            stderr: String::new(),
+            code: 0,
+            emit_event: true,
+        },
+        Err(error) => cli_error(
+            ctx,
+            "notify.check",
+            &error.class.to_ascii_lowercase(),
+            &error.message,
+        ),
+    }
 }
 
 // ---------- work session list ----------
