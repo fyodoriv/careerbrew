@@ -530,3 +530,41 @@ fn a_review_never_creates_a_key_for_a_linked_deck() {
     assert!(output.stdout.is_empty());
     assert!(!c.key.exists());
 }
+
+#[test]
+fn check_compares_the_reviewed_answer_as_text() {
+    let c = Case::new();
+    c.seed_private(
+        MINE,
+        &json!([{"id":"one","question":"How many?","answer":42}]),
+    );
+    c.store()
+        .write_json(
+            &c.root.join(LEDGER),
+            &to_canon(&json!({
+                "cards":{"one":{"action":"rewrite","rules":rules(),"answer":"42"}}
+            })),
+        )
+        .unwrap();
+    let report = c.refresh(&["check", "--list"], 0);
+    assert!(report.contains("0 change(s) needed"));
+    c.seed_private(
+        MINE,
+        &json!([{"id":"one","question":"How many?","answer":43}]),
+    );
+    assert!(c
+        .refresh(&["check", "--list"], 1)
+        .contains("drift-rewrite-lost"));
+}
+
+#[test]
+fn check_help_needs_no_home() {
+    let c = Case::new();
+    let help = run(
+        c.native()
+            .env_remove("CAREERBREW_HOME")
+            .args(["check", "--help"]),
+        0,
+    );
+    assert!(help.contains("usage:") && help.contains("check") && help.contains("--list"));
+}

@@ -1,5 +1,6 @@
 //! Read the study card review status or export the selected cards.
 use careerbrew_tutor::refresh::{self, Request};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 fn parse(args: &[String]) -> Option<Request<'_>> {
@@ -48,12 +49,49 @@ fn parse(args: &[String]) -> Option<Request<'_>> {
     }
 }
 
+fn data_home(repo: &Path, value: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let Some(value) = value else {
+        return Some(repo.join("private"));
+    };
+    if value.to_string_lossy().trim().is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(value);
+    if let Ok(relative) = path.strip_prefix("~") {
+        return Some(PathBuf::from(std::env::var_os("HOME")?).join(relative));
+    }
+    (!path.to_string_lossy().starts_with('~')).then_some(path)
+}
+
+#[test]
+fn a_missing_override_uses_the_checkout_and_an_empty_one_is_refused() {
+    let repo = Path::new("/synthetic/checkout");
+    assert_eq!(data_home(repo, None), Some(repo.join("private")));
+    assert_eq!(data_home(repo, Some("".into())), None);
+    assert_eq!(
+        data_home(repo, Some("/synthetic/notes".into())),
+        Some(PathBuf::from("/synthetic/notes"))
+    );
+}
+
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if matches!(args.as_slice(), [cmd, flag] if cmd == "check" && matches!(flag.as_str(), "-h" | "--help"))
+    {
+        println!("usage: card-refresh check [-h] [--list]\n\noptions:\n  -h, --help  show this help message and exit\n  --list      list card ids and reasons (no card text)");
+        return ExitCode::SUCCESS;
+    }
     let Some(request) = parse(&args) else {
         eprintln!("usage: card-refresh check [--list] | export --deck public|private [--topic TOPIC] [--needs] [--explanations]");
         return ExitCode::from(2);
     };
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let Some(root) = data_home(&repo, std::env::var_os("CAREERBREW_HOME")) else {
+        eprintln!("card-refresh: invalid CAREERBREW_HOME");
+        return ExitCode::from(2);
+    };
+    // Set the home once, before opening the vault or starting any worker.
+    std::env::set_var("CAREERBREW_HOME", root);
     match refresh::run(request) {
         Ok((clean, report)) => {
             print!("{report}");

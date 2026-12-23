@@ -94,9 +94,11 @@ fn review(
                 continue;
             }
             if entry["action"] == "rewrite"
-                && ["question", "answer"]
-                    .iter()
-                    .any(|&key| entry.get(key).is_some_and(|saved| saved != &card[key]))
+                && ["question", "answer"].iter().any(|&key| {
+                    entry
+                        .get(key)
+                        .is_some_and(|saved| crate::text(Some(saved)) != crate::text(card.get(key)))
+                })
             {
                 rows.insert(id.to_owned(), vec!["drift-rewrite-lost"]);
                 continue;
