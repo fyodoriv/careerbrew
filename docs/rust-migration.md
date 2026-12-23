@@ -12087,8 +12087,7 @@ browser home before it starts Playwright. Never restore real records
 into a test folder. A marker stays beside the folder when its contents
 are replaced.
 
-`day inbox` prints a goal suggestion's full lines on a terminal (#1420). Any other open suggestion there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
-`day inbox` prints a goal suggestion's full lines and a competency question on a terminal (#1420). Any other open item there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
+`day inbox` prints a goal suggestion's full lines and a competency question on a terminal (#1420). Other open items are in the section on #1750. A terminal that is not UTF-8 stays with Python before the inbox is written.
 
 `work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).
 
@@ -12145,7 +12144,7 @@ Saved standup rows still need Python to decide whether to publish. An unreadable
 **Terminal hand-overs not ported yet** (#1420), for the reads of the day, work and project commands:
 
 - `work project sync` with evidence or a priority list: not ported yet, because the note writer is not ported.
-- `day inbox` with a suggestion other than a goal or a competency question: not ported yet, because links, groups and ranking are not ported.
+- `day inbox` with other kinds of suggestion: see the section on #1750.
 - `work standup --show` with a failed proof row: not ported yet, because the failed row is named by its title.
 - A terminal with a company plugin, or one that is not UTF-8: not ported yet, because the native answer refuses what it cannot prove.
 
@@ -12371,3 +12370,10 @@ Import keeps large integer fields in the original JSON. A missing, empty or null
 - **Anchor**: Review of PR 1714 and the Python CLI in this checkout (2026).
 
 Imported meeting notes keep an empty signal even when the author writes that a pilot is live.
+
+## Day inbox with linked and grouped tasks (#1750)
+
+`day inbox` prints the native inbox view as Python prints it (#1750).
+Groups, links and agent tasks are served, piped and on a terminal with no plugin.
+`--group <id>` shows one group.
+Not ported yet: a printed text of more than one line on a terminal, a team ranking file, and a task link with a port, a user name or brackets in its host.

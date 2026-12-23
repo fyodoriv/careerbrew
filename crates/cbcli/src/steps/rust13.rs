@@ -2077,7 +2077,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let created = careerbrew_career::when::iso_seconds(&at);
     let mut fresh = Vec::new();
-    let mut reasons = std::collections::BTreeSet::new();
     let mut ids = std::collections::BTreeSet::new();
     let mut proposed = Vec::new();
     // Open tasks with no competency: (id, title, who added it).
@@ -2118,8 +2117,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             || !tid
                 .strip_prefix('t')
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-            // Python's `str.split()`: a tab and a space are one reason.
-            || !reasons.insert(careerbrew_day::words(why).join(" ").chars().take(500).collect::<String>())
             || !ids.insert(tid.to_owned())
         {
             return None;
@@ -2175,6 +2172,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // As in inbox.regenerate, gather candidates and signals outside the lock.
     // Validate before creating a lock. A concurrent writer may change the
     // decisions while we wait, so merge those same candidates into its version.
+    let view = |items: &[Canon]| inbox::open_view(&store, root, items, at.to_utc()).ok();
     let merge = |items| {
         merge_inbox(
             items,
@@ -2183,7 +2181,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             signals.as_ref(),
             &created,
             args,
-            (terms, show),
+            (terms, show, &view),
         )
     };
     let checked = merge(stored)?;
@@ -2226,6 +2224,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     done(stdout)
 }
 
+/// `inbox::open_view` over the merged items: the open items and their groups.
+type OpenView<'a> = &'a dyn Fn(&[Canon]) -> Option<(Vec<Canon>, Vec<Canon>)>;
+
 struct Refresh {
     body: String,
     stdout: String,
@@ -2241,7 +2242,7 @@ fn merge_inbox(
     signals: Option<&careerbrew_day::done_elsewhere::Signals>,
     created: &str,
     args: &Parsed,
-    (terms, show): (&[String], bool),
+    (terms, show, view): (&[String], bool, OpenView),
 ) -> Option<Refresh> {
     let mut items = Vec::new();
     let asks = fresh
@@ -2287,10 +2288,7 @@ fn merge_inbox(
         Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
         None => (0, 0),
     };
-    let open: Vec<_> = items
-        .iter()
-        .filter(|item| cstr(item, "status") == Some("open"))
-        .collect();
+    let (open, groups) = view(&items)?;
     if open.len() > 100 {
         return None;
     }
@@ -2302,46 +2300,14 @@ fn merge_inbox(
     let body = inbox::inbox_json(&items).ok()?;
     // `getattr(a, "group", None) or ""`: an empty value is no group.
     let group = args.text("group").filter(|g| !g.is_empty());
-    let mut stdout = String::new();
-    match group {
-        Some(group) => stdout.push_str(&say_text(
-            &format!("no open group {group} (see: careerbrew day inbox)"),
+    let mut stdout = inbox_lines(&open, &groups, group, show, terms)?;
+    if expired > 0 && group.is_none() {
+        stdout.push_str(&say_text(
+            &format!(
+                "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
+            ),
             terms,
-        )),
-        None => {
-            for item in &open {
-                if show {
-                    stdout.push_str(&shown_lines(item, terms)?);
-                    continue;
-                }
-                let id = cstr(item, "id")?;
-                if cstr(item, "type") == Some("question") {
-                    let kind = cstr(item, "kind")?;
-                    stdout.push_str(&say_text(
-                        &format!("question {id:<20} {kind}  (answer)"),
-                        terms,
-                    ));
-                    continue;
-                }
-                let label = if let Some((_, task)) = proposed.iter().find(|(key, _)| key == id) {
-                    format!("agent-task {}", cstr(task, "id")?)
-                } else {
-                    "goal".to_owned()
-                };
-                stdout.push_str(&say_text(
-                    &format!("proposal {id:<20} {label}  (accept or dismiss)"),
-                    terms,
-                ));
-            }
-            if expired > 0 {
-                stdout.push_str(&say_text(
-                    &format!(
-                        "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
-                    ),
-                    terms,
-                ));
-            }
-        }
+        ));
     }
     if open.is_empty() {
         stdout.push_str(&say_text("nothing to decide or answer", terms));
@@ -2422,48 +2388,132 @@ fn competency_questions(
     Some(out)
 }
 
-/// One open item as a terminal prints it. A goal suggestion and a
-/// competency question only: other kinds carry links and groups, which are
-/// not ported yet.
-fn shown_lines(item: &Canon, terms: &[String]) -> Option<String> {
-    if cstr(item, "kind") == Some("competency")
-        && cstr(item, "type") == Some("question")
-        && super::rust14::get(item, "group").is_none()
-    {
-        let (id, text) = (cstr(item, "id")?, cstr(item, "text")?);
-        return Some(say_text(
-            &format!("question {id:<20} {text}  (answer)"),
+/// A printed text of one line. A text of more lines is not ported yet.
+fn one_text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
+    cstr(value, key).filter(|text| !text.contains(['\n', '\r']))
+}
+
+/// `_say_inbox`: one line for each group, then each other item. A terminal
+/// with no plugin also gets the texts, the links and what each answer does.
+fn inbox_lines(
+    open: &[Canon],
+    groups: &[Canon],
+    group: Option<&str>,
+    show: bool,
+    terms: &[String],
+) -> Option<String> {
+    use super::rust14::{get, int};
+    let member = |item: &Canon| {
+        cstr(item, "group")
+            .filter(|g| !g.is_empty())
+            .map(str::to_owned)
+    };
+    let mut out = String::new();
+    let items: Vec<&Canon> = match group {
+        Some(group) => {
+            let items: Vec<&Canon> = open
+                .iter()
+                .filter(|i| member(i).as_deref() == Some(group))
+                .collect();
+            if items.is_empty() {
+                return Some(say_text(
+                    &format!("no open group {group} (see: careerbrew day inbox)"),
+                    terms,
+                ));
+            }
+            items
+        }
+        None => {
+            for row in groups {
+                let id = cstr(row, "id")?;
+                let count = int(get(row, "count"))?;
+                let label = if show {
+                    one_text(row, "label")?
+                } else {
+                    cstr(row, "kind")?
+                };
+                out.push_str(&say_text(
+                    &format!("group    {id:<20} {label}  ({count} alike: day accept-all or dismiss-all {id} --yes --count {count})"),
+                    terms,
+                ));
+                if show {
+                    let why = one_text(row, "why")?;
+                    let from = one_text(row, "added_by")?;
+                    let accept = one_text(row, "accept")?;
+                    let dismiss = one_text(row, "dismiss")?;
+                    out.push_str(&say_text(
+                        &format!("         why: {why}\n         from: {from}\n         accept all: {accept}\n         dismiss all: {dismiss}\n         each: careerbrew day inbox --group {id}"),
+                        terms,
+                    ));
+                }
+            }
+            open.iter().filter(|i| member(i).is_none()).collect()
+        }
+    };
+    for item in items {
+        let id = cstr(item, "id")?;
+        let kind = cstr(item, "type")?;
+        let proposal = kind == "proposal";
+        let verb = if proposal {
+            "accept or dismiss"
+        } else {
+            "answer"
+        };
+        let text = if show {
+            one_text(item, "text")?.to_owned()
+        } else {
+            let mut text = cstr(item, "kind")?.to_owned();
+            if text == "agent-task" {
+                let task = get(item, "data").and_then(|d| cstr(d, "task"));
+                if let Some(task) = task.filter(|t| {
+                    t.strip_prefix('t')
+                        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                }) {
+                    text = format!("{text} {task}");
+                }
+            }
+            text
+        };
+        out.push_str(&say_text(
+            &format!("{kind:<8} {id:<20} {text}  ({verb})"),
+            terms,
+        ));
+        if !(show && proposal) {
+            continue;
+        }
+        let why = one_text(item, "why")?;
+        let from = one_text(item, "added_by")?;
+        out.push_str(&say_text(
+            &format!("         why: {why}\n         from: {from}"),
+            terms,
+        ));
+        match get(item, "links") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::List(links)) => {
+                for link in links {
+                    let (label, url) = (one_text(link, "label")?, one_text(link, "url")?);
+                    let line = if label == url {
+                        format!("         link: {url}")
+                    } else {
+                        format!("         link: {label} {url}")
+                    };
+                    out.push_str(&say_text(&line, terms));
+                }
+            }
+            Some(_) => return None,
+        }
+        if let Some(done) = get(item, "maybe_done").filter(|d| inbox::truthy(d)) {
+            let what = one_text(done, "what")?;
+            out.push_str(&say_text(&format!("         maybe done: {what}"), terms));
+        }
+        let accept = one_text(item, "accept")?;
+        let dismiss = one_text(item, "dismiss")?;
+        out.push_str(&say_text(
+            &format!("         accept: {accept}\n         dismiss: {dismiss}"),
             terms,
         ));
     }
-    goal_lines(item, terms)
-}
-
-/// A goal suggestion with its texts.
-fn goal_lines(item: &Canon, terms: &[String]) -> Option<String> {
-    use super::rust14::{get, int};
-    if cstr(item, "kind") != Some("goal")
-        || cstr(item, "type") != Some("proposal")
-        || get(item, "group").is_some()
-        || get(item, "maybe_done").is_some()
-    {
-        return None;
-    }
-    let minutes = match get(get(item, "data")?, "minutes_per_day") {
-        None => 30,
-        value => int(value)?,
-    };
-    let (id, text, why) = (cstr(item, "id")?, cstr(item, "text")?, cstr(item, "why")?);
-    Some(
-        [
-            format!("proposal {id:<20} {text}  (accept or dismiss)"),
-            format!("         why: {why}\n         from: careerbrew: your promotion gaps"),
-            format!("         accept: Adds it to your upcoming goals (Goals view), with {minutes} minutes a day of practice.\n         dismiss: Nothing changes; this suggestion is hidden and does not come back. Your goals stay as they are."),
-        ]
-        .iter()
-        .map(|line| say_text(line, terms))
-        .collect(),
-    )
+    Some(out)
 }
 
 // ---------- wave 9: work task (an agent's proposal) ----------
