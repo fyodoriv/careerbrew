@@ -960,6 +960,26 @@ fn refresh_installed(ctx: &Ctx) -> Option<Outcome> {
     super::plugin_install::serve_refresh(ctx, &store, &name, source, *allow_exec, first)
 }
 
+/// Confirm that the staged manifest still matches the reinstall plan.
+fn staged_plugin_confirmation(
+    staging: &Path,
+    expected: (&str, &str),
+    allow_exec: bool,
+    terms: &[String],
+) -> Option<String> {
+    let manifest =
+        std::fs::read_to_string(staging.join(careerbrew_setup::plugins::MANIFEST)).ok()?;
+    let (name, version) = strict_manifest(&manifest)?;
+    if (name.as_str(), version.as_str()) != expected {
+        return None;
+    }
+    let line = format!(
+        "added plugin {name} {version} (plugin:{name}), exec_allowed={}",
+        if allow_exec { "True" } else { "False" }
+    );
+    Some(say_text(&line, terms))
+}
+
 /// `plugins.add(source, allow_exec)` for a local folder holding a plain
 /// manifest (`strict_manifest`) and plain files, with no other plugin
 /// installed.
@@ -999,11 +1019,20 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let lock_path = ctx.root.join(super::PLUGIN_LOCK);
     let _guard = careerbrew_vault::lock::acquire_parent(&lock_path).ok()?;
     let prior = plugin_lock(&store, &ctx.root, &name)?;
-    // The clock can read the home time zone. Open its input without creating
-    // a key before the clock reader can try to load it.
-    store
-        .read_bytes(&ctx.root.join("settings.yaml"), false)
+    // Check the clock input without creating a key. Python rejects an
+    // invalid configured time zone instead of substituting UTC.
+    let settings = store
+        .read_yaml(&ctx.root.join("settings.yaml"), Canon::Null, false)
         .ok()?;
+    match settings {
+        Canon::Null => {}
+        Canon::Map(fields) => match entry_get(&fields, "timezone") {
+            None | Some(Canon::Null) => {}
+            Some(Canon::Str(zone)) if zone.is_empty() || zone.parse::<chrono_tz::Tz>().is_ok() => {}
+            _ => return None,
+        },
+        _ => return None,
+    }
     let now = super::plugin_install::install_stamp();
     let first = match &prior {
         None => now.clone(),
@@ -1040,17 +1069,9 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => return None,
     }
-    // The new manifest has no plugin terms. Apply the owner's terms to
-    // the success line before staging so a read error leaves the home intact.
-    let line = format!(
-        "added plugin {name} {version} (plugin:{name}), exec_allowed={}",
-        if allow_exec { "True" } else { "False" }
-    );
     let terms = super::machine_facts::terms_for(ctx, &[])?;
-    let stdout = say_text(&line, &terms);
     let error = say_text("error: could not install local plugin", &terms);
     let had_previous = matches!(kind(&dest)?, Kind::Dir);
-    store.prepare_write_key().ok()?;
     let install = || {
         std::fs::create_dir_all(&plugins).ok()?;
         let scratch = tempfile::tempdir_in(&plugins).ok()?;
@@ -1064,7 +1085,16 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 std::fs::copy(source_path.join(relative), &target).ok()?;
             }
         }
+        let stdout = staged_plugin_confirmation(&staging, (&name, &version), allow_exec, &terms)?;
         use std::os::unix::fs::PermissionsExt;
+        for (relative, is_dir) in tree.iter().rev() {
+            if *is_dir {
+                let mode = std::fs::symlink_metadata(source_path.join(relative))
+                    .ok()?
+                    .permissions();
+                std::fs::set_permissions(staging.join(relative), mode).ok()?;
+            }
+        }
         std::fs::set_permissions(&staging, std::fs::Permissions::from_mode(0o700)).ok()?;
         let tree_sha = careerbrew_setup::plugins::tree_hash(&staging).ok()?;
         let s = |text: &str| Canon::Str(text.to_owned());
@@ -1082,6 +1112,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             (s("origin"), s(&format!("plugin:{name}"))),
         ]);
         let lock = Canon::Map(vec![(s("plugins"), Canon::Map(vec![(s(&name), entry)]))]);
+        store.prepare_write_key().ok()?;
         let previous = scratch.path().join("previous");
         if had_previous {
             std::fs::rename(&dest, &previous).ok()?;
@@ -1097,9 +1128,9 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             return None;
         }
-        Some(())
+        Some(stdout)
     };
-    if install().is_none() {
+    let Some(stdout) = install() else {
         super::rust04::error_row(ctx, "plugin.add", "pluginerror");
         return Some(Outcome {
             stdout: error,
@@ -1107,7 +1138,7 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             code: 2,
             emit_event: false,
         });
-    }
+    };
     plugin_event(&ctx.root, "plugin.add", &[]);
     Some(Outcome {
         stdout,
@@ -1372,4 +1403,27 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         Some(super::rust14::written(ctx, "settings", started, line))
     })
     .ok()?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::staged_plugin_confirmation;
+
+    #[test]
+    fn staged_plugin_manifest_must_match_the_install_plan() {
+        let staging = tempfile::tempdir().unwrap();
+        let manifest = staging.path().join(careerbrew_setup::plugins::MANIFEST);
+        let expected = ("synth-plugin", "0.2.0");
+        let contents = "name: synth-plugin\nversion: 0.2.0\n";
+        std::fs::write(&manifest, contents).unwrap();
+        assert!(staged_plugin_confirmation(staging.path(), expected, false, &[]).is_some());
+
+        for changed in [
+            format!("{contents}sensitive_terms: terms.txt\n"),
+            contents.replace("0.2.0", "0.3.0"),
+        ] {
+            std::fs::write(&manifest, changed).unwrap();
+            assert!(staged_plugin_confirmation(staging.path(), expected, false, &[]).is_none());
+        }
+    }
 }

@@ -10,6 +10,7 @@ use std::{fs, path::Path};
 const ARGS: &[&str] = &["plugin", "add", "~/src"];
 const LOCK: &str = "plugins.lock.json";
 const INSTALLED: &str = "plugins/synth-plugin/careerbrew-plugin.yaml";
+const SETTINGS: &str = "settings.yaml";
 
 fn home(sealed: bool, terms: bool) -> Home {
     let home = oracle::prepare_setup(&Setup {
@@ -145,4 +146,66 @@ fn plugin_reinstall_with_a_missing_or_wrong_key_leaves_home_intact() {
         );
         assert_eq!(Path::new(&fixture.key).exists(), wrong);
     }
+}
+
+fn assert_settings_refused(fixture: &Home) {
+    let watched = [LOCK, SETTINGS, INSTALLED, "plugins/synth-plugin/old.md"];
+    let before = watched.map(|file| fs::read(fixture.data.join(file)).unwrap());
+    let key = fs::read(&fixture.key).unwrap();
+    let result = common::observe_configured(fixture, ARGS, &Side::Native, |command| {
+        command.env_remove("CAREERBREW_NOW");
+    });
+    assert_eq!(result.code, Some(64));
+    assert!(result.stdout.is_empty() && result.events.is_empty());
+    assert_eq!(
+        watched.map(|file| fs::read(fixture.data.join(file)).unwrap()),
+        before
+    );
+    assert_eq!(fs::read(&fixture.key).unwrap(), key);
+    assert_eq!(
+        fs::read_dir(fixture.data.join("plugins")).unwrap().count(),
+        1
+    );
+}
+
+#[test]
+fn plugin_reinstall_refuses_an_invalid_time_zone() {
+    let fixture = home(true, false);
+    common::restore(&fixture);
+    fs::write(fixture.data.join(SETTINGS), "timezone: Mars/Olympus\n").unwrap();
+    assert_settings_refused(&fixture);
+}
+
+#[test]
+fn plugin_reinstall_checks_sealed_settings_with_a_plaintext_lock() {
+    let fixture = home(true, false);
+    common::restore(&fixture);
+    let lock = lock_text(&fixture, true);
+    fs::write(fixture.data.join(LOCK), lock).unwrap();
+    let key = fs::read_to_string(&fixture.key).unwrap();
+    let settings = careerbrew_vault::seal(key.trim(), b"timezone: Etc/UTC\n").unwrap();
+    fs::write(fixture.data.join(SETTINGS), settings).unwrap();
+    let other = home(true, false);
+    common::restore(&other);
+    fs::copy(&other.key, &fixture.key).unwrap();
+    assert_settings_refused(&fixture);
+}
+
+#[test]
+fn plugin_reinstall_preserves_nested_directory_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = home(true, false);
+    common::restore(&fixture);
+    let nested = fixture.home.join("src/notes/restricted");
+    fs::create_dir_all(&nested).unwrap();
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(nested.join("readme.md"), "synthetic notes\n").unwrap();
+    let result = common::observe_current(&fixture, ARGS, &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let installed = fixture.data.join("plugins/synth-plugin/notes/restricted");
+    assert_eq!(
+        fs::metadata(installed).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
 }
