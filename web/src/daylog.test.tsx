@@ -576,7 +576,7 @@ describe("Slack setup for the PM update (issue #375)", () => {
     const confirmed = await screen.findByRole("button", confirmSend);
     await waitFor(() => expect(confirmed).toBeEnabled());
     fireEvent.click(confirmed);
-    expect(await screen.findByText("The PM delivery record is unavailable")).toBeInTheDocument();
+    expect(await screen.findByText(/^The PM delivery record is unavailable\. Fix: /)).toBeInTheDocument();
     expect(screen.queryByRole("button", confirmSend)).not.toBeInTheDocument();
     const retry = screen.getByRole("button", normalSend);
     await waitFor(() => expect(retry).toBeEnabled());
