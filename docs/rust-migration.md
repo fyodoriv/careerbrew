@@ -11193,3 +11193,7 @@ Gap until #1499: only the native CLI serves in-process. With
 - **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
 - **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
 - **Anchor**: Python command implementation in `src/careerbrew/cli.py` (2026), issue #1678.
+
+`work team feed` now reads stored events, including their project matches and outstanding links.
+A pipe gets counts only. A terminal shows the newest rows up to `--top`, with each line redacted.
+The totals cover all eligible rows. Selected teams, plugin priority defaults and agent access to business text still go to Python.

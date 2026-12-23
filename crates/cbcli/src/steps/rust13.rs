@@ -16,7 +16,7 @@
 //! Wave 4 adds, each only in the case described at its handler:
 //! - `work team add` and `work team remove` (a plain roster, no feed data
 //!   for a write, their errors in any folder),
-//! - `work team feed` and `work feed retriage` with no feed data,
+//! - `work team feed` with matching events and `work feed retriage` with no data,
 //! - `work feed mark` and `work feed research` with no feed events (their
 //!   `FeedError` lines).
 //!
@@ -165,7 +165,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.team.list" => lines(team_list(args, ctx)?),
         "work.team.add" => one(team_add(args, ctx)?),
         "work.team.remove" => one(team_remove(args, ctx)?),
-        "work.team.feed" => one(team_feed(args, ctx)?),
+        "work.team.feed" => team_feed(args, ctx, &terms),
         "work.feed.retriage" => one(feed_retriage(ctx)?),
         "work.feed.mark" => one(feed_mark(args, ctx)?),
         "work.feed.research" => one(feed_research(args, ctx)?),
@@ -968,29 +968,121 @@ fn clock_ok() -> bool {
     }
 }
 
-/// `work team feed` with no feed events: no priority setting, team or
-/// projects file to read, and a clock Python reads.
-fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+/// Each displayed event and research entry is one Python `say` call.
+fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    use careerbrew_feed::{cli, feed};
+    use serde_json::Value;
     let root = &ctx.root;
     let days = args.int("days")?;
-    args.int("top")?;
-    if !(-3650..=3650).contains(&days)
-        || !clock_ok()
-        || !dirs_ok(root, &["work", "feed"])
-        || !absent(&root.join("work/feed/events.jsonl"))
-        || !absent(&root.join("work/projects.yaml"))
-        || super::rust18::peek_map_yaml(&root.join("settings.yaml")).is_none_or(|settings| {
-            settings.contains_key("project_priority") || settings.contains_key("selected_team")
-        })
-    {
+    let top = args.int("top")?;
+    if !(-3650..=3650).contains(&days) || !clock_ok() || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
-    // Python stops on a time zone it does not know.
     super::rust18::zone_file_name(ctx)?;
-    make_dirs(root, &["work", "feed"])?;
-    done(format!(
-        "no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
-    ))
+    let settings = super::rust18::peek_map_yaml(&root.join("settings.yaml"))?;
+    if settings.contains_key("selected_team") {
+        return None;
+    }
+    let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
+    let path = feed::events_path(root);
+    if absent(&path) {
+        if !absent(&root.join("work/projects.yaml")) || settings.contains_key("project_priority") {
+            return None;
+        }
+        make_dirs(root, &["work", "feed"])?;
+        return done(say_text(&empty, terms));
+    }
+    if !plain_or_absent(&path) || !super::rust14::context_ok(ctx) {
+        return None;
+    }
+    if let Some(priority) = settings.get("project_priority") {
+        if !priority.as_array()?.iter().all(Value::is_string) {
+            return None;
+        }
+    }
+    let projects = super::rust18::peek_map_yaml(&root.join("work/projects.yaml"))?;
+    if let Some(records) = projects.get("projects") {
+        for project in records.as_object()?.values() {
+            project.as_object()?;
+            if let Some(sources) = project.get("sources") {
+                if !sources.as_array()?.iter().all(Value::is_object) {
+                    return None;
+                }
+            }
+        }
+    }
+    for row in vault_context()?.store().read_jsonl(&path, false).ok()? {
+        super::rust14::string(&row, "id")?;
+        super::rust14::string(&row, "at")?;
+        for key in ["team", "links", "research"] {
+            if !matches!(super::rust14::get(&row, key), None | Some(Canon::List(_))) {
+                return None;
+            }
+        }
+    }
+    let rows = cli::team_feed_rows(root, days).ok()?;
+    if rows.is_empty() {
+        return done(say_text(&empty, terms));
+    }
+    let mut out = say_text(&cli::team_feed_summary(&rows, days), terms);
+    if hidden(ctx) {
+        out.push_str(&say_text(&format!("titles hidden: {HIDDEN}"), terms));
+        return done(out);
+    }
+    let limit = if top < 0 {
+        rows.len().saturating_sub(top.unsigned_abs() as usize)
+    } else {
+        top as usize
+    };
+    let names = |values: &Value| -> Option<String> {
+        Some(
+            values
+                .as_array()?
+                .iter()
+                .map(Value::as_str)
+                .collect::<Option<Vec<_>>>()?
+                .join(", "),
+        )
+    };
+    for row in rows.iter().take(limit) {
+        let at = row["at"]
+            .as_str()?
+            .chars()
+            .take(16)
+            .collect::<String>()
+            .replace('T', " ");
+        let team = names(&row["team"])?;
+        let projects = names(&row["projects"])?;
+        let label = if projects.is_empty() {
+            "no project"
+        } else {
+            projects.as_str()
+        };
+        let line = format!(
+            "- {at} {team}: {}  [{label}]  ({})",
+            row["title"].as_str()?,
+            row["id"].as_str()?
+        );
+        out.push_str(&say_text(&line, terms));
+        for entry in row["research"].as_array().into_iter().flatten() {
+            let note = if entry["opened"].as_bool()? {
+                entry["summary"].as_str()?.to_owned()
+            } else {
+                format!("not opened: {}", entry["reason"].as_str()?)
+            };
+            out.push_str(&say_text(
+                &format!("    {}: {note}", entry["url"].as_str()?),
+                terms,
+            ));
+        }
+        for url in row["to_research"].as_array()? {
+            out.push_str(&say_text(
+                &format!("    {}: not researched yet", url.as_str()?),
+                terms,
+            ));
+        }
+    }
+    done(out)
 }
 
 /// True when `feed._locked()` can be taken and finds no events file.
