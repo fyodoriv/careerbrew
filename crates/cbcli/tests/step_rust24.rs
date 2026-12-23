@@ -1104,7 +1104,10 @@ fn work_project_add_and_check_write_as_python() {
     assert_eq!(native.0, Some(0), "{file:?}");
     assert_eq!(native, python, "{file:?}");
     let prep = &["work", "project", "add", "zeta", "--kind", "prep"];
-    assert_eq!(added(&home, prep, &Side::Native), added(&home, prep, &Side::Python));
+    assert_eq!(
+        added(&home, prep, &Side::Native),
+        added(&home, prep, &Side::Python)
+    );
     let sourced = prepare_setup(&Setup {
         id: "check-write",
         cli: &[
@@ -1134,10 +1137,28 @@ fn work_project_add_and_check_write_as_python() {
     }
     for args in [
         &["work", "project", "check", "alpha", "./synthetic-three"][..],
-        &["work", "project", "check", "alpha", "./synthetic-three", "--since"],
-        &["work", "project", "check", "alpha", "./synthetic-two", "--since"],
+        &[
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "./synthetic-three",
+            "--since",
+        ],
+        &[
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "./synthetic-two",
+            "--since",
+        ],
     ] {
-        same(&sourced, args, "work.project.check selects saved references");
+        same(
+            &sourced,
+            args,
+            "work.project.check selects saved references",
+        );
     }
 }
 
@@ -2618,7 +2639,16 @@ fn work_project_add_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("add-refusals");
     for date in ["2026-12-01", "2026-12-01T09:00"] {
-        let args = ["work", "project", "add", "gamma", "--kind", "prep", "--event-on", date];
+        let args = [
+            "work",
+            "project",
+            "add",
+            "gamma",
+            "--kind",
+            "prep",
+            "--event-on",
+            date,
+        ];
         let native = added(&home, &args, &Side::Native);
         assert_eq!(native.0, Some(0));
         assert_eq!(native, added(&home, &args, &Side::Python));
