@@ -17,7 +17,7 @@
 //! - `work team add` and `work team remove` (a plain roster, no feed data
 //!   for a write, their errors in any folder),
 //! - `work team feed` and `work feed retriage` with no feed data,
-//! - `work feed mark` and `work feed research` with no feed events (their
+//! - `work feed mark` with stored events, and both mark and research with no events (their
 //!   `FeedError` lines).
 //!
 //! Wave 7 adds the `FeedError` lines Python prints before it reads or
@@ -496,6 +496,7 @@ pub(super) enum Field<'a> {
     Id(&'a str),
     Int(usize),
     Num(f64),
+    Bool(bool),
 }
 
 /// Appends one row as `events.emit` writes it: `ts`, `v` and the fields,
@@ -526,6 +527,7 @@ pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, Field)]) {
             Field::Id(text) => crate::render::py_string(text, &mut line),
             Field::Int(n) => line.push_str(&n.to_string()),
             Field::Num(n) => line.push_str(&careerbrew_projects::python_float(*n)),
+            Field::Bool(b) => line.push_str(&b.to_string()),
         }
     }
     line.push_str("}\n");
@@ -1050,12 +1052,25 @@ fn feed_lock_no_events(root: &Path) -> bool {
         && plain_or_absent(&root.join("work/feed/.lock"))
 }
 
-/// `work feed mark ID VALUE` with no feed events: every value finds no row.
+/// A missing feed has no matching ID. Otherwise re-read under the feed lock.
 fn feed_mark(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = args.text("id")?;
-    args.text("value")?;
+    let value = args.text("value")?;
     let root = &ctx.root;
-    if !printable(id) || !feed_lock_no_events(root) {
+    if !printable(id) {
+        return None;
+    }
+    let events = careerbrew_feed::feed::events_path(root);
+    if !absent(&events) {
+        if !dirs_ok(root, &["work", "feed"])
+            || !plain_or_absent(&events)
+            || !plain_or_absent(&root.join("work/feed/.lock"))
+        {
+            return None;
+        }
+        return mark_existing(ctx, id, value);
+    }
+    if !feed_lock_no_events(root) {
         return None;
     }
     make_dirs(root, &["work", "feed"])?;
@@ -1066,6 +1081,111 @@ fn feed_mark(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "feederror",
         &format!("no feed event {id} (see: careerbrew work feed show --show)"),
     )
+}
+
+fn mark_existing(ctx: &Ctx, id: &str, value: &str) -> Option<Outcome> {
+    use super::rust14::{context_ok, get, read_json, string};
+    use careerbrew_feed::feed;
+    use careerbrew_memory::memory_sync;
+    let root = &ctx.root;
+    let context = Context::from_env().ok()?;
+    let store = context.store();
+    let rows = store.read_jsonl(&feed::events_path(root), false).ok()?;
+    for row in &rows {
+        string(row, "id")?;
+        string(row, "at")?;
+    }
+    let personal = value == "personal";
+    if personal {
+        store
+            .read_jsonl(&root.join("work/evidence.jsonl"), false)
+            .ok()?;
+        let state = read_json(root, "work/memory-sync.json")?;
+        if !matches!(state, Canon::Map(_))
+            || !matches!(get(&state, "files"), None | Some(Canon::Map(_)))
+        {
+            return None;
+        }
+        super::rust14::read_yaml(root, "settings.yaml")?;
+    }
+    let reason = match value {
+        "ask" => "an open ask again",
+        "not-ask" | "done" => {
+            if !context_ok(ctx) {
+                return None;
+            }
+            if value == "done" {
+                "done elsewhere: it leaves your open asks"
+            } else {
+                "not an ask: it leaves your open asks"
+            }
+        }
+        "personal" => {
+            "personal: kept out of evidence, the day log, project memory, and the PM update"
+        }
+        "work" => "work: counts as work again",
+        _ => return None,
+    };
+
+    // Both kinds re-read the feed under the same lock. No Python retry
+    // after this point, even if evidence or memory cleanup fails.
+    let mut line = format!("{id}: {reason}");
+    let error = |class: &str, message: &str| {
+        cli_error(ctx, "work.feed", &class.to_ascii_lowercase(), message)
+    };
+    if matches!(value, "ask" | "not-ask" | "done") {
+        if let Err(e) = feed::mark_ask(root, id, value) {
+            return error(e.class, &e.message);
+        }
+        if value != "ask" {
+            line.push_str(&format!(" (undo: careerbrew work feed mark {id} ask)"));
+        }
+        emit(
+            ctx,
+            "work.feed.mark",
+            &[("action", Field::Id(value)), ("status", Field::Id("ok"))],
+        );
+    } else {
+        if let Err(e) = feed::mark_personal(root, id, personal) {
+            return error(e.class, &e.message);
+        }
+        let mut dropped = 0;
+        if personal {
+            let mut ids = memory_sync::aliases(id);
+            ids.insert(id.to_owned());
+            dropped = match careerbrew_career::evidence::forget(&ids) {
+                Ok(n) => n,
+                Err(e) => return error(e.class, &e.message),
+            };
+            if dropped > 0 {
+                line.push_str(&format!("; {dropped} evidence row(s) removed"));
+            }
+            let Ok(removed) = memory_sync::forget(root, &ids) else {
+                return error("oserror", "could not remove project memory notes");
+            };
+            if removed > 0 {
+                emit(
+                    ctx,
+                    "work.memory.forget",
+                    &[
+                        ("status", Field::Id("ok")),
+                        ("dropped", Field::Int(removed)),
+                    ],
+                );
+                line.push_str(&format!("; {removed} project memory note(s) removed"));
+            }
+        }
+        emit(
+            ctx,
+            "work.feed.mark",
+            &[
+                ("status", Field::Id("ok")),
+                ("personal", Field::Bool(personal)),
+                ("dropped", Field::Int(dropped)),
+            ],
+        );
+    }
+    done(format!("{line}\n"))
 }
 
 const NOT_JSON: &str =
