@@ -2189,6 +2189,41 @@ fn local_crate(name: &str) -> String {
     format!("[[package]]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n")
 }
 
+/// The S10 line of a run, with its note.
+fn s10_line(repo: &Repo) -> String {
+    let out = text(&repo.raw(&[]).stdout);
+    let line = out.lines().find(|line| line.starts_with("S10 "));
+    line.unwrap().to_string()
+}
+
+#[test]
+fn s10_tells_a_crate_that_is_not_fetched_from_an_unknown_licence() {
+    let repo = fixture();
+    repo.write("Cargo.lock", OKCRATE);
+    repo.commit();
+    // Allowed or not, a crate that was never read blocks.
+    for allow in [false, true] {
+        if allow {
+            repo.allow(&["S10 rust:okcrate@1.2.3 unknown a reason"]);
+        }
+        let r = repo.public();
+        assert_eq!((r.code, r.at("S10")), (1, ("fail", 1)), "{allow}");
+        let line = s10_line(&repo);
+        assert!(line.contains("unknown=0 "), "{line}");
+        assert!(
+            line.contains("not-fetched=1 (run `cargo fetch --locked`)"),
+            "{line}"
+        );
+    }
+    // Fetched, with a licence that is not a licence name: unknown, and no fetch hint.
+    repo.allow(&[]);
+    okcrate(&repo, "see the file");
+    assert_eq!(repo.public().at("S10"), ("fail", 1));
+    let line = s10_line(&repo);
+    assert!(line.contains("unknown=1 "), "{line}");
+    assert!(!line.contains("not-fetched"), "{line}");
+}
+
 #[test]
 fn s10_reads_the_rust_lock_from_the_local_registry_and_the_web_lock_without_its_dev_packages() {
     let repo = fixture();
@@ -2203,7 +2238,7 @@ fn s10_reads_the_rust_lock_from_the_local_registry_and_the_web_lock_without_its_
     });
     web_lock(&repo, &packages);
     repo.commit();
-    assert_eq!(repo.public().at("S10"), ("fail", 1)); // the crate is not in the registry: unknown
+    assert_eq!(repo.public().at("S10"), ("fail", 1)); // the crate is not fetched
     okcrate(&repo, "MIT/Apache-2.0");
     assert_eq!(repo.public().at("S10"), ("pass", 0));
     okcrate(&repo, "AGPL-3.0-only");
