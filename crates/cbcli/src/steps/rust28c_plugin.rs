@@ -519,9 +519,7 @@ fn scaffold(
     writing: &mut bool,
 ) -> Option<Outcome> {
     use std::io::IsTerminal;
-    if !args.flag("no_prompt") && std::io::stdin().is_terminal() {
-        return None; // `wizard.connect_prompts` asks for each token
-    }
+    let interactive = !args.flag("no_prompt") && std::io::stdin().is_terminal();
     if !review_clock_ok() || !plain(company) {
         return None;
     }
@@ -842,6 +840,42 @@ fn scaffold(
     store.write_text(&connectors_path, &connectors_text).ok()?;
     drop(_connector_lock);
 
+    let mut pending = Vec::new();
+    for (cmd, (tool, guide)) in todo.iter().zip(tools.iter().zip(&guides)) {
+        if interactive {
+            let prompt = format!("{tool} token for {name} (input hidden, Enter to skip): ");
+            let token = match rpassword::prompt_password(prompt) {
+                Ok(token) => token,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {
+                    return ok(String::new(), 130);
+                }
+                Err(_) => {
+                    return Some(super::rust14::cli_error(
+                        ctx,
+                        "plugin.new",
+                        "oserror",
+                        "could not read the hidden input; use your terminal",
+                    ));
+                }
+            };
+            if !token.is_empty() {
+                if let Err(error) = careerbrew_sources::transport::store_keychain(
+                    &format!("{prefix}.{tool}"),
+                    &token,
+                ) {
+                    return Some(super::rust14::cli_error(
+                        ctx,
+                        "plugin.new",
+                        &error.class.to_ascii_lowercase(),
+                        &error.message,
+                    ));
+                }
+                continue;
+            }
+        }
+        pending.push((cmd, tool, guide));
+    }
+
     // From here `privacy.redact` reads the plugin's terms.
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, &terms));
     let origin = format!("plugin:{name}");
@@ -856,7 +890,7 @@ fn scaffold(
         "plugin {name} created at {folder} and installed ({origin})"
     )));
     lines.push_str(&say(&format!("connectors: {joined}; {POLICY_LINE}")));
-    for (cmd, (tool, g)) in todo.iter().zip(tools.iter().zip(&guides)) {
+    for (cmd, tool, g) in &pending {
         lines.push_str(&say(&format!(
             "  {tool}: create a token at {} (it looks like {}), then run: {cmd}",
             g.0, g.1
@@ -895,10 +929,9 @@ fn scaffold(
             )
         },
     ];
-    let mut next: Vec<Item> = todo
+    let mut next: Vec<Item> = pending
         .iter()
-        .zip(tools.iter().zip(&guides))
-        .map(|(cmd, (tool, g))| {
+        .map(|(cmd, tool, g)| {
             item(
                 &format!("token-{tool}"),
                 format!(
@@ -938,7 +971,7 @@ fn scaffold(
     let headline = format!(
         "plugin created and installed: {} connector(s), {} token(s) to type",
         tools.len(),
-        todo.len()
+        pending.len()
     );
     if !pages {
         return ok(printable(lines)?, 0);
@@ -969,7 +1002,10 @@ fn scaffold(
         at,
         id,
         headline,
-        counts: [("connectors", tools.len()), ("tokens_to_type", todo.len())],
+        counts: [
+            ("connectors", tools.len()),
+            ("tokens_to_type", pending.len()),
+        ],
         done,
         blockers,
         next,

@@ -300,7 +300,7 @@ Notifications (redacted; `CAREERBREW_NOTIFY=off` silences them):
 
 Off until you turn them on: `careerbrew config set notify_events true` (or Turn on in the web app's Notifications view). After each watcher cycle, `careerbrew notify check` runs; you can run it yourself too.
 
-The native notification check uses the saved queue and open feed asks. If the queue cannot be read safely, `notify act` stops before it writes. Restore a readable copy of `day/notifications.json` from your backup before retrying. Dismissing a goal notification records the decision in the inbox too.
+The native notification check uses the saved queue and open feed asks. Notification status, listing, and checks read the installed team's priority settings when the user has no override. If the queue cannot be read safely, `notify act` stops before it writes. Restore a readable copy of `day/notifications.json` from your backup before retrying. Dismissing a goal notification records the decision in the inbox too.
 
 If a detached notifier stops before confirming launch, Notifications says “delivery not confirmed.” The item stays open and is not automatically sent again, because it may already have appeared. Review the item there; snooze it to request a later retry, or mark it read or dismiss it.
 

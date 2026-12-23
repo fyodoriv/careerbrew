@@ -446,6 +446,69 @@ fn dismissing_a_goal_notification_matches_python() {
 }
 
 #[test]
+fn notification_task_actions_change_the_same_records_as_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-task-actions",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"new-task","status":"open","data":{"title":"Synthetic assigned ticket"}},{"id":"in-3","type":"proposal","kind":"agent-task","status":"open","data":{"task":"t1"}}]}"#,
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic proposal, status: proposed, source: agent}]\n",
+            ),
+        ],
+    });
+    for (id, action, word) in [
+        ("n-0002", "accept", "done"),
+        ("n-0002", "dismiss", "dismissed"),
+        ("n-0003", "accept", "done"),
+    ] {
+        let args = ["notify", "act", id, action];
+        let (want, _) = compare_live(&home, &args, true, "notification task decision");
+        assert_eq!(want.code, Some(0), "{want:?}");
+        assert_eq!(
+            want.stdout,
+            format!("{id}: {word} (the suggestion is decided in the inbox too)\n")
+        );
+    }
+}
+
+#[test]
+fn accepting_an_already_done_task_notification_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-task-already-done",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/notifications.json", NOTIFICATIONS),
+            (
+                "day/inbox.json",
+                r#"{"items":[{"id":"in-2","type":"proposal","kind":"task-done","status":"open","data":{"task":"t1"}}]}"#,
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic completed task, status: done}]\n",
+            ),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-0003", "accept"],
+        true,
+        "accept a suggestion to finish an already done task",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert_eq!(want.stdout, "error: task t1 is already done\n");
+}
+
+#[test]
 fn invalid_notification_queue_explains_recovery_before_writing() {
     strict("2026-11-20T09:00:00+00:00");
     const QUEUE: &str = r#"{"items":[{"id":"synthetic"}]}"#;
@@ -825,6 +888,29 @@ fn live_start_accepts_a_home_relative_source_file() {
 }
 
 #[test]
+fn live_start_shows_pull_hints_on_an_owner_terminal() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "live-start-terminal-pull",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/live-sources.yaml",
+                "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n  pull: {hosts: [example.com], channels: [demo]}\n",
+            ),
+        ],
+    });
+    let args = ["work", "live", "start"];
+    assert_same_tty(&home, &args, "owner terminal pull targets");
+    let terminal = observe_tty(&home, &args, &Side::Native);
+    assert_eq!(terminal.code, Some(0));
+    assert!(terminal
+        .stdout
+        .contains(r#"pull {"channels": ["demo"], "hosts": ["example.com"]}"#));
+}
+
+#[test]
 fn work_live_start_without_sources_matches_python() {
     strict("2026-11-20T09:00:00");
     for (id, files) in [
@@ -1064,6 +1150,96 @@ fn live_cycle_reuses_the_python_inbox_fingerprint() {
     assert_eq!(second.code, Some(0), "{second:?}");
     assert!(second.stdout.contains("no new intake"), "{second:?}");
     assert!(second.stdout.contains("unchanged"), "{second:?}");
+}
+
+#[test]
+fn live_cycle_republishes_saved_standup_rows_like_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "live-saved-standup-publish",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Synthetic standup row","status":"In progress"}],"groups":[]}"#,
+            ),
+            (
+                "work/standup-notes.json",
+                r#"{"window":"2026-11-17T10:00:00+00:00","talk":{"old":"Synthetic old notes"}}"#,
+            ),
+        ],
+    });
+    let args = ["work", "live", "cycle"];
+    assert_same_tty(&home, &args, "owner terminal republishes a stale standup");
+    let got = observe_tty(&home, &args, &Side::Native);
+    assert!(
+        got.stdout.contains("standup: 0 rows published (stale)"),
+        "{got:?}"
+    );
+    assert!(home.data.join("out/standup.html").exists());
+    assert!(!home.data.join("work/standup-notes.json").exists());
+}
+
+#[test]
+fn live_cycle_uses_standup_zone_when_a_standup_is_near() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "live-standup-time-zone",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nstandup_tz: America/Toronto\nstandup_time: '10:00'\n",
+            ),
+            (
+                "work/live/state.json",
+                r#"{"running":true,"cycles":4,"started_at":"2026-11-20T08:00:00Z","standup_at":"2026-11-20T14:40:00+00:00"}"#,
+            ),
+            ("work/live-sources.yaml", SOURCES_YAML),
+            (
+                "work/standup.json",
+                r#"{"rows":[{"title":"Synthetic standup row","status":"In progress"}],"groups":[]}"#,
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T14:50:00+00:00");
+    let args = ["work", "live", "cycle"];
+    assert_same_tty(&home, &args, "standup in ten minutes in the standup zone");
+    let got = observe_tty(&home, &args, &Side::Native);
+    assert!(
+        got.stdout
+            .contains("standup: 0 rows published (standup next)"),
+        "{got:?}"
+    );
+}
+
+#[test]
+fn live_cycle_that_opens_real_links_hands_over_before_writing() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "live-open-links-handover",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nlive_open_links: true\n",
+            ),
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/live-sources.yaml", SOURCES_YAML),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_NATIVE_STDOUT_TTY", "1");
+    assert_refused_unwritten(
+        &home,
+        &["work", "live", "cycle"],
+        "live link opening on an authorized terminal",
+    );
 }
 
 #[test]
@@ -1594,6 +1770,65 @@ const DEMO_PLUGIN_LOCK: (&str, &str) = (
 const EMPTY_PLUGIN_ROSTER: (&str, &str) = ("plugins/demo/members.yaml", "team: []\n");
 
 #[test]
+fn team_list_with_a_plugin_roster_lists_only_local_members() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "team-list-local-only",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nlive:\n  team: members.yaml\n",
+            ),
+            (
+                "plugins/demo/members.yaml",
+                "team: [{name: Plugin Person, chat: U0PLUGIN}]\n",
+            ),
+        ],
+    });
+    let (text, _) = compare_live(&home, &["work", "team", "list"], true, "local team text");
+    assert_eq!(text.code, Some(0));
+    assert!(text.stdout.starts_with("no teammates yet"), "{text:?}");
+    let (json, _) = compare_live(
+        &home,
+        &["work", "team", "list", "--json"],
+        true,
+        "local team JSON",
+    );
+    assert_eq!(json.code, Some(0));
+    assert_eq!(json.stdout, "[]\n");
+}
+
+#[test]
+fn unknown_notification_id_with_plugin_defaults_matches_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-unknown-with-plugin-defaults",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/note.txt", "synthetic business note\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults:\n  work_end: '15:00'\n  notify_min_priority: 2\n",
+            ),
+            ("plugins/demo/teams.yaml", "example: {}\n"),
+        ],
+    });
+    let (want, _) = compare_live(
+        &home,
+        &["notify", "act", "n-1", "snooze"],
+        true,
+        "unknown notification ID with installed team defaults",
+    );
+    assert_eq!(want.code, Some(2), "{want:?}");
+    assert!(want.stdout.contains("no notification n-1"));
+}
+
+#[test]
 fn empty_plugin_roster_feed_mark_and_retriage_match_python() {
     strict("2026-11-20T09:00:00+00:00");
     let home = prepare_setup(&Setup {
@@ -1656,6 +1891,214 @@ fn team_remove_changes_only_the_local_roster_with_plugin_members() {
         assert_eq!(want.code, Some(code), "{want:?}");
         assert!(home.data.join("plugins/demo/members.yaml").exists());
     }
+}
+
+#[test]
+fn notifications_use_the_installed_team_priority_and_business_grant() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "notify-plugin-priority",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/notifications.json", NOTIFICATIONS),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {agent_may_read_business: true}\nteam_settings: teams.yaml\nsettings_defaults: {notify_min_priority: 2, project_priority: [alpha]}\n",
+            ),
+            ("plugins/demo/teams.yaml", "example: {}\n"),
+        ],
+    });
+    let (status, _) = compare_live(
+        &home,
+        &["notify", "status"],
+        true,
+        "inherited notification priority",
+    );
+    assert_eq!(status.code, Some(0), "{status:?}");
+    assert!(status.stdout.contains("priority >= 2"));
+    for args in [
+        &["notify", "list", "--show"][..],
+        &["notify", "list"],
+        &["notify", "check"],
+        &["notify", "act", "n-0004", "snooze"],
+    ] {
+        assert_same(&home, args, true, "notifications with installed settings");
+    }
+}
+
+#[test]
+fn promotion_and_inbox_match_python_with_installed_proofs_and_priorities() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "plugin-promotion-inbox-context",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy: {agent_may_read_business: false}\nteam_settings: teams.yaml\nsettings_defaults: {ladder: demo-steps, target_level: senior, project_priority: [alpha]}\nprovides: {ladders: ladder.yaml, proofs: proofs.yaml, evidence_sources: sources.yaml}\n",
+            ),
+            ("plugins/demo/teams.yaml", "example: {}\n"),
+            (
+                "plugins/demo/ladder.yaml",
+                "id: demo-steps\nname: Demo steps\nlevels: [senior]\ncompetencies: [{id: review, name: Review, weight: 1, signals: {keywords: [review]}, expect: {senior: 2}}]\n",
+            ),
+            ("plugins/demo/proofs.yaml", "proofs: [{id: demo-proof, claim: Synthetic review}]\n"),
+            ("plugins/demo/sources.yaml", "sources: [{kind: git, repo: /nonexistent/synthetic}]\n"),
+            (
+                "work/evidence.jsonl",
+                "{\"id\":\"demo-evidence\",\"at\":\"2026-11-19T09:00:00+00:00\",\"title\":\"Synthetic review\",\"kind\":\"note\",\"tags\":[]}\n",
+            ),
+        ],
+    });
+    with_env(&mut home, "CAREERBREW_LLM", "off");
+    native_checkout(&mut home);
+    let (promo, _) = compare_live(
+        &home,
+        &["work", "promo"],
+        true,
+        "promotion with plugin proof",
+    );
+    assert_eq!(promo.code, Some(0), "{promo:?}");
+    assert!(promo.stdout.contains("50% for senior on demo-steps"));
+    let (inbox, _) = compare_live(&home, &["day", "inbox"], true, "inbox with plugin proof");
+    assert_eq!(inbox.code, Some(0), "{inbox:?}");
+    let saved = std::fs::read_to_string(home.data.join("day/inbox.json")).unwrap();
+    assert!(saved.contains("Review gap"));
+    assert!(saved.contains("50% covered"));
+}
+
+#[test]
+fn live_cycle_and_feed_add_use_the_installed_roster() {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "live-cycle-installed-roster",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            ("work/live/state.json", STARTED_NO_SOURCES),
+            ("work/standup.json", r#"{"rows":[]}"#),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nlive: {team: members.yaml, sources: inputs.yaml}\n",
+            ),
+            ("plugins/demo/members.yaml", "team: [{name: Plugin Person, chat: U0PLUGIN}]\n"),
+            (
+                "plugins/demo/inputs.yaml",
+                "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n",
+            ),
+            (
+                "input.jsonl",
+                "{\"id\":\"demo-chat\",\"at\":\"2026-11-20T08:00:00Z\",\"title\":\"Plugin Person shared an update\",\"actor_id\":\"U0PLUGIN\"}\n",
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    let (cycle, _) = compare_live(
+        &home,
+        &["work", "live", "cycle"],
+        true,
+        "live plugin roster",
+    );
+    assert_eq!(cycle.code, Some(1), "{cycle:?}");
+    let input = home.data.join("input.jsonl");
+    let args = [
+        "work",
+        "feed",
+        "add",
+        input.to_str().unwrap(),
+        "--source",
+        "chat",
+    ];
+    let (added, _) = compare_live(&home, &args, true, "import with an installed roster");
+    assert_eq!(added.code, Some(0), "{added:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/feed/events.jsonl")).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(row["team"], serde_json::json!(["Plugin Person"]));
+}
+
+#[test]
+fn plugin_team_priority_and_required_feed_source_match_python() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "plugin-feed-priority-source",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            DEMO_PLUGIN_LOCK,
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\npolicy:\n  agent_may_read_business: false\nteam_settings: teams.yaml\nsettings_defaults:\n  project_priority: [alpha]\nlive:\n  sources: inputs.yaml\n",
+            ),
+            ("plugins/demo/teams.yaml", "example: {}\n"),
+            (
+                "plugins/demo/inputs.yaml",
+                "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  required: true\n  inbox: /nonexistent/synthetic-inbox.json\n",
+            ),
+        ],
+    });
+    let (feed, _) = compare_live(&home, &["work", "team", "feed"], true, "inherited priority");
+    assert_eq!(feed.code, Some(0), "{feed:?}");
+    assert!(feed.stdout.starts_with("no kept teammate events"));
+    let (cycle, _) = compare_live(
+        &home,
+        &["work", "feed", "cycle", "--json"],
+        true,
+        "required plugin input without a saved batch",
+    );
+    assert_eq!(cycle.code, Some(1), "{cycle:?}");
+    assert!(cycle.stdout.contains("\"not_stored\": [\"chat\"]"));
+}
+
+#[test]
+fn adding_a_teammate_reloads_the_roster_under_its_lock() {
+    use std::process::{Command, Stdio};
+
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "team-add-waits-for-concurrent-roster",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/team.yaml", "team: [{name: First Person}]\n"),
+        ],
+    });
+    let args = ["work", "team", "add", "Third Person"];
+    let first_and_second = "team: [{name: First Person}, {name: Second Person}]\n";
+    let run = |mut cmd: Command| {
+        restore(&home);
+        let lock =
+            careerbrew_vault::lock::acquire_exact(&home.data.join("work/.team.lock")).unwrap();
+        let child = cmd
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        std::fs::write(home.data.join("work/team.yaml"), first_and_second).unwrap();
+        drop(lock);
+        observation(&home, child.wait_with_output().unwrap())
+    };
+    let mut python = python(&home, &args);
+    python.env("CAREERBREW_NATIVE", "off");
+    let expected = run(python);
+    let mut actual = Command::new(BIN);
+    actual.args(args);
+    base(&mut actual, &home);
+    let actual = run(actual);
+    assert_eq!(expected.code, Some(0), "{expected:?}");
+    assert_eq!(actual, expected);
+    let saved = std::fs::read_to_string(home.data.join("work/team.yaml")).unwrap();
+    assert!(saved.contains("Second Person"));
+    assert!(saved.contains("Third Person"));
 }
 
 #[test]

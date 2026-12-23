@@ -432,7 +432,7 @@ fn outlook_collection_hands_over_before_reading_a_proxied_device_token() {
             (TOKEN_FILE, EXPIRED),
         ],
     });
-    with_env(&mut h, "HTTPS_PROXY", "http://127.0.0.1:9");
+    with_env(&mut h, "HTTPS_PROXY", "socks5://127.0.0.1:9");
     with_env(
         &mut h,
         "NO_PROXY",
@@ -460,10 +460,88 @@ fi"#,
 }
 
 #[test]
+fn graph_mail_uses_the_same_https_proxy_as_python() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "mail-via-https-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "mail.yaml",
+                "accounts: [{kind: graph, name: demo, api: 'https://mail.example.invalid/v1.0', token: 'env:SYNTHETIC_MAIL'}]\n",
+            ),
+        ],
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    with_env(
+        &mut home,
+        "https_proxy",
+        &format!(
+            "http://synthetic:proxy-test@{}",
+            listener.local_addr().unwrap()
+        ),
+    );
+    with_env(&mut home, "no_proxy", "other.example.invalid");
+    with_env(&mut home, "SYNTHETIC_MAIL", "synthetic-mail-value");
+    let proxy = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut requests = Vec::new();
+        while requests.len() < 3 && Instant::now() < deadline {
+            match listener.accept() {
+                Ok((mut peer, _)) => {
+                    peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                    let mut reader = BufReader::new(&peer);
+                    let mut request = String::new();
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                            break;
+                        }
+                        request.push_str(&line);
+                    }
+                    requests.push(request);
+                    peer.write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                        .unwrap();
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+        requests
+    });
+    let (out, _) = compare_live(
+        &home,
+        &["mail", "scan"],
+        true,
+        "HTTPS tunnel through a proxy",
+    );
+    assert_eq!(out.code, Some(0));
+    assert!(out.stdout.contains("partial scan"));
+    assert!(out.stdout.contains("account error demo: URLError"));
+    let requests = proxy.join().unwrap();
+    assert_eq!(requests.len(), 3, "{requests:?}");
+    for request in requests {
+        assert!(request.starts_with("CONNECT mail.example.invalid:443 HTTP/"));
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("proxy-authorization: basic "));
+        assert!(!request.contains("synthetic-mail-value"));
+    }
+}
+
+#[test]
 fn verification_hands_proxy_settings_to_python_before_token_resolution() {
     strict(NOW);
     let mut h = home();
-    with_env(&mut h, "HTTPS_PROXY", "http://127.0.0.1:9");
+    with_env(&mut h, "HTTPS_PROXY", "socks5://127.0.0.1:9");
     with_env(&mut h, "NO_PROXY", "api.github.com");
     assert_refused_unwritten(
         &h,
@@ -530,6 +608,52 @@ fn connector_policy_refuses_before_resolving_or_writing() {
 }
 
 #[test]
+fn plugin_outlook_mail_on_a_corporate_machine_matches_python() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "plugin-outlook-mail-read",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: corporate\n"),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1'\nprovides: {evidence_sources: sources.yaml}\npolicy: {allowed_connectors: [outlook]}\n",
+            ),
+            (
+                "plugins/demo/sources.yaml",
+                "sources: [{kind: outlook, token: 'env:SYNTHETIC_MAIL'}]\n",
+            ),
+        ],
+    });
+    let fixtures = h._dir.path().join("http-fixtures");
+    let graph = fixtures.join("graph.microsoft.com");
+    std::fs::create_dir_all(&graph).unwrap();
+    std::fs::write(
+        graph.join("v1.0_me_mailFolders_inbox_messages.json"),
+        r#"{"value":[{"id":"mail-demo","subject":"Synthetic interview invitation","receivedDateTime":"2026-11-29T10:00:00Z","from":{"emailAddress":{"address":"sam@example.com"}}}]}"#,
+    )
+    .unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    with_env(&mut h, "SYNTHETIC_MAIL", "synthetic-token-value");
+    let (want, _) = compare_live(&h, &["mail", "scan"], true, "plugin-only Outlook mailbox");
+    assert_eq!(want.code, Some(0));
+    assert!(want.stdout.contains("1 message(s) from 1 account(s)"));
+    assert!(want.stdout.contains("interview=1"));
+    assert!(!want.stdout.contains("Synthetic interview invitation"));
+    assert!(!h.data.join("jobs/inbox.jsonl").exists());
+}
+
+#[test]
 fn configured_graph_mail_read_matches_python() {
     strict(NOW);
     let mut h = prepare_setup(&Setup {
@@ -584,6 +708,140 @@ fn configured_outlook_refresh_and_collection_match_python() {
         r#"{"access_token":"synthetic-access","expires_in":3600}"#,
     );
 }
+
+#[test]
+fn outlook_collection_refreshes_and_fetches_through_an_https_proxy() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "outlook-collection-https-proxy",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: outlook, auth: device, client_id: demo-client, token: 'env:SYNTHETIC_OUTLOOK'}]\n",
+            ),
+        ],
+    });
+    // The proxy serves both upstream names over TLS on loopback. Each run
+    // must complete a token POST and an authorized calendar GET.
+    let proxy_dir = home._dir.path().join("outlook-proxy");
+    std::fs::create_dir(&proxy_dir).unwrap();
+    let mut proxy = Command::new(common::repo().join(".venv/bin/python"))
+        .args(["-u", "-c", OUTLOOK_PROXY])
+        .current_dir(&proxy_dir)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut address = String::new();
+    BufReader::new(proxy.stdout.take().unwrap())
+        .read_line(&mut address)
+        .unwrap();
+    assert!(
+        address.trim().parse::<std::net::SocketAddr>().is_ok(),
+        "{address:?}"
+    );
+    with_env(
+        &mut home,
+        "https_proxy",
+        &format!("http://{}", address.trim()),
+    );
+    with_env(&mut home, "no_proxy", "other.example.invalid");
+    with_env(
+        &mut home,
+        "SSL_CERT_FILE",
+        proxy_dir.join("ca.pem").to_str().unwrap(),
+    );
+    with_env(&mut home, "SYNTHETIC_OUTLOOK", "synthetic-refresh-value");
+    let (want, _) = compare_live(
+        &home,
+        &["work", "collect"],
+        true,
+        "Outlook collection via an accepting HTTPS proxy",
+    );
+    assert!(proxy.wait().unwrap().success());
+    assert_eq!(want.code, Some(0), "{want:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/evidence.jsonl")).unwrap();
+    assert!(saved.contains("proxy-meeting-demo"));
+    assert!(!saved.contains("synthetic-access"));
+}
+
+const OUTLOOK_PROXY: &str = r#"
+import json
+import socket
+import ssl
+import subprocess
+from pathlib import Path
+
+def openssl(*args):
+    subprocess.run(["openssl", *args], check=True, timeout=15,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+        "-subj", "/CN=Synthetic Outlook Proxy CA", "-keyout", "ca.key",
+        "-out", "ca.pem", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+openssl("req", "-new", "-newkey", "rsa:2048", "-nodes",
+        "-subj", "/CN=graph.microsoft.com", "-keyout", "server.key",
+        "-out", "server.csr")
+Path("server.ext").write_text(
+    "subjectAltName=DNS:graph.microsoft.com,DNS:login.microsoftonline.com\n"
+    "authorityKeyIdentifier=keyid\n",
+    encoding="ascii",
+)
+openssl("x509", "-req", "-in", "server.csr", "-CA", "ca.pem", "-CAkey",
+        "ca.key", "-CAcreateserial", "-days", "1", "-extfile", "server.ext",
+        "-out", "server.pem")
+tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+tls.load_cert_chain("server.pem", "server.key")
+
+def headers(reader):
+    rows = {}
+    while (line := reader.readline()) not in (b"", b"\r\n"):
+        name, value = line.strip().split(b":", 1)
+        rows[name.lower()] = value.strip()
+    return rows
+
+with socket.create_server(("127.0.0.1", 0)) as listener:
+    listener.settimeout(20)
+    print(f"127.0.0.1:{listener.getsockname()[1]}", flush=True)
+    hosts = [b"login.microsoftonline.com:443", b"graph.microsoft.com:443"]
+    for host in hosts * 3:
+        sock, _ = listener.accept()
+        with sock:
+            sock.settimeout(10)
+            with sock.makefile("rb") as reader:
+                assert reader.readline().split()[:2] == [b"CONNECT", host]
+                headers(reader)
+            sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            with tls.wrap_socket(sock, server_side=True) as stream:
+                with stream.makefile("rb") as reader:
+                    method, path, _ = reader.readline().split()
+                    fields = headers(reader)
+                    body = reader.read(int(fields.get(b"content-length", b"0")))
+                if not path.startswith(b"/"):
+                    expected_prefix = b"https://" + host.removesuffix(b":443")
+                    assert path.startswith(expected_prefix + b"/")
+                    path = path.removeprefix(expected_prefix)
+                if host == hosts[0]:
+                    assert method == b"POST" and path.endswith(b"/token")
+                    assert b"refresh_token=synthetic-refresh-value" in body
+                    response = {"access_token": "synthetic-access", "expires_in": 3600}
+                else:
+                    assert method == b"GET" and path.startswith(b"/v1.0/me/calendarView?")
+                    assert fields[b"authorization"] == b"Bearer synthetic-access"
+                    response = {"value": [{
+                        "id": "proxy-meeting-demo", "subject": "Synthetic meeting",
+                        "start": {"dateTime": "2026-11-29T10:00:00Z"},
+                        "isOrganizer": True,
+                    }]}
+                body = json.dumps(response).encode("ascii")
+                stream.sendall(f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n"
+                               "Connection: close\r\n\r\n".encode("ascii") + body)
+"#;
 
 #[test]
 fn configured_outlook_refresh_persists_the_rotated_token_like_python() {
