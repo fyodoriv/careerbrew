@@ -171,14 +171,25 @@ fn a_real_home_is_served() {
     for args in FORMS {
         assert!(assert_same(&home, args, true, "rust29g-kept"));
     }
-    // Recorded evidence (`work/evidence.jsonl`) still goes to Python.
+    // A recorded grade leaves evidence for the next focus and grade. The
+    // send path still needs the full draft builder for this fixture.
     let home = prepare_setup(&Setup {
         id: "rust29g-recorded",
         cli: &[&["day", "pm-grade", "--record"]],
         files: HOME,
     });
     for args in FORMS {
-        assert_refused(&home, args, "rust29g-recorded");
+        if args[1] == "send" {
+            assert_refused(&home, args, "rust29g-recorded");
+            continue;
+        }
+        let seen = observe(&home, args, &Side::Native);
+        assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
+        if args[1] == "focus" {
+            assert!(seen.stdout.contains("Right now"), "{seen:?}");
+        } else {
+            assert!(seen.stdout.contains("generic-swe"), "{seen:?}");
+        }
     }
 
     free_text_is_served();
