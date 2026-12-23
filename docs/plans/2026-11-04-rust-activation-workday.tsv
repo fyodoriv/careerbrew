@@ -31,6 +31,7 @@ node	day.watch.run_cycle	rust-17	src/careerbrew/day/watch.py
 node	day.watch.running	rust-17	src/careerbrew/day/watch.py
 node	day.watch.start	rust-17	src/careerbrew/day/watch.py
 node	day.watch.stop	rust-17	src/careerbrew/day/watch.py
+node	day.watch.turn	rust-17	src/careerbrew/day/watch.py
 node	notify.remind	rust-14	src/careerbrew/notify.py
 node	report.write	rust-24	src/careerbrew/report.py
 node	runs.work_day	rust-24	src/careerbrew/runs.py
@@ -90,16 +91,16 @@ cross	workday.end.write_handoff	workday.questions.open_records	7	questions.open_
 cross	workday.end.write_handoff	day.handoff.item	8	handoff.item(
 cross	workday.end.write_handoff	day.handoff.replace_owned	9	handoff.replace_owned(
 cross	workday.end.write_handoff	day.handoff.load	10	handoff.load(
-cross	workday.end.finish	workday.watch.status	22	watch.status()
-cross	workday.end.finish	work.sessions.request_wrap	28	sessions.request_wrap()
-cross	workday.end.finish	day.log.pm_report	30	daylog.pm_report(
-cross	workday.end.finish	day.log.save	30	daylog.save(
-cross	workday.end.finish	workday.watch.end	31	watch.end()
-cross	workday.end.finish	report.write	32	report.write(
-cross	workday.end.finish	runs.work_day	32	runs.work_day(
-cross	workday.end.finish	workday.plan.build	32	plan.build(
-cross	workday.end.finish	day.log.unlinked_refs	37	daylog.unlinked_refs(
-cross	workday.end.finish	events.emit	43	events.emit(
+cross	workday.end.finish	workday.watch.status	24	watch.status()
+cross	workday.end.finish	work.sessions.request_wrap	31	sessions.request_wrap()
+cross	workday.end.finish	day.log.pm_report	33	daylog.pm_report(
+cross	workday.end.finish	day.log.save	33	daylog.save(
+cross	workday.end.finish	workday.watch.end	34	watch.end()
+cross	workday.end.finish	report.write	35	report.write(
+cross	workday.end.finish	runs.work_day	35	runs.work_day(
+cross	workday.end.finish	workday.plan.build	35	plan.build(
+cross	workday.end.finish	day.log.unlinked_refs	40	daylog.unlinked_refs(
+cross	workday.end.finish	events.emit	46	events.emit(
 cross	workday.end.last_handoff_day	day.handoff.path_for	5	handoff.path_for(
 cross	workday.end.morning	day.handoff.load	9	handoff.load(
 cross	workday.end.morning	workday.questions.open_records	10	questions.open_records(
@@ -141,12 +142,13 @@ local	workday.start.signin	workday.start.probe	7	probe(
 local	workday.end.tick	workday.end.write_handoff	17	write_handoff(
 local	workday.end.tick	workday.end._remind	18	_remind(
 local	workday.end.tick	workday.end.finish	23	finish(
-local	workday.end.finish	workday.end.write_handoff	25	write_handoff(
+local	workday.end.finish	workday.end.write_handoff	28	write_handoff(
 local	workday.end.morning	workday.end.last_handoff_day	6	last_handoff_day(
 local	workday.watch.run	workday.watch.run_pass	6	run_pass(
 local	workday.watch.catch_up	workday.watch.run_pass	20	run_pass(
 local	workday.watch.run_pass	workday.watch._live_cycle	21	_live_cycle()
-local	day.watch.loop	day.watch.run_cycle	37	run_cycle()
+local	day.watch.loop	day.watch.turn	36	turn(interval)
+local	day.watch.turn	day.watch.run_cycle	5	run_cycle()
 local	day.watch.run_cycle	day.watch._rebuild	37	_rebuild(
 local	day.watch.run_cycle	day.watch._learn_sent	40	_learn_sent(
 local	day.watch._src_changes	day.watch.notify	6	notify(
@@ -158,6 +160,6 @@ unresolved	day.watch.run_cycle	19	fn(day)	dispatch through SOURCES; the changes 
 unresolved	day.watch._rebuild	14	fn()	dispatch through rebuild steps; daylog.save is inside the log lambda
 unresolved	workday.watch.run_pass	42	runner(s["cycle"]	run the configured cycle after permission and fingerprint checks
 unresolved	workday.gate.run_verify	4	subprocess.run(argv	run the allowed proof command with output discarded
-unresolved	day.watch.start	8	subprocess.Popen(cmd	start the separate background watcher process
+unresolved	day.watch.start	9	subprocess.Popen(cmd	start the separate background watcher process
 unresolved	day.watch._reexec	4	os.execv(sys.executable, args)	replace the background watcher process image
 unresolved	workday.start.preflight	13	runner(["sed", "--version"])	preflight uses an injected or default subprocess runner

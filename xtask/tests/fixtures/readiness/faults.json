@@ -1,0 +1,74 @@
+{
+  "comment": "One planted fault for each readiness check. All names are made up. A list of strings is joined, so this file never matches a check itself.",
+  "repo": {
+    "pyproject.toml": "[project]\nname = \"samplebrew\"\nlicense = \"MIT\"\nauthors = [{ name = \"Zedrick Quillfeather\", email = \"zq@quill.example\" }]\n",
+    "README.md": "Install from https://github.com/zedquill/samplebrew. By Zedrick Quillfeather <zq@quill.example>.\n",
+    "config/public-readiness-allow.txt": "# comment\npyproject.toml\nREADME.md\n",
+    "config/public-release-exclude.txt": ["docs/", "journal/\n"],
+    "docs/journal/seed.md": "seed\n",
+    "src/app.py": "print('hello')\n",
+    "LICENSE": "MIT License\n",
+    "uv.lock": "[[package]]\nname = \"samplebrew\"\nversion = \"0.1.0\"\nsource = { editable = \".\" }\ndependencies = [{ name = \"samplelib\" }]\n\n[[package]]\nname = \"samplelib\"\nversion = \"1.0\"\n",
+    "scripts/check-docs.sh": "#!/bin/sh\nexit 0\n",
+    "scripts/leak-check.sh": "#!/bin/sh\necho 'privacy scan: 4 file(s), 0 finding(s)'\n"
+  },
+  "outside": {
+    "site/samplelib-1.0.dist-info/METADATA": "Metadata-Version: 2.4\nName: samplelib\nVersion: 1.0\nLicense-Expression: MIT\n"
+  },
+  "env": {
+    "HOME": "{tmp}/home",
+    "PYTHONPATH": "{tmp}/site",
+    "CARGO_HOME": "{tmp}/cargo",
+    "DOTFILES_PUBLIC_PUSH_ALLOWLIST": "{tmp}/no-push-list",
+    "PUBLIC_READINESS_ACCOUNT": "qzaccount",
+    "PUBLIC_READINESS_ZONE": "Pacific/Auckland"
+  },
+  "owner": {
+    "repo": {
+      ".venv/bin/careerbrew": "#!/bin/sh\necho 'samplebrew-zorgcorp   1.0   provides=work exec=False'\necho 'effective policy: {}'\n"
+    },
+    "outside": {
+      "dotfiles/bin/gh": "#!/bin/sh\n# gh_public_leak_guard\nexit 0\n",
+      "dotfiles/config/public-push-remotes.txt": "# list\ngithub.com/zedquill/samplebrew  # ours\n",
+      "hooks/pre-push": ["#!/bin/sh\nexit 0\n# OSS_READINESS_", "INTERNAL_PATTERN\n"],
+      "pattern.env": ["OSS_READINESS_", "INTERNAL_PATTERN=plumbago\n"]
+    },
+    "env": {
+      "DOTFILES_PUBLIC_PUSH_ALLOWLIST": null,
+      "OSS_READINESS_ENV": "{tmp}/pattern.env"
+    }
+  },
+  "planted": ["plumbago", "zedrick", "quillfeather", "zedquill", "qzaccount", "zorgcorp", "auckland", "new zealand", "quux", "x7kq2mvn9"],
+  "cases": [
+    { "id": "clean-public", "all": true },
+    { "id": "clean-release", "all": true, "release": true },
+    { "id": "s1-pattern", "surface": "S1", "release": true, "repo": { "docs/notes.md": "the plumbago plan\n" } },
+    { "id": "s2-privacy-scan", "surface": "S2", "release": true, "repo": { "scripts/leak-check.sh": "#!/bin/sh\necho 'privacy scan: 4 file(s), 2 finding(s)'\nexit 1\n" } },
+    { "id": "s3-owner-name", "surface": "S3", "repo": { "docs/notes.md": ["ask Zed", "rick about it\n"] } },
+    { "id": "s3-release-account", "surface": "S3", "release": true, "repo": { "docs/notes.md": ["login qz", "account\n"] }, "env": { "PUBLIC_READINESS_ACCOUNT": null, "LOGNAME": "qzaccount" } },
+    { "id": "s4-findings", "surface": "S4", "release": true, "sign": { "S4": 1 } },
+    { "id": "s5-unsigned", "surface": "S5", "release": true, "sign": { "S5": null } },
+    { "id": "s6-findings", "surface": "S6", "release": true, "sign": { "S6": 1 } },
+    { "id": "s7-signed-findings", "surface": "S7", "release": true, "sign": { "S7": 2 } },
+    { "id": "s7-unlisted-binary", "surface": "S7", "repo": { "docs/blob.bin": "a\u0000b" } },
+    { "id": "s8-findings", "surface": "S8", "release": true, "sign": { "S8": 1 } },
+    { "id": "s9-findings", "surface": "S9", "release": true, "sign": { "S9": 1 } },
+    { "id": "s10-denied-licence", "surface": "S10", "outside": { "site/samplelib-1.0.dist-info/METADATA": "Metadata-Version: 2.4\nName: samplelib\nVersion: 1.0\nLicense-Expression: GPL-3.0-only\n" } },
+    { "id": "s11-secret", "surface": "S11", "repo": { "src/token.py": ["TOKEN = 'gh", "p_", "x7Kq2mVn9RtB4wLz8PcJ5hYd3FgS6aEu1NiO'\n"] } },
+    { "id": "s13-old-link", "surface": "S13", "repo": { "docs/notes.md": ["see samplebrew/", "pull/7\n"] } },
+    { "id": "s14-not-in-push-list", "surface": "S14", "release": true, "outside": { "dotfiles/config/public-push-remotes.txt": "# list\n" } },
+    { "id": "s16-plugin-word", "surface": "S16", "release": true, "repo": { "docs/notes.md": ["built for Zorg", "corp\n"] } },
+    { "id": "s17-failing-self-check", "surface": "S17", "repo": { "scripts/check-docs.sh": "#!/bin/sh\nexit 1\n" } },
+    { "id": "s18-findings", "surface": "S18", "release": true, "sign": { "S18": 1 } },
+    { "id": "s20-city", "surface": "S20", "release": true, "repo": { "docs/notes.md": ["the Auck", "land office\n"] } },
+    { "id": "s16-short-plugin-name", "surface": "S16", "release": true, "repo": { ".venv/bin/careerbrew": "#!/bin/sh\necho 'zz   1.0'\n" } },
+    { "id": "s16-data-home-override", "all": true, "release": true, "env": { "CAREERBREW_HOME": "{tmp}/elsewhere" } },
+    { "id": "s16-empty-list-no-profile", "surface": "S16", "release": true, "repo": { ".venv/bin/careerbrew": "#!/bin/sh\n[ \"$1\" = plugin ] || exit 1\necho 'no plugins installed'\necho 'effective policy: {}'\n" } },
+    { "id": "s20-short-place-term", "surface": "S20", "release": true, "env": { "PUBLIC_READINESS_PLACE_TERMS": "qx" } },
+    { "id": "s20-country-code", "surface": "S20", "release": true, "repo": { "docs/notes.md": ["Sometown, N", "Z\n"], "docs/locale.md": ["set en_N", "Z here\n"] } },
+    { "id": "s20-place-term", "surface": "S20", "release": true, "repo": { "docs/notes.md": "the QuuxValley desk\n" }, "env": { "PUBLIC_READINESS_PLACE_TERMS": "Quux Valley" } },
+    { "id": "s21-left-out-path", "surface": "S21", "repo": { "docs/notes.md": ["see docs/", "journal/seed.md\n"] } },
+    { "id": "s22-private-address", "surface": "S22", "repo": { "docs/notes.md": ["host 10.", "1.2.3\n"] } },
+    { "id": "broken-exclusion-list", "all": true, "repo": { "config/public-release-exclude.txt": ["docs/", "journal/\nmissing-file\n"] } }
+  ]
+}

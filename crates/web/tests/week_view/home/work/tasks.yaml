@@ -1,0 +1,9 @@
+tasks:
+- {id: t001, title: Ship the synthetic export, impact: 5, urgency: 4, estimate_h: 3, due: '2026-11-20', why: The export unblocks a synthetic team., links: ['https://jira.example.com/browse/SYN-1', {label: Spec, url: 'https://docs.example.org/a/spec'}]}
+- {id: t002, title: Rewrite the synthetic cache, impact: 4, estimate_h: 12}
+- {id: t003, title: Review the synthetic design, impact: 3, estimate_h: 2, competencies: [design]}
+- {id: t004, title: Closed synthetic chore, status: done, estimate_h: 1}
+- {id: t005, title: Write the synthetic runbook, impact: 2, estimate_h: 5, due: '2026-11-18'}
+- {id: t006, title: Profile the synthetic job, impact: 3, estimate_h: 4}
+- {id: t007, title: Tidy the synthetic flags, impact: 1, estimate_h: 4}
+- {id: t008, title: Pair on the synthetic alerts, impact: 2, estimate_h: 0.5, source: agent}

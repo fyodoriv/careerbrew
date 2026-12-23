@@ -1275,3 +1275,169 @@ fn work_feed_pull_makes_no_key_for_a_sealed_source_file() {
         assert!(!std::path::Path::new(&home.key).exists(), "{id}: a new key");
     }
 }
+
+#[test]
+fn feed_pull_keeps_stored_rows_and_obeys_the_connector_policy() {
+    strict(NOW);
+    const OLD: (&str, &str) = (
+        "work/feed/events.jsonl",
+        "{\"id\":\"prior\",\"at\":\"2026-10-20T12:00:00Z\",\"source\":\"mail\",\"title\":\"Earlier\",\"triage\":\"fyi\",\"personal\":false}\n",
+    );
+    const PAGES: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: pagerduty\n  token: env:CB_PULL_TEST\n",
+    );
+    const CHAT: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors:\n- kind: slack\n  token: env:CB_PULL_TEST\n",
+    );
+    const PLAIN: (&str, &str) = (".plaintext", "");
+    const ARGS: &[&str] = &["work", "feed", "pull"];
+    const ORIGINAL: (&str, &str) = (
+        "work/feed/originals.jsonl",
+        r#"{"id":"prior","at":"2026-10-20T12:00:00Z","original":{"counter":18446744073709551617}}
+"#,
+    );
+    const EMPTY_QUERIES: (&str, &str) = (
+        "work/connectors.yaml",
+        "connectors: [{kind: slack, token: 'env:CB_PULL_TEST', feed_queries: []}]",
+    );
+    let fixtures = repo().join("tests/fixtures/http/feed");
+    for (label, mut h) in [
+        ("page", empty_home("page", &[PLAIN, OLD, ORIGINAL, PAGES])),
+        ("default searches", empty_home("default-searches", &[PLAIN, OLD, EMPTY_QUERIES])),
+        ("chat", empty_home("chat", &[PLAIN, OLD, CHAT])),
+        ("denied", empty_home("denied", &[
+            PLAIN, OLD, PAGES, PLUGIN_LOCK,
+            ("plugins/example-plugin/careerbrew-plugin.yaml",
+             "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n  allowed_connectors: []\n"),
+            ("plugins/example-plugin/terms.txt", "pagerduty\n"),
+        ])),
+    ] {
+        with_env(&mut h, "CAREERBREW_HTTP_FIXTURES", fixtures.to_str().unwrap());
+        with_env(&mut h, "CAREERBREW_NOW", "2026-10-22T09:00:00+00:00");
+        with_env(&mut h, "CB_PULL_TEST", "synthetic");
+        let (out, _) = compare_live(&h, ARGS, true, label);
+        let saved = std::fs::read_to_string(h.data.join(OLD.0)).unwrap();
+        assert!(saved.contains("prior"));
+        if label == "page" {
+            let originals = std::fs::read_to_string(h.data.join(ORIGINAL.0)).unwrap();
+            assert!(originals.contains("18446744073709551617"));
+        }
+        if label == "denied" {
+            assert_eq!(out.code, Some(1));
+            assert_eq!(saved, OLD.1);
+            assert!(out.stdout.contains("not allowed by plugin policy (allowed: [])"));
+            assert!(out.stdout.contains("[REDACTED]"));
+            assert!(!out.stdout.contains("pagerduty"));
+        } else {
+            assert_eq!(out.code, Some(0), "{}", out.stdout);
+            assert!(saved.lines().count() > 1);
+        }
+    }
+    let revoked = tempfile::tempdir().unwrap();
+    let chat = revoked.path().join("slack.com");
+    std::fs::create_dir(&chat).unwrap();
+    std::fs::write(
+        chat.join("api_auth.test.json"),
+        r#"{"ok":false,"error":"token_revoked"}"#,
+    )
+    .unwrap();
+    let mut h = empty_home("revoked", &[PLAIN, OLD, CHAT]);
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        revoked.path().to_str().unwrap(),
+    );
+    with_env(&mut h, "CB_PULL_TEST", "synthetic");
+    let (out, _) = compare_live(&h, ARGS, true, "revoked");
+    assert_eq!(out.code, Some(1));
+    assert!(out
+        .stdout
+        .contains("slack error: token_revoked (fix: a user token with search:read)"));
+    let h = empty_home(
+        "bad-batch",
+        &[PLAIN, OLD, PAGES, ("work/feed/feed-cycle.json", "{")],
+    );
+    assert_refused_unwritten(&h, ARGS, "broken feed batch before connector read");
+}
+
+#[test]
+fn proxy_hands_over_before_recording_a_failed_pull() {
+    strict(NOW);
+    // There is no token. Even a regression cannot make a network call.
+    let mut h = empty_home(
+        "proxy-pull",
+        &[
+            (".plaintext", ""),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: slack, token: 'env:UNSET_SYNTHETIC_TOKEN'}]",
+            ),
+        ],
+    );
+    with_env(&mut h, "HTTPS_PROXY", "http://proxy.example.invalid:8080");
+    assert_refused_unwritten(&h, &["work", "feed", "pull"], "proxy before source read");
+}
+
+#[test]
+fn a_promise_due_today_uses_the_local_day_of_the_message() {
+    strict(NOW);
+    let mut h = empty_home(
+        "local-promise",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: America/Toronto\n"),
+            (
+                "work/connectors.yaml",
+                "connectors: [{kind: slack, token: 'env:CB_PULL_TEST'}]",
+            ),
+        ],
+    );
+    let fixtures = tempfile::tempdir().unwrap();
+    let chat = fixtures.path().join("slack.com");
+    std::fs::create_dir(&chat).unwrap();
+    std::fs::write(
+        chat.join("api_auth.test.json"),
+        r#"{"ok":true,"user_id":"U1"}"#,
+    )
+    .unwrap();
+    std::fs::write(chat.join("api_search.messages.json"),
+        r#"{"ok":true,"messages":{"matches":[{"ts":"1797904800.000001","user":"U1","text":"I'll send the draft today","channel":{"id":"D1","is_im":true}}]}}"#).unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.path().to_str().unwrap(),
+    );
+    with_env(&mut h, "CAREERBREW_NOW", "2026-12-22T14:00:00+00:00");
+    with_env(&mut h, "CB_PULL_TEST", "synthetic");
+    let run = |side| {
+        let mut out = observe(&h, &["work", "feed", "pull"], &side);
+        assert_eq!(out.code, Some(0), "{out:?}");
+        // Each new project has its own random incarnation. Compare the
+        // complete parsed record after removing that one value.
+        let yaml = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        let mut data = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let projects = data["projects"].as_object_mut().unwrap();
+        assert_eq!(projects.len(), 1);
+        let project = projects.values_mut().next().unwrap();
+        assert_eq!(project["promise"]["due"], "2026-12-21");
+        assert_eq!(
+            project
+                .as_object_mut()
+                .unwrap()
+                .remove("incarnation_id")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .len(),
+            32
+        );
+        out.files
+            .retain(|file| !file.starts_with("work/projects.yaml "));
+        (out, data)
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+}

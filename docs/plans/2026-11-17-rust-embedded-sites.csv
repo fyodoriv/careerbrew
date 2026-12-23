@@ -5,6 +5,7 @@ agent-command,commands/careerbrew.md,"commands/careerbrew.md",rust-27
 agent-command,commands/work.md,"commands/work.md",rust-27
 agent-hook,Agentfile.yaml,"command: 'f=""$HOME/apps/careerbrew/hooks/block-local-tests.sh""; [ ! -f ""$f"" ] || bash ""$f""'",rust-27
 agent-hook,Agentfile.yaml,"command: sh",rust-27
+agent-skill,skills/careerbrew-ai-lessons/SKILL.md,"skills/careerbrew-ai-lessons/SKILL.md",rust-27
 agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-practices/SKILL.md",rust-27
 agent-skill,skills/careerbrew-bet-options/SKILL.md,"skills/careerbrew-bet-options/SKILL.md",rust-27
 agent-skill,skills/careerbrew-browser-research/SKILL.md,"skills/careerbrew-browser-research/SKILL.md",rust-27
@@ -52,7 +53,7 @@ embedded,hooks/block-local-tests.test.sh,"'python -c ""import pytest; pytest.mai
 embedded,hooks/block-local-tests.test.sh,"for c in ""echo pytest | bash"" ""printf 'pytest' | sh"" 'bash <<< ""pytest""' $'bash <<EOT\npytest\nEOT' \",rust-27
 embedded,hooks/block-local-tests.test.sh,"input=$(python3 -c 'import json,sys; print(json.dumps({""hook_event_name"":""PreToolUse"",""tool_name"":""Bash"",""tool_input"":{""command"":sys.argv[1]},""cwd"":sys.argv[2]}))' ""$2"" ""${3:-$CHECKOUT}"")",rust-27
 embedded,hooks/block-local-tests.test.sh,"msg=$(python3 -c 'import json; print(json.dumps({""tool_input"":{""command"":""pytest""}}))' \",rust-27
-embedded,scripts/batch-gate.sh,"(cd ""$wt"" && ${heavy[@]+""${heavy[@]}""} bash -c 'scripts/check.sh fast && for s in ""$@""; do [ ! -f ""$s"" ] || bash ""$s"" || exit 1; done' solo ${stories[$i]}); } >> ""$log"" 2>&1; then",rust-27
+embedded,scripts/batch-gate.sh,"(cd ""$wt"" && ${solo_heavy[@]+""${solo_heavy[@]}""} bash -c 'scripts/check.sh fast && for s in ""$@""; do [ ! -f ""$s"" ] || bash ""$s"" || exit 1; done' solo ${stories[$i]}); } >> ""$log"" 2>&1; then",rust-27
 embedded,scripts/batch-gate.sh,"info=""$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[""state""]); print(str(d[""isDraft""]).lower()); print(d[""baseRefName""]); print(d[""headRefOid""]); print(""/"".join(d[""url""].split(""/"")[2:5]))' ""$logdir/pr-$n.json"")"" \",rust-27
 embedded,scripts/batch-gate.sh,"state=""$(gh pr view ""$n"" -R ""$slug"" --json state 2>> ""$logdir/merge-$n.log"" | python3 -c 'import json,sys; print(json.load(sys.stdin)[""state""])' 2>/dev/null)"" && [ -n ""$state"" ] && break",rust-27
 embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent build >/dev/null""",rust-27
@@ -271,3 +272,8 @@ agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"growth() { cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[""growth""]))'; }",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"""$ROOT/.venv/bin/python"" - ""$ROOT/knowledge"" > ""$SCRATCH/lane-text"" <<'PY'",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"""$ROOT/.venv/bin/python"" -c '",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"left() { growth | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.load(sys.stdin)[""lane""][""minutes_left""])'; }",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"say ""$(CAREERBREW_WORK_ARGS=interview cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; got=json.load(sys.stdin); assert got[""mode""].pop(""refused""), ""not refused""; print(json.dumps(got))')""",rust-27

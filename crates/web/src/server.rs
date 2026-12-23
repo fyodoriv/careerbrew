@@ -72,6 +72,41 @@ pub struct Route {
     pub owner: Owner,
 }
 
+impl Route {
+    /// Only the static route pattern contributes to this identifier.
+    pub fn handover_name(&self) -> String {
+        let stem = self
+            .path
+            .trim_start_matches("/api/")
+            .trim_end_matches('/')
+            .replace('/', ".");
+        let suffix = if self.prefix { ".item" } else { "" };
+        format!("web.{}.{stem}{suffix}", self.method.to_ascii_lowercase())
+    }
+}
+
+fn record_forward(root: &Path, req: &Request) {
+    let (name, reason) = match route(&req.method, req.path()) {
+        Some(r) => (
+            r.handover_name(),
+            if matches!(r.owner, Python(_)) {
+                "webroute"
+            } else {
+                "webguard"
+            },
+        ),
+        None => (String::from("web.other"), "unmapped"),
+    };
+    emit(
+        root,
+        "web.python_handoff",
+        vec![
+            ("command", Canon::Str(name)),
+            ("reason", Canon::Str(reason.into())),
+        ],
+    );
+}
+
 const fn get(path: &'static str, owner: Owner) -> Route {
     Route {
         method: "GET",
@@ -113,22 +148,23 @@ pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),
     get("/api/tab-key", Native),
     get("/api/ping", Native),
+    get("/api/handovers", Native),
     get("/api/overview", Ported("rust-17")),
-    get("/api/today", Python("rust-17")),
-    get("/api/week", Python("rust-17")),
+    get("/api/today", Ported("rust-17")),
+    get("/api/week", Ported("rust-17")),
     get("/api/daylog", Ported("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
     get("/api/jobs/search", Ported("rust-19")),
-    get("/api/jobs/profession", Python("rust-19")),
+    get("/api/jobs/profession", Ported("rust-19")),
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Ported("rust-18")),
     get("/api/work/projects", Ported("rust-09")),
     get("/api/standup", Ported("rust-18")),
     get("/api/priority", Ported("rust-09")),
-    get("/api/focus", Python("rust-09")),
+    get("/api/focus", Ported("rust-09")),
     // The blocks of `focus_views`; the planner blocks forward.
     get_prefix("/api/focus/", Ported("rust-09")),
     get("/api/promises", Ported("rust-09")),
@@ -151,11 +187,12 @@ pub const ROUTES: &[Route] = &[
     get("/api/teach/improvements", Ported("rust-21")),
     get("/api/drill", Ported("rust-21")),
     get("/api/goals", Ported("rust-21")),
+    get("/api/growth", Ported("rust-30")),
     get("/api/mistakes", Ported("rust-21")),
     get("/api/exercises", Ported("rust-22")),
     get("/api/indie", Ported("rust-24")),
-    post_prefix("/api/inbox/", Python("rust-17")),
-    post_prefix("/api/inbox-group/", Python("rust-17")),
+    post_prefix("/api/inbox/", Ported("rust-17")),
+    post_prefix("/api/inbox-group/", Ported("rust-17")),
     post("/api/pm/draft", Ported("rust-17")),
     post("/api/pm/send", Ported("rust-17")),
     post_prefix("/api/watch/", Ported("rust-17")),
@@ -173,7 +210,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/goals", Ported("rust-21")),
     post("/api/jobs/choose", Ported("rust-19")),
     post("/api/jobs/unchoose", Ported("rust-19")),
-    post("/api/jobs/profession", Python("rust-19")),
+    post("/api/jobs/profession", Ported("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Ported("rust-20")),
     post_prefix("/api/explanations/", Ported("rust-20")),
@@ -182,10 +219,16 @@ pub const ROUTES: &[Route] = &[
 /// The owner of `method path`: an exact route first, then the longest prefix.
 /// An unknown POST still goes to Python, which checks the body before its 404.
 pub fn owner(method: &str, path: &str) -> Option<Owner> {
+    route(method, path)
+        .map(|r| r.owner)
+        .or_else(|| (method == "POST").then_some(Python("rust-25")))
+}
+
+fn route(method: &str, path: &str) -> Option<&'static Route> {
     let mut best: Option<&Route> = None;
     for route in ROUTES.iter().filter(|r| r.method == method) {
         if !route.prefix && route.path == path {
-            return Some(route.owner);
+            return Some(route);
         }
         if route.prefix
             && path.starts_with(route.path)
@@ -194,8 +237,7 @@ pub fn owner(method: &str, path: &str) -> Option<Owner> {
             best = Some(route);
         }
     }
-    best.map(|r| r.owner)
-        .or_else(|| (method == "POST").then_some(Python("rust-25")))
+    best
 }
 
 struct ApiError {
@@ -764,6 +806,9 @@ impl State {
                 ("ok", J::Bool(true)),
                 ("warm", json::s(self.response_cache.warm_state(&self.ctx))),
             ])),
+            // This machine's hand-overs to Python (#1682). Python has no such
+            // route: the count exists for the native program only.
+            "/api/handovers" => Some(handovers_get()),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
@@ -787,6 +832,9 @@ impl State {
     /// A ported GET view: `native_get`, or a read-only view of `reads`
     /// (which may answer an API error). None forwards the request.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
+        if path == "/api/jobs/profession" {
+            return crate::profession_views::read(&self.ctx);
+        }
         if path == "/api/jobs" || path.starts_with("/api/interviews") {
             return crate::jobs_views::read(&self.ctx, &self.dist, path);
         }
@@ -875,8 +923,9 @@ impl State {
                                 Some((path, "")) => path,
                                 _ => target,
                             };
-                            let Some((body, hit)) =
-                                self.response_cache.respond(&self.ctx, view, target)
+                            let Some((body, hit)) = self
+                                .response_cache
+                                .respond(&self.ctx, view, &self.dist, target)
                             else {
                                 return Outcome::Forward(step);
                             };
@@ -966,6 +1015,10 @@ impl State {
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
             p if p.starts_with("/api/watch/") && parsed.is_object() => {
                 crate::watch_acts::post(&self.ctx, p)
+            }
+            "/api/jobs/profession" => crate::profession_views::post(&self.ctx, &parsed),
+            p if p.starts_with("/api/inbox/") || p.starts_with("/api/inbox-group/") => {
+                crate::day_views::inbox_post(&self.ctx, p, &parsed.to_string())
             }
             "/api/jobs/choose" | "/api/jobs/unchoose" => {
                 crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
@@ -1126,6 +1179,10 @@ const HOP: &[&str] = &["host", "connection", "keep-alive", "proxy-connection"];
 
 /// Relay one request to the Python handler on `port` and return its raw answer.
 pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>> {
+    relay(port, req, body, || {})
+}
+
+fn relay(port: u16, req: &Request, body: &[u8], sent: impl FnOnce()) -> std::io::Result<Vec<u8>> {
     let mut up = TcpStream::connect(("127.0.0.1", port))?;
     up.set_read_timeout(Some(Duration::from_secs(600)))?;
     let mut head = format!("{} {} HTTP/1.0\r\n", req.method, req.target);
@@ -1138,6 +1195,7 @@ pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>
     let mut bytes: Vec<u8> = head.chars().map(|c| c as u32 as u8).collect();
     bytes.extend_from_slice(body);
     up.write_all(&bytes)?;
+    sent();
     if body.len() < body_len(req) {
         // Relay the client's EOF so Python's rfile.read(length) can finish.
         up.shutdown(Shutdown::Write)?;
@@ -1147,7 +1205,8 @@ pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>
     Ok(out)
 }
 
-fn serve_one(state: &State, stream: TcpStream) {
+/// Serve a single accepted connection through the same dispatch as the listener.
+pub fn serve_one(state: &State, stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
     let Ok(read_half) = stream.try_clone() else {
         return;
@@ -1178,7 +1237,7 @@ fn serve_one(state: &State, stream: TcpStream) {
             let answer = if port == 0 {
                 Err(std::io::Error::other("no backend"))
             } else {
-                forward(port, &req, &body)
+                relay(port, &req, &body, || record_forward(&state.ctx.root, &req))
             };
             match answer {
                 Ok(raw) => {
@@ -1238,6 +1297,8 @@ pub fn bind(port: u16) -> std::io::Result<TcpListener> {
         if fd < 0 {
             return Err(std::io::Error::last_os_error());
         }
+        // The Python child must not inherit the listener: it would hold the port too.
+        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
         let one: libc::c_int = 1;
         libc::setsockopt(
             fd,
@@ -1298,6 +1359,24 @@ pub fn run(listener: TcpListener, state: Arc<State>) {
     }
 }
 
+/// Counts and command names only.
+fn handovers_get() -> J {
+    let found = careerbrew_reports::handovers::summary();
+    let number = |value: u64| J::Int(i64::try_from(value).unwrap_or(i64::MAX));
+    let commands = found.commands.iter().take(10).map(|(command, count)| {
+        json::obj(vec![
+            ("command", json::s(command.clone())),
+            ("count", number(*count)),
+        ])
+    });
+    json::obj(vec![
+        ("calls", number(found.calls)),
+        ("handed", number(found.handed)),
+        ("share", found.share().map_or(J::Null, number)),
+        ("commands", J::List(commands.collect())),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1307,7 +1386,10 @@ mod tests {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
         assert_eq!(owner("GET", "/api/ping"), Some(Native));
         assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
-        assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
+        assert_eq!(owner("GET", "/api/focus"), Some(Ported("rust-09")));
+        assert!(crate::response_cache::View::from_path("/api/focus").is_some());
+        assert_eq!(owner("GET", "/api/week"), Some(Ported("rust-17")));
+        assert!(crate::response_cache::View::from_path("/api/week").is_some());
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
             Some(Ported("rust-21"))
@@ -1324,11 +1406,12 @@ mod tests {
             assert_eq!(owner("GET", &path), Some(Ported("rust-09")));
             assert!(crate::response_cache::View::from_path(&path).is_some());
         }
-        // The planner blocks have no native view, so the front forwards them.
-        for block in ["now", "today", "week", "month", "tomorrow"] {
+        for block in crate::plan_views::BLOCKS {
             let path = format!("/api/focus/{block}");
-            assert!(crate::response_cache::View::from_path(&path).is_none());
+            assert!(crate::response_cache::View::from_path(&path).is_some());
         }
+        // Another block name has no native view.
+        assert!(crate::response_cache::View::from_path("/api/focus/nope").is_none());
         assert_eq!(owner("GET", "/api/notifications"), Some(Ported("rust-14")));
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
         assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
@@ -1642,6 +1725,60 @@ mod tests {
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// The body of `the_hand_over_count_needs_the_token`, in its own process:
+    /// the store reads its paths from the environment.
+    #[test]
+    #[ignore = "run by the_hand_over_count_needs_the_token with a synthetic home"]
+    fn handovers_token_child() {
+        let state = State::new(
+            Context::from_env().unwrap(),
+            8765,
+            Some("synthetic".into()),
+            PathBuf::from("web/dist"),
+        );
+        let status = |token: Option<&str>| {
+            let mut headers = vec![("Host".to_owned(), "127.0.0.1:8765".to_owned())];
+            headers.extend(token.map(|t| ("X-Careerbrew-Token".to_owned(), t.to_owned())));
+            let request = Request {
+                method: "GET".into(),
+                target: "/api/handovers".into(),
+                headers,
+                http09: false,
+            };
+            match state.handle(&request, b"") {
+                Outcome::Answer(response) => response.status,
+                Outcome::Forward(step) => panic!("forwarded to {step}"),
+            }
+        };
+        assert_eq!(status(None), 401);
+        assert_eq!(status(Some("wrong")), 401);
+        assert_eq!(status(Some("synthetic")), 200);
+    }
+
+    #[test]
+    fn the_hand_over_count_needs_the_token() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "server::tests::handovers_token_child",
+                "--ignored",
+            ])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout);

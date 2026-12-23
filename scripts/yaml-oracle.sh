@@ -20,7 +20,7 @@ case ${1:-} in
         ;;
     replay)
         [[ ! -e .venv ]] || { echo "Run before environment setup." >&2; exit 1; }
-        binary=$(cargo test "${suite[@]}" --no-run --message-format=json |
+        binary=$(cargo test "${suite[@]}" --no-run --message-format=json-render-diagnostics |
             jq -er 'select(.reason == "compiler-artifact" and .target.name == "pyyaml_emitter" and .profile.test) | .executable')
         mkdir "$scratch/empty"
         env -i PATH="$scratch/empty" "$binary" --nocapture

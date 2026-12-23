@@ -2105,7 +2105,8 @@
                 "learn",
                 "job-search",
                 "promotion",
-                "custom"
+                "custom",
+                "grow"
               ],
               "required": false,
               "many": false,
@@ -5367,6 +5368,47 @@
               "many": false,
               "help": "",
               "default": ""
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.growth",
+          "command": "careerbrew work growth",
+          "help": "how much of your work is AI engineering, and the next moves (a grow goal)",
+          "args": [
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "propose",
+              "flag": "--propose",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "put today's growth idea in your inbox as a proposed task (at most one a day)",
+              "default": null
+            },
+            {
+              "name": "record_day",
+              "flag": "--record-day",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "save today's AI hours and all hours, counts only (day end does this)",
+              "default": null
             }
           ],
           "ui": true,
@@ -10272,7 +10314,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "188924",
+      "content-length": "189719",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -12457,7 +12499,8 @@
                 "learn",
                 "job-search",
                 "promotion",
-                "custom"
+                "custom",
+                "grow"
               ],
               "required": false,
               "many": false,
@@ -15719,6 +15762,47 @@
               "many": false,
               "help": "",
               "default": ""
+            }
+          ],
+          "ui": true,
+          "terminal_only": null,
+          "confirm": null,
+          "agent_note": null
+        },
+        {
+          "name": "work.growth",
+          "command": "careerbrew work growth",
+          "help": "how much of your work is AI engineering, and the next moves (a grow goal)",
+          "args": [
+            {
+              "name": "json",
+              "flag": "--json",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "",
+              "default": null
+            },
+            {
+              "name": "propose",
+              "flag": "--propose",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "put today's growth idea in your inbox as a proposed task (at most one a day)",
+              "default": null
+            },
+            {
+              "name": "record_day",
+              "flag": "--record-day",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "save today's AI hours and all hours, counts only (day end does this)",
+              "default": null
             }
           ],
           "ui": true,
@@ -20624,7 +20708,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "188924",
+      "content-length": "189719",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

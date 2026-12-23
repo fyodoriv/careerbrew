@@ -146,3 +146,15 @@ def test_a_lesson_without_a_usable_course_title_keeps_the_pattern_name(areas, tm
         (course / "areas.yaml").write_text(areas, encoding="utf-8")
     monkeypatch.setattr(paths, "REPO_ROOT", tmp_path)
     assert teacher._lesson_name("python for ai work") == "python for ai work"
+
+
+@pytest.mark.parametrize("topic", ["mcp server", "agent memory", "llm gateway", "cloud ai"])
+def test_each_agent_platform_topic_has_a_concept_with_a_source_from_the_library(topic):
+    course = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering"
+    concepts = yaml.safe_load((course / "concepts.yaml").read_text(encoding="utf-8"))["concepts"]
+    guides = {g["name"] for g in yaml.safe_load((course / "guides.yaml").read_text(encoding="utf-8"))["guides"]}
+    found = [c for c in concepts if topic in " ".join([c["title"], *(q["prompt"] + " " + q["answer"] for q in c["questions"])]).lower()]
+    assert found
+    for concept in found:
+        assert concept["cites"]
+        assert all(cite.startswith("repo:") and cite.split(":")[1].split("/")[0] in guides for cite in concept["cites"])
