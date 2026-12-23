@@ -365,6 +365,16 @@ fn shellexpand(value: &str) -> String {
     value.to_owned()
 }
 
+/// Python's datetime.isoformat omits zero microseconds and prints six otherwise.
+fn utc_iso(at: DateTime<Utc>) -> String {
+    let precision = if at.timestamp_subsec_micros() == 0 {
+        SecondsFormat::Secs
+    } else {
+        SecondsFormat::Micros
+    };
+    at.to_rfc3339_opts(precision, false)
+}
+
 fn observe_clock(state: &mut Value, at: DateTime<Utc>) -> bool {
     let previous = state
         .get("checked_at")
@@ -373,7 +383,7 @@ fn observe_clock(state: &mut Value, at: DateTime<Utc>) -> bool {
     if state.get("checked_at").is_some() && previous.is_none_or(|previous| at < previous) {
         return false;
     }
-    state["checked_at"] = json!(at.to_rfc3339_opts(SecondsFormat::Secs, false));
+    state["checked_at"] = json!(utc_iso(at));
     true
 }
 
@@ -399,7 +409,7 @@ fn source_health(
     }
     row["health"] = json!("unknown");
     row["max_age_minutes"] = json!(limit);
-    row["checked_at"] = json!(at.to_rfc3339_opts(SecondsFormat::Secs, false));
+    row["checked_at"] = json!(utc_iso(at));
     row["acquired_at"] = json!("");
     row["age_seconds"] = Value::Null;
     if !text(field(row, "error")).is_empty() {
@@ -412,14 +422,11 @@ fn source_health(
     }
     let acquisition = acquired
         .and_then(|seconds| {
-            DateTime::from_timestamp(
-                seconds.trunc() as i64,
-                (seconds.fract().abs() * 1_000_000_000.0) as u32,
-            )
+            DateTime::from_timestamp_micros((seconds * 1_000_000.0).round_ties_even() as i64)
         })
         .unwrap_or(at);
-    let age = (at - acquisition).num_milliseconds() as f64 / 1000.0;
-    row["acquired_at"] = json!(acquisition.to_rfc3339_opts(SecondsFormat::Secs, false));
+    let age = (at - acquisition).as_seconds_f64();
+    row["acquired_at"] = json!(utc_iso(acquisition));
     row["age_seconds"] = json!(age);
     if age < 0.0 || !clock_valid {
         return Ok(());
@@ -427,15 +434,14 @@ fn source_health(
     let name = text(field(source, "name"));
     let identity = identity(root, source)?;
     if accept && truthy(field(row, "stored")) {
-        state["validated"][&name] = json!({"identity": identity, "fingerprint": field(row, "fingerprint").cloned().unwrap_or(Value::Null), "acquired_at": acquisition.to_rfc3339_opts(SecondsFormat::Secs, false), "accepted_at": at.to_rfc3339_opts(SecondsFormat::Secs, false)});
+        state["validated"][&name] = json!({"identity": identity, "fingerprint": field(row, "fingerprint").cloned().unwrap_or(Value::Null), "acquired_at": utc_iso(acquisition), "accepted_at": utc_iso(at)});
     }
     let receipt = field(&state["validated"], &name)
         .cloned()
         .unwrap_or_else(|| json!({}));
     if text(field(&receipt, "identity")) != identity
         || field(&receipt, "fingerprint") != field(row, "fingerprint")
-        || text(field(&receipt, "acquired_at"))
-            != acquisition.to_rfc3339_opts(SecondsFormat::Secs, false)
+        || text(field(&receipt, "acquired_at")) != utc_iso(acquisition)
     {
         return Ok(());
     }
@@ -841,7 +847,7 @@ fn finish_cycle(
         .collect::<Map<_, _>>();
     let rec = json!({
         "n": state["cycles"].clone(),
-        "at": checked_at.to_rfc3339_opts(SecondsFormat::Secs, false),
+        "at": utc_iso(checked_at),
         "status": if not_stored.is_empty() { "ok" } else { "failed" },
         "not_stored": not_stored,
         "degraded": degraded,
@@ -959,12 +965,10 @@ pub fn cycle_with_ingest(
             clock_valid =
                 observe_clock(&mut state, validation_at.expect("validation time")) && clock_valid;
             if items.is_some() || truthy(field(&row, "unchanged")) {
-                row["validated_at"] = json!(validation_at
-                    .expect("validation time")
-                    .to_rfc3339_opts(SecondsFormat::Secs, false));
+                row["validated_at"] = json!(utc_iso(validation_at.expect("validation time")));
             }
             if text(field(source, "adapter")) == "connector" {
-                acquired = validation_at.map(|at| at.timestamp_millis() as f64 / 1000.0);
+                acquired = validation_at.map(|at| at.timestamp_micros() as f64 / 1_000_000.0);
             }
             if let Some(items) = items.take() {
                 row["pulled"] = json!(true);

@@ -4,7 +4,7 @@ The [feature inventory](feature-inventory.md#connect) lists what connector setup
 
 ## Connectors
 
-Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts and keeps the review draft hidden unless business reading is allowed.
+Configured review asks use the connector's host policy and bounded native reads. Agent output shows approval counts. An owner terminal can show the native review draft.
 
 Mail scans support configured Graph and JMAP accounts, including bounded mailbox pages and the existing interview inbox. Graph paging stops when the next page points to a different origin. Mail and review reads use Python when a proxy is configured. When policy allows Outlook and an installed plugin supplies evidence sources, the scan uses the Python mailbox path.
 
@@ -164,7 +164,7 @@ Native `day run` uses the saved work-day schedule when it picks the prior day fo
 - `careerbrew work team feed [--days 7]` (it reads coworkers' messages and needs company policy approval) lists your teammates' kept events, newest first, with the project each one matches (its notes go to that project's memory file, as `<date> slack: Sam Lee: <title> <link>`) or none, and what each link says; titles and links print only to your terminal or the web app.
 - Links: every link in a kept event's text (Slack's `<url|label>` and bare URLs) is in the analysis. `careerbrew work feed links --pending` lists the ones not researched yet (the links only to your terminal or the web app); `careerbrew work feed research <id> <file.json>` stores a one-line summary per link, or `opened: false` with the reason (a sign-in page), and is refused when it misses a link.
 - Native feed rules keep the order of your rules and their conditions. Output masks sensitive phrases that span a line break inside a rule. The owner roster takes precedence over matching plugin names. Roster edits write only the owner roster and retriage retained originals. A coverage cycle includes required plugin sources.
-- Feed import and transcript import use the native feed store for supported tool replies. The ticket importer accepts Jira offsets such as `+0000`. An analyzer response with invalid fields is rejected before the event is changed.
+- Feed import and transcript import use the native feed store for supported tool replies. The ticket importer accepts Jira offsets such as `+0000`. An analyzer response with invalid fields is rejected before the event is changed. Feed import, transcript import and research accept paths under `~/`. A first coverage cycle can name its required sources with `--require`.
 - If the plugin lock exists and the installed plugin folder is missing, `work feed add`, `work feed pull`, `work review-ask`, and `work promo` hand over to Python before Rust writes any records.
 - Your rules run first. Edit them with `careerbrew data edit work/feed-rules.yaml`, then run `careerbrew work feed retriage`. `careerbrew work feed rules` lists the order and an example:
 
@@ -296,7 +296,7 @@ Notifications (redacted; `CAREERBREW_NOTIFY=off` silences them):
 
 Off until you turn them on: `careerbrew config set notify_events true` (or Turn on in the web app's Notifications view). After each watcher cycle, `careerbrew notify check` runs; you can run it yourself too.
 
-The native notification check uses the saved queue and open feed asks. If the queue cannot be read safely, `notify act` stops before it writes. Check the queue with `careerbrew data show day/notifications.json --keys` before you retry.
+The native notification check uses the saved queue and open feed asks. If the queue cannot be read safely, `notify act` stops before it writes. Restore a readable copy of `day/notifications.json` from your backup before retrying. Dismissing a goal notification records the decision in the inbox too.
 
 If a detached notifier stops before confirming launch, Notifications says “delivery not confirmed.” The item stays open and is not automatically sent again, because it may already have appeared. Review the item there; snooze it to request a later retry, or mark it read or dismiss it.
 

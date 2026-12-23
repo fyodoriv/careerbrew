@@ -12805,3 +12805,43 @@ The terminal data reader applies the installed plugin's redaction terms.
 When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
 New-user setup checks readiness inputs before it writes and stops locally if a later write fails.
 Bulk encryption skips symlinks. Damaged installed files can still go through the Python plugin removal path.
+
+## Feed and connector input audit (#1833)
+
+The train X baseline leaves 17 port rows on #1833. This table names the input
+boundaries to cover or keep open. A supported input must have a Python
+comparison before its ledger row can close. A missing plugin tree remains
+a handover while an interrupted install could leave records incomplete.
+
+| Area | Inputs to check |
+| --- | --- |
+| Connector setup and collection | Proxy-aware verification and collection, interactive Outlook device sign-in, and connector kinds without a native reader. |
+| Mail and review | IMAP and mixed mailboxes, Outlook sources declared by a plugin, configured proxies, and terminal review output. |
+| Notification queue | Accepting or dismissing an inbox suggestion, settings inherited from a plugin, and unreadable or unusual queue records. |
+| Plugin scaffolding | Interactive setup, prior plugins with resources that can conflict, and an interrupted installation. |
+| Feed import and analysis | Standard input, home-relative paths, ordinary tool replies, and malformed input or unavailable records. |
+| Feed views and roster | Research files and standard input, plugin policy grants, configured plugin rosters, and malformed saved rows. |
+| Coverage and live cycles | Explicit source requirements, plugin sources, setup files, and cycles with a saved standup. |
+| Promotion and inbox | Installed ladders, saved team priorities, plugin proof and evidence files, and inputs whose model route is unavailable natively. |
+
+The routine cases in this package include home-relative feed inputs and live
+source files, explicit first-cycle requirements, dismissal of a goal proposal
+from the notification queue, and invalid Unicode promotion levels.
+
+The draft ledger has 14 ports. The broader configured live cycle,
+promotion and inbox, plugin roster actions, and team priority and source rows
+stay open until their inputs have Python comparisons. The rows for an interrupted plugin install and
+a notification action that risks losing work stay open. The other ports name
+standard input, proxy settings, missing source adapters, initial Outlook
+device sign-in, installed plugin resource overrides, interactive scaffolding,
+notification settings and actions, and live acquisition or standup publishing.
+The refusal notes cover damaged notification and feed records and paths to
+another user's home. Research checks saved records before creating its lock.
+If the feed changes under the lock or the save fails, Rust reports the error
+without replaying the operation in Python.
+
+Plugin creation reloads the installed registrations after Git initializes the
+scaffold. A plugin registered while Git runs keeps its entry. Research waits
+on the feed lock when the first import is still saving its events. Live
+cycles keep the fractional time in the saved cycle and its state, and review
+asks continue to the next CODEOWNERS location if the first file is empty.
