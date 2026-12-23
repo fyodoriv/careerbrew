@@ -1,4 +1,4 @@
-crates/reports/src/sink.rs,port,telemetry-plugin-sink,Company telemetry sink decision and delivery: Splunk HEC body and policy-aware send plus file sink rotation and symlink and cloud refusals
-crates/reports/src/sink/tests.rs,keep-native,telemetry-plugin-sink,Sink unit tests: exact HEC body and header and file mode and rotation and refusals with a local fake collector
+crates/reports/src/sink.rs,keep-native,rust-00,Company telemetry sink decision and delivery: Splunk HEC body and policy-aware send plus file sink rotation and symlink and cloud refusals
+crates/reports/src/sink/tests.rs,keep-native,rust-00,Sink unit tests: exact HEC body and header and file mode and rotation and refusals with a local fake collector
 tests/e2e/us-282-telemetry-sink.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_telemetry_sink.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
