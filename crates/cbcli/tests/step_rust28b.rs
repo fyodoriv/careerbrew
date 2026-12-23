@@ -529,25 +529,55 @@ fn plain_home(
 
 const PLAIN_FORMS: [&[&str]; 2] = [&["day", "start", "--json"], &["day", "start"]];
 
+const START_PM_FILES: &[(&str, &str)] = &[
+    ZONE,
+    PLAIN,
+    (
+        "day/pm-sent-2026-11-19.md",
+        "Tomorrow\n- Review the synthetic milestone\n",
+    ),
+];
+
 #[test]
 fn day_start_refuses_an_unopenable_feed_lock_before_reconciling_promises() {
     strict(NOW);
-    let h = plain_home(
-        "start-feed-lock-directory",
-        &[
-            ZONE,
-            PLAIN,
-            ("work/feed/.lock/blocked", ""),
-            (
-                "day/pm-sent-2026-11-19.md",
-                "Tomorrow\n- Review the synthetic milestone\n",
-            ),
-        ],
-        "current",
-    );
-    let direct = observe(&h, PLAIN_FORMS[0], &Side::Native);
+    let h = plain_home("start-feed-lock-directory", START_PM_FILES, "current");
+    let projects = h.data.join("work/projects.yaml");
+
+    restore(&h);
+    std::fs::create_dir_all(h.data.join("work/feed/.lock")).unwrap();
+    let direct = observe_current(&h, PLAIN_FORMS[0], &Side::Native);
     assert_eq!(direct.code, Some(64));
-    assert!(!h.data.join("work/projects.yaml").exists());
+    assert!(!projects.exists());
+
+    let control = observe(&h, PLAIN_FORMS[0], &Side::Native);
+    assert_eq!(control.code, Some(0), "{control:?}");
+    assert!(std::fs::read_to_string(projects)
+        .unwrap()
+        .contains("Review the synthetic milestone"));
+}
+
+#[test]
+fn day_start_keeps_a_post_write_failure_in_the_native_handler() {
+    strict(NOW);
+    let h = plain_home("start-record-lock-directory", START_PM_FILES, "current");
+    for side in [Side::Native, Side::Console] {
+        restore(&h);
+        std::fs::create_dir_all(h.data.join("day/.work-2026-11-20.json.lock")).unwrap();
+        let result = observe_current(&h, PLAIN_FORMS[0], &side);
+        assert_eq!(result.code, Some(2), "{result:?}");
+        assert_eq!(
+            result.stdout,
+            "error: could not finish starting the work day; check the saved start record and retry (breaks US-102)\n"
+        );
+        assert!(result
+            .events
+            .iter()
+            .all(|event| !event.contains("cli.native_unsupported")));
+        let promises = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+        assert!(promises.contains("Review the synthetic milestone"));
+        assert!(!h.data.join("day/work-2026-11-20.json").exists());
+    }
 }
 
 #[test]
