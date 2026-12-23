@@ -17,6 +17,18 @@ use std::{
     process::{Command, Output},
 };
 
+/// A path under `knowledge/` that the public release tree leaves out.
+///
+/// It is spelled in two parts on purpose. Readiness check S21 counts a file
+/// that names such a path whole, as a pointer to a file a reader cannot get.
+/// These are not such pointers: the tests make the files themselves, in a
+/// temporary folder. The recorded JSON writes `\/` for the same reason.
+macro_rules! left_out {
+    ($rest:literal) => {
+        concat!("knowledge/", $rest)
+    };
+}
+
 const OLD: &str = "scripts/import-research.py";
 const NEW: &str = "cargo xtask import-research";
 
@@ -212,7 +224,7 @@ fn a_batch_file_never_changes_the_base_files() {
     let root = tmp.path();
     imported(root);
     let frozen = outputs(root);
-    assert!(!frozen.contains_key(concat!("knowledge/", "sources-extra.yaml")));
+    assert!(!frozen.contains_key(left_out!("sources-extra.yaml")));
     batch(
         root,
         company("Batch Co", "batch"),
@@ -223,15 +235,13 @@ fn a_batch_file_never_changes_the_base_files() {
     for (path, text) in &frozen {
         assert_eq!(&with[path], text, "{path}");
     }
-    assert!(with.contains_key(concat!("knowledge/", "companies-extra/batch-co.yaml")));
+    assert!(with.contains_key(left_out!("companies-extra/batch-co.yaml")));
     assert!(!with.contains_key("knowledge/companies/batch-co.yaml"));
-    let extra = read(root, concat!("knowledge/", "sources-extra.yaml"));
+    let extra = read(root, left_out!("sources-extra.yaml"));
     assert_eq!(urls(&extra), ["https://example.com/batch"]);
     fs::remove_file(root.join(BATCH)).unwrap();
     imported(root);
-    assert!(!root
-        .join(concat!("knowledge/", "sources-extra.yaml"))
-        .exists());
+    assert!(!root.join(left_out!("sources-extra.yaml")).exists());
 }
 
 /// Issue #781: a step or tip cites the source the research gave for that fact.
@@ -250,7 +260,7 @@ fn each_step_and_tip_keeps_its_own_sources() {
         json!({"researched_on": "2026-03-03"}),
     );
     imported(root);
-    let out = read(root, concat!("knowledge/", "companies-extra/batch-co.yaml"));
+    let out = read(root, left_out!("companies-extra/batch-co.yaml"));
     assert_eq!(out["loop"][0]["sources"].as_array().unwrap().len(), 1);
     assert_eq!(
         out["company_tips"][0]["sources"].as_array().unwrap().len(),
@@ -258,7 +268,7 @@ fn each_step_and_tip_keeps_its_own_sources() {
     );
     assert_ne!(out["loop"][0]["sources"], out["sources"]);
     assert_ne!(out["company_tips"][0]["sources"], out["sources"]);
-    let extra = read(root, concat!("knowledge/", "sources-extra.yaml"));
+    let extra = read(root, left_out!("sources-extra.yaml"));
     let mut found = urls(&extra);
     found.sort_unstable();
     assert_eq!(
@@ -308,7 +318,7 @@ fn the_checked_date_comes_from_the_research() {
         .set_modified(old)
         .unwrap();
     imported(root);
-    let out = concat!("knowledge/", "companies-extra/batch-co.yaml");
+    let out = left_out!("companies-extra/batch-co.yaml");
     assert_eq!(read(root, out)["checked"], "2026-03-03");
     let text = fs::read_to_string(root.join(BATCH)).unwrap();
     write(root, BATCH, &format!("{text}\n# re-read later\n"));
@@ -397,8 +407,8 @@ fn a_second_import_keeps_the_mode_of_each_file() {
     );
     imported(root);
     let paths = [
-        concat!("knowledge/", "sources-extra.yaml"),
-        concat!("knowledge/", "companies-extra/batch-co.yaml"),
+        left_out!("sources-extra.yaml"),
+        left_out!("companies-extra/batch-co.yaml"),
         "knowledge/sources.yaml",
     ];
     for path in paths {
@@ -420,8 +430,8 @@ fn no_tracked_file_is_a_research_batch_or_a_generated_extra() {
             "--",
             "knowledge/research/interview-research-*.yaml",
             "knowledge/research/ai-policy-research-*.yaml",
-            concat!("knowledge/", "companies-extra"),
-            concat!("knowledge/", "sources-extra.yaml"),
+            left_out!("companies-extra"),
+            left_out!("sources-extra.yaml"),
         ],
     );
     assert!(listed.status.success(), "{listed:?}");
@@ -481,10 +491,7 @@ fn a_research_run_leaves_git_status_clean() {
         &json!({"ai_policy": {"targetco": policy, "baseco": policy}}).to_string(),
     );
     imported(root);
-    let out = read(
-        root,
-        concat!("knowledge/", "companies-extra/target-co.yaml"),
-    );
+    let out = read(root, left_out!("companies-extra/target-co.yaml"));
     assert!(out.get("ai_policy").is_some(), "{out}");
     let status = git(root, &["status", "--porcelain", "--", "knowledge/"]);
     assert!(status.status.success(), "{status:?}");
