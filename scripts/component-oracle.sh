@@ -47,7 +47,7 @@ SH
 mode=${1:-}
 verify=xtask/tests/fixtures/oracle/verify.json
 if [[ $mode == record-verify ]]; then
-    revision=98563515ced48bbf73b8066eecc30e1f05346018
+    revision=9e572c3e8e42a139666159d360e228079c5321d2
     git archive "$revision" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
     uv sync --locked --group dev --directory "$scratch" --quiet
     printf '%s\n' "$revision" > "$scratch/revision"
