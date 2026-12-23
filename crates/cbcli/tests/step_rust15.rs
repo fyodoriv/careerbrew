@@ -1018,7 +1018,7 @@ fn day_check_matches_python() {
 }
 
 #[test]
-fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
+fn day_updates_and_questions_follow_a_healthy_linked_day_folder() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "update-linked-day",
@@ -1033,12 +1033,22 @@ fn day_update_leaves_a_healthy_linked_day_folder_to_python() {
         .join("data");
     std::fs::create_dir(data.join("linked-day")).unwrap();
     std::os::unix::fs::symlink("linked-day", data.join("day")).unwrap();
-    let args = ["day", "update", "/careerbrew", "--status", "running"];
-    assert_refused_unwritten(&home, &args, UPDATE);
-    let (python, served) = compare_live(&home, &args, false, UPDATE);
-    assert_eq!(python.code, Some(0));
-    assert!(!served);
-    assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
+    for args in [
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &[
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "Review the synthetic milestone",
+            "--recheck",
+            "https://example.com/decision",
+        ][..],
+    ] {
+        let (python, _) = compare_live(&home, args, true, "linked day folder");
+        assert_eq!(python.code, Some(0));
+        assert!(home.data.join("linked-day/work-2026-11-20.json").is_file());
+    }
 }
 
 #[test]
@@ -1319,7 +1329,7 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
             (".plaintext", ""),
             (
                 "settings.yaml",
-                "work_steps:\n- step: /synth-test\n  verify: uv run python -m unittest\n",
+                "work_steps:\n- step: /synth-test\n  verify: /usr/bin/false\n",
             ),
         ],
     });
@@ -1355,25 +1365,33 @@ fn the_work_day_plan_refuses_what_it_cannot_copy() {
         true,
         "local day command recheck",
     );
-    let cases: &[(&str, &Home, &[&str])] = &[
-        (
-            "verify step",
-            &verify,
-            &["day", "update", "/synth-test", "--status", "done"],
-        ),
-        ("verify check", &verify, &["day", "check"]),
-        (
-            "a handled item it does not check",
-            &home,
-            &["day", "update", "/careerbrew", "--handled", "branch:synth"],
-        ),
-    ];
-    for (label, at, argv) in cases {
-        assert!(
-            !assert_same(at, argv, false, &format!("work day plan {label}")),
-            "{label} must refuse"
-        );
+    for args in [
+        &["day", "update", "/synth-test", "--status", "done"][..],
+        &["day", "check"][..],
+    ] {
+        assert_same(&verify, args, true, "work day plan with a verify command");
     }
+    let passed = prepare_setup(&Setup {
+        id: "day-verify-passed",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "settings.yaml",
+                "run_pages: false\nwork_steps:\n- step: /synth-test\n  verify: /usr/bin/true\n",
+            ),
+        ],
+    });
+    let update = ["day", "update", "/synth-test", "--status", "done"];
+    let (answer, _) = compare_live(&passed, &update, true, "verify passes");
+    assert_eq!(answer.code, Some(0));
+    assert_eq!(observe(&verify, &update, &Side::Native).code, Some(1),);
+    assert!(!assert_same(
+        &home,
+        &["day", "update", "/careerbrew", "--handled", "branch:synth"],
+        false,
+        "a handled item it does not check",
+    ));
 }
 
 #[test]

@@ -1129,7 +1129,9 @@ pub(super) fn init_zone_ok(settings: &Value) -> bool {
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
-    plan_home_with(root, dir, &|rel| plugin_file(rel) || used_day_file(rel))
+    plan_home_with(root, dir, None, &|rel| {
+        plugin_file(rel) || used_day_file(rel)
+    })
 }
 
 // The dispatcher checks plugin steps and resources. Keep the separate
@@ -1191,18 +1193,33 @@ fn start_file_ok(rel: &str) -> bool {
 }
 
 /// `plan_home_ok`, where `extra` names more files a command reads itself.
-fn plan_home_with(root: &Path, dir: &Path, extra: &dyn Fn(&str) -> bool) -> Option<()> {
+fn plan_home_with(
+    root: &Path,
+    dir: &Path,
+    linked_day: Option<&Path>,
+    extra: &dyn Fn(&str) -> bool,
+) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
+        let rel = path.strip_prefix(root).ok()?.to_str()?;
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.file_type().is_symlink() {
-            return None;
-        }
-        if meta.is_dir() {
-            plan_home_with(root, &path, extra)?;
+            if rel != "day"
+                || std::fs::canonicalize(&path).ok().as_deref() != linked_day
+                || linked_day.is_none()
+            {
+                return None;
+            }
+            plan_home_with(root, &path, linked_day, extra)?;
             continue;
         }
-        let rel = path.strip_prefix(root).ok()?.to_str()?;
+        // A linked day folder inside the root is already checked under day/.
+        if meta.is_dir() {
+            if Some(path.as_path()) != linked_day {
+                plan_home_with(root, &path, linked_day, extra)?;
+            }
+            continue;
+        }
         if !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
             return None;
         }
@@ -1222,8 +1239,7 @@ fn small_int(value: &Value) -> bool {
     value.as_i64().is_some_and(|n| (0..=1_000_000).contains(&n))
 }
 
-/// One `work_steps` entry with only the fields checked here (no verify
-/// command, cycle or watch). Only day start and run handle failed sign-in.
+/// A work step with fields the native plan reads. Verify is checked before execution.
 fn work_step_ok(item: &Value, opts: Opts) -> bool {
     if item.is_string() {
         return true;
@@ -1238,6 +1254,9 @@ fn work_step_ok(item: &Value, opts: Opts) -> bool {
     map.get("step").is_some_and(Value::is_string)
         && map.iter().all(|(key, value)| match key.as_str() {
             "step" | "about" => value.is_string(),
+            "verify" => value.as_str().is_some_and(|verify| {
+                verify.is_empty() || super::rust28b::day::rest::probe_ok(verify).is_some()
+            }),
             "timeout" => small_int(value),
             "long_running" => value.is_boolean(),
             "operator_turn" | "operatorTurn" => opts.started && value.is_boolean(),
@@ -1300,11 +1319,9 @@ fn row_ok(row: &Value) -> bool {
         .and_then(Value::as_str)
         .unwrap_or("waiting");
     let started = map.get("started").and_then(Value::as_str).unwrap_or("");
-    let verify = map.get("verify").and_then(Value::as_str).unwrap_or("");
     step.starts_with('/')
         && careerbrew_workday::status::STATUSES.contains(&status)
         && (started.is_empty() || aware_stamp(started))
-        && verify.is_empty()
         && map.iter().all(|(key, value)| match key.as_str() {
             k if ROW_TEXT.contains(&k) => value.is_string(),
             "attempt" => small_int(value),
@@ -1455,17 +1472,28 @@ pub(super) struct Plan {
 /// Builds the plan's steps as Python does, or None when Python could read
 /// the home differently. Writes nothing (it pins the clock variables).
 fn plan(ctx: &Ctx) -> Option<Plan> {
+    plan_with(ctx, day_opts())
+}
+
+fn writable_plan(ctx: &Ctx) -> Option<Plan> {
     plan_with(
         ctx,
         Opts {
-            used: true,
-            daily: true,
-            stamped: true,
-            ended: true,
-            pages_off: true,
-            ..Opts::default()
+            linked_day: true,
+            ..day_opts()
         },
     )
+}
+
+fn day_opts() -> Opts {
+    Opts {
+        used: true,
+        daily: true,
+        stamped: true,
+        ended: true,
+        pages_off: true,
+        ..Opts::default()
+    }
 }
 
 /// What a command lets `plan_with` accept beyond `plan`'s home.
@@ -1491,6 +1519,8 @@ pub(super) struct Opts {
     pub(super) sessions: bool,
     /// The work-day runner can read normal saved session and day outputs.
     pub(super) used: bool,
+    /// The day writers accept a healthy directory link at day/.
+    pub(super) linked_day: bool,
 }
 
 impl Opts {
@@ -1511,7 +1541,20 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     if !opts.started && !plan_store_ok(root)? {
         return None;
     }
-    plan_home_with(root, root, &|rel| {
+    let day_path = root.join("day");
+    let linked_day = if opts.linked_day
+        && std::fs::symlink_metadata(&day_path).is_ok_and(|meta| meta.is_symlink())
+    {
+        let target = std::fs::canonicalize(&day_path).ok()?;
+        let resolved_root = std::fs::canonicalize(root).ok()?;
+        if !target.is_dir() || resolved_root.starts_with(&target) {
+            return None;
+        }
+        Some(target)
+    } else {
+        None
+    };
+    plan_home_with(root, root, linked_day.as_deref(), &|rel| {
         (opts.started && start_file_ok(rel))
             || (opts.daily && rel.starts_with("day/") && start_file_ok(rel))
             || (opts.ending && end_first::end_file_ok(rel))
@@ -1969,7 +2012,6 @@ fn day_write_ready(root: &Path) -> Option<bool> {
         return Some(true);
     };
     let day_dir = root.join("day");
-    // A healthy directory link is left to the plan's pre-write handover.
     if std::fs::symlink_metadata(&day_dir).is_ok() && !day_dir.is_dir() {
         return Some(false);
     }
@@ -2036,21 +2078,13 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = plan(ctx)?;
+    let plan = writable_plan(ctx)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
     let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
-    // `done` on a step with a verify command runs it, or refuses when the
-    // plugin may not run commands. Both are Python's.
-    let proof = plan.steps.iter().any(|step| {
-        step.get("step").and_then(Value::as_str) == Some(name.as_str())
-            && step
-                .get("verify")
-                .and_then(Value::as_str)
-                .is_some_and(|verify| !verify.is_empty())
+    let proof = plan.steps.iter().find_map(|step| {
+        let verify = step["verify"].as_str()?;
+        (!verify.is_empty() && step["step"].as_str() == Some(&name)).then_some((step, verify))
     });
-    if status == Some("done") && proof {
-        return None;
-    }
     if class.is_some() && !matches!(status, None | Some("failed")) {
         plan_locks(root, &plan)?;
         return Some(workday_fail(
@@ -2058,7 +2092,19 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             "US-100",
         ));
     }
-    let change = careerbrew_workday::status::Update {
+    let proof = if let (Some("done"), Some((step, command))) = (status, proof) {
+        super::rust28b::day::rest::probe_ok(command)?;
+        let origin = step["from"].as_str()?;
+        let allowed = careerbrew_workexec::gate::may_run(root, origin).ok()?;
+        Some((origin, command, allowed))
+    } else {
+        None
+    };
+    let day = careerbrew_workday::today();
+    if plan_locks(root, &plan).is_none() {
+        return Some(day_write_recovery());
+    }
+    let mut change = careerbrew_workday::status::Update {
         status: status.map(str::to_owned),
         summary: summary.map(str::to_owned),
         needs_you: needs_you.map(str::to_owned),
@@ -2067,9 +2113,27 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         error_class: class.map(str::to_owned),
         verify: None,
     };
-    let day = careerbrew_workday::today();
-    if plan_locks(root, &plan).is_none() {
-        return Some(day_write_recovery());
+    let mut verify_failure = None;
+    if let Some((origin, command, allowed)) = proof {
+        if !allowed {
+            return Some(workday_fail(
+                &format!("the verify of {name} comes from {origin}, which may not run commands: careerbrew plugin add <src> --allow-exec"),
+                "US-100",
+            ));
+        }
+        let (ok, why) = careerbrew_workexec::gate::run_verify(command);
+        if careerbrew_workday::emit(root, "workday.verify", serde_json::json!({"ok": ok})).is_err()
+        {
+            return Some(day_write_recovery());
+        }
+        if ok {
+            change.verify = Some("pass".into());
+        } else {
+            change.status = Some("failed".into());
+            change.error_class = Some("tool".into());
+            change.verify = Some(format!("fail: {why}"));
+            verify_failure = Some(why);
+        }
     }
     let row = match careerbrew_workday::status::update(root, raw_step, &plan.names, &change, day) {
         Ok(row) => row,
@@ -2119,6 +2183,16 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         plan.steps.len()
     );
     let mut text = say_text(&head, terms);
+    if let Some(why) = verify_failure {
+        text.push_str(&say_text(
+            &format!(
+                "  verify {why}: the step is not done until its verify passes; next: {}",
+                field("next")
+            ),
+            terms,
+        ));
+        return Some(out(text, 1));
+    }
     let next = field("next");
     if !next.is_empty() {
         text.push_str(&say_text(&format!("  next: {next}"), terms));
@@ -2153,7 +2227,7 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !day_write_ready(root)? {
         return Some(day_write_recovery());
     }
-    let plan = plan(ctx)?;
+    let plan = writable_plan(ctx)?;
     let step = careerbrew_workday::steps::normalize(raw_step).ok()?;
     let fail = |message: String| -> Option<Outcome> {
         plan_locks(root, &plan)?;
