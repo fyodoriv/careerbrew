@@ -1944,8 +1944,7 @@ fn drill_matches_python_in_an_initialized_home() {
         files: &[PLAIN, ("settings.yaml", "target_level: Staff-Engineer\n")],
     });
     let args = ["drill", "next"];
-    assert!(!assert_same(&staff, &args, false, "staff topics"));
-    common::assert_refused_unwritten(&staff, &args, "staff topics");
+    assert!(assert_same(&staff, &args, true, "staff topics"));
 }
 
 /// `target_level` and the team can come from a plugin, and Python stops on a
@@ -1981,8 +1980,8 @@ fn drill_refuses_a_plugin_default_and_settings_that_are_not_a_map() {
     }
 }
 
-/// `next_item` loads the goals on each pass: an AI engineering goal picks
-/// other topics, and Python stops on a damaged file.
+/// Keep the original name for the four recorded answers. Only next can
+/// serve the AI goal. Both commands still reject a damaged file.
 #[test]
 fn drill_refuses_an_ai_goal_and_a_damaged_goals_file() {
     strict(NOW);
@@ -2004,8 +2003,11 @@ fn drill_refuses_an_ai_goal_and_a_damaged_goals_file() {
     });
     for (home, label) in [(&ai, "AI goal"), (&damaged, "damaged goals")] {
         for args in [["drill", "next"], ["drill", "session"]] {
-            assert!(!assert_same(home, &args, false, label), "{label}");
-            common::assert_refused_unwritten(home, &args, label);
+            let serve = label == "AI goal" && args[1] == "next";
+            assert_eq!(assert_same(home, &args, serve, label), serve, "{label}");
+            if !serve {
+                common::assert_refused_unwritten(home, &args, label);
+            }
         }
     }
 }

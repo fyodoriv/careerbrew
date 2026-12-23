@@ -1587,9 +1587,6 @@ fn drill_list(files: &Files) -> Option<Outcome> {
 
 // ---------- drill next ----------
 
-/// `tutor.engine.CORE_TOPICS`.
-const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
-
 /// Python's truth value for a plain value.
 fn falsy(value: &Canon) -> bool {
     match value {
@@ -1854,6 +1851,7 @@ fn next_drill(
     files: &Files,
     items: &[(String, Canon)],
     focus: &[String],
+    ai: bool,
     history: bool,
 ) -> Option<Option<(String, String)>> {
     use careerbrew_setup::value::from_canon;
@@ -1887,15 +1885,15 @@ fn next_drill(
         .iter()
         .map(|(id, item)| (id.clone(), from_canon(item)))
         .collect();
-    // AI goals are handed over before selection. The remaining ties use
-    // the item id, so the AI track's file order is immaterial.
+    // AI lessons use the bank's file order to put the worked example first.
+    let order = items.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>();
     let selected = careerbrew_tutor::engine::select_next(
         &bank,
-        &[],
+        &order,
         &cards,
         focus,
         careerbrew_tutor::now(),
-        || Ok(false),
+        || Ok(ai),
         || Ok(attempts),
     )
     .ok()?;
@@ -1929,18 +1927,20 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     {
         return None;
     }
-    // A goal with the AI engineering topic picks its drill topics in Python.
-    if format!("{:?}", files.yaml("goals.yaml")?).contains("\"ai engineering\"") {
-        return None;
-    }
-    super::rust21::goals_readable(files.vault)?;
+    let ai = super::rust21::drill_ai_goal(files.vault)?;
     let plan = files.json("jobs/strategy.json")?;
-    // Python resolves configured targets, including team settings.
     let settings = files.yaml("settings.yaml")?;
-    if !core_target(&settings) {
+    if (!matches!(settings, Canon::Null) && !plain_map(&settings))
+        || get(&settings, "selected_team").is_some()
+    {
         return None;
     }
-    let mut focus: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
+    let level = match get(&settings, "target_level") {
+        None => "",
+        Some(Canon::Str(level)) if level.is_ascii() => level.as_str(),
+        _ => return None,
+    };
+    let mut focus = careerbrew_tutor::engine::target_topics(level);
     if !falsy(&plan) {
         if !plain_map(&plan) {
             return None;
@@ -1982,7 +1982,7 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     let selected = if let Some(id) = args.text("item") {
         Some((id.to_owned(), "learn".to_owned()))
     } else {
-        next_drill(files, &items, &focus, history)?
+        next_drill(files, &items, &focus, ai, history)?
     };
     let out = match selected {
         None => "nothing due and no new items. Come back when reviews are due.\n".to_owned(),

@@ -762,10 +762,19 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
 
 // ---------- teach next ----------
 
-/// None when Python could not load the goals file, or could read it another
-/// way.
-pub(super) fn goals_readable(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
-    upcoming_goal(vault).map(|_| ())
+/// Only the current goal selects the AI track. Let Python handle non-list
+/// topics because membership in a string is a substring check.
+pub(super) fn drill_ai_goal(vault: &careerbrew_vault::transfer::Context) -> Option<bool> {
+    let Some(goal) = upcoming_goal(vault)? else {
+        return Some(false);
+    };
+    match get(&goal.raw, "topics") {
+        None | Some(Canon::Null) => Some(false),
+        Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))) => {
+            Some(teaches_ai_goal(&goal.raw))
+        }
+        _ => None,
+    }
 }
 
 /// `goals.load()["upcoming"]`: the queue (or a legacy `upcoming` goal) and
