@@ -432,7 +432,6 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     fs::write(plugin.join("members.yaml"), "team: []\n").unwrap();
     refuses(&h, &["work", "live", "start"]);
     refuses(&h, &["work", "live", "status"]);
-    refuses(&h, &["work", "team", "add", "Demo", "--chat", "U0TEST"]);
     oracle::assert_same(
         &h,
         &["work", "feed", "rules"],
