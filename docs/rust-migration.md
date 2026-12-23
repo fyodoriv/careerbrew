@@ -12273,6 +12273,8 @@ Standup reads saved timestamps with a UTC suffix and fractional seconds.
 The live feed review keeps those fractions in the saved time, age and expiry.
 Direct and adapter receipts also keep microseconds in their timestamps and
 freshness checks, including when a source just passed its time limit.
+The health view reads both connector and file adapters, including a file
+adapter supplied by a plugin. A source set by the user keeps its name.
 Team defaults set the Standup days, window and project ranks when the user
 has not saved personal values for those settings.
 
