@@ -1,2 +1,3 @@
 crates/cbcli/tests/step_sealed_settings.rs,keep-native,rust-00,Recorded parity of settings and import writes in encrypted homes
 crates/cbcli/tests/step_sealed_work.rs,keep-native,rust-00,Recorded parity of work and day writes in encrypted homes
+crates/cbcli/tests/step_sealed_plugin_reinstall.rs,keep-native,rust-00,Recorded parity and key failure checks for reinstalling a local plugin
