@@ -166,6 +166,8 @@ A confirmed `work project remove` deletes the record and keeps its notes,
 tasks and priority entry. Resolve parent and link references first.
 Use `work project rules-set` with `--yes` and either `--text` or `--clear`
 to replace a project's standing instructions.
+If another writer saves while `data edit work/projects.yaml` is open,
+the editor refuses the stale save. Reopen the file and apply the edit again.
 
 `work project check <name> --since` lists sources to read without changing their check times.
 Rust can report unread sources, explicit references and remote sources when reading is off.

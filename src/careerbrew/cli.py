@@ -2176,8 +2176,11 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
     """Open a data file in $EDITOR as plaintext, then encrypt it again. The plaintext copy lives in the data root, mode 600, and is deleted after."""
     import shlex
     import subprocess
+    import tempfile
 
     import yaml
+
+    from .work import projects
 
     root = paths.data_root()
     target = _data_file(a.file)
@@ -2186,10 +2189,15 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
     if not sys.stdin.isatty():
         say("data edit needs a terminal: it opens your $EDITOR")
         return 1
-    tmp = root / ".edit" / target.name
-    tmp.parent.mkdir(mode=0o700, exist_ok=True)
-    try:
-        tmp.write_text(store.read_text(target) or "", encoding="utf-8")
+    editing_projects = target == (root / "work" / "projects.yaml").resolve()
+    scratch = root / ".edit"
+    scratch.mkdir(mode=0o700, exist_ok=True)
+    # Two editors must never share their plaintext copy. Only hold the
+    # project lock while checking the original and committing the edit.
+    with tempfile.TemporaryDirectory(dir=scratch) as folder:
+        tmp = Path(folder) / target.name
+        original = store.read_text(target)
+        tmp.write_text(original or "", encoding="utf-8")
         tmp.chmod(0o600)
         subprocess.run([*shlex.split(os.environ.get("EDITOR", "vi")), str(tmp)], check=True)  # noqa: S603 (the user's own editor)
         text = tmp.read_text(encoding="utf-8")
@@ -2197,9 +2205,11 @@ def cmd_data_edit(a: argparse.Namespace) -> int:
             yaml.safe_load(text)
         elif target.suffix == ".json":
             json.loads(text)
-        store.write_text(target, text)
-    finally:
-        tmp.unlink(missing_ok=True)
+        with projects.locked() if editing_projects else contextlib.nullcontext():
+            if editing_projects and (target != projects.path().resolve() or store.read_text(target, create_key=False) != original):
+                say("projects changed while the editor was open. Reopen the file and apply your edit again.")
+                return 1
+            store.write_text(target, text)
     say(f"saved {a.file} (encrypted)" if vault.enabled() else f"saved {a.file}")
     return 0
 

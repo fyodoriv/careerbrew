@@ -368,6 +368,136 @@ fn shared_rules_must_stay_with_python() {
 }
 
 #[test]
+fn project_editor_rejects_a_stale_save() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "project-editor-race",
+        cli: &[],
+        files: &[PLAIN, ("work/projects.yaml", "projects: {alpha: {}}\n")],
+    });
+    let script = home._dir.path().join("editor.sh");
+    with_env(
+        &mut home,
+        "EDITOR",
+        &format!("/bin/sh '{}'", script.display()),
+    );
+    let args = ["data", "edit", "work/projects.yaml"];
+    for side in [Side::Python, Side::Console] {
+        // Interleave a second complete replacement while the first editor is open.
+        std::fs::write(
+            &script,
+            r#"set -eu
+printf 'projects: {beta: {}}\n' > "$CAREERBREW_HOME/work/other"
+mv "$CAREERBREW_HOME/work/other" "$CAREERBREW_HOME/work/projects.yaml"
+printf 'projects: {gamma: {}}\n' > "$1"
+"#,
+        )
+        .unwrap();
+        let stale = observe_tty(&home, &args, &side);
+        assert_eq!(stale.code, Some(1), "{stale:?}");
+        assert!(stale.stdout.contains("projects changed"));
+        let file = home.data.join("work/projects.yaml");
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "projects: {beta: {}}\n"
+        );
+        assert!(home.data.join("work/.projects.yaml.lock").is_file());
+        assert_eq!(
+            std::fs::read_dir(home.data.join(".edit")).unwrap().count(),
+            0
+        );
+
+        std::fs::write(&script, "printf 'projects: {gamma: {}}\\n' > \"$1\"\n").unwrap();
+        let fresh = observe_tty(&home, &args, &side);
+        assert_eq!(fresh.code, Some(0), "{fresh:?}");
+        assert_eq!(
+            std::fs::read_to_string(file).unwrap(),
+            "projects: {gamma: {}}\n"
+        );
+    }
+}
+
+#[test]
+fn an_empty_project_lock_alone_does_not_advance_the_web_version() {
+    use careerbrew_web::version::{files_version, CHANGE_DIRS};
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "project-lock-version",
+        cli: &[],
+        files: &[PLAIN, ("work/projects.yaml", "projects: {alpha: {}}\n")],
+    });
+    let version = || {
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, &home);
+        let output = cmd
+            .args([
+                "-c",
+                "from careerbrew import server; print(server.files_version(('work', 'day')))",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let token = files_version(&home.data, CHANGE_DIRS);
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), token);
+        token
+    };
+    let lock = home.data.join("work/.projects.yaml.lock");
+    let before = version();
+    std::fs::write(&lock, "").unwrap();
+    assert_eq!(version(), before);
+    std::fs::write(home.data.join("work/projects.yaml"), "projects: {}\n").unwrap();
+    let after = version();
+    assert_ne!(after, before);
+    std::fs::write(lock, "unexpected content").unwrap();
+    assert_ne!(version(), after);
+}
+
+#[test]
+fn a_read_only_project_save_reports_permission_denied() {
+    use std::os::unix::fs::PermissionsExt;
+    strict(NOW);
+    const PROJECTS: &str = "projects:\n  alpha:\n    standing_rules: Prior\n";
+    let home = prepare_setup(&Setup {
+        id: "project-read-only",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("work/projects.yaml", PROJECTS),
+            ("work/.projects.yaml.lock", ""),
+        ],
+    });
+    let work = home.data.join("work");
+    for value in ["New", "Prior"] {
+        let args = [
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--yes",
+            "--text",
+            value,
+        ];
+        for side in [Side::Python, Side::Native] {
+            restore(&home);
+            std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let seen = observe_current(&home, &args, &side);
+            std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(seen.code, Some(2), "{seen:?}");
+            assert!(
+                seen.events
+                    .iter()
+                    .any(|row| row.contains("cli.error") && row.contains("permissionerror")),
+                "{seen:?}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(work.join("projects.yaml")).unwrap(),
+                PROJECTS
+            );
+        }
+    }
+}
+
+#[test]
 fn confirmed_rules_only_change_the_named_project() {
     strict(NOW);
     const FILE: &str = "work/projects.yaml";

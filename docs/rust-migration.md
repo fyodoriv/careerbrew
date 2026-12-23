@@ -5587,6 +5587,16 @@ The owner can replace or clear one line of standing rules with
 outer spaces and enforces the 1,000-character limit. It hands other
 text to Python before saving. The confirmation and event omit the rule.
 
+#### Project writes and editor conflicts (#1616, #303)
+
+The interactive editor still runs in Python. Each editor gets a separate temporary folder.
+Before replacing the project file, the editor takes the same lock as the Rust writers and checks the original text again.
+A stale edit exits 1. Closing the editor removes its plaintext copy.
+The lock file stays in place so two writers cannot lock different inodes.
+Both web readers ignore the empty lock and count a nonempty file as a change.
+The [CLI regression](../crates/cbcli/tests/step_rust24.rs) compares the Python and Rust tokens on the same files.
+A denied native save reports `permissionerror` and exits 2, even when the old and requested text match.
+
 #### Confirmed project removal (#1576, #303)
 
 - **Hypothesis** — Rechecking references under the project lock lets Rust remove a confirmed project without deleting notes or leaving a broken link.
