@@ -1,30 +1,8 @@
-"""The one work-day watch loop (issue #264): a pass runs the live feed cycle and each watch-capable step's `cycle`.
+"""The work-day watch loop (docs/plugins.md, Work steps).
 
-Before this, four watchers ran on their own clocks (a repo watcher, a checkup's watch phase, the
-live-feed cron, careerbrew's day watcher): cycles overlapped, timers ran out and were re-armed by
-hand, and nothing recorded them, so a loop could outlive the day. Now:
-
-- One pass (`careerbrew day loop pass`): under the pass lock, run `work live cycle` when the feed
-  runs, then each step's `cycle:` command (split like a shell line, run without a shell, output
-  discarded, `CAREERBREW_WATCH_PHASE=skip` set so the step skips its own watch phase). A step with
-  `watch:` inputs (`repo:<path>`, `feed:<source>`, `file:<path>`) runs only when one changed since
-  its last good run; a step without inputs runs every pass. A plugin's cycle runs only after
-  `careerbrew plugin add <src> --allow-exec`.
-- The lock: a pass that starts while one runs returns `skipped: previous cycle running` at once.
-- The interval: `FACTOR` times the median of the last `WINDOW` measured passes, clamped to
-  `MIN_SECONDS`..`MAX_SECONDS`; `DEFAULT_SECONDS` before the first one. A pass names its next re-arm
-  time; `careerbrew day loop run` re-arms itself until end of day.
-- Loops: every loop of the day is recorded (`{kind, id, step}`): the watch loop itself and a running
-  live feed automatically, a cron, monitor, background agent, or session by the agent that starts
-  it (`day loop add`). `day loop end` stops the loops careerbrew owns and lists the rest, and exits
-  0 only when none is left running. A loop left running from an earlier day shows as stale.
-
-Lifecycle: state is `<data root>/day/loops.json` (encrypted at rest): measured pass seconds, each
-step's input digest, the next re-arm time, and the loop records (kinds, ids, step names, times;
-never a command or its output). Every change reads, changes, and writes it under
-`day/.loops.json.lock`; a pass holds `day/.loop.lock` (an fcntl lock the OS frees on exit) for its
-whole run. Nothing is kept in process memory between calls; the file lives until the data root is
-removed.
+Each pass holds `day/.loop.lock` and skips immediately if another process owns it.
+The encrypted `day/loops.json` stores the interval, digests, and loop records.
+Changes to it hold `day/.loops.json.lock`. Neither commands nor their output go in that file.
 """
 
 from __future__ import annotations
@@ -507,9 +485,11 @@ def status() -> dict[str, Any]:
 
 def run(sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic, max_passes: int | None = None) -> int:
     """The self-re-arming loop: a pass, then wait the measured interval, until end of day (`day loop end`). Returns the passes run."""
-    with _changing() as st:
-        st.pop("ended", None)
-    n = 0
+    resumed = os.environ.pop("CAREERBREW_WATCH_RESUME_COUNT", None)
+    if resumed is None:
+        with _changing() as st:
+            st.pop("ended", None)
+    n = int(resumed or "0")
     while max_passes is None or n < max_passes:
         got = run_pass(clock=clock, restart=False)
         if got["status"] == "ended":
@@ -521,3 +501,21 @@ def run(sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] 
             sleep(step)
             waited += step
     return n
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    action, value = sys.argv[1:]
+    if action == "tick":
+        from .end import tick
+
+        print(json.dumps(tick(datetime.fromisoformat(value))))
+    elif action == "resume":
+        from ..cli import main
+
+        os.environ["CAREERBREW_WATCH_RESUME_COUNT"] = value
+        raise SystemExit(main(["day", "loop", "run"]))
+    else:
+        raise SystemExit(2)

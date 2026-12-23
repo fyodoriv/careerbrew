@@ -3758,8 +3758,11 @@ outside the native parser still go to Python.
   - #1664 wires free passes, overdue catch-up claims, and self-rearming
     runs to the Rust executor. Preflight checks the feed, declared steps,
     and work clock before changing loop state. Python still owns running
-    live-feed cycles, approved review inventory, and clock-driven wrap-up
-    and ending. A wall-clock run uses Rust while wrap-up is held.
+    live-feed cycles, approved review inventory, named-user home paths, and
+    clock-driven wrap-up and ending. A run checks again before every pass
+    and transfers the completed count at the pass boundary. After cycles,
+    Rust reads the wall clock again and runs only the clock step in Python
+    when a transition is due. The pass lock stays held through that step.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15

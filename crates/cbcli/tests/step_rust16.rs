@@ -597,7 +597,8 @@ fn day_loop_dispatch_matches_python() {
             saved["last"]["seconds"] = 0.into();
             got.files
                 .retain(|line| !line.starts_with("day/loops.json "));
-            let duration = regex::Regex::new(r#""seconds": [0-9.]+|[0-9.]+ s; next pass"#).unwrap();
+            let duration =
+                regex::Regex::new(r#""?seconds": [0-9.]+|[0-9.]+ s; next pass"#).unwrap();
             got.stdout = duration.replace_all(&got.stdout, "<seconds>").into_owned();
             for row in &mut got.events {
                 *row = duration.replace_all(row, "<seconds>").into_owned();
@@ -609,7 +610,7 @@ fn day_loop_dispatch_matches_python() {
     }
 }
 
-fn stop_test_watch_run(state: &std::path::Path) -> bool {
+fn finish_test_watch_run(state: &std::path::Path, ended: &str, after_pass: impl FnOnce()) -> bool {
     use std::time::{Duration, Instant};
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
@@ -621,10 +622,11 @@ fn stop_test_watch_run(state: &std::path::Path) -> bool {
         };
         let passed = ready();
         if passed || Instant::now() >= deadline {
+            after_pass();
             careerbrew_vault::lock::with_lock(state, || {
                 let mut value: serde_json::Value =
                     serde_json::from_str(&std::fs::read_to_string(state).unwrap()).unwrap();
-                value["ended"] = "2026-11-20T09:00+00:00".into();
+                value["ended"] = ended.into();
                 // Use rename so a reader outside the write lock sees a complete record.
                 let next = state.with_extension("next");
                 std::fs::write(&next, value.to_string()).unwrap();
@@ -635,6 +637,184 @@ fn stop_test_watch_run(state: &std::path::Path) -> bool {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+fn stop_test_watch_run(state: &std::path::Path) -> bool {
+    finish_test_watch_run(state, "2026-11-20T09:00+00:00", || {})
+}
+
+fn watch_interpreter(home: &mut Home, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let wrapper = home._dir.path().join("watch-interpreter");
+    std::fs::write(&wrapper, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    with_env(home, "CAREERBREW_NATIVE_PYTHON", wrapper.to_str().unwrap());
+    with_env(
+        home,
+        "CB_TEST_PYTHON",
+        repo().join(".venv/bin/python").to_str().unwrap(),
+    );
+}
+
+#[test]
+fn day_loop_refreshes_wall_time_and_finishes_a_due_wrap() {
+    use chrono::{Timelike, Utc};
+    strict(NOW);
+    let mut home = prepare_setup(&PLAIN);
+    let offset_hours = 12 - Utc::now().hour() as i32;
+    let offset = chrono::FixedOffset::east_opt(offset_hours * 3600).unwrap();
+    let zone = if offset_hours == 0 {
+        "Etc/UTC".to_owned()
+    } else {
+        format!("Etc/GMT{:+}", -offset_hours)
+    };
+    let day = Utc::now().with_timezone(&offset).date_naive();
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$3 $4" >> "$CAREERBREW_HOME/clock-child"
+exec "$CB_TEST_PYTHON" "$@""#,
+    );
+    restore(&home);
+    std::fs::create_dir_all(home.data.join("day")).unwrap();
+    std::fs::write(
+        home.data.join("day/loops.json"),
+        format!(r#"{{"next_at":"{day}T11:00"}}"#),
+    )
+    .unwrap();
+    let script = r#"#!/bin/sh
+set -eu
+/bin/date +%s >> "$CAREERBREW_HOME/cycle-start"
+/bin/sleep 2
+mv "$CAREERBREW_HOME/moved-wrap" "$CAREERBREW_HOME/day/work-PLACEHOLDER.json"
+"#;
+    let cycle = home._dir.path().join("move-wrap");
+    std::fs::write(&cycle, script.replace("PLACEHOLDER", &day.to_string())).unwrap();
+    std::fs::write(
+        home.data.join("settings.yaml"),
+        format!(
+            "timezone: {zone}\nwork_end: '18:00'\nwork_wrap_minutes: 180\nwork_steps:\n  - step: /move-wrap\n    cycle: /bin/sh '{}'\n",
+            cycle.display()
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        home.data.join("moved-wrap"),
+        r#"{"wrap_control":{"at":"11:59","hold":false}}"#,
+    )
+    .unwrap();
+    let got = observe_configured(
+        &home,
+        &["day", "loop", "catch-up", "--json"],
+        &Side::Native,
+        |cmd| {
+            cmd.env_remove("CAREERBREW_NOW");
+        },
+    );
+    assert_eq!(got.code, Some(1), "{got:?}");
+    let result: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    let result = &result["pass"];
+    assert_eq!(result["wrap_up"]["started"], true);
+    assert_eq!(result["wrap_up"]["phase"], "wrap-up");
+    let cycle_stamps = std::fs::read_to_string(home.data.join("cycle-start")).unwrap();
+    let started = cycle_stamps.trim().parse::<i64>().unwrap();
+    let tick = std::fs::read_to_string(home.data.join("clock-child")).unwrap();
+    let tick =
+        chrono::DateTime::parse_from_rfc3339(tick.trim().strip_prefix("tick ").unwrap()).unwrap();
+    assert!(
+        tick.timestamp() >= started + 2,
+        "the tick used the pre-cycle clock"
+    );
+    let next = result["next_at"].as_str().unwrap();
+    let (minute, offset) = next.split_at(16);
+    let next = chrono::DateTime::parse_from_rfc3339(&format!("{minute}:00{offset}")).unwrap();
+    assert!(next >= tick + chrono::Duration::seconds(55));
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["catchup"]["status"], "done");
+}
+
+#[test]
+fn day_loop_resumes_after_the_last_native_pass_when_the_feed_starts() {
+    strict(NOW);
+    let mut home = prepare_setup(&PLAIN);
+    watch_interpreter(
+        &mut home,
+        r#"printf '%s\n' "$*" > "$CAREERBREW_HOME/resume-child"
+printf 'watch loop ended after %s pass(es)\n' "$4""#,
+    );
+    restore(&home);
+    let root = home.data.clone();
+    let stop = std::thread::spawn(move || {
+        finish_test_watch_run(
+            &root.join("day/loops.json"),
+            "2026-11-19T09:00+00:00",
+            || {
+                std::fs::write(root.join("work/live/state.json"), r#"{"running":true}"#).unwrap();
+            },
+        )
+    });
+    let got = observe_current(&home, &["day", "loop", "run"], &Side::Native);
+    assert!(stop.join().unwrap());
+    assert_eq!(got.code, Some(0), "{got:?}");
+    assert_eq!(got.stdout, "watch loop ended after 1 pass(es)\n");
+    assert_eq!(
+        std::fs::read_to_string(home.data.join("resume-child")).unwrap(),
+        "-m careerbrew.workday.watch resume 1\n"
+    );
+    assert_eq!(
+        got.events
+            .iter()
+            .filter(|row| row.contains("workday.loop"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn day_loop_python_resume_keeps_an_end_marker() {
+    strict(NOW);
+    const ENDED: &str = "2026-11-20T09:00+00:00";
+    let home = prepare_setup(&Setup {
+        id: "resume-ended",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("day/loops.json", r#"{"ended":"2026-11-20T09:00+00:00"}"#),
+        ],
+    });
+    let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+    base(&mut cmd, &home);
+    let done = cmd
+        .args(["-m", "careerbrew.workday.watch", "resume", "4"])
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+    assert_eq!(done.stdout, b"watch loop ended after 4 pass(es)\n");
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["ended"], ENDED);
+    assert_eq!(saved["passes"], serde_json::json!([]));
+}
+
+#[test]
+fn day_loop_runtime_failure_keeps_the_write_without_replaying_in_python() {
+    strict(NOW);
+    let home = prepare_setup(&PLAIN);
+    restore(&home);
+    std::fs::create_dir_all(home.data.join("day/.pm-sent-2026-11-19.lock")).unwrap();
+    let got = observe_current(&home, &["day", "loop", "pass"], &Side::Console);
+    assert_eq!(got.code, Some(2), "{got:?}");
+    assert_eq!(
+        got.stdout,
+        "error: could not complete the native watch loop (breaks US-103)\n"
+    );
+    let saved: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.data.join("day/loops.json")).unwrap()).unwrap();
+    assert_eq!(saved["loops"].as_array().unwrap().len(), 1);
+    assert!(!got
+        .events
+        .iter()
+        .any(|row| row.contains("cli.native_unsupported")));
 }
 
 #[test]
@@ -648,6 +828,24 @@ fn day_loop_refuses_unsupported_work_before_writing() {
                 (".plaintext", ""),
                 ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
                 ("work/live/state.json", r#"{"running":true}"#),
+            ],
+        },
+        Setup {
+            id: "approved-review-cycle",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
+                ("settings.yaml", "work_steps:\n  - step: /review\n    review_ask_cycle: /bin/true\n"),
+            ],
+        },
+        Setup {
+            id: "named-home-watch",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("day/loops.json", r#"{"next_at":"2026-11-20T08:00"}"#),
+                ("settings.yaml", "work_steps:\n  - step: /watched\n    cycle: /bin/true\n    watch: ['file:~example/input', 'repo:~example/repo']\n"),
             ],
         },
         Setup {
@@ -696,18 +894,6 @@ fn day_loop_busy_pass_matches_python() {
 fn day_loop_refuses_what_it_cannot_match() {
     strict(NOW);
     let home = prepare_setup(&PLAIN);
-    // Long-running, subprocess or not ported actions stay on Python.
-    // `pass` and `run` print and store their wall time, so two Python runs
-    // differ: check only the native refusal for them.
-    for action in ["pass", "run"] {
-        let args = ["day", "loop", action];
-        let got = observe(&home, &args, &Side::Native);
-        assert_eq!(got.code, Some(64), "day.loop: {args:?} served");
-        assert!(
-            got.stdout.is_empty() && got.events.is_empty(),
-            "day.loop: {args:?}"
-        );
-    }
     // An id or step whose Python repr this handler does not spell.
     refuses(
         &home,

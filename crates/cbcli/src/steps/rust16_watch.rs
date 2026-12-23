@@ -5,18 +5,22 @@ use crate::args::Parsed;
 use crate::steps::{rust15, say_text, Ctx};
 use crate::Outcome;
 use careerbrew_workexec::{end, error, now, watch, Result};
+use chrono::{DateTime, FixedOffset};
 use serde_json::json;
 use std::collections::BTreeSet;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 struct Prepared {
     steps: Vec<Value>,
     prior: String,
+    live: Value,
 }
 
 /// Read all capabilities before the loop record or a catch-up claim can change.
-fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<Prepared> {
+fn prepare(ctx: &Ctx, settings: &Value) -> Option<Prepared> {
     let root = ctx.root.as_path();
     let state = read_loop_store(root)?;
     let state = careerbrew_setup::value::from_canon(&state);
@@ -34,18 +38,13 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
     let day = at.date_naive();
     let data = careerbrew_workexec::day_data(root, day).ok()?;
     let phase = end::phase(root, at).ok()?;
-    // A wall-clock run must be able to wait without reaching an unported
-    // automatic transition. A hold lets the owner close it with loop end.
-    if running && !pinned && phase != "held" {
-        return None;
-    }
     let (wrap, close) = end::times(root, at).ok()?;
     if !matches!(phase, "held" | "ended")
         && (at >= close || (at >= wrap && !careerbrew_projects::truthy(data.get("wrapup"))))
     {
         return None;
     }
-    stopped_feed(root).ok()?;
+    let live = stopped_feed(root).ok()?;
 
     let configured = settings.get("work_steps").cloned().unwrap_or(Value::Null);
     let timeout = match settings.get("work_step_timeout") {
@@ -72,6 +71,17 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
     }
     let (steps, _) = careerbrew_workday::stages::build(&found, &late).ok()?;
     for step in &steps {
+        let watches = step["watch"].as_array()?;
+        if watches.iter().any(|item| {
+            let input = item.as_str().unwrap_or_default();
+            ["file:", "repo:"].iter().any(|kind| {
+                input.strip_prefix(kind).is_some_and(|path| {
+                    path.starts_with('~') && path != "~" && !path.starts_with("~/")
+                })
+            })
+        }) {
+            return None;
+        }
         if step["review_ask_cycle"].is_string()
             && careerbrew_workexec::gate::may_run(root, step["from"].as_str()?).ok()?
         {
@@ -92,7 +102,7 @@ fn prepare(ctx: &Ctx, settings: &Value, running: bool, pinned: bool) -> Option<P
         .find(|d| work_days.contains(&u64::from(d.weekday().num_days_from_monday())))
         .or_else(|| day.pred_opt())?
         .to_string();
-    Some(Prepared { steps, prior })
+    Some(Prepared { steps, prior, live })
 }
 
 fn unavailable() -> careerbrew_workexec::ProjectError {
@@ -112,16 +122,15 @@ fn stopped_feed(root: &Path) -> Result<Value> {
 }
 
 impl Prepared {
-    fn pass(&self, root: &Path, pin: Option<&str>, restart: bool) -> Result<Value> {
+    fn pass(self, root: &Path, pin: Option<&str>, restart: bool) -> Result<Value> {
         let start = Instant::now();
         watch::run_pass_with(
             root,
             || {
-                let live = stopped_feed(root)?;
                 rust15::lock_plan_inputs(root, &self.prior).ok_or_else(unavailable)?;
                 Ok(watch::PassInputs {
                     steps: &self.steps,
-                    live,
+                    live: self.live,
                 })
             },
             &mut || start.elapsed().as_secs_f64(),
@@ -133,8 +142,49 @@ impl Prepared {
                 got
             },
             restart,
+            watch::PassFinish {
+                wall: &mut || {
+                    restore_now(pin);
+                    pin_clock(root).ok_or_else(unavailable)?;
+                    Ok(now())
+                },
+                tick: &mut |at| tick(root, at),
+            },
         )
     }
+}
+
+fn legacy_watch(action: &str, value: &str) -> Result<Command> {
+    let python = crate::steps::rust28a::checkout_python().ok_or_else(unavailable)?;
+    let mut command = Command::new(python);
+    command
+        .args(["-m", "careerbrew.workday.watch", action, value])
+        .env_remove("CAREERBREW_NATIVE_HANDOFF");
+    Ok(command)
+}
+
+/// A transition can become due while a cycle runs. Finish just the clock
+/// step under the pass lock, leaving the completed cycles and claim alone.
+fn tick(root: &Path, at: DateTime<FixedOffset>) -> Result<Value> {
+    match end::tick(root, at, true) {
+        Err(error) if error.class == "NotPorted" => {
+            let output = legacy_watch("tick", &careerbrew_workexec::iso_auto(&at))?
+                .stdin(Stdio::null())
+                .output()?;
+            if !output.status.success() {
+                return Err(unavailable());
+            }
+            Ok(serde_json::from_slice(&output.stdout)?)
+        }
+        result => result,
+    }
+}
+
+fn resume(count: usize, pin: Option<&str>) -> Result<Value> {
+    restore_now(pin);
+    let mut command = legacy_watch("resume", &count.to_string())?;
+    crate::handovers::record("day.loop", true);
+    Err(command.exec().into())
 }
 
 pub(super) fn run(
@@ -146,26 +196,27 @@ pub(super) fn run(
 ) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let action = args.text("action")?;
-    let running = action == "run";
-    let prepared = prepare(ctx, settings, running, pin.is_some())?;
+    let prepared = prepare(ctx, settings)?;
     let result = match action {
         "pass" => prepared.pass(root, pin, true),
         "catch-up" => watch::catch_up_with(root, || prepared.pass(root, pin, false)),
         "run" => watch::run_with(
             root,
-            || {
+            |count| {
                 // Keep wall time and settings fresh on every production pass.
                 restore_now(pin);
-                let settings = pin_clock(root).ok_or_else(unavailable)?;
-                if watch::load(root)?["ended"]
-                    .as_str()
-                    .is_some_and(|stamp| stamp.starts_with(&now().date_naive().to_string()))
+                let settings = pin_clock(root);
+                if settings.is_some()
+                    && watch::load(root)?["ended"]
+                        .as_str()
+                        .is_some_and(|stamp| stamp.starts_with(&now().date_naive().to_string()))
                 {
                     return Ok(json!({"status": "ended"}));
                 }
-                prepare(ctx, &settings, true, pin.is_some())
-                    .ok_or_else(unavailable)?
-                    .pass(root, pin, false)
+                match settings.and_then(|settings| prepare(ctx, &settings)) {
+                    Some(next) => next.pass(root, pin, false),
+                    None => resume(count, pin),
+                }
             },
             |seconds| {
                 std::thread::sleep(Duration::from_secs(seconds));
@@ -177,8 +228,7 @@ pub(super) fn run(
         _ => return None,
     };
 
-    // Once dispatch starts, even a runtime error is final for this process.
-    // Returning None here could replay a cycle or claim in Python.
+    // An execution error is final. Only the run boundary may resume in Python.
     Some(match result {
         Ok(result) => render(action, args.flag("json"), &result, terms),
         Err(_) => out(
@@ -259,9 +309,22 @@ fn pass_text(pass: &Value, terms: &[String]) -> String {
             .to_owned()
     };
     let wrap = &pass["wrap_up"];
-    if wrap["phase"] == "wrap-up" {
+    if wrap["ended"] == true {
         push(&format!(
-            "  wrap-up since {}: the loops keep running; tomorrow's handoff: careerbrew day handoff show --today; end the day: careerbrew day end (it ends by itself at {})",
+            "  end of day by clock ({}): PM draft ready on the Dashboard (careerbrew open --view dashboard); handoff written; careerbrew's loops stopped (careerbrew day loop end lists the rest)",
+            time(&wrap["end_at"])
+        ));
+    } else if wrap["phase"] == "wrap-up" {
+        let reminder = if wrap["started"] == true {
+            format!(
+                " (reminder: {})",
+                wrap["reminded"].as_str().unwrap_or_default()
+            )
+        } else {
+            String::new()
+        };
+        push(&format!(
+            "  wrap-up since {}{reminder}: the loops keep running; tomorrow's handoff: careerbrew day handoff show --today; end the day: careerbrew day end (it ends by itself at {})",
             time(&wrap["wrap_at"]), time(&wrap["end_at"])
         ));
     }
@@ -294,7 +357,10 @@ fn pass_json(pass: &Value) -> String {
             ),
             "wrap_up" => ordered(
                 value,
-                &["phase", "wrap_at", "end_at", "started", "reminded", "ended"],
+                &[
+                    "phase", "wrap_at", "end_at", "started", "reminded", "ended", "sessions",
+                    "handoff",
+                ],
             ),
             _ => value_json(value),
         };
@@ -310,7 +376,15 @@ fn pass_json(pass: &Value) -> String {
 fn ordered(value: &Value, keys: &[&str]) -> String {
     let fields = keys
         .iter()
-        .filter_map(|key| Some(format!("\"{key}\": {}", value_json(value.get(key)?))))
+        .filter_map(|key| {
+            let field = value.get(key)?;
+            let rendered = if *key == "handoff" {
+                ordered(field, &["prs", "questions", "other"])
+            } else {
+                value_json(field)
+            };
+            Some(format!("\"{key}\": {rendered}"))
+        })
         .collect::<Vec<_>>();
     format!("{{{}}}", fields.join(", "))
 }
