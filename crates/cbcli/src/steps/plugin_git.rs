@@ -181,7 +181,10 @@ pub(super) fn install(
             super::Said::One,
         )
     };
-    let scratch = tempfile::tempdir().ok()?;
+    let scratch = tempfile::Builder::new()
+        .prefix(".plugin-fetch-")
+        .tempdir_in(&ctx.root)
+        .ok()?;
     let checkout = scratch.path().join("plugin");
     let release_fields = if let Some(release) = &release {
         let Some(fields) = verified_checkout(source, release.tag, release.signer, scratch.path())
@@ -231,6 +234,7 @@ pub(super) fn install(
             allow_exec,
             None,
             release.is_none(),
+            true,
         ),
         Some(old) if entries.len() == 1 && entries.contains_key(old.name) => {
             let prior = entries.get(old.name)?;
@@ -244,16 +248,13 @@ pub(super) fn install(
                 allow_exec,
                 Some((old.name, old.first)),
                 release.is_none(),
+                true,
             )
         }
         _ => return None,
     };
-    let Some(prepared) = prepared else {
-        return failed(INSTALL_ERROR);
-    };
-    let Some(after) = prepared.terms_after(ctx) else {
-        return failed(INSTALL_ERROR);
-    };
+    let prepared = prepared?;
+    let after = prepared.terms_after(ctx)?;
     let line = match command {
         "plugin.refresh" => format!("refreshed 1 plugin(s): {}", prepared.name),
         "plugin.update" => format!("updated plugin {} to {}", prepared.name, release?.tag),
