@@ -1413,17 +1413,45 @@ fn day_loop_busy_pass_matches_python() {
 }
 
 #[test]
-fn day_loop_refuses_what_it_cannot_match() {
+fn day_loop_busy_pass_matches_python_with_a_plugin_grant() {
     strict(NOW);
-    let home = prepare_setup(&PLAIN);
-    // An id or step whose Python repr this handler does not spell.
-    refuses(
-        &home,
+    let home = prepare_setup(&Setup {
+        id: "busy-loop-plugin-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[(".plaintext", "")],
+    });
+    let manifest = home
+        ._dir
+        .path()
+        .join("snap/data/plugins/demo-team/careerbrew-plugin.yaml");
+    let existing = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(
+        manifest,
+        format!("{existing}\npolicy:\n  agent_may_read_business: true\n"),
+    )
+    .unwrap();
+    let args = ["day", "loop", "pass", "--json"];
+    let busy = |side| {
+        restore(&home);
+        let _holder = careerbrew_workexec::watch::try_pass_lock(&home.data)
+            .unwrap()
+            .unwrap();
+        observe_current(&home, &args, &side)
+    };
+    let expected = busy(Side::Python);
+    assert!(expected.stdout.contains("skipped"));
+    assert_eq!(busy(Side::Native), expected);
+    assert_eq!(busy(Side::Console), expected);
+}
+
+#[test]
+fn day_loop_control_matches_python_with_pasted_inputs_and_utc_stamps() {
+    strict(NOW);
+    let home = prepare_setup(&ODD_LOOP);
+    for args in [
+        &["day", "loop", "status"][..],
+        &["day", "loop", "status", "--json"],
         &["day", "loop", "add", "--kind", "agent", "--id", "it's"],
-        "day.loop",
-    );
-    refuses(
-        &home,
         &[
             "day",
             "loop",
@@ -1431,22 +1459,57 @@ fn day_loop_refuses_what_it_cannot_match() {
             "--kind",
             "agent",
             "--id",
-            "ok",
+            "tool-1\n",
             "--step",
-            "caf\u{e9}",
+            "\t/review\t",
         ],
+        &[
+            "day", "loop", "add", "--kind", "agent", "--id", "ok", "--step", "café",
+        ],
+        &["day", "loop", "stop", "--id", "it's"],
+        &["day", "loop", "stop", "--id", "c1"],
+    ] {
+        assert_same(&home, args, true, "day.loop control");
+    }
+}
+
+#[test]
+fn day_loop_leaves_records_untouched_when_a_lock_path_is_blocked() {
+    strict(NOW);
+    let home = prepare_setup(&LOOPS);
+    for (lock, args) in [
+        (
+            "day/.loops.json.lock",
+            &["day", "loop", "add", "--kind", "cron", "--id", "c2"][..],
+        ),
+        (
+            "day/.loops.json.lock",
+            &["day", "loop", "stop", "--id", "c1"],
+        ),
+        ("day/.loop.lock", &["day", "loop", "pass"]),
+    ] {
+        restore(&home);
+        std::fs::create_dir(home.data.join(lock)).unwrap();
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let got = observe_current(&home, args, &Side::Native);
+        assert_eq!(got.code, Some(2), "{got:?}");
+        assert!(got.stdout.contains("lock is blocked"), "{got:?}");
+        assert_eq!(got.files, before);
+    }
+}
+
+#[test]
+fn day_loop_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let home = prepare_setup(&REDACTION);
+    refuses(&home, &["day", "loop", "status"], "day.loop");
+    refuses(
+        &home,
+        &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
         "day.loop",
     );
-    refuses(&home, &["day", "loop", "stop", "--id", "it's"], "day.loop");
-    for setup in [&ODD_LOOP, &REDACTION] {
-        let home = prepare_setup(setup);
-        refuses(&home, &["day", "loop", "status"], "day.loop");
-        refuses(
-            &home,
-            &["day", "loop", "add", "--kind", "cron", "--id", "c2"],
-            "day.loop",
-        );
-    }
     let damaged = prepare_setup(&BAD_LOOPS);
     for args in [
         &["day", "loop", "status"][..],

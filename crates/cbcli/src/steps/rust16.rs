@@ -88,7 +88,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx.terminal_write()?;
     }
     let started = std::time::Instant::now();
-    let checked_plugin = name.starts_with("work.promise.")
+    let checked_loop = name == "day.loop"
+        && matches!(
+            args.text("action"),
+            Some("status" | "add" | "stop" | "pass")
+        );
+    let checked_plugin = checked_loop
+        || name.starts_with("work.promise.")
         || matches!(
             name,
             "day.suggest" | "day.suggestions" | "day.accept-all" | "day.dismiss-all"
@@ -967,7 +973,7 @@ fn real_day(text: &str) -> bool {
 
 /// A loop stamp that `datetime.fromisoformat` and the components' parser
 /// read the same way: `YYYY-MM-DDTHH:MM`, optional `:SS` then optional
-/// `.ffffff`, then nothing or `+HH:MM` / `-HH:MM`.
+/// `.ffffff`, then nothing, `Z`, or an explicit UTC offset.
 fn loop_stamp(text: &str) -> bool {
     let b = text.as_bytes();
     if !text.is_ascii() || b.len() < 16 || b[10] != b'T' || !real_day(&text[..10]) {
@@ -996,7 +1002,7 @@ fn loop_stamp(text: &str) -> bool {
         }
     }
     match &b[at..] {
-        [] => true,
+        [] | [b'Z'] => true,
         [sign, ..] => {
             (*sign == b'+' || *sign == b'-')
                 && b.len() == at + 6
@@ -1074,20 +1080,6 @@ fn loop_line(lp: &Canon) -> String {
 fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let original_pin = std::env::var("CAREERBREW_NOW").ok();
-    let mut settings = pin_clock(root)?;
-    if ctx.plugins_present() {
-        let layers = ctx.team_layers()?;
-        if settings.is_null() {
-            settings = serde_json::json!({});
-        }
-        let map = settings.as_object_mut()?;
-        for key in ["work_start", "work_end", "work_days", "work_wrap_minutes"] {
-            if let Some((value, _)) = layers.get(key) {
-                map.entry(key.to_owned())
-                    .or_insert_with(|| careerbrew_setup::value::from_canon(value));
-            }
-        }
-    }
     let action = args.text("action")?;
     if matches!(
         action,
@@ -1118,6 +1110,45 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             return super::said(fail(message, "US-103"), terms, Said::One);
         }
     }
+    if action == "pass" {
+        let path = careerbrew_workexec::watch::lock_path(root);
+        if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
+            return super::said(
+                fail(
+                    "the pass lock is blocked; check day/.loop.lock and retry",
+                    "US-103",
+                ),
+                terms,
+                Said::One,
+            );
+        }
+        if let Some(skipped) = busy_pass(args, root) {
+            return printed(skipped, terms, args.flag("json"), Said::One);
+        }
+        if ctx.plugins_grant_business() {
+            return None;
+        }
+    }
+    let control = matches!(action, "status" | "add" | "stop");
+    let mut settings = if control {
+        pin_local_clock(root)?;
+        Value::Null
+    } else {
+        pin_clock(root)?
+    };
+    if !control && ctx.plugins_present() {
+        let layers = ctx.team_layers()?;
+        if settings.is_null() {
+            settings = serde_json::json!({});
+        }
+        let map = settings.as_object_mut()?;
+        for key in ["work_start", "work_end", "work_days", "work_wrap_minutes"] {
+            if let Some((value, _)) = layers.get(key) {
+                map.entry(key.to_owned())
+                    .or_insert_with(|| careerbrew_setup::value::from_canon(value));
+            }
+        }
+    }
     if matches!(action, "pass" | "run" | "catch-up") {
         let outcome = match action {
             "pass" => watch_dispatch::run(args, ctx, terms, &settings, original_pin.as_deref())
@@ -1133,7 +1164,7 @@ fn day_loop(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         return outcome;
     }
     let (outcome, how) = match action {
-        "status" => (loop_status(args, root)?, Said::Unknown),
+        "status" => return loop_status(args, root, terms),
         "add" => (loop_add(args, root)?, Said::One),
         "stop" => (loop_stop(args, root)?, Said::One),
         // Redacted inside: it prints more than one text after its write.
@@ -1165,6 +1196,7 @@ fn busy_pass(args: &Parsed, root: &Path) -> Option<Outcome> {
     if !watch::lock_path(root).exists() || watch::try_pass_lock(root).ok()?.is_some() {
         return None;
     }
+    std::env::set_var("CAREERBREW_VERSION", crate::events::version());
     watch::skipped_pass(root).ok()?;
     let line = if args.flag("json") {
         r#"{"status": "skipped", "reason": "previous cycle running", "live": {"status": ""}}"#
@@ -1307,7 +1339,7 @@ fn truthy(value: &Canon) -> bool {
     }
 }
 
-fn loop_status(args: &Parsed, root: &Path) -> Option<Outcome> {
+fn loop_status(args: &Parsed, root: &Path, terms: &[String]) -> Option<Outcome> {
     let state = loop_store(root)?;
     let passes = list(get(&state, "passes")).unwrap_or(&[]);
     let mut seconds = Vec::new();
@@ -1371,36 +1403,33 @@ fn loop_status(args: &Parsed, root: &Path) -> Option<Outcome> {
         return Some(out(stdout, 0));
     }
     let next: String = next_at.chars().skip(11).take(5).collect();
-    stdout.push_str(&format!(
-        "watch loop: {} measured pass(es), every {interval} s; next pass at {}; re-arm: careerbrew day loop pass\n",
+    let summary = format!(
+        "watch loop: {} measured pass(es), every {interval} s; next pass at {}; re-arm: careerbrew day loop pass",
         passes.len(),
         if next.is_empty() { "not armed" } else { &next }
-    ));
+    );
+    stdout.push_str(&super::say_text(&summary, terms));
     for lp in &running {
         let mark = if stale(lp) {
             "  [survived an earlier day]"
         } else {
             ""
         };
-        stdout.push_str(&format!("  running {}{mark}\n", loop_line(lp)));
+        stdout.push_str(&super::say_text(
+            &format!("  running {}{mark}", loop_line(lp)),
+            terms,
+        ));
     }
-    stdout.push_str(&format!(
-        "{} loop(s) running; end of day: careerbrew day loop end\n",
+    let summary = format!(
+        "{} loop(s) running; end of day: careerbrew day loop end",
         running.len()
-    ));
+    );
+    stdout.push_str(&super::say_text(&summary, terms));
     Some(out(stdout, 0))
 }
 
-/// `watch.LOOP_ID`, without the trailing newline Python's `$` lets
-/// through (a caller refuses an id with a newline first).
-fn loop_id_ok(id: &str) -> bool {
-    let b = id.as_bytes();
-    !b.is_empty()
-        && b.len() <= 64
-        && b[0].is_ascii_alphanumeric()
-        && b[1..]
-            .iter()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b':' | b'-'))
+fn loop_lock_blocked(root: &Path) -> bool {
+    std::fs::symlink_metadata(root.join("day/.loops.json.lock")).is_ok_and(|meta| !meta.is_file())
 }
 
 fn loop_add(args: &Parsed, root: &Path) -> Option<Outcome> {
@@ -1412,11 +1441,8 @@ fn loop_add(args: &Parsed, root: &Path) -> Option<Outcome> {
             "US-103",
         ));
     }
-    if id.contains('\n') {
-        return None;
-    }
-    if !loop_id_ok(id) {
-        let shown = simple_repr(&first_chars(id, 40))?;
+    if !careerbrew_workexec::watch::loop_id_ok(id) {
+        let shown = careerbrew_policy::approvals::py_repr(&first_chars(id, 40));
         return Some(fail(
             &format!(
                 "loop id {shown}: use the tool's own id, 1 to 64 letters, digits, . _ : - (no spaces)"
@@ -1425,25 +1451,27 @@ fn loop_add(args: &Parsed, root: &Path) -> Option<Outcome> {
         ));
     }
     let step = args.text("step").unwrap_or("");
-    if !step.is_empty() {
-        // Python strips with `str.strip()`; for printable ASCII that is spaces.
-        if !step.bytes().all(|b| (0x20..0x7f).contains(&b)) {
-            return None;
-        }
-        let name = step.trim_matches(' ');
-        let bare = name.strip_prefix('/').unwrap_or(name);
-        if !loop_id_ok(bare) || name.contains("..") {
-            let shown = simple_repr(&first_chars(name, 40))?;
-            return Some(fail(
-                &format!(
-                    "step {shown}: use a command or skill name such as /standup (letters, digits, . _ : -)"
-                ),
-                "US-103",
-            ));
-        }
+    let name = step.trim_matches(py_space);
+    if !step.is_empty() && careerbrew_workday::steps::normalize(name).is_err() {
+        let shown = careerbrew_policy::approvals::py_repr(&first_chars(name, 40));
+        return Some(fail(
+            &format!(
+                "step {shown}: use a command or skill name such as /standup (letters, digits, . _ : -)"
+            ),
+            "US-103",
+        ));
+    }
+    if loop_lock_blocked(root) {
+        return Some(fail(
+            "the loop lock is blocked; check day/.loops.json.lock and retry",
+            "US-103",
+        ));
     }
     loop_store(root)?;
-    careerbrew_workexec::watch::add(root, kind, id, step, "").ok()?;
+    if careerbrew_workexec::watch::add(root, kind, id, name, "").is_err() {
+        return careerbrew_vault::write_mark::started()
+            .then(|| fail("could not save the loop update", "US-103"));
+    }
     Some(out(
         format!("recorded {kind} {id}: end of day checks it stopped (careerbrew day loop end)\n"),
         0,
@@ -1458,7 +1486,13 @@ fn loop_stop(args: &Parsed, root: &Path) -> Option<Outcome> {
             "US-103",
         ));
     }
-    let shown = simple_repr(&first_chars(id, 40))?;
+    if loop_lock_blocked(root) {
+        return Some(fail(
+            "the loop lock is blocked; check day/.loops.json.lock and retry",
+            "US-103",
+        ));
+    }
+    let shown = careerbrew_policy::approvals::py_repr(&first_chars(id, 40));
     loop_store(root)?;
     match careerbrew_workexec::watch::stop(root, id, "", true) {
         Ok(stopped) if stopped["stopped"] != 0 => Some(out(format!("stopped {id}\n"), 0)),

@@ -229,7 +229,9 @@ fn ensure_session(state: &mut Value, loop_id: &str, session_record: &str) -> Res
     Ok(())
 }
 
-fn loop_id_ok(value: &str) -> bool {
+pub fn loop_id_ok(value: &str) -> bool {
+    // Python's regex accepts a final newline after the tool ID.
+    let value = value.strip_suffix('\n').unwrap_or(value);
     Regex::new(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
         .expect("loop id")
         .is_match(value)
