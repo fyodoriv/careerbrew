@@ -208,6 +208,64 @@ fn the_second_of_three_members_refuses_before_the_first_is_written() {
 }
 
 #[test]
+fn an_empty_plugin_lock_allows_native_dismiss() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    let lock = "{\"plugins\": {}}\n";
+    home.write("plugins.lock.json", lock);
+    let case = record["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == "plain/dismiss")
+        .unwrap();
+    let (status, body) = served(&home.post(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({})));
+    assert_eq!(json!(status), case["status"]);
+    assert_eq!(body, case["answer"].as_str().unwrap());
+    let mut expected = case["files"].clone();
+    expected["plugins.lock.json"] = json!(lock);
+    assert_eq!(home.files(), expected);
+    assert_eq!(home.events(), case["events"]);
+}
+
+#[test]
+fn ranked_and_empty_project_accepts_match_python() {
+    let record = fixture();
+    let cases = record["ranked_accepts"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let home = Home::new(&record, "plain");
+        for (path, content) in case["before"].as_object().unwrap() {
+            home.write(path, content.as_str().unwrap());
+        }
+        let (status, answer) = served(&home.post(case["path"].as_str().unwrap(), &json!({})));
+        assert_eq!(json!(status), case["status"], "{name}: {answer}");
+        assert_eq!(answer, case["answer"].as_str().unwrap(), "{name}");
+        assert_eq!(home.files(), case["files"], "{name}");
+        assert_eq!(home.events(), case["events"], "{name}");
+    }
+}
+
+#[test]
+fn an_unsupported_priority_pattern_forwards_before_writing() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    home.write(
+        "settings.yaml",
+        "timezone: Etc/UTC\nproject_priority: ['sync=sync[']\n",
+    );
+    forwards(
+        &home,
+        &format!("/api/inbox/{}/accept", ids[0]),
+        &json!({}),
+        "a priority pattern the native planner cannot read",
+    );
+}
+
+#[test]
 fn what_python_must_do_is_forwarded_unwritten() {
     let record = fixture();
     let (ids, _) = plain(&record);
@@ -236,13 +294,6 @@ fn what_python_must_do_is_forwarded_unwritten() {
             kind,
         );
     }
-    let home = Home::new(&record, "plain");
-    home.write("work/projects.yaml", "projects: {}\n");
-    let accept = format!("/api/inbox/{}/accept", ids[0]);
-    forwards(&home, &accept, &json!({}), "a home with projects");
-    let home = Home::new(&record, "plain");
-    home.write("plugins.lock.json", "{\"plugins\": {}}\n");
-    forwards(&home, &dismiss, &json!({}), "a home with a plugin");
     let home = Home::new(&record, "plain");
     forwards(
         &home,
@@ -278,6 +329,59 @@ fn two_accepts_at_once_both_land() {
     assert_eq!(tasks.matches("status: proposed").count(), 2, "{tasks}");
 }
 
+#[test]
+fn a_waiting_decision_checks_the_replaced_inbox_before_writing() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    let path = home.data().join("day/inbox.lock");
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let child = home.start(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({}));
+
+    // Wait until the child opens the lock it will block on.
+    #[cfg(target_os = "linux")]
+    {
+        let fds = format!("/proc/{}/fd", child.id());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let opened = std::fs::read_dir(&fds)
+                .unwrap()
+                .flatten()
+                .any(|fd| std::fs::read_link(fd.path()).is_ok_and(|target| target == path));
+            if opened {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the child did not reach the inbox lock"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let mut inbox: Value =
+        serde_json::from_str(&std::fs::read_to_string(home.data().join("day/inbox.json")).unwrap())
+            .unwrap();
+    let unrelated = inbox["items"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|item| item["id"] == "question-synthetic")
+        .unwrap();
+    unrelated["status"] = json!("unknown-synthetic-state");
+    home.write("day/inbox.json", &inbox.to_string());
+    let before = home.files();
+    drop(lock);
+
+    let output = child.wait_with_output().unwrap();
+    let (status, message) = served(&output);
+    assert_eq!(status, 409);
+    assert!(message.contains("reload Today"), "{message}");
+    assert_eq!(home.files(), before);
+    assert_eq!(home.events(), json!([]));
+}
+
 /// The plain home with one member of its group changed.
 fn with_member(record: &Value, id: &str, change: impl Fn(&mut Value)) -> Home {
     let home = Home::new(record, "plain");
@@ -296,7 +400,7 @@ fn with_member(record: &Value, id: &str, change: impl Fn(&mut Value)) -> Home {
 }
 
 #[test]
-fn a_group_python_must_do_and_a_reopen_are_forwarded_unwritten() {
+fn a_group_python_must_do_is_forwarded_unwritten() {
     let record = fixture();
     let (ids, group) = plain(&record);
     let accept = format!("/api/inbox-group/{group}/accept");
@@ -322,13 +426,71 @@ fn a_group_python_must_do_and_a_reopen_are_forwarded_unwritten() {
         &json!({}),
         "an accepted task that is not plain",
     );
-    let home = Home::new(&record, "plain");
-    forwards(
-        &home,
-        &format!("/api/inbox/{}/reopen", ids[0]),
-        &json!({}),
-        "reopen",
-    );
+}
+
+#[test]
+fn an_expired_suggestion_reopens_and_rebuilds_the_day_log() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let id = &ids[0];
+    let home = with_member(&record, id, |item| {
+        item["status"] = json!("expired");
+        item["expired"] = json!({"at": record["now"]});
+        item["maybe_done"] = json!({"score": 1});
+    });
+    let path = format!("/api/inbox/{id}/reopen");
+    let (status, body) = served(&home.post(&path, &json!({})));
+    assert_eq!(status, 200);
+    let expected = &record["reopen"];
+    assert_eq!(json!(status), expected["status"]);
+    assert_eq!(body, expected["answer"].as_str().unwrap());
+    assert_eq!(home.files(), expected["files"]);
+    assert_eq!(home.events(), expected["events"]);
+    let response: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(response["item"]["status"], "open");
+    assert_eq!(response["item"]["keep"], true);
+    assert!(response["item"].get("expired").is_none());
+    assert!(response["item"].get("maybe_done").is_none());
+    let files = home.files();
+    let saved: Value = serde_json::from_str(files["day/inbox.json"].as_str().unwrap()).unwrap();
+    assert!(saved["items"]
+        .as_array()
+        .unwrap()
+        .contains(&response["item"]));
+    assert_eq!(files["day/log-2026-11-20.md"], response["markdown"]);
+    assert_eq!(home.events()[0]["event"], "day.inbox.reopen");
+    assert_eq!(home.events()[0]["story"], "us-74");
+    assert_eq!(served(&home.post(&path, &json!({}))).0, 400);
+    assert_eq!(home.files(), files);
+}
+
+#[test]
+fn reopening_a_row_the_day_view_cannot_read_forwards_before_writing() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let id = &ids[0];
+    for (kind, link_with_port) in [("new-task", false), ("agent-task", true)] {
+        let home = with_member(&record, id, |item| {
+            item["kind"] = json!(kind);
+            item["status"] = json!("expired");
+            item["expired"] = json!({"at": record["now"]});
+            if kind == "new-task" {
+                item["data"] = json!({"title":"Read the synthetic ticket","event":"jira:SYN-1"});
+            }
+        });
+        if link_with_port {
+            let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+            let (before, after) = tasks.split_once("- id: t003\n").unwrap();
+            let before = before.strip_suffix("  links: []\n").unwrap();
+            home.write(
+                "work/tasks.yaml",
+                &format!(
+                    "{before}  links:\n  - {{label: Review, url: 'https://git.example.com:8443/org/repo/pull/7'}}\n- id: t003\n{after}"
+                ),
+            );
+        }
+        forwards(&home, &format!("/api/inbox/{id}/reopen"), &json!({}), kind);
+    }
 }
 
 #[test]

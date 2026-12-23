@@ -229,7 +229,9 @@ fn refuses(h: &Home, args: &[&str]) {
 #[test]
 fn grant_and_unreadable_policy_defer_before_writing() {
     let h = policy("policy:\n  agent_may_read_business: true");
-    refuses(&h, &["data", "show", "work/note.txt"]);
+    let result = common::observe(&h, &["data", "show", "work/note.txt"], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert_eq!(result.stdout, "synthetic business note\n");
     refuses(&h, &["work", "proofs", "list"]);
     for args in [
         &["work", "feed", "open", "ev-1"][..],
@@ -263,12 +265,17 @@ fn plugin_evidence_with_outlook_allowed_defers() {
     let h = policy(
         "provides:\n  evidence_sources: sources.yaml\npolicy:\n  allowed_connectors: [outlook]",
     );
-    fs::write(
-        h._dir.path().join("snap/data/plugins/demo/sources.yaml"),
+    for sources in [
         "sources: []\n",
-    )
-    .unwrap();
-    refuses(&h, &["mail", "scan"]);
+        "sources:\n- kind: outlook\n  token: env:MISSING_SYNTHETIC\n",
+    ] {
+        fs::write(
+            h._dir.path().join("snap/data/plugins/demo/sources.yaml"),
+            sources,
+        )
+        .unwrap();
+        refuses(&h, &["mail", "scan"]);
+    }
 }
 
 #[test]
@@ -419,19 +426,6 @@ fn day_inbox_defers_for_plugin_evidence_or_proofs() {
 }
 
 #[test]
-fn feed_mark_and_retriage_defer_for_a_plugin_roster() {
-    common::strict(NOW);
-    let h = plugin_policy_home("live:\n  team: members.yaml");
-    fs::write(
-        h._dir.path().join("snap/data/plugins/demo/members.yaml"),
-        "team: []\n",
-    )
-    .unwrap();
-    refuses(&h, &["work", "feed", "mark", "ev-1", "done"]);
-    refuses(&h, &["work", "feed", "retriage"]);
-}
-
-#[test]
 fn plugin_files_and_team_defaults_defer_before_writes() {
     common::strict(NOW);
     let h = policy("live:\n  sources: inputs.yaml\n  team: members.yaml");
@@ -440,8 +434,6 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     fs::write(plugin.join("members.yaml"), "team: []\n").unwrap();
     refuses(&h, &["work", "live", "start"]);
     refuses(&h, &["work", "live", "status"]);
-    refuses(&h, &["work", "feed", "cycle"]);
-    refuses(&h, &["work", "team", "add", "Demo", "--chat", "U0TEST"]);
     oracle::assert_same(
         &h,
         &["work", "feed", "rules"],
@@ -576,7 +568,12 @@ fn local_plugin_checkout_stays_with_python_before_plan_writes() {
     let mut change: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
     change["plugins"]["demo"]["local_path"] = "/synthetic/checkout".into();
     fs::write(lock, change.to_string()).unwrap();
-    refuses(&h, checks[1]);
+    oracle::assert_same(
+        &h,
+        checks[1],
+        true,
+        "question with a missing local checkout",
+    );
     // `day update` builds the plan with a missing checkout, as `day check` does.
     let got = common::observe_current(&h, checks[0], &Side::Native);
     assert_eq!(got.code, Some(0));

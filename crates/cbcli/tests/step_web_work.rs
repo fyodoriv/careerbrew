@@ -303,6 +303,7 @@ fn work_answers_as_python_on_every_home() {
             cached(&home);
             variants(&home);
             damaged(&home);
+            queued_promise_close(&home);
         }
     }
 }
@@ -380,4 +381,75 @@ fn damaged(home: &Home) {
     forwards(home, "settings.yaml", "project_priority: 'zed, alpha'\n");
     forwards(home, "settings.yaml", "selected_team: 3\n");
     assert!(served(home).is_some(), "the home was not restored");
+}
+
+fn promise_request(state: &State, method: &str, target: &str) -> (u16, Value) {
+    let request = Request {
+        method: method.into(),
+        target: target.into(),
+        headers: vec![
+            ("Host".into(), format!("127.0.0.1:{PORT}")),
+            ("X-Careerbrew-Token".into(), TOKEN.to_owned()),
+            ("Content-Length".into(), "0".into()),
+        ],
+        http09: false,
+    };
+    let Outcome::Answer(answer) = state.handle(&request, b"") else {
+        panic!("{method} {target} handed over");
+    };
+    (answer.status, serde_json::from_slice(&answer.body).unwrap())
+}
+
+/// The replacement put in place while a promise decision waits stays intact.
+fn queued_promise_close(home: &Home) {
+    let path = home.data.join("work/projects.yaml");
+    let promise = concat!(
+        "projects:\n",
+        "  synthetic: {kind: promise, title: Synthetic promise, sources: [], ",
+        "promise: {to: Synthetic recipient, due: '2026-11-25'}}\n",
+    );
+    std::fs::write(&path, promise).unwrap();
+    let state = server(home);
+    let (status, promises) = promise_request(&state, "GET", "/api/promises");
+    assert_eq!(status, 200);
+    assert_eq!(promises["promises"][0]["name"], "synthetic");
+    let replacement = "projects:\n  synthetic: {kind: project, title: Synthetic title}\n";
+    let target = "/api/promises/%73ynthetic/done";
+    std::thread::scope(|scope| {
+        let lock = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(&path))
+            .unwrap();
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let state = &state;
+        scope.spawn(move || {
+            started_tx.send(()).unwrap();
+            done_tx
+                .send(promise_request(state, "POST", target))
+                .unwrap();
+        });
+        started_rx.recv().unwrap();
+        let waiting = done_rx.recv_timeout(std::time::Duration::from_millis(100));
+        std::fs::write(&path, replacement).unwrap();
+        drop(lock);
+        assert!(
+            matches!(waiting, Err(std::sync::mpsc::RecvTimeoutError::Timeout)),
+            "{waiting:?}"
+        );
+        let (status, body) = done_rx.recv().unwrap();
+        assert_eq!(status, 400);
+        assert!(body["error"]
+            .as_str()
+            .unwrap()
+            .contains("no promise synthetic"));
+    });
+    assert_eq!(std::fs::read_to_string(path).unwrap(), replacement);
+}
+
+#[test]
+fn review_reply_with_a_trailing_space_joins_the_same_thread() {
+    let ask = json!({"url":"https://example.com/synthetic/repo/pull/7"});
+    let reply = json!({"url":"https://example.com/synthetic/repo/pull/7 "});
+    let thread = |row: &Value| careerbrew_feed::feed::thread_key(row, &[]);
+    assert_eq!(thread(&ask), "link:example.com/synthetic/repo/pull/7");
+    assert_eq!(thread(&reply), thread(&ask));
 }

@@ -18,6 +18,7 @@ pub enum Role {
 #[derive(Debug)]
 pub enum BackupError {
     Io,
+    RestoreDestination,
     Value,
     Verification,
     HashMismatch,
@@ -32,7 +33,7 @@ pub enum BackupError {
 impl BackupError {
     pub fn python_kind(&self) -> &'static str {
         match self {
-            Self::Io => "OSError",
+            Self::Io | Self::RestoreDestination => "OSError",
             Self::Value => "ValueError",
             Self::Verification | Self::HashMismatch | Self::NameMismatch => "RuntimeError",
             Self::ReadArchive => "ReadError",
@@ -60,7 +61,7 @@ impl BackupError {
             Self::Key(error) => error.to_string(),
             Self::Value => "invalid backup key".into(),
             Self::ReadArchive => "backup archive cannot be read".into(),
-            Self::Io => "backup file operation failed".into(),
+            Self::Io | Self::RestoreDestination => "backup file operation failed".into(),
         }
     }
 }
@@ -458,24 +459,26 @@ fn restore_archive(
             }
         }
     }
-    std::fs::create_dir_all(&destination)?;
+    let denied = |_| BackupError::RestoreDestination;
+    std::fs::create_dir_all(&destination).map_err(denied)?;
     let count = selected.len();
     for member in selected {
         crate::snapshot_stage::check()?;
         let path = destination.join(&member.name);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            std::fs::create_dir_all(parent).map_err(denied)?;
         }
         let mode = filter_mode(member.mode);
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create(true).truncate(true).mode(mode);
-        let mut file = options.open(path)?;
-        file.write_all(&member.data)?;
-        file.set_modified(member.modified)?;
+        let mut file = options.open(path).map_err(denied)?;
+        file.write_all(&member.data).map_err(denied)?;
+        file.set_modified(member.modified).map_err(denied)?;
         std::fs::set_permissions(
             destination.join(&member.name),
             std::fs::Permissions::from_mode(mode),
-        )?;
+        )
+        .map_err(denied)?;
     }
     Ok(count)
 }
@@ -500,6 +503,7 @@ mod tests {
             name: name.into(),
             data: Vec::new(),
             mode: 0o600,
+            modified: UNIX_EPOCH,
         };
         assert!(plain_name(&member("..notes.md")));
         for name in [

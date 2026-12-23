@@ -214,7 +214,7 @@ jobs:
             ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
-      - name: Replay recorded Rust steps without Python or a virtual environment
+      - name: Require plain replay to refuse on CI
         if: inputs.rust_group == 'cli-nextest'
         run: |
           status=0
@@ -224,6 +224,12 @@ jobs:
             exit 1
           fi
           echo 'Plain replay refused on CI with exit 2'
+
+      - name: Replay recorded Rust steps without Python or a virtual environment
+        if: inputs.rust_group == 'cli-nextest'
+        id: rust-replay
+        continue-on-error: true
+        run: |
           if ! command -v strace; then
             cargo build --locked -p careerbrew-xtask --bin wait-for-apt
             sudo timeout 120s target/debug/wait-for-apt
@@ -234,6 +240,8 @@ jobs:
 
       - name: Compare the YAML emitter with recorded answers
         if: inputs.rust_group == 'cli-nextest'
+        id: yaml-replay
+        continue-on-error: true
         run: scripts/yaml-oracle.sh replay
 
       - name: Setup (scripts/setup.sh)
@@ -326,3 +334,8 @@ jobs:
             cat "$US58_RECORD"
             { echo '### US-58 loading timings'; echo '```'; cat "$US58_RECORD"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
+
+
+      - name: Fail the part if a recorded replay failed
+        if: always() && (steps.rust-replay.outcome == 'failure' || steps.yaml-replay.outcome == 'failure')
+        run: exit 1

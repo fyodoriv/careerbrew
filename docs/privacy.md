@@ -226,6 +226,8 @@ Run `careerbrew backup verify` to check this vault's latest verified snapshot. A
 
 Verification and restore stages are owner-only. SIGINT and SIGTERM give restic time to release the repository lock, then remove the stage. If a previous stop left a lock, wait for any active backup before running `restic unlock`. The next backup command removes abandoned stages after an abrupt stop. The owner-only journal in `~/.config/careerbrew/backup-state` records the locations needed for that cleanup.
 
+A corporate machine restores only to a local folder and refuses job-hunt records in either backup format. Careerbrew writes the corporate role marker before adding records to the staged destination. It then publishes the completed folder in one move. An unreadable archive or an unusable destination gets an error that explains what to change.
+
 Out of careerbrew's control: company-managed Time Machine or MDM backups of the corporate machine. They are the company's own infrastructure; ask IT whether they cover the data folder.
 
 `data set profile.yaml` changes only the supplied name and employer fields.

@@ -10,9 +10,9 @@
 //! - `indie.bets`: the whole view (read only).
 //! - `indie.bet`, `indie.decide`, `indie.measure`: the error lines raised
 //!   before a write (an unknown bet, no `--yes`, a bet that cannot be
-//!   active yet, no measure command). Every other form refuses: showing a
-//!   bet depends on `may_show_business`, and the rest writes or runs a
-//!   command.
+//!   active yet, no measure command). `indie.measure --remove-last` also
+//!   runs natively. Other forms still need Python to show business data,
+//!   write a record, or run a measure command.
 //! - `indie.scan`: the run that finds no repo to read (no folder with a
 //!   `.git` folder under `indie_roots`, two levels deep): it counts the
 //!   bets and their missing folders, writes nothing and logs `indie.scan`.
@@ -1052,6 +1052,9 @@ fn indie_decide(args: &Parsed, files: &Files) -> Option<Outcome> {
 
 fn indie_measure(args: &Parsed, files: &Files) -> Option<Outcome> {
     let ident = args.text("id")?;
+    if args.flag("remove_last") {
+        return indie_remove_last(args, files, ident);
+    }
     let value = float_arg(args, "value")?;
     if value.is_some() && !args.flag("yes") {
         return indie_error("pass --yes with --value after the owner confirms");
@@ -1065,6 +1068,47 @@ fn indie_measure(args: &Parsed, files: &Files) -> Option<Outcome> {
         return indie_error(&format!("bet {ident} has no measure command: pass --value with --yes, or set one with careerbrew indie bet {ident} --measure '<command>'"));
     }
     None
+}
+
+fn indie_remove_last(args: &Parsed, files: &Files, ident: &str) -> Option<Outcome> {
+    if !args.flag("yes") {
+        return indie_error("add --yes to remove the latest reading");
+    }
+    if files
+        .bet(ident)?
+        .is_none_or(|bet| matches!(bet, Canon::Null))
+    {
+        files.touch("indie")?;
+        return indie_error(&no_bet(ident));
+    }
+    let path = files.root.join("indie/measures.jsonl");
+    let store = files.vault.store();
+    careerbrew_vault::lock::with_lock(&path, || {
+        let mut rows = store.read_jsonl(&path, false).ok()?;
+        for row in rows.iter_mut().rev() {
+            if !matches!(row, Canon::Map(_)) {
+                return None;
+            }
+            if text(row, "bet") == Some(ident) && get(row, "removed").is_none_or(falsy) {
+                // Keep the position used by past decisions. Erase the reading.
+                *row = Canon::Map(vec![
+                    (Canon::Str("bet".into()), Canon::Str(ident.into())),
+                    (Canon::Str("removed".into()), Canon::Bool(true)),
+                ]);
+                store.write_jsonl(&path, &rows).ok()?;
+                return if args.flag("json") {
+                    ok(
+                        format!("{{\"bet\": {}, \"removed\": true}}\n", json_str(ident)),
+                        0,
+                    )
+                } else {
+                    ok(format!("bet {ident}: removed latest reading\n"), 0)
+                };
+            }
+        }
+        indie_error(&format!("bet {ident} has no reading to remove"))
+    })
+    .ok()?
 }
 
 /// True when Python's `float(text)` certainly raises: an empty value, or
@@ -1572,7 +1616,7 @@ struct Ladders {
 struct Ladder {
     levels: Vec<String>,
     data: Canon,
-    origin: &'static str,
+    origin: String,
 }
 
 /// `{lid: _h(lad without origin)}` over `promo.ladders()` with no plugin:
@@ -1583,9 +1627,9 @@ fn ladder_hashes(files: &Files, plugins: &[Installed]) -> Option<Ladders> {
     let plugged = plugin_resources(plugins, "ladders")?;
     let found = base
         .into_iter()
-        .map(|path| ("base", path))
-        .chain(plugged.into_iter().map(|(_, path)| ("plugin", path)))
-        .chain(user.into_iter().map(|path| ("user", path)));
+        .map(|path| ("base".to_owned(), path))
+        .chain(plugged)
+        .chain(user.into_iter().map(|path| ("user".to_owned(), path)));
     let mut out = Ladders::default();
     for (origin, path) in found {
         let data = read_yaml_or_empty(files, &path)?;
@@ -1755,7 +1799,7 @@ fn document_ladder(record: &Ladder, level: &str) -> Option<serde_json::Value> {
         }
     }
     let mut data = from_canon(&record.data);
-    data["origin"] = record.origin.into();
+    data["origin"] = record.origin.as_str().into();
     Some(data)
 }
 
@@ -1912,7 +1956,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     use careerbrew_reports::charts::{Fmt, Report};
 
     let started = std::time::Instant::now();
-    if !ctx.root.is_absolute() || !same_knowledge() || ctx.team_defaults_present() {
+    if !ctx.root.is_absolute() || !same_knowledge() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1932,12 +1976,17 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     if !plain_map(&settings) {
         return None;
     }
+    let team = ctx.team_layers()?;
     let pick = |flag: &str, key: &str, default: &str| -> Option<String> {
         if let Some(text) = args.text(flag).filter(|t| !t.is_empty()) {
             return Some(text.to_owned());
         }
         match get(&settings, key) {
-            None => Some(default.to_owned()),
+            None => match team.get(key) {
+                Some((Canon::Str(value), _)) => Some(value.clone()),
+                Some(_) => None,
+                None => Some(default.to_owned()),
+            },
             Some(Canon::Str(text)) => Some(text.clone()),
             Some(_) => None,
         }
@@ -1958,8 +2007,8 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<
     if !plain_id(&ladder) || !plain_id(&level) {
         return None;
     }
-    // A plugin home returned above.
-    let ladders = ladder_hashes(&files, &[])?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let ladders = ladder_hashes(&files, &plugins)?;
     let record = ladders
         .records
         .get(&ladder)

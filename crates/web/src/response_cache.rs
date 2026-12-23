@@ -16,6 +16,9 @@ use std::time::{Duration, Instant};
 pub(crate) const POLL: Duration = Duration::from_secs(2);
 const MAX_ENTRIES: usize = 64;
 
+type BuildResult = Result<Vec<u8>, (u16, String)>;
+type CachedResult = Result<(Vec<u8>, bool), (u16, String)>;
+
 #[derive(Clone, Copy)]
 pub(crate) enum View {
     Asks,
@@ -86,9 +89,9 @@ impl View {
         ctx: &Context,
         dist: &Path,
         target: &str,
-    ) -> Option<Vec<u8>> {
+    ) -> Option<BuildResult> {
         let data = match self {
-            Self::Asks => work_rest::feed_asks(ctx),
+            Self::Asks => work_rest::feed_asks(ctx, target),
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
@@ -106,7 +109,7 @@ impl View {
             }
             Self::Focus(block) => focus_views::block(ctx, block),
         }?;
-        Some(json::dumps(&data).into_bytes())
+        Some(Ok(json::dumps(&data).into_bytes()))
     }
 }
 
@@ -157,10 +160,13 @@ impl ResponseCache {
         view: View,
         dist: &Path,
         target: &str,
-    ) -> Option<(Vec<u8>, bool)> {
+    ) -> Option<CachedResult> {
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if ttl.is_zero() {
-            return Some((view.build(self, ctx, dist, target)?, false));
+            return Some(
+                view.build(self, ctx, dist, target)?
+                    .map(|body| (body, false)),
+            );
         }
         let lock = match view {
             View::Asks => &self.asks_rebuild,
@@ -223,7 +229,7 @@ impl ResponseCache {
         (dist, target): (&Path, &str),
         version: String,
         ttl: Duration,
-    ) -> Option<(Vec<u8>, bool)> {
+    ) -> Option<CachedResult> {
         let clock = view.clock(ctx);
         let generation = {
             let entries = self.entries.lock().expect("response cache entries");
@@ -233,11 +239,14 @@ impl ResponseCache {
                     && e.clock == clock
                     && e.built.elapsed() < e.ttl
             }) {
-                return Some((entry.body.clone(), true));
+                return Some(Ok((entry.body.clone(), true)));
             }
             entries.generation
         };
-        let body = view.build(self, ctx, dist, target)?;
+        let body = match view.build(self, ctx, dist, target)? {
+            Ok(body) => body,
+            Err(error) => return Some(Err(error)),
+        };
         let mut entries = self.entries.lock().expect("response cache entries");
         // An action can clear the cache while this view is building.
         if entries.generation == generation {
@@ -254,7 +263,7 @@ impl ResponseCache {
                 entries.rows.pop_front();
             }
         }
-        Some((body, false))
+        Some(Ok((body, false)))
     }
 
     /// The key and start of the build that the planner blocks share.

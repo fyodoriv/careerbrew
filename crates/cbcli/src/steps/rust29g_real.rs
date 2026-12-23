@@ -238,6 +238,30 @@ fn weights(store: &Store, root: &Path, rows: Vec<Decided>) -> Option<Vec<((Strin
     )
 }
 
+type OpenQuestion = (String, (String, String));
+
+/// The part of an open item the day log can read.
+fn open_question(fields: &[(Canon, Canon)], wide: bool) -> Option<Option<OpenQuestion>> {
+    match field(fields, "type")? {
+        Canon::Str(kind) if kind == "question" => {
+            let Canon::Str(text) = field(fields, "text")? else {
+                return None;
+            };
+            let key = if wide {
+                key(fields)?
+            } else {
+                Default::default()
+            };
+            Some(Some((text.clone(), key)))
+        }
+        Canon::Str(kind) if kind == "proposal" => match field(fields, "kind") {
+            Some(Canon::Str(kind)) if matches!(kind.as_str(), "agent-task" | "goal") => Some(None),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// `[i["text"] for i in inbox.open_items() if i["type"] == "question"]`.
 /// `wide` serves dismissed items and the signal weights; otherwise every
 /// weight is 1.0 and a dismissed item refuses. None refuses.
@@ -254,7 +278,17 @@ pub(super) fn questions(store: &Store, root: &Path, wide: bool) -> Option<Vec<St
         Some(Canon::List(items)) => items,
         Some(_) => return None,
     };
-    let mut open: Vec<(String, (String, String))> = Vec::new();
+    questions_in(store, root, items, wide)
+}
+
+/// The day log's open questions over the planned inbox, before commit.
+pub(super) fn questions_in(
+    store: &Store,
+    root: &Path,
+    items: &[Canon],
+    wide: bool,
+) -> Option<Vec<String>> {
+    let mut open = Vec::new();
     let mut done: Vec<Decided> = Vec::new();
     for item in items {
         let Canon::Map(fields) = item else {
@@ -263,11 +297,12 @@ pub(super) fn questions(store: &Store, root: &Path, wide: bool) -> Option<Vec<St
         let Some(Canon::Str(status)) = field(fields, "status") else {
             return None;
         };
-        let Some(Canon::Str(kind)) = field(fields, "type") else {
+        if !matches!(field(fields, "type"), Some(Canon::Str(_))) {
             return None;
-        };
+        }
         match status.as_str() {
             "open" => {}
+            "expired" if wide => continue,
             "accepted" | "answered" | "dismissed" => {
                 let dismissed = status == "dismissed";
                 if dismissed && !wide {
@@ -280,25 +315,7 @@ pub(super) fn questions(store: &Store, root: &Path, wide: bool) -> Option<Vec<St
             }
             _ => return None,
         }
-        match kind.as_str() {
-            "question" => {
-                let Some(Canon::Str(text)) = field(fields, "text") else {
-                    return None;
-                };
-                let key = if wide {
-                    key(fields)?
-                } else {
-                    Default::default()
-                };
-                open.push((text.clone(), key));
-            }
-            // `describe` reads only the tasks for these two kinds.
-            "proposal" => match field(fields, "kind") {
-                Some(Canon::Str(k)) if k == "agent-task" || k == "goal" => {}
-                _ => return None,
-            },
-            _ => return None,
-        }
+        open.extend(open_question(fields, wide)?);
     }
     if wide && !done.is_empty() {
         let weights = weights(store, root, done)?;

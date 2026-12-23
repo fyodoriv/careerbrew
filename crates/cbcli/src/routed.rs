@@ -264,7 +264,7 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
             emit_event: false,
         },
         Err(error) => {
-            if name == "backup.verify" {
+            if matches!(name, "backup.verify" | "backup.restore") {
                 use careerbrew_vault::canon::Canon;
                 let _ = careerbrew_feed::emit(
                     root,

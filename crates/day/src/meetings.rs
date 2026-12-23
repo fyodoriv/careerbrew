@@ -1,19 +1,20 @@
-//! `calendar.events_for` for local `.ics` files, as the planner reads it.
+//! `calendar.events_for` for local ICS files and supported Graph sources.
 //!
-//! Only busy events matter to a plan, so only those are kept. Times are local
-//! wall-clock microseconds since the epoch, as the planner's are.
-//!
-//! `load` refuses (None) every calendar this port could read differently
-//! from Python: a remote calendar (`graph`, or an `ics` link, which is a
-//! `keychain:`, `op:` or `env:` reference), an unreadable file, and the ICS
-//! parts the shared parser does not read. A missing file is Python's
-//! `ics: FileNotFoundError` note.
+//! Plans keep busy events as local wall-clock microseconds and display the
+//! minutes with the event's offset. The web planner can read Graph with a
+//! configured static credential. A missing local file has Python's error
+//! note. Unsupported remote inputs or failures leave the caller to hand off.
 use crate::planner::DAY_US;
 use careerbrew_sources::calendar;
+use careerbrew_sources::connectors::GRAPH_API;
+use careerbrew_sources::transport::{self, Transport};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+type Fields = Vec<(Canon, Canon)>;
 
 /// The calendar settings file, under the data root.
 pub const FILE: &str = "day/calendars.yaml";
@@ -46,45 +47,61 @@ impl Calendar {
     }
 }
 
-/// The configured `.ics` paths; None refuses any other source.
-fn paths(store: &Store, root: &Path, home: &Path) -> Option<Vec<PathBuf>> {
+/// The configured calendars, preserving the order in the settings file.
+fn configured(store: &Store, root: &Path) -> Option<Vec<Fields>> {
     let file = root.join(FILE);
     let top = match store.read_yaml(&file, Canon::Null, false).ok()? {
         Canon::Null => return Some(Vec::new()),
         Canon::Map(top) => top,
         _ => return None,
     };
-    let rows = match field(&top, "calendars") {
-        None => return Some(Vec::new()),
-        Some(Canon::List(rows)) => rows,
-        Some(_) => return None,
-    };
-    let mut out = Vec::new();
-    for row in rows {
-        let Canon::Map(row) = row else {
-            return None;
-        };
-        if !matches!(field(row, "kind"), Some(Canon::Str(k)) if k == "ics") {
-            return None;
-        }
-        // `me` only says who led a meeting, which a plan does not print.
-        if field(row, "url").is_some() || field(row, "token").is_some() {
-            return None;
-        }
-        let Some(Canon::Str(path)) = field(row, "path") else {
-            return None;
-        };
-        let path = match path.strip_prefix("~/") {
-            Some(rest) => home.join(rest),
-            None => PathBuf::from(path),
-        };
-        // A relative path depends on the folder the command runs in.
-        if !path.is_absolute() {
-            return None;
-        }
-        out.push(path);
+    match field(&top, "calendars") {
+        None => Some(Vec::new()),
+        Some(Canon::List(rows)) => rows
+            .iter()
+            .map(|row| match row {
+                Canon::Map(fields) => Some(fields.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
     }
-    Some(out)
+}
+
+fn ics_path(row: &Fields, home: &Path) -> Option<PathBuf> {
+    // `me` only says who led a meeting, which a plan does not print.
+    if field(row, "url").is_some() || field(row, "token").is_some() {
+        return None;
+    }
+    let Some(Canon::Str(path)) = field(row, "path") else {
+        return None;
+    };
+    let path = match path.strip_prefix("~/") {
+        Some(rest) => home.join(rest),
+        None => PathBuf::from(path),
+    };
+    // A relative path depends on the folder the command runs in.
+    path.is_absolute().then_some(path)
+}
+
+enum Source {
+    Ics(String),
+    Graph(String),
+}
+
+fn graph_token(row: &Fields) -> Option<String> {
+    if matches!(field(row, "auth"), Some(Canon::Str(method)) if method == "device") {
+        return None;
+    }
+    match field(row, "api") {
+        None => {}
+        Some(Canon::Str(api)) if api.trim_end_matches('/') == GRAPH_API => {}
+        _ => return None,
+    }
+    let Canon::Str(reference) = field(row, "token")? else {
+        return None;
+    };
+    transport::secret(reference).ok()
 }
 
 fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
@@ -143,33 +160,95 @@ pub fn load(
     home: &Path,
     zone: &str,
     days: std::ops::Range<i64>,
+    outlook: Option<Vec<Fields>>,
 ) -> Option<Calendar> {
-    let paths = paths(store, root, home)?;
+    let mut rows = configured(store, root)?;
+    let remote = outlook.is_some();
+    if let Some(outlook) = outlook.filter(|rows| !rows.is_empty()) {
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        let allowed = match &policy["allowed_connectors"] {
+            serde_json::Value::Null => true,
+            serde_json::Value::Array(kinds) => kinds.iter().any(|kind| kind == "outlook"),
+            _ => return None,
+        };
+        if allowed {
+            let seen = rows
+                .iter()
+                .filter(|row| matches!(field(row, "kind"), Some(Canon::Str(k)) if k == "graph"))
+                .filter_map(|row| field(row, "token").cloned())
+                .collect::<Vec<_>>();
+            for mut row in outlook {
+                let Some(token) = field(&row, "token") else {
+                    continue;
+                };
+                if matches!(token, Canon::Null) || matches!(token, Canon::Str(t) if t.is_empty()) {
+                    continue;
+                }
+                if !seen.contains(token) {
+                    let kind = row
+                        .iter_mut()
+                        .find(|(key, _)| matches!(key, Canon::Str(k) if k == "kind"))?;
+                    kind.1 = Canon::Str("graph".into());
+                    rows.push(row);
+                }
+            }
+        }
+    }
     let mut out = Calendar {
-        connected: !paths.is_empty(),
+        connected: !rows.is_empty(),
         ..Calendar::default()
     };
-    if paths.is_empty() {
+    if rows.is_empty() {
         return Some(out);
     }
     let zone = calendar::zone(zone).ok()?;
-    let mut texts = Vec::new();
-    for path in paths {
-        match std::fs::read_to_string(path) {
-            Ok(text) if plain_ics(&text) => texts.push(text),
-            Ok(_) => return None,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                out.errors.push(MISSING.to_string());
+    let network = Transport::from_env().within(Duration::from_secs(30));
+    let mut sources = Vec::new();
+    let mut allowed_hosts = None;
+    for row in rows {
+        let Canon::Str(kind) = field(&row, "kind")? else {
+            return None;
+        };
+        match kind.as_str() {
+            "ics" => match std::fs::read_to_string(ics_path(&row, home)?) {
+                Ok(text) if plain_ics(&text) => sources.push(Source::Ics(text)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    out.errors.push(MISSING.to_string());
+                }
+                _ => return None,
+            },
+            "graph" if remote => {
+                if allowed_hosts.is_none() {
+                    let allowed = careerbrew_sources::allowed_hosts().ok()?;
+                    careerbrew_sources::http::check_host(GRAPH_API, allowed.as_deref()).ok()?;
+                    if network.proxied("graph.microsoft.com") {
+                        return None;
+                    }
+                    allowed_hosts = Some(allowed);
+                }
+                sources.push(Source::Graph(graph_token(&row)?));
             }
-            Err(_) => return None,
+            _ => return None,
         }
     }
     let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
     for day in days {
         let date = epoch.checked_add_signed(chrono::Duration::days(day))?;
         let mut meetings = Vec::new();
-        for text in &texts {
-            for event in calendar::parse_ics(text, date, zone, &[]).ok()? {
+        for source in &sources {
+            let events = match source {
+                Source::Ics(text) => calendar::parse_ics(text, date, zone, &[]).ok()?,
+                Source::Graph(token) => {
+                    let headers = [
+                        ("Authorization", format!("Bearer {token}")),
+                        ("Prefer", "outlook.timezone=\"UTC\"".to_owned()),
+                    ];
+                    let allowed = allowed_hosts.as_ref()?.as_deref();
+                    let mut fetch = |url: &str| network.get_json(url, &headers, allowed);
+                    calendar::graph_calendar(date, zone, GRAPH_API, &mut fetch).ok()?
+                }
+            };
+            for event in events {
                 if !event.busy {
                     continue;
                 }

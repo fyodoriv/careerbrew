@@ -268,6 +268,11 @@ fn pr_ref(bare: &str) -> bool {
 /// number or a ticket key outside a link. A key is any upper-case key but
 /// a standard, or a standard a tracker link in the text names.
 pub fn unlinked_refs(text: &str) -> usize {
+    unlinked_refs_for(text, &BTreeSet::new())
+}
+
+/// Count unlinked references with the project's effective ticket prefixes.
+pub fn unlinked_refs_for(text: &str, named: &BTreeSet<String>) -> usize {
     let linked: BTreeSet<String> = URL
         .find_iter(text)
         .flat_map(|url| {
@@ -283,7 +288,12 @@ pub fn unlinked_refs(text: &str) -> usize {
             pr_ref(&bare)
                 || TICKET.captures_iter(&bare).any(|m| {
                     let prefix = &m[1];
-                    !STANDARDS.contains(&prefix) || linked.contains(prefix)
+                    linked.contains(prefix)
+                        || if named.is_empty() {
+                            !STANDARDS.contains(&prefix)
+                        } else {
+                            named.contains(prefix)
+                        }
                 })
         })
         .count()

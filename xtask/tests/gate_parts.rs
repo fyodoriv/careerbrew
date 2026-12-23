@@ -1171,6 +1171,54 @@ fn a_one_part_dispatch_runs_that_part_and_no_local_gate() {
     assert_eq!(text(&part["jobs"]["part"]["if"]), "inputs.selected");
 }
 
+fn ends_with_replay_check(steps: &[Yaml]) -> bool {
+    steps.last().is_some_and(|step| {
+        step["if"].as_str()
+            == Some(
+                "always() && (steps.rust-replay.outcome == 'failure' || steps.yaml-replay.outcome == 'failure')",
+            )
+            && step["run"].as_str() == Some("exit 1")
+            && step["continue-on-error"].is_badvalue()
+    })
+}
+
+#[test]
+fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
+    let workflow = workflow("gate-part.yml");
+    let steps = list(&workflow["jobs"]["part"]["steps"]);
+    let position = |key: &str, value: &str| {
+        steps
+            .iter()
+            .position(|step| step[key].as_str() == Some(value))
+            .unwrap_or_else(|| panic!("missing workflow step {key}={value}"))
+    };
+    let plain = position("name", "Require plain replay to refuse on CI");
+    let rust = position("id", "rust-replay");
+    let yaml = position("id", "yaml-replay");
+    let gate = position("name", "Gate part (scripts/check.sh)");
+
+    assert!(plain < rust && rust < yaml && yaml < gate && gate < steps.len() - 1);
+    let cli_only = Some("inputs.rust_group == 'cli-nextest'");
+    assert_eq!(steps[plain]["if"].as_str(), cli_only);
+    assert!(steps[plain]["continue-on-error"].is_badvalue());
+    let guard = text(&steps[plain]["run"]);
+    assert!(guard.contains("CI=true scripts/step-oracle.sh replay 2>"));
+    assert!(guard.contains("$status != 2") && guard.contains("CI replay requires --trace"));
+    assert!(guard.contains("exit 1"));
+    for (step, command) in [
+        (&steps[rust], "scripts/step-oracle.sh replay --trace"),
+        (&steps[yaml], "scripts/yaml-oracle.sh replay"),
+    ] {
+        assert_eq!(step["if"].as_str(), cli_only);
+        assert_eq!(step["continue-on-error"].as_bool(), Some(true));
+        assert!(text(&step["run"]).lines().any(|line| line == command));
+    }
+    assert!(steps[gate]["if"].is_badvalue());
+    assert!(steps[gate]["continue-on-error"].is_badvalue());
+    assert!(ends_with_replay_check(steps));
+    assert!(!ends_with_replay_check(&steps[..steps.len() - 1]));
+}
+
 #[test]
 fn a_whole_run_keeps_every_part_and_the_required_name() {
     for (event, part) in [

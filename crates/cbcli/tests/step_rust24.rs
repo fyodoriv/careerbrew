@@ -284,12 +284,12 @@ fn work_project_list_matches_python() {
         );
     }
     let with_projects = projects_home("list-projects");
-    refused(
+    same(
         &with_projects,
         &["work", "project", "list"],
         "work.project.list with projects",
     );
-    refused(
+    same(
         &with_projects,
         &["work", "project", "list", "--status", "inactive"],
         "work.project.list inactive with projects",
@@ -310,6 +310,12 @@ fn work_project_rules_matches_python() {
         &["work", "project", "rules", "alpha", "--json"],
         "work.project.rules hidden json",
     );
+    for args in [
+        &["work", "project", "rules", "alpha"][..],
+        &["work", "project", "rules", "alpha", "--json"],
+    ] {
+        assert_same_tty(&home, args, "owner reads standing rules");
+    }
     same(
         &home,
         &["work", "project", "rules", "beta"],
@@ -774,7 +780,7 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "remove", "beta", "--yes"],
         "work.project.remove real delete",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "archive", "prepper"],
         "open prep gates stay with Python",
@@ -817,7 +823,7 @@ fn work_project_quiz_and_gate_match_python() {
     };
     same(&home, &quiz("nope"), "work.project.quiz unknown");
     same(&home, &quiz("alpha"), "work.project.quiz not prep");
-    refused(&home, &quiz("prepper"), "work.project.quiz real write");
+    same(&home, &quiz("prepper"), "work.project.quiz real write");
     same(
         &home,
         &["work", "project", "gate", "nope", "tool"],
@@ -828,7 +834,7 @@ fn work_project_quiz_and_gate_match_python() {
         &["work", "project", "gate", "beta", "questions"],
         "work.project.gate not prep",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "gate", "prepper", "tool"],
         "work.project.gate real write",
@@ -1542,8 +1548,8 @@ fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
         assert!(row["latest_update"].get("text").is_none());
     }
     let all = ["work", "project", "list", "--all", "--json"];
-    assert_refused_unwritten(&home, &all, "all projects");
-    assert_refused_tty(&home, &["work", "project", "list", "--json"], "owner list");
+    same(&home, &all, "all projects");
+    assert_same_tty(&home, &["work", "project", "list", "--json"], "owner list");
 }
 
 #[test]
@@ -1554,9 +1560,7 @@ fn inactive_watch_list_leaves_the_active_project_out() {
         files:&[ZONE,PLAIN,("work/projects.yaml","projects:\n  waiting: {status: inactive, sources: []}\n  demo: {status: active, sources: []}\n")],
     });
     let inactive = ["work", "project", "list", "--status", "inactive", "--json"];
-    assert_refused_unwritten(&home, &inactive, "inactive projects");
-    let (seen, served) = compare_live(&home, &inactive, false, "inactive projects");
-    assert!(!served);
+    let (seen, _) = compare_live(&home, &inactive, true, "inactive projects");
     assert_eq!(seen.code, Some(0));
     let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(rows.len(), 1);
@@ -1564,7 +1568,7 @@ fn inactive_watch_list_leaves_the_active_project_out() {
 }
 
 #[test]
-fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
+fn the_watch_list_preserves_prep_gates() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "watch-prep",
@@ -1579,9 +1583,7 @@ fn the_watch_list_hands_over_instead_of_dropping_prep_gates() {
         ],
     });
     let args = ["work", "project", "list", "--json"];
-    assert_refused_unwritten(&home, &args, "prep gates");
-    let (seen, served) = compare_live(&home, &args, false, "prep gates on a pipe");
-    assert!(!served);
+    let (seen, _) = compare_live(&home, &args, true, "prep gates on a pipe");
     assert_eq!(seen.code, Some(0), "{seen:?}");
     let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(rows.len(), 1);
@@ -1977,7 +1979,7 @@ fn work_project_reference_matches_python() {
         &["work", "project", "reference", "nope", "x"],
         "work.project.reference unknown project",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "reference", "alpha", "no-such-ref"],
         "work.project.reference no literal match",
@@ -2022,7 +2024,7 @@ fn work_project_memory_matches_python() {
         ),
         ("~/synthetic.md", "work.project.memory home path"),
     ] {
-        refused(&home, &["work", "project", "memory", "gamma", path], label);
+        same(&home, &["work", "project", "memory", "gamma", path], label);
     }
     // A folder gets the research log: the same answer and the same bytes.
     let notes = tempfile::tempdir().unwrap();
@@ -2147,7 +2149,7 @@ fn work_project_explain_matches_python() {
     ] {
         same(&home, &args, label);
     }
-    refused(
+    same(
         &home,
         &["work", "project", "explain", "alpha"],
         "work.project.explain project with sources",
@@ -2797,7 +2799,7 @@ fn work_project_show_defers_only_for_a_matching_agent_reader() {
 fn work_project_show_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("show-refusals");
-    refused(
+    same(
         &home,
         &["work", "project", "show", "prepper"],
         "work.project.show prep project",
@@ -4105,15 +4107,18 @@ fn route302_project_status() {
 "#,
     );
     for action in ["archive", "unarchive"] {
-        for project in ["training", "commitment"] {
-            assert_refused_unwritten(
-                &home,
-                &["work", "project", action, project],
-                "prep and promise state",
-            );
-        }
+        same(
+            &home,
+            &["work", "project", action, "training"],
+            "prep state",
+        );
+        assert_refused_unwritten(
+            &home,
+            &["work", "project", action, "commitment"],
+            "promise state",
+        );
     }
-    assert_refused_unwritten(
+    same(
         &home,
         &["work", "project", "archive", "training", "--force"],
         "forced prep archive",
@@ -4151,7 +4156,7 @@ fn route302_project_status() {
             "invalid reason",
         );
     }
-    refused(
+    same(
         &home,
         &[
             "work",
@@ -4375,10 +4380,9 @@ fn project_requirements_match_python() {
         ],
         files: &[ZONE, PLAIN],
     });
-    let forwarded = observe(&many, &write, &Side::Native);
-    assert_eq!(forwarded.code, Some(64));
-    assert!(!many.data.join(rel).exists());
-    refused(&many, &write, "requirements with multiple sources");
+    same(&many, &write, "requirements with multiple sources");
+    let document = std::fs::read_to_string(many.data.join(rel)).unwrap();
+    assert!(document.contains("| S1 | primary | PROJ-1 | TODO |\n| S2 | primary | PROJ-2 | TODO |"));
 }
 
 fn skill_file(name: &str) -> String {
@@ -4642,8 +4646,12 @@ fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
         if case == "explain-short" {
             args.push("--short");
         }
-        assert_refused_unwritten(&home, &args, case);
-        refused(&home, &args, case);
+        if case == "checked" {
+            same(&home, &args, "PRD with a checked source");
+        } else {
+            assert_refused_unwritten(&home, &args, case);
+            refused(&home, &args, case);
+        }
     }
 }
 
@@ -4984,4 +4992,60 @@ fn day_inbox_after_dismissed_questions_stays_with_python() {
     let python = observe(&muted, &["day", "inbox"], &Side::Python).stdout;
     assert!(python.contains("competency-7c2b4931"), "{python}");
     assert!(!python.contains(fifth), "{python}");
+}
+
+#[test]
+fn project_import_reads_recorded_sheets_with_the_same_merge_path() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "sheet-import",
+        cli: &[&["work", "project", "add", "synthetic-project"]],
+        files: &[ZONE],
+    });
+    with_env(
+        &mut home,
+        "CAREERBREW_HTTP_FIXTURES",
+        repo().join("tests/fixtures/http").to_str().unwrap(),
+    );
+    same(
+        &home,
+        &[
+            "work",
+            "project",
+            "import",
+            "https://docs.google.com/spreadsheets/d/abc/edit",
+        ],
+        "recorded sheet import writes the same project",
+    );
+    for link in [
+        "https://docs.google.com/spreadsheets/d/sheet-cutline-q4/edit",
+        "https://docs.google.com/spreadsheets/d/sheet-private/edit",
+    ] {
+        same(
+            &home,
+            &["work", "project", "import", link, "--dry-run"],
+            "recorded sheet preview",
+        );
+    }
+}
+
+#[test]
+fn a_repeated_separator_keeps_project_import_inside_the_home_directory() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "sheet-home-path",
+            cli: &[],
+            files: &[ZONE, PLAIN],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            std::fs::write(home.home.join("review.csv"), "name\nsynthetic-project\n").unwrap();
+        },
+    );
+    same(
+        &home,
+        &["work", "project", "import", "~//review.csv", "--dry-run"],
+        "a repeated separator after the home prefix",
+    );
 }

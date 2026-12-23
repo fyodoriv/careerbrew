@@ -119,6 +119,10 @@ impl Stage {
         self.container.join("vault")
     }
 
+    pub fn publication_path(&self) -> PathBuf {
+        self.container.join("publish")
+    }
+
     pub fn lock_fd(&self) -> RawFd {
         self.lock.as_raw_fd()
     }

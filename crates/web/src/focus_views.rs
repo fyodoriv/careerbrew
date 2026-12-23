@@ -176,11 +176,20 @@ fn local_file(ctx: &Context, kind: &str, reference: &str) -> Option<bool> {
     Some(ctx.root.join(path).is_file())
 }
 
+struct StaleSource {
+    project: String,
+    kind: String,
+    reference: String,
+    age: Option<f64>,
+    limit: i64,
+    reader: &'static str,
+}
+
 /// `projects.stale_sources()`: never checked first, then oldest.
-pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
+fn stale_sources(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<Vec<StaleSource>> {
     let file = read_stored(ctx, "work/projects.yaml", true)?;
     let readers = Readers::load(&careerbrew_setup::plugins::installed().ok()?)?;
-    let mut rows: Vec<(Option<f64>, J)> = Vec::new();
+    let mut rows = Vec::new();
     for (name, project) in projects(&file)? {
         let (Canon::Str(name), Canon::Map(record)) = (name, project) else {
             return None;
@@ -230,28 +239,63 @@ pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
             if age.is_some_and(|age| age <= limit as f64) {
                 continue;
             }
-            let shown = age.map(|age| python_round(age, 1));
-            let row = json::obj(vec![
-                ("project", json::s(name)),
-                ("kind", json::s(kind)),
-                ("ref", json::s(reference)),
-                (
-                    "age_days",
-                    shown.map_or(J::Null, |age| J::Num(python_float(age))),
-                ),
-                ("limit", J::Int(limit)),
-                ("reader", json::s(readers.reader(ctx, kind, reference)?)),
-            ]);
-            rows.push((shown, row));
+            rows.push(StaleSource {
+                project: name.clone(),
+                kind: kind.clone(),
+                reference: reference.clone(),
+                age: age.map(|age| python_round(age, 1)),
+                limit,
+                reader: readers.reader(ctx, kind, reference)?,
+            });
         }
     }
     // A stable sort: ties keep the file's order.
-    rows.sort_by(|(a, _), (b, _)| match (a, b) {
+    rows.sort_by(|a, b| match (a.age, b.age) {
         // As Python: -0.0 and 0.0 are a tie.
-        (Some(a), Some(b)) => b.partial_cmp(a).unwrap_or(Ordering::Equal),
-        _ => a.is_some().cmp(&b.is_some()),
+        (Some(a), Some(b)) => b.partial_cmp(&a).unwrap_or(Ordering::Equal),
+        (a, b) => a.is_some().cmp(&b.is_some()),
     });
-    Some(J::List(rows.into_iter().map(|(_, row)| row).collect()))
+    Some(rows)
+}
+
+pub(crate) fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
+    let rows = stale_sources(ctx, now)?
+        .into_iter()
+        .map(|source| {
+            json::obj(vec![
+                ("project", json::s(source.project)),
+                ("kind", json::s(source.kind)),
+                ("ref", json::s(source.reference)),
+                (
+                    "age_days",
+                    source.age.map_or(J::Null, |age| J::Num(python_float(age))),
+                ),
+                ("limit", J::Int(source.limit)),
+                ("reader", json::s(source.reader)),
+            ])
+        })
+        .collect();
+    Some(J::List(rows))
+}
+
+/// The five oldest sources shown in the day log.
+pub fn day_housekeeping(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<Vec<String>> {
+    Some(
+        stale_sources(ctx, now)?
+            .into_iter()
+            .take(5)
+            .map(|source| {
+                let age = source.age.map_or_else(
+                    || "ever".into(),
+                    |age| format!("{} days", python_float(age)),
+                );
+                format!(
+                    "{}: {} {} not read for {age}",
+                    source.project, source.kind, source.reference
+                )
+            })
+            .collect(),
+    )
 }
 
 // ---------- quarter, year, company ----------
@@ -410,16 +454,12 @@ pub(crate) fn ladder_block(
     }
     let file = read_stored(ctx, "settings.yaml", true)?;
     let settings = map_or_empty(&file)?;
-    // Team defaults can change the ladder and the level.
-    if mget(settings, "selected_team").is_some()
-        || careerbrew_setup::plugins::installed()
-            .ok()?
-            .iter()
-            .any(|plugin| plugin.manifest.get("team_settings").is_some())
+    let defaults =
+        careerbrew_setup::team_settings::layers(ctx, mget(settings, "selected_team"), false)
+            .ok()?;
+    let chosen = |key, default: &str| match mget(settings, key)
+        .or_else(|| defaults.get(key).map(|(value, _)| value))
     {
-        return None;
-    }
-    let chosen = |key, default: &str| match mget(settings, key) {
         None => Some(default.to_owned()),
         Some(Canon::Str(value)) => Some(value.clone()),
         Some(_) => None,

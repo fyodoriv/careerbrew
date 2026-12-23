@@ -178,11 +178,11 @@ fn pair_join_reads_bytes_that_are_not_utf_8_as_python_does() {
     // An encoding the port does not know: refused with stdin unread.
     let mut h = init_home("six-bytes-other", &[]);
     common::with_env(&mut h, "PYTHONIOENCODING", "latin-1");
-    assert_refused_unread(&h, "another encoding");
+    assert_refused_unread(&h, 64, "another encoding");
 }
 
 /// `pair join` refuses, leaves stdin where it was and writes no key.
-fn assert_refused_unread(h: &Home, label: &str) {
+fn assert_refused_unread(h: &Home, code: i32, label: &str) {
     let stdin = h._dir.path().join("stdin");
     fs::write(&stdin, format!("{KEY}\n")).unwrap();
     let mut file = fs::File::open(&stdin).unwrap();
@@ -191,8 +191,26 @@ fn assert_refused_unread(h: &Home, label: &str) {
     let seen = common::observe_configured(h, &["pair", "join"], &Side::Native, |cmd| {
         cmd.stdin(shared);
     });
-    assert_eq!(seen.code, Some(64), "{label}");
-    assert!(seen.stdout.is_empty() && seen.events.is_empty(), "{label}");
+    assert_eq!(seen.code, Some(code), "{label}");
+    if code == 64 {
+        assert!(seen.stdout.is_empty(), "{label}");
+        assert!(seen.events.is_empty(), "{label}");
+    } else {
+        assert!(
+            seen.stdout.contains("[Errno 13] Permission denied:"),
+            "{label}"
+        );
+        assert!(seen
+            .events
+            .iter()
+            .any(|event| event.contains("permissionerror")));
+        if common::repo().join(".venv/bin/python").is_file() {
+            let want = common::observe_current(h, &["pair", "join", KEY], &Side::Python);
+            assert_eq!(seen.code, want.code, "{label}");
+            assert_eq!(seen.stdout, want.stdout, "{label}");
+            assert_eq!(seen.files, want.files, "{label}");
+        }
+    }
     assert_eq!(
         file.stream_position().unwrap(),
         0,
@@ -235,11 +253,17 @@ fn pair_join_writes_a_key_only_the_owner_reads() {
     fs::create_dir_all(&folder).unwrap();
     fs::write(pair_key(&h), "older").unwrap();
     set_mode(&pair_key(&h), 0o400);
-    assert_refused_unread(&h, "a read-only key");
+    assert_refused_unread(&h, 2, "a read-only key");
     fs::remove_file(pair_key(&h)).unwrap();
     set_mode(&folder, 0o500);
-    assert_refused_unread(&h, "a read-only folder");
+    assert_refused_unread(&h, 2, "a read-only folder");
     set_mode(&folder, 0o700);
+
+    let target = h.home.join("linked-pair-key");
+    fs::write(&target, "older").unwrap();
+    std::os::unix::fs::symlink(&target, pair_key(&h)).unwrap();
+    assert_eq!(join(&Side::Native), (0o600, KEY.to_owned()), "a linked key");
+    assert_eq!(fs::read_link(pair_key(&h)).unwrap(), target);
 }
 
 #[test]

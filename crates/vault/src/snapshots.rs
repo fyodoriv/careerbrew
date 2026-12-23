@@ -6,7 +6,7 @@ use crate::keyfile::{require_outside_data_root, resolve};
 use crate::restic::{self, Repository};
 use crate::snapshot_stage::{self, Stage};
 pub use crate::snapshot_stage::{signal, Signals};
-use crate::transfer::{expand_user, Context, TransferError};
+use crate::transfer::{expand_user, map_get, Context, TransferError};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::ffi::{CString, OsStr};
@@ -20,6 +20,9 @@ use std::path::{Path, PathBuf};
 
 const PASSWORD: &str =
     "set RESTIC_PASSWORD_FILE to a readable, nonempty file outside the vault and repository";
+const UNREADABLE_ARCHIVE: &str = "could not read the backup archive; choose a readable backup file";
+const UNREADABLE_DESTINATION: &str =
+    "could not restore into the destination; choose a writable local folder with no conflicting files";
 const INSTALL: &str = if cfg!(target_os = "macos") {
     "restic was not found on PATH; install it with `brew install restic`"
 } else {
@@ -37,6 +40,10 @@ fn restic_error(action: &str, failure: io::Error) -> TransferError {
     error(format!(
         "restic {action} failed; check repository access and the configured credential"
     ))
+}
+
+fn restore_destination_error() -> TransferError {
+    TransferError::new("OSError", UNREADABLE_DESTINATION)
 }
 
 pub struct Backups<'a> {
@@ -356,25 +363,35 @@ impl Backups<'_> {
 
     pub fn restore(&self, file: &Path, destination: &Path) -> Result<String, TransferError> {
         let ctx = self.context;
-        let corporate = ctx.backup_role()? == Role::Corporate;
+        let role = ctx.backup_role()?;
+        let corporate = role == Role::Corporate;
         let destination = expand_user(destination, &ctx.home);
+        if destination
+            .components()
+            .any(|part| part == std::path::Component::ParentDir)
+        {
+            return Err(restore_destination_error());
+        }
         let file = expand_user(file, &ctx.home);
         let reference = restic::reference(&file);
         let replace_empty = match fs::symlink_metadata(&destination) {
             Ok(meta)
                 if reference.is_none()
                     && meta.is_dir()
-                    && fs::read_dir(&destination)?.next().is_none() =>
+                    && fs::read_dir(&destination)
+                        .map_err(|_| restore_destination_error())?
+                        .next()
+                        .is_none() =>
             {
                 true
             }
-            Ok(_) => {
+            Ok(meta) if meta.is_dir() => {
                 return Err(error(
                     "restore destination already exists; choose a new folder",
                 ))
             }
             Err(failure) if failure.kind() == io::ErrorKind::NotFound => false,
-            Err(failure) => return Err(failure.into()),
+            _ => return Err(restore_destination_error()),
         };
         let name = destination
             .file_name()
@@ -391,8 +408,11 @@ impl Backups<'_> {
                 "choose a new restore folder outside the active vault",
             ));
         }
-        if corporate && !ctx.cloud_synced(&dest).is_empty() {
-            return Err(error("restore destination is in a cloud-synced folder; choose a local folder on a corporate machine"));
+        if corporate {
+            let cloud = ctx.cloud_synced(&dest);
+            if !cloud.is_empty() {
+                return Err(error(format!("restore destination is in a cloud-synced folder ({cloud}); choose a local folder on a corporate machine")));
+            }
         }
         let repo = reference
             .map(|(path, id)| {
@@ -405,34 +425,77 @@ impl Backups<'_> {
             .transpose()?;
         if let Some((repo, id)) = &repo {
             require_verified(repo, id, None)?;
+        } else {
+            match fs::metadata(&file) {
+                Ok(meta) if meta.is_file() => {}
+                Err(failure) if failure.kind() == io::ErrorKind::NotFound => {
+                    return Err(TransferError::new(
+                        "FileNotFoundError",
+                        format!("[Errno 2] No such file or directory: '{}'", file.display()),
+                    ));
+                }
+                _ => return Err(TransferError::new("OSError", UNREADABLE_ARCHIVE)),
+            }
         }
         let stage_parent = parent
             .ancestors()
             .find(|ancestor| ancestor.is_dir())
-            .ok_or_else(|| error("restore destination has no accessible parent"))?;
-        let scratch = Stage::new(&ctx.home, stage_parent)?;
+            .ok_or_else(restore_destination_error)?;
+        let scratch =
+            Stage::new(&ctx.home, stage_parent).map_err(|_| restore_destination_error())?;
         let stage = scratch.path();
-        fs::DirBuilder::new().create(&stage)?;
-        let count = if let Some((repo, id)) = repo {
-            repo.restore(id, &scratch)
-                .map_err(|failure| restic_error("restore", failure))?;
-            self.check_tree(&stage, &stage, corporate)?
+        let publication = if corporate && repo.is_some() {
+            scratch.publication_path()
         } else {
-            backup::restore_legacy(&file, &stage, &ctx.key_file, &ctx.root, ctx.backup_role()?)
-                .map_err(|failure| error(failure.message(&file)))?
+            stage.clone()
         };
-        fs::set_permissions(&stage, fs::Permissions::from_mode(0o700))?;
+        snapshot_stage::private_dir(&publication).map_err(|_| restore_destination_error())?;
         if corporate {
             let store = ctx.store();
             let info = store.read_yaml(&ctx.root.join("machine.yaml"), Canon::Null, true)?;
-            store.write_yaml(&stage.join("machine.yaml"), &info)?;
+            if !matches!(map_get(&info, "role"), Some(Canon::Str(role)) if role == "corporate") {
+                return Err(error("the machine role changed during the restore"));
+            }
+            store
+                .write_yaml(&publication.join("machine.yaml"), &info)
+                .map_err(|_| restore_destination_error())?;
         }
+        let count = if let Some((repo, id)) = repo {
+            repo.restore(id, &scratch)
+                .map_err(|failure| restic_error("restore", failure))?;
+            let count = self.check_tree(&stage, &stage, corporate)?;
+            if corporate {
+                // Only checked records enter the role-marked publication tree.
+                for entry in fs::read_dir(&stage)? {
+                    snapshot_stage::check()?;
+                    let entry = entry?;
+                    fs::rename(entry.path(), publication.join(entry.file_name()))
+                        .map_err(|_| restore_destination_error())?;
+                }
+            }
+            count
+        } else {
+            backup::restore_legacy(&file, &stage, &ctx.key_file, &ctx.root, role)
+                .map_err(|failure| {
+                    use backup::BackupError;
+                    let message = match failure {
+                        BackupError::Io => UNREADABLE_ARCHIVE.into(),
+                        BackupError::ReadArchive | BackupError::InvalidNames =>
+                            "could not read the backup archive; verify it and choose a readable backup file".into(),
+                        BackupError::RestoreDestination => UNREADABLE_DESTINATION.into(),
+                        _ => failure.message(&file),
+                    };
+                    TransferError::new(failure.python_kind(), message)
+                })?
+        };
+        fs::set_permissions(&publication, fs::Permissions::from_mode(0o700))
+            .map_err(|_| restore_destination_error())?;
         snapshot_stage::check()?;
-        fs::create_dir_all(&parent)?;
+        fs::create_dir_all(&parent).map_err(|_| restore_destination_error())?;
         if parent.canonicalize()? != parent {
             return Err(error("restore parent changed during the restore"));
         }
-        publish(&stage, &dest, replace_empty)?;
+        publish(&publication, &dest, replace_empty)?;
         self.emit("backup.restore", "files", count)?;
         Ok(format!("restored {count} file(s) to {}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n", destination.display()))
     }
@@ -477,7 +540,7 @@ impl Backups<'_> {
                 })
             {
                 return Err(error(
-                    "this backup holds job-hunt data; restore it on your personal machine",
+                    "this backup holds job-hunt data; restore it on your personal machine, never on a corporate one",
                 ));
             }
             files += 1;
@@ -697,9 +760,7 @@ fn publish(stage: &Path, dest: &Path, replace_empty: bool) -> Result<(), Transfe
     if replace_empty {
         // Renaming a directory over an existing directory fails if it has
         // gained any entries or was replaced by a file or link.
-        return fs::rename(stage, dest).map_err(|_| {
-            error("could not publish the restore; check that the destination is empty and writable")
-        });
+        return fs::rename(stage, dest).map_err(|_| restore_destination_error());
     }
     let stage =
         CString::new(stage.as_os_str().as_bytes()).map_err(|_| error("invalid restore stage"))?;
@@ -719,9 +780,7 @@ fn publish(stage: &Path, dest: &Path, replace_empty: bool) -> Result<(), Transfe
         )
     };
     if status != 0 {
-        return Err(error(
-            "could not publish the restore; check that the destination is absent and writable",
-        ));
+        return Err(restore_destination_error());
     }
     Ok(())
 }

@@ -10,7 +10,7 @@ use super::{
 };
 use careerbrew_career::py::Re;
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
-use careerbrew_projects::{priorities, project_priority, projects};
+use careerbrew_projects::{priorities, projects};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
@@ -22,6 +22,7 @@ pub(in crate::steps) struct Saved {
     pub(in crate::steps) day: Value,
     pub(in crate::steps) text: String,
     pub(in crate::steps) work_days: [bool; 7],
+    pub(in crate::steps) ranked: Vec<Value>,
     pub(in crate::steps) title: String,
     pub(in crate::steps) via: &'static str,
     pub(in crate::steps) to: String,
@@ -121,6 +122,7 @@ pub(in crate::steps) fn save_today<T>(
     ctx: &Ctx,
     wall: i64,
     show: bool,
+    web: bool,
     // Files the caller reads or writes itself, which the log reads nothing of.
     also: &dyn Fn(&str) -> bool,
     check: impl FnOnce(&Saved) -> Option<T>,
@@ -137,7 +139,11 @@ pub(in crate::steps) fn save_today<T>(
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
-    let cfg = settings(&store, root, true)?;
+    let cfg = if web {
+        careerbrew_day::loader::web_settings(&store, root)?
+    } else {
+        settings(&store, root, true)?
+    };
     let cfg_days = cfg.inputs.days;
     let today = DayPlan::new(wall);
     let day = today.day.0;
@@ -160,6 +166,7 @@ pub(in crate::steps) fn save_today<T>(
         &now,
     )?;
     let notes = match sources {
+        Some(_) if web => careerbrew_web::focus_views::day_housekeeping(&context, &now)?,
         Some(file) => housekeeping(&file, now)?,
         None => Vec::new(),
     };
@@ -183,11 +190,7 @@ pub(in crate::steps) fn save_today<T>(
     let held = before.iter().flatten().map(placed).collect::<Vec<_>>();
     let planned = last.iter().map(placed).collect::<Vec<_>>();
 
-    // The planner places no project bonus, so a ranked project stays Python.
-    let ranked = project_priority::entries(root).ok()?;
-    if !ranked.is_empty() {
-        return None;
-    }
+    let ranked = &planner.inputs.project_priority;
     let events = careerbrew_feed::feed::load(root).ok()?;
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;
@@ -210,7 +213,7 @@ pub(in crate::steps) fn save_today<T>(
         links: &log_parts::evidence_links(),
         events: &events,
         originals: &originals,
-        ranked: &ranked,
+        ranked,
         held: &held,
         planned: &planned,
         tasks: &tasks,
@@ -228,6 +231,7 @@ pub(in crate::steps) fn save_today<T>(
         day: built,
         text,
         work_days,
+        ranked: ranked.clone(),
         title: cfg.title,
         via: cfg.via,
         to: if cfg.via == "slack" {

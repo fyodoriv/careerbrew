@@ -279,7 +279,7 @@
         ],
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
-      "served": false,
+      "served": true,
       "start": "d74efad2fdf332bbeaeedea07bc1c74aa0fe60bde52b9473bbd854277984c96d"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#1": {
@@ -1943,6 +1943,33 @@
     "local_plugin_checkout_stays_with_python_before_plan_writes#2": {
       "args": [
         "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "Ask?"
+      ],
+      "label": "question with a missing local checkout",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "plugins.lock.json 108 cede0f93832e466b",
+          "plugins/demo/careerbrew-plugin.yaml 35 ae7c74b4f9fd4744",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: supply --recheck so the ask can be checked before it reaches the owner (breaks US-104)\n"
+      },
+      "served": true,
+      "start": "8a2194d1a3447e617dbf56f5a464ca074160c13a404155d8b98ce57a773dae88"
+    },
+    "local_plugin_checkout_stays_with_python_before_plan_writes#3": {
+      "args": [
+        "day",
         "active"
       ],
       "label": "no checkout lookup",
@@ -2150,7 +2177,7 @@
         ],
         "stdout": "plan-steps: 1 missing legacy step(s). move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\nready: none\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
-      "served": false,
+      "served": true,
       "start": "1fdfb43ab7462677e77d4c9d2b0958aff16b2f8c367ab72d376154b1f1f595a1"
     },
     "plugin_term_blocks_peer_export#0": {
@@ -2278,7 +2305,7 @@
         ],
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
-      "served": false,
+      "served": true,
       "start": "850db31fadf76b282cdce5f7047e8ec65194c66ce30e9713e29070142a03c958"
     },
     "signed_feed_and_day_commands_match_python#1": {
@@ -5883,5 +5910,5 @@
       "start": "93e3f3d459ca594db389ca8876e94b7e2e5eca75a577ad620ff81f364d541b78"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "520cb935125e3ed26f654a6f5978736f15a79c9d"
 }

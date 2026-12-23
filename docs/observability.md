@@ -90,7 +90,7 @@ reading user data. Built in from the first commit, not added later.
 | `work.feed.research` | what each link of one kept event says was stored | `status`, `count`, `opened` |
 | `work.feed.retriage`, `work.feed.mark` | the rules ran again over kept originals; the owner marked an event personal or work, or an ask `not-ask`, `done`, or `ask` again (`action`, issue #185) | `status`, `count`, `changed`, `personal`, `dropped`, `action` |
 | `backup.create`, `backup.restore` | backups | `targets`, `files`. A missing restic executable records `backup.create` with `status=fail` and `error=restic_missing`. |
-| `cli.error` with `command=backup.verify` | backup verification failed after preflight | `error` and `via`. The event leaves out the archive path. |
+| `cli.error` with `command=backup.verify` or `backup.restore` | backup verification or restore failed after preflight | `error` and `via`. The event leaves out the archive path. |
 | `plugin.add`, `plugin.remove` | plugin lifecycle | `status`, `purged` |
 | `machine.split_evidence` | per-person sources and connectors moved from a plugin's evidence file to private files | `status` (`ok`, `none`, `dry_run`), `moved`, `skipped` (plugins with no folder here), `left` (plugin files still flagged) |
 | `checkup` | `careerbrew checkup` finished | `status`, `failed` |
@@ -358,6 +358,8 @@ or sending anything. It shows two tables sorted by count, then by command
 and reason. Each covers the preceding 7 or 28 days up to the current UTC
 second. The lower boundary is exclusive. The clock matches event stamps.
 An empty window shows a total of 0.
+
+Native workday records use UTC event timestamps ending in `Z`, as the usage reader expects.
 
 | Reason | What ran in Python |
 |---|---|

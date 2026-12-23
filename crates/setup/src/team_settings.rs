@@ -36,8 +36,7 @@ pub type Layers = BTreeMap<String, (Canon, &'static str)>;
 pub enum LayerError {
     /// `require_team`, and the name is in no plugin or in more than one.
     NoUniqueTeam,
-    /// Python raises another error here, or Rust cannot parse the value
-    /// (`standup_tz` needs tzdata): the caller refuses.
+    /// Python raises another error here or Rust cannot parse the value.
     Unsupported,
 }
 
@@ -233,6 +232,11 @@ fn raw_text(raw: &Canon) -> Result<String, LayerError> {
 }
 
 fn parse(key: &str, raw: &str) -> Result<Canon, LayerError> {
+    if key == "standup_tz" {
+        return careerbrew_purevec::validate_timezone(raw.trim_matches(crate::redaction::py_space))
+            .map(Canon::Str)
+            .map_err(|_| LayerError::Unsupported);
+    }
     let fixture = serde_json::json!({"vectors": [{
         "id": "native",
         "op": "set",

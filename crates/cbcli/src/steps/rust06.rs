@@ -23,7 +23,6 @@ use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -110,23 +109,6 @@ fn personal(store: &careerbrew_vault::store::Store, root: &Path) -> Option<bool>
     }))
 }
 
-/// One settings value as Python's `json.dumps` writes it; None for a kind
-/// whose YAML reading or JSON form could differ (floats, dates, lists).
-fn json_value(value: &Canon) -> Option<String> {
-    Some(match value {
-        Canon::Null => "null".to_owned(),
-        Canon::Bool(true) => "true".to_owned(),
-        Canon::Bool(false) => "false".to_owned(),
-        Canon::Int(number) => number.to_string(),
-        Canon::Str(text) => {
-            let mut out = String::new();
-            crate::render::py_string(text, &mut out);
-            out
-        }
-        _ => return None,
-    })
-}
-
 /// `calendar.now_utc().isoformat(timespec="seconds")` for a pinned
 /// `CAREERBREW_NOW` with an offset; None for any other text.
 fn pinned_at(value: &str) -> Option<String> {
@@ -165,6 +147,65 @@ fn export_row() -> String {
     out
 }
 
+const PAIR_KEY_RECOVERY: &str = "could not read the pairing key; check the pairing key file or restore it from your password manager";
+const WRONG_BUNDLE_KEY: &str = "bundle does not decrypt (wrong pairing key, or the file changed)";
+
+/// The transfer format keeps the mapping order used by Python's JSON encoder.
+fn bundle_json(value: &Canon) -> Option<String> {
+    match value {
+        Canon::Date(_) | Canon::DateTime(_) => None,
+        Canon::Map(items) => {
+            let entries = items
+                .iter()
+                .map(|(key, value)| {
+                    let Canon::Str(key) = key else {
+                        return None;
+                    };
+                    Some(format!(
+                        "{}: {}",
+                        bundle_json(&Canon::Str(key.clone()))?,
+                        bundle_json(value)?
+                    ))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some(format!("{{{}}}", entries.join(", ")))
+        }
+        Canon::List(items) => {
+            let items = items.iter().map(bundle_json).collect::<Option<Vec<_>>>()?;
+            Some(format!("[{}]", items.join(", ")))
+        }
+        _ => careerbrew_vault::json_yaml::json_compact_python(value).ok(),
+    }
+}
+
+fn read_pairing_key(path: &Path) -> Option<String> {
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let raw = std::fs::read_to_string(path).ok()?;
+    let key = raw.trim();
+    (key.len() == 44
+        && key.ends_with('=')
+        && key.as_bytes()[..43]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
+    .then(|| key.to_owned())
+}
+
+fn save_bundle(path: &Path, token: &[u8]) -> bool {
+    let regular = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta.is_file() && !meta.permissions().readonly(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    };
+    regular
+        && path.parent().is_some_and(|parent| {
+            let Ok(mut staging) = tempfile::NamedTempFile::new_in(parent) else {
+                return false;
+            };
+            staging.write_all(token).is_ok() && staging.persist(path).is_ok()
+        })
+}
+
 const NOT_PAIRED: &str = "this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)";
 
 fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
@@ -191,11 +232,21 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     // `sync.export`: the role, then the bundle path, then the settings,
     // then the clock, then the pairing key, as Python reads them.
+    if corporate(&store, &ctx.root)? {
+        return ctx.python_error("sync.export", "syncerror",
+            "corporate data stays on the corporate machine: sync export is personal → corporate only");
+    }
     if !personal(&store, &ctx.root)? {
         return None;
     }
     let dest = std::env::current_dir().ok()?.join(file);
-    careerbrew_vault::keyfile::require_outside_data_root(&dest, &ctx.root).ok()?;
+    if careerbrew_vault::keyfile::require_outside_data_root(&dest, &ctx.root).is_err() {
+        return ctx.python_error(
+            "sync.export",
+            "valueerror",
+            "sync bundle must be outside the data folder",
+        );
+    }
     let settings = store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
@@ -204,16 +255,13 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         )
         .ok()?;
     let settings = mapping(settings)?;
-    let mut picked: Vec<String> = Vec::new();
-    for key in SETTINGS_KEYS {
-        if let Some((_, value)) = settings.iter().find(|(name, _)| name == key) {
-            let mut item = String::new();
-            crate::render::py_string(key, &mut item);
-            item.push_str(": ");
-            item.push_str(&json_value(value)?);
-            picked.push(item);
-        }
-    }
+    let picked: Vec<(Canon, Canon)> = SETTINGS_KEYS
+        .iter()
+        .filter_map(|key| settings.iter().find(|(name, _)| name == key))
+        .map(|(key, value)| (Canon::Str(key.clone()), value.clone()))
+        .collect();
+    let count = picked.len();
+    let payload = bundle_json(&Canon::Map(picked))?;
     super::rust16::pin_naive_clock(&ctx.root)?;
     let at = match std::env::var("CAREERBREW_NOW") {
         Ok(value) if !value.is_empty() => pinned_at(&value)?,
@@ -229,37 +277,33 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         }
     };
     let pair = pair_key_path(&home)?;
-    careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).ok()?;
+    if careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).is_err() {
+        return ctx.python_error(
+            "sync.export",
+            "valueerror",
+            "pairing key must be outside the data folder",
+        );
+    }
     if matches!(pair.try_exists(), Ok(false)) {
         return ctx.python_error("sync.export", "syncerror", NOT_PAIRED);
     }
-    // The bundle of a relative path stays with Python.
-    if !file.starts_with('/') {
-        return None;
-    }
-    let key = std::fs::read_to_string(&pair).ok()?;
-    let key = key.trim();
-    // Only the canonical form `Fernet.generate_key` writes: 43 URL-safe
-    // characters and one `=`. Python's lenient decoder and the Rust one
-    // read that form alike; any other key goes to Python.
-    if key.len() != 44
-        || !key.ends_with('=')
-        || !key[..43]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
-        return None;
-    }
+    let Some(key) = read_pairing_key(&pair) else {
+        return ctx.python_error("sync.export", "valueerror", PAIR_KEY_RECOVERY);
+    };
     let plaintext = format!(
-        "{{\"from\": \"personal\", \"at\": \"{at}\", \"payload\": {{\"settings\": {{{}}}}}}}",
-        picked.join(", ")
+        "{{\"from\": \"personal\", \"at\": \"{at}\", \"payload\": {{\"settings\": {payload}}}}}"
     );
-    let sealed = careerbrew_vault::seal(key, plaintext.as_bytes()).ok()?;
+    let Ok(sealed) = careerbrew_vault::seal(&key, plaintext.as_bytes()) else {
+        return ctx.python_error("sync.export", "valueerror", PAIR_KEY_RECOVERY);
+    };
     let token = sealed.strip_prefix(careerbrew_vault::MAGIC)?;
-    // Nothing is written before this point: a failed write refuses, and
-    // Python then prints its own error.
-    std::fs::write(&dest, token).ok()?;
-    let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o600));
+    if !save_bundle(&dest, token) {
+        return ctx.python_error(
+            "sync.export",
+            "oserror",
+            "could not save the sync bundle; choose a writable file outside the data folder",
+        );
+    }
     if std::env::var("CAREERBREW_EVENTS").as_deref() != Ok("off") {
         let logs = ctx.root.join("logs");
         if std::fs::create_dir_all(&logs).is_ok() {
@@ -276,7 +320,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         stdout: say_text(
             &format!(
                 "exported from personal machine: level=settings items={} -> {file}",
-                picked.len()
+                count
             ),
             &terms,
         ),
@@ -286,24 +330,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// True when PyYAML's `safe_dump` writes `text` as a plain scalar that
-/// `safe_load` reads back as the same text: a letter, then letters,
-/// digits, `_`, `.`, `/` or `-`, at most 64 characters, and not one of the
-/// YAML 1.1 boolean or null words.
-fn plain_word(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    !bytes.is_empty()
-        && bytes.len() <= 64
-        && bytes[0].is_ascii_alphabetic()
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'/' | b'-'))
-        && !["yes", "no", "on", "off", "true", "false", "null"]
-            .contains(&text.to_ascii_lowercase().as_str())
-}
-
-/// The entries of a mapping whose keys are all text and appear once, or
-/// None.
+/// Read a mapping with distinct text keys.
 fn strict_map(value: &Canon) -> Option<Vec<(&str, &Canon)>> {
     let Canon::Map(items) = value else {
         return None;
@@ -326,86 +353,6 @@ fn field<'a>(items: &[(&str, &'a Canon)], name: &str) -> Option<&'a Canon> {
         .iter()
         .find(|(key, _)| *key == name)
         .map(|(_, value)| *value)
-}
-
-/// The repo whose `knowledge/ladders` Python reads (`paths.REPO_ROOT`): the
-/// console script passes it in `CAREERBREW_NATIVE_REPO`; a direct run uses
-/// the checkout the binary was built from.
-fn repo_root() -> Option<PathBuf> {
-    match std::env::var("CAREERBREW_NATIVE_REPO") {
-        Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
-        Ok(_) => None,
-        Err(_) => Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))),
-    }
-}
-
-/// `promo.validate_ladder` for one ladder file: its id and levels, or None
-/// where Python raises (or could read the file otherwise).
-fn ladder_of(value: &Canon) -> Option<(String, Vec<String>)> {
-    let items = strict_map(value)?;
-    let Some(Canon::Str(id)) = field(&items, "id") else {
-        return None;
-    };
-    let Some(Canon::List(levels)) = field(&items, "levels") else {
-        return None;
-    };
-    let Some(Canon::List(competencies)) = field(&items, "competencies") else {
-        return None;
-    };
-    if id.is_empty() || levels.is_empty() || competencies.is_empty() {
-        return None;
-    }
-    let levels = levels
-        .iter()
-        .map(|level| match level {
-            Canon::Str(level) => Some(level.clone()),
-            _ => None,
-        })
-        .collect::<Option<Vec<String>>>()?;
-    for competency in competencies {
-        let comp = strict_map(competency)?;
-        for key in ["id", "name", "weight", "signals", "expect"] {
-            field(&comp, key)?;
-        }
-        let expect = strict_map(field(&comp, "expect")?)?;
-        if levels.iter().any(|level| field(&expect, level).is_none()) {
-            return None;
-        }
-        for key in ["descriptions", "examples"] {
-            if field(&comp, key).is_some_and(|value| !matches!(value, Canon::Map(_))) {
-                return None;
-            }
-        }
-    }
-    Some((id.clone(), levels))
-}
-
-/// `promo.ladders()` with no plugin and no user ladders: every file in the
-/// repo's `knowledge/ladders`, in name order, the later id winning.
-fn base_ladders(store: &careerbrew_vault::store::Store) -> Option<Vec<(String, Vec<String>)>> {
-    let dir = repo_root()?.join("knowledge/ladders");
-    let mut out: Vec<(String, Vec<String>)> = Vec::new();
-    if !dir.is_dir() {
-        return Some(out);
-    }
-    let mut files = Vec::new();
-    for entry in std::fs::read_dir(&dir).ok()? {
-        let path = entry.ok()?.path();
-        path.file_name()?.to_str()?;
-        if path.is_file() {
-            files.push(path);
-        }
-    }
-    files.sort();
-    for path in files {
-        let value = store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()?;
-        let (id, levels) = ladder_of(&value)?;
-        match out.iter_mut().find(|(seen, _)| *seen == id) {
-            Some(entry) => entry.1 = levels,
-            None => out.push((id, levels)),
-        }
-    }
-    Some(out)
 }
 
 /// `machine.role() == "corporate"`, or None when Python could fail or read
@@ -451,24 +398,38 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     // `sync._fernet()`: the pairing key, outside the data folder, in the
     // form `Fernet.generate_key` writes.
     let pair = pair_key_path(&home)?;
-    careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).ok()?;
+    if careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).is_err() {
+        return ctx.python_error(
+            "sync.import",
+            "valueerror",
+            "pairing key must be outside the data folder",
+        );
+    }
     if matches!(pair.try_exists(), Ok(false)) {
         return ctx.python_error("sync.import", "syncerror", NOT_PAIRED);
     }
-    let key = std::fs::read_to_string(&pair).ok()?;
-    let key = key.trim();
-    if key.len() != 44
-        || !key.ends_with('=')
-        || !key[..43]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
-        return None;
-    }
-    let raw = std::fs::read(file).ok()?;
+    let Some(key) = read_pairing_key(&pair) else {
+        return ctx.python_error("sync.import", "valueerror", PAIR_KEY_RECOVERY);
+    };
+    let source = Path::new(file);
+    let Ok(raw) = std::fs::metadata(source).and_then(|meta| {
+        if meta.is_file() {
+            std::fs::read(source)
+        } else {
+            Err(std::io::ErrorKind::InvalidInput.into())
+        }
+    }) else {
+        return ctx.python_error(
+            "sync.import",
+            "oserror",
+            "could not open the sync bundle; choose a readable bundle file",
+        );
+    };
     let mut sealed = careerbrew_vault::MAGIC.to_vec();
     sealed.extend_from_slice(&raw);
-    let plain = careerbrew_vault::open(Some(key), &sealed).ok()?;
+    let Ok(plain) = careerbrew_vault::open(Some(&key), &sealed) else {
+        return ctx.python_error("sync.import", "syncerror", WRONG_BUNDLE_KEY);
+    };
     // `json.loads` reads bytes as UTF-8 only when the first two bytes are
     // not zero and there is no byte-order mark: an object starts with `{`.
     if plain.first() != Some(&b'{') || plain.get(1).is_none_or(|b| *b == 0) {
@@ -481,13 +442,30 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         return None;
     };
     let payload = strict_map(field(&bundle, "payload")?)?;
-    // Only the corporate side imports; a bundle from another corporate
-    // machine, or any payload besides settings, is a Python error.
-    if !corporate(&store, &ctx.root)? || from == "corporate" {
+    let here = if corporate(&store, &ctx.root)? {
+        "corporate"
+    } else if personal(&store, &ctx.root)? {
+        "personal"
+    } else {
         return None;
+    };
+    if from == here {
+        return ctx.python_error("sync.import", "syncerror",
+            &format!("bundle comes from another {here} machine; sync runs between a corporate and a personal machine"));
+    }
+    if here == "personal" {
+        return ctx.python_error(
+            "sync.import",
+            "syncerror",
+            "refusing a corporate bundle: corporate data stays on the corporate machine",
+        );
     }
     if payload.iter().any(|(key, _)| *key != "settings") {
-        return None;
+        return ctx.python_error(
+            "sync.import",
+            "syncerror",
+            "refusing personal data on a corporate machine",
+        );
     }
     let incoming = match field(&payload, "settings") {
         None | Some(Canon::Null) => Vec::new(),
@@ -498,44 +476,26 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         Some(Canon::Str(value)) if value.chars().count() <= 64 => Some(value.as_str()),
         _ => None,
     };
-    use careerbrew_setup::redaction::{installed, plugin_resources};
-    if ctx.root.join("ladders").exists() || !plugin_resources(&installed()?, "ladders")?.is_empty()
-    {
-        return None;
-    }
-    let ladders = base_ladders(&store)?;
-    let levels_of = |id: &str| {
-        ladders
-            .iter()
-            .find(|(seen, _)| seen == id)
-            .map(|(_, levels)| levels)
+    let plugins = super::machine_facts::plugins()?;
+    let ladders = super::machine_facts::ladders(ctx, &plugins)?;
+    let levels_of = |id: &str| ladders.get(id)?.get("levels")?.as_array();
+    let settings = store
+        .read_text(&ctx.root.join("settings.yaml"), Some(""), false)
+        .ok()??;
+    let mut pairs = match careerbrew_vault::json_yaml::settings_for_sync(&settings).ok()? {
+        Canon::Map(items) => items,
+        Canon::Null => Vec::new(),
+        _ => super::rust05::editable_settings(&ctx.root, &store)?,
     };
-    let path = ctx.root.join("settings.yaml");
-    match std::fs::symlink_metadata(&path) {
-        Ok(meta) if meta.file_type().is_file() => {}
-        Ok(_) => return None,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return None,
-    }
-    let settings = store.read_yaml(&path, Canon::Map(Vec::new()), true).ok()?;
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    for (key, value) in strict_map(&settings)? {
-        let Canon::Str(value) = value else {
-            return None;
-        };
-        if !plain_word(key) || !plain_word(value) {
-            return None;
-        }
-        pairs.push((key.to_owned(), value.clone()));
-    }
     let mut applied: Vec<(&str, String)> = Vec::new();
     if let Some(ladder) = text_of("ladder").filter(|id| levels_of(id).is_some()) {
         applied.push(("ladder", ladder.to_owned()));
     }
     let ladder_id = match applied.first() {
         Some((_, id)) => id.clone(),
-        None => match pairs.iter().find(|(key, _)| key == "ladder") {
-            Some((_, value)) => value.clone(),
+        None => match super::rust24::get(&pairs, "ladder") {
+            Some(Canon::Str(value)) => value.clone(),
+            Some(_) => return None,
             None => match ctx.team_layers()?.get("ladder") {
                 Some((Canon::Str(id), _)) => id.clone(),
                 Some(_) => return None,
@@ -544,35 +504,28 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         },
     };
     if let (Some(levels), Some(level)) = (levels_of(&ladder_id), text_of("target_level")) {
-        if levels.iter().any(|known| known == level) {
+        if levels.iter().any(|known| known.as_str() == Some(level)) {
             applied.push(("target_level", level.to_owned()));
         }
     }
     for (key, value) in &applied {
-        if !plain_word(value) {
-            return None;
-        }
-        match pairs.iter_mut().find(|(name, _)| name == key) {
-            Some(pair) => pair.1 = value.clone(),
-            None => pairs.push(((*key).to_owned(), value.clone())),
-        }
+        super::rust24::put(&mut pairs, key, Canon::Str(value.clone()));
     }
-    let yaml = if pairs.is_empty() {
-        "{}\n".to_owned()
-    } else {
-        pairs
-            .iter()
-            .map(|(key, value)| format!("{key}: {value}\n"))
-            .collect()
-    };
+    let yaml = crate::pyyaml::safe_dump(&Canon::Map(pairs))?;
     let added = applied.len();
     let ignored = incoming.len() - added;
-    // The first sealed write creates the key in Python; load (or create) it
-    // first so a key error refuses before the file is written.
-    if store.encryption_enabled() {
-        careerbrew_vault::synthetic::key_for_data(&vault.root, &vault.key_file, true).ok()?;
+    let path = ctx.root.join("settings.yaml");
+    let safe = match std::fs::symlink_metadata(&path) {
+        Ok(meta) => meta.is_file(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    };
+    if !safe || store.write_text(&path, &yaml).is_err() {
+        return ctx.python_error(
+            "sync.import",
+            "oserror",
+            "could not save settings.yaml; check the settings file and local data key",
+        );
     }
-    store.write_text(&path, &yaml).ok()?;
     if std::env::var("CAREERBREW_EVENTS").as_deref() != Ok("off") {
         let logs = ctx.root.join("logs");
         if std::fs::create_dir_all(&logs).is_ok() {

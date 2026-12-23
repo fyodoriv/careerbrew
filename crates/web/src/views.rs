@@ -22,6 +22,7 @@ use crate::json::J;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A view's answer: the body, or an API error (status and message).
 pub type Answer = Result<J, (u16, String)>;
@@ -258,11 +259,17 @@ fn agent_row(row: &Canon) -> Option<Vec<(String, String)>> {
     let Canon::Map(pairs) = row else {
         return None;
     };
-    pairs
-        .iter()
-        .map(|(k, v)| match (k, v) {
-            (Canon::Str(k), Canon::Str(v)) => Some((k.clone(), v.clone())),
-            _ => None,
+    ["agent", "run", "at", "status", "title", "url", "project"]
+        .into_iter()
+        .filter_map(|key| mget(pairs, key).map(|value| (key, value)))
+        .map(|(key, value)| {
+            let text = if matches!(key, "url" | "project") && !careerbrew_day::inbox::truthy(value)
+            {
+                String::new()
+            } else {
+                careerbrew_day::inbox::py_str(Some(value), "").ok()?
+            };
+            Some((key.to_owned(), text))
         })
         .collect()
 }
@@ -560,6 +567,55 @@ fn direct_identity(tools: &[String], required: &[String], max_age: i64) -> Optio
     )
 }
 
+/// An existing validated source contributes status fields, never its saved
+/// adapter configuration or a raw result.
+fn configured_health(ctx: &Context) -> Option<J> {
+    let data = careerbrew_live::health::snapshot(&ctx.root).ok()?;
+    let fields = |row: &Value, keys: &[&str]| {
+        keys.iter()
+            .map(|key| {
+                let value = careerbrew_setup::value::to_canon(row.get(key)?);
+                Some(((*key).to_owned(), crate::acts::canon_j(&value)?))
+            })
+            .collect::<Option<Vec<_>>>()
+    };
+    let mut out = fields(
+        &data,
+        &[
+            "version", "as_of", "status", "reason", "running", "mode", "required", "healthy",
+        ],
+    )?;
+    let sources = data
+        .get("sources")?
+        .as_array()?
+        .iter()
+        .map(|row| {
+            Some(J::Obj(fields(
+                row,
+                &[
+                    "name",
+                    "required",
+                    "health",
+                    "acquired_at",
+                    "checked_at",
+                    "age_seconds",
+                    "max_age_minutes",
+                ],
+            )?))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    out.push(("sources".into(), J::List(sources)));
+    out.extend(fields(&data, &["next_expiry", "commands"])?);
+    out.push((
+        "row_review".into(),
+        J::Obj(fields(
+            data.get("row_review")?,
+            &["status", "checked_at", "age_seconds", "max_age_minutes"],
+        )?),
+    ));
+    Some(J::Obj(out))
+}
+
 /// `GET /api/feed/health` (rust-14, `health.snapshot`) with no live source
 /// file, plugin, live state or standup record: the feed tool sources from
 /// the settings and the direct receipt in `work/feed/direct-cycle.json`.
@@ -571,7 +627,7 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
         "work/live/cycles.jsonl",
     ] {
         if !absent(ctx, rel) {
-            return None;
+            return configured_health(ctx);
         }
     }
     let values = effective_values(ctx)?;
@@ -943,37 +999,103 @@ fn source_name(source: &str) -> String {
 
 type NoteRow = (chrono::DateTime<chrono::FixedOffset>, String, i64, J);
 
-/// One row of `notify.view` for a feed notification while the feed holds no
-/// events: no live ask, so an open one shows as done (`closed`), with no
-/// title, link or actions. Suggestions and other shapes return None.
-fn note_row(r: &[(Canon, Canon)], unconfirmed: &[String]) -> Option<NoteRow> {
+/// The targets and status that were current when this view read the feed.
+struct NoticeTargets<'a> {
+    feed: BTreeMap<&'a str, &'a Canon>,
+    inbox: BTreeMap<&'a str, &'a Canon>,
+    live: BTreeSet<String>,
+}
+
+/// `notify.view` projects a local title and controls from the current target.
+fn note_row(
+    r: &[(Canon, Canon)],
+    unconfirmed: &[String],
+    targets: &NoticeTargets<'_>,
+) -> Option<Option<NoteRow>> {
+    use careerbrew_day::inbox::{cstr, explain, get, truthy};
     let Canon::Str(kind) = mget(r, "kind")? else {
         return None;
     };
-    if kind == "suggestion" {
-        return None;
-    }
     let Canon::Str(stored) = mget(r, "status")? else {
         return None;
     };
     let mut status = stored.clone();
     let mut resolved = canon_to_j(mget(r, "resolved")?)?;
-    if OPEN.contains(&status.as_str()) {
-        let Canon::Str(_) = mget(r, "key")? else {
+    let string_field = |key| match mget(r, key)? {
+        Canon::Str(value) => Some(value.as_str()),
+        _ => None,
+    };
+    let display_text = |item: Option<&&Canon>, key| {
+        let value = item.and_then(|item| get(item, key)).filter(|v| truthy(v));
+        careerbrew_day::inbox::py_str(value, "").ok()
+    };
+    let suggestion = kind == "suggestion";
+    let (live, title, url, link, accept) = if suggestion {
+        let item = targets.inbox.get(string_field("item")?);
+        let is_open = item.and_then(|item| cstr(item, "status")) == Some("open");
+        let item_kind = item.and_then(|item| cstr(item, "kind"));
+        let mut title = match item {
+            Some(item) => {
+                let fields = explain(item).ok()?;
+                let Canon::Str(title) = mget(&fields, "what")? else {
+                    return None;
+                };
+                title.clone()
+            }
+            None => String::new(),
+        };
+        if item_kind == Some("plugin") {
+            let plugin = item
+                .and_then(|item| get(item, "data"))
+                .and_then(|data| cstr(data, "plugin"))
+                .unwrap_or_default();
+            title = format!("{title} (suggested by plugin {plugin})");
+        }
+        let accept = if item_kind == Some("goal") {
+            "Approve goal"
+        } else {
+            "Accept"
+        };
+        (
+            is_open,
+            title,
+            "#/today".into(),
+            "See it in Today".into(),
+            accept,
+        )
+    } else {
+        let Canon::List(refs) = mget(r, "refs")? else {
             return None;
         };
+        let Canon::Str(last) = refs.last()? else {
+            return None;
+        };
+        let event = targets.feed.get(last.as_str());
+        if event
+            .and_then(|event| get(event, "personal"))
+            .is_some_and(truthy)
+        {
+            return Some(None);
+        }
+        (
+            targets.live.contains(string_field("key")?),
+            display_text(event, "title")?,
+            display_text(event, "url")?,
+            format!("Open in {}", source_name(string_field("source")?)),
+            "",
+        )
+    };
+    if OPEN.contains(&status.as_str()) && !live {
         status = "done".into();
-        resolved = J::Str("closed".into());
+        resolved = crate::json::s(if suggestion { "decided" } else { "closed" });
     }
-    let Canon::List(refs) = mget(r, "refs")? else {
-        return None;
-    };
-    let Canon::Str(_) = refs.last()? else {
-        return None;
-    };
-    let Canon::Str(source) = mget(r, "source")? else {
-        return None;
-    };
+    let mut actions = Vec::new();
+    if OPEN.contains(&status.as_str()) {
+        if suggestion {
+            actions.push(crate::json::s("accept"));
+        }
+        actions.extend(["snooze", "dismiss"].map(crate::json::s));
+    }
     let Canon::Int(priority) = mget(r, "priority")? else {
         return None;
     };
@@ -1006,32 +1128,17 @@ fn note_row(r: &[(Canon, Canon)], unconfirmed: &[String]) -> Option<NoteRow> {
     fields.push(("status".into(), J::Str(status.clone())));
     fields.push(("snooze_until".into(), canon_to_j(mget(r, "snooze_until")?)?));
     fields.push(("resolved".into(), resolved));
-    fields.push(("title".into(), J::Str(String::new())));
-    fields.push(("url".into(), J::Str(String::new())));
-    fields.push((
-        "link_label".into(),
-        J::Str(format!("Open in {}", source_name(source))),
-    ));
-    fields.push(("accept_label".into(), J::Str(String::new())));
-    fields.push(("actions".into(), J::List(Vec::new())));
+    fields.push(("title".into(), J::Str(title)));
+    fields.push(("url".into(), J::Str(url)));
+    fields.push(("link_label".into(), J::Str(link)));
+    fields.push(("accept_label".into(), crate::json::s(accept)));
+    fields.push(("actions".into(), J::List(actions)));
     fields.push(("popup".into(), J::Str(popup.into())));
-    Some((at, status, priority, J::Obj(fields)))
-}
-
-/// `inbox.load()` succeeds: no file, or a map whose items each have a string id.
-fn inbox_readable(ctx: &Context) -> Option<()> {
-    let inbox = read_map(ctx, "day/inbox.json")?;
-    for item in map_list(&inbox, "items")? {
-        let Canon::Str(_) = mget(item, "id")? else {
-            return None;
-        };
-    }
-    Some(())
+    Some(Some((at, status, priority, J::Obj(fields))))
 }
 
 /// `GET /api/notifications` (rust-14, `notify.view`): the stored
-/// notifications and the status block. Items need a feed with no events
-/// (no live asks, no titles to show) and no suggestion; else Python answers.
+/// notifications and the status block with their current feed and inbox targets.
 pub fn notifications_get(ctx: &Context) -> Option<J> {
     let state = read_map(ctx, "day/notifications.json")?;
     let items = map_list(&state, "items")?;
@@ -1049,12 +1156,32 @@ pub fn notifications_get(ctx: &Context) -> Option<J> {
     }
     let mut rows: Vec<NoteRow> = Vec::new();
     if !items.is_empty() {
-        if !read_rows(ctx, "work/feed/events.jsonl")?.is_empty() {
-            return None;
+        let feed = read_rows(ctx, "work/feed/events.jsonl")?;
+        let feed_values = feed
+            .iter()
+            .map(careerbrew_setup::value::from_canon)
+            .collect::<Vec<_>>();
+        let entries = careerbrew_projects::project_priority::entries(&ctx.root).ok()?;
+        let live = careerbrew_feed::feed::open_asks_in(&ctx.root, &feed_values, false)
+            .ok()?
+            .iter()
+            .map(|row| careerbrew_live::notify::ask_key(row, &entries))
+            .collect();
+        let (_, inbox) = careerbrew_day::inbox::load(&ctx.store(), &ctx.root).ok()?;
+        fn index(rows: &[Canon]) -> Option<BTreeMap<&str, &Canon>> {
+            rows.iter()
+                .map(|row| Some((careerbrew_day::inbox::cstr(row, "id")?, row)))
+                .collect()
         }
-        inbox_readable(ctx)?;
+        let targets = NoticeTargets {
+            feed: index(&feed)?,
+            inbox: index(&inbox)?,
+            live,
+        };
         for r in &items {
-            rows.push(note_row(r, &unconfirmed)?);
+            if let Some(row) = note_row(r, &unconfirmed, &targets)? {
+                rows.push(row);
+            }
         }
     }
     // Newest first, then open before closed, unread first, by priority (both stable).

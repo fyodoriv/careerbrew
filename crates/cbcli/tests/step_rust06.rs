@@ -80,21 +80,27 @@ fn sync_export_answers_an_unpaired_home_and_refuses_the_other_errors() {
         cli: &[&["pair", "init"], &["machine", "set", "corporate"]],
         files: &[],
     });
-    assert!(!export(&corporate, &bundle(&corporate), false));
+    assert!(export(&corporate, &bundle(&corporate), true));
     let paired = prepare_setup(&Setup {
         id: "sync-inside",
         cli: &[&["pair", "init"]],
         files: &[("settings.yaml", SETTINGS)],
     });
     let inside = paired.data.join("bundle.enc").display().to_string();
-    assert!(!export(&paired, &inside, false));
-    // A setting whose JSON form this port does not write goes to Python.
+    assert!(export(&paired, &inside, true));
+    // Preserve a saved JSON-compatible setting even if import would ignore it.
     let float = prepare_setup(&Setup {
         id: "sync-float",
         cli: &[&["pair", "init"]],
         files: &[("settings.yaml", "target_level: 2.5\n")],
     });
-    assert!(!export(&float, &bundle(&float), false));
+    assert!(export(&float, &bundle(&float), true));
+    let path = bundle(&float);
+    let args = ["sync", "export", &path];
+    observe(&float, &args, &Side::Python);
+    let want = open_bundle(&float, &path);
+    observe(&float, &args, &Side::Native);
+    assert_eq!(open_bundle(&float, &path), want);
 }
 
 /// With terms to redact, the export line comes out as Python writes it.
@@ -397,6 +403,15 @@ fn sync_import_counts_ignored_settings() {
 fn sync_import_keeps_other_settings_in_order() {
     strict(NOW);
     import_case(
+        "import-float-setting",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "synthetic_ratio: 1.5\n"),
+            ("in.cbsync", FULL),
+        ],
+        true,
+    );
+    import_case(
         "import-merge",
         &[
             (".plaintext", ""),
@@ -431,29 +446,29 @@ fn sync_import_keeps_other_settings_in_order() {
 /// Every Python error case, and every input this port does not write the
 /// way PyYAML would, refuses before any write.
 #[test]
-fn sync_import_refuses_what_python_must_run() {
+fn sync_import_preserves_used_settings_and_reports_denied_bundles() {
     strict(NOW);
     // A bundle from the same role, a payload besides settings, another
     // pairing key, and a changed token: Python prints `error:`.
     import_case(
         "import-same-role",
         &[(".plaintext", ""), ("in.cbsync", SAME_ROLE)],
-        false,
+        true,
     );
     import_case(
         "import-extra",
         &[(".plaintext", ""), ("in.cbsync", EXTRA)],
-        false,
+        true,
     );
     import_case(
         "import-wrong-key",
         &[(".plaintext", ""), ("in.cbsync", WRONG_KEY)],
-        false,
+        true,
     );
     import_case(
         "import-tampered",
         &[(".plaintext", ""), ("in.cbsync", TAMPERED)],
-        false,
+        true,
     );
     // A setting PyYAML writes as a number, a quoted word and a user ladder
     // folder.
@@ -464,7 +479,7 @@ fn sync_import_refuses_what_python_must_run() {
             ("settings.yaml", "work_hours: 8\n"),
             ("in.cbsync", FULL),
         ],
-        false,
+        true,
     );
     import_case(
         "import-quoted-setting",
@@ -473,7 +488,7 @@ fn sync_import_refuses_what_python_must_run() {
             ("settings.yaml", "theme: 'yes'\n"),
             ("in.cbsync", FULL),
         ],
-        false,
+        true,
     );
     import_case(
         "import-user-ladders",
@@ -482,7 +497,7 @@ fn sync_import_refuses_what_python_must_run() {
             ("ladders/readme.txt", "synthetic\n"),
             ("in.cbsync", FULL),
         ],
-        false,
+        true,
     );
     // A personal machine refuses every bundle; an unpaired one cannot read it.
     let personal = prepare_setup(&Setup {
@@ -491,10 +506,10 @@ fn sync_import_refuses_what_python_must_run() {
         files: &[("in.cbsync", FULL)],
     });
     let file = personal.data.join("in.cbsync").display().to_string();
-    assert!(!assert_same(
+    assert!(assert_same(
         &personal,
         &["sync", "import", &file],
-        false,
+        true,
         "sync.import"
     ));
     let unpaired = prepare_setup(&Setup {
@@ -563,13 +578,20 @@ fn sync_import_negative_controls() {
         &["sync", "import", &path(&refused)],
         &Side::Native,
     );
-    assert_eq!(after.code, Some(64));
+    assert_eq!(after.code, Some(2));
     assert_eq!(before.files, after.files);
     assert!(!after
         .files
         .iter()
         .any(|line| line.starts_with("settings.yaml")));
-    assert!(after.events.is_empty());
+    assert_eq!(
+        after,
+        observe(
+            &refused,
+            &["sync", "import", &path(&refused)],
+            &Side::Python
+        )
+    );
 }
 
 // ---------- Legacy backup recovery ----------
@@ -678,16 +700,108 @@ fn backup_restore_refuses_legacy_job_data_on_a_corporate_machine() {
         "20261223T000000Z",
     )
     .unwrap();
-    let mut child = Command::new(BIN);
-    base(&mut child, &home);
     let dest = home.home.join("dest");
-    let done = child
-        .args(["backup", "restore"])
-        .arg(&archives[0])
-        .arg(&dest)
-        .output()
-        .unwrap();
+    let done = native_restore(&home, &archives[0], &dest);
     assert_eq!(done.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&done.stdout).contains("job-hunt data"));
     assert!(!dest.exists());
+}
+
+fn native_restore(home: &Home, archive: &Path, destination: &Path) -> std::process::Output {
+    let mut child = Command::new(BIN);
+    base(&mut child, home);
+    child
+        .args(["backup", "restore"])
+        .arg(archive)
+        .arg(destination)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn backup_restore_keeps_the_corporate_guards_for_both_formats() {
+    let mut home = prepare_setup(&Setup {
+        id: "corporate-restore",
+        cli: &[],
+        files: &[
+            ("work/note.txt", "synthetic note\n"),
+            ("machine.yaml", "role: corporate\n"),
+        ],
+    });
+    restore(&home);
+    let archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &home.data,
+        Path::new(&home.key),
+        &[home.home.join("archives")],
+        "20261223T000000Z",
+    )
+    .unwrap();
+    let local_id = "a".repeat(64);
+    let job_id = "b".repeat(64);
+    let snapshots = serde_json::json!([
+        {
+            "id": local_id, "time": "2026-12-23T12:00:00Z",
+            "tags": ["careerbrew-verified", "careerbrew-vault-1234567890abcdef1234567890abcdef"],
+        },
+        {
+            "id": job_id, "time": "2026-12-23T12:00:00Z",
+            "tags": ["careerbrew-verified", "careerbrew-vault-1234567890abcdef1234567890abcdef"],
+        }
+    ]);
+    let restic = format!(
+        r#"set -eu
+case " $* " in
+  *" snapshots "*) printf '%s\n' '{snapshots}' ;;
+  *" restore "*)
+    for target do :; done
+    grep -q 'role: corporate' "${{target%/vault}}/publish/machine.yaml"
+    case " $* " in *" {job_id} "*) folder=jobs ;; *) folder=work ;; esac
+    mkdir -p "$target/$folder"
+    printf 'synthetic note\n' > "$target/$folder/note.txt"
+    ;;
+  *) exit 1 ;;
+esac
+"#
+    );
+    fake_tools(&mut home, &[("restic", &restic)]);
+    let repository = home.home.join("repository");
+    std::fs::create_dir(&repository).unwrap();
+    let local_snapshot = repository.join("snapshots").join(local_id);
+    let job_snapshot = repository.join("snapshots").join(job_id);
+    let rejected = home.home.join("Dropbox").join("rejected");
+    let occupied = home.home.join("occupied");
+    std::fs::write(&occupied, "keep").unwrap();
+    for (label, archive) in [("legacy", &archives[0]), ("restic", &local_snapshot)] {
+        let cloud = native_restore(&home, archive, &rejected);
+        assert_eq!(cloud.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&cloud.stdout).contains(
+            "restore destination is in a cloud-synced folder (Dropbox); choose a local folder on a corporate machine"
+        ));
+        assert!(!rejected.exists());
+        let blocked = native_restore(&home, archive, &occupied);
+        assert_eq!(blocked.status.code(), Some(2));
+        assert!(String::from_utf8_lossy(&blocked.stdout).contains(
+            "could not restore into the destination; choose a writable local folder with no conflicting files"
+        ));
+        let destination = home.home.join(label);
+        let result = native_restore(&home, archive, &destination);
+        assert!(result.status.success(), "{result:?}");
+        assert!(std::fs::read_to_string(destination.join("machine.yaml"))
+            .unwrap()
+            .contains("role: corporate"));
+        assert_eq!(
+            std::fs::read_to_string(destination.join("work/note.txt")).unwrap(),
+            "synthetic note\n"
+        );
+    }
+    let job_destination = home.home.join("jobs-rejected");
+    let result = native_restore(&home, &job_snapshot, &job_destination);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stdout).contains("job-hunt data"));
+    assert!(!job_destination.exists());
+    let result = native_restore(&home, &repository, &job_destination);
+    assert_eq!(result.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&result.stdout)
+        .contains("could not read the backup archive; choose a readable backup file"));
+    assert!(!job_destination.exists());
 }

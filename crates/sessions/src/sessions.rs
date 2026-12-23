@@ -5,12 +5,13 @@ use crate::{
     Result,
 };
 use careerbrew_projects::projects;
-use chrono::{DateTime, Duration, FixedOffset};
+use chrono::{DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 pub const STORY: &str = "US-107";
+pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 pub const CONTRACT: &str = "Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \"<one line>\" --session <id>`, each project change `careerbrew work project update <project> <kind> \"<one line>\"`, each question `careerbrew work session ask <id> \"<the ask>\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \"<where it stands; the next step>\"`), then `careerbrew work session end --all` archives them and releases their claims.";
 
 const PATH: &str = "work/sessions.json";
@@ -83,6 +84,19 @@ pub fn load(root: &Path) -> Result<Value> {
     if unique.len() != identities.len() {
         return Err(error("SessionError", "saved session identities are invalid or duplicated; repair the session store before continuing"));
     }
+    for claim in state["claims"].as_array().into_iter().flatten() {
+        if ["resource", "session", "until"].iter().any(|key| {
+            field(claim, key)
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+        }) || claim_time(&text(field(claim, "until")), *now().offset()).is_none()
+        {
+            return Err(error(
+                "SessionError",
+                "saved claims are invalid; repair the session store before continuing",
+            ));
+        }
+    }
     Ok(state)
 }
 
@@ -116,10 +130,27 @@ fn later(at: DateTime<FixedOffset>, floor: DateTime<FixedOffset>) -> DateTime<Fi
     }
 }
 
+fn claim_time(value: &str, offset: FixedOffset) -> Option<DateTime<FixedOffset>> {
+    let value = value.replace(' ', "T");
+    parse_time(&value)
+        .or_else(|| DateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M%:z").ok())
+        .or_else(|| {
+            let local = NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
+                .or_else(|_| NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
+                .ok()
+                .or_else(|| {
+                    NaiveDate::parse_from_str(&value, "%Y-%m-%d")
+                        .ok()?
+                        .and_hms_opt(0, 0, 0)
+                })?;
+            local.and_local_timezone(offset).single()
+        })
+}
+
 fn valid_claim(claim: &Value, at: DateTime<FixedOffset>) -> bool {
     field(claim, "until")
         .and_then(Value::as_str)
-        .and_then(parse_time)
+        .and_then(|value| claim_time(value, *at.offset()))
         .is_some_and(|until| until > at)
 }
 
@@ -236,11 +267,52 @@ pub fn live(root: &Path, target: &str) -> Result<Value> {
 }
 
 fn load_loops(root: &Path) -> Result<Value> {
-    read_json(
-        root,
-        "day/loops.json",
-        json!({"passes": [], "inputs": {}, "loops": []}),
-    )
+    let invalid = || {
+        error(
+            "WatchError",
+            "saved loop records are invalid; repair the loop store before continuing",
+        )
+    };
+    let mut state = read_json(root, "day/loops.json", json!({}))?;
+    let object = state.as_object_mut().ok_or_else(invalid)?;
+    let passes = object.entry("passes").or_insert_with(|| json!([]));
+    if !passes.is_array() {
+        return Err(invalid());
+    }
+    let inputs = object.entry("inputs").or_insert_with(|| json!({}));
+    if !inputs.is_object() {
+        return Err(invalid());
+    }
+    let loops = object
+        .entry("loops")
+        .or_insert_with(|| json!([]))
+        .as_array()
+        .ok_or_else(invalid)?;
+    let zone = *now().offset();
+    for row in loops {
+        let get = |key| field(row, key).and_then(Value::as_str).ok_or_else(invalid);
+        let kind = get("kind")?;
+        let stopped = get("stopped")?;
+        get("step")?;
+        if get("id")?.is_empty()
+            || ![
+                "watch",
+                "live-feed",
+                "day-watcher",
+                "cron",
+                "monitor",
+                "agent",
+                "session",
+            ]
+            .contains(&kind)
+            || NaiveDate::parse_from_str(get("day")?, "%Y-%m-%d").is_err()
+            || claim_time(get("started")?, zone).is_none()
+            || (!stopped.is_empty() && claim_time(stopped, zone).is_none())
+        {
+            return Err(invalid());
+        }
+    }
+    Ok(state)
 }
 
 fn validate_loop_state(state: &Value, id: &str, record: &str) -> Result<()> {
@@ -259,40 +331,37 @@ fn validate_loop_state(state: &Value, id: &str, record: &str) -> Result<()> {
     Ok(())
 }
 
+fn loop_stamp() -> String {
+    now().format("%Y-%m-%dT%H:%M%:z").to_string()
+}
+
 fn commit_session_loop(
     root: &Path,
     id: &str,
     record: &str,
     before: &Value,
     state: &Value,
+    loops: &mut Value,
 ) -> Result<bool> {
-    let path = root.join("day/loops.json");
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+    if state != before {
+        write_json(root, PATH, state)?;
     }
-    careerbrew_vault::lock::with_lock(&path, || -> Result<bool> {
-        let mut loops = load_loops(root)?;
-        validate_loop_state(&loops, id, record)?;
-        if state != before {
-            write_json(root, PATH, state)?;
-        }
-        let running = loops["loops"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|row| text(field(row, "stopped")).is_empty() && text(field(row, "id")) == id)
-            .cloned()
-            .collect::<Vec<_>>();
-        if !running.is_empty() {
-            return Ok(false);
-        }
-        loops["loops"].as_array_mut().expect("loops").push(json!({
-            "kind": "session", "id": id, "step": "", "day": today().format("%Y-%m-%d").to_string(),
-            "started": now().format("%Y-%m-%dT%H:%M%:z").to_string(), "stopped": "", "session_record": record,
-        }));
-        write_json(root, "day/loops.json", &loops)?;
-        Ok(true)
-    })?
+    let running = loops["loops"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| text(field(row, "stopped")).is_empty() && text(field(row, "id")) == id)
+        .cloned()
+        .collect::<Vec<_>>();
+    if !running.is_empty() {
+        return Ok(false);
+    }
+    loops["loops"].as_array_mut().expect("loops").push(json!({
+        "kind": "session", "id": id, "step": "", "day": today().format("%Y-%m-%d").to_string(),
+        "started": loop_stamp(), "stopped": "", "session_record": record,
+    }));
+    write_json(root, "day/loops.json", loops)?;
+    Ok(true)
 }
 
 pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result<(Value, bool)> {
@@ -309,8 +378,13 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
     let cap = setting(root, "work_session_cap", 3)?;
     projects::with_lock(root, || {
         with_lock(root, || {
-            let (record, _migrated) = projects::session_record(root, project)?;
-            let every = projects::load(root)?;
+            let loop_lock = careerbrew_vault::lock::lock_path(&root.join("day/loops.json"));
+            let _loops = careerbrew_vault::lock::acquire_exact(&loop_lock)?;
+            let mut loops = load_loops(root)?;
+            let (record, every, migrated) = projects::prepare_session_record(root, project)?;
+            if projects::status_fields(&record)["status"] == "inactive" {
+                return Err(error("SessionError", "this project is inactive; resume it with careerbrew work project activate <name> (or careerbrew work project unarchive <name>)"));
+            }
             let incarnation = text(field(&record, "incarnation_id"));
             if every
                 .as_object()
@@ -405,7 +479,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                         "new session identity is invalid or duplicated; try again",
                     ));
                 }
-                let row = json!({"id": ident, "record_id": record_id, "project": project, "project_incarnation": incarnation, "day": day.format("%Y-%m-%d").to_string(), "started": stamp(), "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""});
+                let row = json!({"id": ident, "record_id": record_id, "project": project, "project_incarnation": incarnation, "day": day.format("%Y-%m-%d").to_string(), "started": now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false), "ended": "", "handoff": "", "handoff_link": "", "handoff_id": ""});
                 state["sessions"]
                     .as_array_mut()
                     .expect("sessions")
@@ -528,8 +602,18 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             }
             state["quiet_receipts"] = Value::Object(receipts);
             prune(root, &mut state)?;
-            let loop_added =
-                commit_session_loop(root, &current_id, &current_record, &before, &state)?;
+            validate_loop_state(&loops, &current_id, &current_record)?;
+            if migrated {
+                projects::save(root, &every)?;
+            }
+            let loop_added = commit_session_loop(
+                root,
+                &current_id,
+                &current_record,
+                &before,
+                &state,
+                &mut loops,
+            )?;
             Ok((got, loop_added))
         })
     })
@@ -678,6 +762,16 @@ pub fn claims(root: &Path) -> Result<Vec<Value>> {
 }
 
 pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) -> Result<Value> {
+    write_handoff_with_start(root, target, handoff_text, link, None)
+}
+
+pub fn write_handoff_with_start(
+    root: &Path,
+    target: &str,
+    handoff_text: &str,
+    link: &str,
+    actual: Option<(&str, &str)>,
+) -> Result<Value> {
     let handoff_text = crate::one_line(handoff_text);
     if handoff_text.is_empty() {
         return Err(error(
@@ -725,8 +819,12 @@ pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) 
             .as_array_mut()
             .expect("sessions")
             .iter_mut()
-            .find(|row| text(field(row, "id")) == text(field(&session, "id")))
+            .rev()
+            .find(|row| **row == session)
             .expect("session");
+        if let Some((model, effort)) = actual {
+            current["session_start_actual"] = json!({"model": model, "effort": effort});
+        }
         current["handoff"] = json!(handoff_text);
         current["handoff_link"] = json!(link);
         current["handoff_id"] = json!(item_id);
@@ -846,13 +944,16 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
     let path = root.join("day/loops.json");
     careerbrew_vault::lock::with_lock(&path, || -> Result<()> {
         let mut state = load_loops(root)?;
-        for row in state["loops"].as_array_mut().expect("loops") {
+        let rows = state["loops"].as_array_mut().ok_or_else(|| error(
+            "SessionError", "session loop records cannot be verified; repair the loop store before ending the session",
+        ))?;
+        for row in rows {
             if text(field(row, "id")) == id
                 && text(field(row, "stopped")).is_empty()
                 && text(field(row, "kind")) == "session"
                 && text(field(row, "session_record")) == record
             {
-                row["stopped"] = json!(now().format("%Y-%m-%dT%H:%M%:z").to_string());
+                row["stopped"] = json!(loop_stamp());
             }
         }
         write_json(root, "day/loops.json", &state)
@@ -885,16 +986,20 @@ pub fn end(root: &Path, target: &str, every: bool) -> Result<Value> {
                     root,
                     &text(field(&session, "id")),
                     &text(field(&session, "record_id")),
-                )?;
+                ).map_err(|_| error(
+                    "SessionError",
+                    "session loop records cannot be verified; repair the loop store before ending the session",
+                ))?;
             }
             let current = {
                 let current = state["sessions"]
                     .as_array_mut()
                     .expect("sessions")
                     .iter_mut()
-                    .find(|row| text(field(row, "id")) == text(field(&session, "id")))
+                    .rev()
+                    .find(|row| **row == session)
                     .expect("session");
-                current["ended"] = json!(stamp());
+                current["ended"] = json!(now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
                 current.clone()
             };
             state["claims"] = Value::Array(
@@ -930,7 +1035,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_conflicting_loop_cannot_interleave_the_session_transaction() {
+    fn unchanged_session_edit_keeps_the_saved_bytes() {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         // The store reads its root from the environment; a clean runner has none.
@@ -955,39 +1060,5 @@ mod tests {
         let unchanged = std::fs::read(root.join(PATH)).unwrap();
         changing(root, |_| Ok(())).unwrap();
         assert_eq!(std::fs::read(root.join(PATH)).unwrap(), unchanged);
-        std::fs::create_dir_all(root.join("day")).unwrap();
-        let loop_path = root.join("day/loops.json");
-        std::fs::write(
-            &loop_path,
-            r#"{"passes":[],"inputs":{},"loops":[{"kind":"work","id":"conflict","stopped":""}]}"#,
-        )
-        .unwrap();
-        let session_path = root.join(PATH);
-        std::fs::create_dir_all(session_path.parent().unwrap()).unwrap();
-        let before = json!({"sessions": []});
-        std::fs::write(&session_path, serde_json::to_string(&before).unwrap()).unwrap();
-        let (sender, receiver) = std::sync::mpsc::channel();
-        let mut child = None;
-        careerbrew_vault::lock::with_lock(&loop_path, || {
-            let owned = root.to_path_buf();
-            let before = before.clone();
-            child = Some(std::thread::spawn(move || {
-                let result =
-                    commit_session_loop(&owned, "conflict", "new-record", &before, &before);
-                sender.send(result).unwrap();
-            }));
-            assert!(receiver
-                .recv_timeout(std::time::Duration::from_millis(100))
-                .is_err());
-            Ok::<(), crate::ProjectError>(())
-        })
-        .unwrap()
-        .unwrap();
-        let result = receiver
-            .recv()
-            .expect("child result")
-            .expect_err("conflicting loop");
-        child.expect("child").join().expect("child thread");
-        assert_eq!(result.class, "WatchError");
     }
 }

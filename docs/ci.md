@@ -389,8 +389,12 @@ The trace matches direct executable names such as `python`, `python3` or
 `python3.12`, including absolute paths. A launch fails the suite even if
 the parent ignores the result. A planted child tests this rule. A script
 that selects Python through a shebang appears under the script's own name
-and can escape this check. A renamed interpreter can also escape it. The ordinary
-nextest run still follows and can run the separate live tests.
+and can escape this check. A renamed interpreter can also escape it. If either the
+traced Rust replay or the YAML emitter replay fails, the ordinary nextest run
+can still report its results. The final step checks the original replay outcomes
+and fails the part even if a later step fails or is skipped. Cancelling the job
+also prevents a pass. If plain replay fails to refuse on CI, the part stops
+before the traced replay or nextest starts.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
 A former refusal may become native only when the result matches the recorded Python answer.
@@ -408,6 +412,12 @@ in this checkout. Against the merge base it rejects only new dependencies.
 A web route that the merge base already sends to Python but does not list can
 still be added.
 Improvements pass with a refresh notice.
+The `checks` part also runs `cargo xtask handover-ledger`. It validates
+`config/handover-ledger.csv`, requires every row from `origin/main`
+and rejects a completed row that becomes a port again. The check reports
+the number of newly recorded rows and accepts new ports. Mark closed rows
+`done` with the closing PR number. The check runs even when the working tree is unchanged
+because the remote baseline can move.
 macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`

@@ -71,7 +71,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "privacy.scan" => privacy_scan(args, ctx, &terms),
         "approvals.request" => approvals_request(args, ctx, &terms),
         "data.edit" => one(data_edit(args, ctx)?),
-        "secret.set" => one(secret_set()?),
+        "secret.set" => one(secret_set(args, ctx)?),
         _ => None,
     }
 }
@@ -620,10 +620,7 @@ pub(super) fn error_row(ctx: &Ctx, command: &str, error: &str) {
 fn approvals_request(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let title = args.text("title")?;
     if !blank_title(title) {
-        // Each line is one Python `say`.
-        let lines = super::rust05::approvals_request_lines(args, ctx)?;
-        let stdout: String = lines.iter().map(|line| say_text(line, terms)).collect();
-        return served(stdout, 0);
+        return super::rust05::approvals_request(args, ctx, terms);
     }
     error_row(ctx, "approvals.request", "valueerror");
     Some(Outcome {
@@ -687,15 +684,56 @@ fn data_edit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     )
 }
 
-fn secret_set() -> Option<Outcome> {
-    use std::io::IsTerminal;
-    if std::io::stdin().is_terminal() {
-        return None;
+fn secret_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use std::io::{ErrorKind, IsTerminal};
+    if !std::io::stdin().is_terminal() {
+        return served(
+            "refusing to read a secret from a pipe; run this in your terminal\n".to_owned(),
+            3,
+        );
     }
-    served(
-        "refusing to read a secret from a pipe; run this in your terminal\n".to_owned(),
-        3,
-    )
+    let service = args.text("service")?;
+    if service.chars().any(char::is_control) {
+        return ctx.python_error(
+            "secret.set",
+            "valueerror",
+            "use a single-line Keychain service name",
+        );
+    }
+    // The prompt opens the controlling terminal, so the console's output
+    // capture never buffers the prompt or receives the entered secret.
+    let prompt = format!("value for {service} (input hidden): ");
+    let value = match rpassword::prompt_password(prompt) {
+        Ok(value) => value,
+        Err(error) if error.kind() == ErrorKind::Interrupted => {
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: String::new(),
+                code: 130,
+                emit_event: false,
+            });
+        }
+        Err(_) => {
+            return Some(super::rust14::cli_error(
+                ctx,
+                "secret.set",
+                "oserror",
+                "could not read the hidden input; use your terminal",
+            ));
+        }
+    };
+    if value.is_empty() {
+        return served("nothing stored\n".to_owned(), 1);
+    }
+    if let Err(error) = careerbrew_sources::transport::store_keychain(service, &value) {
+        return Some(super::rust14::cli_error(
+            ctx,
+            "secret.set",
+            &error.class.to_ascii_lowercase(),
+            &error.message,
+        ));
+    }
+    served(format!("stored as keychain:{service}\n"), 0)
 }
 
 #[cfg(test)]
