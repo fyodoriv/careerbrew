@@ -615,7 +615,18 @@ fn project_checks_and_absorbs_tracker_chat_and_document_connector_reads() {
 #[test]
 fn malformed_promise_receipts_report_stale_observations_like_python() {
     strict(NOW);
-    const OBSERVATION: &str = "projects: {sample: {kind: promise, promise: {due: '2026-11-19', pm_observation: {day: '2026-11-19', revision: '0123456789abcdef0123456789abcdef', state: done, due: ''}}}}\n";
+    // Use the same saved project format as the app's writer.
+    const OBSERVATION: &str = "projects:
+  sample:
+    kind: promise
+    promise:
+      due: '2026-11-19'
+      pm_observation:
+        day: '2026-11-19'
+        revision: 0123456789abcdef0123456789abcdef
+        state: done
+        due: ''
+";
     let before = common::prepare_setup(&Setup {
         id: "promise-receipt-valid",
         cli: &[],
