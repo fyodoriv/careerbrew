@@ -12591,9 +12591,9 @@ inventory as the work feed and resolves inherited project ranks.
 The day-log rebuild accepts expired inbox suggestions and skips them when
 collecting open questions. The web reopen action uses the shared locked inbox
 decision, writes the keep flag, clears expiry fields and rebuilds the log.
-Before saving a reopen, Rust checks whether the log can read the suggestion
-in its new open state. A suggestion that needs Python hands over before any
-record changes.
+Before saving a reopen, Rust builds the complete inbox view and its day-log
+questions from the changed rows while the inbox lock is held. A view that
+needs Python hands over before any record changes.
 The `web.python_handoff` event tracks requests that still use Python.
 
 
@@ -12633,3 +12633,6 @@ the notice is resolved and the inbox stays the same.
 Job selection stages the updated choices and strategy snapshot together.
 If the snapshot path is blocked, the response names the strategy record
 to check and the saved choices stay intact.
+
+Native PM delivery dates Tomorrow promises using the selected team's work
+days when personal settings do not supply them.
