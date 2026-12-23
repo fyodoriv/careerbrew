@@ -208,6 +208,21 @@ fn the_second_of_three_members_refuses_before_the_first_is_written() {
 }
 
 #[test]
+fn an_empty_plugin_lock_allows_native_dismiss() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    let home = Home::new(&record, "plain");
+    let lock = "{\"plugins\": {}}\n";
+    home.write("plugins.lock.json", lock);
+    let (status, _) = served(&home.post(&format!("/api/inbox/{}/dismiss", ids[0]), &json!({})));
+    assert_eq!(status, 200);
+    assert_eq!(
+        std::fs::read_to_string(home.data().join("plugins.lock.json")).unwrap(),
+        lock
+    );
+}
+
+#[test]
 fn what_python_must_do_is_forwarded_unwritten() {
     let record = fixture();
     let (ids, _) = plain(&record);
@@ -240,9 +255,6 @@ fn what_python_must_do_is_forwarded_unwritten() {
     home.write("work/projects.yaml", "projects: {}\n");
     let accept = format!("/api/inbox/{}/accept", ids[0]);
     forwards(&home, &accept, &json!({}), "a home with projects");
-    let home = Home::new(&record, "plain");
-    home.write("plugins.lock.json", "{\"plugins\": {}}\n");
-    forwards(&home, &dismiss, &json!({}), "a home with a plugin");
     let home = Home::new(&record, "plain");
     forwards(
         &home,

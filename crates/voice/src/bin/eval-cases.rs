@@ -1,4 +1,4 @@
-//! Native eval runner. The caller selects a CLI binary until the final cutover.
+//! Native deterministic checks, model grading and owner labels.
 use careerbrew_vault::json_yaml::{strict_documents, yaml_read};
 use careerbrew_voice::{
     canon_value, frozen, host,
@@ -412,9 +412,34 @@ fn privacy_fixture(repo: &Path, command: &impl Fn(&Path) -> Command) -> std::io:
     git(&["add", "--", "clean.txt"])
 }
 
+fn compile_cli_pattern(pattern: &str) -> std::result::Result<Regex, regex::Error> {
+    // Python's strict end anchor is \Z. Keep escaped backslashes literal.
+    let mut escaped = false;
+    let translated: String = pattern
+        .chars()
+        .map(|ch| {
+            let literal = if escaped && ch == 'Z' { 'z' } else { ch };
+            escaped = !escaped && ch == '\\';
+            literal
+        })
+        .collect();
+    Regex::new(&translated)
+}
+
 fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> {
-    let temp = tempfile::tempdir()?;
     let id = py_str(&c["id"]);
+    let Some(pattern) = c["expect_regex"].as_str() else {
+        errors.push(format!("{id}: missing expect_regex"));
+        return Ok(false);
+    };
+    let expected = match compile_cli_pattern(pattern) {
+        Ok(regex) => regex,
+        Err(reason) => {
+            errors.push(format!("{id}: invalid expect_regex: {reason}"));
+            return Ok(false);
+        }
+    };
+    let temp = tempfile::tempdir()?;
     let root = temp.path();
     let settings = [
         ("CAREERBREW_HOME", root.join("data")),
@@ -476,7 +501,7 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
             cmd.arg("--repo").arg(&repo);
         }
         let result = cmd.output()?;
-        if result.status.code() == Some(64) || result.status.code().is_none() {
+        if result.status.code().is_none() || result.status.code() == Some(64) {
             errors.push(format!("{id}: native CLI unavailable for {key}"));
             return Ok(false);
         }
@@ -484,10 +509,6 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
             &String::from_utf8(result.stdout).map_err(|_| Error::llm("non-UTF8 CLI output"))?,
         );
     }
-    let pattern = c["expect_regex"]
-        .as_str()
-        .ok_or_else(|| Error::llm("missing expect_regex"))?;
-    let expected = Regex::new(pattern).map_err(|_| Error::llm("invalid expect_regex"))?;
     // Python's $ also matches immediately before a single final newline.
     // Try the intact output first for patterns that consume the newline.
     let before_newline = || {
@@ -553,35 +574,96 @@ fn run(binary: &Path, mut cases: Vec<Value>) -> Result<u8> {
     Ok(u8::from(!errors.is_empty()))
 }
 
+const USAGE: &str =
+    "Usage: evals/run.sh [show [case] | label <case> pass|fail | agreement | grade [pass|fail|skip] | report | freeze]";
+
+fn dispatch(args: &[String]) -> Result<u8> {
+    match args {
+        [cmd, binary] if cmd == "--cli" => run(Path::new(binary), cases()?),
+        [cmd] if cmd == "--list" => {
+            println!("{}", Value::Array(cases()?));
+            Ok(0)
+        }
+        [cmd] if cmd == "freeze" => {
+            let picked = frozen::pick(&cases()?);
+            println!("{:#}", frozen::to_json(&picked));
+            eprintln!(
+                "{} cases frozen from {}; {} left out",
+                picked.cases.len(),
+                picked.pool,
+                picked.left_out.len()
+            );
+            Ok(0)
+        }
+        [cmd] if cmd == "grade" => grade(None, &cases()?),
+        [cmd, verdict]
+            if cmd == "grade"
+                && (verdict == "skip" || judge::LABELS.contains(&verdict.as_str())) =>
+        {
+            grade(Some(verdict), &cases()?)
+        }
+        [cmd] if cmd == "report" => report(&cases()?),
+        [cmd] if cmd == "show" || cmd == "agreement" => owner(args, &cases()?),
+        [cmd, _] if cmd == "show" => owner(args, &cases()?),
+        [cmd, _, label] if cmd == "label" && judge::LABELS.contains(&label.as_str()) => {
+            owner(args, &cases()?)
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            Ok(2)
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    let args = env::args().skip(1).collect::<Vec<_>>();
+    if matches!(args.as_slice(), [flag] if flag == "--help" || flag == "-h")
+        || matches!(args.as_slice(), [cmd, flag] if ["show", "label", "agreement", "grade", "report", "freeze"].contains(&cmd.as_str()) && (flag == "--help" || flag == "-h"))
+    {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     // The route settings come from the data folder. Without the variable that is
     // `private/` in the checkout, the same default as the app.
     if env::var_os("CAREERBREW_HOME").is_none() {
         env::set_var("CAREERBREW_HOME", repo_root().join("private"));
     }
-    let args = env::args().skip(1).collect::<Vec<_>>();
-    let result=cases().and_then(|cases|match args.as_slice(){
-        [cmd,binary] if cmd=="--cli"=>run(Path::new(binary),cases),
-        [cmd] if cmd=="--list"=>{println!("{}",Value::Array(cases));Ok(0)},
-        [cmd] if cmd=="freeze"=>{
-            let picked=frozen::pick(&cases);
-            println!("{:#}",frozen::to_json(&picked));
-            eprintln!("{} cases frozen from {}; {} left out",picked.cases.len(),picked.pool,picked.left_out.len());
-            Ok(0)
-        },
-        [cmd] if cmd=="grade"=>grade(None,&cases),
-        [cmd,verdict] if cmd=="grade"&&(verdict=="skip"||judge::LABELS.contains(&verdict.as_str()))=>grade(Some(verdict),&cases),
-        [cmd] if cmd=="report"=>report(&cases),
-        [cmd] if cmd=="show"||cmd=="agreement"=>owner(&args,&cases),
-        [cmd,_] if cmd=="show"=>owner(&args,&cases),
-        [cmd,_,label] if cmd=="label"&&judge::LABELS.contains(&label.as_str())=>owner(&args,&cases),
-        _=>{eprintln!("usage: eval-cases --cli <binary> | --list | show [case] | label <case> pass|fail | agreement | grade [pass|fail|skip] | report | freeze");Ok(2)}
-    });
-    match result {
+    match dispatch(&args) {
         Ok(status) => ExitCode::from(status),
         Err(e) => {
             println!("FAIL  judge: {}", e.message);
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_checked_in_cli_pattern_compiles() {
+        let cases = cases().unwrap();
+        assert!(cases.iter().any(|case| case.get("cli").is_some()));
+        for case in &cases {
+            if case.get("cli").is_none() && case.get("expect_regex").is_none() {
+                continue;
+            }
+            let id = case["id"].as_str().unwrap();
+            let pattern = case["expect_regex"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{id}: missing expect_regex"));
+            compile_cli_pattern(pattern).unwrap_or_else(|reason| panic!("{id}: {reason}"));
+        }
+    }
+
+    #[test]
+    fn python_end_anchor_is_strict_and_an_escaped_backslash_stays_literal() {
+        let strict = compile_cli_pattern(r"done\Z").unwrap();
+        assert!(strict.is_match("done"));
+        assert!(!strict.is_match("done\n"));
+        let literal = compile_cli_pattern(r"\\Z").unwrap();
+        assert!(literal.is_match(r"\Z"));
+        assert!(!literal.is_match(r"\z"));
     }
 }
