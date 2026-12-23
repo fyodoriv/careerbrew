@@ -34,8 +34,8 @@
 //! telemetry question, any other file in the
 //! data folder, an example file that was edited, another checkout, a clock
 //! or an earlier run page this port could read differently, an expired or
-//! adopted web token, a program on the web port, a tracked server that is
-//! slow, and no checkout Python when a watcher or server must start.
+//! adopted web token, and no checkout Python
+//! when a watcher or server must start.
 use crate::args::Parsed;
 use crate::registry::Json;
 use crate::steps::unowned::{
@@ -576,10 +576,8 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.done[watch_at].evidence = format!("state {state}");
     }
     let mut link = String::new();
-    if let Some(first) = new_token {
-        if first && super::write_first_token(&vault, &root).is_none() {
-            return crash(ctx, "web");
-        }
+    // The first token is written under `day/web.lock`, by the start itself.
+    if new_token.is_some() {
         match super::start_url(ctx) {
             Ok((_, url)) => {
                 if let Some(terms) = &link_terms {
@@ -587,9 +585,10 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     link = careerbrew_policy::outputs::redact(&line, terms) + "\n";
                 }
             }
-            // Python's RuntimeError: the server it started did not answer.
-            Err(true) => return cli_error(ctx, &super::startup_message(port)),
-            Err(false) => return crash(ctx, "web"),
+            // Python's RuntimeError: the server it started did not answer,
+            // or another program holds the port.
+            Err(Some(why)) => return cli_error(ctx, &why),
+            Err(None) => return crash(ctx, "web"),
         }
     }
     if let Some(plan) = &cycle {
@@ -966,10 +965,9 @@ fn start_loop(
 
 /// `server.start_background()`'s checks before any write: Some(true) when
 /// the first token must be written. None refuses (Python runs it): an
-/// expired token (Python writes a new one), an unreadable token file, a
-/// `web.json` token to adopt, a tracked server that does not answer while
-/// its pid still listens, any program on the port, a new token with a
-/// tracked port, or an unavailable launcher for a server that must start.
+/// expired token with a tracked server of the other kind, an unreadable token
+/// file, a `web.json` token to adopt, a new token with a tracked port, or an
+/// unavailable launcher for a server that must start.
 pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let root = &ctx.root;
     let state = vault
@@ -997,9 +995,18 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     let first = match token::stored_token(vault) {
         Some((tok, created)) => {
             if token::now(vault) >= token::expires(vault, created) {
-                return None;
-            }
-            if sport != 0 && super::ping(sport, &tok, 2) {
+                // The start renews it, so no ping can prove the server yet.
+                // A switch of server kind needs that proof: it is Python's,
+                // before any write.
+                if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
+                    let kind = get_pair(&pairs, "kind");
+                    if super::other_server(vault, ctx, kind, sport, spid)? {
+                        return None;
+                    }
+                    super::background_serve_command(vault, ctx, port16)?;
+                    return Some(false);
+                }
+            } else if sport != 0 && super::tracked_answers(sport, spid, &tok) {
                 let kind = get_pair(&pairs, "kind");
                 if !super::other_server(vault, ctx, kind, sport, spid)? {
                     return Some(false);
@@ -1020,15 +1027,6 @@ pub(super) fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
             true
         }
     };
-    if sport != 0 && spid != 0 && super::listening_pids(sport).contains(&spid) {
-        return None;
-    }
-    // `lsof` may be missing from PATH; the bind sees a busy port anyway.
-    if !super::listening_pids(port16).is_empty()
-        || std::net::TcpListener::bind(("127.0.0.1", port16)).is_err()
-    {
-        return None;
-    }
     super::background_serve_command(vault, ctx, port16)?;
     Some(first)
 }

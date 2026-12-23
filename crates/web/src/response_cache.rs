@@ -92,7 +92,7 @@ impl View {
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
-            Self::Search => jobs_views::search(ctx),
+            Self::Search => jobs_views::search(ctx, dist),
             Self::Week => plan_views::week(ctx, dist, target),
             Self::Today => today_view::today(ctx, dist),
             Self::Dashboard => plan_views::all(ctx, dist),
