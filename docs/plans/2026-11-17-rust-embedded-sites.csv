@@ -151,11 +151,6 @@ embedded,tests/e2e/us-61-work-feed.sh,"cb day send --via email | head -1 | ""$RO
 embedded,tests/e2e/us-65-standup-report.sh,"""$ROOT/.venv/bin/python"" - ""$page"" <<'PY'",rust-27
 embedded,tests/e2e/us-65-standup-report.sh,"""$ROOT/.venv/bin/python"" -c 'from careerbrew import store",rust-27
 embedded,tests/e2e/us-65-standup-report.sh,"python3 -c 'import json; print(json.dumps({""Order export"": ""x"" * 201}))' > ""$SCRATCH/long.json""",rust-27
-embedded,tests/e2e/us-66-llm-evals.sh,"""$ROOT/.venv/bin/python"" - ""$EVALS_LABELS"" <<'PY'",rust-27
-embedded,tests/e2e/us-66-llm-evals.sh,"crit=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print(sum(len(c[""expect""]) for f in glob.glob(""evals/cases/*.yaml"") for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c))')""",rust-27
-embedded,tests/e2e/us-66-llm-evals.sh,"n=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print(sum(1 for f in glob.glob(""evals/cases/*.yaml"") for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c))')""",rust-27
-embedded,tests/e2e/us-66-llm-evals.sh,"prompts=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print(len({(c.get(""skill""), c[""input""]) for f in glob.glob(""evals/cases/*.yaml"") for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c}))')""",rust-27
-embedded,tests/e2e/us-66-llm-evals.sh,"third=""$(cd ""$ROOT"" && .venv/bin/python -c 'import glob, yaml; print([c[""id""] for f in sorted(glob.glob(""evals/cases/*.yaml"")) for c in yaml.safe_load_all(open(f)) if c and ""cli"" not in c][2])')""",rust-27
 embedded,tests/e2e/us-71-web-sign-in.sh,"tok=""$(data_cat day/web-token.json | ""$ROOT/.venv/bin/python"" -c 'import json, sys; print(json.load(sys.stdin)[""token""])')""",rust-27
 embedded,tests/e2e/us-74-inbox-for-new-users.sh,"web=""$(""$ROOT/.venv/bin/python"" -c 'from careerbrew import server; print(""\n"".join(i.get(""what"", """") for i in server.inbox_view()[""inbox""] if i[""kind""] == ""source""))')""",rust-27
 embedded,tests/e2e/us-77-project-watch.sh,"python3 -c 'import json,sys; d=json.load(sys.stdin); assert [p[""name""] for p in d]==[""billing"",""ledger""], d' <<<""$out"" || fail ""the list is valid JSON""",rust-27

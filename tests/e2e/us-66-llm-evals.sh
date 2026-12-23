@@ -25,8 +25,8 @@ n="$(jq '[.[] | select(has("cli") | not)] | length' <<< "$cases")"
 # Its cache and labels belong to this replay, so neither can change the native run.
 git -C "$ROOT" show ad7f8335ca7c061cea7a408f8be35ebe130c2520:evals/run.py > "$SCRATCH/reference-run.py" ||
   fail "the pinned Python runner is available in the full test checkout"
-EVALS_CACHE="$SCRATCH/reference-cache" EVALS_LABELS="$SCRATCH/reference-labels.jsonl" \
-  EVALS_LLM=1 "$ROOT/.venv/bin/python" "$SCRATCH/reference-run.py" > "$SCRATCH/reference-report" ||
+(cd "$ROOT" && EVALS_CACHE="$SCRATCH/reference-cache" EVALS_LABELS="$SCRATCH/reference-labels.jsonl" \
+  EVALS_LLM=1 "$ROOT/.venv/bin/python" "$SCRATCH/reference-run.py") > "$SCRATCH/reference-report" ||
   fail "the Python report succeeds on the fake judge"
 : > "$SCRATCH/requests.log"
 
@@ -80,12 +80,8 @@ out="$(ev label no-such-case pass)" && fail "an unknown case is refused"
 expect "$out" "no-such-case is not an LLM-judged case" "the refusal names the case"
 out="$(EVALS_CACHE="$SCRATCH/empty-cache" ev label job-hunt-refrains-on-corporate-machine pass)" && fail "label needs an answer the owner was shown"
 expect "$out" "run \`evals/run.sh show job-hunt-refrains-on-corporate-machine\` first" "label says to show the answer first"
-"$ROOT/.venv/bin/python" - "$EVALS_LABELS" <<'PY'
-import json, sys
-rows = [json.loads(line) for line in open(sys.argv[1])]
-rows[0]["answer"] += " (edited)"
-open(sys.argv[1], "w").write("".join(json.dumps(r) + "\n" for r in rows))
-PY
+jq -sc '.[0].answer += " (edited)" | .[]' "$EVALS_LABELS" > "$SCRATCH/edited-labels.jsonl"
+mv "$SCRATCH/edited-labels.jsonl" "$EVALS_LABELS"
 out="$(ev)" && fail "an edited label fails the evals"
 expect "$out" 'the answer changed after it was labeled; label it again: `evals/run.sh show start-session-proposes-one-step`' "the evals name the edited label and its fix"
 # The named fix works: show the case again, label it again, and the evals pass.
