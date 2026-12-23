@@ -2,7 +2,7 @@
 //! errors to CLI errors. A run exposes raw script exits, including 64,
 //! so Python still runs scripts to avoid a second invocation.
 use super::rust16::out;
-use super::rust18::{peek_map_yaml, read_map_yaml, same_repo, zone_file_name};
+use super::rust18::{peek_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
@@ -34,11 +34,12 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // The personal commands use installed terms for output only.
-    if read_map_yaml(&ctx.root.join("machine.yaml")).is_none()
-        || careerbrew_setup::machine::role().ok()? == "corporate"
-    {
-        return None;
+    // cmd_ops guards the jobs group but logs the actual ops command.
+    let machine = peek_map_yaml(&ctx.root.join("machine.yaml"))?;
+    if let Some(role) = machine.get("role") {
+        if let Some(message) = careerbrew_setup::machine::guard_decision("jobs", role.as_str()?) {
+            return ctx.python_error(name, "roleerror", &message);
+        }
     }
     let terms = ctx.say_terms()?;
     if name == "jobs.levels" {

@@ -17,7 +17,9 @@ from typing import Any
 
 from . import paths
 
-ALLOWED_STRING_KEYS = {"event", "story", "command", "status", "route", "action", "source_kind", "tier", "error", "saves", "step", "step_kind", "from_version", "error_class", "via", "signin", "source", "recheck", "tool"}
+ALLOWED_STRING_KEYS = {"event", "story", "command", "status", "route", "action", "source_kind", "tier", "error", "saves", "step", "step_kind", "from_version", "error_class", "via", "signin", "source", "recheck", "tool", "reason"}
+# Exact wire vocabulary from the native CLI. Never copy an arbitrary diagnostic into the log.
+HANDOVER_REASONS = frozenset("arguments registry home redaction team policy terminal handler route stream binary legacy delegate".split())
 _ID = re.compile(r"^[a-z0-9_.:-]{1,48}$")
 
 
@@ -28,6 +30,8 @@ def log_path() -> Path:
 def clean(fields: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in ((k, v.lower() if k == "error" and isinstance(v, str) else v) for k, v in fields.items()):  # an error is a lowercase class
+        if key == "reason" and (not isinstance(value, str) or value not in HANDOVER_REASONS):
+            continue
         if isinstance(value, bool) or isinstance(value, int | float) or isinstance(value, str) and key in ALLOWED_STRING_KEYS and _ID.match(value):
             out[key] = value
         # Anything else (free text, lists, dicts) is dropped on purpose.

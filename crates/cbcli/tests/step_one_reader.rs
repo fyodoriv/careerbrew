@@ -215,6 +215,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "declares the plugin lock path and checks its presence",
     ),
     (
+        "crates/career/src/profession.rs",
+        [0, 0, 0, 0, 1],
+        "reads the profile skills for the profession page",
+    ),
+    (
         "crates/career/src/strategy.rs",
         [0, 0, 0, 1, 0],
         "refuses a team plugin",
@@ -250,9 +255,14 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "allow the lock path and plugin files when checking the plan home",
     ),
     (
+        "crates/cbcli/src/steps/rust15_day_end.rs",
+        [0, 0, 0, 1, 0],
+        "allow the lock path and plugin files when checking the day-end home",
+    ),
+    (
         "crates/cbcli/src/steps/rust16.rs",
-        [2, 0, 0, 0, 2],
-        "list of known data files",
+        [2, 0, 0, 1, 2],
+        "list of known data files, and the lock file name",
     ),
     (
         "crates/cbcli/src/steps/rust20.rs",
@@ -271,7 +281,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust28a_start.rs",
-        [0, 0, 0, 0, 1],
+        [0, 0, 0, 0, 2],
         "start page checks the profile",
     ),
     (
@@ -418,6 +428,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "crates/workexec/src/gate.rs",
         [0, 0, 0, 1, 0],
         "gate checks the plugin lock",
+    ),
+    (
+        "xtask/src/bin/release-tree/words.rs",
+        [0, 0, 0, 0, 1],
+        "asks the CLI whether the data folder has a profile",
     ),
 ];
 

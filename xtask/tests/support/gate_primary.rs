@@ -59,11 +59,7 @@ const VECTORS: &[Vector] = &[
     ("uv", "run ruff check .", "python"),
     ("uv", "run --quiet pyright --version", "python"),
     ("uv", "run pyright", "python"),
-    (
-        "uv",
-        "run --quiet python -I scripts/gen-registry.py --check",
-        "python",
-    ),
+    ("cargo", "xtask gen-registry --check", "python"),
     ("uv", "run pytest -q -n 0", "python"),
     ("uv", "run careerbrew cards public-check", "python"),
     (

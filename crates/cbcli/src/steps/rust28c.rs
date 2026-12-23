@@ -41,8 +41,11 @@
 //! - `day pm-grade --record` would record a line as evidence;
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
-//! - stdout is a terminal or plugin policy grants business reading, for
-//!   `work focus` and `day pm-grade`: both can show business text;
+//! - plugin policy grants business reading, for `work focus` and
+//!   `day pm-grade`: both can show business text. On a terminal `work focus`
+//!   serves with no plugin and UTF-8 output (`rust28c_shown.rs`, #1634), and
+//!   `day pm-grade` serves the owner's view unless a team sets defaults, as
+//!   `day send` does;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
@@ -73,14 +76,21 @@ use careerbrew_day::meetings;
 use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
+use serde_json::Value;
 use std::io::Write;
 use std::path::Path;
+
+#[path = "rust28c_shown.rs"]
+mod shown;
 
 #[path = "rust28c_daylog.rs"]
 pub(super) mod daylog;
 #[path = "rust28c_daylog_web.rs"]
 mod daylog_web;
+#[path = "rust28c_inbox_web.rs"]
+mod inbox_web;
 pub use daylog_web::web_daylog;
+pub use inbox_web::web_inbox;
 #[path = "rust29g_real.rs"]
 mod real;
 
@@ -117,27 +127,29 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let hidden = hidden_view(ctx)?;
+    if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
+        return None;
+    }
+    // The owner's terminal gets `work focus` with its titles (#1634), and
+    // `day pm-grade` with the graded lines and hints.
+    let owner = ctx.terminal() && matches!(name, "work.focus" | "day.pm-grade");
+    let local_defaults = || {
+        std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present()
+    };
+    let hidden = !owner && hidden_view(ctx)?;
     // `day send` also serves the owner's view; the other two show too much.
-    let owner_view = !hidden
-        && name == "day.send"
-        && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
-        && !ctx.team_defaults_present();
-    if !hidden && !owner_view {
+    let send_owner = name == "day.send" && !hidden && local_defaults();
+    let served = match (owner, name) {
+        (true, "work.focus") => owner_view(ctx)?,
+        (true, _) => local_defaults(),
+        _ => hidden || send_owner,
+    };
+    if !served {
         return None;
     }
     let yes = name == "day.send" && args.flag("yes");
     let terms = ctx.say_terms()?;
-    let plugin_lock = ctx.root.join("plugins.lock.json");
-    if plugin_lock.is_file()
-        && careerbrew_career::promo::ladders()
-            .ok()?
-            .get("generic-swe")?["origin"]
-            .as_str()?
-            != "base"
-    {
-        return None;
-    }
+    own_ladder(ctx)?;
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
@@ -153,16 +165,17 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let focus = name == "work.focus";
     let home = home(&ctx.root, day, true, true, &|rel| {
         (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE))
+            // `init` writes these; the focus horizons read neither.
+            || (focus && (rel == "mail.yaml" || rel == "work/sources.yaml"))
             || output_terms_file(rel)
             // `day send` reads the Slack connector from this list. A source
             // in `work/sources.yaml` keeps the command on Python.
             || (name == "day.send" && rel == "work/connectors.yaml")
             // The marks of earlier posts; the check below reads them.
             || (name == "day.send" && send_marks_file(rel))
-            // A plugin may set the title or the hours (team settings): Python.
-            || (!focus
-                && !plugin_lock.exists()
-                && super::rust15::initial_list_ok(&ctx.root, rel))
+            // A plugin that may set the title or the hours (team settings)
+            // is already Python's: the check above refuses it.
+            || (!focus && super::rust15::initial_list_ok(&ctx.root, rel))
     })?;
     // Python words a connector list it cannot read.
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
@@ -180,13 +193,19 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
-        return focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms);
+        return focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner);
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
     let log = day_log(&planner, &day_plan, &parts, &home.questions);
     let tagged = grade_lines(&log.draft)?;
     match name {
         "day.pm-grade" => {
+            // The owner's view, built before the first write.
+            let graded = if owner {
+                Some(owner_grade(&log.draft)?)
+            } else {
+                None
+            };
             save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
             grade_event(ctx, &tagged);
             let recorded = if args.flag("record") {
@@ -195,7 +214,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 0
             };
             let stdout = if args.flag("json") {
-                grade_json(&tagged, recorded)
+                grade_json(&tagged, recorded, graded.as_ref())
             } else {
                 let mut out = String::from(
                     "ladder generic-swe, next level senior (for you only: never part of the sent update)\n",
@@ -203,6 +222,17 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 for (i, (_, title)) in COMPETENCIES.iter().enumerate() {
                     let n = shown(&tagged, i);
                     out.push_str(&format!("  {:<6} {title} ({n} line(s))\n", coverage(n)));
+                }
+                for hint in graded.iter().flat_map(|g| rows(g, "suggestions")) {
+                    let line = match word(hint, "line") {
+                        "" => String::new(),
+                        line => format!("\"{line}\": "),
+                    };
+                    out.push_str(&format!(
+                        "  hint {}: {line}{}\n",
+                        word(hint, "id"),
+                        word(hint, "hint")
+                    ));
                 }
                 if args.flag("record") {
                     out.push_str(&format!("recorded {recorded} tagged line(s) as evidence\n"));
@@ -227,7 +257,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let checks = careerbrew_day::pm_checks::content_checks(text);
             let unlinked = careerbrew_day::pm_checks::unlinked_refs(text);
             // The owner reads the lines behind a refusal or a check: Python words them.
-            if owner_view && (unlinked > 0 || (!yes && via == "slack" && !checks.is_empty())) {
+            if send_owner && (unlinked > 0 || (!yes && via == "slack" && !checks.is_empty())) {
                 return None;
             }
             let subject = format!("{} {day}", cfg.title);
@@ -303,7 +333,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     }
                     Err(failure) => return send_failed(ctx, failure, &terms),
                 }
-            } else if owner_view {
+            } else if send_owner {
                 let to = if cfg.slack.is_empty() {
                     "(pm_slack not set)"
                 } else {
@@ -410,6 +440,8 @@ struct Home {
     questions: Vec<String>,
     /// Today's kept study blocks: each id and its planned end.
     study_ends: Vec<(String, i64)>,
+    /// The stored title of each kept gate and study block, by id.
+    block_titles: Vec<(String, String)>,
 }
 
 /// Bookkeeping files these commands never read: the watcher's state and
@@ -425,6 +457,22 @@ const UNREAD_FILES: &[&str] = &[
     "day/suggestions.jsonl",
     "changes/snapshot.json",
 ];
+
+/// A run page or its summary as `report.write` names them: the planner
+/// reads none of them.
+fn run_page_file(rel: &str) -> bool {
+    let Some(name) = rel.strip_prefix("out/reports/") else {
+        return false;
+    };
+    let Some((stem, "html" | "json")) = name.rsplit_once('.') else {
+        return false;
+    };
+    stem == "latest"
+        || (!stem.is_empty()
+            && stem
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+}
 
 /// `day/<prefix><YYYY-MM-DD><suffix>`: another day's plan, log or shown
 /// draft.
@@ -499,6 +547,7 @@ fn home(
             },
             questions: Vec::new(),
             study_ends: Vec::new(),
+            block_titles: Vec::new(),
         });
     }
     let mut files = Vec::new();
@@ -515,14 +564,19 @@ fn home(
         // An empty lock file holds no data (`work/feed/.lock`,
         // `.settings.yaml.lock`, `day/.pm-sent-<day>.lock`, ...).
         let empty_lock = size == 0 && rel.ends_with(".lock");
-        if rel.starts_with("logs/") || empty_lock || rel == "settings.yaml" {
+        // The watcher loop's pid files hold no user data (#1498).
+        let loop_file = careerbrew_workexec::watch::is_loop_file(&rel);
+        if rel.starts_with("logs/") || empty_lock || loop_file || rel == "settings.yaml" {
             continue;
         }
         if rel == "metrics.jsonl" {
             metrics = true;
             continue;
         }
-        if UNREAD_FILES.contains(&rel.as_str()) || (wide && real::UNREAD.contains(&rel.as_str())) {
+        if UNREAD_FILES.contains(&rel.as_str())
+            || (wide && real::UNREAD.contains(&rel.as_str()))
+            || run_page_file(&rel)
+        {
             continue;
         }
         if rel == "day/inbox.json" {
@@ -567,6 +621,7 @@ fn home(
             },
             questions,
             study_ends: Vec::new(),
+            block_titles: Vec::new(),
         });
     }
     let path = root.join(format!("day/plan-{day}.json"));
@@ -579,6 +634,7 @@ fn home(
     let mut ids = Vec::new();
     let mut reasons = Vec::new();
     let mut study_ends = Vec::new();
+    let mut block_titles = Vec::new();
     for (key, value) in &pairs {
         if !matches!(key, Canon::Str(k) if k == "schedule") {
             continue;
@@ -614,6 +670,11 @@ fn home(
                 };
                 study_ends.push((task.clone(), study_end(root, end)?));
             }
+            if task.starts_with("goal:") || task.starts_with("gate:") {
+                if let Some(Canon::Str(title)) = get("title") {
+                    block_titles.push((task.clone(), title.clone()));
+                }
+            }
             ids.push(task.clone());
         }
     }
@@ -626,7 +687,18 @@ fn home(
         },
         questions,
         study_ends,
+        block_titles,
     })
+}
+
+/// A terminal with no plugin shows business text, when Python could print
+/// it there.
+fn owner_view(ctx: &Ctx) -> Option<bool> {
+    Some(
+        ctx.shows_business()?
+            && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+            && super::unowned::utf8_stdout(),
+    )
 }
 
 /// The served views hide business text and use local workflow defaults.
@@ -636,6 +708,22 @@ fn hidden_view(ctx: &Ctx) -> Option<bool> {
     }
     let policy = careerbrew_setup::plugins::effective_policy().ok()?;
     Some(!policy.get("agent_may_read_business")?.as_bool()? && !ctx.team_defaults_present())
+}
+
+/// A lock with no `plugins/` folder. Reading the plugins would create it
+/// and set the data root to 0700, so hand over before any read.
+pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
+    ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
+}
+
+/// None when a plugin replaces the `generic-swe` ladder: Python then ranks
+/// and grades with the plugin's.
+fn own_ladder(ctx: &Ctx) -> Option<()> {
+    if !ctx.plugins_present() {
+        return Some(());
+    }
+    let ladders = careerbrew_career::promo::ladders().ok()?;
+    (ladders.get("generic-swe")?["origin"].as_str()? == "base").then_some(())
 }
 
 /// These files are inputs to redaction and policy, not the planner.
@@ -661,24 +749,40 @@ pub(super) fn calendar_errors(ctx: &Ctx, errors: usize, calls: usize) {
     }
 }
 
+/// A plan built from the task list, and how its run prints.
+pub(super) struct TaskPlan {
+    pub(super) day: String,
+    pub(super) record: Canon,
+    pub(super) tasks: usize,
+    /// A terminal with no plugin prints the task titles.
+    pub(super) titles: bool,
+    /// The run writes a run page (`run_pages`, on by default).
+    pub(super) pages: bool,
+}
+
 /// A standalone plan uses the remaining time in today's work hours.
-pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
-    if !hidden_view(ctx)? {
+pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
+    let titles = ctx.shows_business()?;
+    let readable = if titles {
+        super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    } else {
+        hidden_view(ctx)?
+    };
+    if !readable {
         return None;
     }
+    own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let root = &ctx.root;
-    if store.encryption_enabled()
-        || !matches!(
-            careerbrew_projects::read_yaml(root, "settings.yaml", serde_json::Value::Null)
-                .ok()?
-                .get("run_pages"),
-            Some(serde_json::Value::Bool(false))
-        )
+    let pages = match careerbrew_projects::read_yaml(root, "settings.yaml", serde_json::Value::Null)
+        .ok()?
+        .get("run_pages")
     {
-        return None;
-    }
+        None => true,
+        Some(serde_json::Value::Bool(on)) => *on,
+        Some(_) => return None,
+    };
     let cfg = settings(&store, root, true)?;
     let today = DayPlan::new(local_now(root)?);
     let home = home(root, today.day, true, true, &|rel| {
@@ -695,8 +799,14 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     if planner.tasks.iter().any(|task| task.id.contains('\n')) && !ctx.say_terms()?.is_empty() {
         return None;
     }
-    let plan = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
-    Some((today.day.to_string(), plan, built.len()))
+    let record = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
+    Some(TaskPlan {
+        day: today.day.to_string(),
+        record,
+        tasks: built.len(),
+        titles,
+        pages,
+    })
 }
 
 /// The clock of a run. Python keeps the offset of a pin, so a pin whose
@@ -734,6 +844,7 @@ fn today_focus(
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
+    own_ladder(ctx)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let (today, home, planner, parts) = today_focus(ctx, &store, false)?;
@@ -917,8 +1028,8 @@ fn focus_writes(
     Some(())
 }
 
-/// `work focus` for a non-owner (stdout is not a terminal): `focus.build`
-/// over the native planner, then each horizon's top ref, never its title.
+/// `work focus`: `focus.build` over the native planner, then each horizon's
+/// top title and why for the owner, else its ref and never its title.
 /// Everything is computed before the first write, so a refusal leaves
 /// nothing behind.
 fn focus_tasks(
@@ -928,24 +1039,32 @@ fn focus_tasks(
     home: &Home,
     planner: &plan::Planner,
     terms: &[String],
+    owner: bool,
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
 
     let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
-    let say = |text: &str| super::say_text(text, terms);
+    let now = parts.now_task.map(|next| match next {
+        plan::NextTask::Gate { index, .. } => planner.gates(day_plan.day.0)[index].id.clone(),
+        plan::NextTask::Planned(ri) | plan::NextTask::Urgent(ri) | plan::NextTask::Fallback(ri) => {
+            id(ri)
+        }
+    });
+    let week = parts.week_first.as_ref().map(|(id, _)| id.clone());
+    let month = parts.month_first.map(id);
+    // Each line is one `say` text; `said` redacts them at the end. A legacy task
+    // id, or a gate id with a project's name, can span lines.
+    let spans = [&now, &parts.today_first, &week, &month]
+        .into_iter()
+        .flatten()
+        .any(|ref_| ref_.contains('\n'));
+    if spans && !owner && !terms.is_empty() {
+        return None;
+    }
+    let say = |text: &str| format!("{text}\n");
     let mut out = say(&format!(
         "Right now: {}",
-        parts.now_task.map_or_else(
-            || "see the web app".to_string(),
-            |next| match next {
-                plan::NextTask::Gate { index, .. } => {
-                    planner.gates(day_plan.day.0)[index].id.clone()
-                }
-                plan::NextTask::Planned(ri)
-                | plan::NextTask::Urgent(ri)
-                | plan::NextTask::Fallback(ri) => id(ri),
-            }
-        )
+        now.unwrap_or_else(|| "see the web app".to_string())
     ));
     out.push_str(&say(WHY));
     let mut horizons = 1;
@@ -964,12 +1083,12 @@ fn focus_tasks(
     );
     line(
         "This week",
-        parts.week_first.as_ref().map(|(id, _)| id.clone()),
+        week,
         "Nothing beyond today fits this week: add tasks with due dates.",
     );
     line(
         "This month",
-        parts.month_first.map(id),
+        month,
         "No task is due within 31 days or bigger than a day.",
     );
     // Python prints another line for a horizon with nothing left: refuse.
@@ -977,6 +1096,23 @@ fn focus_tasks(
     line("This quarter", Some(quarter), "");
     line("This year", Some(parts.year_first.clone()?), "");
     line("This company", Some(parts.company_first.clone()?), "");
+
+    // The owner's lines are one `say` text each, redacted whole.
+    if owner {
+        out = String::new();
+        for h in shown::horizons(&ctx.root, planner, day_plan, home, &parts)? {
+            match h.item {
+                Some((title, why)) => {
+                    out.push_str(&super::say_text(&format!("{}: {title}", h.label), terms));
+                    out.push_str(&super::say_text(&format!("  why: {why}"), terms));
+                }
+                None => {
+                    let line = format!("{}: nothing yet. {}", h.label, h.empty);
+                    out.push_str(&super::say_text(&line, terms));
+                }
+            }
+        }
+    }
 
     // No workday at all refuses, before a write.
     let reads = week_reads(planner, day_plan)?;
@@ -987,7 +1123,11 @@ fn focus_tasks(
         "work.focus",
         &[("horizons", F::I(horizons)), ("status", F::S("ok"))],
     );
-    Some(done(out, 0, true))
+    let out = done(out, 0, true);
+    if owner {
+        return Some(out);
+    }
+    super::said(out, terms, super::Said::Lines)
 }
 
 /// The calendar days `focus.build` reads after `focus_writes`: the week plan
@@ -1004,6 +1144,14 @@ fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<usize> {
 fn walk(root: &Path, dir: &Path, out: &mut Vec<String>, skip_plugins: bool) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
+        // Another writer's temp file holds no data yet, and may be gone next.
+        if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(careerbrew_vault::atomic::is_tmp_name)
+        {
+            continue;
+        }
         let meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_dir() {
             if !skip_plugins || path != root.join("plugins") {
@@ -1299,41 +1447,56 @@ fn plain(title: &str) -> String {
     }
 }
 
+/// The task fields the planner and the draft read the same way as Python.
+const PLAIN_KEYS: &[&str] = &[
+    "id",
+    "title",
+    "status",
+    "impact",
+    "urgency",
+    "estimate_h",
+    "due",
+    "competencies",
+    "source",
+    "why",
+    "added_at",
+    "done_at",
+    "actual_h",
+    "links",
+];
+
 /// Refuses (None) a task list this port could draft differently: a task
 /// with a field the planner does not read (links, a source, an impact
 /// record), or an open task whose title is not plain words.
 fn plain_tasks(root: &Path) -> Option<()> {
-    const KEYS: &[&str] = &[
-        "id",
-        "title",
-        "status",
-        "impact",
-        "urgency",
-        "estimate_h",
-        "due",
-        "competencies",
-        "source",
-        "why",
-        "added_at",
-        "done_at",
-        "actual_h",
-        "links",
-    ];
     for t in careerbrew_projects::priorities::load(root).ok()? {
         let obj = t.as_object()?;
-        if obj.keys().any(|k| !KEYS.contains(&k.as_str())) {
-            return None;
-        }
-        // A link can name a repo the PM line is labeled with.
-        match obj.get("links") {
-            None | Some(serde_json::Value::Null) => {}
-            Some(serde_json::Value::Array(items)) if items.is_empty() => {}
-            Some(_) => return None,
-        }
         let open = obj.get("status").is_none_or(|s| s.as_str() == Some("open"));
-        if open && !plain_title(obj.get("title")?.as_str()?) {
-            return None;
-        }
+        plain_task(obj, open)?;
+    }
+    Some(())
+}
+
+/// One task of `plain_tasks`; `open` when its title reaches the draft.
+fn plain_task(obj: &serde_json::Map<String, serde_json::Value>, open: bool) -> Option<()> {
+    if obj.keys().any(|k| !PLAIN_KEYS.contains(&k.as_str())) {
+        return None;
+    }
+    // A link can name a repo the PM line is labeled with.
+    match obj.get("links") {
+        None | Some(serde_json::Value::Null) => {}
+        Some(serde_json::Value::Array(items)) if items.is_empty() => {}
+        Some(_) => return None,
+    }
+    (!open || plain_title(obj.get("title")?.as_str()?)).then_some(())
+}
+
+/// None unless each of `ids` names a task the day log serves once it is open.
+pub(super) fn plain_once_open(root: &Path, ids: &[&str]) -> Option<()> {
+    let tasks = careerbrew_projects::priorities::load(root).ok()?;
+    for id in ids {
+        let task = tasks.iter().find(|task| task["id"].as_str() == Some(id))?;
+        plain_task(task.as_object()?, true)?;
     }
     Some(())
 }
@@ -1473,7 +1636,10 @@ impl SavedLog {
 
 /// See `SavedLog`.
 pub(crate) fn prepare_save(ctx: &Ctx, extra: &dyn Fn(&str) -> bool) -> Option<SavedLog> {
-    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    // `daylog.save` reads no terminal. A terminal matters only when a plugin
+    // may hold business text to show there.
+    let shown = ctx.terminal() && ctx.plugins_present();
+    if shown || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
         return None;
     }
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1504,52 +1670,108 @@ fn touch(path: &Path) -> Option<()> {
     Some(())
 }
 
-/// `day pm-grade --json` for a non-owner: line text and hints left out.
-fn grade_json(tagged: &[Vec<usize>], recorded: usize) -> String {
-    let mut out = String::from(
-        "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n",
-    );
-    for (n, dims) in tagged.iter().enumerate() {
-        out.push_str("    {\n      \"dims\": ");
-        if dims.is_empty() {
-            out.push_str("[]");
-        } else {
-            out.push_str("[\n");
-            for (k, &i) in dims.iter().enumerate() {
-                let comma = if k + 1 < dims.len() { "," } else { "" };
-                out.push_str(&format!("        \"{}\"{comma}\n", COMPETENCIES[i].0));
-            }
-            out.push_str("      ]");
-        }
-        let comma = if n + 1 < tagged.len() { "," } else { "" };
-        out.push_str(&format!("\n    }}{comma}\n"));
-    }
-    out.push_str("  ],\n  \"coverage\": [\n");
-    let n = COMPETENCIES.len();
-    for (i, (id, title)) in COMPETENCIES.iter().enumerate() {
-        let lines = shown(tagged, i);
-        out.push_str(&format!(
-            "    {{\n      \"id\": \"{id}\",\n      \"name\": \"{title}\",\n      \"coverage\": \"{}\",\n      \"line_count\": {lines}\n    }}{}\n",
-            coverage(lines),
-            if i + 1 < n { "," } else { "" }
-        ));
-    }
-    let hints: Vec<&str> = (0..n)
-        .filter(|&i| coverage(shown(tagged, i)) != "strong")
-        .map(|i| COMPETENCIES[i].0)
-        .collect();
-    if hints.is_empty() {
-        out.push_str("  ],\n  \"suggestions\": [],\n");
-    } else {
-        out.push_str("  ],\n  \"suggestions\": [\n");
-        for (k, id) in hints.iter().enumerate() {
-            let comma = if k + 1 < hints.len() { "," } else { "" };
-            out.push_str(&format!("    {{\n      \"id\": \"{id}\"\n    }}{comma}\n"));
-        }
-        out.push_str("  ],\n");
-    }
-    out.push_str(&format!("  \"recorded\": {recorded}\n}}\n"));
+/// `ladder_grade.grade` of the draft: every line's text and the hints,
+/// which only the owner sees.
+fn owner_grade(draft: &str) -> Option<Value> {
+    let lines: Vec<&str> = draft.lines().collect();
+    careerbrew_career::ladder_grade::grade(&lines, "generic-swe", "senior").ok()
+}
+
+fn rows<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map_or(&[], Vec::as_slice)
+}
+
+fn word<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key].as_str().unwrap_or("")
+}
+
+fn json_text(text: &str) -> String {
+    let mut out = String::new();
+    crate::render::py_string(text, &mut out);
     out
+}
+
+/// Encoded items as `json.dumps(indent=2)` nests a list or an object
+/// whose closing mark sits at `pad` spaces.
+fn json_block(open: char, close: char, items: &[String], pad: usize) -> String {
+    if items.is_empty() {
+        return format!("{open}{close}");
+    }
+    let inner = " ".repeat(pad + 2);
+    let body = items.join(&format!(",\n{inner}"));
+    format!("{open}\n{inner}{body}\n{}{close}", " ".repeat(pad))
+}
+
+fn json_field(key: &str, value: &str) -> String {
+    format!("\"{key}\": {value}")
+}
+
+/// `json.dumps({**g, "recorded": added}, indent=2)`; `owner` is the full
+/// grade, and without it the line texts and hints stay out.
+fn grade_json(tagged: &[Vec<usize>], recorded: usize, owner: Option<&Value>) -> String {
+    let list = |items: &[String], pad| json_block('[', ']', items, pad);
+    let object = |fields: &[String]| json_block('{', '}', fields, 4);
+    let texts = |values: &[Value], pad| {
+        let items: Vec<String> = values
+            .iter()
+            .map(|v| json_text(v.as_str().unwrap_or("")))
+            .collect();
+        list(&items, pad)
+    };
+    let lines: Vec<String> = tagged
+        .iter()
+        .enumerate()
+        .map(|(n, dims)| {
+            let ids: Vec<String> = dims.iter().map(|&i| json_text(COMPETENCIES[i].0)).collect();
+            let mut fields = Vec::new();
+            if let Some(g) = owner {
+                fields.push(json_field("line", &json_text(word(&g["lines"][n], "line"))));
+            }
+            fields.push(json_field("dims", &list(&ids, 6)));
+            object(&fields)
+        })
+        .collect();
+    let table: Vec<String> = COMPETENCIES
+        .iter()
+        .enumerate()
+        .map(|(i, (id, title))| {
+            let n = shown(tagged, i);
+            let mut fields = vec![
+                json_field("id", &json_text(id)),
+                json_field("name", &json_text(title)),
+            ];
+            if let Some(g) = owner {
+                fields.push(json_field(
+                    "lines",
+                    &texts(rows(&g["coverage"][i], "lines"), 6),
+                ));
+            }
+            fields.push(json_field("coverage", &json_text(coverage(n))));
+            if owner.is_none() {
+                fields.push(json_field("line_count", &n.to_string()));
+            }
+            object(&fields)
+        })
+        .collect();
+    let hints: Vec<String> = match owner {
+        Some(g) => rows(g, "suggestions")
+            .iter()
+            .map(|h| object(&["id", "line", "hint"].map(|k| json_field(k, &json_text(word(h, k))))))
+            .collect(),
+        None => (0..COMPETENCIES.len())
+            .filter(|&i| coverage(shown(tagged, i)) != "strong")
+            .map(|i| object(&[json_field("id", &json_text(COMPETENCIES[i].0))]))
+            .collect(),
+    };
+    let top = [
+        json_field("ladder", &json_text("generic-swe")),
+        json_field("level", &json_text("senior")),
+        json_field("lines", &list(&lines, 2)),
+        json_field("coverage", &list(&table, 2)),
+        json_field("suggestions", &list(&hints, 2)),
+        json_field("recorded", &recorded.to_string()),
+    ];
+    format!("{}\n", json_block('{', '}', &top, 0))
 }
 
 /// `urllib.parse.quote(text)`: letters, digits, `_.-~` and `/` stay; every

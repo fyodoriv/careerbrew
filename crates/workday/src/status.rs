@@ -445,7 +445,12 @@ pub fn timed_out(
         if text(field(&row, "status")) != "running" || text(field(&row, "started")) != started {
             return Ok(None);
         }
-        let attempt = row.get("attempt").and_then(Value::as_i64).unwrap_or(1);
+        // A running row that names no attempt is the first one.
+        let attempt = row
+            .get("attempt")
+            .and_then(Value::as_i64)
+            .filter(|attempt| *attempt != 0)
+            .unwrap_or(1);
         if attempt < MAX_ATTEMPTS {
             row["status"] = json!("waiting");
             row["retry"] = json!(true);

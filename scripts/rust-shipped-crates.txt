@@ -1,5 +1,5 @@
-# Rust crates that run in production. setup.sh must rebuild each one after a
-# git pull, and doctor must check that the installed binary matches a fresh
+# Rust crates that run in production. build-native.sh (setup, install and the daily
+# refresh) must rebuild each one after a git pull, and doctor must check that the installed binary matches a fresh
 # build. See docs/rust-migration.md, "Crates".
 # xtask/tests/rust_layout.rs keeps this list and that table in step.
 crates/cbcli

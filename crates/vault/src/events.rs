@@ -16,6 +16,26 @@ pub fn project_version() -> &'static str {
         .map_or("0.0.0", |value| value.trim().trim_matches('"'))
 }
 
+/// Fixed words only. Never accept a path or even an arbitrary identifier.
+pub const HANDOVER_REASONS: &[&str] = &[
+    "arguments",
+    "registry",
+    "home",
+    "redaction",
+    "team",
+    "policy",
+    "terminal",
+    "handler",
+    "route",
+    "stream",
+    "binary",
+    "legacy",
+    "delegate",
+    "webroute",
+    "webguard",
+    "unmapped",
+];
+
 const ALLOWED_STRING_KEYS: &[&str] = &[
     "event",
     "story",
@@ -85,6 +105,9 @@ pub fn clean(fields: &Canon) -> Result<Canon, StoreError> {
             value.clone()
         };
         let keep = match &value {
+            _ if key == "reason" => {
+                matches!(&value, Canon::Str(s) if HANDOVER_REASONS.contains(&s.as_str()))
+            }
             Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) => true,
             Canon::Str(value) => ALLOWED_STRING_KEYS.contains(&key.as_str()) && identifier(value),
             _ => false,

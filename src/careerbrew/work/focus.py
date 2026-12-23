@@ -48,6 +48,8 @@ def _task_why(t: dict[str, Any], pos: dict[str, int], total: int) -> str:
     bonus = f" + promotion bonus {p['bonus']:g} for {', '.join(t.get('competencies', []))}" if p["bonus"] else ""
     if p.get("project_bonus"):
         bonus += f" + project bonus {p['project_bonus']:g} for {p['project']} (priority {p['project_rank']} of {p['projects']})"
+    if p.get("growth_bonus"):
+        bonus += f" + growth bonus {p['growth_bonus']:g} for {p['growth_area']}"
     return f"score {t['score']} = (impact {p['impact']:g} + {u}{bonus}) / sqrt({p['size_h']:g}h); rank {pos[t['id']]} of {total} open tasks by value per hour"
 
 

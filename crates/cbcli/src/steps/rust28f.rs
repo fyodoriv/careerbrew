@@ -16,8 +16,8 @@
 //!   tutor modules, which stay Python. With neither, every clock is empty and
 //!   both practice numbers are 0.
 //! - plans with owner drill or funnel settings, and the funnel comparison metric;
-//! - every error path (a bad date or number, a cap under the plan's week),
-//!   a corporate machine, and any value Python would read or print in a way
+//! - a bad date or number, a cap under the plan's week,
+//!   and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
 //!   parses, a non-ASCII company, a float outside the plain `repr` range).
 //! - `jobs hours` for a day before a set start (a note says no total counts
@@ -247,7 +247,10 @@ const PHASES: &[(i64, i64, &str, &str, &[Block])] = &[
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !personal(ctx) || (name == "jobs.plan" && ctx.team_defaults_present()) {
+    if super::rust19::corporate(ctx)? {
+        return super::rust19::role_error(ctx, name);
+    }
+    if name == "jobs.plan" && ctx.team_defaults_present() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -264,12 +267,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "jobs.plan" => plan(args, ctx, &io, &terms),
         _ => None,
     }
-}
-
-/// `machine.guard("jobs")` passes (as `rust19::personal`).
-fn personal(ctx: &Ctx) -> bool {
-    read_map_yaml(&ctx.root.join("machine.yaml")).is_some()
-        && careerbrew_setup::machine::role().is_ok_and(|role| role != "corporate")
 }
 
 // ---------- values: JSON and Python number spellings ----------

@@ -61,6 +61,7 @@ pub struct Sources<'a> {
     pub linked: &'a BTreeSet<String>,
     /// `projects.task_projects()`.
     pub of: &'a Map<String, Value>,
+    pub housekeeping: &'a [String],
     pub questions: &'a [String],
     pub advice: &'a [String],
     pub zone: chrono_tz::Tz,
@@ -310,7 +311,7 @@ pub fn build(sources: &Sources) -> Result<Value> {
         "blockers": blockers,
         "risks": risks,
         // Homes with a project source to check stay in Python.
-        "housekeeping": [],
+        "housekeeping": sources.housekeeping,
         "questions": sources.questions,
         "advice": sources.advice,
         "details": {

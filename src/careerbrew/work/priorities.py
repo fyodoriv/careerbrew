@@ -212,7 +212,10 @@ def rank(gap_priorities: dict[str, float], today: date | None = None) -> list[di
     from . import ladder_grade  # local: ladder_grade imports promo, which reads evidence
 
     lid = ladder_grade.target()[0]
-    out = []
+    from . import growth  # local: growth imports this module
+
+    pushed = growth.push(today, load())
+    out, refs = [], []
     for t in load():
         if not is_open(t):
             continue
@@ -226,16 +229,23 @@ def rank(gap_priorities: dict[str, float], today: date | None = None) -> list[di
             due_days = days
             if days is not None and days <= 2:
                 urgency += 3
-        dims = t.get("competencies") or ladder_grade.dims_of(str(t.get("title", "")), lid)  # untagged tasks: the ladder reads the title (issue #216)
+        tags = [c for c in t.get("competencies") or [] if not (pushed and str(c).startswith("ai-"))]  # while a goal pushes, an ai-* tag names an AI area, not a ladder dimension (US-133)
+        dims = tags or ladder_grade.dims_of(str(t.get("title", "")), lid)  # untagged tasks: the ladder reads the title (issue #216)
         bonus = 3 * max((gap_priorities.get(c, 0.0) for c in dims), default=0.0) / top
         impact, size = _num(t.get("impact", 3), 3.0), max(0.25, estimate(t))
         pp = project_priority.of_task(t, linked, ranked_projects)
         pbonus = project_priority.bonus(pp["rank"], len(ranked_projects)) if pp else 0.0
-        s = (impact + urgency + bonus + pbonus) / math.sqrt(size)
+        area = growth.area_of(t, pushed[1]) if pushed else None
+        gbonus = pushed[0] if pushed and area else 0.0
+        s = (impact + urgency + bonus + pbonus + gbonus) / math.sqrt(size)
         # The exact numbers behind the score, so a dashboard can explain it truthfully.
         parts = {"impact": impact, "urgency": urgency, "due_days": due_days, "bonus": round(bonus, 2), "size_h": size, "ladder_dims": dims}
         parts |= {"project": pp["name"] if pp else None, "project_rank": pp["rank"] if pp else None, "projects": len(ranked_projects), "project_bonus": pbonus}
+        if area:
+            parts |= {"growth_bonus": gbonus, "growth_area": area}
+        refs.append(round((impact + urgency + 3 * max((gap_priorities.get(c, 0.0) for c in t.get("competencies") or dims), default=0.0) / top + pbonus) / math.sqrt(size), 2))  # the score with the goal off
         out.append({**t, "score": round(s, 2), "promo_bonus": round(bonus, 2), "parts": parts})
+    growth.cap(list(zip(refs, out, strict=True)))
     return sorted(out, key=lambda t: (-t["score"], t["id"]))
 
 

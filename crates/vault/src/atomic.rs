@@ -40,6 +40,21 @@ pub fn tmp_for(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.{}.{}.tmp", std::process::id(), tag()))
 }
 
+/// True for a name `tmp_for` gives: a write still in progress, not data.
+pub fn is_tmp_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".tmp")) else {
+        return false;
+    };
+    let mut parts = rest.rsplitn(3, '.');
+    let tag = parts.next().unwrap_or_default();
+    let pid = parts.next().unwrap_or_default();
+    tag.len() == 8
+        && tag.bytes().all(|b| b.is_ascii_hexdigit())
+        && !pid.is_empty()
+        && pid.bytes().all(|b| b.is_ascii_digit())
+        && parts.next().is_some_and(|file| !file.is_empty())
+}
+
 /// Observable boundaries in one atomic write. Only the synthetic crash
 /// transport supplies a hook; production-shaped writes pass a no-op.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
