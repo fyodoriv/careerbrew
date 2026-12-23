@@ -572,6 +572,23 @@ impl Plan {
         Ok(())
     }
 
+    /// Save the selection and its new snapshot as a pair.
+    pub fn save_with_choice(
+        &self,
+        root: &Path,
+        vault: &Context,
+        file: &Path,
+        picks: Pairs,
+    ) -> Result<(), StoreError> {
+        for dir in ["jobs", "out", "tutor"] {
+            std::fs::create_dir_all(root.join(dir))?;
+        }
+        vault.store().write_json_pair(
+            (file, &Canon::Map(picks)),
+            (&root.join("jobs/strategy.json"), &self.stored),
+        )
+    }
+
     /// The second output, `out/strategy.md`.
     pub fn save_page(&self, root: &Path) -> std::io::Result<()> {
         std::fs::write(root.join("out/strategy.md"), &self.markdown)

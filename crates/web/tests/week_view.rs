@@ -35,6 +35,10 @@ const EXTRA: &[&str] = &[
     "/api/week?days=14",
     "/api/week?days=99&x=1",
     "/api/week?days=-3",
+    "/api/week?days=%35",
+    "/api/week?days=+5",
+    "/api/week?%64ays=1_0",
+    "/api/week?days=9223372036854775808",
 ];
 
 const HOURS: &str = "timezone: America/Toronto\nwork_start: '09:00'\nwork_end: '17:00'\n";
@@ -133,7 +137,7 @@ fn kept(task: &str, reason: &str) -> String {
 /// Working hours from midnight, so a pin half an hour in is before a change.
 const MIDNIGHT: &str = "timezone: America/Toronto\nwork_start: '00:00'\nwork_end: '05:00'\n\
                         work_days: [0, 1, 2, 3, 4, 5, 6]\n";
-/// A calendar source that only Python reads.
+/// An Outlook source using a synthetic token reference.
 const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
 /// A goal whose block, in `NIGHT` hours, starts at the doubled 01:00.
 const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topics: [graphs], \
@@ -234,7 +238,19 @@ fn cases() -> Vec<Case> {
         // A link with a user, a port, a query and an upper-case scheme has
         // Python's short label.
         case("link-port", Same).file("work/tasks.yaml", tasks + linked),
-        // Calendar sources that only Python reads.
+        case("outlook-recorded", Same)
+            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n"))
+            .file(
+                "http/graph.microsoft.com/v1.0_me_calendarView.json",
+                r#"{"value":[{"id":"test-event","subject":"Synthetic calendar review",
+                    "start":{"dateTime":"2026-11-20T14:30:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:00:00.0000000"},"showAs":"busy"},
+                    {"id":"test-free","subject":"Synthetic free time",
+                    "start":{"dateTime":"2026-11-20T15:00:00.0000000"},
+                    "end":{"dateTime":"2026-11-20T15:30:00.0000000"},"showAs":"free"}]}"#,
+            )
+            .env("SYNTHETIC_OUTLOOK", "synthetic"),
+        // A source with no token value still hands over for Python's error.
         case("outlook-source", Python)
             .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n")),
         case("outlook-connector", Python).file(
@@ -304,8 +320,8 @@ fn cases() -> Vec<Case> {
             .file("work/tasks.yaml", "tasks: []\n")
             .file("work/projects.yaml", "projects: {}\n")
             .file("goals.yaml", NO_GOAL),
-        // The day's results can ask for a note: Python's.
-        case("now-results", NowPython)
+        // The day's results can ask for a review note.
+        case("now-results", Same)
             .file("work/tasks.yaml", "tasks: []\n")
             .file("work/projects.yaml", "projects: {}\n")
             .file("goals.yaml", NO_GOAL)
@@ -372,6 +388,7 @@ fn vars(case: &Case, top: &Path) -> Vec<(&'static str, String)> {
         ("HOME", at("home")),
         ("CAREERBREW_HOME", at("data")),
         ("CAREERBREW_KEY_FILE", at("absent")),
+        ("CAREERBREW_HTTP_FIXTURES", at("data/http")),
         ("CAREERBREW_NOW", case.pin.to_owned()),
         ("CAREERBREW_EVENTS", "off".to_owned()),
         ("TZ", "UTC".to_owned()),
@@ -415,6 +432,7 @@ for path in sys.argv[1:]:
 fn front(vars: &[(&str, String)]) -> State {
     std::env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
     std::env::remove_var("CAREERBREW_NATIVE_REPO");
+    std::env::remove_var("SYNTHETIC_OUTLOOK");
     for (key, value) in vars {
         std::env::set_var(key, value);
     }
@@ -701,12 +719,12 @@ fn today_cases() -> Vec<Case> {
         quiet(case("sources", Same))
             .file("settings.yaml", sources)
             .file(DAY, format!("{shipped}{note}")),
-        quiet(case("open-ask", Python)).file("work/feed/events.jsonl", ask),
+        quiet(case("open-ask", Same)).file("work/feed/events.jsonl", ask),
         // An agent's review marks an ask that the triage did not.
-        quiet(case("reviewed-ask", Python)).file("work/feed/events.jsonl", reviewed),
+        quiet(case("reviewed-ask", Same)).file("work/feed/events.jsonl", reviewed),
         // 65 minutes leave 52 to plan: the hour is outside the plan and still
         // fits the free time.
-        quiet(case("outside-plan", Python).pin("2026-11-20T15:55"))
+        quiet(case("outside-plan", Same).pin("2026-11-20T15:55"))
             .file("work/tasks.yaml", hour)
             .file("metrics.jsonl", ""),
         quiet(case("odd-result", Python)).file(DAY, "[1]\n"),
@@ -715,7 +733,7 @@ fn today_cases() -> Vec<Case> {
 
 /// A hand-over of today leaves the saved plan and the event log as they were.
 fn today_hand_overs_write_nothing() {
-    let kept = ["open-ask", "reviewed-ask", "outside-plan"];
+    let kept = ["odd-result"];
     let cases: Vec<Case> = today_cases()
         .into_iter()
         .filter(|case| kept.contains(&case.name))
@@ -746,60 +764,12 @@ const ASK: &str = "{\"id\": \"e1\", \"source\": \"github\", \"kind\": \"review_r
                    \"actor\": \"teammate\", \"triage\": \"act\", \
                    \"url\": \"https://github.example.com/o/r/pull/1\"}\n";
 
-/// Every folder and file of a home, with each file's bytes; `logs/` is read
-/// apart, by `plan_rows`.
-fn tree(root: &Path, dir: &Path, out: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
-    for entry in fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.strip_prefix(root).unwrap().to_owned();
-        if name == Path::new("logs") {
-            continue;
-        }
-        if path.is_dir() {
-            out.insert(name, Vec::new());
-            tree(root, &path, out);
-        } else {
-            out.insert(name, fs::read(&path).unwrap());
-        }
-    }
-}
-
-/// A fresh home where no task fits and a review is asked: Python recommends
-/// it. The whole Dashboard, asked first, and then `now`, go to Python before
-/// they keep a plan, log a row or make a folder. The ask lives in
-/// `work/feed/`, so `work/` is there and must not gain anything.
-fn an_open_ask_is_forwarded() {
-    let fresh = case("now-open-ask", Want::NowPython).bare();
-    let asked_case = case("now-open-ask", Want::NowPython)
+/// The full Dashboard and its Right now block use a current open ask.
+fn an_open_ask_stays_native() {
+    let asked_case = case("now-open-ask", Want::Same)
         .bare()
         .file("work/feed/events.jsonl", ASK);
-    let dir = tempfile::tempdir().unwrap();
-    let [ours, theirs, control] = ["native", "python", "control"].map(|n| dir.path().join(n));
-    make(&asked_case, &ours);
-    make(&asked_case, &theirs);
-    make(&fresh, &control);
-    let want = python(VIEWS, &vars(&asked_case, &theirs), &["/api/focus/now"]);
-    assert!(want[0].contains("Synthetic review"), "{want:?}");
-
-    // Without the ask the same home answers, so the ask is why it hands over.
-    let state = front(&vars(&fresh, &control));
-    assert!(get(&state, "/api/focus").is_some());
-
-    let mut env = vars(&asked_case, &ours);
-    env.retain(|(key, _)| *key != "CAREERBREW_EVENTS");
-    std::env::remove_var("CAREERBREW_EVENTS");
-    let state = front(&env);
-    let data = ours.join("data");
-    let mut before = std::collections::BTreeMap::new();
-    tree(&data, &data, &mut before);
-    for path in ["/api/focus", "/api/focus/now"] {
-        assert_eq!(get(&state, path), None, "{path}");
-        assert!(!data.join(PLAN_FILE).exists(), "{path}: a plan was kept");
-        assert_eq!(plan_rows(&data), 0, "{path}");
-        let mut after = std::collections::BTreeMap::new();
-        tree(&data, &data, &mut after);
-        assert_eq!(after, before, "{path}");
-    }
+    check(&asked_case, &["/api/focus", "/api/focus/now"]);
 }
 
 /// One test: the views read the data folder from the process environment.
@@ -813,13 +783,7 @@ fn the_planner_views_answer_as_python_or_hand_over() {
             let dir = tempfile::tempdir().unwrap();
             make(&case, dir.path());
             let state = front(&vars(&case, dir.path()));
-            for path in [
-                "/api/week?days=x",
-                "/api/week?days=%35",
-                "/api/week?days=+5",
-            ] {
-                assert_eq!(get(&state, path), None, "{path}");
-            }
+            assert_eq!(get(&state, "/api/week?days=x"), None);
         }
         check(&case, &paths);
     }
@@ -828,5 +792,5 @@ fn the_planner_views_answer_as_python_or_hand_over() {
     }
     day_plan_rows_match_python();
     today_hand_overs_write_nothing();
-    an_open_ask_is_forwarded();
+    an_open_ask_stays_native();
 }

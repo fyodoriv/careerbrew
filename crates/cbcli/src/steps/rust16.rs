@@ -671,6 +671,7 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
         crate::render::py_string(name, out);
         out.push_str(": ");
     }
+    let public = careerbrew_workday::questions::public(q);
     out.push('{');
     let mut first = true;
     for name in [
@@ -683,26 +684,14 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
         "closed",
         "closedAt",
         "age",
+        "recheck",
+        "options",
     ] {
-        if let Some(value) = q.get(name) {
+        if let Some(value) = public.get(name) {
             key(name, &mut first, out);
-            match value.as_str() {
-                Some(text) if name == "source" && text.starts_with("plugin:") => {
-                    crate::render::py_string("plugin", out)
-                }
-                _ => py_json(value, out)?,
-            }
+            py_json(value, out)?;
         }
     }
-    key("recheck", &mut first, out);
-    let recheck = q.get("recheck").and_then(Value::as_str).unwrap_or("");
-    crate::render::py_string(&careerbrew_workday::questions::kind(recheck), out);
-    key("options", &mut first, out);
-    let options = q
-        .get("options")
-        .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    out.push_str(&options.to_string());
     out.push('}');
     Some(())
 }
@@ -713,19 +702,18 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
-    if args.flag("all") {
-        return None;
-    }
+    let include_closed = args.flag("all");
     let root = ctx.root.as_path();
     pin_clock(root)?;
     checked_days(root)?;
     let rows =
-        careerbrew_workday::questions::open_records(root, careerbrew_workday::today()).ok()?;
+        careerbrew_workday::questions::listed(root, careerbrew_workday::today(), include_closed)
+            .ok()?;
     let mut stdout = String::new();
-    // The full JSON keeps each record's stored key order; only the empty
-    // list is served.
     if args.flag("json") && show && !rows.is_empty() {
-        return None;
+        return include_closed
+            .then(|| question_history_json(root, &rows))
+            .flatten();
     }
     if args.flag("json") {
         stdout.push_str("{\"questions\": [");
@@ -755,13 +743,71 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             stdout.push_str("  (text hidden)");
         }
+        if careerbrew_projects::truthy(q.get("closed")) {
+            stdout.push_str(" [closed]");
+        }
         stdout.push('\n');
     }
-    stdout.push_str(&format!("questions: {} open", rows.len()));
-    if !rows.is_empty() {
+    let count = if include_closed { "total" } else { "open" };
+    stdout.push_str(&format!("questions: {} {count}", rows.len()));
+    if !include_closed && !rows.is_empty() {
         stdout.push_str("; before the batched ask: careerbrew day question recheck");
     }
     stdout.push('\n');
+    Some(out(stdout, 0))
+}
+
+/// The owner's JSON keeps the persisted field order, then adds the day and age.
+fn question_history_json(root: &Path, rows: &[Value]) -> Option<Outcome> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let mut days = std::collections::BTreeMap::new();
+    let mut stdout = String::from("{\"questions\": [");
+    for (index, row) in rows.iter().enumerate() {
+        let day = row.get("day")?.as_str()?;
+        let saved = match days.entry(day) {
+            std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+            std::collections::btree_map::Entry::Vacant(entry) => entry.insert(
+                store
+                    .read_json(
+                        &root.join(format!("day/work-{day}.json")),
+                        Canon::Null,
+                        true,
+                    )
+                    .ok()?,
+            ),
+        };
+        let Canon::List(questions) = get(saved, "questions")? else {
+            return None;
+        };
+        let id = Canon::Str(row.get("id")?.as_str()?.to_owned());
+        let Canon::Map(mut record) = questions
+            .iter()
+            .rev()
+            .find(|q| get(q, "id") == Some(&id))?
+            .clone()
+        else {
+            return None;
+        };
+        for field in ["day", "age"] {
+            let key = ckey(field);
+            let value = ckey(row.get(field)?.as_str()?);
+            if let Some((_, prior)) = record.iter_mut().find(|(prior, _)| *prior == key) {
+                *prior = value;
+            } else {
+                record.push((key, value));
+            }
+        }
+        let record = Canon::Map(record);
+        if !plain_canon(&record) || careerbrew_setup::value::from_canon(&record) != *row {
+            return None;
+        }
+        if index != 0 {
+            stdout.push_str(", ");
+        }
+        canon_json(&record, &mut stdout)?;
+    }
+    stdout.push_str("]}\n");
     Some(out(stdout, 0))
 }
 
@@ -800,20 +846,28 @@ pub(super) fn question_text(q: &Value) -> Option<String> {
 }
 
 fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("already_done") {
-        return None;
-    }
+    let reason = if args.flag("already_done") {
+        "already done"
+    } else {
+        "answered"
+    };
     let ident = args.text("id")?;
     let root = ctx.root.as_path();
     pin_clock(root)?;
     checked_days(root)?;
     let day = careerbrew_workday::today();
-    match careerbrew_workday::questions::close(root, ident, "answered", day, None) {
+    match careerbrew_workday::questions::close(root, ident, reason, day, None) {
         Ok(true) => Some(out(format!("question {ident} closed\n"), 0)),
         Ok(false) => Some(fail(
             &format!("no open question {ident} (see: careerbrew day question list)"),
             "US-104",
         )),
+        Err(error) if error.class == careerbrew_workday::questions::CLOSE_EVENT_ERROR => {
+            Some(fail(
+                "question closed, but the event log could not be written",
+                "US-104",
+            ))
+        }
         Err(_) => None,
     }
 }

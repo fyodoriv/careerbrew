@@ -85,6 +85,20 @@ impl Transport {
         }
     }
 
+    /// Fetch a non-JSON response through the same host and redirect checks.
+    pub fn get_bytes(&self, url: &str, allowed: Option<&[String]>) -> Result<Vec<u8>> {
+        match self {
+            Self::Recorded(root) => http::get_bytes(root, url, allowed),
+            Self::Network { deadline } => {
+                let (code, reason, body) = request(url, &[], None, *deadline, allowed)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(body)
+            }
+        }
+    }
+
     /// True when a proxy applies to this host, so this client would refuse
     /// it. A command checks this first and leaves such a run to Python.
     pub fn proxied(&self, host: &str) -> bool {
@@ -536,9 +550,19 @@ fn shell_quote(value: &str) -> String {
 
 /// Save a token in the Keychain. `security -i` reads the command from stdin,
 /// so the token never appears in an argument list.
-fn store_keychain(service: &str, value: &str) -> Result<()> {
+pub fn store_keychain(service: &str, value: &str) -> Result<()> {
     check_backend("keychain")?;
     let user = user()?;
+    // The interactive security process accepts one command per line.
+    if [service, &user, value]
+        .iter()
+        .any(|text| text.contains(['\n', '\r', '\0']))
+    {
+        return Err(SourceError::new(
+            "SecretError",
+            "Keychain input must fit on one line",
+        ));
+    }
     let line = [
         "add-generic-password",
         "-U",

@@ -223,6 +223,7 @@ dependencies = [
  "libc",
  "proc-macro2",
  "regex",
+ "rpassword",
  "serde_json",
  "syn 2.0.119",
  "tempfile",
@@ -573,7 +574,9 @@ dependencies = [
  "careerbrew-career",
  "careerbrew-day",
  "careerbrew-exercises",
+ "careerbrew-feed",
  "careerbrew-learn",
+ "careerbrew-live",
  "careerbrew-memory",
  "careerbrew-policy",
  "careerbrew-projects",
@@ -597,6 +600,7 @@ dependencies = [
  "sha2",
  "shlex",
  "tempfile",
+ "url",
 ]
 
 [[package]]
@@ -2136,6 +2140,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpassword"
+version = "7.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa2c5d9304b618df61ff17f3d3485c6e1854a3d94902a49abbb8d43dfbe0464"
+dependencies = [
+ "libc",
+ "rtoolbox",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "rrule"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2146,6 +2161,16 @@ dependencies = [
  "log",
  "regex",
  "thiserror",
+]
+
+[[package]]
+name = "rtoolbox"
+version = "0.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7166875aabc88ac462caab8975ae8ff94c01b918f155865ff1f86a654333a7b3"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

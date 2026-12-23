@@ -106,6 +106,22 @@ const QUESTIONS_SEALED: Setup = Setup {
     ],
 };
 
+const QUESTION_HISTORY: Setup = Setup {
+    id: "question-history",
+    cli: &[&["day", "question", "recheck"]],
+    files: &[
+        (".plaintext", ""),
+        ("day/work-2026-11-20.json", QUESTIONS_TODAY),
+        (
+            "day/work-2026-11-17.json",
+            concat!(
+                r#"{"questions":[{"id":"q-bbbb2222","step":"review","text":"Old synthetic duplicate","createdAt":"2026-11-17T07:00:00+00:00"},"#,
+                r#"{"id":"q-recheck","step":"review","text":"Synthetic closed check","recheck":"/usr/bin/false"}]}"#,
+            ),
+        ),
+    ],
+};
+
 const REDACTION: Setup = Setup {
     id: "redaction-input",
     cli: &[],
@@ -212,15 +228,23 @@ fn day_wrap_refuses_what_it_cannot_match() {
 fn day_question_list_matches_python() {
     strict(NOW);
     let label = "day.question.list";
-    for setup in [&PLAIN, &QUESTIONS, &QUESTIONS_SEALED] {
+    for setup in [&PLAIN, &QUESTIONS, &QUESTIONS_SEALED, &QUESTION_HISTORY] {
         let home = prepare_setup(setup);
         for args in [
             &["day", "question", "list"][..],
             &["day", "question", "list", "--json"],
+            &["day", "question", "list", "--all"],
+            &["day", "question", "list", "--all", "--json"],
         ] {
             assert_same(&home, args, true, &format!("{label} in {}", setup.id));
         }
     }
+    let home = prepare_setup(&QUESTION_HISTORY);
+    assert_same_tty(
+        &home,
+        &["day", "question", "list", "--all", "--json"],
+        label,
+    );
 }
 
 #[test]
@@ -254,6 +278,12 @@ fn day_question_close_matches_python() {
     let home = prepare_setup(&QUESTIONS);
     for id in ["q-aaaa1111", "q-cccc3333", "q-bbbb2222", "q-missing"] {
         assert_same(&home, &["day", "question", "close", id], true, label);
+        assert_same(
+            &home,
+            &["day", "question", "close", id, "--already-done"],
+            true,
+            label,
+        );
     }
     assert_same(
         &prepare_setup(&PLAIN),
@@ -277,6 +307,25 @@ fn day_question_close_refuses_what_it_cannot_match() {
         &["day", "question", "close", "q-aaaa1111"],
         label,
     );
+}
+
+#[test]
+fn question_close_reports_event_failure_after_saving() {
+    strict(NOW);
+    let home = prepare_setup(&QUESTIONS);
+    restore(&home);
+    std::fs::create_dir_all(home.data.join("logs/events.jsonl")).unwrap();
+    let args = &["day", "question", "close", "q-aaaa1111", "--already-done"];
+    let out = observe_current(&home, args, &Side::Console);
+    assert_eq!(out.code, Some(2), "{out:?}");
+    assert!(
+        out.stdout
+            .contains("question closed, but the event log could not be written"),
+        "{out:?}"
+    );
+    let file = std::fs::read_to_string(home.data.join("day/work-2026-11-20.json")).unwrap();
+    let record: serde_json::Value = serde_json::from_str(&file).unwrap();
+    assert_eq!(record["questions"][0]["closed"], "already done");
 }
 
 /// Negative control: the comparison sees a real difference. Closing an open
@@ -3311,10 +3360,9 @@ fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
     }
 }
 
-/// A plugin's policy decides what shows, so a terminal with any plugin
-/// refuses each of the terminal reads (#1420).
+/// A plugin still limits the terminal reads without native policy support.
 #[test]
-fn terminal_reads_refuse_with_a_plugin() {
+fn terminal_reads_follow_plugin_support() {
     strict(NOW);
     let plugin = prepare_setup(&Setup {
         id: "tty-reads-plugin",
@@ -3323,8 +3371,6 @@ fn terminal_reads_refuse_with_a_plugin() {
     });
     for args in [
         &["draft", "show", "chat:a1"][..],
-        &["work", "claim", "list"],
-        &["work", "agent", "show"],
         &["work", "team", "list"],
         &["day", "question", "list"],
         &["day", "history"],
@@ -3333,6 +3379,9 @@ fn terminal_reads_refuse_with_a_plugin() {
         &["data", "show", "work/team.yaml"],
     ] {
         assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+    }
+    for args in [&["work", "claim", "list"][..], &["work", "agent", "show"]] {
+        assert_same_tty(&plugin, args, "plugin terminal work record");
     }
 }
 

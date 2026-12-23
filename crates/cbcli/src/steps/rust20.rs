@@ -1668,25 +1668,35 @@ fn clock_ok(files: &Files) -> Option<()> {
 
 /// A value `json.dumps` writes the way `dump` does: text, whole numbers,
 /// booleans, null, and lists and text-keyed maps of them.
-fn dumpable(value: &Canon) -> bool {
+fn dumpable(value: &Canon, floats: bool) -> bool {
     match value {
         // `render::py_string` escapes DEL, which `json.dumps` keeps.
         Canon::Str(text) => !text.contains('\u{7f}'),
         Canon::Null | Canon::Bool(_) | Canon::Int(_) => true,
-        Canon::List(items) => items.iter().all(dumpable),
+        Canon::List(items) => items.iter().all(|item| dumpable(item, floats)),
         Canon::Map(pairs) => {
             plain_map(value)
                 && pairs.iter().all(|(key, item)| {
-                    matches!(key, Canon::Str(key) if !key.contains('\u{7f}')) && dumpable(item)
+                    matches!(key, Canon::Str(key) if !key.contains('\u{7f}'))
+                        && dumpable(item, floats)
                 })
         }
-        Canon::Float(_) | Canon::Date(_) | Canon::DateTime(_) => false,
+        Canon::Float(value) => floats && value.is_finite(),
+        Canon::Date(_) | Canon::DateTime(_) => false,
     }
 }
 
 /// Preserve insertion order and the ASCII escaping of Python's default encoder.
 pub(super) fn indented_json(value: &Canon) -> Option<String> {
-    if !dumpable(value) {
+    checked_indented_json(value, false)
+}
+
+pub(super) fn indented_json_with_finite_floats(value: &Canon) -> Option<String> {
+    checked_indented_json(value, true)
+}
+
+fn checked_indented_json(value: &Canon, floats: bool) -> Option<String> {
+    if !dumpable(value, floats) {
         return None;
     }
     let mut json = String::new();
@@ -1729,7 +1739,10 @@ fn dump(value: &Canon, level: usize, out: &mut String) {
             out.push_str(&pad(level));
             out.push('}');
         }
-        Canon::Float(_) | Canon::Date(_) | Canon::DateTime(_) => {}
+        Canon::Float(value) => {
+            out.push_str(&careerbrew_vault::json_yaml::python_json_float(*value))
+        }
+        Canon::Date(_) | Canon::DateTime(_) => {}
     }
 }
 

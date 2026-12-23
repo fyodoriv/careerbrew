@@ -8059,7 +8059,7 @@ connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
 route of this group.
 
 **rust-29j, more Work and Dashboard routes (2026-12-03, #452):** the native
-web front answers two more GET routes and two POST route groups without
+web front originally added two more GET routes and two POST route groups without
 Python (`crates/web/src/work_rest.rs`): `/api/feed/asks` while the work feed
 holds no events (with `X-Careerbrew-Cache: miss`, any `limit` query),
 `/api/indie` while no bet is live and no goal file is set (empty totals, the
@@ -8074,10 +8074,15 @@ falls in a clock change, and a record shape Python would read another way.
 Cases: `feed-asks-*`, `indie-*`, `promises-close-*` and
 `notifications-act-*` in `tests/fixtures/web/rust25-cases.json`, checked with
 no Python at all in
-`test_work_rest_answers_and_writes_like_python_with_no_python_at_all`. Still
-answered by the Python handler: `/api/work`, `/api/review`,
+`test_work_rest_answers_and_writes_like_python_with_no_python_at_all`. At that
+point the Python handler still answered: `/api/work`, `/api/review`,
 `/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
 live bet or a goal.
+
+**Indie income goal (#1831):** When no bet is live, Rust reads the saved
+goal and groups recorded income by month. The dashboard shows percentages
+for the last two complete months and the count of months with records.
+It keeps the income amounts in local storage.
 
 **Standup view (#1280):** the native web front answers `GET /api/standup`
 (`crates/web/src/standup_view.rs`). The settings, window and stored inputs
@@ -11772,12 +11777,15 @@ The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
 
 A request goes to Python, before anything is sent, when:
 
-- a plugin is installed, a project is ranked, or `work/projects.yaml` exists;
 - the text names a PR or ticket with no link, so Python words the refusal;
 - a proxy or a host policy applies to `slack.com`, or the token does not resolve;
 - a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
 - a source or connector list does not read as Python reads it.
 
+Draft and send check ticket links using the effective ranked project setting.
+Send checks the saved project data and uses the first Slack source in the
+shared inventory, including installed plugin sources. It checks the page's
+destination against current settings before it resolves a token.
 After the send call nothing forwards, so one request is never posted by both servers.
 The guards of `send_pm` are ported.
 A request that names no destination is refused, and so is a destination that changed.
@@ -12612,3 +12620,74 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 - **Success**: 0 differences from Python in 7 forms, piped and on a terminal.
 - **Pivot**: if 1 or more form still differs after 2 fix rounds, that form stays not ported yet, with the reason named.
 - **Anchor**: census `config/python-need.csv`.
+
+## Team settings and terminal secrets (#1834)
+
+- **Hypothesis**: Team time zones, structured settings and an interactive secret prompt can run through the native CLI with the same attention and privacy controls.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-settings -f part=native-cli` on synthetic team files and a fake Keychain process attached to a test terminal.
+- **Success**: 0 differences in supported settings and 0 occurrences of the synthetic secret in command arguments or command output.
+- **Pivot**: At 1 changed settings effect or 1 exposed secret, keep the affected input class open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+Team defaults and direct settings writes use the native IANA time zone validator.
+The settings table shows nested values and uses UTF-8 for international text when the caller supports it.
+The terminal secret prompt reads from the controlling terminal with echo off.
+It sends the value to the Keychain tool through stdin without including the value in arguments or output.
+
+
+### Used day views (#1831)
+
+Saved day-log links decode before date validation. Calendar dates and ISO week
+dates select the same canonical filename as Python while preserving the input
+label in the response. Overview validates installed manifests and returns the
+lock's name, version and base plugin fields. Inbox uses the same plugin source
+inventory as the work feed and resolves inherited project ranks.
+
+The day-log rebuild accepts expired inbox suggestions and skips them when
+collecting open questions. The web reopen action uses the shared locked inbox
+decision, writes the keep flag, clears expiry fields and rebuilds the log.
+Before saving a reopen, Rust builds the complete inbox view and its day-log
+questions from the changed rows while the inbox lock is held. A view that
+needs Python hands over before any record changes.
+The `web.python_handoff` event tracks requests that still use Python.
+
+
+### Dashboard writes after a wait or failure (#1831)
+
+Inbox decisions read the rebuild inputs and confirm the current suggestions
+under the inbox lock. A request that waited for another writer checks the
+saved state it will act on. If the native day-log child cannot finish after a
+write, the web server stops with an error. A clean refusal can still hand off.
+An unreadable or malformed PM delivery record returns HTTP 503 before the
+server attempts to send. The page asks for a second send only when the server
+reports a duplicate with HTTP 409.
+
+Configured source health uses the shared Rust reader for validated receipts.
+Notifications resolve titles and actions against current feed and inbox
+records. Agent activity reads the published event fields and leaves out
+extra record metadata. The native promise and notice controls decode the
+target id and verify the current record under its write lock.
+
+Focus and Work read promotion defaults from the selected team. Personal
+settings still set the final ladder and level. Work uses the same resolved
+project priority when it orders its tree and ranks tasks.
+
+The Interviews list and detail read company loops from supported installed
+plugin knowledge files. They join the loop to saved prep scores and
+source-change warnings.
+
+Today, Week and Focus can read a configured Microsoft Graph calendar with
+a stored static token. The Rust transport checks the permitted host and
+keeps the token on that origin. Device sign-in, custom Graph hosts, plugin
+Outlook sources and proxy routes still use the existing handover.
+
+The notice buttons can accept or dismiss a supported inbox suggestion.
+They check its status under the inbox lock. If it was already decided,
+the notice is resolved and the inbox stays the same.
+
+Job selection stages the updated choices and strategy snapshot together.
+If the snapshot path is blocked, the response names the strategy record
+to check and the saved choices stay intact.
+
+Native PM delivery dates Tomorrow promises using the selected team's work
+days when personal settings do not supply them.

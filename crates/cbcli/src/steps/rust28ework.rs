@@ -152,17 +152,56 @@ fn project_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if source.is_empty() || !printable(source) || source.trim() != source {
         return None;
     }
-    if source.starts_with('~') || source.to_ascii_lowercase().contains("docs.google.com") {
+    if source.starts_with("https://docs.google.com/spreadsheets/d/") {
+        let url = careerbrew_memory::project_import::sheet_csv_url(source).ok()?;
+        let allowed = careerbrew_sources::allowed_hosts().ok()?;
+        let transport = careerbrew_sources::transport::Transport::from_env();
+        if transport.proxied("docs.google.com") {
+            return None;
+        }
+        let fetched = transport
+            .within(std::time::Duration::from_secs(30))
+            .get_bytes(&url, allowed.as_deref());
+        const SHARE: &str = "fix: use File > Download > CSV and import the file (recommended); use a shared link only when the sheet's owner and your company policy allow it";
+        let rows = match fetched {
+            Ok(bytes) => {
+                let text = String::from_utf8_lossy(&bytes);
+                if text.trim_start_matches('\u{feff}').trim_start().starts_with('<') {
+                    Err(format!("the link returned a sign-in page, not CSV: the sheet is private ({SHARE})"))
+                } else {
+                    parse_input_rows(&text, false)?
+                }
+            }
+            Err(error) if matches!(error.class, "URLError" | "TimeoutError") => {
+                Err(format!("could not reach docs.google.com ({}); download the sheet as CSV and import the file", error.class))
+            }
+            Err(error) => {
+                let status = error.status?;
+                Err(format!("the sheet answered HTTP {status} ({SHARE})"))
+            }
+        };
+        return import_rows(rows, args.flag("dry_run"), ctx);
+    }
+    if is_link(source) && source.to_ascii_lowercase().contains("docs.google.com") {
         return None;
     }
     let message = if is_link(source) {
         "import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file".to_owned()
     } else {
-        let path = Path::new(source);
-        if std::fs::symlink_metadata(path).is_err() {
+        let path = if source == "~" || source.starts_with("~/") {
+            let home = PathBuf::from(std::env::var_os("HOME")?);
+            source
+                .strip_prefix("~/")
+                .map_or(home.clone(), |path| home.join(path.trim_start_matches('/')))
+        } else if source.starts_with('~') {
+            return None;
+        } else {
+            PathBuf::from(source)
+        };
+        if std::fs::symlink_metadata(&path).is_err() {
             format!("no file {source} (fix: give a .csv or .json file, or a Google Sheets link)")
         } else if path.is_file() {
-            return import_file(path, args.flag("dry_run"), ctx);
+            return import_file(&path, args.flag("dry_run"), ctx);
         } else {
             return None;
         }
@@ -562,6 +601,10 @@ fn read_rows(path: &Path, ctx: &Ctx) -> Option<ReadRows> {
         };
         import29::universal_newlines(&text)
     };
+    parse_input_rows(&text, json)
+}
+
+fn parse_input_rows(text: &str, json: bool) -> Option<ReadRows> {
     let text = text.trim_start_matches('\u{feff}');
     let (rows, ignored) = if json {
         match json_rows(text)? {
@@ -1015,7 +1058,11 @@ fn merge(
 /// data root: its read errors, its numbered problem list, and the write
 /// (or, with `--dry-run`, the check) of its rows.
 fn import_file(path: &Path, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
-    let (rows, ignored) = match read_rows(path, ctx)? {
+    import_rows(read_rows(path, ctx)?, dry_run, ctx)
+}
+
+fn import_rows(input: ReadRows, dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
+    let (rows, ignored) = match input {
         Ok(found) => found,
         Err(message) => {
             under_lock(ctx, || ())?;

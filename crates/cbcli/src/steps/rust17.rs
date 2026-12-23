@@ -884,17 +884,15 @@ fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<
         let decision = map_or_empty(pget("pm_decision"))?;
         let dget = |key: &str| lookup(decision, key).ok().flatten();
         let decision_day = safe_day(dget("day"))?;
-        let review = if decision_day.is_empty() {
-            !decision.is_empty()
+        let revision = if decision_day.is_empty() {
+            String::new()
         } else {
-            let revision = current(&decision_day)?;
-            if revision.is_empty() {
-                return None;
-            }
-            revision != stored_text(dget("revision"))?
+            current(&decision_day)?
         };
+        let review = !decision.is_empty()
+            && (decision_day.is_empty() || !is_str(dget("revision"), &revision));
         if review {
-            let resolutions = if decision_day.is_empty() {
+            let resolutions = if revision.is_empty() {
                 Vec::new()
             } else {
                 careerbrew_day::promises::review(root, name, &decision_day, None).ok()?
@@ -939,11 +937,11 @@ fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<
         if day.is_empty() || truthy(get("archived_at"))? {
             continue;
         }
-        let Some(Canon::Str(expected)) = oget("revision") else {
-            return None;
-        };
         let revision = current(&day)?;
-        if revision.is_empty() || revision != *expected || is_str(dget("revision"), &revision) {
+        if revision.is_empty()
+            || !is_str(oget("revision"), &revision)
+            || is_str(dget("revision"), &revision)
+        {
             continue;
         }
         let (Some(Canon::Str(state)), Some(Canon::Str(due))) = (oget("state"), oget("due")) else {
