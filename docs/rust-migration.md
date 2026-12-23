@@ -12601,3 +12601,16 @@ A bad archive or a blocked destination stops with recovery instructions.
 Personal sync export keeps the saved ladder and target values, including JSON-compatible values an importer would ignore.
 Corporate import reads the base, plugin and user ladders through the shared ladder reader and keeps unrelated settings.
 The import rejects corporate exports and payloads that carry personal data.
+
+## Team settings and terminal secrets (#1834)
+
+- **Hypothesis**: Team time zones, structured settings and an interactive secret prompt can run through the native CLI with the same attention and privacy controls.
+- **Measurement**: Run `gh workflow run ci.yml --ref refactor/1834-native-settings -f part=native-cli` on synthetic team files and a fake Keychain process attached to a test terminal.
+- **Success**: 0 differences in supported settings and 0 occurrences of the synthetic secret in command arguments or command output.
+- **Pivot**: At 1 changed settings effect or 1 exposed secret, keep the affected input class open.
+- **Anchor**: Setup and storage handover inventory (2026), issue #1834.
+
+Team defaults and direct settings writes use the native IANA time zone validator.
+The settings table shows nested values and uses UTF-8 for international text when the caller supports it.
+The terminal secret prompt reads from the controlling terminal with echo off.
+It sends the value to the Keychain tool through stdin without including the value in arguments or output.
