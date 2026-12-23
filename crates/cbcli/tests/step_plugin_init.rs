@@ -694,7 +694,7 @@ fn local_add_redacts_terms_from_a_sealed_source() {
 #[test]
 fn plugin_add_copies_a_colon_in_a_local_folder_without_running_git() {
     let mut h = home();
-    let source = h._dir.path().join("snap/home/work:plugin");
+    let source = h._dir.path().join("snap").join("home").join("work:plugin");
     std::fs::create_dir_all(&source).unwrap();
     std::fs::write(
         source.join("careerbrew-plugin.yaml"),
