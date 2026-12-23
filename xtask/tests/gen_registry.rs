@@ -70,6 +70,12 @@ fn the_registry_and_routes_keep_the_recorded_bytes() {
         "run: cargo xtask gen-registry"
     );
     assert!(read(root.path().join(ROUTES)) == routes);
+    // The help text is that of the pinned Python: a new pin needs a new export.
+    let meta: serde_json::Value = serde_json::from_str(&read(root.path().join(REGISTRY))).unwrap();
+    let pin = read(repo().join(".python-version"));
+    let minor: Vec<_> = pin.trim().split('.').take(2).collect();
+    assert_eq!(meta["meta"]["python"], minor.join("."));
+    assert_eq!(meta["meta"]["columns"], 80);
     let out = gen_registry(root.path(), &["--check"]);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
