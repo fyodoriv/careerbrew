@@ -466,7 +466,6 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     );
 
     let h = plugin_policy_home("work_steps: [/synthetic]");
-    refuses(&h, &["day", "update", "/careerbrew", "--status", "running"]);
     oracle::assert_same(
         &h,
         &["day", "active"],
@@ -577,9 +576,10 @@ fn local_plugin_checkout_stays_with_python_before_plan_writes() {
     let mut change: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
     change["plugins"]["demo"]["local_path"] = "/synthetic/checkout".into();
     fs::write(lock, change.to_string()).unwrap();
-    for args in checks {
-        refuses(&h, args);
-    }
+    refuses(&h, checks[1]);
+    // `day update` builds the plan with a missing checkout, as `day check` does.
+    let got = common::observe_current(&h, checks[0], &Side::Native);
+    assert_eq!(got.code, Some(0));
     // `day check` reads the plugin itself, a missing checkout included.
     let got = common::observe_current(&h, &["day", "check"], &Side::Native);
     assert_eq!(got.code, Some(0));

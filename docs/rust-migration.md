@@ -11415,6 +11415,7 @@ These still hand over to Python:
 After the refresh it reads the steps again, as Python's preflight does, and it skips links in those folders.
 When a plugin's folder moved, it prints Python's `careerbrew plugin refresh` line.
 `day check --json` redacts sensitive terms in its `preflight` findings, which Python does not.
+`day update` also runs natively in a plugin home; a team setting still hands it to Python.
 
 The census moves the five commands to native in the plugin home (5 rows).
 

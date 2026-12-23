@@ -227,7 +227,9 @@
      "status": "ok"
     },
     {
+     "action": "end",
      "event": "workday.end",
+     "needs_you": 0,
      "status": "ended"
     }
    ],
@@ -256,6 +258,151 @@
     "out/reports/latest.json": "{\n \"at\": \"2026-11-05T09:40:00+00:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 3\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 3 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-094000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  },\n  {\n   \"command\": \"/demo-mail\",\n   \"id\": \"/demo-mail\",\n   \"label\": \"Run /demo-mail\"\n  },\n  {\n   \"command\": \"/demo-notes\",\n   \"id\": \"/demo-notes\",\n   \"label\": \"Run /demo-notes\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-094000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}",
     "out/reports/work-day-20261105-094000.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Work day Thu Nov 5</title><style>\n:root{color-scheme:light;--bg:#fcfcfb;--text:#0b0b0b;--muted:#52514e;--line:#e4e3df;--code-bg:#f2f1ee;\n--good:#0a7a0a;--bad:#c62f2e;--accent:#2a78d6;--tangerine:#a84a00;--good-bg:#e9f5e9;--bad-bg:#fbeaea}\n@media (prefers-color-scheme: dark){:root:not([data-theme=\"light\"]){color-scheme:dark;--bg:#1a1a19;--text:#f0efec;\n--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}}\n:root[data-theme=\"dark\"]{color-scheme:dark;--bg:#1a1a19;--text:#f0efec;--muted:#c3c2b7;--line:#3a3936;--code-bg:#2c2b29;\n--good:#5cc05c;--bad:#ee7b7a;--accent:#5a9fec;--tangerine:#ffa45c;--good-bg:#1f2e1f;--bad-bg:#3a2424}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}\nmain{max-width:860px;margin:0 auto;padding:24px 16px 48px}\nh1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}\n.muted{color:var(--muted)}.small{font-size:13px}\n.status{display:inline-block;font-weight:600;padding:2px 10px;border-radius:999px;margin:8px 0}\n.status-ok{background:var(--good-bg);color:var(--good)}.status-blocked{background:var(--bad-bg);color:var(--bad)}\n.kpis{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 4px;padding:0;list-style:none}\n.kpis b{display:block;font-size:22px;line-height:1.2}\n.items{padding-left:22px;margin:0}\n.items>li{margin:0 0 12px;padding-left:4px;overflow-wrap:anywhere;font-weight:600}\n.items>li>div{font-weight:400}\n.commands .items>li{font-weight:400}\n.count{font-size:13px;color:var(--muted);font-weight:400}\ncode,pre{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);border-radius:6px}\ncode{padding:1px 6px;overflow-wrap:anywhere;word-break:break-word}\npre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}\n.fix{margin-top:2px}.fix b,a{color:var(--accent)}\n.blockers .items>li{color:var(--bad)}.blockers .items>li>div{color:var(--text)}\n.empty{color:var(--muted);margin:0}\ndetails{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}summary{cursor:pointer}\n.tbl{overflow-x:auto;margin:0}table{border-collapse:collapse;width:100%;font-size:14px}\nth,td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}\nth{color:var(--tangerine);border-bottom:2px solid var(--tangerine);font-weight:600}tfoot td{font-weight:600}\nfooter{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}\n</style></head><body><main><h1>Work day Thu Nov 5</h1><p class=\"muted small\">Thu Nov 5, 09:40 \u00b7 run <code>work-day-20261105-094000</code></p><p class=\"status status-ok\" role=\"status\"><strong>Verdict:</strong> OK: nothing blocks</p><p class=\"headline\">work day Thu Nov 5: 0 done, 0 running, 3 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow</p><p class=\"small jump\"><a href=\"#h-blockers\">Blockers (0)</a> \u00b7 <a href=\"#h-next\">Next (3)</a> \u00b7 <a href=\"#h-done\">Done (0)</a></p><ul class=\"kpis\"><li><b>3</b>waiting</li><li><b>0</b>running</li><li><b>0</b>done</li><li><b>0</b>blocked</li><li><b>0</b>failed</li><li><b>0</b>needs you</li><li><b>0</b>slow</li><li><b>0</b>seconds</li></ul><section class=\"blockers\" aria-labelledby=\"h-blockers\"><h2 id=\"h-blockers\">Blockers <span class=\"count\">(0)</span></h2><p class=\"empty\">No blockers.</p></section><section class=\"next\" aria-labelledby=\"h-next\"><h2 id=\"h-next\">Next <span class=\"count\">(3)</span></h2><ol class=\"items\"><li>Run /careerbrew<div class=\"detail\">Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next</div><div class=\"fix\"><b>Run:</b> <code>/careerbrew</code></div></li><li>Run /demo-mail<div class=\"detail\">Read the synthetic mail.</div><div class=\"fix\"><b>Run:</b> <code>/demo-mail</code></div></li><li>Run /demo-notes<div class=\"detail\">Write acmeterm notes.</div><div class=\"fix\"><b>Run:</b> <code>/demo-notes</code></div></li></ol></section><section class=\"done\" aria-labelledby=\"h-done\"><h2 id=\"h-done\">Done <span class=\"count\">(0)</span></h2><p class=\"empty\">Nothing finished in this run.</p></section><section class=\"commands\" aria-labelledby=\"h-commands\"><h2 id=\"h-commands\">Commands run</h2><ul class=\"items\"><li><code>careerbrew day run</code></li><li><code>careerbrew day render</code></li><li><code>careerbrew day history</code></li></ul></section><footer><p>Holds your own data. It stays on this machine: open it with <code>careerbrew open --report latest</code>; do not publish it.</p><p>Agents: <code>careerbrew report latest --json</code> gives the counts, ids, statuses, and commands, with no page text. careerbrew 0.1.0.</p></footer></main></body></html>",
     "out/reports/work-day-20261105-094000.json": "{\n \"at\": \"2026-11-05T09:40:00+00:00\",\n \"blockers\": [],\n \"commands\": [\n  \"careerbrew day run\",\n  \"careerbrew day render\",\n  \"careerbrew day history\"\n ],\n \"counts\": {\n  \"blocked\": 0,\n  \"done\": 0,\n  \"failed\": 0,\n  \"needs_you\": 0,\n  \"running\": 0,\n  \"seconds\": 0,\n  \"slow\": 0,\n  \"waiting\": 3\n },\n \"done\": [],\n \"headline\": \"work day 2026-11-05: 0 done, 0 running, 3 waiting, 0 blocked, 0 failed, 0 need(s) you, 0 slow\",\n \"id\": \"work-day-20261105-094000\",\n \"next\": [\n  {\n   \"command\": \"/careerbrew\",\n   \"id\": \"/careerbrew\",\n   \"label\": \"Run /careerbrew\"\n  },\n  {\n   \"command\": \"/demo-mail\",\n   \"id\": \"/demo-mail\",\n   \"label\": \"Run /demo-mail\"\n  },\n  {\n   \"command\": \"/demo-notes\",\n   \"id\": \"/demo-notes\",\n   \"label\": \"Run /demo-notes\"\n  }\n ],\n \"page\": \"<base>/data/out/reports/work-day-20261105-094000.html\",\n \"personal\": true,\n \"run\": \"work-day\",\n \"seq\": 1,\n \"status\": \"ok\",\n \"title\": \"Work day Thu Nov 5\"\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "update",
+    "/demo-mail",
+    "--status",
+    "running"
+   ],
+   "code": 0,
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": false,
+     "status": "running",
+     "step_kind": "workflow"
+    }
+   ],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "work day: /demo-mail is running (0/3 done); the page: careerbrew day render\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-05T09:40:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/demo-mail\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "update",
+    "/demo-notes",
+    "--status",
+    "done",
+    "--summary",
+    "Wrote the acmeterm notes."
+   ],
+   "code": 0,
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": false,
+     "status": "done",
+     "step_kind": "workflow"
+    }
+   ],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update-done",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "work day: /demo-notes is done (1/3 done); the page: careerbrew day render\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"2026-11-05T09:40:00+00:00\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"\",\n      \"status\": \"done\",\n      \"step\": \"/demo-notes\",\n      \"summary\": \"Wrote the acmeterm notes.\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "day/work-history.json": "{\n  \"days\": {\n    \"2026-11-05\": {\n      \"/demo-notes\": {\n        \"seconds\": null,\n        \"status\": \"done\"\n      }\n    }\n  }\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "update",
+    "/demo-mail",
+    "--status",
+    "blocked",
+    "--needs-you",
+    "Sign in to the acmeterm mail"
+   ],
+   "code": 0,
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": true,
+     "status": "blocked",
+     "step_kind": "workflow"
+    },
+    {
+     "action": "add",
+     "event": "workday.question"
+    }
+   ],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update-blocked",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "work day: /demo-mail is blocked; needs you (0/3 done); the page: careerbrew day render\n  next: answer the ask in the end-of-steps questions, then run /demo-mail again\n",
+   "written": {
+    ".plaintext": "",
+    "day/work-2026-11-05.json": "{\n  \"day\": \"2026-11-05\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-11-05T09:40:00+00:00\",\n      \"id\": \"b-f8c009a8\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"\",\n      \"source\": \"row\",\n      \"step\": \"/demo-mail\",\n      \"text\": \"Sign in to the acmeterm mail\"\n    }\n  ],\n  \"rows\": [\n    {\n      \"at\": \"2026-11-05T09:40:00+00:00\",\n      \"attempt\": 0,\n      \"ended\": \"2026-11-05T09:40:00+00:00\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"Sign in to the acmeterm mail\",\n      \"next\": \"answer the ask in the end-of-steps questions, then run /demo-mail again\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"\",\n      \"status\": \"blocked\",\n      \"step\": \"/demo-mail\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+    "day/work-history.json": "{\n  \"days\": {\n    \"2026-11-05\": {\n      \"/demo-mail\": {\n        \"seconds\": null,\n        \"status\": \"blocked\"\n      }\n    }\n  }\n}",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "update",
+    "/demo-gone",
+    "--status",
+    "running"
+   ],
+   "code": 2,
+   "events": [],
+   "files": {
+    "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
+    ".plaintext": "",
+    "plugins.lock.json": "{\"plugins\": {\"demo\": {\"name\": \"demo\", \"version\": \"1\", \"origin\": \"plugin:demo\", \"local_path\": \"<base>/src\"}}}",
+    "plugins/demo/careerbrew-plugin.yaml": "{\"name\": \"demo\", \"version\": \"1\", \"sensitive_terms\": \"terms.txt\", \"provides\": {\"skills\": \"skills\"}, \"work_steps\": [{\"step\": \"/demo-mail\", \"about\": \"Read the synthetic mail.\", \"uses\": [\"browser:mail\"]}, {\"step\": \"/demo-notes\", \"after\": [\"/demo-mail\"], \"about\": \"Write acmeterm notes.\"}]}",
+    "plugins/demo/skills/demo-mail/SKILL.md": "---\ndescription: Read mail.\n---\nRead `~/demo-missing.md` first.\n",
+    "plugins/demo/skills/demo-notes/SKILL.md": "---\ndescription: Write notes.\n---\nWrite the notes.\n",
+    "plugins/demo/terms.txt": "acmeterm\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "update-unknown",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "error: step /demo-gone is not in today's plan (steps: /careerbrew, /demo-mail, /demo-notes; see `careerbrew day run`) (breaks US-94)\n",
+   "written": {
+    ".plaintext": "",
     "settings.yaml": "timezone: Etc/UTC\n"
    }
   },

@@ -22,8 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = "3efe58ea1e5fe4496008083a61e96b90eed124d4"
-EVENTS = ("day.inbox.suggest", "workday.start", "workday.end", "report.write", "cli.error")
-FIELDS = ("event", "status", "source_kind", "checkouts", "traps", "signin", "command")
+EVENTS = ("day.inbox.suggest", "workday.start", "workday.update", "workday.verify", "workday.question", "workday.end", "report.write", "cli.error")
+FIELDS = ("event", "status", "source_kind", "checkouts", "traps", "signin", "command", "action", "changed", "needs_you", "error_class", "step_kind", "ok")
 NOW = "2026-11-05T09:40:00+00:00"
 DAY = NOW[:10]
 GIT = {
@@ -92,6 +92,10 @@ def inputs():
         case("check-json", ["check", "--json"], plain),
         case("check-terminal", ["check"], plain, terminal=True),
         case("end", ["end"], plain),
+        case("update", ["update", "/demo-mail", "--status", "running"], plain),
+        case("update-done", ["update", "/demo-notes", "--status", "done", "--summary", "Wrote the acmeterm notes."], plain),
+        case("update-blocked", ["update", "/demo-mail", "--status", "blocked", "--needs-you", "Sign in to the acmeterm mail"], plain),
+        case("update-unknown", ["update", "/demo-gone", "--status", "running"], plain),
         case("suggest-new", suggest),
         case("suggest-missing", ["suggest", "--plugin", "demo", "--what", " ", "--why", "w", "--accept", " "]),
         case("suggest-unknown", ["suggest", "--plugin", "other", "--what", "w", "--why", "y", "--accept", "a"]),

@@ -10,6 +10,9 @@ use std::process::Command;
 const EVENTS: &[&str] = &[
     "day.inbox.suggest",
     "workday.start",
+    "workday.update",
+    "workday.verify",
+    "workday.question",
     "workday.end",
     "report.write",
     "cli.error",
@@ -22,6 +25,12 @@ const FIELDS: &[&str] = &[
     "traps",
     "signin",
     "command",
+    "action",
+    "changed",
+    "needs_you",
+    "error_class",
+    "step_kind",
+    "ok",
 ];
 
 fn str_of(value: &Value) -> &str {
@@ -257,13 +266,19 @@ fn hand_over(case: &mut Value, why: &str) {
         }),
         "empty lock" => case["files"][LOCK] = json!("{}"),
         "linked home" => {}
+        "verify command" => {
+            patch(case, MANIFEST, |m| {
+                m["work_steps"][1]["verify"] = json!("false")
+            });
+            case["args"] = json!(["update", "/demo-notes", "--status", "done"]);
+        }
         other => panic!("unknown case {other}"),
     }
 }
 
 #[test]
 fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
-    const PLAN: &[&str] = &["start", "run", "check", "end"];
+    const PLAN: &[&str] = &["start", "run", "check", "end", "update"];
     let table: &[(&str, &[&str])] = &[
         ("team settings", PLAN),
         ("plugin ladders", &["end"]),
@@ -271,6 +286,7 @@ fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
         ("other origin", PLAN),
         ("empty lock", PLAN),
         ("linked home", PLAN),
+        ("verify command", &["update"]),
     ];
     let record: Value = serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
     let mut failed = Vec::new();

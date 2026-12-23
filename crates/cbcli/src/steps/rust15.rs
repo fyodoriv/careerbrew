@@ -100,8 +100,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Session operations and the active-day check do not build the plan.
     if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
         let plugins = careerbrew_setup::redaction::installed()?;
-        if matches!(name, "day.check" | "day.end") {
-            // These two serve a plugin home. A team setting or a plugin's
+        if matches!(name, "day.check" | "day.end" | "day.update") {
+            // These serve a plugin home. A team setting or a plugin's
             // ladder changes what `day end` writes: Python.
             let ladders = plugins
                 .iter()
@@ -1756,7 +1756,19 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let plan = plan(ctx)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
-    careerbrew_workday::steps::normalize(raw_step).ok()?;
+    let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
+    // `done` on a step with a verify command runs it, or refuses when the
+    // plugin may not run commands. Both are Python's.
+    let proof = plan.steps.iter().any(|step| {
+        step.get("step").and_then(Value::as_str) == Some(name.as_str())
+            && step
+                .get("verify")
+                .and_then(Value::as_str)
+                .is_some_and(|verify| !verify.is_empty())
+    });
+    if status == Some("done") && proof {
+        return None;
+    }
     if class.is_some() && !matches!(status, None | Some("failed")) {
         plan_locks(root, &plan)?;
         return Some(workday_fail(
