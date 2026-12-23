@@ -1941,6 +1941,12 @@ mod hunt {
         let mut outlook = Vec::new();
         let allowed = policy.get("allowed_connectors")?;
         if allowed.is_null() || allowed.as_array()?.iter().any(|kind| kind == "outlook") {
+            use careerbrew_setup::redaction::{installed, plugin_resources};
+            // Python resolves plugin evidence sources for mail. Keep that
+            // path until their inventory can distinguish missing and empty.
+            if !plugin_resources(&installed()?, "evidence_sources")?.is_empty() {
+                return None;
+            }
             for cfg in careerbrew_feed::sources::inventory(root).ok()? {
                 if cfg["kind"] != "outlook" || cfg["token"].as_str().is_none_or(str::is_empty) {
                     continue;

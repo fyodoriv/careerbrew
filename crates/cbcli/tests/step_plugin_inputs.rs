@@ -263,12 +263,13 @@ fn plugin_evidence_with_outlook_allowed_defers() {
     let h = policy(
         "provides:\n  evidence_sources: sources.yaml\npolicy:\n  allowed_connectors: [outlook]",
     );
-    fs::write(
-        h._dir.path().join("snap/data/plugins/demo/sources.yaml"),
+    for sources in [
         "sources: []\n",
-    )
-    .unwrap();
-    refuses(&h, &["mail", "scan"]);
+        "sources:\n- kind: outlook\n  token: env:MISSING_SYNTHETIC\n",
+    ] {
+        fs::write(h._dir.path().join("snap/data/plugins/demo/sources.yaml"), sources).unwrap();
+        refuses(&h, &["mail", "scan"]);
+    }
 }
 
 #[test]
