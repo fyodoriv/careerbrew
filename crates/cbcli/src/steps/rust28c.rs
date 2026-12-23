@@ -125,6 +125,26 @@ const NOT_YET: &str =
 
 const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
+/// The native planner models inherited work hours and work days. Until its
+/// other inputs use team layers too, hand over for effective non-clock defaults.
+fn planner_settings(ctx: &Ctx, store: &Store) -> Option<careerbrew_day::loader::Cfg> {
+    if !ctx.plugins_present() {
+        return settings(store, &ctx.root, true);
+    }
+    careerbrew_day::loader::settings_with_schedule(store, &ctx.root, true, Some(ctx.team_layers()?))
+}
+
+fn planner_hidden(ctx: &Ctx) -> Option<bool> {
+    if plugin_folder_missing(ctx)
+        || ctx.terminal()
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
+    {
+        return Some(false);
+    }
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    Some(!policy.get("agent_may_read_business")?.as_bool()?)
+}
+
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
@@ -135,7 +155,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let owner = ctx.terminal() && matches!(name, "work.focus" | "day.pm-grade");
     let local_defaults =
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
-    let hidden = !owner && hidden_view(ctx)?;
+    let hidden = !owner
+        && if name == "work.focus" {
+            planner_hidden(ctx)?
+        } else {
+            hidden_view(ctx)?
+        };
     // `day send` also serves the owner's view; the other two show too much.
     let send_owner = name == "day.send" && !hidden && local_defaults();
     let served = match (owner, name) {
@@ -152,7 +177,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let cfg = settings(&store, &ctx.root, true)?;
+    let cfg = if name == "work.focus" {
+        planner_settings(ctx, &store)?
+    } else {
+        settings(&store, &ctx.root, true)?
+    };
     let via = match args.text("via") {
         None => cfg.via,
         Some("slack") => "slack",
@@ -952,7 +981,7 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
     let readable = if titles {
         super::unowned::utf8_stdout() && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
     } else {
-        hidden_view(ctx)?
+        planner_hidden(ctx)?
     };
     if !readable {
         return None;
@@ -969,7 +998,7 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<TaskPlan> {
         Some(serde_json::Value::Bool(on)) => *on,
         Some(_) => return None,
     };
-    let cfg = settings(&store, root, true)?;
+    let cfg = planner_settings(ctx, &store)?;
     let today = DayPlan::new(local_now(root)?);
     let home = home(root, today.day, true, true, &|rel| {
         rel == ".plaintext"
@@ -1023,10 +1052,10 @@ fn today_focus(
     store: &Store,
     plain: bool,
 ) -> Option<(DayPlan, Home, plan::Planner, focus::Build)> {
-    if !hidden_view(ctx)? {
+    if !planner_hidden(ctx)? {
         return None;
     }
-    let cfg = settings(store, &ctx.root, true)?;
+    let cfg = planner_settings(ctx, store)?;
     let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall);
     let home = home(&ctx.root, today.day, true, true, &|rel| {

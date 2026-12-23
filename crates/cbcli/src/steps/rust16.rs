@@ -96,7 +96,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     ) {
         ctx.terminal_write()?;
     }
-    if matches!(name, "day.history" | "day.next" | "day.plan")
+    if matches!(name, "day.history" | "day.wrap" | "day.next" | "day.plan")
         && super::rust28c::plugin_folder_missing(ctx)
     {
         return None;
@@ -104,8 +104,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.plugins_grant_business() {
         return None;
     }
-    // Python can default work hours and wrap time from the selected team.
-    if matches!(name, "day.wrap" | "day.loop" | "day.next" | "day.plan") && team_work_hours(ctx)? {
+    if (name == "day.loop" || (name == "day.plan" && args.text("date").is_some()))
+        && team_work_hours(ctx)?
+    {
         return None;
     }
     // Python dates the PM lock by the team's work days.
@@ -3609,6 +3610,7 @@ fn has_planner_inputs(ctx: &Ctx) -> bool {
         || ctx.root.join(careerbrew_day::loader::GOALS).exists()
         || ctx.root.join(careerbrew_day::loader::PROJECTS).exists()
         || ctx.root.join(careerbrew_day::meetings::FILE).exists()
+        || team_work_hours(ctx) == Some(true)
 }
 
 /// `day next`: "Work hours are over" from a minute before work end, else

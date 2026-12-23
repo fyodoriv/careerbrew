@@ -189,6 +189,65 @@ fn day_wrap_matches_python() {
 }
 
 #[test]
+fn selected_team_schedule_matches_python() {
+    strict("2026-11-20T15:45:00");
+    const TASK: (&str, &str) = (
+        "work/tasks.yaml",
+        "tasks:\n- {id: t001, title: Synthetic task, estimate_h: 1}\n",
+    );
+    const HOMES: [Setup; 2] = [
+        Setup {
+            id: "inherited-clock",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nselected_team: sample\n"),
+                TASK,
+            ],
+        },
+        Setup {
+            id: "personal-clock",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\nselected_team: sample\nwork_end: '17:00'\n"),
+                TASK,
+            ],
+        },
+    ];
+    for setup in &HOMES {
+        let home = prepare_step(setup, tempfile::tempdir().unwrap(), |home, _| {
+            let plugin = home.home.join("team-clock");
+            std::fs::create_dir(&plugin).unwrap();
+            std::fs::write(
+                    plugin.join("careerbrew-plugin.yaml"),
+                    "name: test-clock\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic workday times.\nteam_settings: teams.yaml\n",
+                )
+                .unwrap();
+            std::fs::write(
+                    plugin.join("teams.yaml"),
+                    "sample:\n  work_start: '08:30'\n  work_end: '15:30'\n  work_wrap_minutes: 15\n  work_days: [0, 1, 2, 3, 4]\n",
+                )
+                .unwrap();
+            let added = python(home, &["plugin", "add", plugin.to_str().unwrap()])
+                .env("CAREERBREW_NATIVE", "off")
+                .output()
+                .unwrap();
+            assert!(added.status.success(), "{added:?}");
+        });
+        for args in [
+            &["day", "wrap", "--json"][..],
+            &["day", "wrap", "--at", "16:30"],
+            &["day", "next"],
+            &["day", "plan"],
+            &["work", "focus"],
+        ] {
+            assert_same(&home, args, true, setup.id);
+        }
+    }
+}
+
+#[test]
 fn day_wrap_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "day.wrap";

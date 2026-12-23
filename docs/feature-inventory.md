@@ -62,6 +62,8 @@ With a study goal and no tasks yet, `day plan` and `day next` can schedule study
 
 Today's plan uses the time left in the workday, including when you approve a goal. An owner can use `goals set` to queue a later goal while the nearer one still drives today’s plan. `goals add-long-term` leaves that plan unchanged. The `day plan` report lists tasks that need to be split or moved.
 
+The native planner and work focus use the selected team's work hours and days when there is no personal override.
+
 **Setup (2/5)** — Projects and calendar improve the plan.
 
 - **Actions** — `day.plan`, `day.next`, `work.plan`
@@ -86,6 +88,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 **Work · Rank 5.** `careerbrew day wrap`, `careerbrew day handoff`, `careerbrew day sessions-page`. [Workflow guide](integrations.md).
 
 **Setup (2/5)** — Workday logs and session records.
+
+Native `day wrap` uses the selected team's end time and wrap duration when there is no personal override.
 
 - **Actions** — `day.handoff`, `day.end`, `day.wrap`, `day.sessions-page`
 - **Stories** — `US-85`, `US-106`, `US-115`

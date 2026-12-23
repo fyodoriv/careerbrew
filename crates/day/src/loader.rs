@@ -188,6 +188,17 @@ fn hhmm(text: &str) -> Option<i64> {
 /// Reads `settings.yaml` as `config.get` and `planner.settings` do; None
 /// refuses a setting this port does not serve or an odd value.
 pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
+    settings_with_schedule(store, root, wide, None)
+}
+
+/// Read planner settings with validated team schedule defaults. Local
+/// values take precedence, in the same order as `workflow_settings`.
+pub fn settings_with_schedule(
+    store: &Store,
+    root: &Path,
+    wide: bool,
+    layers: Option<careerbrew_setup::team_settings::Layers>,
+) -> Option<Cfg> {
     let mut cfg = Cfg {
         inputs: plan::Inputs::default(),
         title: "Daily update".to_string(),
@@ -195,14 +206,28 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
         email: String::new(),
         slack: String::new(),
     };
-    let pairs = match store
+    let mut pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
         .ok()?
     {
-        Canon::Null => return Some(cfg),
+        Canon::Null => Vec::new(),
         Canon::Map(pairs) => pairs,
         _ => return None,
     };
+    let team = layers.is_some();
+    for (key, (value, _)) in layers.into_iter().flatten() {
+        if key == "work_wrap_minutes"
+            || pairs
+                .iter()
+                .any(|(saved, _)| matches!(saved, Canon::Str(saved) if *saved == key))
+        {
+            continue;
+        }
+        if !matches!(key.as_str(), "work_start" | "work_end" | "work_days") {
+            return None;
+        }
+        pairs.push((Canon::Str(key), value));
+    }
     for (key, value) in &pairs {
         let Canon::Str(key) = key else {
             return None;
@@ -212,6 +237,7 @@ pub fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             _ => None,
         };
         match key.as_str() {
+            "selected_team" if team && matches!(value, Canon::Str(_) | Canon::Null) => {}
             "work_start" => cfg.inputs.start_min = hhmm(text()?)?,
             "work_end" => cfg.inputs.end_min = hhmm(text()?)?,
             "work_days" => {

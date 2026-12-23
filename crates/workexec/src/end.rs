@@ -51,18 +51,69 @@ fn combine(at: DateTime<FixedOffset>, clock: NaiveTime) -> DateTime<FixedOffset>
         .expect("fixed offset")
 }
 
+/// A saved work clock overrides the selected team's validated defaults.
+fn inherited_clock(root: &Path, key: &str) -> Result<Option<Value>> {
+    if !root.join("plugins.lock.json").is_file() {
+        return Ok(None);
+    }
+    let context = careerbrew_vault::transfer::Context::from_env()?;
+    if context.root != root {
+        return Err(value_error(
+            "cannot read team work hours for this data folder",
+        ));
+    }
+    use careerbrew_vault::canon::Canon;
+    let settings = context
+        .store()
+        .read_yaml(&root.join("settings.yaml"), Canon::Null, false)?;
+    let fields = match &settings {
+        Canon::Map(fields) => fields.as_slice(),
+        Canon::Null => &[],
+        _ => return Err(value_error("settings must be a map")),
+    };
+    let get = |name: &str| {
+        fields.iter().find_map(|(key, value)| {
+            matches!(key, Canon::Str(text) if text == name).then_some(value)
+        })
+    };
+    if get(key).is_some() {
+        return Ok(None);
+    }
+    let layers = careerbrew_setup::team_settings::layers(&context, get("selected_team"), false)
+        .map_err(|_| value_error("cannot read the selected team's work hours"))?;
+    Ok(layers
+        .get(key)
+        .map(|(value, _)| careerbrew_setup::value::from_canon(value)))
+}
+
+fn wrap_minutes(root: &Path) -> Result<i64> {
+    match inherited_clock(root, "work_wrap_minutes")? {
+        Some(value) => value
+            .as_i64()
+            .ok_or_else(|| value_error("invalid team wrap minutes")),
+        None => setting_int(root, "work_wrap_minutes", 30),
+    }
+}
+
 fn window(
     root: &Path,
     at: DateTime<FixedOffset>,
     control: &Value,
 ) -> Result<(DateTime<FixedOffset>, DateTime<FixedOffset>)> {
-    let wrap = setting_int(root, "work_wrap_minutes", 30)?;
+    let wrap = wrap_minutes(root)?;
     let chosen = text(field(control, "at"));
     if !chosen.is_empty() {
         let wrap_at = combine(at, clock_time(&chosen)?);
         return Ok((wrap_at, wrap_at + Duration::minutes(wrap)));
     }
-    let end_at = combine(at, clock_time(&setting_text(root, "work_end", "17:30")?)?);
+    let end = match inherited_clock(root, "work_end")? {
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| value_error("invalid team work end"))?
+            .to_owned(),
+        None => setting_text(root, "work_end", "17:30")?,
+    };
+    let end_at = combine(at, clock_time(&end)?);
     Ok((end_at - Duration::minutes(wrap), end_at))
 }
 
@@ -123,7 +174,7 @@ pub(crate) fn control_inner(
         }
         let chosen = clock_time(at_text)?;
         use chrono::Timelike;
-        let wrap = setting_int(root, "work_wrap_minutes", 30)?;
+        let wrap = wrap_minutes(root)?;
         if i64::from(chosen.hour() * 60 + chosen.minute()) + wrap >= 24 * 60 {
             return Err(value_error("wrap-up and clock ending belong to today's record: choose a same-day wrap time or hold, then use explicit careerbrew day end"));
         }
