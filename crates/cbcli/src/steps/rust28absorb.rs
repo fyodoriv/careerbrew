@@ -143,7 +143,8 @@ pub(super) fn absorb(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if kind == "task" {
             link(&store, ctx, every, &name, &norm)
         } else {
-            add_and_check(every, &name, kind, &norm, &stamp, terminal)
+            let local_notes = || local_note_count(&store, &ctx.root, &norm);
+            add_and_check(every, &name, kind, &norm, &stamp, terminal, local_notes)
         }
     };
     let first = plan()?;
@@ -249,6 +250,7 @@ fn add_and_check(
     norm: &str,
     stamp: &str,
     terminal: bool,
+    local_notes: impl FnOnce() -> Option<usize>,
 ) -> Option<Plan> {
     // `projects._get(projects._load(), name)`, before any writer.
     if let Some(message) = unknown_text(&every, name)? {
@@ -272,6 +274,8 @@ fn add_and_check(
     }
     let lines = |note: &str| format!("absorbed {kind} {norm} into {name}\nnote: {note}\n");
     let record = record_mut(&mut every, name)?;
+    let no_memory =
+        !get(record, "memory").is_some_and(truthy) && !get(record, "parent").is_some_and(truthy);
     let Some(Canon::List(list)) = get_mut(record, "sources") else {
         return None;
     };
@@ -295,11 +299,19 @@ fn add_and_check(
             events,
         });
     }
-    // A terminal run reads the source (a connector or a web fetch).
-    if terminal {
-        return None;
-    }
-    // `projects.check(name, norm, REF_ONLY)`: every source saved as `norm`.
+    let notes = if terminal {
+        if kind != "doc" || !no_memory {
+            return None;
+        }
+        Some(local_notes()?)
+    } else {
+        None
+    };
+    let status = notes.map_or_else(
+        || REF_ONLY.to_owned(),
+        |count| format!("absorbed: {count} note(s)"),
+    );
+    // `projects.check`: every source saved as `norm`.
     let mut hits = 0usize;
     for source in list.iter_mut() {
         let Canon::Map(pairs) = source else {
@@ -311,18 +323,64 @@ fn add_and_check(
         hits += 1;
         put(pairs, "checked_at", Canon::Str(stamp.into()));
         pop(pairs, "stale_reason");
-        put(pairs, "status", Canon::Str(REF_ONLY.into()));
+        put(pairs, "status", Canon::Str(status.clone()));
     }
     events.push(vec![
         ("action", quoted("check")),
         ("count", hits.to_string()),
         ("status", quoted("ok")),
     ]);
+    let out = if let Some(count) = notes {
+        events.push(vec![
+            ("action", quoted("absorb")),
+            ("count", count.to_string()),
+            ("status", quoted("ok")),
+        ]);
+        if count == 0 {
+            format!("absorbed {kind} {norm} into {name}\n")
+        } else {
+            lines(&format!("no memory path, so the notes were not saved (fix: careerbrew work project memory {name} <path>)"))
+        }
+    } else {
+        lines("reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)")
+    };
     Some(Plan::Save {
         yaml: save_yaml(&every)?,
-        out: lines("reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)"),
+        out,
         events,
     })
+}
+
+/// Count the key lines the local reader would return. Keep the file body out
+/// of events and command output.
+fn local_note_count(store: &Store, root: &std::path::Path, norm: &str) -> Option<usize> {
+    const MAX_BYTES: u64 = 1024 * 1024;
+    const MAX_NOTES: usize = 8;
+    let file = std::path::Path::new(norm);
+    let meta = file.symlink_metadata().ok()?;
+    if !file.is_absolute() || !meta.is_file() || meta.len() > MAX_BYTES {
+        return None;
+    }
+    let text = if file.starts_with(root) {
+        store.read_text_nofollow(file, false).ok()?
+    } else {
+        std::fs::read_to_string(file).ok()?
+    };
+    if !text
+        .chars()
+        .all(|ch| ch.is_ascii() && (!ch.is_control() || matches!(ch, '\n' | '\r' | '\t')))
+    {
+        return None;
+    }
+    static KEY_LINE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let key_line = KEY_LINE.get_or_init(|| regex::Regex::new(r"(?i)\b(decid\w*|agreed|scope|deadline|due|launch|ship|blocked|risk|owner|action|todo|open question|\d{4}-\d{2}-\d{2})\b|\?\s*$").expect("fixed note pattern"));
+    Some(
+        text.split(['\n', '\r'])
+            .map(|line| line.trim_matches([' ', '-', '*', '#', '\t']))
+            .filter(|line| key_line.is_match(line))
+            .take(MAX_NOTES)
+            .count(),
+    )
 }
 
 /// Some when `normalize_sources` keeps this source's ref as saved: a

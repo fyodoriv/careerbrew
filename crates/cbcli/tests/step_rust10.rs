@@ -206,7 +206,12 @@ fn draft_fit_refuses_what_it_does_not_port() {
         ),
     ];
     for (words, label) in &refused {
-        check(&home, words, false, label);
+        check(
+            &home,
+            words,
+            matches!(*label, "non-ASCII text" | "a CRLF draft"),
+            label,
+        );
     }
     let redacted = prepare_setup(&Setup {
         id: "draft-fit-redaction",
