@@ -728,6 +728,36 @@ fn project_since_reports_only_what_the_saved_rows_can_answer() {
 }
 
 #[test]
+fn project_since_hands_over_before_splitting_a_sensitive_reference() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-report-line-break",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("sensitive-terms.txt", "mintglow\n"),
+            (
+                "work/projects.yaml",
+                r#"projects:
+  alpha:
+    sources:
+      - {kind: memory, ref: "mint\nglow.md"}
+"#,
+            ),
+        ],
+    });
+    let args = ["work", "project", "check", "alpha", "--since"];
+    assert_refused_unwritten(&home, &args, "term spans two lines");
+    let (answer, served) = compare_live(&home, &args, false, "redact the whole reference");
+    assert!(!served);
+    assert_eq!(answer.code, Some(0));
+    assert!(answer.stdout.contains("[REDACTED].md"));
+    assert!(!answer.stdout.contains("mint"));
+    assert!(!answer.stdout.contains("glow"));
+}
+
+#[test]
 fn project_since_keeps_sealed_records_and_defers_plugin_reads() {
     strict(NOW);
     const ROWS: (&str, &str) = (

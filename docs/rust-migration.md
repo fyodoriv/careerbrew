@@ -7145,6 +7145,8 @@ summary can come from a model, and Rust has no model client for that.
 `work project check --since` should report unread sources, references
 and sources with reading off from one snapshot of the project file.
 The `work.project` event counts changed sources. A report never stamps one.
+A source reference with a line break goes to Python before any output or event.
+Python can redact a sensitive term that spans both lines in a single message.
 
 - **Hypothesis** — Rust can answer from the project record when a source is unread, marked as a reference, or unavailable because reading is off.
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted native-cli. Compare synthetic reports with Python, including the work.project event and the saved files.
