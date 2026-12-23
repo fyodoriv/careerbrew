@@ -358,6 +358,8 @@ and reason. Each covers the preceding 7 or 28 days up to the current UTC
 second. The lower boundary is exclusive. The clock matches event stamps.
 An empty window shows a total of 0.
 
+Native workday records use UTC event timestamps ending in `Z`, as the usage reader expects.
+
 | Reason | What ran in Python |
 |---|---|
 | `arguments`, `registry`, `route` | The parser, registry lookup or command dispatch could not serve the input. |
