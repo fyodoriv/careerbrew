@@ -119,7 +119,6 @@ fn company(
     dry: bool,
     terms: &mut Option<Vec<String>>,
 ) -> Result<Option<(String, i32)>, &'static str> {
-    use std::os::fd::AsRawFd;
     let mut sent = 0;
     let stopped = |sent, why: &str| {
         let line = if sent == 0 {
@@ -132,31 +131,24 @@ fn company(
     let status = name == "telemetry.status";
     let enable = name == "telemetry.on";
     let read_only = dry || status;
-    let lock_path = ctx.root.join("telemetry.lock");
-    let lock = if read_only {
-        match std::fs::File::open(&lock_path) {
-            Ok(file) => Some(file),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(_) => return Err("could not open the telemetry lock"),
+    // Use the existing plugins directory as the lock inode. A legacy
+    // command or a preview can inspect policy without creating a file.
+    // Plugin changes replace children of this directory, not the inode.
+    let lock = match std::fs::File::open(ctx.root.join("plugins")) {
+        Ok(directory) => Ok(directory),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::File::open(&ctx.root)
         }
+        Err(error) => Err(error),
+    }
+    .map_err(|_| "could not open the telemetry lock")?;
+    let held = if read_only {
+        lock.try_lock_shared()
     } else {
-        Some(
-            std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&lock_path)
-                .map_err(|_| "could not open the telemetry lock")?,
-        )
+        lock.try_lock()
     };
-    if let Some(file) = &lock {
-        let mode = if read_only {
-            libc::LOCK_SH
-        } else {
-            libc::LOCK_EX
-        };
-        if unsafe { libc::flock(file.as_raw_fd(), mode | libc::LOCK_NB) } != 0 {
-            return stopped(0, "another send is running");
-        }
+    if held.is_err() {
+        return stopped(0, "another send is running");
     }
 
     let mut initial = None;

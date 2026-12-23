@@ -120,7 +120,7 @@ default_state="$(cksum "$CAREERBREW_HOME/telemetry.json" 2>/dev/null || true)"
   expect "$(run send)" "another send is running" "lock precedes state writes"
   [ ! -e "$CAREERBREW_HOME/telemetry-hec.json" ] || fail "the locked send wrote company state"
   [ "$default_state" = "$(cksum "$CAREERBREW_HOME/telemetry.json" 2>/dev/null || true)" ] || fail "the locked send wrote default state"
-) 9>>"$CAREERBREW_HOME/telemetry.lock"
+) 9<"$CAREERBREW_HOME/plugins"
 sink "$base/first" > "$installed"
 
 # Ask mode works on a corporate machine. Previous records never cross a
