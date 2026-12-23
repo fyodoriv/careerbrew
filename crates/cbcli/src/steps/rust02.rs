@@ -49,13 +49,16 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 // then the sink itself speaks.
                 if let Some(off) = why {
                     format!("nothing sent: {off}\n")
-                } else if careerbrew_setup::redaction::installed()?.iter().any(|plugin| {
-                    plugin
-                        .manifest
-                        .get("policy")
-                        .and_then(|policy| policy.get("telemetry"))
-                        == Some(&serde_json::Value::Bool(false))
-                }) {
+                } else if careerbrew_setup::redaction::installed()?
+                    .iter()
+                    .any(|plugin| {
+                        plugin
+                            .manifest
+                            .get("policy")
+                            .and_then(|policy| policy.get("telemetry"))
+                            == Some(&serde_json::Value::Bool(false))
+                    })
+                {
                     "nothing sent: a plugin policy forbids telemetry on this machine\n".to_owned()
                 } else {
                     match sink {
@@ -227,7 +230,10 @@ fn sink_send(
     let state = json_map(&store, &state_path)?;
     let (queue, end) = pending(ctx, &state, &install)?;
     if args.flag("dry_run") || args.flag("json") {
-        let events = queue.iter().map(|(event, _)| event.clone()).collect::<Vec<_>>();
+        let events = queue
+            .iter()
+            .map(|(event, _)| event.clone())
+            .collect::<Vec<_>>();
         let body = match sink {
             careerbrew_reports::sink::Sink::Hec(hec) => {
                 careerbrew_reports::sink::hec_body(&events, &install, hec, error_logs(policy))
@@ -245,7 +251,10 @@ fn sink_send(
     let mut sent = 0usize;
     let mut failure = None;
     for chunk in queue.chunks(500) {
-        let events = chunk.iter().map(|(event, _)| event.clone()).collect::<Vec<_>>();
+        let events = chunk
+            .iter()
+            .map(|(event, _)| event.clone())
+            .collect::<Vec<_>>();
         match careerbrew_reports::sink::deliver(
             &events,
             policy,
@@ -268,10 +277,7 @@ fn sink_send(
                     careerbrew_vault::canon::Canon::Int((at as u64).into()),
                 );
                 store
-                    .write_json_if_changed(
-                        &state_path,
-                        &careerbrew_vault::canon::Canon::Map(now),
-                    )
+                    .write_json_if_changed(&state_path, &careerbrew_vault::canon::Canon::Map(now))
                     .ok()?;
             }
             Err(error) => {
@@ -351,9 +357,7 @@ fn pending(
     let log = ctx.root.join("logs").join("events.jsonl");
     let data = match std::fs::read(&log) {
         Ok(data) => data,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Some((Vec::new(), offset))
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some((Vec::new(), offset)),
         Err(_) => return None,
     };
     if offset > data.len() {

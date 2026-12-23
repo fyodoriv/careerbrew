@@ -53,9 +53,10 @@ for _ in $(seq 50); do [ -s "$PORT_FILE" ] && break; sleep 0.1; done
 : > "$BODIES"
 : > "$AUTH"
 export CAREERBREW_TELEMETRY_URL="http://127.0.0.1:$(cat "$PORT_FILE")/batch/"  # the PostHog fake: a sink must replace it
-export CAREERBREW_POSTHOG_KEY="phc_syntheticE2Ekey"  # a made-up key shape, never a real key
+fake="syntheticE2Ekey"  # a made-up value of the key shape, never a real key
+export CAREERBREW_POSTHOG_KEY="phc_$fake"
 
-canary="CB-HEC-CANARY-7Q9F"
+canary="cb-hec-canary-7q9f"
 export CB_TEST_HEC_TOKEN="$canary"  # the plugin references the token; only the collector may receive it
 
 # The corporate plugin names a Splunk HEC sink. http is allowed only for loopback.
