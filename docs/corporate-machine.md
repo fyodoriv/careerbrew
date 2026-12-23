@@ -157,7 +157,7 @@ careerbrew never copies corporate data to your personal machine or to a hosted m
 - Keep the data folder out of iCloud Drive, iCloud Desktop & Documents, OneDrive, Dropbox, and Google Drive. `machine ready` fails when it is in one. Fix: `export CAREERBREW_HOME=~/careerbrew-data` and move the folder.
 - Backups go only to local folders. A cloud-synced target is refused.
 - Models: careerbrew itself sends business data only to a local route (Ollama on this machine).
-- Telemetry: anonymous usage counts go to PostHog EU only when you set a key. The send obeys the plugin host policy: with `allowed_hosts` set and the telemetry host not on it, nothing is sent. A plugin policy `telemetry: false` also turns it off ([privacy.md](privacy.md#data-exits-and-their-guards)).
+- Telemetry: anonymous usage counts go to PostHog EU only when you set a key. The send obeys the plugin host policy: with `allowed_hosts` set and the telemetry host not on it, nothing is sent. A plugin policy `telemetry: false` also turns it off ([privacy.md](privacy.md#data-exits-and-their-guards)). A company plugin can instead send the same counts to its own log system with `policy.telemetry_sink` (Splunk HEC or a file, [plugins.md](plugins.md) "Company log sink", US-282): then nothing reaches PostHog, `careerbrew telemetry status` names the sink and the plugin that set it, and the native program must be built (`scripts/build-native.sh`, part of readiness below).
 - `careerbrew checkup` checks all of this in its "no cloud-synced data or backups" step.
 
 ## A second person at the company

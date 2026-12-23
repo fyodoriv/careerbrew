@@ -254,7 +254,7 @@ fn printable_name(args: &Parsed) -> Option<&str> {
 
 /// Appends one row as `events.emit` writes it: `ts`, `v` and the id
 /// fields, sorted by key, in `json.dumps` form.
-fn emit(ctx: &Ctx, event: &str, fields: &[(&str, &str)]) {
+pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, &str)]) {
     let rendered: Vec<(&str, String)> = fields
         .iter()
         .map(|(key, value)| (*key, quoted(value)))
@@ -3689,7 +3689,7 @@ struct SignalCounts {
 type SignalKey = (String, String);
 
 /// `store.read_json(path, {}) or {}` as a map; None for another shape.
-fn json_map(store: &Store, path: &Path) -> Option<Pairs> {
+pub(super) fn json_map(store: &Store, path: &Path) -> Option<Pairs> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
@@ -4259,7 +4259,7 @@ fn env_plain(key: &str) -> Option<Option<String>> {
 }
 
 /// `telemetry.env_off()`: the switch that is set, or "".
-fn telemetry_env_off() -> Option<&'static str> {
+pub(super) fn telemetry_env_off() -> Option<&'static str> {
     let dnt = env_plain("DO_NOT_TRACK")?;
     if dnt
         .as_deref()
@@ -4390,7 +4390,7 @@ fn telemetry_keychain_key() -> Option<(bool, bool)> {
 }
 
 /// `uuid.uuid4().hex`.
-fn random_install_id() -> Option<String> {
+pub(super) fn random_install_id() -> Option<String> {
     use std::io::Read;
     let mut bytes = [0u8; 16];
     std::fs::File::open("/dev/urandom")
@@ -4495,10 +4495,25 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     } else {
         (true, "on")
     };
-    let out = format!(
+    let mut out = format!(
         "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {TELEMETRY_ENDPOINT}  install id: {install} (random)\npending: 0 event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
         if on { "on" } else { "off" }
     );
+    // A company plugin sink (issue #282): name the kind, the destination,
+    // the consent mode, and the plugin that set it.
+    if let Ok(policy) = careerbrew_setup::plugins::effective_policy() {
+        let sink = careerbrew_reports::sink::Sink::from_policy(&policy);
+        if !matches!(sink, careerbrew_reports::sink::Sink::Posthog) {
+            let mode = if sink.managed() { "managed" } else { "ask" };
+            out.push_str(&format!(
+                "sink: {} to {} (set by plugin {}; consent: {})\n",
+                sink.kind(),
+                sink.destination(),
+                sink.plugin(),
+                mode
+            ));
+        }
+    }
     said(out, 0)
 }
 

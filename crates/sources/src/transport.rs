@@ -119,6 +119,33 @@ impl Transport {
         }
     }
 
+    /// POST Splunk HEC's newline-delimited JSON and return nothing on a 2xx.
+    /// A POST follows no redirect, so any status outside 2xx is an error; the
+    /// plain-HTTP and host-policy checks of `request` run before the send.
+    pub fn post_text(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: &str,
+        allowed: Option<&[String]>,
+    ) -> Result<()> {
+        match self {
+            Self::Recorded(root) => {
+                http::get_json(root, url, allowed)?;
+                Ok(())
+            }
+            Self::Network { deadline } => {
+                let mut all = vec![("Content-Type", "application/json".to_owned())];
+                all.extend(headers.iter().cloned());
+                let (code, reason, _) = request(url, &all, Some(body), *deadline, allowed)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(())
+            }
+        }
+    }
+
     /// POST a form and return its JSON, an OAuth error answer (HTTP 400 or
     /// 401) included.
     pub fn post_form(

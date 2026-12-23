@@ -3210,6 +3210,9 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     say(f"consent: {st['consent']}{' since ' + st['consent_time'] if st['consent_time'] else ''}  key: {st['key_source']}")
     say(f"endpoint: {st['endpoint']}  install id: {st['install_id']} (random)")
     say(f"pending: {st['pending']} event(s); last send: {st['last_send_day'] or 'never'}")
+    sk = st["sink"]
+    if sk["kind"] in ("splunk-hec", "file", "off", "conflict"):
+        say(f"sink: {sk['kind']} to {sk.get('destination', sk.get('plugin', ''))} (set by plugin {sk.get('plugin', '')}; consent: {sk['consent']})")
     say("see exactly what would be sent: careerbrew telemetry send --dry-run")
     return 0
 
@@ -4882,8 +4885,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(tm, "baseline", cmd_time, "record how many minutes an action takes you by hand (0 returns to the labeled estimate)")
     sp.add_argument("action", choices=["pm_update", "standup", "day_log", "day_plan", "evidence", "promo_doc", "job_scan", "inbox"])
     sp.add_argument("minutes")
-    tl = sub.add_parser("telemetry", help="anonymous usage counts to PostHog EU (no content; only after you say yes)").add_subparsers(dest="sub", required=True)
-    add(tl, "status", cmd_telemetry, "on or off and why, your answer, where the key comes from (never its value), the endpoint, the random install id, and how many events wait")
+    tl = sub.add_parser("telemetry", help="anonymous usage counts (no content; only after you say yes; a company plugin may send them to its own log system instead)").add_subparsers(dest="sub", required=True)
+    add(tl, "status", cmd_telemetry, "on or off and why, your answer, the endpoint or the plugin sink (never a key value), the random install id, and how many events wait")
     add(tl, "on", cmd_telemetry, "answer yes: send anonymous usage counts from now on (nothing recorded before the yes is sent)")
     add(tl, "off", cmd_telemetry, "answer no: nothing is sent")
     sp = add(tl, "send", cmd_telemetry, "send the waiting events now; --dry-run prints the exact JSON and sends nothing")

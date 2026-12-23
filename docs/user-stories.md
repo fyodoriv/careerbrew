@@ -2570,3 +2570,24 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | Record an item decision without revealing the note in restricted output | `tests/e2e/us-481-decision-round.sh` | none |
+
+## US-282: Send usage counts to my company's own log system
+
+<!-- careerbrew:dual-host-shared-memory -->
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** an engineer on a corporate machine whose company forbids third-party analytics, **I want** my company plugin to send careerbrew's anonymous usage counts to our own log system (Splunk HEC or a file), **so that** the company sees usage without any event reaching PostHog.
+- **Acceptance criteria**:
+  - Given a company plugin with `policy.telemetry_sink: {kind: splunk-hec, url: ..., token: ...}`, when I install it, then the install refuses unless the URL is https (plain http only for a loopback host) and the token is a secret reference (`keychain:`, `op://` or `env:`), never a literal (tests: `telemetry_sink_validation_names_the_field_never_the_token`, `test_an_invalid_sink_block_refuses_the_install_naming_the_field`, `test_a_literal_token_refuses_the_install_and_the_message_holds_no_token`).
+  - Given a plugin sink of kind `splunk-hec`, `file` or `off`, when a send runs, then the PostHog fake receives zero requests and the same allowlisted event objects reach the sink, one Splunk HEC JSON object per event (`time`, `host` `careerbrew`, `source` `careerbrew`, `sourcetype` or `careerbrew:event`, `index` only when set, `event` the allowlisted fields plus the install id), newline-joined with `Authorization: Splunk <token>` (tests: `hec_delivery_posts_the_exact_body_and_header`, `test_with_a_sink_set_posthog_gets_zero_requests`; e2e: `tests/e2e/us-282-telemetry-sink.sh`).
+  - Given `consent: ask`, when careerbrew would ask its one-time question, then the destination reads "your organization's log system at <host>"; given `consent: managed`, then no question is asked and `careerbrew telemetry off` still turns sends off for me (tests: `test_ask_mode_keeps_the_user_question`, `test_telemetry_off_still_wins_over_managed`).
+  - Given two plugins with different non-off sinks, when a send runs, then both refuse and the message says so; given any plugin with `telemetry: false` or `kind: off`, then every send is off (tests: `test_two_different_sinks_refuse_both_and_name_them`, `telemetry_sink_merges_strictest_and_refuses_two_sinks`).
+  - Given a `file` sink, when the file passes 5 MB, then it rotates to `<path>.1`; the write refuses a symlinked file, rotation target or parent folder, and a cloud-synced folder (tests: `file_sink_rotates_past_the_threshold`, `file_sink_refuses_symlinked_file_parent_and_rotation_target`).
+  - Given a canary token in any event field, when a send runs, then the canary reaches no sink, no stdout, and no error message (tests: `hec_delivery_failure_names_no_token`, `test_the_canary_token_never_reaches_any_python_output`, `test_a_canary_in_an_event_text_field_never_leaves`).
+- **Metric**: with a plugin sink set, requests reaching PostHog from the company's machines. **Target**: 0, with usage counts visible in the company's log system.
+- **Skill**: `skills/careerbrew-corporate-plugin` (the manifest contract; `careerbrew telemetry status` names the sink)
+- **Web views**: none
+
+| Case | Test | Log event |
+|---|---|---|
+| A plugin sink replaces PostHog; the body shape and refusals hold | `tests/e2e/us-282-telemetry-sink.sh` | `telemetry.send` |
