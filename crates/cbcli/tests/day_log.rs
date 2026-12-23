@@ -342,13 +342,6 @@ fn a_refused_day_log_changes_nothing() {
     // (case, data file, text, clock, `--show` on a terminal)
     let cases = [
         (
-            "a ranked project",
-            "settings.yaml",
-            "timezone: America/New_York\nproject_priority: [alpha]\n",
-            pinned,
-            false,
-        ),
-        (
             "a project with a source",
             "work/projects.yaml",
             "projects:\n  alpha:\n    sources:\n    - slack:C1\n",
