@@ -210,16 +210,24 @@ fn check_front(home: &Home) {
 fn check_installed_plugin_dashboard(home: &Home) {
     let files = [
         (
+            "settings.yaml",
+            "timezone: Etc/UTC\nselected_team: sample\n",
+        ),
+        (
             "plugins.lock.json",
             r#"{"plugins":{"sample":{"name":"sample","version":"1.0.0"}}}"#,
         ),
         (
             "plugins/sample/careerbrew-plugin.yaml",
-            "name: sample\nversion: 1.0.0\n",
+            "name: sample\nversion: 1.0.0\nteam_settings: teams.yaml\n",
+        ),
+        (
+            "plugins/sample/teams.yaml",
+            "sample: {project_priority: ['sync=sync**']}\n",
         ),
         (
             "day/inbox.json",
-            r#"{"items":[{"id":"synthetic-question","status":"open","type":"question","kind":"impact","text":"What changed?","data":{"title":"Synthetic work"}}]}"#,
+            r#"{"items":[{"id":"synthetic-proposal","status":"open","type":"proposal","kind":"new-task","text":"Review the sample","why":"Synthetic assignment","data":{"title":"Sync plan"}}]}"#,
         ),
     ];
     for (name, text) in files {
