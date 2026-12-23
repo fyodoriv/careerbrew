@@ -231,6 +231,7 @@ The [native archive commands](rust-migration.md#project-archive-and-unarchive-15
 **Setup (4/5)** — Evidence and your actual promotion ladder.
 
 - **Actions** — `work.promo`, `work.gaps`, `ladder.list`, `ladder.import`, `ladder.levels`
+- **Native ladder inputs** — Installed plugin ladders and inherited promotion settings.
 - **Web views** — `work`
 - **Stories** — `US-09`, `US-28`
 - **Skills** — `careerbrew-promo-research`
@@ -426,6 +427,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 **Setup (3/5)** — Personal role and authorized mailbox access. For Outlook, run `careerbrew connect outlook` once to set up automatic refresh.
 
 - **Actions** — `mail.scan`
+- **Native mailbox inputs** — Graph and JMAP metadata pages.
 - **Stories** — `US-21`
 - **Skills** — `careerbrew-inbox-triage`
 
@@ -437,6 +439,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 **Setup (3/5)** — GitHub access and repository rules or reviewer configuration.
 
 - **Actions** — `work.review-ask`
+- **Native review inputs** — Configured GitHub connector reads with the connector's host policy.
 - **Stories** — `US-90`
 
 <a name="task"></a>
