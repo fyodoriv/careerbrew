@@ -713,14 +713,15 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
     };
 
     let prof_path = ctx.root.join("profile.yaml");
-    let prof = match store
+    let read_profile = || match store
         .read_yaml(&prof_path, Canon::Map(Vec::new()), false)
         .ok()?
     {
-        Canon::Map(pairs) => pairs,
-        Canon::Null => Vec::new(),
-        _ => return None,
+        Canon::Map(pairs) => Some(pairs),
+        Canon::Null => Some(Vec::new()),
+        _ => None,
     };
+    let mut prof = read_profile()?;
 
     // Once writes start, a failure must not replay setup in Python.
     *writing = true;
@@ -742,8 +743,9 @@ fn run_checked(args: &Parsed, ctx: &Ctx, writing: &mut bool) -> Option<Outcome> 
         store
             .write_text(&ctx.root.join("machine.yaml"), text)
             .ok()?;
+        // The corporate role change can replace an untouched example profile.
+        prof = read_profile()?;
     }
-    let mut prof = prof;
     let placeholder = |v: Option<&Canon>, word: &str| match v {
         None | Some(Canon::Null) => true,
         Some(Canon::Str(t)) => t.is_empty() || t == word,
