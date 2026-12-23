@@ -140,7 +140,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Projects, ladder and evidence improve the draft.
 
-Native PM send and PM grade use a saved edit when one exists. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
+Native PM send and PM grade use a saved edit when one exists. PM grade can build its draft from the supported saved calendar, project and evidence records used by the day log. Slack send checks for earlier attempts under the send lock. The native PM send checks the saved day log, shown draft and Slack send state before writing a new draft. If a record is unreadable, the command names the affected record and asks you to restore it before retrying.
 
 - **Actions** — `day.send`, `day.pm-sent`, `day.pm-grade`, `work.promise.outcomes`
 - **Stories** — `US-59`, `US-88`, `US-110`

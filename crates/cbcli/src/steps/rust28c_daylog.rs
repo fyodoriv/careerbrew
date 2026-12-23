@@ -209,11 +209,7 @@ pub(in crate::steps) fn save_today<T>(
     let held = before.iter().flatten().map(placed).collect::<Vec<_>>();
     let planned = last.iter().map(placed).collect::<Vec<_>>();
 
-    // The planner places no project bonus, so a ranked project stays Python.
     let ranked = project_priority::entries(root).ok()?;
-    if !ranked.is_empty() {
-        return None;
-    }
     let events = careerbrew_feed::feed::load(root).ok()?;
     let originals = careerbrew_feed::feed::originals(root).ok()?;
     let rows = results::load(root, date).ok()?;

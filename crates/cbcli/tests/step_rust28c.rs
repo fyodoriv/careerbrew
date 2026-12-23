@@ -115,8 +115,29 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         files: &[],
     });
     for args in FORMS {
-        let focus = *args == ["work", "focus"];
-        assert_eq!(assert_same(&home, args, focus, "rust28c-note"), focus);
+        let native = *args == ["work", "focus"] || args.get(1) == Some(&"pm-grade");
+        assert_eq!(assert_same(&home, args, native, "rust28c-note"), native);
+    }
+    let populated = prepare_setup(&Setup {
+        id: "rust28c-populated-grade",
+        cli: &[&["work", "note", "Synthetic design evidence"]],
+        files: &[
+            ("day/calendars.yaml", "calendars: []\n"),
+            (
+                "work/projects.yaml",
+                "projects: {synthetic: {title: Synthetic, sources: [], tasks: [t1]}}\n",
+            ),
+            (
+                "work/tasks.yaml",
+                "tasks: [{id: t1, title: Synthetic design, status: open, estimate_h: 1}]\n",
+            ),
+        ],
+    });
+    for args in [
+        &["day", "pm-grade", "--json"][..],
+        &["day", "pm-grade", "--record"],
+    ] {
+        assert_same(&populated, args, true, "grade a populated day");
     }
     let edited = prepare_setup(&Setup {
         id: "rust28c-edited-pm-draft",
