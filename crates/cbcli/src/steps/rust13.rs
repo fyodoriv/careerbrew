@@ -99,26 +99,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if ctx.plugins_present() {
-        // The native feed uses the owner's roster. A plugin may add team
-        // members or declare additional sources for a coverage cycle.
-        if matches!(
-            name,
-            "work.team.add" | "work.team.remove" | "work.feed.retriage" | "work.feed.mark"
-        ) && !careerbrew_live::live::plugin_files("team").ok()?.is_empty()
-        {
-            return None;
-        }
-        // team.feed reads the ranking before looking for the first event.
-        if name == "work.team.feed" && ctx.team_layers()?.contains_key("project_priority") {
-            return None;
-        }
-        if name == "work.feed.cycle"
-            && !careerbrew_live::live::plugin_files("sources")
-                .ok()?
-                .is_empty()
-        {
-            return None;
-        }
         if matches!(name, "work.promo" | "day.inbox") {
             // The document builder reads only the local ladder files.
             let layers = ctx.team_layers()?;
@@ -258,11 +238,61 @@ const BUILTIN_RULES: &[(&str, &str, &str)] = &[
 /// `work feed rules` with no rules file of the owner's: the built-ins only.
 fn rules(ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
+    let mut out = String::new();
     if !absent(&root.join("work/feed-rules.yaml")) {
-        return None;
+        use super::rust14::{get, list};
+        use super::rust28b2_collect::py_format;
+        let data = super::rust14::read_yaml(root, "work/feed-rules.yaml")?;
+        let own = match get(&data, "rules") {
+            None => &[][..],
+            value => list(value)?,
+        };
+        let rules = careerbrew_feed::feed::rules(root).ok()?;
+        for (rule, validated) in own.iter().zip(rules) {
+            let name = validated["name"].as_str()?;
+            let when = match get(rule, "when") {
+                None => "any event".to_owned(),
+                Some(Canon::Map(pairs)) if pairs.is_empty() => "any event".to_owned(),
+                Some(Canon::Map(pairs)) => pairs
+                    .iter()
+                    .map(|(key, value)| {
+                        let Canon::Str(key) = key else {
+                            return None;
+                        };
+                        let value = careerbrew_setup::value::from_canon(value);
+                        let rendered = match value.as_array() {
+                            Some(items) => careerbrew_career::py::list_repr(
+                                &items
+                                    .iter()
+                                    .map(|item| item.as_str().map(str::to_owned))
+                                    .collect::<Option<Vec<_>>>()?,
+                            ),
+                            None => py_format(&value)?,
+                        };
+                        Some(format!("{key}={rendered}"))
+                    })
+                    .collect::<Option<Vec<_>>>()?
+                    .join(", "),
+                _ => return None,
+            };
+            let sets = ["triage", "personal", "evidence"]
+                .into_iter()
+                .filter_map(|key| get(rule, key).map(|value| (key, value)))
+                .map(|(key, value)| {
+                    let value = match (key, value) {
+                        ("triage", Canon::Str(value)) => value.as_str(),
+                        ("personal" | "evidence", Canon::Bool(true)) => "true",
+                        ("personal" | "evidence", Canon::Bool(false)) => "false",
+                        _ => return None,
+                    };
+                    Some(format!("{key}={value}"))
+                })
+                .collect::<Option<Vec<_>>>()?
+                .join(", ");
+            out.push_str(&format!("yours     {name:<16} when {when} -> {sets}\n"));
+        }
     }
     make_dirs(root, &["work"])?;
-    let mut out = String::new();
     for (name, when, sets) in BUILTIN_RULES {
         out.push_str(&format!("built-in  {name:<16} when {when} -> {sets}\n"));
     }
@@ -661,7 +691,22 @@ fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
 fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.shows_business()?;
     let root = &ctx.root;
-    let rows = roster(root)?;
+    let rows = if ctx.plugins_present() {
+        careerbrew_feed::feed::roster(root)
+            .ok()?
+            .iter()
+            .map(|row| {
+                Some([
+                    row["name"].as_str()?.to_owned(),
+                    row["chat"].as_str()?.to_owned(),
+                    row["email"].as_str()?.to_owned(),
+                    row["login"].as_str()?.to_owned(),
+                ])
+            })
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        roster(root)?
+    };
     if show && !rows.iter().flatten().all(|text| printable(text)) {
         return None;
     }
@@ -1004,10 +1049,18 @@ fn team_setup(ctx: &Ctx) -> Option<(Context, Vec<[String; 4]>)> {
 
 /// Takes `work/.team.lock` as `team._locked()` does, and writes the roster
 /// text under it when there is one.
-fn team_write(ctx: &Ctx, store: &Store, text: Option<&str>) -> Option<()> {
+fn team_write(
+    ctx: &Ctx,
+    store: &Store,
+    rows_before: &[[String; 4]],
+    text: Option<&str>,
+) -> Option<()> {
     make_dirs(&ctx.root, &["work"])?;
     let lock = ctx.root.join("work/.team.lock");
     careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
+        if team_rows(store, &ctx.root)? != rows_before {
+            return None;
+        }
         if let Some(text) = text {
             store
                 .write_text(&ctx.root.join("work/team.yaml"), text)
@@ -1087,7 +1140,8 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
         }
         return error(&format!("--email '{}' is not an email address", given[1]));
     }
-    let (vault, mut rows) = team_setup(ctx)?;
+    let (vault, rows_before) = team_setup(ctx)?;
+    let mut rows = rows_before.clone();
     let store = vault.store();
     let lower = name.to_ascii_lowercase();
     let found = rows
@@ -1109,14 +1163,12 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
     }
     let changed = added || rows[at] != before;
     let text = if changed {
-        if !retriage_trivial(&ctx.root) {
-            return None;
-        }
+        retriage_ready(ctx)?;
         Some(team_yaml(&rows)?)
     } else {
         None
     };
-    team_write(ctx, &store, text.as_deref())?;
+    team_write(ctx, &store, &rows_before, text.as_deref())?;
     emit(
         ctx,
         "work.team",
@@ -1128,7 +1180,10 @@ fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
     );
     let ids = ids_of(&rows[at]);
     let moved = if changed {
-        format!("feed events retriaged: {} changed", retriage(ctx)?)
+        match retriage_after_team_write(ctx) {
+            Ok(count) => format!("feed events retriaged: {count} changed"),
+            Err(error) => return Some(error),
+        }
     } else {
         "no change".to_owned()
     };
@@ -1156,7 +1211,7 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .cloned()
         .collect();
     if kept.len() == rows.len() {
-        team_write(ctx, &store, None)?;
+        team_write(ctx, &store, &rows, None)?;
         return cli_error(
             ctx,
             "work.team",
@@ -1167,11 +1222,9 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         );
     }
-    if !retriage_trivial(&ctx.root) {
-        return None;
-    }
+    retriage_ready(ctx)?;
     let text = team_yaml(&kept)?;
-    team_write(ctx, &store, Some(&text))?;
+    team_write(ctx, &store, &rows, Some(&text))?;
     emit(
         ctx,
         "work.team",
@@ -1181,15 +1234,17 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ("status", Field::Id("ok")),
         ],
     );
-    let changed = retriage(ctx)?;
+    let changed = match retriage_after_team_write(ctx) {
+        Ok(changed) => changed,
+        Err(error) => return Some(error),
+    };
     done(format!(
         "removed from your team; feed events retriaged: {changed} changed\n"
     ))
 }
 
-/// Re-run rules on retained originals. The library reads the latest rows
-/// under the feed lock and preserves manual decisions and agent reviews.
-fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
+/// Validate feed input before a roster edit or a direct retriage.
+fn retriage_ready(ctx: &Ctx) -> Option<()> {
     use super::rust14::{event_version_ok, get, read_yaml, string};
     use careerbrew_feed::feed;
     let root = &ctx.root;
@@ -1197,10 +1252,7 @@ fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
     let store = context.store();
     team_rows(&store, root)?;
     if retriage_trivial(root) {
-        let changed = retriage(ctx)?;
-        return done(format!(
-            "triaged 0 event(s) with kept originals again: {changed} changed\n"
-        ));
+        return Some(());
     }
     if !event_version_ok()
         || !dirs_ok(root, &["work", "feed"])
@@ -1230,6 +1282,22 @@ fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    Some(())
+}
+
+/// Re-run rules on retained originals. The library reads the latest rows
+/// under the feed lock and preserves manual decisions and agent reviews.
+fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_feed::feed;
+    retriage_ready(ctx)?;
+    let root = &ctx.root;
+    if retriage_trivial(root) {
+        let changed = retriage(ctx)?;
+        return done(format!(
+            "triaged 0 event(s) with kept originals again: {changed} changed\n"
+        ));
+    }
+    make_dirs(root, &["work", "feed"])?;
     match feed::retriage(root) {
         Ok(stats) => done(format!(
             "triaged {} event(s) with kept originals again: {} changed\n",
@@ -1237,6 +1305,26 @@ fn feed_retriage(ctx: &Ctx) -> Option<Outcome> {
         )),
         Err(e) => cli_error(ctx, "work.feed", &e.class.to_ascii_lowercase(), &e.message),
     }
+}
+
+fn retriage_after_team_write(ctx: &Ctx) -> Result<u64, Outcome> {
+    let failure = || {
+        Outcome {
+        stdout: String::new(),
+        stderr: "error: roster saved, but feed retriage could not finish. Run careerbrew work feed retriage after checking the feed files.\n".into(),
+        code: 2,
+        emit_event: false,
+    }
+    };
+    let root = &ctx.root;
+    if retriage_trivial(root) {
+        return retriage(ctx).map(|count| count as u64).ok_or_else(failure);
+    }
+    make_dirs(root, &["work", "feed"]).ok_or_else(failure)?;
+    careerbrew_feed::feed::retriage(root)
+        .ok()
+        .and_then(|stats| stats["changed"].as_u64())
+        .ok_or_else(failure)
 }
 
 /// True for a `CAREERBREW_NOW` that `datetime.fromisoformat` reads (or none):
@@ -1307,13 +1395,18 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     super::rust18::zone_file_name(ctx)?;
     let settings = super::rust18::peek_map_yaml(&root.join("settings.yaml"))?;
-    if settings.contains_key("selected_team") {
-        return None;
-    }
+    let layers = ctx.team_layers()?;
+    let defaults = layers
+        .get("project_priority")
+        .map(|(value, _)| careerbrew_setup::value::from_canon(value));
+    let priority = settings.get("project_priority").or(defaults.as_ref());
     let empty = format!("no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)");
     let path = feed::events_path(root);
     if absent(&path) {
-        if !absent(&root.join("work/projects.yaml")) || settings.contains_key("project_priority") {
+        if !absent(&root.join("work/projects.yaml"))
+            || priority.is_some()
+            || settings.contains_key("selected_team")
+        {
             return None;
         }
         make_dirs(root, &["work", "feed"])?;
@@ -1322,7 +1415,7 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !plain_or_absent(&path) || !super::rust14::context_ok(ctx) {
         return None;
     }
-    if let Some(priority) = settings.get("project_priority") {
+    if let Some(priority) = priority {
         if !priority.as_array()?.iter().all(Value::is_string) {
             return None;
         }
@@ -1347,7 +1440,10 @@ fn team_feed(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             }
         }
     }
-    let rows = cli::team_feed_rows(root, days).ok()?;
+    let priorities = priority
+        .map(careerbrew_projects::project_priority::entries_from)
+        .unwrap_or_default();
+    let rows = cli::team_feed_rows_with_priorities(root, days, &priorities).ok()?;
     if rows.is_empty() {
         return done(say_text(&empty, terms));
     }
@@ -1954,7 +2050,9 @@ fn feed_transcript(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// tool map, no owner or plugin sources, and a `--require` with no
 /// name in it.
 fn feed_cycle(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !absent(&careerbrew_feed::feed::cycle_path(&ctx.root)) {
+    let root = &ctx.root;
+    let declared = careerbrew_live::health::declared(root).ok()?;
+    if !absent(&careerbrew_feed::feed::cycle_path(root)) || !declared.1.is_empty() {
         return cycle::run(args, ctx);
     }
     // `[x.strip() for x in a.require.split(",") if x.strip()]` is empty.
@@ -3311,9 +3409,11 @@ mod cycle {
             }
         }
         let batch = store
-            .read_json(&feed::cycle_path(root), Canon::Null, false)
+            .read_json(&feed::cycle_path(root), Canon::Map(Vec::new()), false)
             .ok()?;
-        list(get(&batch, "stored"))?;
+        if !matches!(batch, Canon::Map(_)) {
+            return None;
+        }
         for key in ["stored", "ids", "failed_sources"] {
             if let Some(items) = get(&batch, key) {
                 if list(Some(items))?

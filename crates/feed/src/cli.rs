@@ -133,11 +133,19 @@ pub fn team_list_command(root: &Path) -> Value {
 }
 
 pub fn team_feed_rows(root: &Path, days: i64) -> Result<Vec<Value>> {
+    let entries = careerbrew_projects::project_priority::entries(root)?;
+    team_feed_rows_with_priorities(root, days, &entries)
+}
+
+pub fn team_feed_rows_with_priorities(
+    root: &Path,
+    days: i64,
+    entries: &[Value],
+) -> Result<Vec<Value>> {
     let cut = (crate::now_utc() - TimeDelta::days(days))
         .format("%Y-%m-%dT%H:%M:%SZ")
         .to_string();
     let every = careerbrew_projects::projects::load(root)?;
-    let entries = careerbrew_projects::project_priority::entries(root)?;
     let globs = entries
         .iter()
         .map(|entry| {
