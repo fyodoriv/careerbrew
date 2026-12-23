@@ -1913,6 +1913,7 @@ fn linked_results(linked_settings: bool) {
         },
         tempfile::tempdir().unwrap(),
         |h, _| {
+            fs::create_dir_all(&h.data).unwrap();
             let key = careerbrew_vault::synthetic::key_for_data(&h.data, &original, true).unwrap();
             let sealed = careerbrew_vault::seal(&key, RESULTS.as_bytes()).unwrap();
             fs::write(&log, sealed).unwrap();
