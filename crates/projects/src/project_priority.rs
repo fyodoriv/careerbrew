@@ -262,14 +262,73 @@ pub fn keys(title: &str, repo: &str, link: &str, project: &str, entries: &[Value
     out.into_iter().map(|value| value.to_lowercase()).collect()
 }
 
-fn compile_pattern(pattern: &str) -> std::result::Result<glob::Pattern, glob::PatternError> {
-    let mut joined = String::with_capacity(pattern.len());
-    for ch in pattern.to_lowercase().chars() {
-        if ch != '*' || !joined.ends_with('*') {
-            joined.push(ch);
+/// Compile the fnmatch syntax Python uses for configured priority keys.
+fn compile_pattern(pattern: &str) -> std::result::Result<Regex, regex::Error> {
+    use std::fmt::Write;
+
+    let pattern: Vec<char> = pattern.to_lowercase().chars().collect();
+    let mut regex = String::from(r"(?s:\A");
+    let mut cursor = 0;
+    while let Some(&ch) = pattern.get(cursor) {
+        cursor += 1;
+        match ch {
+            '*' => {
+                regex.push_str(".*");
+                while pattern.get(cursor) == Some(&'*') {
+                    cursor += 1;
+                }
+            }
+            '?' => regex.push('.'),
+            '[' => {
+                let negated = pattern.get(cursor) == Some(&'!');
+                let start = cursor + usize::from(negated);
+                let search = start + usize::from(pattern.get(start) == Some(&']'));
+                let close = pattern.get(search..).and_then(|tail| {
+                    tail.iter()
+                        .position(|&ch| ch == ']')
+                        .map(|offset| search + offset)
+                });
+                let Some(close) = close else {
+                    regex.push_str(r"\[");
+                    continue;
+                };
+                let mut class = String::new();
+                let mut at = start;
+                while at < close {
+                    let first = pattern[at];
+                    if at + 2 < close && pattern[at + 1] == '-' {
+                        let last = pattern[at + 2];
+                        if first <= last {
+                            write!(
+                                &mut class,
+                                r"\x{{{:x}}}-\x{{{:x}}}",
+                                first as u32, last as u32
+                            )
+                            .expect("write to string");
+                        }
+                        at += 3;
+                    } else {
+                        write!(&mut class, r"\x{{{:x}}}", first as u32).expect("write to string");
+                        at += 1;
+                    }
+                }
+                cursor = close + 1;
+                if class.is_empty() {
+                    regex.push_str(if negated { "." } else { r"[\s&&\S]" });
+                } else {
+                    regex.push('[');
+                    if negated {
+                        regex.push('^');
+                    }
+                    regex.push_str(&class);
+                    regex.push(']');
+                }
+            }
+            literal => write!(&mut regex, r"\x{{{:x}}}", literal as u32).expect("write to string"),
         }
     }
-    glob::Pattern::new(&joined)
+    regex.push_str(r"\z)");
+    Regex::new(&regex)
 }
 
 /// The native planner must use the whole ranking or hand it over.
@@ -284,7 +343,7 @@ pub fn matching(keys: &[String], entries: &[Value]) -> Option<Value> {
     for entry in entries {
         for pattern in crate::strings(field(entry, "match")) {
             if let Ok(pattern) = compile_pattern(&pattern) {
-                if keys.iter().any(|key| pattern.matches(key)) {
+                if keys.iter().any(|key| pattern.is_match(key)) {
                     return Some(entry.clone());
                 }
             }

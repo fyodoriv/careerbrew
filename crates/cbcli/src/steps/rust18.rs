@@ -308,7 +308,9 @@ fn ladder_levels(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
                         .get(key)
                         .filter(|v| careerbrew_career::truthy(Some(v)))
                     {
-                        strings(Some(list))?;
+                        if !list.is_string() {
+                            strings(Some(list))?;
+                        }
                     }
                 }
             }
@@ -414,9 +416,26 @@ fn work_gaps(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 /// `cli._assessment(a)`, when every value it reads has a shape Rust reads
 /// as Python does.
 pub(super) fn assessment(args: &Parsed, ctx: &Ctx) -> Option<promo::Assessment> {
-    // Commands that show the ranked gaps still hand goal weighting to Python.
-    if ctx.root.join("goals.yaml").exists() {
-        return None;
+    let store = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let file = ctx.root.join("goals.yaml");
+    if let Some(text) = store.store().read_text(&file, None, false).ok()? {
+        let goals = careerbrew_setup::value::yaml_read(&text).ok()?;
+        let goals = goals.as_object()?;
+        for key in ["long_term", "queue"] {
+            if let Some(value) = goals.get(key).filter(|value| !value.is_null()) {
+                for goal in value.as_array()? {
+                    let goal = goal.as_object()?;
+                    for field in ["text", "date"] {
+                        if goal
+                            .get(field)
+                            .is_some_and(|v| !v.is_string() && !v.is_null())
+                        {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
     }
     coverage_assessment(args, ctx)
 }
@@ -570,7 +589,11 @@ fn lacks_parts(data: &Canon) -> bool {
 /// anchors and aliases (shared objects dump with `&id001`), tags, merge
 /// keys, directives, complex keys, a BOM or a carriage return.
 fn odd_yaml(text: &str) -> bool {
-    text.contains(['&', '*', '!', '\r', '\u{feff}'])
+    static SPECIAL_TOKEN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(^|[\s\[\]{},:])[&*!][^\s\[\]{},]+").expect("YAML token")
+    });
+    text.contains(['\r', '\u{feff}'])
+        || SPECIAL_TOKEN.is_match(text)
         || text.contains("<<")
         || text.lines().any(|line| {
             let line = line.trim_start();

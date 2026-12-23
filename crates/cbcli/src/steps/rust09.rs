@@ -407,11 +407,6 @@ fn done(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     set(t, "done_at", Canon::Str(done_at.clone()));
     let planned = shown(get(t, "estimate_h")?)?;
     let ratio = MAX_RATIO.min(actual / estimate(t)?.max(0.25));
-    // A ratio exactly halfway between two 3-place decimals: Python's
-    // `round` and the formatter must agree on the tie, so leave it.
-    if (ratio * 16.0).fract() == 0.0 && (ratio * 1000.0).fract() != 0.0 {
-        return None;
-    }
     let value = careerbrew_projects::python_round(ratio, 3);
     float_repr(value)?;
     let actual_text = float_repr(actual)?;
@@ -860,13 +855,10 @@ mod priority {
 
     fn summary(ctx: &Ctx, settings: &Settings, entries: &[Entry]) -> Option<Vec<(u64, u64)>> {
         use careerbrew_projects::project_priority::{day_result_counts, open_task_counts};
-        static SIMPLE_GLOB: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-            regex::Regex::new(r"^(?:[^\[]|\[[A-Za-z0-9]+\])*$").expect("glob shape")
-        });
         if entries
             .iter()
             .flat_map(|entry| &entry.globs)
-            .any(|glob| !plain(glob) || !SIMPLE_GLOB.is_match(glob))
+            .any(|glob| !plain(glob))
         {
             return None;
         }
@@ -901,6 +893,9 @@ mod priority {
             .iter()
             .map(|entry| json!({"name":entry.name, "match":entry.globs}))
             .collect();
+        if !careerbrew_projects::project_priority::patterns_supported(&ranked) {
+            return None;
+        }
         let clock = work::clock(&settings.pairs)?;
         let today = careerbrew_career::when::strftime(&clock.at, "%Y-%m-%d");
         let day = ctx.root.join("day");

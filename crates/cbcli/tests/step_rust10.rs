@@ -859,7 +859,10 @@ fn work_commands_refuse_what_they_do_not_port() {
         check(
             &home,
             words,
-            *label == "work.claim.take: held by another session",
+            matches!(
+                *label,
+                "work.claim.take: held by another session" | "work.agent.event: a non-ASCII title"
+            ),
             label,
         );
     }

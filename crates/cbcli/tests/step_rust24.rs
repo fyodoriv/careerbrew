@@ -1103,14 +1103,8 @@ fn work_project_add_and_check_write_as_python() {
     let native = added(&home, file, &Side::Native);
     assert_eq!(native.0, Some(0), "{file:?}");
     assert_eq!(native, python, "{file:?}");
-    // Python saves this with a random id, so only the refusal is checked.
     let prep = &["work", "project", "add", "zeta", "--kind", "prep"];
-    let direct = observe(&home, prep, &Side::Native);
-    assert_eq!(direct.code, Some(64), "{prep:?}");
-    assert!(
-        direct.stdout.is_empty() && direct.events.is_empty(),
-        "{prep:?}"
-    );
+    assert_eq!(added(&home, prep, &Side::Native), added(&home, prep, &Side::Python));
     let sourced = prepare_setup(&Setup {
         id: "check-write",
         cli: &[
@@ -1138,11 +1132,13 @@ fn work_project_add_and_check_write_as_python() {
     ] {
         same(&sourced, args, "work.project.check");
     }
-    refused(
-        &sourced,
-        &["work", "project", "check", "alpha", "synthetic-three"],
-        "work.project.check an unknown ref may be an alias",
-    );
+    for args in [
+        &["work", "project", "check", "alpha", "./synthetic-three"][..],
+        &["work", "project", "check", "alpha", "./synthetic-three", "--since"],
+        &["work", "project", "check", "alpha", "./synthetic-two", "--since"],
+    ] {
+        same(&sourced, args, "work.project.check selects saved references");
+    }
 }
 
 const WATCH_URL: &str = "https://example.com/doc?q='abc'&version=1";
@@ -2115,6 +2111,17 @@ fn work_project_set_matches_python() {
         &["work", "project", "set", "gamma", "--parent", "none"],
         &["work", "project", "set", "beta", "--unlink", "alpha"],
         &["work", "project", "set", "beta", "--unlink", "gamma"],
+        &["work", "project", "set", "beta", "--parent", "missing"],
+        &[
+            "work",
+            "project",
+            "set",
+            "gamma",
+            "--kind",
+            "prep",
+            "--event-on",
+            "2026-12-03T14:25",
+        ],
     ] {
         same(&home, args, "routine project metadata");
     }
@@ -2610,34 +2617,12 @@ fn work_project_add_errors_match_python() {
 fn work_project_add_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("add-refusals");
-    refused(
-        &home,
-        &[
-            "work",
-            "project",
-            "add",
-            "gamma",
-            "--kind",
-            "prep",
-            "--event-on",
-            "2026-12-01",
-        ],
-        "work.project.add prep success",
-    );
-    refused(
-        &home,
-        &[
-            "work",
-            "project",
-            "add",
-            "gamma",
-            "--kind",
-            "prep",
-            "--event-on",
-            "2026-12-01T09:00",
-        ],
-        "work.project.add timed prep",
-    );
+    for date in ["2026-12-01", "2026-12-01T09:00"] {
+        let args = ["work", "project", "add", "gamma", "--kind", "prep", "--event-on", date];
+        let native = added(&home, &args, &Side::Native);
+        assert_eq!(native.0, Some(0));
+        assert_eq!(native, added(&home, &args, &Side::Python));
+    }
     same(
         &home,
         &[
@@ -2773,7 +2758,7 @@ fn work_project_show_prints_the_owners_form_on_a_terminal() {
 }
 
 #[test]
-fn work_project_show_on_a_terminal_refuses_with_a_plugin() {
+fn work_project_show_on_a_terminal_with_a_plugin() {
     strict(NOW);
     let plugin = prepare_setup(&Setup {
         id: "show-tty-plugin",
@@ -2784,11 +2769,11 @@ fn work_project_show_on_a_terminal_refuses_with_a_plugin() {
             ("work/tasks.yaml", SHOWN_TASKS),
         ],
     });
-    assert_refused_tty(&plugin, &["work", "project", "show", "alpha"], "plugin");
+    assert_same_tty(&plugin, &["work", "project", "show", "alpha"], "plugin");
 }
 
 #[test]
-fn work_project_show_defers_only_for_a_matching_agent_reader() {
+fn work_project_show_names_the_matching_agent_reader() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "show-agent-reader",
@@ -2800,11 +2785,13 @@ fn work_project_show_defers_only_for_a_matching_agent_reader() {
             ("work/tasks.yaml", SHOWN_TASKS),
         ],
     });
-    refused(
+    let (seen, _) = compare_live(
         &home,
         &["work", "project", "show", "alpha"],
+        true,
         "plugin reads the repo source",
     );
+    assert!(seen.stdout.contains("read by agent"), "{seen:?}");
     same(
         &home,
         &["work", "project", "show", "beta"],
@@ -2825,7 +2812,7 @@ fn work_project_show_refuses_what_it_cannot_prove() {
         "show-link",
         "projects:\n  alpha:\n    sources:\n    - kind: url\n      ref: https://example.test/a\n      checked_at: null\n    tasks: []\n",
     );
-    refused(
+    same(
         &linked,
         &["work", "project", "show", "alpha"],
         "work.project.show a link ref",
@@ -2834,7 +2821,7 @@ fn work_project_show_refuses_what_it_cannot_prove() {
         "show-odd-age",
         "projects:\n  alpha:\n    sources:\n    - kind: repo\n      ref: example/synthetic\n      checked_at: '2026-11-19T08:59:00+00:00'\n    tasks: []\n",
     );
-    refused(
+    same(
         &odd_age,
         &["work", "project", "show", "alpha"],
         "work.project.show an age between tenths",
@@ -4129,7 +4116,7 @@ fn route302_project_status() {
             &["work", "project", action, "training"],
             "prep state",
         );
-        assert_refused_unwritten(
+        same(
             &home,
             &["work", "project", action, "commitment"],
             "promise state",
@@ -4235,10 +4222,16 @@ fn plugin_business_grant_displays_project_list_and_rules() {
         &["work", "project", "list", "--json"],
         &["work", "project", "rules", "alpha"],
         &["work", "project", "rules", "alpha", "--json"],
+        &["work", "project", "show", "alpha"],
     ] {
         let (seen, _) = compare_live(&home, args, true, "business reading grant");
         assert_eq!(seen.code, Some(0));
-        assert!(seen.stdout.contains("Synthetic"), "{seen:?}");
+        let expected = if args == ["work", "project", "list"] {
+            "alpha"
+        } else {
+            "Synthetic"
+        };
+        assert!(seen.stdout.contains(expected), "{seen:?}");
     }
     for args in [&["signals"][..], &["work", "project", "sync"]] {
         assert_plugin_refusal_before_writes(&home, args, "business reading grant");
@@ -5100,4 +5093,107 @@ fn a_capitalized_github_scheme_matches_the_saved_reference() {
             .unwrap()
             .contains("reference: true")
     );
+}
+
+#[test]
+fn an_ambiguous_source_check_preserves_both_records() {
+    strict(NOW);
+    let home = shown_home(
+        "ambiguous-source-check",
+        "projects:\n  alpha:\n    sources:\n    - {kind: url, ref: 'https://example.com/browse/DEMO-1'}\n    - {kind: tracker, ref: DEMO-1}\n",
+    );
+    let path = home.data.join("work/projects.yaml");
+    let before = std::fs::read(&path).unwrap();
+    let args = [
+        "work",
+        "project",
+        "check",
+        "alpha",
+        "https://example.com/browse/DEMO-1 ",
+    ];
+    let (seen, _) = compare_live(&home, &args, true, "ambiguous source check");
+    assert_eq!(seen.code, Some(2));
+    assert!(seen.stdout.contains("multiple source kinds"));
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}
+
+#[test]
+fn a_quiet_project_can_extend_or_resume_without_changing_its_generation() {
+    strict(NOW);
+    let home = shown_home(
+        "quiet-edit",
+        "projects:\n  alpha:\n    sources: []\n    quiet_until: '2026-12-01'\n    quiet_generation: ffffffffffffffffffffffffffffffff\n",
+    );
+    for date in ["2026-12-04", "none"] {
+        same(
+            &home,
+            &["work", "project", "set", "alpha", "--quiet-until", date],
+            date,
+        );
+    }
+}
+
+#[test]
+fn granted_project_show_keeps_a_multiline_next_task_title() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "multiline-granted-task",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            PLAIN,
+            ZONE,
+            ("work/projects.yaml", "projects: {alpha: {sources: [], tasks: [t001]}}\n"),
+            ("work/tasks.yaml", "tasks:\n- id: t001\n  title: |-\n    First synthetic line\n    Second synthetic line\n"),
+        ],
+    });
+    let (seen, _) = compare_live(
+        &home,
+        &["work", "project", "show", "alpha"],
+        true,
+        "multiline linked task",
+    );
+    assert!(seen
+        .stdout
+        .contains("First synthetic line\nSecond synthetic line"));
+}
+
+#[test]
+fn project_paths_resolve_home_aliases_and_existing_symlink_folders() {
+    use std::os::unix::fs::symlink;
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "project-path-alias",
+            cli: &[],
+            files: &[PLAIN, ZONE],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let actual = home.home.join("actual");
+            std::fs::create_dir(&actual).unwrap();
+            symlink(&actual, home.home.join("alias")).unwrap();
+            let note = actual.join("notes.md");
+            std::fs::write(&note, "Synthetic notes\n").unwrap();
+            std::fs::create_dir_all(home.data.join("work")).unwrap();
+            std::fs::write(
+                home.data.join("work/projects.yaml"),
+                format!(
+                    "projects:\n  alpha:\n    sources:\n    - {{kind: doc, ref: '{}'}}\n",
+                    note.display()
+                ),
+            )
+            .unwrap();
+        },
+    );
+    same(
+        &home,
+        &["work", "project", "reference", "alpha", "~/alias/notes.md"],
+        "same document through a home alias",
+    );
+    same(
+        &home,
+        &["work", "project", "memory", "alpha", "~/alias"],
+        "research log through a symlink folder",
+    );
+    assert!(home.home.join("actual/alpha-research-log.md").is_file());
 }

@@ -1124,16 +1124,18 @@ pub(crate) mod work {
             }
         };
         let sid = text(&s, "id")?.to_owned();
-        let now = b.clock.at.timestamp();
-        let at = when::iso_seconds(&b.clock.at);
-        let until = when::iso_seconds(&plus_minutes(&b.clock, minutes)?);
-        let keep = keep_date(&b.today, b.keep_days)?;
         let Ok(write_lock) = careerbrew_vault::lock::acquire_exact(&lock) else {
             return session_refusal();
         };
         let Some((_, mut st)) = load_sessions(&store, &path) else {
             return damaged_sessions(&store, &path);
         };
+        let clock = clock(&b.settings)?;
+        let now = clock.at.timestamp();
+        let at = when::iso_seconds(&clock.at);
+        let until = when::iso_seconds(&plus_minutes(&clock, minutes)?);
+        let today = when::strftime(&clock.at, "%Y-%m-%d");
+        let keep = keep_date(&today, b.keep_days)?;
         let before = st.clone();
         let open = open_ids(&st);
         if !open.contains(&sid) {
@@ -1345,9 +1347,12 @@ pub(crate) mod work {
             given("run"),
             given("session"),
         );
-        if ![agent, title, status, project, url, run, session]
+        if ![agent, status, project, url, run, session]
             .iter()
             .all(|text| plain(text))
+            || !title
+                .chars()
+                .all(|c| !c.is_control() || careerbrew_policy::text::is_space(c))
             || !["running", "done", "failed"].contains(&status)
         {
             return None;
@@ -1382,7 +1387,12 @@ pub(crate) mod work {
         // `agents._check`, in its order.
         let agent = strip(agent);
         let run = strip(if run.is_empty() { agent } else { &run }).to_owned();
-        let (title, project, url) = (one_line(title), one_line(&project), strip(url));
+        let title = title
+            .split(careerbrew_policy::text::is_space)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (project, url) = (one_line(&project), strip(url));
         if !name_ok(agent) || !name_ok(&run) {
             return None;
         }
@@ -1391,10 +1401,10 @@ pub(crate) mod work {
                 "the title is empty: say in one line what the agent did or does now",
             );
         }
-        if title.len() > 200 {
+        let title_len = title.chars().count();
+        if title_len > 200 {
             return agent_fail(&format!(
-                "the title has {} characters; the limit is 200: keep it to one short line",
-                title.len()
+                "the title has {title_len} characters; the limit is 200: keep it to one short line"
             ));
         }
         if project.len() > 80 {

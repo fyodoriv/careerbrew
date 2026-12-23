@@ -272,10 +272,10 @@ fn ladder_import_matches_python() {
         &import_args(&home, "bad.yaml"),
         "ladder.import invalid ladder",
     );
-    refused_owned(
+    same_owned(
         &home,
         &import_args(&home, "star.yaml"),
-        "ladder.import glob keyword (alias syntax)",
+        "ladder.import glob keyword",
     );
     same_owned(
         &home,
@@ -1171,4 +1171,65 @@ fn importing_a_windows_ladder_preserves_the_record() {
         .files
         .iter()
         .any(|file| file.starts_with("ladders/imported-ladder.yaml ")));
+}
+
+#[test]
+fn goal_weight_and_scalar_ladder_examples_match_python() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "goal-weighted-ladder",
+            cli: &[],
+            files: &[
+                ZONE,
+                (".plaintext", ""),
+                (
+                    "goals.yaml",
+                    "long_term: [{text: Improve synthetic craft}]\n",
+                ),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            std::fs::create_dir_all(home.data.join("ladders")).unwrap();
+            std::fs::write(
+                home.data.join("ladders/synthetic-ladder.yaml"),
+                USER_LADDER.replace("[a synthetic launch]", "'é!'"),
+            )
+            .unwrap();
+        },
+    );
+    let (levels, _) = compare_live(
+        &home,
+        &[
+            "ladder",
+            "levels",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+            "--json",
+        ],
+        true,
+        "scalar ladder examples",
+    );
+    let parsed: serde_json::Value = serde_json::from_str(&levels.stdout).unwrap();
+    assert_eq!(
+        parsed["dimensions"][0]["looks_like"],
+        serde_json::json!(["é", "!"])
+    );
+    let (gaps, _) = compare_live(
+        &home,
+        &[
+            "work",
+            "gaps",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+        ],
+        true,
+        "goal-weighted gaps",
+    );
+    assert!(gaps.stdout.contains("priority 3.0"), "{gaps:?}");
 }
