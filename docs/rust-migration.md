@@ -11199,3 +11199,11 @@ The CLI checks the stored rows, policy, batch and team inputs before starting th
 It uses the live source declaration, tracks promises from new rows and runs project memory sync.
 Plugin evidence or team files, team ranking defaults, multiple feed connectors, a custom API, other secret backends and Outlook still go to Python.
 Once a pull starts, an error ends that attempt without another pull.
+
+### Native work feed add with stored records (#1675)
+
+- **Hypothesis**: Rust can ingest valid events alongside stored events and keep their originals without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a new event, an update and a rejected input. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1675.
