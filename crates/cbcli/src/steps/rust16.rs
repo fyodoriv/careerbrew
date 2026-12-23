@@ -1164,9 +1164,16 @@ fn current_catchup(args: &Parsed, root: &Path, settings: &Value) -> Option<Outco
     }
     check_wrap_clock(root, settings, false)?;
     let at = careerbrew_workexec::now();
-    let state = careerbrew_setup::value::from_canon(&state);
-    if !watch::catchup_due(root, &state, at).ok()?.is_empty() {
-        return None;
+    let due = watch::catchup_due(root, &careerbrew_setup::value::from_canon(&state), at).ok()?;
+    if !due.is_empty() {
+        let claim = get(&state, "catchup")?;
+        if !matches!(get(claim, "status"), Some(Canon::Str(status)) if status == "done" || status == "running")
+        {
+            return None;
+        }
+        if has_float(&state) || !watch::keep_current_claim(root, at).ok()? {
+            return None;
+        }
     }
     std::fs::create_dir_all(root.join("day")).ok()?;
     let line = if args.flag("json") {
@@ -2236,24 +2243,21 @@ fn promise_candidate(row: &Value) -> bool {
         && row.get("source").and_then(Value::as_str) != Some("pagerduty")
 }
 
-/// `work promise scan` when it tracks nothing new: every own event whose
-/// original is kept is tracked already (or has no text). An event that
-/// could become a new promise would write a record with a random id, so
-/// that run goes to Python.
+/// Scan the saved originals of the owner's own, non-personal events.
 fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_projects::{project_priority, promises};
     let root = ctx.root.as_path();
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    // `{o["id"]: o for o in ...}`: the last row with an id wins.
-    let mut originals: std::collections::BTreeMap<String, Value> = Default::default();
+    let mut originals = std::collections::BTreeMap::new();
     for row in feed_rows(&store, &root.join("work/feed/originals.jsonl"))? {
-        let id = row.get("id")?.as_str()?.to_owned();
-        originals.insert(id, row);
+        originals.insert(row.get("id")?.as_str()?.to_owned(), row);
     }
+    let rows = feed_rows(&store, &root.join("work/feed/events.jsonl"))?;
     let mut kept = 0usize;
-    let mut pairs: Vec<String> = Vec::new();
-    for row in feed_rows(&store, &root.join("work/feed/events.jsonl"))? {
-        if !promise_candidate(&row) {
+    let mut pairs = Vec::new();
+    for row in &rows {
+        if !promise_candidate(row) {
             continue;
         }
         let id = row.get("id")?.as_str()?;
@@ -2262,20 +2266,151 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
         };
         kept += 1;
         if json_truthy(original.get("text")) {
-            pairs.push(id.to_owned());
+            pairs.push((id, row, original["text"].as_str()?));
         }
     }
+    let mut made = 0usize;
     if !pairs.is_empty() {
-        let projects = projects_load(&store, &root.join("work/projects.yaml"))?;
-        for id in &pairs {
-            let name = careerbrew_projects::promises::name_for(id);
-            pget(&projects, &name).ok()??;
+        let path = root.join("work/projects.yaml");
+        let projects = projects_load(&store, &path)?;
+        let mut pending = Vec::new();
+        for (id, row, source) in pairs {
+            let name = promises::name_for(id);
+            if pget(&projects, &name).ok()?.is_some() {
+                continue;
+            }
+            let at = chrono::DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+            let local = at
+                .with_timezone(&careerbrew_tutor::local_zone(root))
+                .date_naive();
+            if let Some(found) = promises::detect(source, local) {
+                pending.push((name, row, found));
+            }
+        }
+        if !pending.is_empty() {
+            pin_clock(root)?;
+            let entries = project_priority::entries(root).ok()?;
+            let _lock = projects_lock(&path)?;
+            let mut projects = projects_load(&store, &path)?;
+            for (name, row, found) in pending {
+                if pget(&projects, &name).ok()?.is_some() {
+                    continue;
+                }
+                let record = scanned_promise(row, &found, &rows, &entries, &projects)?;
+                projects.push((ckey(&name), record));
+                made += 1;
+            }
+            if made > 0 {
+                let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(
+                    ckey("projects"),
+                    Canon::Map(projects),
+                )]))?;
+                if store.write_text(&path, &text).is_err() {
+                    return Some(fail(
+                        "could not save the promise ledger; check work/projects.yaml and retry",
+                        "US-99",
+                    ));
+                }
+                let _ = careerbrew_feed::emit(
+                    root,
+                    "work.promise",
+                    vec![
+                        ("action", ckey("track")),
+                        ("count", Canon::Int(made.into())),
+                        ("status", ckey("ok")),
+                    ],
+                );
+            }
         }
     }
     Some(out(
-        format!("promises: 0 new from {kept} sent message(s) still kept\n"),
+        format!("promises: {made} new from {kept} sent message(s) still kept\n"),
         0,
     ))
+}
+
+/// A saved message becomes a promise with the same link and recipient as its feed record.
+fn scanned_promise(
+    row: &Value,
+    found: &Value,
+    rows: &[Value],
+    ranked: &[Value],
+    projects: &[(Canon, Canon)],
+) -> Option<Canon> {
+    let optional = |value: &Value| {
+        if value.is_null() {
+            Some(String::new())
+        } else {
+            value.as_str().map(str::to_owned)
+        }
+    };
+    let id = row["id"].as_str()?;
+    let at = row["at"].as_str()?;
+    let thread = careerbrew_feed::feed::thread_key(row, ranked);
+    let mut recipient = None;
+    if !thread.is_empty() {
+        for other in rows {
+            if other["actor"] != "other"
+                || careerbrew_feed::feed::thread_key(other, ranked) != thread
+            {
+                continue;
+            }
+            let other_at = other["at"].as_str()?;
+            let other_id = other["id"].as_str()?;
+            let from = optional(&other["from"])?;
+            if other_at <= at
+                && other_id != id
+                && !from.is_empty()
+                && recipient
+                    .as_ref()
+                    .is_none_or(|(key, _)| (other_at, other_id) > *key)
+            {
+                recipient = Some(((other_at, other_id), from));
+            }
+        }
+    }
+    let channel = optional(&row["channel"])?;
+    let to = match recipient {
+        Some((_, from)) => first_chars(&from, 80),
+        None if !channel.is_empty() => first_chars(&format!("#{channel}"), 80),
+        None => String::new(),
+    };
+    let project = optional(&row["project"])?;
+    let want = project.trim_matches(py_space).to_lowercase();
+    let mut parent = None;
+    if !want.is_empty() {
+        for (name, value) in projects {
+            let Canon::Str(name) = name else { return None };
+            if item_text(value, "kind") != "promise"
+                && (want == name.to_lowercase()
+                    || want
+                        == item_text(value, "title")
+                            .trim_matches(py_space)
+                            .to_lowercase())
+                && parent.is_none_or(|old| name.as_str() < old)
+            {
+                parent = Some(name.as_str());
+            }
+        }
+    }
+    let title = first_chars(&py_words(found["what"].as_str()?), TITLE_MAX);
+    let url = optional(&row["url"])?;
+    let kind = if row["source"] == "slack" {
+        "chat"
+    } else {
+        "url"
+    };
+    let source =
+        (url.starts_with("https://") || url.starts_with("http://")).then_some((kind, url.as_str()));
+    new_promise_record(
+        &title,
+        &to,
+        found["due"].as_str()?,
+        id,
+        at,
+        parent.unwrap_or(""),
+        source,
+    )
 }
 
 /// `work promise add`: its errors (a due day `date.fromisoformat` is sure
@@ -2378,7 +2513,6 @@ fn promise_add_record(
     // `made_at` (local, with its offset) and `created_at` (UTC) read the
     // same pinned instant.
     let made_at = local_stamp();
-    let created_at = utc_stamp();
     let _lock = projects_lock(path)?;
     let projects = projects_load(&context.store(), path)?;
     // `name_for(f"manual:{made_at}:{title}:{n}")`, the first name not taken.
@@ -2399,8 +2533,30 @@ fn promise_add_record(
     }
     // `label(title[:TITLE_MAX], "a promise", TITLE_MAX)`: one line already.
     let title: String = words.chars().take(TITLE_MAX).collect();
-    let title = title.trim_matches(py_space).to_owned();
     let to: String = py_words(to).chars().take(80).collect();
+    let source = (!link.is_empty()).then_some(("url", link));
+    let record = new_promise_record(&title, &to, due, "", &made_at, parent, source)?;
+    let mut every = projects;
+    every.push((ckey(&name), record));
+    let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
+    context.store().write_text(path, &text).ok()?;
+    promise_event(ctx, "add");
+    Some(out(
+        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
+        0,
+    ))
+}
+
+/// Both promise entry points keep the ledger's field order.
+fn new_promise_record(
+    title: &str,
+    to: &str,
+    due: &str,
+    event: &str,
+    made_at: &str,
+    parent: &str,
+    source: Option<(&str, &str)>,
+) -> Option<Canon> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
@@ -2418,10 +2574,10 @@ fn promise_add_record(
     }))
     .ok()?;
     let mut sources = Vec::new();
-    if !link.is_empty() {
+    if let Some((kind, link)) = source {
         sources.push(Canon::Map(vec![
-            (ckey("kind"), ckey("url")),
-            (ckey("ref"), Canon::Str(link.to_owned())),
+            (ckey("kind"), ckey(kind)),
+            (ckey("ref"), ckey(link)),
             (ckey("checked_at"), Canon::Null),
             (ckey("status"), ckey("")),
             (ckey("reference"), Canon::Bool(true)),
@@ -2429,20 +2585,20 @@ fn promise_add_record(
     }
     let mut record = vec![
         (ckey("incarnation_id"), Canon::Str(id)),
-        (ckey("created_at"), Canon::Str(created_at)),
+        (ckey("created_at"), Canon::Str(utc_stamp())),
         (ckey("memory"), ckey("")),
         (ckey("stale_after_days"), stale),
         (ckey("sources"), Canon::List(sources)),
         (ckey("tasks"), Canon::List(Vec::new())),
         (ckey("kind"), ckey("promise")),
-        (ckey("title"), Canon::Str(title)),
+        (ckey("title"), ckey(title.trim_matches(py_space))),
         (
             ckey("promise"),
             Canon::Map(vec![
-                (ckey("event"), ckey("")),
-                (ckey("to"), Canon::Str(to)),
-                (ckey("due"), Canon::Str(due.to_owned())),
-                (ckey("made_at"), Canon::Str(made_at)),
+                (ckey("event"), ckey(event)),
+                (ckey("to"), ckey(to)),
+                (ckey("due"), ckey(due)),
+                (ckey("made_at"), ckey(made_at)),
                 (ckey("steps"), Canon::Map(Vec::new())),
             ]),
         ),
@@ -2450,15 +2606,7 @@ fn promise_add_record(
     if !parent.is_empty() {
         pset(&mut record, "parent", Canon::Str(parent.to_owned()));
     }
-    let mut every = projects;
-    every.push((Canon::Str(name.clone()), Canon::Map(record)));
-    let text = crate::pyyaml::safe_dump(&Canon::Map(vec![(ckey("projects"), Canon::Map(every))]))?;
-    context.store().write_text(path, &text).ok()?;
-    promise_event(ctx, "add");
-    Some(out(
-        format!("promise {name} tracked; close it with: careerbrew work promise done {name}\n"),
-        0,
-    ))
+    Some(Canon::Map(record))
 }
 
 // ---------- the day inbox (wave 7, #1255) ----------
@@ -2698,30 +2846,11 @@ fn pad(text: &str, width: usize) -> String {
     format!("{text}{}", " ".repeat(width.saturating_sub(n)))
 }
 
-/// True when `signals.inbox_counts` could count a decision: a decided
-/// item, or a reset file (`signals._decided` reads it first).
-fn any_decision(root: &Path, items: &[Canon]) -> bool {
-    std::fs::symlink_metadata(root.join("day/signal-resets.json")).is_ok()
-        || items.iter().any(|i| {
-            matches!(
-                cstr(i, "status"),
-                Some("accepted" | "dismissed" | "answered")
-            )
-        })
-}
-
-/// `day suggestions [--plugin P]` when no stored decision (and no reset
-/// file) exists, so every plugin's weight is 1.0.
-fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let root = ctx.root.as_path();
-    pin_clock(root)?;
-    let context = inbox_vault()?;
-    let store = context.store();
-    std::fs::create_dir_all(root.join("day")).ok()?;
-    let items = inbox::load(&store, root).ok()?.1;
-    if any_decision(root, &items) {
-        return None;
-    }
+/// `_suggestion_rows()`: keep the last row at the first position for each ref.
+pub(super) fn suggestion_rows(
+    store: &careerbrew_vault::store::Store<'_>,
+    root: &Path,
+) -> Option<Vec<Canon>> {
     let path = root.join("day/suggestions.jsonl");
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
@@ -2747,6 +2876,9 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for name in ["plugin", "origin", "ref", "what", "why"] {
             cstr(&row, name)?;
         }
+        if cstr(&row, "origin")? != format!("plugin:{}", cstr(&row, "plugin")?) {
+            return None;
+        }
         let key = (
             cstr(&row, "origin")?.to_owned(),
             cstr(&row, "ref")?.to_owned(),
@@ -2756,11 +2888,26 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             None => rows.push((key, row)),
         }
     }
+    Some(rows.into_iter().map(|(_, row)| row).collect())
+}
+
+/// `day suggestions [--plugin P]`, including the owner's stored decisions.
+fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_day::signals;
+    let root = ctx.root.as_path();
+    let (_, utc) = inbox_now(root)?;
+    let context = inbox_vault()?;
+    let store = context.store();
+    std::fs::create_dir_all(root.join("day")).ok()?;
+    let items = inbox::load(&store, root).ok()?.1;
+    let resets = super::rust14::read_json(root, "day/signal-resets.json")?;
+    let counts = signals::inbox_counts(&items, get(&resets, "resets"), utc).ok()?;
+    let rows = suggestion_rows(&store, root)?;
     let only = args.text("plugin").unwrap_or("");
     let mut stdout = String::new();
     let mut plugins: Vec<String> = Vec::new();
     let mut count = 0;
-    for (_, row) in &rows {
+    for row in &rows {
         let plugin = cstr(row, "plugin")?;
         if !only.is_empty() && plugin != only {
             continue;
@@ -2796,8 +2943,10 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     plugins.sort_unstable();
     for plugin in plugins {
+        let key = ("plugin".to_owned(), format!("plugin:{plugin}"));
+        let weight = careerbrew_career::py::float_repr(signals::weight_of(counts.get(&key)));
         stdout.push_str(&format!(
-            "{plugin}: next suggestions rank with weight 1.0 (1.0 = no dismissals; lower = you dismiss more than you accept)\n"
+            "{plugin}: next suggestions rank with weight {weight} (1.0 = no dismissals; lower = you dismiss more than you accept)\n"
         ));
     }
     Some(out(stdout, 0))

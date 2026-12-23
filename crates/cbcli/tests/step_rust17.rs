@@ -1633,7 +1633,12 @@ fn plugin_business_grant_defers_work_views_before_writing() {
         &["day", "results", "--show"][..],
         &["work", "promise", "list"],
     ] {
-        refuses(&home, args, "plugin grants business reading");
+        assert_same(
+            &home,
+            args,
+            args[0] == "work",
+            "plugin grants business reading",
+        );
         restore(&home);
         let mut before = Vec::new();
         walk(&home.data, &home.data, &mut before);

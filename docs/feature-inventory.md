@@ -136,6 +136,8 @@ Native `day wrap` uses the selected team's end time and wrap duration when there
 
 **Setup (3/5)** — Tracked projects and approved message sources for detection.
 
+Native promise scan can add a promise from a retained outgoing message. It keeps the matching thread recipient and source link and skips an event that already has a promise. The promise list follows the installed plugin’s business-reading policy.
+
 - **Actions** — `work.promise.list`, `work.promise.scan`, `work.promise.add`, `work.promise.accept`, `work.promise.stats`, `work.promise.done`, `work.promise.dropped`, `work.promise.step`
 - **Stories** — `US-99`
 
@@ -264,6 +266,8 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 If the native loop command reports an unreadable loop record, restore `day/loops.json` from a good backup. When the day watcher holds the shutdown lock, `careerbrew day loop end` uses the existing watcher shutdown path.
 
 The native handoff can read existing promise links in project files written in YAML flow style. Work plans and the daily schedule use saved project priority when ranking tasks. Standup accepts YAML row files with project fields and source links.
+
+A native late catch-up that another pass already completed stays current.
 
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.loop`
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).

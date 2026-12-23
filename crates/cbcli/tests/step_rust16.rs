@@ -184,6 +184,36 @@ fn refuses(home: &Home, args: &[&str], label: &str) {
 }
 
 #[test]
+fn day_inbox_refreshes_saved_structured_plugin_suggestions() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "inbox-saved-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/suggestions.jsonl",
+                concat!(
+                    r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Earlier words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                    r#"{"at":"2026-11-20T09:00:00+00:00","task":"t1"}"#,
+                    "\n",
+                    r#"{"plugin":"demo-team","origin":"plugin:demo-team","ref":"synthetic","what":"Updated words","why":"Synthetic evidence","accept":"Review the synthetic task","task":"","link":"https://example.com/action"}"#,
+                    "\n",
+                ),
+            ),
+        ],
+    });
+    native_checkout(&mut home);
+    assert_same(
+        &home,
+        &["day", "inbox"],
+        true,
+        "latest saved plugin suggestion",
+    );
+}
+
+#[test]
 fn day_wrap_matches_python() {
     strict(NOW);
     let label = "day.wrap";
@@ -674,7 +704,18 @@ fn day_loop_catch_up_checks_the_five_minute_boundary() {
             ),
         ],
     };
-    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held] {
+    let claimed = Setup {
+        id: "catch-up-already-settled",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/loops.json",
+                r#"{"next_at":"2026-11-20T08:54:59","catchup":{"status":"done","due":"loop:2026-11-20T08:54:59+00:00"}}"#,
+            ),
+        ],
+    };
+    for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held, &claimed] {
         let mut home = prepare_setup(setup);
         // The saved next_at is in UTC. Keep the naive test clock in that zone.
         with_env(&mut home, "TZ", "Etc/UTC");
@@ -1559,9 +1600,10 @@ const FEED_EVENTS: &str = concat!(
 
 const FEED_ORIGINALS: &str = concat!(
     "{\"id\": \"ev-1\", \"text\": \"I'll send the synthetic report tomorrow\"}\n",
-    "{\"id\": \"ev-2\", \"text\": \"\"}\n",
+    "{\"id\": \"ev-2\", \"text\": \"I can review it next weekend\"}\n",
     "{\"id\": \"ev-3\", \"text\": \"I will look at it today\"}\n",
     "{\"id\": \"ev-4\", \"text\": \"I'll call home tomorrow\"}\n",
+    "{\"id\": \"ev-6\", \"text\": \"I can review it tomorrowish\"}\n",
 );
 
 /// `name_for("ev-1")` is tracked already; `safe_dump` writes exactly this.
@@ -1671,8 +1713,18 @@ fn work_promise_scan_refuses_what_it_cannot_match() {
     for setup in [&FEED_CRLF, &FEED_REDACTION] {
         refuses(&prepare_setup(setup), args, label);
     }
-    // A new promise: Python writes a record with a random id.
-    native_refuses(&prepare_setup(&FEED_NEW), args, label);
+    let home = prepare_setup(&FEED_NEW);
+    let (want, want_text, _) = add_run(&home, args, &Side::Python);
+    let (got, got_text, ids) = add_run(&home, args, &Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got.events, want.events);
+    assert_eq!(file_names(&got), file_names(&want));
+    assert_eq!(got_text, want_text);
+    assert_eq!(ids.len(), 1);
+    let again = observe_current(&home, args, &Side::Native);
+    assert!(again.stdout.starts_with("promises: 0 new"));
+    assert_eq!(identities(&home), ids);
 }
 
 #[test]
@@ -2278,11 +2330,12 @@ fn day_suggestions_matches_python() {
 }
 
 #[test]
-fn day_suggestions_refuses_what_it_cannot_match() {
+fn day_suggestions_keep_decision_weights_and_refuse_unreadable_terms() {
     strict(NOW);
-    refuses(
+    assert_same(
         &prepare_setup(&SUGGESTED_DECIDED),
         &["day", "suggestions"],
+        true,
         "day.suggestions",
     );
     native_refuses(
@@ -3475,7 +3528,11 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
     });
     with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
     for args in TERMINAL_LISTS {
-        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        if args.starts_with(&["work", "promise", "list"]) {
+            assert_same_tty(&plugin, args, &format!("plugin {args:?}"));
+        } else {
+            assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        }
         assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
     }
 }

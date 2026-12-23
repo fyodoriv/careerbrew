@@ -959,6 +959,26 @@ fn process_alive(pid: &Value) -> bool {
     unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
 }
 
+fn claim_still_current(state: &Value, due: &str) -> bool {
+    let claim = &state["catchup"];
+    due.is_empty()
+        || (claim["status"] == "running" && process_alive(claim.get("pid").unwrap_or(&Value::Null)))
+        || (claim["due"] == due && claim["status"] == "done")
+}
+
+/// Recheck a late but already claimed catch-up under the loop store lock.
+/// Leave a runnable claim for the full pass to handle, without writing it back.
+pub fn keep_current_claim(root: &Path, at: DateTime<FixedOffset>) -> Result<bool> {
+    careerbrew_vault::lock::with_lock(&root.join(STATE), || {
+        let state = load(root)?;
+        if !claim_still_current(&state, &catchup_due(root, &state, at)?) {
+            return Ok(false);
+        }
+        write_json(root, STATE, &state)?;
+        Ok(true)
+    })?
+}
+
 /// At turn start, claim a more-than-5-minute-late due event once, then run the normal locked pass.
 pub fn catch_up(root: &Path, inputs: &PassInputs, clock: Clock, runner: Runner) -> Result<Value> {
     catch_up_with(root, || run_pass(root, inputs, clock, runner, false))
@@ -972,14 +992,7 @@ pub fn catch_up_with(root: &Path, pass: impl FnOnce() -> Result<Value>) -> Resul
     }
     let owned = changing(root, |state| {
         let due = catchup_due(root, state, at)?;
-        let claim = state
-            .get("catchup")
-            .filter(|v| truthy(v))
-            .cloned()
-            .unwrap_or(json!({}));
-        let busy =
-            claim["status"] == "running" && process_alive(claim.get("pid").unwrap_or(&json!(0)));
-        if due.is_empty() || busy || (claim["due"] == json!(due) && claim["status"] == "done") {
+        if claim_still_current(state, &due) {
             return Ok(None);
         }
         let owned = json!({"due": due, "pid": std::process::id(), "at": iso_micros(&at)});
