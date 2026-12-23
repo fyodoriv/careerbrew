@@ -946,6 +946,66 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
     assert_refused(&h, &["start", "--no-watch", "--no-refresh"], "busy port");
 }
 
+/// Holds the port and gives every request one fixed answer. `tail` ends its
+/// command line.
+const HOLDER: &str = "
+import socket, sys
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(('127.0.0.1', int(sys.argv[1])))
+s.listen()
+while True:
+    c = s.accept()[0]
+    c.recv(4096)
+    c.sendall(('HTTP/1.1 ' + sys.argv[2]).replace('|', chr(13) + chr(10)).encode())
+    c.close()
+";
+
+/// Both checks must pass before a stop: a careerbrew command line alone and
+/// careerbrew's ping answer alone each leave the program running.
+#[test]
+fn open_stops_nothing_that_only_looks_half_like_careerbrew() {
+    let ok = "200 OK|Connection: close||hello";
+    let refusal = "401 Unauthorized|Connection: close||missing or wrong token";
+    let cases: [(&str, &str, &[&str]); 2] = [
+        ("rust28a-half-command", ok, &["careerbrew", "serve"]),
+        ("rust28a-half-answer", refusal, &[]),
+    ];
+    for (id, answer, tail) in cases {
+        let port = free_port();
+        let setting =
+            Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+        let mut holder = Child(
+            Command::new("/usr/bin/python3")
+                .args(["-c", HOLDER, &port.to_string(), answer])
+                .args(tail)
+                .spawn()
+                .unwrap(),
+        );
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let mut h = rust_home(id, vec![("settings.yaml", &*setting), PLAIN]);
+        with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+        let browser = fake_browser(&h.home);
+        let out = run(&h, &browser, &["open"], true);
+        assert_eq!(out.code, Some(2), "{id}: {}", out.stdout);
+        assert!(
+            out.stdout.contains("is not a careerbrew server"),
+            "{id}: {}",
+            out.stdout
+        );
+        assert!(
+            holder.0.try_wait().unwrap().is_none(),
+            "{id}: it was stopped"
+        );
+        assert!(!h.data.join("day/web-token.json").exists(), "{id}");
+    }
+}
+
 /// A careerbrew server that nothing tracks is stopped and replaced (#118).
 #[test]
 fn open_replaces_an_untracked_careerbrew_server() {
@@ -1377,7 +1437,7 @@ fn open_runs_a_browser_command_with_arguments() {
 }
 
 /// A web front that ends during its start: the native command starts it once,
-/// ends with the error and leaves the notification unread.
+/// marks the notification read as Python does, and ends with the error.
 #[test]
 fn notify_open_starts_once_when_the_front_stops_during_its_start() {
     use std::os::unix::fs::PermissionsExt;
@@ -1407,9 +1467,6 @@ fn notify_open_starts_once_when_the_front_stops_during_its_start() {
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
     let browser = fake_browser(&h.home);
-    let state = h.data.join("day/notifications.json");
-    let before = std::fs::read(&state).unwrap();
-
     let got = run(&h, &browser, &["notify", "open", "n1"], true);
     assert_eq!(got.code, Some(2), "{}", got.stdout);
     assert!(
@@ -1420,9 +1477,58 @@ fn notify_open_starts_once_when_the_front_stops_during_its_start() {
     );
     assert!(got.links.is_empty());
     assert_eq!(lines(&starts).len(), 1);
-    assert_eq!(std::fs::read(&state).unwrap(), before);
+    let stored: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(h.data.join("day/notifications.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(stored["items"][0]["status"], "read");
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap_or_default();
-    assert!(!events.contains("\"notify.act\""), "{events}");
+    assert_eq!(events.matches("\"notify.act\"").count(), 1, "{events}");
+}
+
+/// A tracked server that listens and never answers, with an expired token: with
+/// no web program the command hands over before the renewal; with one it ends
+/// with an error, never a hand-over after the write.
+#[test]
+fn open_never_hands_over_after_it_renews_the_token() {
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let old = r#"{"token":"synthetic-old-token-0123456789","created":"2026-01-01T09:00:00+00:00"}"#;
+    for (id, launcher) in [("rust28a-hung-none", false), ("rust28a-hung-some", true)] {
+        let mut h = rust_home(id, vec![("settings.yaml", &*setting), PLAIN]);
+        with_env(&mut h, "PATH", "/usr/bin:/bin:/usr/sbin");
+        if !launcher {
+            with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/front");
+        }
+        let browser = fake_browser(&h.home);
+        let file = h.data.join("day/web-token.json");
+        std::fs::create_dir_all(h.data.join("day")).unwrap();
+        std::fs::write(&file, old).unwrap();
+        std::fs::write(
+            h.data.join("day/web.json"),
+            format!(
+                "{{\"kind\": \"native\", \"pid\": {}, \"port\": {port}}}",
+                std::process::id()
+            ),
+        )
+        .unwrap();
+        let out = run(&h, &browser, &["open"], true);
+        assert!(out.links.is_empty());
+        let renewed = std::fs::read_to_string(&file).unwrap() != old;
+        if launcher {
+            assert_eq!(out.code, Some(2), "{}", out.stdout);
+            assert!(
+                out.stdout.starts_with("error: the web app "),
+                "{}",
+                out.stdout
+            );
+            assert!(renewed);
+        } else {
+            assert_eq!(out.code, Some(64), "{}", out.stdout);
+            assert!(!renewed);
+        }
+    }
 }
 
 /// A token past `web_token_max_days` is renewed as `server._token` does, with

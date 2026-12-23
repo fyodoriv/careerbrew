@@ -12186,7 +12186,8 @@ A read error or concurrent edit keeps the reference for a later attempt.
 
 `notify open <id>` is native. It is what a pop-up click runs.
 It marks the notification read, records `notify.act`, and opens `#/notifications/<id>`.
-The web app starts before the mark, so a server that cannot start leaves the notification unread for Python.
+The web app starts before the mark, so a hand-over leaves the mark to Python.
+A web app that fails to start still leaves the notification read, as in Python.
 An id the store does not hold, or a row with an unexpected shape, hands over before any write.
 The printed id is redacted like every printed line.
 A `BROWSER` entry with `%s` is a command line with arguments, as in Python.

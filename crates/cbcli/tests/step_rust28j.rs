@@ -185,6 +185,9 @@ fn start_renews_an_expired_token_and_keeps_the_server() {
     std::fs::write(h.data.join("day/web.json"), &state).unwrap();
     let file = h.data.join("day/web-token.json");
     std::fs::write(&file, TOKEN.replace("2026-11-29", "2026-01-01")).unwrap();
+    // A renewal needs a server that could start.
+    let child = children_only(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     let seen = observe_current(&h, &["start", "--no-watch", "--no-refresh"], &Side::Native);
     assert_eq!(seen.code, Some(0), "{}", seen.stdout);
     let saved = std::fs::read_to_string(&file).unwrap();
