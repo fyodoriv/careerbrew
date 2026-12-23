@@ -285,7 +285,7 @@ fn decisions_with_open_proposals_match_python() {
 fn task_decisions_rebuild_the_log_as_python_does() {
     let cases: Vec<Value> =
         serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
-    assert_eq!(cases.len(), 4);
+    assert_eq!(cases.len(), 6);
     let record = fixture();
     for case in cases {
         compare_decision(&record, &case);
@@ -413,6 +413,38 @@ fn a_waiting_decision_refuses_a_valid_replacement_of_its_target() {
         item["text"] = json!("A different valid suggestion");
         item["data"]["task"] = json!("t003");
     });
+}
+
+#[test]
+fn finishing_a_task_from_inbox_checks_its_title_under_the_task_lock() {
+    let record = fixture();
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/web_inbox_task_decisions.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "task-done")
+        .unwrap();
+    let home = Home::new(&record, "plain");
+    for (name, text) in case["before"].as_object().unwrap() {
+        home.write(name, text.as_str().unwrap());
+    }
+    let tasks = home.data().join("work/tasks.yaml");
+    let path = careerbrew_vault::lock::lock_path(&tasks);
+    let lock = careerbrew_vault::lock::acquire_exact(&path).unwrap();
+    let child = home.start(case["route"].as_str().unwrap(), &json!({}));
+    wait_for_inbox_lock(&child, &path);
+    let replaced = std::fs::read_to_string(&tasks).unwrap().replacen(
+        "write the synthetic doc",
+        "a replacement synthetic task",
+        1,
+    );
+    home.write("work/tasks.yaml", &replaced);
+    let saved = home.files();
+    drop(lock);
+    let (status, answer) = served(&child.wait_with_output().unwrap());
+    assert_eq!(status, 409, "{answer}");
+    assert!(answer.contains("the task changed"));
+    assert_eq!(home.files(), saved);
 }
 
 #[test]

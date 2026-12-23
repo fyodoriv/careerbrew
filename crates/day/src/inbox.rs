@@ -1499,13 +1499,21 @@ impl<'s> Plan<'s> {
     }
 
     /// `priorities.done(id, None)`.
-    fn task_done(&mut self, id: &str) -> R<()> {
+    fn task_done(&mut self, id: &str, shown_title: Option<&str>) -> R<()> {
         let now = self.now.clone();
         let task = self
             .tasks()?
             .iter_mut()
             .find(|t| cstr(t, "id") == Some(id))
             .ok_or(Stop::Refuse("a suggestion for a task that is gone"))?;
+        if shown_title.is_some_and(|shown| {
+            cstr(task, "title").is_none_or(|title| head(&join_words(title), 500) != shown)
+        }) {
+            return Err(Stop::Raise {
+                class: "InboxChanged",
+                message: "the task changed while this request waited; reload Today and review the suggestion again".into(),
+            });
+        }
         if cstr(task, "status") == Some("done") {
             return Err(Stop::Raise {
                 class: "ValueError",
@@ -1678,7 +1686,7 @@ impl<'s> Plan<'s> {
                 self.accept_feed_task(&d, &why)?;
             }
             "feed-rule" => return Err(Stop::Refuse("accept of a feed-rule suggestion")),
-            "task-done" => self.task_done(&need("task")?)?,
+            "task-done" => self.task_done(&need("task")?, cstr(&d, "title"))?,
             "new-task" => self.add_task(ctext(need("title")?), "a ticket assigned to you", None)?,
             "agent-task" => self.set_task_status(&need("task")?, "open")?,
             "source" => {
@@ -1942,6 +1950,17 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
+    fn mark_group(&mut self, group: &str, members: &[String]) -> R<()> {
+        let stamp = format!("{group}@{}", self.decision_stamp());
+        for item in &mut self.items {
+            let member = cstr(item, "id").is_some_and(|id| members.iter().any(|m| m == id));
+            if member && matches!(cstr(item, "status"), Some("accepted" | "dismissed")) {
+                set(item, "decided_group", ctext(&stamp))?;
+            }
+        }
+        Ok(())
+    }
+
     /// One member of a group: what failed for it, or `None` when it was
     /// decided.
     fn member(&mut self, id: &str, accept: bool) -> R<Option<String>> {
@@ -2112,6 +2131,7 @@ pub fn decide_group<'s>(
         accept,
         shown,
         |_| Ok(()),
+        |_| Ok(()),
         emit,
     )
 }
@@ -2126,6 +2146,7 @@ pub fn decide_group_checked<'s>(
     accept: bool,
     shown: &[String],
     check: impl FnOnce(&[&Canon]) -> R<()>,
+    validate: impl FnOnce(&Plan<'_>) -> R<()>,
     emit: &mut dyn FnMut(&Event),
 ) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root)?;
@@ -2174,6 +2195,8 @@ pub fn decide_group_checked<'s>(
     for id in &members {
         plan.member(id, accept)?;
     }
+    plan.mark_group(group, &members)?;
+    validate(&plan)?;
     plan.texts()?;
     plan.restart()?;
     // Then one member at a time, saved before the next, as Python does.
@@ -2188,13 +2211,7 @@ pub fn decide_group_checked<'s>(
             }
         }
     }
-    let stamp = format!("{group}@{}", plan.decision_stamp());
-    for item in &mut plan.items {
-        let member = cstr(item, "id").is_some_and(|id| members.iter().any(|m| m == id));
-        if member && matches!(cstr(item, "status"), Some("accepted" | "dismissed")) {
-            set(item, "decided_group", ctext(&stamp))?;
-        }
-    }
+    plan.mark_group(group, &members)?;
     plan.events.push(Event {
         name: "day.inbox.group",
         fields: vec![

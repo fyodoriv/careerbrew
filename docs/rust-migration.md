@@ -12912,7 +12912,7 @@ An analyzed feed task accepted from Notifications checks the current ask under t
 
 The web day log can rebuild in a home with saved Indie records, job selections, job strategy, approval receipts and cache entries. The comparison checks that it leaves those records alone. Proxy reads remain on the shared calendar row. Inbox decisions that change more records remain on the Inbox decision row.
 
-A single Inbox decision can add or close a task and rebuild the day log. Rust checks the next Inbox and planner views from the staged task rows under the same lock before it saves. The comparison covers ordinary task, plugin and analyzed feed suggestions.
+A single Inbox decision can add or close a task and rebuild the day log. Rust checks the next Inbox and planner views from the staged task rows under the same lock before it saves. The comparison covers ordinary task, plugin and analyzed feed suggestions. Group accepts check the final view before saving the first member. A completed-task suggestion refuses when its target has a different title under the task lock.
 
 The Jobs strategy ignores liveness rows without a supported timestamp or verdict. The newest valid verdict still controls the posting.
 

@@ -192,12 +192,11 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
                             tasks.push(task);
                         }
                     }
-                    Some("source" | "task-done" | "new-task" | "feed-task") if !group => {}
+                    Some("new-task") => {}
+                    Some("source" | "task-done" | "feed-task") if !group => {}
                     Some("plugin") => {
                         let data = inbox::get(item, "data").ok_or(unavailable.clone())?;
-                        if cstr(data, "plugin").is_none_or(str::is_empty)
-                            || (group && inbox::get(data, "task").is_some_and(inbox::truthy))
-                        {
+                        if cstr(data, "plugin").is_none_or(str::is_empty) {
                             return Err(unavailable);
                         }
                     }
@@ -214,13 +213,41 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         }
         Ok(())
     };
+    let validate = |plan: &inbox::Plan<'_>| -> Option<()> {
+        let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
+            .ok()?
+            .with_timezone(&chrono::Utc);
+        let preview = plan.preview(utc).ok()?;
+        careerbrew_web::views::canon_to_j(&preview)?;
+        super::real::questions_in(&store, root, plan.items(), true)?;
+        if let Some(tasks) = plan.updated_tasks() {
+            daylog_web::ready_with_tasks(
+                tasks
+                    .iter()
+                    .map(careerbrew_setup::value::from_canon)
+                    .collect(),
+            )?;
+        }
+        Some(())
+    };
     careerbrew_vault::write_mark::reset();
     let mut emit = |event: &inbox::Event| inbox_event(&ctx, event);
 
     if group {
         std::fs::create_dir_all(root.join("day")).ok()?;
-        let done =
-            inbox::decide_group_checked(&store, root, clock, &id, accept, &shown, check, &mut emit);
+        let done = inbox::decide_group_checked(
+            &store,
+            root,
+            clock,
+            &id,
+            accept,
+            &shown,
+            check,
+            |plan| {
+                validate(plan).ok_or(Stop::Refuse("the group result cannot rebuild the day log"))
+            },
+            &mut emit,
+        );
         let (done, saved) = match done {
             Ok(done) => done,
             Err(stop) => return stopped(stop),
@@ -270,21 +297,7 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         let now = careerbrew_teacher::now_local(root);
         careerbrew_web::focus_views::day_housekeeping_in(&context, &now, &projects)?;
     }
-    // The held lock covers the exact inbox rows the view will read on commit.
-    let utc = chrono::DateTime::parse_from_rfc3339(plan.decision_stamp())
-        .ok()?
-        .with_timezone(&chrono::Utc);
-    let preview = plan.preview(utc).ok()?;
-    careerbrew_web::views::canon_to_j(&preview)?;
-    super::real::questions_in(&store, root, plan.items(), true)?;
-    if let Some(tasks) = plan.updated_tasks() {
-        daylog_web::ready_with_tasks(
-            tasks
-                .iter()
-                .map(careerbrew_setup::value::from_canon)
-                .collect(),
-        )?;
-    }
+    validate(&plan)?;
     let item = canon_j(item)?;
     if plan.commit(&mut emit).ok()?.is_err() {
         return Some((500, NOT_SAVED.into()));

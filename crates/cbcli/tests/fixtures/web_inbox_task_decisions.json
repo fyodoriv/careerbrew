@@ -256,5 +256,245 @@
         "strong": 0
       }
     ]
+  },
+  {
+    "name": "group-new-task",
+    "route": "/api/inbox-group/grp-65d863be50/accept",
+    "body": {
+      "yes": true,
+      "ids": [
+        "task-proposal-1",
+        "task-proposal-2",
+        "task-proposal-3",
+        "task-proposal-4"
+      ]
+    },
+    "before": {
+      "day/inbox.json": "{\"items\": [{\"id\": \"task-proposal-1\", \"kind\": \"new-task\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Review the synthetic notes\", \"why\": \"Synthetic group\", \"data\": {\"key\": \"SYN-1\", \"title\": \"Review the synthetic notes\"}}, {\"id\": \"task-proposal-2\", \"kind\": \"new-task\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Check the synthetic checklist\", \"why\": \"Synthetic group\", \"data\": {\"key\": \"SYN-2\", \"title\": \"Check the synthetic checklist\"}}, {\"id\": \"task-proposal-3\", \"kind\": \"new-task\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Review the synthetic ticket\", \"why\": \"Synthetic group\", \"data\": {\"key\": \"SYN-3\", \"title\": \"Review the synthetic ticket\"}}, {\"id\": \"task-proposal-4\", \"kind\": \"new-task\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Update the synthetic plan\", \"why\": \"Synthetic group\", \"data\": {\"key\": \"SYN-4\", \"title\": \"Update the synthetic plan\"}}]}"
+    },
+    "status": 200,
+    "answer": "{\"result\": {\"group\": \"grp-65d863be50\", \"action\": \"accept\", \"kind\": \"new-task\", \"decided\": 4, \"failed\": [], \"left\": 0}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 5, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This week: Check the synthetic checklist\", \"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t006\", \"title\": \"Review the synthetic notes\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: a ticket assigned to you\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}, {\"task\": \"t008\", \"title\": \"Review the synthetic ticket\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: a ticket assigned to you\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}, {\"task\": \"t007\", \"title\": \"Check the synthetic checklist\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: a ticket assigned to you\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}, {\"task\": \"t009\", \"title\": \"Update the synthetic plan\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: a ticket assigned to you\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This week: Check the synthetic checklist\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\", \"draft\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+    "files": {
+      ".plaintext": "",
+      "day/inbox.json": "{\n  \"items\": [\n    {\n      \"data\": {\n        \"key\": \"SYN-1\",\n        \"title\": \"Review the synthetic notes\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-65d863be50@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-1\",\n      \"kind\": \"new-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Review the synthetic notes\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    },\n    {\n      \"data\": {\n        \"key\": \"SYN-2\",\n        \"title\": \"Check the synthetic checklist\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-65d863be50@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-2\",\n      \"kind\": \"new-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Check the synthetic checklist\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    },\n    {\n      \"data\": {\n        \"key\": \"SYN-3\",\n        \"title\": \"Review the synthetic ticket\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-65d863be50@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-3\",\n      \"kind\": \"new-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Review the synthetic ticket\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    },\n    {\n      \"data\": {\n        \"key\": \"SYN-4\",\n        \"title\": \"Update the synthetic plan\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-65d863be50@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-4\",\n      \"kind\": \"new-task\",\n      \"status\": \"accepted\",\n      \"text\": \"Update the synthetic plan\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    }\n  ]\n}",
+      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This week: Check the synthetic checklist\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t006\",\n      \"title\": \"Review the synthetic notes\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t008\",\n      \"title\": \"Review the synthetic ticket\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T13:10+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T12:10+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T14:15+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T13:15+00:00\",\n      \"task\": \"t007\",\n      \"title\": \"Check the synthetic checklist\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T15:20+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T14:20+00:00\",\n      \"task\": \"t009\",\n      \"title\": \"Update the synthetic plan\"\n    }\n  ],\n  \"unplaced\": []\n}",
+      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\",\n  \"shown\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\"\n}",
+      "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: synthetic agent step alpha\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t003\n  title: synthetic agent step beta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t004\n  title: synthetic agent step gamma\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t005\n  title: synthetic agent step delta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t006\n  title: Review the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t007\n  title: Check the synthetic checklist\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t008\n  title: Review the synthetic ticket\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t009\n  title: Update the synthetic plan\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n"
+    },
+    "events": [
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "action": "accept",
+        "event": "day.inbox.group",
+        "failed": 0,
+        "items": 4,
+        "source_kind": "new-task",
+        "status": "ok",
+        "story": "us-74"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 5
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 5
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 5
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "work.ladder_grade",
+        "lines": 1,
+        "none": 7,
+        "status": "ok",
+        "strong": 0
+      }
+    ]
+  },
+  {
+    "name": "group-plugin",
+    "route": "/api/inbox-group/grp-f8e10cca32/accept",
+    "body": {
+      "yes": true,
+      "ids": [
+        "task-proposal-1",
+        "task-proposal-2",
+        "task-proposal-3",
+        "task-proposal-4"
+      ]
+    },
+    "before": {
+      "day/inbox.json": "{\"items\": [{\"id\": \"task-proposal-1\", \"kind\": \"plugin\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Review the synthetic notes\", \"why\": \"Synthetic group\", \"data\": {\"plugin\": \"sample\", \"task\": \"Review the synthetic notes\", \"what\": \"Synthetic proposal\", \"accept\": \"Add a task\"}}, {\"id\": \"task-proposal-2\", \"kind\": \"plugin\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Check the synthetic checklist\", \"why\": \"Synthetic group\", \"data\": {\"plugin\": \"sample\", \"task\": \"Check the synthetic checklist\", \"what\": \"Synthetic proposal\", \"accept\": \"Add a task\"}}, {\"id\": \"task-proposal-3\", \"kind\": \"plugin\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Review the synthetic ticket\", \"why\": \"Synthetic group\", \"data\": {\"plugin\": \"sample\", \"task\": \"Review the synthetic ticket\", \"what\": \"Synthetic proposal\", \"accept\": \"Add a task\"}}, {\"id\": \"task-proposal-4\", \"kind\": \"plugin\", \"type\": \"proposal\", \"status\": \"open\", \"text\": \"Update the synthetic plan\", \"why\": \"Synthetic group\", \"data\": {\"plugin\": \"sample\", \"task\": \"Update the synthetic plan\", \"what\": \"Synthetic proposal\", \"accept\": \"Add a task\"}}]}"
+    },
+    "status": 200,
+    "answer": "{\"result\": {\"group\": \"grp-f8e10cca32\", \"action\": \"accept\", \"kind\": \"plugin\", \"decided\": 4, \"failed\": [], \"left\": 0}, \"log\": {\"day\": \"2026-11-20\", \"tomorrow\": \"2026-11-23\", \"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"today_holds\": 5, \"blockers\": [], \"risks\": [], \"housekeeping\": [], \"questions\": [], \"advice\": [\"This week: Check the synthetic checklist\", \"This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\"], \"details\": {\"done\": {\"Shipped\": [], \"Meetings\": [], \"Notes\": [], \"Other work\": []}, \"planned\": [], \"blockers\": [], \"later_today\": [{\"task\": \"t006\", \"title\": \"Review the synthetic notes\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: plugin sample: Synthetic group\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}, {\"task\": \"t008\", \"title\": \"Review the synthetic ticket\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: plugin sample: Synthetic group\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}, {\"task\": \"t001\", \"title\": \"write the synthetic doc\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score.\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by user\"}]}, {\"task\": \"t007\", \"title\": \"Check the synthetic checklist\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: plugin sample: Synthetic group\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}, {\"task\": \"t009\", \"title\": \"Update the synthetic plan\", \"url\": \"\", \"project\": \"\", \"priority\": \"\", \"why\": \"Planned for later today by score. Added by proposal: plugin sample: Synthetic group\", \"related\": [], \"history\": [{\"at\": \"2026-11-20T10:00:00+00:00\", \"event\": \"added by proposal\"}]}], \"signals\": []}}, \"markdown\": \"# Work log 2026-11-20\\n\\n## Done today\\n\\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \\\"...\\\"`.\\n\\n## Plan for 2026-11-23\\n\\n- Nothing left for 2026-11-23: today's plan holds every open task.\\n\\n## Focus\\n\\n- This week: Check the synthetic checklist\\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\\n\", \"pm\": {\"subject\": \"Daily update 2026-11-20\", \"body\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\", \"draft\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\", \"edited\": false, \"updated_at\": \"<saved>\", \"via\": \"slack\", \"slack_configured\": false, \"to\": \"\", \"left_out\": [], \"cut_context\": {\"schema\": 1, \"candidates\": []}, \"ladder\": {\"ladder\": \"generic-swe\", \"level\": \"senior\", \"lines\": [{\"line\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\", \"dims\": []}], \"coverage\": [{\"id\": \"delivery\", \"name\": \"Delivery and execution\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"quality\", \"name\": \"Code quality and reliability\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"impact\", \"name\": \"Measurable impact\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"design\", \"name\": \"Technical design\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"ownership\", \"name\": \"Ownership and operations\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"leadership\", \"name\": \"Leadership and mentoring\", \"lines\": [], \"coverage\": \"none\"}, {\"id\": \"collaboration\", \"name\": \"Collaboration and communication\", \"lines\": [], \"coverage\": \"none\"}], \"suggestions\": [{\"id\": \"delivery\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.\"}, {\"id\": \"quality\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.\"}, {\"id\": \"impact\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.\"}, {\"id\": \"design\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.\"}, {\"id\": \"ownership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.\"}, {\"id\": \"leadership\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.\"}, {\"id\": \"collaboration\", \"line\": \"\", \"hint\": \"no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.\"}]}, \"why\": [{\"label\": \"Other\", \"note\": \"Not sure: no impact recorded yet (careerbrew work impact).\"}], \"checks\": []}, \"inbox\": [], \"groups\": [], \"expired\": [], \"history\": [\"2026-11-20\"]}",
+    "files": {
+      ".plaintext": "",
+      "day/inbox.json": "{\n  \"items\": [\n    {\n      \"data\": {\n        \"accept\": \"Add a task\",\n        \"plugin\": \"sample\",\n        \"task\": \"Review the synthetic notes\",\n        \"what\": \"Synthetic proposal\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-f8e10cca32@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-1\",\n      \"kind\": \"plugin\",\n      \"status\": \"accepted\",\n      \"text\": \"Review the synthetic notes\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Add a task\",\n        \"plugin\": \"sample\",\n        \"task\": \"Check the synthetic checklist\",\n        \"what\": \"Synthetic proposal\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-f8e10cca32@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-2\",\n      \"kind\": \"plugin\",\n      \"status\": \"accepted\",\n      \"text\": \"Check the synthetic checklist\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Add a task\",\n        \"plugin\": \"sample\",\n        \"task\": \"Review the synthetic ticket\",\n        \"what\": \"Synthetic proposal\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-f8e10cca32@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-3\",\n      \"kind\": \"plugin\",\n      \"status\": \"accepted\",\n      \"text\": \"Review the synthetic ticket\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Add a task\",\n        \"plugin\": \"sample\",\n        \"task\": \"Update the synthetic plan\",\n        \"what\": \"Synthetic proposal\"\n      },\n      \"decided_at\": \"2026-11-20T10:00:00+00:00\",\n      \"decided_group\": \"grp-f8e10cca32@2026-11-20T10:00:00+00:00\",\n      \"id\": \"task-proposal-4\",\n      \"kind\": \"plugin\",\n      \"status\": \"accepted\",\n      \"text\": \"Update the synthetic plan\",\n      \"type\": \"proposal\",\n      \"why\": \"Synthetic group\"\n    }\n  ]\n}",
+      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- Nothing left for 2026-11-23: today's plan holds every open task.\n\n## Focus\n\n- This week: Check the synthetic checklist\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 360,\n  \"free_minutes\": 450,\n  \"meetings\": [],\n  \"schedule\": [\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T11:00+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-11-20T10:00+00:00\",\n      \"task\": \"t006\",\n      \"title\": \"Review the synthetic notes\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T12:05+00:00\",\n      \"reason\": \"closes promotion gap ; impact 3\",\n      \"start\": \"2026-11-20T11:05+00:00\",\n      \"task\": \"t008\",\n      \"title\": \"Review the synthetic ticket\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T13:10+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T12:10+00:00\",\n      \"task\": \"t001\",\n      \"title\": \"write the synthetic doc\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T14:15+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T13:15+00:00\",\n      \"task\": \"t007\",\n      \"title\": \"Check the synthetic checklist\"\n    },\n    {\n      \"carry_over\": false,\n      \"end\": \"2026-11-20T15:20+00:00\",\n      \"reason\": \"impact 3\",\n      \"start\": \"2026-11-20T14:20+00:00\",\n      \"task\": \"t009\",\n      \"title\": \"Update the synthetic plan\"\n    }\n  ],\n  \"unplaced\": []\n}",
+      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\",\n  \"shown\": \"Other: next: write the synthetic doc, check the synthetic checklist, and 3 more.\"\n}",
+      "work/tasks.yaml": "tasks:\n- id: t001\n  title: write the synthetic doc\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: user\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: ''\n  links: []\n- id: t002\n  title: synthetic agent step alpha\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t003\n  title: synthetic agent step beta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t004\n  title: synthetic agent step gamma\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t005\n  title: synthetic agent step delta\n  impact: 2\n  urgency: 2\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: synthetic follow up\n  links: []\n- id: t006\n  title: Review the synthetic notes\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: 'plugin sample: Synthetic group'\n  links: []\n- id: t007\n  title: Check the synthetic checklist\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: 'plugin sample: Synthetic group'\n  links: []\n- id: t008\n  title: Review the synthetic ticket\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: 'plugin sample: Synthetic group'\n  links: []\n- id: t009\n  title: Update the synthetic plan\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T10:00:00+00:00'\n  why: 'plugin sample: Synthetic group'\n  links: []\n"
+    },
+    "events": [
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "event": "work.task",
+        "links": 0,
+        "source_kind": "proposal",
+        "status": "open",
+        "story": "us-70",
+        "web_links": 0
+      },
+      {
+        "event": "day.inbox.accept",
+        "status": "ok"
+      },
+      {
+        "action": "accept",
+        "event": "day.inbox.group",
+        "failed": 0,
+        "items": 4,
+        "source_kind": "plugin",
+        "status": "ok",
+        "story": "us-74"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 5
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 5
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "day.plan",
+        "meetings": 0,
+        "status": "ok",
+        "tasks": 5
+      },
+      {
+        "event": "day.log",
+        "items": 0,
+        "status": "ok"
+      },
+      {
+        "event": "work.ladder_grade",
+        "lines": 1,
+        "none": 7,
+        "status": "ok",
+        "strong": 0
+      }
+    ]
   }
 ]
