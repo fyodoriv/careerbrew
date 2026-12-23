@@ -11185,3 +11185,11 @@ Gap until #1499: only the native CLI serves in-process. With
   the separate `web-component` front only.
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
+
+### Native work feed cycle with stored records (#1673)
+
+- **Hypothesis**: Rust can close a stored batch and report missing required sources without a second run in Python.
+- **Measurement**: Run `gh workflow run ci.yml --ref <branch> -f part=native-cli` with a stored acquisition and a gap with plain and JSON output. Compare output, exit code, stored files and event rows with the Python command.
+- **Success**: At least 1 populated home served natively with 0 parity differences and 0 writes on refusal.
+- **Pivot**: At 1 mismatch narrow the input before any write. Stop at 1 repeated action.
+- **Anchor**: Python command implementation in `src/careerbrew/work/feed.py` (2026), issue #1673.
