@@ -2350,6 +2350,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> O
         return None;
     }
     for q in &open {
+        if show {
+            super::rust16::question_text(q)?;
+        }
         let _id = q["id"].as_str()?;
         let _step = q["step"].as_str()?;
         let recheck = q["recheck"].as_str()?;

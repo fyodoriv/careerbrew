@@ -245,7 +245,7 @@ fn a_refused_day_end_writes_no_data() {
     // The last one is found by the draft, inside the day log save.
     let cases = [
         ("the owner's edit of the draft", "day/pm-2026-11-05.md"),
-        ("a loop store", "day/loops.json"),
+        ("a damaged loop store", "day/loops.json"),
         ("an edit history that is a folder", "day/pm-edits.jsonl/x"),
     ];
     for (name, file) in cases {
@@ -255,7 +255,12 @@ fn a_refused_day_end_writes_no_data() {
         if let Some(history) = file.strip_suffix("/x") {
             std::fs::create_dir_all(root.join(history)).unwrap();
         } else {
-            std::fs::write(root.join(file), "{}\n").unwrap();
+            let contents = if file == "day/loops.json" {
+                "{"
+            } else {
+                "{}\n"
+            };
+            std::fs::write(root.join(file), contents).unwrap();
         }
         let before = folder(&root);
         let out = native(&root, &base, busy).output().unwrap();

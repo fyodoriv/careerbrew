@@ -210,10 +210,12 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = store_of()?;
     let rows = match result_rows(&vault.store(), root, &day) {
         Ok(rows) => rows,
-        // Keep the recovery message for a linked log with a missing key.
-        Err(careerbrew_vault::atomic::StoreError::Vault)
-            if root.join("day").is_symlink() && !vault.key_file.try_exists().ok()? =>
-        {
+        // Both a linked day folder and an individually linked log can
+        // hold sealed data outside the paths scanned by the key provider.
+        Err(
+            careerbrew_vault::atomic::StoreError::Vault
+            | careerbrew_vault::atomic::StoreError::NoKey,
+        ) if !vault.key_file.try_exists().ok()? => {
             return missing_results_key(ctx);
         }
         Err(_) => return Some(results_recovery()),
