@@ -219,7 +219,6 @@ __pycache__/
 !/crates/policy/
 /crates/policy/*
 !/crates/policy/Cargo.toml
-!/crates/policy/gen_tables.py
 !/crates/policy/src/
 /crates/policy/src/*
 !/crates/policy/src/access.rs
@@ -327,6 +326,11 @@ __pycache__/
 !/xtask/src/bin/wait-for-apt.rs
 !/xtask/src/resources.rs
 !/xtask/src/python_growth.rs
+!/xtask/src/gen_policy_tables.rs
+!/xtask/src/gen_registry.rs
+!/xtask/src/gen_registry/
+/xtask/src/gen_registry/*
+!/xtask/src/gen_registry/export.rs
 !/xtask/src/bin/offline-doctor.rs
 !/xtask/src/rust05.rs
 !/xtask/src/bin/verify-push-context/
@@ -411,6 +415,7 @@ __pycache__/
 !/xtask/tests/baseline.rs
 !/xtask/tests/synthetic_fixtures.rs
 !/xtask/tests/decide.rs
+!/xtask/tests/gen_registry.rs
 !/xtask/tests/release_checks.rs
 !/xtask/tests/release_driver.rs
 !/xtask/tests/measure.rs
