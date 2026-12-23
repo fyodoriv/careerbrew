@@ -53,9 +53,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
-    let reads_business =
-        name == "work.promise.list" || (name == "day.results" && args.flag("show"));
-    if reads_business
+    if name == "work.promise.list"
         && careerbrew_setup::plugins::effective_policy()
             .ok()?
             .get("agent_may_read_business")?
@@ -186,7 +184,7 @@ fn missing_results_key(ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let show = ctx.shows_business()?;
+    let show = args.flag("show") && ctx.business_visibility()?;
     // Python cannot print a stored kind where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;

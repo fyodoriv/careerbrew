@@ -652,6 +652,30 @@ fn work_session_end_stops_its_owned_loop_to_the_minute() {
 }
 
 #[test]
+fn legacy_session_and_claim_timestamps_match_python() {
+    strict("2026-11-20T09:00:00");
+    let home = prepare_setup(&Setup {
+        id: "legacy-session-clock",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "work/sessions.json",
+                r#"{"sessions":[{"id":"sess-1","project":"sample","day":"2026-11-20","started":"2026-11-20 08:00+00:00","ended":"","handoff":"Synthetic pass","handoff_at":"2026-11-20 08:47+00:00","wrap_requested_at":"2026-11-20T08:40+00:00"}],"claims":[{"resource":"pr:example/repo#2","session":"sess-1","until":"2026-11-20 16:00"}]}"#,
+            ),
+        ],
+    });
+    for args in [
+        &["work", "session", "list"][..],
+        &["work", "session", "list", "--json"][..],
+        &["work", "session", "end", "sess-1", "--json"][..],
+    ] {
+        assert_same(&home, args, true, "legacy session and claim timestamps");
+    }
+}
+
+#[test]
 fn work_session_end_keeps_archive_and_unverified_loops() {
     strict("2026-11-20T09:00:00");
     const REUSED: &str = r#"{"sessions":[

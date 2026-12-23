@@ -349,7 +349,12 @@ fn work_session_open_checks_and_reuses_a_known_project() {
         true,
         OPEN_CMD,
     );
-    assert_refused_unwritten(&home, &["work", "session", "open", " synth-proj"], OPEN_CMD);
+    assert_same(
+        &home,
+        &["work", "session", "open", " synth-proj "],
+        true,
+        OPEN_CMD,
+    );
     let reused = prepare_setup(&Setup {
         id: "open-reused",
         cli: OPEN,
@@ -633,10 +638,9 @@ const TWO_OF_ONE_ID: &[(&str, &str)] = &[
 ];
 
 /// Issue #526: `questions.save_ask` matches repeats across sessions, keeps
-/// the first record and refuses one closed today. The native path forwards
-/// every ask that may match a saved one: it refuses cleanly or equals Python.
+/// the first record and refuses one closed today.
 #[test]
-fn work_session_ask_leaves_a_repeated_question_to_python() {
+fn work_session_ask_repeats_match_python() {
     strict(NOW);
     let again = prepare_setup(&Setup {
         id: "ask-repeat",
@@ -673,7 +677,7 @@ fn work_session_ask_leaves_a_repeated_question_to_python() {
             ][..],
         ),
     ] {
-        assert_same(&again, argv, false, &format!("{ASK} {label}"));
+        assert_same(&again, argv, true, &format!("{ASK} {label}"));
     }
     let carried = prepare_setup(&Setup {
         id: "ask-carried",
@@ -1296,8 +1300,7 @@ fn day_question_add_matches_python() {
         ],
     ];
     for argv in asked_cases {
-        let served = assert_same(&asked, argv, false, &format!("{QUESTION_ADD} asked"));
-        assert!(!served);
+        assert_same(&asked, argv, true, &format!("{QUESTION_ADD} asked"));
     }
 }
 
@@ -1508,6 +1511,31 @@ fn day_question_recheck_matches_python() {
         ] {
             assert_same(at, argv, true, &format!("{RECHECK} {label}"));
         }
+    }
+}
+
+#[test]
+fn a_review_question_without_a_github_connector_stays_open() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "recheck-missing-review-connector",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "day/work-2026-11-20.json",
+                r#"{"questions":[{"id":"q-review","step":"/careerbrew","text":"Request a review","createdAt":"2026-11-20T08:00:00+00:00","recheck":"careerbrew:review-pr https://github.com/example/repo/pull/12","source":"agent","closed":"","closedAt":""}]}"#,
+            ),
+        ],
+    });
+    for args in [
+        &["day", "question", "recheck"][..],
+        &["day", "question", "recheck", "--json"][..],
+    ] {
+        let (result, _) = compare_live(&home, args, true, "review with no connector");
+        assert!(result
+            .stdout
+            .contains("review recheck: could not verify PR state"));
     }
 }
 
@@ -2015,8 +2043,7 @@ fn route302_question_check_text() {
             &format!("{CHECK_TEXT} {label}"),
         );
     }
-    // A quote, a `#N` ref, a ticket key, a link or non-ASCII text leaves
-    // the match to Python.
+    // Reference and Unicode inputs use the same matching rules as Python.
     for text in [
         "pick 'a' reviewer",
         "pick a reviewer for #12",
@@ -2024,7 +2051,7 @@ fn route302_question_check_text() {
         "pick https://example.com/x",
         "pick a reviewer\u{e9}",
     ] {
-        assert!(!assert_same(&stamped, &check_text(text), false, text));
+        assert_same(&stamped, &check_text(text), true, text);
     }
     let closed = prepare_setup(&Setup {
         id: "check-text-closed",

@@ -160,6 +160,36 @@ fn day_pm_sent_expands_a_home_relative_file() {
     );
 }
 
+#[test]
+fn a_business_reading_plugin_can_show_saved_questions_and_results() {
+    strict(NOW);
+    const PLUGIN: &[&[&str]] = &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]];
+    let asks = prepare_setup(&Setup {
+        id: "plugin-owner-questions",
+        cli: PLUGIN,
+        files: QUESTIONS.files,
+    });
+    let args = ["day", "question", "recheck", "--json"];
+    let (out, _) = common::compare_live(&asks, &args, true, "plugin-visible questions");
+    assert!(out.stdout.contains("review quillstone today?"));
+
+    let results = prepare_setup(&Setup {
+        id: "plugin-owner-results",
+        cli: PLUGIN,
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            (
+                "day/2026-11-20.jsonl",
+                r#"{"kind":"note","id":"sample","title":"Synthetic result","at":"2026-11-20T08:30:00+00:00"}"#,
+            ),
+        ],
+    });
+    let args = ["day", "results", "--show"];
+    let (out, _) = common::compare_live(&results, &args, true, "plugin-visible results");
+    assert!(out.stdout.contains("- 08:30 [note] Synthetic result"));
+}
+
 fn checked_pair(home: &Home, side: Side) -> Observed {
     let mut got = common::observe_tty(home, PAIR, &side);
     assert_eq!(got.code, Some(0));

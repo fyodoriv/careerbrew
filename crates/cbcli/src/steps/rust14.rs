@@ -1484,9 +1484,9 @@ fn session_ok(session: &Canon) -> bool {
         && !project.is_empty()
         && paired
         && record_ok
-        && matches!(iso(started), Some(Some(_)))
+        && careerbrew_workexec::parse_iso(started).is_some()
         && plain_day(string(session, "day").unwrap_or(""))
-        && (ended.is_empty() || iso(ended).is_some())
+        && (ended.is_empty() || careerbrew_workexec::parse_iso(ended).is_some())
         && get(session, "session_start_actual").is_none_or(|actual| {
             matches!(actual, Canon::Map(pairs) if pairs.len() == 2
                 && string(actual, "model").is_some()
@@ -1497,14 +1497,15 @@ fn session_ok(session: &Canon) -> bool {
             .all(|key| matches!(get(session, key), None | Some(Canon::Str(_))))
 }
 
-/// One saved claim as Python's `_load` accepts it; an aware `until`, so
-/// `_prune` compares it the same way.
+/// One saved claim as Python's `_load` accepts it.
 fn claim_ok(claim: &Canon) -> bool {
     matches!(claim, Canon::Map(_))
         && ["resource", "session", "until"]
             .iter()
             .all(|key| string(claim, key).is_some_and(|text| !text.is_empty()))
-        && matches!(string(claim, "until").and_then(iso), Some(Some(_)))
+        && string(claim, "until")
+            .and_then(careerbrew_workexec::parse_iso)
+            .is_some()
 }
 
 /// Python's `_fresh_handoff`; None when Python could read a stamp this
@@ -1521,11 +1522,11 @@ fn fresh_handoff(session: &Canon) -> Option<bool> {
     if written.is_empty() {
         return Some(false);
     }
-    let (Some(_), Some(_)) = (iso(written)?, iso(wrap)?) else {
+    use careerbrew_workexec::{parse_iso, Stamp};
+    let (Stamp::Aware(written), Stamp::Aware(wrap)) = (parse_iso(written)?, parse_iso(wrap)?)
+    else {
         return Some(false);
     };
-    let written = careerbrew_live::parse_time(written)?;
-    let wrap = careerbrew_live::parse_time(wrap)?;
     Some(written > wrap)
 }
 
@@ -1592,7 +1593,7 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .filter(|c| {
             string(c, "until")
-                .and_then(careerbrew_live::parse_time)
+                .and_then(|until| careerbrew_sessions::sessions::claim_time(until, *now.offset()))
                 .is_some_and(|until| until > now)
                 && string(c, "session").is_some_and(|s| open_ids.contains(&s))
         })
