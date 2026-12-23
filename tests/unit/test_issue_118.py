@@ -89,6 +89,30 @@ def test_open_stops_an_untracked_careerbrew_server_and_opens_a_working_link(port
     assert "token=" not in capsys.readouterr().out
 
 
+def test_a_listener_lookup_that_times_out_never_reports_success_over_the_old_server(port, monkeypatch):
+    """Issue #1200: one lsof timeout hid the old server, and its answer (same token) counted as the new one's."""
+    p, started = port
+    server.start_background(p)
+    old_pid = int(store.read_json(server.web_state_path(), {})["pid"])
+    started.add(old_pid)
+    store.write_json(server.web_state_path(), {})
+    real_run, timed_out = subprocess.run, []
+
+    def run(cmd, *a, **k):
+        if cmd[0] == "lsof" and k.get("timeout") == 10 and not timed_out:
+            timed_out.append(cmd)
+            raise subprocess.TimeoutExpired(cmd, 10)
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(server.subprocess, "run", run)
+    url = server.start_background(p)
+    st = store.read_json(server.web_state_path(), {})
+    started.add(int(st["pid"]))
+    assert timed_out, "the timeout was injected"
+    assert st["pid"] != old_pid and _listeners(p) == {int(st["pid"])}, "the reported server is the one that listens"
+    assert _status(url) == 200
+
+
 def test_a_tracked_server_on_the_port_with_another_token_is_replaced(port, monkeypatch):
     """The state names a live pid, but the port answers to another token (another data folder's server): never hand out a link that cannot work."""
     p, started = port
