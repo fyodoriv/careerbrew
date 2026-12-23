@@ -227,7 +227,9 @@
      "status": "ok"
     },
     {
+     "action": "end",
      "event": "workday.end",
+     "needs_you": 0,
      "status": "ended"
     }
    ],
@@ -267,7 +269,15 @@
     "running"
    ],
    "code": 0,
-   "events": [],
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": false,
+     "status": "running",
+     "step_kind": "workflow"
+    }
+   ],
    "files": {
     "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
     ".plaintext": "",
@@ -297,7 +307,15 @@
     "Wrote the acmeterm notes."
    ],
    "code": 0,
-   "events": [],
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": false,
+     "status": "done",
+     "step_kind": "workflow"
+    }
+   ],
    "files": {
     "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
     ".plaintext": "",
@@ -328,7 +346,19 @@
     "Sign in to the acmeterm mail"
    ],
    "code": 0,
-   "events": [],
+   "events": [
+    {
+     "changed": true,
+     "event": "workday.update",
+     "needs_you": true,
+     "status": "blocked",
+     "step_kind": "workflow"
+    },
+    {
+     "action": "add",
+     "event": "workday.question"
+    }
+   ],
    "files": {
     "../src/Agentfile.yaml": "workSteps: [/demo-lost]\n",
     ".plaintext": "",

@@ -1748,7 +1748,19 @@ fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let plan = plan(ctx)?;
     // `normalize` raises with a `repr` of the name: Python prints that one.
-    careerbrew_workday::steps::normalize(raw_step).ok()?;
+    let name = careerbrew_workday::steps::normalize(raw_step).ok()?;
+    // `done` on a step with a verify command runs it, or refuses when the
+    // plugin may not run commands. Both are Python's.
+    let proof = plan.steps.iter().any(|step| {
+        step.get("step").and_then(Value::as_str) == Some(name.as_str())
+            && step
+                .get("verify")
+                .and_then(Value::as_str)
+                .is_some_and(|verify| !verify.is_empty())
+    });
+    if status == Some("done") && proof {
+        return None;
+    }
     if class.is_some() && !matches!(status, None | Some("failed")) {
         plan_locks(root, &plan)?;
         return Some(workday_fail(
