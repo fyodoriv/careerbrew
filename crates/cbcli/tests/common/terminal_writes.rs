@@ -1,0 +1,33 @@
+//! Negative controls shared by terminal writers.
+use crate::common::{self, Setup};
+
+pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
+    for (file, contents) in [
+        ("plugins.lock.json", r#"{"plugins":{}}"#),
+        ("plugins.lock.json", "{"),
+        ("machine.yaml", "role: unknown\n"),
+        ("machine.yaml", "role: ["),
+        ("encoding", "latin-1"),
+    ] {
+        let mut home = common::prepare_setup(setup);
+        if file == "encoding" {
+            common::with_env(&mut home, "PYTHONIOENCODING", contents);
+        } else {
+            std::fs::write(home._dir.path().join("snap/data").join(file), contents).unwrap();
+        }
+        common::restore(&home);
+        let mut before = Vec::new();
+        common::walk(&home.data, &home.data, &mut before);
+        before.sort();
+        for args in commands {
+            let got = common::native_terminal(&home, args);
+            assert_eq!(got.code, Some(64), "{args:?} {file}");
+            assert!(got.events.is_empty(), "{args:?} {file}");
+            assert!(got
+                .stdout
+                .lines()
+                .all(|line| line.starts_with("native: unsupported")));
+            assert_eq!(got.files, before, "{args:?} {file}");
+        }
+    }
+}

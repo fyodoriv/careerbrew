@@ -956,13 +956,13 @@ work.project.unarchive,tty,native,handled
 work.project.update,tty,native,handled
 work.promise.accept,tty,native,handled
 work.promise.add,tty,native,handled
-work.promise.done,tty,python,exit-64
-work.promise.dropped,tty,python,exit-64
+work.promise.done,tty,native,handled
+work.promise.dropped,tty,native,handled
 work.promise.list,tty,python,exit-64
 work.promise.outcomes,tty,native,handled
 work.promise.scan,tty,native,handled
 work.promise.stats,tty,native,handled
-work.promise.step,tty,python,exit-64
+work.promise.step,tty,native,handled
 work.promo,tty,native,handled
 work.proofs.correct,tty,native,handled
 work.proofs.import,tty,native,handled
