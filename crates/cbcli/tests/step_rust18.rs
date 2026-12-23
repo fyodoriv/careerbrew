@@ -1094,7 +1094,7 @@ fn work_standup_on_a_terminal_matches_python() {
 
 /// Python names a failed proof row by its title on a terminal.
 #[test]
-fn work_standup_show_with_a_failed_proof_stays_with_python_on_a_terminal() {
+fn work_standup_show_names_a_failed_proof_only_with_business_visibility() {
     strict(NOW);
     const NOTES: &str = r#"{"window":"2026-11-19T10:00:00+00:00","talk":{},"extra":[],"proof":{"Export":{"verdict":"fail","reason":"synthetic reason","proofs":[]}}}"#;
     let home = prepare_setup(&Setup {
@@ -1115,8 +1115,11 @@ fn work_standup_show_with_a_failed_proof_stays_with_python_on_a_terminal() {
         "{}",
         piped.stdout
     );
-    assert_refused_tty(&home, args, "a failed row title");
-    assert!(!home.data.join("out/standup.html").exists());
+    assert!(!piped.stdout.contains("failed row 1 Export"));
+    assert_same_tty(&home, args, "a failed row title");
+    let terminal = common::native_terminal(&home, args);
+    assert!(terminal.stdout.contains("failed row 1 Export"));
+    assert!(home.data.join("out/standup.html").exists());
     let notes = std::fs::read_to_string(home.data.join("work/standup-notes.json")).unwrap();
     assert_eq!(notes, NOTES);
 }

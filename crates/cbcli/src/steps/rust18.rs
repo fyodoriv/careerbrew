@@ -57,8 +57,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    let reads_business =
-        name == "work.plan" || (matches!(name, "work.standup" | "day.log") && args.flag("show"));
+    let reads_business = name == "day.log" && args.flag("show");
     if reads_business
         && careerbrew_setup::plugins::effective_policy()
             .ok()?
@@ -762,7 +761,10 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
     use careerbrew_projects::{project_priority, projects};
     let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
     let layers = ctx.team_layers()?;
-    if layers.keys().any(|key| key != "project_priority") {
+    if layers
+        .keys()
+        .any(|key| !matches!(key.as_str(), "project_priority" | "ladder" | "target_level"))
+    {
         return None;
     }
     let priority = settings.get("project_priority").cloned().or_else(|| {
@@ -929,8 +931,7 @@ pub(super) fn plain_repr(value: f64) -> Option<String> {
 }
 
 fn work_plan(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // The owner's terminal shows each title.
-    let show = ctx.shows_business()?;
+    let show = ctx.business_visibility()?;
     // Python cannot print stored text where stdout is not UTF-8.
     if show && !super::unowned::utf8_stdout() {
         return None;
@@ -1135,8 +1136,8 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
-    // `--show` adds row titles on the owner's terminal.
-    let show = ctx.shows_business()?;
+    // `--show` adds row titles when the current output can show business text.
+    let show = ctx.business_visibility()?;
     if show && !super::unowned::utf8_stdout() {
         return None;
     }
@@ -1225,10 +1226,6 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
         group_data,
         ..
     } = report;
-    // A failed proof row is named by its title there: Python prints that.
-    if show && args.flag("show") && !failed.is_empty() {
-        return None;
-    }
     let has_rows = rows.is_some_and(|r| !r.is_empty());
     let cleared = rows.is_some_and(Vec::is_empty) || (gated && shown == 0 && !failed.is_empty());
     let passed = if gated { shown } else { 0 };
@@ -1313,8 +1310,20 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     }
     if gated {
         say(&format!("proof check: {passed} passed, {} failed (failed rows stay off the page; standup_proof_minutes {})",failed.len(),cfg.proof_minutes));
-        for message in &failed {
-            say(message.strip_suffix('\n').unwrap_or(message));
+        for failure in &failed {
+            let mut row = format!("  failed row {}", failure.row);
+            let named = show && args.flag("show");
+            if named {
+                row.push_str(&format!(" {}", failure.title));
+            }
+            row.push_str(&format!(": {}", failure.errors.join("; ")));
+            if named {
+                let reason = failure.reason.as_deref()?;
+                if !reason.is_empty() {
+                    row.push_str(&format!(" (agent: {reason})"));
+                }
+            }
+            say(&row);
         }
     }
     if cleared {

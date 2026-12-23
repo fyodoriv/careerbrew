@@ -158,18 +158,27 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     // A terminal or an explicit plugin grant can see titles and grade hints.
     let focus_or_grade = matches!(name, "work.focus" | "day.pm-grade");
+    // An explicit email route only prepares a local draft.
+    let team_email =
+        name == "day.send" && args.text("via") == Some("email") && ctx.team_defaults_present();
     let owner = focus_or_grade && ctx.business_visibility()?;
     let local_defaults =
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && !ctx.team_defaults_present();
     let grading = name == "day.pm-grade";
     let hidden = !owner
-        && if focus_or_grade {
+        && if focus_or_grade || team_email {
             planner_hidden(ctx)?
         } else {
             hidden_view(ctx)?
         };
     // Only a local-default PM send can use the full preview.
-    let send_owner = name == "day.send" && !hidden && local_defaults();
+    let send_owner = name == "day.send"
+        && !hidden
+        && (local_defaults()
+            || (team_email
+                && ctx.business_visibility()?
+                && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+                && super::unowned::utf8_stdout()));
     let served = if owner {
         std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none() && super::unowned::utf8_stdout()
     } else {
@@ -184,8 +193,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    let cfg = if name == "work.focus" || grading {
-        planner_settings(ctx, &store, grading)?
+    let cfg = if focus_or_grade || team_email {
+        planner_settings(ctx, &store, grading || team_email)?
     } else {
         settings(&store, &ctx.root, true)?
     };
@@ -296,7 +305,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "day.send" && !careerbrew_web::pm_send::lists_read(&store_ctx) {
         return None;
     }
-    let planner = planner(
+    let (planner, sources) = planner_with_sources(
         ctx,
         &store,
         &day_plan,
@@ -308,7 +317,16 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if !week_gates_read(&ctx.root, &day_plan, &planner) {
             return None;
         }
-        return focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner);
+        let warnings =
+            daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+        let mut result = focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms, owner)?;
+        result
+            .stdout
+            .insert_str(0, &crate::say_lines(&warnings, &terms));
+        return Some(result);
+    }
+    if sources.is_some() {
+        return None;
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home)?;
     let log = day_log(&planner, &day_plan, &parts, &home.questions);
@@ -769,13 +787,27 @@ fn planner(
     inputs: plan::Inputs,
     plain: bool,
 ) -> Option<plan::Planner> {
+    let (planner, sources) = planner_with_sources(ctx, store, day_plan, home, inputs, plain)?;
+    (sources.is_none() || !day_plan.next_step).then_some(planner)
+}
+
+fn planner_with_sources(
+    ctx: &Ctx,
+    store: &Store,
+    day_plan: &DayPlan,
+    home: &Home,
+    inputs: plan::Inputs,
+    plain: bool,
+) -> Option<(plan::Planner, Option<Canon>)> {
     if home.files.tasks && plain {
         plain_tasks(&ctx.root)?;
     }
     let repo = super::rust21::repo();
     let at = careerbrew_teacher::now_local(&ctx.root);
     let repo = repo.as_deref();
-    careerbrew_day::loader::planner(&ctx.root, repo, store, day_plan, home.files, inputs, &at)
+    careerbrew_day::loader::planner_with_sources(
+        &ctx.root, repo, store, day_plan, home.files, inputs, &at,
+    )
 }
 
 /// Checks that the data folder holds no career data other than
@@ -1087,23 +1119,6 @@ fn planner_records(relative: &str) -> bool {
             .is_some_and(|day| day.len() == 10 && plan::due_days(day, 0).is_some())
 }
 
-fn today_focus(ctx: &Ctx, store: &Store) -> Option<(DayPlan, Home, plan::Planner, focus::Build)> {
-    let cfg = planner_settings(ctx, store, false)?;
-    let wall = wall_now(ctx)?;
-    let today = DayPlan::new(wall);
-    let home = home(&ctx.root, today.day, true, true, &|rel| {
-        rel == ".plaintext"
-            || rel == PROJECTS
-            || rel == GOALS
-            || rel == meetings::FILE
-            || planner_records(rel)
-            || output_terms_file(rel)
-    })?;
-    let planner = planner(ctx, store, &today, &home, cfg.inputs, false)?;
-    let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
-    Some((today, home, planner, parts))
-}
-
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.business_visibility()?;
     if (show && !super::unowned::utf8_stdout())
@@ -1115,28 +1130,41 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let _lock = careerbrew_vault::lock::acquire_parent(&ctx.root.join("day/plan.json")).ok()?;
-    let (today, home, planner, parts) = today_focus(ctx, &store)?;
+    let cfg = planner_settings(ctx, &store, false)?;
+    let today = DayPlan::new(wall_now(ctx)?);
+    let home = home(&ctx.root, today.day, true, true, &|rel| {
+        rel == ".plaintext"
+            || rel == PROJECTS
+            || rel == GOALS
+            || rel == meetings::FILE
+            || planner_records(rel)
+            || output_terms_file(rel)
+    })?;
+    let (planner, sources) = planner_with_sources(ctx, &store, &today, &home, cfg.inputs, false)?;
+    let parts = focus_parts(&ctx.root, &planner, &today, &home)?;
+    let warnings =
+        daylog::stale_warnings(sources.as_ref(), careerbrew_teacher::now_local(&ctx.root))?;
+    let report = |line: String| super::rust16::out(warnings + &line, 0);
     let errors = planner.inputs.calendar.errors.len();
     let window = match planner.moment(today.day.0, today.now) {
         plan::Moment::Meeting => {
             calendar_errors(ctx, errors, 1);
             let line = "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n";
-            return Some(super::rust16::out(line.into(), 0));
+            return Some(report(line.into()));
         }
         plan::Moment::Prepare(minutes) => {
             calendar_errors(ctx, errors, 1);
             let line = format!(
                 "next: Meeting in {minutes} min: skim its agenda and write one question.\n"
             );
-            return Some(super::rust16::out(line, 0));
+            return Some(report(line));
         }
         plan::Moment::Free(window) => window,
     };
     if window <= 0 {
         calendar_errors(ctx, errors, 1);
-        return Some(super::rust16::out(
+        return Some(report(
             "next: Work hours are over. Run `careerbrew day results` to review the day.\n".into(),
-            0,
         ));
     }
     let failure = || {
@@ -1159,10 +1187,9 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
         if save_plan().is_none() {
             return failure();
         }
-        return Some(super::rust16::out(
-            format!("next: {window} min free and nothing fits: review a PR or clear your inbox.\n"),
-            0,
-        ));
+        return Some(report(format!(
+            "next: {window} min free and nothing fits: review a PR or clear your inbox.\n"
+        )));
     };
     let (id, text, reason, title, kind) = if let plan::NextTask::Gate { index, free } = next {
         let gate = &planner.gates(today.day.0)[index];
@@ -1267,7 +1294,7 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     {
         return failure();
     }
-    Some(super::rust16::out(line, 0))
+    Some(report(line))
 }
 
 pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {

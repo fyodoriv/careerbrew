@@ -467,6 +467,26 @@ fn a_teams_project_priority_matches_python() {
 }
 
 #[test]
+fn a_team_email_preview_uses_the_saved_draft_and_settings() {
+    let home = team_home(
+        "pm_email: team@example.com\n  pm_report_title: Team update",
+        "",
+        true,
+    );
+    let draft = home._dir.path().join("snap/data/day/pm-2026-12-03.md");
+    fs::create_dir_all(draft.parent().unwrap()).unwrap();
+    fs::write(draft, "Today:\n- Shipped a synthetic fix.\n").unwrap();
+    let (want, _) = common::compare_live(
+        &home,
+        &["day", "send", "--via", "email"],
+        true,
+        "a saved team PM draft becomes a mailto link",
+    );
+    assert!(want.stdout.contains("team%40example.com") || want.stdout.contains("team@example.com"));
+    assert!(want.stdout.contains("Team%20update"));
+}
+
+#[test]
 fn a_teams_work_plan_uses_inherited_project_priority() {
     let home = team_home("project_priority: ['alpha=*task**']", "", true);
     assert_same(&home, &["work", "plan"], true, "team work plan");
@@ -481,6 +501,22 @@ fn a_teams_work_plan_uses_inherited_project_priority() {
         true,
         "personal project priority overrides the team",
     );
+}
+
+#[test]
+fn a_work_plan_uses_the_team_target_and_business_policy() {
+    let team = team_home("target_level: staff", "", true);
+    assert_same(&team, &["work", "plan"], true, "the team promotion target");
+
+    let manifest = format!("{HEAD}policy:\n  agent_may_read_business: true\n");
+    let grant = written_home(&[LOCK, (MANIFEST, &manifest), SETTINGS, TASKS]);
+    let (expected, _) = common::compare_live(
+        &grant,
+        &["work", "plan"],
+        true,
+        "the explicit business grant shows work plan titles",
+    );
+    assert!(expected.stdout.contains("Synthetic task"), "{expected:?}");
 }
 
 #[test]
