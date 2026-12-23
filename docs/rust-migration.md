@@ -3727,6 +3727,23 @@ outside the native parser still go to Python.
   - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
     loops on Python and fix the executor before enabling them.
   - **Anchor:** [Python run and wait loop (2026)](../src/careerbrew/workday/watch.py#L507-L523).
+- **Loop dispatch prediction (#1664, 2026-12-23).**
+  - **Hypothesis:** Reusing the Rust executor removes Python from a free pass,
+    a self-rearming run and an overdue catch-up in supported synthetic homes.
+    Main dispatches all three to Python.
+  - **Measurement:** `cargo test --locked -p careerbrew-cli --test step_rust16 day_loop`.
+    Compare the output, loop state and events against Python.
+  - **Success:** 3/3 cases complete with 0 Python starts and 0 parity differences.
+  - **Pivot:** At 1 required step with no parity-ready Rust implementation,
+    leave that configuration on Python before the first write.
+  - **Anchor:** [Python loop lifecycle (2026)](../src/careerbrew/workday/watch.py).
+  - Review-round prediction: the same hosted CLI suite should show 0 replayed
+    cycles, 0 lost shutdown markers, and 0 unsupported path or review
+    dispatches. Pivot at 1 replay or lost marker.
+  - Second review prediction: the hosted CLI suite should show 0 split
+    no-break-space arguments, 0 lost cycle digests on a clock refusal,
+    and 1 real Python continuation after a team change. Pivot at 1
+    dropped receipt or unsupported native pass.
 - **Production coverage (#290, 2026-12-14).** All ten route keys already
   select native handlers on main. This slice extends `day.loop`:
   - `end` takes the session lock before the loop lock. It marks owned loops
@@ -3742,10 +3759,14 @@ outside the native parser still go to Python.
     Both runners discard standard streams, wait with a timeout and reap
     their child. The synthetic loop ends during its first five-second
     wait. The next pass sees the end marker before loading inputs.
-  - Python retains production dispatch of due passes, `run`, review
-    inventory and clock-driven handoff and day-log writes. The activation closure
-    still requires rust-17 and rust-24. See the later rust-28 and rust-29
-    entries for the native startup and plan cases.
+  - #1664 wires free passes, overdue catch-up claims, and self-rearming
+    runs to the Rust executor. Preflight checks the feed, declared steps,
+    and work clock before changing loop state. Python still owns running
+    live-feed cycles, approved review inventory, named-user home paths, and
+    clock-driven wrap-up and ending. A run checks again before every pass
+    and transfers the completed count at the pass boundary. After cycles,
+    Rust reads the wall clock again and runs only the clock step in Python
+    when a transition is due. The pass lock stays held through that step.
 - **Component pre-registration (2026-11-27):** source base
   `94d34d2f257d25530c789978fd8ce85dcef2f1b1` (stacked on the rust-15 branch,
   draft PR 233). The new `careerbrew-workexec` crate reuses the rust-15
