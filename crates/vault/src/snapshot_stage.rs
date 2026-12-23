@@ -149,10 +149,16 @@ pub fn sweep(home: &Path) -> io::Result<()> {
         else {
             continue;
         };
-        let mut record = OpenOptions::new()
+        let mut record = match OpenOptions::new()
             .read(true)
+            .write(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(entry.path())?;
+            .open(entry.path())
+        {
+            Ok(record) => record,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
         if !record.metadata()?.is_file() || record.try_lock().is_err() {
             continue;
         }
@@ -160,9 +166,17 @@ pub fn sweep(home: &Path) -> io::Result<()> {
         record.read_to_end(&mut bytes)?;
         let parent = PathBuf::from(std::ffi::OsString::from_vec(bytes));
         if parent.is_absolute() {
+            if !parent.try_exists()? {
+                // A volume may be offline. Keep its cleanup record until it returns.
+                continue;
+            }
             remove(&container(&parent, id))?;
         }
-        fs::remove_file(entry.path())?;
+        match fs::remove_file(entry.path()) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
     }
     Ok(())
 }

@@ -26,7 +26,7 @@ rc=0
 PATH="$SCRATCH/empty-path" HOME="$CAREERBREW_CLIENT_HOME" "$native" backup create >"$SCRATCH/out" 2>"$SCRATCH/err" || rc=$?
 [ "$rc" -eq 2 ] && [ ! -s "$SCRATCH/out" ] || fail "missing executable must exit 2 on stderr"
 expect "$(cat "$SCRATCH/err")" "install restic" "missing executable has a next step"
-expect "$(cat "$CAREERBREW_HOME/logs/events.jsonl")" '"reason": "restic_missing"' "missing executable records failure"
+expect "$(cat "$CAREERBREW_HOME/logs/events.jsonl")" '"error": "restic_missing"' "missing executable records failure"
 [ ! -e "$RESTIC_REPOSITORY" ] || fail "missing executable wrote to the repository"
 out="$(CAREERBREW_HOME="$SCRATCH/unavailable" cb backup create || true)"
 expect "$out" "vault folder is missing" "unavailable vault is refused"

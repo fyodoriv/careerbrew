@@ -141,7 +141,7 @@ impl Backups<'_> {
                     Canon::Map(vec![
                         (Canon::Str("status".into()), Canon::Str("fail".into())),
                         (
-                            Canon::Str("reason".into()),
+                            Canon::Str("error".into()),
                             Canon::Str("restic_missing".into()),
                         ),
                     ]),

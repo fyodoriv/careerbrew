@@ -292,7 +292,7 @@ uv run careerbrew work growth          # your AI share of finished work, the tar
 uv run careerbrew teach next           # teacher mode: the next step and why (best in the web app: Teach me)
 uv run careerbrew exercises list       # 150 roadmap exercises, handbook practice and the AI engineering track, with your progress
 uv run careerbrew jobs choose 7 target   # choose career-ops report 7 for your target tier
-uv run careerbrew backup create        # verified restic snapshot (configure a repository first)
+uv run careerbrew backup create        # verified snapshot (install restic first)
 uv run careerbrew config set backup_icloud true   # opt-in: also keep an encrypted copy in iCloud Drive/careerbrew
 uv run careerbrew data status          # encryption at rest: on, and how many files are sealed
 uv run careerbrew data show settings.yaml   # also accepts private/settings.yaml; --keys shows only structure
