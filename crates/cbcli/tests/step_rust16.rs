@@ -1843,6 +1843,38 @@ fn day_handoff_done_closes_a_promise_like_python() {
 }
 
 #[test]
+fn day_handoff_normalizes_repeated_items_before_removing_them() {
+    strict(NOW);
+    let home = prepare_setup(&HANDOFF_PLAIN);
+    let path = home.data.join("day/handoff-2026-11-20.json");
+    let read_items = || {
+        let text = std::fs::read_to_string(&path).unwrap();
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let before = read_items();
+    for text in ["Synthetic gotcha", " Synthetic  gotcha "] {
+        let out = observe_current(
+            &home,
+            &["day", "handoff", "add", "gotchas", text],
+            &Side::Native,
+        );
+        assert_eq!(out.code, Some(0), "{out:?}");
+    }
+    let after = read_items();
+    assert_eq!(&after[..before.len()], before.as_slice());
+    assert_eq!(after.len(), before.len() + 1);
+    let id = after.last().unwrap()["id"].as_str().unwrap();
+    for code in [0, 2] {
+        let out = observe_current(&home, &["day", "handoff", "done", id], &Side::Native);
+        assert_eq!(out.code, Some(code), "{out:?}");
+        assert_eq!(read_items(), before);
+    }
+}
+
+#[test]
 fn day_handoff_encrypted_changes_match_after_decryption() {
     strict(NOW);
     let home = prepare_setup(&HANDOFF_SEALED);
