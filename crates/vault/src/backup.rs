@@ -428,6 +428,7 @@ fn restore_archive(
     std::fs::create_dir_all(&destination)?;
     let count = selected.len();
     for member in selected {
+        crate::snapshot_stage::check()?;
         let path = destination.join(&member.name);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;

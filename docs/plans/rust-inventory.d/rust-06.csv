@@ -9,3 +9,4 @@ xtask/tests/rust06.rs,keep-native,rust-00,rust-06 registration and evidence iden
 crates/vault/src/restic.rs,keep-native,rust-00,Restic local repository transport
 crates/vault/src/snapshots.rs,keep-native,rust-00,Backup policy and staged restore publication
 tests/oracles/legacy_archive.py,keep-native,rust-00,Historical Python archive oracle for synthetic recovery checks
+crates/vault/src/snapshot_stage.rs,keep-native,rust-00,Private restore staging and interruption cleanup

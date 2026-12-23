@@ -19,6 +19,7 @@ pub mod receipts;
 pub mod restic;
 pub mod secrets;
 pub mod settings;
+mod snapshot_stage;
 pub mod snapshots;
 pub mod store;
 pub mod sync;

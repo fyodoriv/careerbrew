@@ -582,6 +582,12 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         files: &[("work/note.txt", "synthetic legacy record\n")],
     });
     restore(&home);
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(
+        home.data.join("work/note.txt"),
+        std::fs::Permissions::from_mode(0o777),
+    )
+    .unwrap();
     let python_target = home.home.join("python-archives");
     let mut python = Command::new(repo().join(".venv/bin/python"));
     base(&mut python, &home);
@@ -620,6 +626,15 @@ fn backup_restore_reads_both_legacy_archive_writers() {
         assert_eq!(
             std::fs::read(dest.join("work/note.txt")).unwrap(),
             std::fs::read(home.data.join("work/note.txt")).unwrap()
+        );
+        let mode = std::fs::metadata(dest.join("work/note.txt"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(
+            mode, 0o755,
+            "{label} archive uses the historical mode filter"
         );
         let repeat = run(&["backup", "restore", archive, dest.to_str().unwrap()]);
         assert_eq!(repeat.status.code(), Some(2));

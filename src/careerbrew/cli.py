@@ -2228,7 +2228,8 @@ def cmd_backup_native(a: argparse.Namespace) -> int:
     if done is None or done.returncode == 64:
         print("error: build the native backup command with scripts/build-native.sh")
         return 2
-    print(done.stdout + done.stderr, end="")
+    print(done.stdout, end="")
+    print(done.stderr, end="", file=sys.stderr)
     return done.returncode
 
 

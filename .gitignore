@@ -197,6 +197,7 @@ __pycache__/
 !/crates/vault/src/receipts.rs
 !/crates/vault/src/restic.rs
 !/crates/vault/src/snapshots.rs
+!/crates/vault/src/snapshot_stage.rs
 !/crates/vault/src/secrets.rs
 !/crates/vault/src/cli.rs
 !/crates/vault/src/data.rs

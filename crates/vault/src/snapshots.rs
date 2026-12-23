@@ -4,19 +4,27 @@ use crate::backup::{self, Role};
 use crate::canon::Canon;
 use crate::keyfile::{require_outside_data_root, resolve};
 use crate::restic::{self, Repository};
+use crate::snapshot_stage::{self, Stage};
+pub use crate::snapshot_stage::{signal, Signals};
 use crate::transfer::{expand_user, Context, TransferError};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::ffi::CString;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
 use std::os::unix::{
     ffi::OsStrExt,
     fs::{OpenOptionsExt, PermissionsExt},
 };
 use std::path::{Path, PathBuf};
 
-const CONFIGURE: &str = "configure a local repository with RESTIC_REPOSITORY (or backup_targets)";
 const PASSWORD: &str =
     "set RESTIC_PASSWORD_FILE to a readable, nonempty file outside the vault and repository";
-const INSTALL: &str = "install restic and make it available on PATH";
+const INSTALL: &str = if cfg!(target_os = "macos") {
+    "restic was not found on PATH; install it with `brew install restic`"
+} else {
+    "restic was not found on PATH; install it with `sudo apt install restic`"
+};
 
 fn error(message: impl Into<String>) -> TransferError {
     TransferError::new("RuntimeError", message)
@@ -75,70 +83,155 @@ impl Backups<'_> {
         Ok(path)
     }
 
-    fn repository(&self, path: PathBuf) -> Result<Repository, TransferError> {
+    fn password(&self, paths: &[PathBuf], create: bool) -> Result<PathBuf, TransferError> {
         let ctx = self.context;
-        let binary = restic::executable().ok_or_else(|| error(INSTALL))?;
-        let password = std::env::var_os("RESTIC_PASSWORD_FILE")
-            .filter(|value| !value.is_empty())
-            .map(|value| resolve(&expand_user(Path::new(&value), &ctx.home)))
-            .ok_or_else(|| error(PASSWORD))?;
+        let explicit = std::env::var_os("RESTIC_PASSWORD_FILE").filter(|value| !value.is_empty());
+        let password = explicit.as_ref().map_or_else(
+            || resolve(&ctx.key_file),
+            |value| resolve(&expand_user(Path::new(value), &ctx.home)),
+        );
         if require_outside_data_root(&password, &ctx.root).is_err()
-            || password.starts_with(&path)
-            || !OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-                .open(&password)
-                .and_then(|file| file.metadata())
-                .is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+            || paths.iter().any(|path| password.starts_with(path))
         {
             return Err(error(PASSWORD));
         }
+        if explicit.is_none() && !password.exists() {
+            let new_repositories = create && paths.iter().all(|path| !path.join("config").exists());
+            backup::load_key(&ctx.root, &password, new_repositories)
+                .map_err(|_| error("restore the vault backup key from your password manager"))?;
+        }
+        if !open_regular(&password)
+            .and_then(|file| file.metadata())
+            .is_ok_and(|meta| meta.len() > 0)
+        {
+            return Err(error(PASSWORD));
+        }
+        Ok(password)
+    }
+
+    fn repository(&self, path: PathBuf) -> Result<Repository, TransferError> {
+        let binary = binary()?;
+        let password = self.password(std::slice::from_ref(&path), false)?;
         Ok(Repository::new(path, &binary, &password))
     }
 
     pub fn create(&self) -> Result<String, TransferError> {
-        let configured = self.context.backup_locations(None)?;
-        if configured.is_empty() {
-            return Err(error(CONFIGURE));
-        }
-        let repositories = self
-            .allowed_paths(configured)?
-            .into_iter()
-            .map(|path| self.repository(path))
-            .collect::<Result<Vec<_>, _>>()?;
-        if repositories.is_empty() {
+        let ctx = self.context;
+        let configured = ctx.configured_targets()?;
+        let paths = self.allowed_paths(configured)?;
+        if paths.is_empty() {
             return Err(error(
                 "no backup target is allowed by plugin policy; configure a target the policy lists",
             ));
         }
+        let root = ctx.root.canonicalize().map_err(|_| {
+            error("vault folder is missing; connect its disk or check CAREERBREW_HOME")
+        })?;
+        let source = manifest(&root, true)?;
+        if source.is_empty() {
+            return Err(error(
+                "vault has no eligible files; check CAREERBREW_HOME before backing up",
+            ));
+        }
+        let binary = match binary() {
+            Ok(binary) => binary,
+            Err(failure) => {
+                let _ = ctx.emit(
+                    "backup.create",
+                    Canon::Map(vec![
+                        (Canon::Str("status".into()), Canon::Str("fail".into())),
+                        (
+                            Canon::Str("reason".into()),
+                            Canon::Str("restic_missing".into()),
+                        ),
+                    ]),
+                );
+                return Err(failure);
+            }
+        };
+        let password = self.password(&paths, true)?;
+        let vault_tag = self
+            .vault_tag(true)?
+            .ok_or_else(|| error("cannot identify this vault"))?;
         let mut output = String::new();
-        for repo in &repositories {
+        for path in paths.iter().cloned() {
+            snapshot_stage::check()?;
+            let repo = Repository::new(path, &binary, &password);
             let _lock = crate::lock::acquire_parent(&repo.path.join("config"))?;
-            init(repo)?;
-            let id = repo
-                .backup(&self.context.root)
+            init(&repo)?;
+            let pending = repo
+                .backup(&root, &vault_tag, source.keys())
                 .map_err(|_| restic_error("backup"))?;
-            self.verify_snapshot(repo, &id)?;
-            repo.retain().map_err(|_| restic_error("retention"))?;
+            let scratch = Stage::new(&ctx.home, &Path::new("/tmp").canonicalize()?)?;
+            repo.restore(&pending, &scratch)
+                .map_err(|_| restic_error("verification"))?;
+            if manifest(&scratch.path(), false)? != source {
+                return Err(error(
+                    "restored files differ from the source; backup remains unverified",
+                ));
+            }
+            drop(scratch);
+            let id = repo
+                .mark_verified(&pending, &vault_tag)
+                .map_err(|_| restic_error("mark verified"))?;
+            repo.retain(&vault_tag)
+                .map_err(|_| restic_error("retention"))?;
             let path = repo.path.join("snapshots").join(id);
             output.push_str(&format!(
                 "backup written and verified: {}\n",
                 path.display()
             ));
         }
-        self.emit("backup.create", "targets", repositories.len())?;
+        self.emit("backup.create", "targets", paths.len())?;
         Ok(output)
     }
 
+    fn vault_tag(&self, create: bool) -> Result<Option<String>, TransferError> {
+        let ctx = self.context;
+        let state = ctx.home.join(".config/careerbrew/backup-state/vaults");
+        let location = format!(
+            "{:x}",
+            Sha256::digest(resolve(&ctx.root).as_os_str().as_bytes())
+        );
+        let file = state.join(location);
+        if create {
+            snapshot_stage::private_dir(&state)?;
+            let _lock = crate::lock::acquire_parent(&file)?;
+            if !file.try_exists()? {
+                let mut tmp = tempfile::NamedTempFile::new_in(&state)?;
+                write!(tmp, "{}", uuid::Uuid::new_v4().simple())?;
+                tmp.as_file().sync_all()?;
+                tmp.persist_noclobber(&file).map_err(|error| error.error)?;
+            }
+        }
+        let mut id = String::new();
+        match open_regular(&file) {
+            Ok(mut file) => {
+                file.read_to_string(&mut id)?;
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        }
+        let id =
+            uuid::Uuid::parse_str(&id).map_err(|_| error("vault backup identity is invalid"))?;
+        Ok(Some(format!("careerbrew-vault-{}", id.simple())))
+    }
+
     fn select_latest(&self) -> Result<Option<(Repository, String)>, TransferError> {
-        let paths = self.allowed_paths(self.context.backup_locations(None)?)?;
+        let paths = self.allowed_paths(self.context.configured_targets()?)?;
+        let Some(vault_tag) = self.vault_tag(false)? else {
+            return Ok(None);
+        };
         let mut latest = None;
         for path in paths
             .into_iter()
             .filter(|path| path.join("config").is_file())
         {
             let repo = self.repository(path)?;
-            if let Some((time, id)) = repo.latest().map_err(|_| restic_error("snapshots"))? {
+            if let Some((time, id)) = repo
+                .latest(&vault_tag)
+                .map_err(|_| restic_error("snapshots"))?
+            {
                 if latest.as_ref().is_none_or(|(newest, _, _)| time > *newest) {
                     latest = Some((time, repo, id));
                 }
@@ -185,11 +278,11 @@ impl Backups<'_> {
     }
 
     fn verify_snapshot(&self, repo: &Repository, id: &str) -> Result<usize, TransferError> {
-        let scratch = tempfile::tempdir_in("/tmp")?;
-        let stage = scratch.path().join("vault");
-        repo.restore(id, &stage)
+        require_verified(repo, id)?;
+        let scratch = Stage::new(&self.context.home, &Path::new("/tmp").canonicalize()?)?;
+        repo.restore(id, &scratch)
             .map_err(|_| restic_error("verification"))?;
-        self.check_tree(&stage, &stage, false)
+        Ok(manifest(&scratch.path(), false)?.len())
     }
 
     pub fn restore(&self, file: &Path, destination: &Path) -> Result<String, TransferError> {
@@ -231,11 +324,14 @@ impl Backups<'_> {
                 Ok((self.repository(path)?, id))
             })
             .transpose()?;
-        let scratch = tempfile::tempdir_in(parent)?;
-        let stage = scratch.path().join("vault");
+        if let Some((repo, id)) = &repo {
+            require_verified(repo, id)?;
+        }
+        let scratch = Stage::new(&ctx.home, &parent)?;
+        let stage = scratch.path();
         fs::DirBuilder::new().create(&stage)?;
         let count = if let Some((repo, id)) = repo {
-            repo.restore(id, &stage)
+            repo.restore(id, &scratch)
                 .map_err(|_| restic_error("restore"))?;
             self.check_tree(&stage, &stage, corporate)?
         } else {
@@ -248,6 +344,7 @@ impl Backups<'_> {
             let info = store.read_yaml(&ctx.root.join("machine.yaml"), Canon::Null, true)?;
             store.write_yaml(&stage.join("machine.yaml"), &info)?;
         }
+        snapshot_stage::check()?;
         publish(&stage, &dest)?;
         self.emit("backup.restore", "files", count)?;
         Ok(format!("restored {count} file(s) to {}\n", dest.display()))
@@ -256,6 +353,7 @@ impl Backups<'_> {
     fn check_tree(&self, root: &Path, dir: &Path, corporate: bool) -> Result<usize, TransferError> {
         let mut files = 0;
         for entry in fs::read_dir(dir)? {
+            snapshot_stage::check()?;
             let entry = entry?;
             let kind = entry.file_type()?;
             let path = entry.path();
@@ -309,6 +407,106 @@ impl Backups<'_> {
             ]),
         )
     }
+}
+
+fn binary() -> Result<PathBuf, TransferError> {
+    restic::executable().ok_or_else(|| TransferError::new("ResticMissing", INSTALL))
+}
+
+fn require_verified(repo: &Repository, id: &str) -> Result<(), TransferError> {
+    if !repo
+        .is_verified(id)
+        .map_err(|_| restic_error("verification"))?
+    {
+        return Err(error(
+            "snapshot is absent or unverified; choose a verified snapshot",
+        ));
+    }
+    Ok(())
+}
+
+/// Reject a named-user shorthand before resolving any configured location.
+pub fn validate_path(path: &Path) -> Result<(), TransferError> {
+    let bytes = path.as_os_str().as_bytes();
+    if bytes.is_empty() {
+        return Err(error("backup paths cannot be empty"));
+    }
+    if bytes.starts_with(b"~") && bytes != b"~" && !bytes.starts_with(b"~/") {
+        return Err(error(
+            "use an absolute path or ~/; paths starting with ~name/ are unsupported",
+        ));
+    }
+    Ok(())
+}
+
+pub fn sweep(home: &Path) -> Result<(), TransferError> {
+    snapshot_stage::sweep(home).map_err(|_| error("could not clean old backup staging folders"))
+}
+
+fn open_regular(path: &Path) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("backup input must be a regular file"));
+    }
+    Ok(file)
+}
+
+type Manifest = BTreeMap<PathBuf, (u64, [u8; 32])>;
+
+fn manifest(root: &Path, source: bool) -> Result<Manifest, TransferError> {
+    fn collect(root: &Path, dir: &Path, source: bool, files: &mut Manifest) -> io::Result<()> {
+        for entry in fs::read_dir(dir)? {
+            snapshot_stage::check()?;
+            let entry = entry?;
+            let name = entry.file_name();
+            if source
+                && (name == "cache"
+                    || name == ".staging"
+                    || (dir == root && name.eq_ignore_ascii_case("machine.yaml")))
+            {
+                continue;
+            }
+            let path = entry.path();
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                collect(root, &path, source, files)?;
+            } else if kind.is_file() {
+                let relative = path.strip_prefix(root).map_err(io::Error::other)?;
+                if relative.as_os_str().as_bytes().contains(&b'\\') {
+                    return Err(io::Error::other("unsupported backup file name"));
+                }
+                let mut file = open_regular(&path)?;
+                let mut bytes = 0;
+                let mut hash = Sha256::new();
+                let mut buffer = [0_u8; 16 * 1024];
+                loop {
+                    snapshot_stage::check()?;
+                    let count = file.read(&mut buffer)?;
+                    if count == 0 {
+                        break;
+                    }
+                    bytes += count as u64;
+                    hash.update(&buffer[..count]);
+                }
+                files.insert(relative.into(), (bytes, hash.finalize().into()));
+            } else if !source {
+                return Err(io::Error::other("unexpected snapshot entry"));
+            }
+        }
+        Ok(())
+    }
+    let mut files = BTreeMap::new();
+    collect(root, root, source, &mut files).map_err(|_| {
+        if source {
+            error("cannot read every eligible vault file; check vault access")
+        } else {
+            error("cannot read every staged file; snapshot remains unverified")
+        }
+    })?;
+    Ok(files)
 }
 
 fn init(repo: &Repository) -> Result<(), TransferError> {

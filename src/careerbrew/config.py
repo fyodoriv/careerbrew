@@ -236,7 +236,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     ),
     "work_days": ([0, 1, 2, 3, 4], _days, "workdays, Monday=0"),
     "timezone": ("", lambda v: v, "IANA time zone; empty means the system one"),
-    "backup_targets": ([], _list, "backup folders, comma-separated (empty: ~/Backups/careerbrew)"),
+    "backup_targets": ([], _list, "local restic repositories, comma-separated (empty: ~/Backups/careerbrew)"),
     "backup_icloud": (False, _bool, "also write each encrypted backup to iCloud Drive/careerbrew (opt-in; refused on a corporate machine)"),
     "serve_port": (8765, _int(1024, 65535), "port of the local web app"),
     "web_cache_seconds": (300, _int(0, 3600), "web views answer a repeat from memory until a data file, a setting, or the clock changes, at most this long (calendar feeds); 0: off"),

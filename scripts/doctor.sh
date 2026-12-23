@@ -138,7 +138,7 @@ key="${CAREERBREW_KEY_FILE:-$HOME/.config/careerbrew/backup.key}"
 if [ -f "$key" ]; then
   [ "$(stat -c %a "$key" 2>/dev/null || stat -f %Lp "$key")" = 600 ] && ok "backup key is mode 600" || fail "backup key permissions too open" "chmod 600 $key"
 else
-  ok "backup key not created yet (first \`careerbrew backup create\` makes it)"
+  ok "vault key not created yet (created when the vault first needs it)"
 fi
 # Which notifier shows pop-ups (issue #74). Optional: every notification is also in the web app.
 pop="$(uv run --quiet careerbrew notify status 2>/dev/null | sed -n 's/^pop-ups: //p')"

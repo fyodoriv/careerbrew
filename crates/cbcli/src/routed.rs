@@ -14,8 +14,11 @@
 //!   line and exit 2).
 //!
 //! Backup commands return a final status and never hand over after running.
-use crate::{events, handover::refuse, say, say_lines, say_terms, Env, Outcome};
-use careerbrew_vault::{snapshots::Backups, transfer::Context};
+use crate::{events, handover::refuse, say, say_terms, Env, Outcome};
+use careerbrew_vault::{
+    snapshots::{self, Backups},
+    transfer::Context,
+};
 use std::path::Path;
 
 /// The routed commands, as route-table keys. The parity test fails when a
@@ -134,6 +137,23 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
         }
     }
 
+    if !std::env::var_os("HOME").is_some_and(|home| Path::new(&home).is_absolute()) {
+        return failed("set HOME to your absolute home folder before running backup");
+    }
+    for path in files.iter().map(std::ffi::OsString::from).chain(
+        [
+            "CAREERBREW_HOME",
+            "CAREERBREW_KEY_FILE",
+            "RESTIC_PASSWORD_FILE",
+        ]
+        .into_iter()
+        .filter_map(std::env::var_os),
+    ) {
+        if let Err(error) = snapshots::validate_path(Path::new(&path)) {
+            return failed(&error.message);
+        }
+    }
+
     // The ordinary route creates the vault root. A failed backup preflight
     // must leave even a missing root untouched.
     let Some(root) = env.caps.home.as_ref() else {
@@ -145,9 +165,15 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
     if context.root != *root {
         return failed("set CAREERBREW_HOME to the vault folder");
     }
-    let Some(terms) = say_terms(root) else {
-        return failed("check the vault and plugin redaction settings before running backup");
+    let terms = if env.caps.via == "ui" {
+        Vec::new()
+    } else {
+        let Some(terms) = say_terms(root) else {
+            return failed("check the vault and plugin redaction settings before running backup");
+        };
+        terms
     };
+    let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
     let Ok(policy) = careerbrew_setup::plugins::effective_policy() else {
         return failed("check the installed plugin policy before running backup");
     };
@@ -161,6 +187,22 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
         context: &context,
         allowed: allowed.as_deref(),
     };
+    if let Some(allowed) = &allowed {
+        for path in allowed {
+            if let Err(error) = snapshots::validate_path(Path::new(path)) {
+                return failed(&error.message);
+            }
+        }
+    }
+    if let Err(error) = context.configured_targets() {
+        return failed(&redact(&error.message));
+    }
+    let Ok(_signals) = snapshots::Signals::install() else {
+        return failed("cannot install backup interruption handlers");
+    };
+    if let Err(error) = snapshots::sweep(&context.home) {
+        return failed(&redact(&error.message));
+    }
     let result = match (name, files) {
         ("backup.create", _) => backup.create().map(Some),
         ("backup.verify", _) => backup.verify(files.first().map(Path::new)),
@@ -169,17 +211,35 @@ fn run_backup(name: &str, files: &[String], env: &Env) -> Outcome {
         }
         _ => unreachable!(),
     };
+    if snapshots::signal() != 0 {
+        return Outcome {
+            stdout: String::new(),
+            stderr: "error: backup interrupted\n".into(),
+            code: 128 + snapshots::signal(),
+            emit_event: false,
+        };
+    }
     match result {
         Ok(output) => {
             let code = i32::from(output.is_none());
             Outcome {
-                stdout: say_lines(&output.unwrap_or_else(|| format!("{NO_BACKUP}\n")), &terms),
+                stdout: redact(&output.unwrap_or_else(|| format!("{NO_BACKUP}\n"))),
                 stderr: String::new(),
                 code,
                 emit_event: true,
             }
         }
-        Err(error) => failed(say_lines(&error.message, &terms).trim_end()),
+        Err(error) if error.class == "ResticMissing" => Outcome {
+            stdout: String::new(),
+            stderr: redact(&format!("error: {}\n", error.message)),
+            code: 2,
+            emit_event: false,
+        },
+        Err(error) => {
+            let mut outcome = failed(&error.message);
+            outcome.stdout = redact(&outcome.stdout);
+            outcome
+        }
     }
 }
 

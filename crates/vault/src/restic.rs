@@ -1,11 +1,15 @@
 //! Restic transport for local vault repositories. Child diagnostics can contain private paths.
 
+use crate::snapshot_stage::{self, Stage};
 use serde::Deserialize;
 use std::fs::{self, File};
-use std::io::{self, Seek, Write};
-use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+use std::io::{self, Read, Seek, Write};
+use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt, process::CommandExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
+
+const VERIFIED: &str = "careerbrew-verified";
 
 pub struct Repository {
     pub path: PathBuf,
@@ -20,9 +24,12 @@ struct Message {
 }
 
 #[derive(Deserialize)]
-pub struct Snapshot {
-    pub time: String,
-    pub id: String,
+struct Snapshot {
+    time: String,
+    id: String,
+    original: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 pub fn executable() -> Option<PathBuf> {
@@ -48,13 +55,13 @@ impl Repository {
         let mut command = Command::new(&self.binary);
         command
             .env_clear()
+            .env("RESTIC_PASSWORD_FILE", &self.password)
             .arg("--no-cache")
             .arg("--repo")
             .arg(&self.path)
-            .arg("--password-file")
-            .arg(&self.password)
             .stdin(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(Stdio::null())
+            .process_group(0);
         command
     }
 
@@ -62,28 +69,35 @@ impl Repository {
         run(self.command().arg("init")).map(drop)
     }
 
-    pub fn backup(&self, root: &Path) -> io::Result<String> {
+    pub fn backup<'a>(
+        &self,
+        root: &Path,
+        vault_tag: &str,
+        paths: impl IntoIterator<Item = &'a PathBuf>,
+    ) -> io::Result<String> {
         let mut files = tempfile::tempfile()?;
-        if root.is_dir() {
-            list_files(root, Path::new(""), &mut files)?;
+        for path in paths {
+            files.write_all(path.as_os_str().as_bytes())?;
+            files.write_all(&[0])?;
         }
-        let mut command = self.command();
-        command.args(["--json", "backup", "--host", "vault", "--tag", "careerbrew"]);
-        let empty;
-        if files.metadata()?.len() == 0 {
-            // Restic refuses an empty file list. Record a directory only.
-            empty = tempfile::tempdir()?;
-            command.arg(empty.path());
-        } else {
-            files.rewind()?;
-            command
-                .current_dir(root)
-                .args(["--files-from-raw", "-"])
-                .stdin(files);
-        }
-        for line in run(&mut command)?
+        files.rewind()?;
+        let output = run(self
+            .command()
+            .current_dir(root)
+            .args([
+                "--json",
+                "backup",
+                "--host",
+                "vault",
+                "--tag",
+                vault_tag,
+                "--files-from-raw",
+                "-",
+            ])
+            .stdin(files))?;
+        for line in output
             .split(|byte| *byte == b'\n')
-            .filter(|s| !s.is_empty())
+            .filter(|line| !line.is_empty())
         {
             let message: Message = serde_json::from_slice(line)?;
             if let Some(id) = message
@@ -96,17 +110,39 @@ impl Repository {
         Err(io::Error::other("restic returned no snapshot id"))
     }
 
-    pub fn latest(&self) -> io::Result<Option<(chrono::DateTime<chrono::FixedOffset>, String)>> {
-        let output = run(self.command().args([
-            "--json",
-            "snapshots",
-            "--host",
-            "vault",
-            "--tag",
-            "careerbrew",
-        ]))?;
-        let snapshots: Vec<Snapshot> = serde_json::from_slice(&output)?;
-        snapshots
+    fn snapshots(&self, filter: &str) -> io::Result<Vec<Snapshot>> {
+        let output =
+            run(self
+                .command()
+                .args(["--json", "snapshots", "--host", "vault", "--tag", filter]))?;
+        Ok(serde_json::from_slice(&output)?)
+    }
+
+    pub fn mark_verified(&self, id: &str, vault_tag: &str) -> io::Result<String> {
+        run(self.command().args(["tag", "--add", VERIFIED, id]))?;
+        self.snapshots(&verified_filter(vault_tag))?
+            .into_iter()
+            .find(|snapshot| snapshot.original.as_deref() == Some(id) && valid_id(&snapshot.id))
+            .map(|snapshot| snapshot.id)
+            .ok_or_else(|| io::Error::other("restic returned no verified snapshot id"))
+    }
+
+    pub fn is_verified(&self, id: &str) -> io::Result<bool> {
+        let mut matches = self.snapshots(VERIFIED)?.into_iter().filter(|snapshot| {
+            snapshot.id == id
+                && snapshot.tags.iter().any(|tag| {
+                    tag.strip_prefix("careerbrew-vault-")
+                        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+                })
+        });
+        Ok(matches.next().is_some())
+    }
+
+    pub fn latest(
+        &self,
+        vault_tag: &str,
+    ) -> io::Result<Option<(chrono::DateTime<chrono::FixedOffset>, String)>> {
+        self.snapshots(&verified_filter(vault_tag))?
             .into_iter()
             .map(|snapshot| {
                 let time = chrono::DateTime::parse_from_rfc3339(&snapshot.time)
@@ -118,13 +154,13 @@ impl Repository {
             })
     }
 
-    pub fn retain(&self) -> io::Result<()> {
+    pub fn retain(&self, vault_tag: &str) -> io::Result<()> {
         run(self.command().args([
             "forget",
             "--host",
             "vault",
             "--tag",
-            "careerbrew",
+            &verified_filter(vault_tag),
             "--group-by",
             "host,tags",
             "--keep-last",
@@ -134,16 +170,30 @@ impl Repository {
         .map(drop)
     }
 
-    pub fn restore(&self, id: &str, stage: &Path) -> io::Result<()> {
+    pub fn restore(&self, id: &str, stage: &Stage) -> io::Result<()> {
         if !valid_id(id) {
             return Err(io::Error::other("invalid restic snapshot id"));
         }
-        run(self
-            .command()
+        let mut command = self.command();
+        let fd = stage.lock_fd();
+        // A child still restoring after an uncatchable stop owns the stage lock.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::fcntl(fd, libc::F_SETFD, 0) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        run(command
             .args(["restore", id, "--verify", "--target"])
-            .arg(stage))
+            .arg(stage.path()))
         .map(drop)
     }
+}
+
+fn verified_filter(vault_tag: &str) -> String {
+    format!("{vault_tag},{VERIFIED}")
 }
 
 pub fn reference(path: &Path) -> Option<(&Path, &str)> {
@@ -157,31 +207,26 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn run(command: &mut Command) -> io::Result<Vec<u8>> {
-    let output = command.output()?;
-    if !output.status.success() {
+    snapshot_stage::check()?;
+    let mut output: File = tempfile::tempfile()?;
+    let mut child = command.stdout(output.try_clone()?).spawn()?;
+    let status = loop {
+        if let Err(error) = snapshot_stage::check() {
+            // Stop the whole child group before the caller removes its stage.
+            unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL) };
+            let _ = child.wait();
+            return Err(error);
+        }
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    if !status.success() {
         return Err(io::Error::other("restic command failed"));
     }
-    Ok(output.stdout)
-}
-
-fn list_files(root: &Path, relative: &Path, files: &mut File) -> io::Result<()> {
-    for entry in fs::read_dir(root.join(relative))? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if name == "cache"
-            || name == ".staging"
-            || (relative.as_os_str().is_empty() && name.eq_ignore_ascii_case("machine.yaml"))
-        {
-            continue;
-        }
-        let child = relative.join(name);
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            list_files(root, &child, files)?;
-        } else if kind.is_file() {
-            files.write_all(child.as_os_str().as_bytes())?;
-            files.write_all(&[0])?;
-        }
-    }
-    Ok(())
+    output.rewind()?;
+    let mut bytes = Vec::new();
+    output.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
