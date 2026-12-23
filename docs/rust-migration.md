@@ -11241,3 +11241,11 @@ The live comparisons in `step_checkup_records.rs` use synthetic homes.
 - **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
 - **Pivot**: On 1 difference, narrow the supported input before any write.
 - **Anchor**: Review of PR 1715 and the Python CLI in this checkout (2026).
+
+#### Review cases for ambiguous project rows (#1715)
+
+- **Hypothesis**: Leave an age tie and a policy-dependent URL to Python before writing coverage.
+- **Measurement**: Compare with Python on hosted native-cli using two sources aged 7.20 and 7.25 days and a URL outside a plugin host list.
+- **Success**: 0 output, file or event differences on supported inputs and 0 writes before hand-over.
+- **Pivot**: On 1 difference, narrow the supported input before any write.
+- **Anchor**: Review of PR 1715 and the Python CLI in this checkout (2026).
