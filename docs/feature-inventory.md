@@ -136,6 +136,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 <a name="pm"></a>
 ### PM update, ladder grade and promise outcomes
 
+If saved PM records are unreadable, restore them before recording what you sent with `day pm-sent`. The native command checks the saved draft, receipt, and edit history before it replaces sent text or updates linked promises.
+
 **Work · Rank 5.** Today, `careerbrew day send`, `careerbrew day pm-grade`, `careerbrew work promise outcomes`. [Workflow guide](integrations.md).
 
 **Setup (3/5)** — Projects, ladder and evidence improve the draft.
