@@ -832,9 +832,6 @@ impl State {
     /// A ported GET view: `native_get`, or a read-only view of `reads`
     /// (which may answer an API error). None forwards the request.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
-        if path == "/api/jobs/profession" {
-            return crate::profession_views::read(&self.ctx);
-        }
         if path == "/api/jobs" || path.starts_with("/api/interviews") {
             return crate::jobs_views::read(&self.ctx, &self.dist, path);
         }
@@ -887,6 +884,34 @@ impl State {
         self.note_view(&route);
     }
 
+    fn profession_get(&self, started: Instant) -> Outcome {
+        let path = crate::profession::PATH;
+        let (status, data) = match crate::profession_views::read(&self.ctx) {
+            Some(Ok(data)) => {
+                self.api_read(started, path, false);
+                (200, data)
+            }
+            Some(Err((status, message))) => (status, json::error(message)),
+            None => {
+                let Some(message) = crate::profession::damaged_report(&self.ctx) else {
+                    return Outcome::Forward("rust-19");
+                };
+                self.api_error(started, &route_name(path), "JSONDecodeError");
+                (500, json::error(message))
+            }
+        };
+        let headers = self
+            .on_demand
+            .get()
+            .and_then(Backend::server_header)
+            .map(|value| [("Server".to_owned(), value.to_owned())]);
+        Outcome::Answer(send_json(
+            status,
+            &data,
+            headers.as_ref().map_or(&[], |h| h.as_slice()),
+        ))
+    }
+
     /// Warm open asks for this serving process. The thread is dropped on process exit.
     pub fn start_asks_warmer(self: &Arc<Self>) {
         self.response_cache.warmer_starts();
@@ -913,6 +938,9 @@ impl State {
                 let t0 = Instant::now();
                 if let Err(e) = self.guard(req, &path) {
                     return Outcome::Answer(send_json(e.status, &json::error(e.message), &[]));
+                }
+                if path == crate::profession::PATH {
+                    return self.profession_get(t0);
                 }
                 let native = match owner("GET", &path) {
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
@@ -1008,6 +1036,14 @@ impl State {
         } else {
             serde_json::from_slice(body).ok()?
         };
+        if path == crate::profession::PATH && !parsed.is_object() {
+            self.api_act(t0, path, "refused");
+            return Some(Outcome::Answer(send_json(
+                400,
+                &json::error("the request body must be a JSON object"),
+                &[],
+            )));
+        }
         let answer = once(|| match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed),
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
@@ -1021,7 +1057,14 @@ impl State {
             {
                 let python = self.on_demand.get().map(Backend::python)?;
                 let fields = crate::profession::request_fields(body).ok()?;
-                Some(crate::profession::check(&self.ctx, python, &fields))
+                Some(
+                    crate::profession::check(&self.ctx, python, &fields).map_err(|error| {
+                        if let Some(class) = error.class {
+                            self.api_error(t0, &act_route(path), class);
+                        }
+                        (error.status, error.message)
+                    }),
+                )
             }
             crate::profession::PATH => crate::profession_views::post(&self.ctx, &parsed),
             p if p.starts_with("/api/inbox/") || p.starts_with("/api/inbox-group/") => {
@@ -1039,28 +1082,44 @@ impl State {
             self.response_cache.clear();
             self.clear_python_cache(req);
         }
-        // Only a known control leaves a `web.act` row (`telemetry.WEB_ACTS`).
+        let status = match &answer {
+            Ok(_) => "ok",
+            Err((code, _)) if *code >= 500 => "error",
+            Err(_) => "refused",
+        };
+        self.api_act(t0, path, status);
+        Some(Outcome::Answer(match answer {
+            Ok(data) => send_json(200, &data, &[]),
+            Err((code, message)) => send_json(code, &json::error(message), &[]),
+        }))
+    }
+
+    fn api_error(&self, started: Instant, route: &str, class: &str) {
+        emit(
+            self.root(),
+            "web.api",
+            vec![
+                ("status", Canon::Str("error".into())),
+                ("route", Canon::Str(route.into())),
+                ("error", Canon::Str(class.into())),
+                ("ms", int(started.elapsed().as_millis() as i64)),
+            ],
+        );
+    }
+
+    fn api_act(&self, started: Instant, path: &str, status: &str) {
         let route = act_route(path);
         if crate::acts::web_act(&route) {
-            let status = match &answer {
-                Ok(_) => "ok",
-                Err((code, _)) if *code >= 500 => "error",
-                Err(_) => "refused",
-            };
             emit(
                 self.root(),
                 "web.act",
                 vec![
                     ("route", Canon::Str(route)),
                     ("status", Canon::Str(status.into())),
-                    ("ms", int(t0.elapsed().as_millis() as i64)),
+                    ("ms", int(started.elapsed().as_millis() as i64)),
                 ],
             );
         }
-        Some(Outcome::Answer(match answer {
-            Ok(data) => send_json(200, &data, &[]),
-            Err((code, message)) => send_json(code, &json::error(message), &[]),
-        }))
     }
 
     /// The owner acted natively: the Python handler's cached views must
