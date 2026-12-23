@@ -7363,7 +7363,8 @@ pings it for up to 20 s, then opens the link. The server stays Python
 per-run token, any program already listening on the port, a tracked pid
 that listens but answers slowly, `web_server` native, no checkout Python,
 a server that does not answer in 20 s (the child is stopped and
-`day/web.json` cleared first), `open --report`, and `notify open <id>`.
+`day/web.json` cleared first), and `notify open <id>`. `open --report` is
+native since 2026-12-22 (`crates/cbcli/tests/open_report.rs`).
 Tests: `open_and_notify_open_start_the_web_app_when_it_is_not_running` in
 `step_rust28a.rs` stops the server between runs and compares stdout, exit
 code and the browser link with Python; with `CAREERBREW_NATIVE_PYTHON` set

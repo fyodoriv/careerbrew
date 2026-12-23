@@ -402,7 +402,6 @@ fn open_and_notify_open_refuse_before_their_first_write() {
     assert_refused(&h, &["open"], "open with no python");
     assert!(!h.data.join("day/web-token.json").exists());
     // A run page, and a notification id that is marked read first.
-    assert_refused(&h, &["open", "--report", "latest"], "open --report");
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
 }
 

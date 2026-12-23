@@ -83,10 +83,10 @@ fn outcome(stdout: String, code: i32) -> Option<Outcome> {
     })
 }
 
-/// `careerbrew open [--view V]`; `--report` refuses.
+/// `careerbrew open [--view V]` and `careerbrew open --report R`.
 fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("report").is_some() {
-        return None;
+    if let Some(report) = args.text("report").filter(|r| !r.is_empty()) {
+        return open_report(ctx, report);
     }
     let view = args.text("view").unwrap_or("today");
     let (port, url) = running_url(ctx, view)?;
@@ -103,6 +103,49 @@ fn open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         format!("opened the web app in your browser: http://127.0.0.1:{port}/#/{shown}\n"),
         0,
     )
+}
+
+/// `careerbrew open --report R`: the run page through the web app when it is
+/// built, else the page file. None refuses a page folder or a path that could
+/// read differently from Python.
+fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
+    use crate::registry::Json;
+    let terms = ctx.say_terms()?;
+    let say = |text: String, code| outcome(super::say_text(&text, &terms), code);
+    serve_port(&Context::from_env().ok()?)?;
+    let root = super::unowned::shown_root(ctx)?;
+    let pages = super::unowned::summaries(&super::unowned::reports_folder(ctx))?;
+    // `report.resolve`: `latest`, a page id, or a run name (its newest page).
+    let text = |page: &Json, key: &str| page.get(key).and_then(Json::as_str).map(str::to_owned);
+    let found = pages.iter().find(|page| {
+        wanted == "latest"
+            || text(&page.json, "id").as_deref() == Some(wanted)
+            || text(&page.json, "run").as_deref() == Some(wanted)
+    });
+    let Some(id) = found.and_then(|page| text(&page.json, "id")) else {
+        return say(
+            format!("no run page {wanted} (see: careerbrew report list)"),
+            1,
+        );
+    };
+    let page = format!("{root}/out/reports/{id}.html");
+    let url = if checkout_root()?.join("web/dist/index.html").is_file() {
+        running_url(ctx, &format!("reports/{id}"))?.1
+    } else {
+        // `Path.as_uri` escapes every other character: Python does that.
+        let plain = |c: char| c.is_ascii_alphanumeric() || "/_.-~".contains(c);
+        if !page.chars().all(plain) {
+            return None;
+        }
+        format!("file://{page}")
+    };
+    if !server::open_browser(&url) {
+        return say(
+            format!("could not open a browser here; open {page} on the machine with your desktop"),
+            1,
+        );
+    }
+    say(format!("opened run page {id} in your browser ({page})"), 0)
 }
 
 /// `careerbrew notify open` with no id; an id marks it read first, so it refuses.
