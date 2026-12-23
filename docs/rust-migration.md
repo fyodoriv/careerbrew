@@ -4078,6 +4078,8 @@ for 08:00 UTC on November 20, even on a UTC runner.
 #### Reading a linked sealed results log (#1608, #303)
 
 The Python fallback reads result logs with key creation off (#1623).
+The native replay in `step_rust17` and the live Python and launcher tests
+in `parity` share a fixture with linked, sealed files.
 The same reader covers compact dates, links to individual logs and `day watch status`.
 The hosted terminal comparison checks the launcher and forced Python with a missing key and with the original key.
 

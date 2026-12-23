@@ -13,6 +13,8 @@
 //! `python -m careerbrew`. Telemetry sends stay off (`DO_NOT_TRACK=1`): the
 //! native binary never sends (docs/decisions/0010-native-pilot-hooks.md).
 mod common;
+#[path = "common/linked_day.rs"]
+mod linked_day;
 
 use careerbrew_cli::registry::Registry;
 use careerbrew_cli::routed::COMMANDS;
@@ -633,4 +635,47 @@ fn attached_options_match_python_including_writes_and_errors() {
     assert_usage_error(&["work", "priority", "set", "tools", "--rank=bad"]);
     assert_usage_error(&["work", "project", "list", "--status=invalid"]);
     assert_usage_error(&["day", "check", "--json=1"]);
+}
+
+#[test]
+fn python_day_readers_never_create_a_key_for_a_linked_log() {
+    use std::{fs, path::Path};
+    for (link_log, args) in [
+        (
+            false,
+            &["day", "results", "--date", "20261120", "--show"][..],
+        ),
+        (
+            true,
+            &["day", "results", "--date", "2026-11-20", "--show"][..],
+        ),
+        (false, &["day", "watch", "status"][..]),
+    ] {
+        let disk = tempfile::tempdir().unwrap();
+        let mut home = linked_day::linked_home(disk.path(), false, link_log);
+        let log = disk.path().join("results/2026-11-20.jsonl");
+        let original = disk.path().join("original.key");
+        let before = fs::read(&log).unwrap();
+        for side in [Side::Python, Side::Console] {
+            let seen = common::observe_tty(&home, args, &side);
+            assert!(!Path::new(&home.key).exists(), "{args:?} created a key");
+            assert_eq!(seen.code, Some(2), "{args:?}");
+            assert!(seen.stdout.contains("restore"), "{args:?}");
+            assert!(!seen.stdout.contains("Synthetic"));
+            assert!(fs::read(&log).unwrap() == before);
+        }
+        with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
+        for side in [Side::Python, Side::Console] {
+            let seen = common::observe_tty(&home, args, &side);
+            assert_eq!(seen.code, Some(0), "{args:?}");
+            let expected = if args[1] == "watch" {
+                "today: pr=2"
+            } else {
+                "Synthetic one"
+            };
+            assert!(seen.stdout.contains(expected), "{args:?}");
+            assert!(!Path::new(&home.key).exists());
+            assert!(fs::read(&log).unwrap() == before);
+        }
+    }
 }
