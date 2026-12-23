@@ -12583,4 +12583,5 @@ Not ported yet: a plugin terminal, a terminal that is not UTF-8, and a stored ro
 A piped request can print business text only when the installed policy grants it, and a denied request can still print a restricted outline.
 Bulk encryption checks old records before changing the mode marker.
 Receipt, profile, plugin and evidence recovery keep damaged files available for repair.
+An unreadable profile returns the existing recovery message before creating an update lock.
 When more than one plugin is installed, new-user setup uses the first plugin in the same order as Python.
