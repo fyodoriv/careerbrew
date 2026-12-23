@@ -2065,7 +2065,7 @@ fn competency_questions(
 }
 
 /// A printed text of one line. A text of more lines is not ported yet.
-fn one_line<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
+fn one_text<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     cstr(value, key).filter(|text| !text.contains(['\n', '\r']))
 }
 
@@ -2102,9 +2102,9 @@ fn inbox_lines(
         None => {
             for row in groups {
                 let id = cstr(row, "id")?;
-                let count = int(get(row, "count")?)?;
+                let count = int(get(row, "count"))?;
                 let label = if show {
-                    one_line(row, "label")?
+                    one_text(row, "label")?
                 } else {
                     cstr(row, "kind")?
                 };
@@ -2113,10 +2113,10 @@ fn inbox_lines(
                     terms,
                 ));
                 if show {
-                    let why = one_line(row, "why")?;
-                    let from = one_line(row, "added_by")?;
-                    let accept = one_line(row, "accept")?;
-                    let dismiss = one_line(row, "dismiss")?;
+                    let why = one_text(row, "why")?;
+                    let from = one_text(row, "added_by")?;
+                    let accept = one_text(row, "accept")?;
+                    let dismiss = one_text(row, "dismiss")?;
                     out.push_str(&say_text(
                         &format!("         why: {why}\n         from: {from}\n         accept all: {accept}\n         dismiss all: {dismiss}\n         each: careerbrew day inbox --group {id}"),
                         terms,
@@ -2136,7 +2136,7 @@ fn inbox_lines(
             "answer"
         };
         let text = if show {
-            one_line(item, "text")?.to_owned()
+            one_text(item, "text")?.to_owned()
         } else {
             let mut text = cstr(item, "kind")?.to_owned();
             if text == "agent-task" {
@@ -2157,8 +2157,8 @@ fn inbox_lines(
         if !(show && proposal) {
             continue;
         }
-        let why = one_line(item, "why")?;
-        let from = one_line(item, "added_by")?;
+        let why = one_text(item, "why")?;
+        let from = one_text(item, "added_by")?;
         out.push_str(&say_text(
             &format!("         why: {why}\n         from: {from}"),
             terms,
@@ -2167,7 +2167,7 @@ fn inbox_lines(
             None | Some(Canon::Null) => {}
             Some(Canon::List(links)) => {
                 for link in links {
-                    let (label, url) = (one_line(link, "label")?, one_line(link, "url")?);
+                    let (label, url) = (one_text(link, "label")?, one_text(link, "url")?);
                     let line = if label == url {
                         format!("         link: {url}")
                     } else {
@@ -2179,11 +2179,11 @@ fn inbox_lines(
             Some(_) => return None,
         }
         if let Some(done) = get(item, "maybe_done").filter(|d| inbox::truthy(d)) {
-            let what = one_line(done, "what")?;
+            let what = one_text(done, "what")?;
             out.push_str(&say_text(&format!("         maybe done: {what}"), terms));
         }
-        let accept = one_line(item, "accept")?;
-        let dismiss = one_line(item, "dismiss")?;
+        let accept = one_text(item, "accept")?;
+        let dismiss = one_text(item, "dismiss")?;
         out.push_str(&say_text(
             &format!("         accept: {accept}\n         dismiss: {dismiss}"),
             terms,
