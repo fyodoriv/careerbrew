@@ -44,15 +44,16 @@ section() {
 }
 
 # When this checkup last ran on this machine and at which commit (issue #232): ${XDG_STATE_HOME:-~/.local/state}/checkups/careerbrew.json
+history_cmd=(cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs --)
 last_run() {
   local text
-  text="$("${py[@]}" -m careerbrew.checkup_runs last careerbrew . 2>&1)"
+  text="$("${history_cmd[@]}" last careerbrew . 2>/dev/null)" || text="checkup history unavailable"
   printf '%s\n' "$text"
   [ "$pages" = 1 ] && printf '%s\n' "$text" >&3  # the real stderr: a section's own stderr goes to its log
   return 0
 }
 
-record_run() { "${py[@]}" -m careerbrew.checkup_runs record careerbrew "$([ "$rc" = 0 ] && echo green || echo blocked)" . >/dev/null 2>&1 || true; }
+record_run() { "${history_cmd[@]}" record careerbrew "$([ "$rc" = 0 ] && echo green || echo blocked)" . >/dev/null 2>&1 || true; }
 
 open_prs() { scripts/open-prs.sh; }
 
@@ -112,7 +113,7 @@ audit() {
   fi
 }
 
-section last-run "Last checkup on this machine" "python -m careerbrew.checkup_runs last careerbrew" last_run || true
+section last-run "Last checkup on this machine" "cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last careerbrew" last_run || true
 section open-prs "Open pull requests (finish these first)" "scripts/open-prs.sh" open_prs || rc=1
 section open-work-skill "Open work (unmerged branches, uncommitted files)" "wrap-up skill: scripts/open-work.sh" open_work_skill || rc=1
 section health "Health" "scripts/doctor.sh" health || rc=1
