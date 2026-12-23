@@ -54,7 +54,7 @@ fn matches(rules: &[String], path: &str) -> bool {
     rules.iter().any(|rule| covers(rule, path))
 }
 fn git(args: &[&str]) -> Result<String> {
-    let output = pattern::command("git").args(args).output()?;
+    let output = Command::new("git").args(args).output()?;
     if !output.status.success() {
         return Err(error(format!("git {} failed", args[0])));
     }
@@ -561,6 +561,15 @@ fn run() -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 fn main() -> ExitCode {
+    // The private pattern comes only on stdin. A value from the caller's shell reaches no child.
+    for key in [
+        concat!("OSS_READINESS_", "INTERNAL_PATTERN"),
+        "PUBLIC_READINESS_PATTERN",
+        "PUBLIC_READINESS_PATTERN_FD",
+        "PUBLIC_READINESS_PATTERN_FILE",
+    ] {
+        env::remove_var(key);
+    }
     match run() {
         Ok(status) => status,
         Err(e) => {

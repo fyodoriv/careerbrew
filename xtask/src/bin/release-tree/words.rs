@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env, fs,
     path::Path,
-    process::ExitCode,
+    process::{Command, ExitCode},
 };
 
 const CLI: &str = ".venv/bin/careerbrew";
@@ -81,7 +81,7 @@ fn cli(args: &[&str]) -> Option<String> {
     if !guards::executable(Path::new(CLI)) {
         return None;
     }
-    let out = crate::pattern::command(CLI).args(args).output().ok()?;
+    let out = Command::new(CLI).args(args).output().ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())

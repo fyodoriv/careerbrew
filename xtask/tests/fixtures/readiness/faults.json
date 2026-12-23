@@ -62,7 +62,7 @@
     { "id": "s18-findings", "surface": "S18", "release": true, "sign": { "S18": 1 } },
     { "id": "s20-city", "surface": "S20", "release": true, "repo": { "docs/notes.md": ["the Auck", "land office\n"] } },
     { "id": "s16-short-plugin-name", "surface": "S16", "release": true, "repo": { ".venv/bin/careerbrew": "#!/bin/sh\necho 'zz   1.0'\n" } },
-    { "id": "s16-data-home-override", "surface": "S16", "release": true, "env": { "CAREERBREW_HOME": "{tmp}/elsewhere" } },
+    { "id": "s16-data-home-override", "all": true, "release": true, "env": { "CAREERBREW_HOME": "{tmp}/elsewhere" } },
     { "id": "s20-country-code", "surface": "S20", "release": true, "repo": { "docs/notes.md": ["Sometown, N", "Z\n"], "docs/locale.md": ["set en_N", "Z here\n"] } },
     { "id": "s20-place-term", "surface": "S20", "release": true, "repo": { "docs/notes.md": "the QuuxValley desk\n" }, "env": { "PUBLIC_READINESS_PLACE_TERMS": "Quux Valley" } },
     { "id": "s21-left-out-path", "surface": "S21", "repo": { "docs/notes.md": ["see docs/", "journal/seed.md\n"] } },
