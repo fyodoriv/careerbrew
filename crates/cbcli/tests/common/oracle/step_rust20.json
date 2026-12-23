@@ -113,7 +113,7 @@
         ],
         "stdout": "error: `cards` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "d49652907cd5aa045bf6de2260c08ed2458a4d890737ab56096d7f2267b5c228"
     },
     "cards_add_matches_python#15": {
@@ -367,7 +367,7 @@
         ],
         "stdout": "error: `cards` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "d23de68e2d3576b9a8db15b4b08ad442eb2ad41fe0678fff506792195b9efc0c"
     },
     "cards_explain_queue_matches_python#12": {
@@ -872,7 +872,7 @@
         ],
         "stdout": "error: `cards` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "0d5b58c04ad066305d32a7daaf944af7e2cfe6e14744e4fa014cdb3cfbb9ba9f"
     },
     "cards_next_matches_python#1": {
@@ -995,7 +995,7 @@
         ],
         "stdout": "error: `cards` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "2c6a931c4543f131f27301db13d642bf9eb10693dd7dfefc1f6e6c4e4c6ec960"
     },
     "cards_public_check_matches_python#0": {
@@ -1177,7 +1177,7 @@
         ],
         "stdout": "error: `cards` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "1b751b5ea1cf2546adab63a8e1a68c0872c6671ea38cb325823410764f1f726f"
     },
     "cards_review_matches_python#9": {
@@ -1283,7 +1283,7 @@
         ],
         "stdout": "error: `cards` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "a2f20ea23c6a694987154ce19d436504f5d04ef2855533660b5543aa1e83c5bc"
     },
     "cards_stats_matches_python#5": {
@@ -1428,7 +1428,7 @@
         ],
         "stdout": "error: `cards` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "2e4c024d1afb8672af16a9bdd97efea36c4b6f6f95fd3b51c74f3cad4247e458"
     },
     "drill_list_matches_python#0": {
@@ -1646,7 +1646,7 @@
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\nLesson: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\nQuestion: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying questions or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\ngrade with: careerbrew drill answer arrays-two-pointers-1 --met <criterion,ids>\n"
       },
-      "served": false,
+      "served": true,
       "start": "e1d38ee2a4416c7fe2703e565429e03b741989ab104d6c4792e4ead4e7ec280b"
     },
     "drill_next_matches_python#0": {
@@ -1720,7 +1720,7 @@
         ],
         "stdout": "error: `drill` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "01408cff71cdd60ee694d2114856da462d2589d0aa9207fed3a597d257c4c26e"
     },
     "drill_next_matches_python#12": {
@@ -1984,7 +1984,7 @@
         ],
         "stdout": "[learn] ai-sd-support-1-worked · topic: llm system design · round: system-design\nLesson: Worked example, a support assistant over company documents. 1 Scope: it answers from the documents only; it takes no actions; a wrong policy claim is the worst error. 2 Scoring: 200 real questions with the right section marked; pass means every claim is in that section; a judge is checked against 100 human labels; launch at 95% passing. 3 Data: 2,000 pages cut by heading into 20,000 chunks; search only the chunks this user may read, keyword plus vector, rerank, keep 5. 4 Flow: search, one model call that must cite or say 'not found', a code check that each cited chunk was retrieved, a second check that the chunk supports the claim, then show the answer; 'not found' or a failed check goes to a person. 5 Numbers: 10,000 questions a day is about 0.12 a second, peak 5x is about 0.6; 3,000 input and 300 output tokens each is 30M input and 3M output tokens a day; at example prices of 1 and 5 dollars per million that is 30 + 15 = 45 dollars a day; 0.5 s search plus 3 s model plus about 1 s check gives about 4.5 s; show a progress note, not unchecked text. 6 Failure: model down shows the search results alone; a failed check goes to a person; every thumbs-down becomes a test case.\nQuestion: Close the lesson. From memory, retell the support assistant in its six steps: scope, scoring, data, flow, numbers, failure. Then say which number would change your design first if it grew 100 times, and why.\nRubric (binary): scope: Stated the goal, what counts as a failure, and what is out of scope; scoring: Said how answers are scored before and after launch; data: Said which data the model sees, how it is fetched, and how to check it; flow: Drew the model and tool flow with limits on steps, tools and permissions; numbers: Gave cost and speed numbers that change a decision; failure: Covered failure, fallback and when a person reviews or takes over\ngrade with: careerbrew drill answer ai-sd-support-1-worked --met <criterion,ids>\n"
       },
-      "served": false,
+      "served": true,
       "start": "13e31cffeee61d7729b78ac608863a6695747a7e2930df5f611f9d4adc1882f1"
     },
     "drill_refuses_an_ai_goal_and_a_damaged_goals_file#1": {
@@ -2004,7 +2004,7 @@
         ],
         "stdout": "[learn] ai-sd-support-1-worked · topic: llm system design · round: system-design\nLesson: Worked example, a support assistant over company documents. 1 Scope: it answers from the documents only; it takes no actions; a wrong policy claim is the worst error. 2 Scoring: 200 real questions with the right section marked; pass means every claim is in that section; a judge is checked against 100 human labels; launch at 95% passing. 3 Data: 2,000 pages cut by heading into 20,000 chunks; search only the chunks this user may read, keyword plus vector, rerank, keep 5. 4 Flow: search, one model call that must cite or say 'not found', a code check that each cited chunk was retrieved, a second check that the chunk supports the claim, then show the answer; 'not found' or a failed check goes to a person. 5 Numbers: 10,000 questions a day is about 0.12 a second, peak 5x is about 0.6; 3,000 input and 300 output tokens each is 30M input and 3M output tokens a day; at example prices of 1 and 5 dollars per million that is 30 + 15 = 45 dollars a day; 0.5 s search plus 3 s model plus about 1 s check gives about 4.5 s; show a progress note, not unchecked text. 6 Failure: model down shows the search results alone; a failed check goes to a person; every thumbs-down becomes a test case.\nQuestion: Close the lesson. From memory, retell the support assistant in its six steps: scope, scoring, data, flow, numbers, failure. Then say which number would change your design first if it grew 100 times, and why.\nRubric (binary): scope: Stated the goal, what counts as a failure, and what is out of scope; scoring: Said how answers are scored before and after launch; data: Said which data the model sees, how it is fetched, and how to check it; flow: Drew the model and tool flow with limits on steps, tools and permissions; numbers: Gave cost and speed numbers that change a decision; failure: Covered failure, fallback and when a person reviews or takes over\nAnswer out loud or on paper, then press Enter to grade... \nsession done: 0 item(s). Progress: careerbrew drill progress\n"
       },
-      "served": false,
+      "served": true,
       "start": "a00e504a3b4c9a56147ce851fc576538ece1d77ea0916e4ae61b4e4ed3371cbe"
     },
     "drill_refuses_an_ai_goal_and_a_damaged_goals_file#2": {
@@ -2505,7 +2505,7 @@
         ],
         "stdout": "error: `import` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "3e582db43380a2a5c1c0b18006a3b667aa41fa67a532345fd9d43f4134f719df"
     },
     "import_notion_check_matches_python#9": {
@@ -2638,7 +2638,7 @@
         ],
         "stdout": "error: `import` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "68f63c2d234c2fd528a411e7a956868a25b7c24d0102ec1054500673e668fc77"
     },
     "import_notion_matches_python#11": {
@@ -3166,7 +3166,7 @@
         ],
         "stdout": "error: `library` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
       },
-      "served": false,
+      "served": true,
       "start": "287ec3bad6edd27262015e278d03bfe569e38a808d4ec83b4680b14bbabb0ad4"
     },
     "lines_are_redacted_as_say_does#1": {
@@ -5069,5 +5069,5 @@
       "start": "6ef83d6202d2257e53481eaac62b65f921fd050f3f8c6fb32090ebbfdcd8eca5"
     }
   },
-  "revision": "fcdc6b83870db7791602c9866eb8ec6fedec2421"
+  "revision": "afb7e2521e34af5455be8ce4c67edbfc6a34fa6a"
 }
