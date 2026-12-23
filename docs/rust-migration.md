@@ -7837,7 +7837,8 @@ cannot parse.
 `day run --json` now run natively in the day start home
 (`steps/rust29o_day_run.rs`, a child of the native day start so it shares
 its preflight rows and checkout reader; cases in
-`crates/cbcli/tests/step_rust29o.rs`) when business text is hidden. The
+`crates/cbcli/tests/step_rust29o.rs`) when business text is hidden, and on
+the owner's terminal (see "Day run and the PM grade on a terminal"). The
 JSON keeps Python's key order: `start_of_day` (the saved start record, or a
 live preflight before the first start), the steps with their public fields,
 stages, rows, question records, handled items, wrap-up, PM promises, the
@@ -7845,7 +7846,7 @@ stages, rows, question records, handled items, wrap-up, PM promises, the
 asked-only, personal-only `plan` track added in #552; cases
 `rust29o-arg-plan` and `rust29o-arg-plan-refused`), the session
 contract and the dashboard, then the checkout labels. It still exits 64 for
-a terminal or a redaction run, a plugin's step, a machine record that is
+a plugin grant off a terminal, a plugin's step, a machine record that is
 not a mapping, sent PM text or a PM-update promise, any other file the plan
 home does not hold (goals, sessions), and the forms the day start refuses.
 
@@ -11161,3 +11162,19 @@ Gap until #1499: only the native CLI serves in-process. With
   the separate `web-component` front only.
 - **Anchor**: Humble and Farley (2010), Continuous Delivery: release a switch
   separately from the code behind it.
+
+## Day run and the PM grade on a terminal (#1236)
+
+`day run` and `day pm-grade` now run natively when stdout is a terminal.
+
+- `day run` adds each row's summary to the text form.
+  `--json` keeps the public step fields, adds each row's `text`, and leaves
+  paths and questions unredacted, as `may_show_business()` does in Python.
+- `day pm-grade` shows the graded lines and the reword hints, in text and in
+  `--json`, with and without `--record`.
+- Both hand over (exit 64) before the first write where the agent's run
+  already does. `day pm-grade` also hands over on a terminal with team
+  defaults or `CAREERBREW_EXTRA_KNOWLEDGE`.
+- `work focus` and `day send` still run in Python on a terminal.
+- Live comparisons: `crates/cbcli/tests/step_day_run_tty.rs` and
+  `crates/cbcli/tests/step_rust28c.rs`.

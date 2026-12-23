@@ -41,8 +41,9 @@
 //! - `day pm-grade --record` would record a line as evidence;
 //! - the inbox has a dismissed item, an item of another status or type, or
 //!   an open proposal of a kind other than `agent-task` and `goal`;
-//! - stdout is a terminal or plugin policy grants business reading;
-//!   both forms can show business text;
+//! - plugin policy grants business reading, or stdout is a terminal
+//!   (`work focus` and `day send`; `day pm-grade` serves the owner's
+//!   view there unless a team sets defaults); both show business text;
 //! - `CAREERBREW_EXTRA_KNOWLEDGE` is set (it can add ladders);
 //! - `CAREERBREW_NOW` is a form this port does not read, or has an offset
 //!   (the work hours are read in the local zone);
@@ -69,6 +70,7 @@ use careerbrew_day::meetings;
 use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
+use serde_json::Value;
 use std::io::Write;
 use std::path::Path;
 
@@ -110,7 +112,13 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !hidden_view(ctx)? {
+    // On a terminal `day pm-grade` also shows the graded lines and hints.
+    let owner = name == "day.pm-grade" && ctx.terminal();
+    if owner {
+        if std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() || ctx.team_defaults_present() {
+            return None;
+        }
+    } else if !hidden_view(ctx)? {
         return None;
     }
     if name == "day.send" && args.flag("yes") {
@@ -167,6 +175,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let tagged = grade_lines(&log.draft)?;
     match name {
         "day.pm-grade" => {
+            // The owner's view, built before the first write.
+            let graded = if owner {
+                Some(owner_grade(&log.draft)?)
+            } else {
+                None
+            };
             save_log(ctx, &store, &day_plan, &parts, &log, &tagged)?;
             grade_event(ctx, &tagged);
             let recorded = if args.flag("record") {
@@ -175,7 +189,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 0
             };
             let stdout = if args.flag("json") {
-                grade_json(&tagged, recorded)
+                grade_json(&tagged, recorded, graded.as_ref())
             } else {
                 let mut out = String::from(
                     "ladder generic-swe, next level senior (for you only: never part of the sent update)\n",
@@ -183,6 +197,17 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 for (i, (_, title)) in COMPETENCIES.iter().enumerate() {
                     let n = shown(&tagged, i);
                     out.push_str(&format!("  {:<6} {title} ({n} line(s))\n", coverage(n)));
+                }
+                for hint in graded.iter().flat_map(|g| rows(g, "suggestions")) {
+                    let line = match word(hint, "line") {
+                        "" => String::new(),
+                        line => format!("\"{line}\": "),
+                    };
+                    out.push_str(&format!(
+                        "  hint {}: {line}{}\n",
+                        word(hint, "id"),
+                        word(hint, "hint")
+                    ));
                 }
                 if args.flag("record") {
                     out.push_str(&format!("recorded {recorded} tagged line(s) as evidence\n"));
@@ -1380,52 +1405,108 @@ fn touch(path: &Path) -> Option<()> {
     Some(())
 }
 
-/// `day pm-grade --json` for a non-owner: line text and hints left out.
-fn grade_json(tagged: &[Vec<usize>], recorded: usize) -> String {
-    let mut out = String::from(
-        "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n",
-    );
-    for (n, dims) in tagged.iter().enumerate() {
-        out.push_str("    {\n      \"dims\": ");
-        if dims.is_empty() {
-            out.push_str("[]");
-        } else {
-            out.push_str("[\n");
-            for (k, &i) in dims.iter().enumerate() {
-                let comma = if k + 1 < dims.len() { "," } else { "" };
-                out.push_str(&format!("        \"{}\"{comma}\n", COMPETENCIES[i].0));
-            }
-            out.push_str("      ]");
-        }
-        let comma = if n + 1 < tagged.len() { "," } else { "" };
-        out.push_str(&format!("\n    }}{comma}\n"));
-    }
-    out.push_str("  ],\n  \"coverage\": [\n");
-    let n = COMPETENCIES.len();
-    for (i, (id, title)) in COMPETENCIES.iter().enumerate() {
-        let lines = shown(tagged, i);
-        out.push_str(&format!(
-            "    {{\n      \"id\": \"{id}\",\n      \"name\": \"{title}\",\n      \"coverage\": \"{}\",\n      \"line_count\": {lines}\n    }}{}\n",
-            coverage(lines),
-            if i + 1 < n { "," } else { "" }
-        ));
-    }
-    let hints: Vec<&str> = (0..n)
-        .filter(|&i| coverage(shown(tagged, i)) != "strong")
-        .map(|i| COMPETENCIES[i].0)
-        .collect();
-    if hints.is_empty() {
-        out.push_str("  ],\n  \"suggestions\": [],\n");
-    } else {
-        out.push_str("  ],\n  \"suggestions\": [\n");
-        for (k, id) in hints.iter().enumerate() {
-            let comma = if k + 1 < hints.len() { "," } else { "" };
-            out.push_str(&format!("    {{\n      \"id\": \"{id}\"\n    }}{comma}\n"));
-        }
-        out.push_str("  ],\n");
-    }
-    out.push_str(&format!("  \"recorded\": {recorded}\n}}\n"));
+/// `ladder_grade.grade` of the draft: every line's text and the hints,
+/// which only the owner sees.
+fn owner_grade(draft: &str) -> Option<Value> {
+    let lines: Vec<&str> = draft.lines().collect();
+    careerbrew_career::ladder_grade::grade(&lines, "generic-swe", "senior").ok()
+}
+
+fn rows<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map_or(&[], Vec::as_slice)
+}
+
+fn word<'a>(value: &'a Value, key: &str) -> &'a str {
+    value[key].as_str().unwrap_or("")
+}
+
+fn json_text(text: &str) -> String {
+    let mut out = String::new();
+    crate::render::py_string(text, &mut out);
     out
+}
+
+/// Encoded items as `json.dumps(indent=2)` nests a list or an object
+/// whose closing mark sits at `pad` spaces.
+fn json_block(open: char, close: char, items: &[String], pad: usize) -> String {
+    if items.is_empty() {
+        return format!("{open}{close}");
+    }
+    let inner = " ".repeat(pad + 2);
+    let body = items.join(&format!(",\n{inner}"));
+    format!("{open}\n{inner}{body}\n{}{close}", " ".repeat(pad))
+}
+
+fn json_field(key: &str, value: &str) -> String {
+    format!("\"{key}\": {value}")
+}
+
+/// `json.dumps({**g, "recorded": added}, indent=2)`; `owner` is the full
+/// grade, and without it the line texts and hints stay out.
+fn grade_json(tagged: &[Vec<usize>], recorded: usize, owner: Option<&Value>) -> String {
+    let list = |items: &[String], pad| json_block('[', ']', items, pad);
+    let object = |fields: &[String]| json_block('{', '}', fields, 4);
+    let texts = |values: &[Value], pad| {
+        let items: Vec<String> = values
+            .iter()
+            .map(|v| json_text(v.as_str().unwrap_or("")))
+            .collect();
+        list(&items, pad)
+    };
+    let lines: Vec<String> = tagged
+        .iter()
+        .enumerate()
+        .map(|(n, dims)| {
+            let ids: Vec<String> = dims.iter().map(|&i| json_text(COMPETENCIES[i].0)).collect();
+            let mut fields = Vec::new();
+            if let Some(g) = owner {
+                fields.push(json_field("line", &json_text(word(&g["lines"][n], "line"))));
+            }
+            fields.push(json_field("dims", &list(&ids, 6)));
+            object(&fields)
+        })
+        .collect();
+    let table: Vec<String> = COMPETENCIES
+        .iter()
+        .enumerate()
+        .map(|(i, (id, title))| {
+            let n = shown(tagged, i);
+            let mut fields = vec![
+                json_field("id", &json_text(id)),
+                json_field("name", &json_text(title)),
+            ];
+            if let Some(g) = owner {
+                fields.push(json_field(
+                    "lines",
+                    &texts(rows(&g["coverage"][i], "lines"), 6),
+                ));
+            }
+            fields.push(json_field("coverage", &json_text(coverage(n))));
+            if owner.is_none() {
+                fields.push(json_field("line_count", &n.to_string()));
+            }
+            object(&fields)
+        })
+        .collect();
+    let hints: Vec<String> = match owner {
+        Some(g) => rows(g, "suggestions")
+            .iter()
+            .map(|h| object(&["id", "line", "hint"].map(|k| json_field(k, &json_text(word(h, k))))))
+            .collect(),
+        None => (0..COMPETENCIES.len())
+            .filter(|&i| coverage(shown(tagged, i)) != "strong")
+            .map(|i| object(&[json_field("id", &json_text(COMPETENCIES[i].0))]))
+            .collect(),
+    };
+    let top = [
+        json_field("ladder", &json_text("generic-swe")),
+        json_field("level", &json_text("senior")),
+        json_field("lines", &list(&lines, 2)),
+        json_field("coverage", &list(&table, 2)),
+        json_field("suggestions", &list(&hints, 2)),
+        json_field("recorded", &recorded.to_string()),
+    ];
+    format!("{}\n", json_block('{', '}', &top, 0))
 }
 
 /// `urllib.parse.quote(text)`: letters, digits, `_.-~` and `/` stay; every

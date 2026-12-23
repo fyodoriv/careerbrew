@@ -7,10 +7,11 @@
 //! reuses that module's preflight rows (shell, MCP, work command, goal and
 //! cron), its checkout reader and its refusals. It serves the day start
 //! home `rust15::plan_with` accepts (plain or sealed, with or without a
-//! saved start record) when business text is hidden (stdout is not a
-//! terminal and no redaction input exists). It refuses (exit 64) before any
-//! write but the folders and locks `plan.build` makes too:
-//! - a terminal stdout, or a redaction input (`may_show_business`);
+//! saved start record) for an agent (business text hidden) and for the
+//! owner's terminal, which also gets the row texts and the unredacted
+//! `--json`. It refuses (exit 64) before any write but the folders and locks
+//! `plan.build` makes too:
+//! - a plugin grant that shows business text off a terminal;
 //! - a plugin's step, a step name with a backslash (a label is a `re.sub`
 //!   replacement), a probe `shlex` may split differently, a checkout path
 //!   pathlib would normalize;
@@ -534,7 +535,9 @@ fn previous_workday(day: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
 /// `day run`, with or without `--json`.
 pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use chrono::Datelike;
-    if !business_hidden(ctx) {
+    // `may_show_business()`: true on the owner's terminal.
+    let hidden = business_hidden(ctx);
+    if !hidden && !ctx.terminal() {
         return None;
     }
     let json = args.flag("json");
@@ -675,7 +678,6 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         pairs.push(("slow".to_owned(), from_value(flag.get("slow")?)?));
         rows.push((row, overdue, pairs));
     }
-    let hidden = business_hidden(ctx);
     let title = {
         let weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
         let month = [
@@ -790,8 +792,12 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 format!("  [{}]", commit.chars().take(8).collect::<String>())
             };
+            let summary = match row.get("summary") {
+                Some(value) if !hidden && truthy(value) => format!("  {}", value.as_str()?),
+                _ => String::new(),
+            };
             text.push_str(&format!(
-                "  {}. {name:<24} {status:<8} stage {stage}{origin}{missing}{flag}{src}\n",
+                "  {}. {name:<24} {status:<8} stage {stage}{origin}{missing}{flag}{src}{summary}\n",
                 n + 1
             ));
         }
@@ -1023,40 +1029,45 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             })
             .collect(),
     );
+    // `_workday_row`: the content-free fields, plus the row's texts for the
+    // owner.
     let mut dash_rows = Vec::new();
     for (row, _, pairs) in &rows {
-        if hidden {
-            let get = |key: &str| pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
-            let mut out = vec![
-                ("step".to_owned(), get("step")?),
-                ("status".to_owned(), get("status")?),
-                ("at".to_owned(), get("at")?),
-                (
-                    "needs_you".to_owned(),
-                    O::B(!text_of(row.get("needs_you")).is_empty()),
-                ),
-            ];
-            if row.get("needs_you").is_some_and(|v| !v.is_string()) {
-                return None;
-            }
-            for key in [
-                "started",
-                "attempt",
-                "overdue",
-                "verify",
-                "error_class",
-                "next",
-                "ended",
-                "seconds",
-                "median",
-                "slow",
-            ] {
-                out.push((key.to_owned(), get(key)?));
-            }
-            dash_rows.push(O::M(out));
-        } else {
-            dash_rows.push(O::M(pairs.clone()));
+        let get = |key: &str| pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+        let mut out = vec![
+            ("step".to_owned(), get("step")?),
+            ("status".to_owned(), get("status")?),
+            ("at".to_owned(), get("at")?),
+            (
+                "needs_you".to_owned(),
+                O::B(!text_of(row.get("needs_you")).is_empty()),
+            ),
+        ];
+        if row.get("needs_you").is_some_and(|v| !v.is_string()) {
+            return None;
         }
+        for key in [
+            "started",
+            "attempt",
+            "overdue",
+            "verify",
+            "error_class",
+            "next",
+            "ended",
+            "seconds",
+            "median",
+            "slow",
+        ] {
+            out.push((key.to_owned(), get(key)?));
+        }
+        if !hidden {
+            let mut texts = Vec::new();
+            for key in ["summary", "needs_you", "link"] {
+                texts.push((key.to_owned(), get(key)?));
+            }
+            out.push(("text".to_owned(), O::M(texts)));
+        }
+        dash_rows.push(O::M(out));
     }
     let counts_o = O::M(
         [

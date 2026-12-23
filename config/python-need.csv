@@ -747,7 +747,7 @@ day.log,tty,native,handled
 day.loop,tty,native,handled
 day.next,tty,native,handled
 day.plan,tty,native,handled
-day.pm-grade,tty,python,exit-64
+day.pm-grade,tty,native,handled
 day.pm-sent,tty,native,handled
 day.question.add,tty,native,handled
 day.question.check-text,tty,native,handled
@@ -758,7 +758,7 @@ day.question.stamp,tty,native,handled
 day.render,tty,native,handled
 day.reopen,tty,native,handled
 day.results,tty,native,handled
-day.run,tty,python,exit-64
+day.run,tty,native,handled
 day.send,tty,python,exit-64
 day.sessions-page,tty,native,handled
 day.start,tty,native,handled
