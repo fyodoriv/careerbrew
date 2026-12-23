@@ -260,40 +260,37 @@ fn validate_loop_state(state: &Value, id: &str, record: &str) -> Result<()> {
     Ok(())
 }
 
+fn loop_stamp() -> String {
+    now().format("%Y-%m-%dT%H:%M%:z").to_string()
+}
+
 fn commit_session_loop(
     root: &Path,
     id: &str,
     record: &str,
     before: &Value,
     state: &Value,
+    loops: &mut Value,
 ) -> Result<bool> {
-    let path = root.join("day/loops.json");
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
+    if state != before {
+        write_json(root, PATH, state)?;
     }
-    careerbrew_vault::lock::with_lock(&path, || -> Result<bool> {
-        let mut loops = load_loops(root)?;
-        validate_loop_state(&loops, id, record)?;
-        if state != before {
-            write_json(root, PATH, state)?;
-        }
-        let running = loops["loops"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|row| text(field(row, "stopped")).is_empty() && text(field(row, "id")) == id)
-            .cloned()
-            .collect::<Vec<_>>();
-        if !running.is_empty() {
-            return Ok(false);
-        }
-        loops["loops"].as_array_mut().expect("loops").push(json!({
-            "kind": "session", "id": id, "step": "", "day": today().format("%Y-%m-%d").to_string(),
-            "started": now().format("%Y-%m-%dT%H:%M%:z").to_string(), "stopped": "", "session_record": record,
-        }));
-        write_json(root, "day/loops.json", &loops)?;
-        Ok(true)
-    })?
+    let running = loops["loops"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| text(field(row, "stopped")).is_empty() && text(field(row, "id")) == id)
+        .cloned()
+        .collect::<Vec<_>>();
+    if !running.is_empty() {
+        return Ok(false);
+    }
+    loops["loops"].as_array_mut().expect("loops").push(json!({
+        "kind": "session", "id": id, "step": "", "day": today().format("%Y-%m-%d").to_string(),
+        "started": loop_stamp(), "stopped": "", "session_record": record,
+    }));
+    write_json(root, "day/loops.json", loops)?;
+    Ok(true)
 }
 
 pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result<(Value, bool)> {
@@ -310,8 +307,10 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
     let cap = setting(root, "work_session_cap", 3)?;
     projects::with_lock(root, || {
         with_lock(root, || {
-            let (record, _migrated) = projects::session_record(root, project)?;
-            let every = projects::load(root)?;
+            let loop_lock = careerbrew_vault::lock::lock_path(&root.join("day/loops.json"));
+            let _loops = careerbrew_vault::lock::acquire_exact(&loop_lock)?;
+            let mut loops = load_loops(root)?;
+            let (record, every, migrated) = projects::prepare_session_record(root, project)?;
             if projects::status_fields(&record)["status"] == "inactive" {
                 return Err(error("SessionError", "this project is inactive; resume it with careerbrew work project activate <name> (or careerbrew work project unarchive <name>)"));
             }
@@ -532,8 +531,18 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
             }
             state["quiet_receipts"] = Value::Object(receipts);
             prune(root, &mut state)?;
-            let loop_added =
-                commit_session_loop(root, &current_id, &current_record, &before, &state)?;
+            validate_loop_state(&loops, &current_id, &current_record)?;
+            if migrated {
+                projects::save(root, &every)?;
+            }
+            let loop_added = commit_session_loop(
+                root,
+                &current_id,
+                &current_record,
+                &before,
+                &state,
+                &mut loops,
+            )?;
             Ok((got, loop_added))
         })
     })
@@ -874,7 +883,7 @@ fn stop_loop(root: &Path, id: &str, record: &str) -> Result<()> {
                 && text(field(row, "kind")) == "session"
                 && text(field(row, "session_record")) == record
             {
-                row["stopped"] = json!(now().format("%Y-%m-%dT%H:%M%:z").to_string());
+                row["stopped"] = json!(loop_stamp());
                 changed = true;
             }
         }
@@ -1000,7 +1009,19 @@ mod tests {
             let before = before.clone();
             child = Some(std::thread::spawn(move || {
                 let result =
-                    commit_session_loop(&owned, "conflict", "new-record", &before, &before);
+                    careerbrew_vault::lock::with_lock(&owned.join("day/loops.json"), || {
+                        let mut loops = load_loops(&owned)?;
+                        validate_loop_state(&loops, "conflict", "new-record")?;
+                        commit_session_loop(
+                            &owned,
+                            "conflict",
+                            "new-record",
+                            &before,
+                            &before,
+                            &mut loops,
+                        )
+                    })
+                    .unwrap();
                 sender.send(result).unwrap();
             }));
             assert!(receiver
