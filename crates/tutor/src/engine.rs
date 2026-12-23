@@ -429,6 +429,20 @@ pub fn next_item(
     Ok(Some(item))
 }
 
+/// The stable directory inode protects the schedule even across replacement.
+/// A first-grade caller must check eligibility while holding this same lock.
+pub struct LockedSchedule<'a> {
+    root: &'a Path,
+    _directory: std::fs::File,
+}
+
+pub fn lock_schedule(root: &Path) -> Result<LockedSchedule<'_>> {
+    Ok(LockedSchedule {
+        root,
+        _directory: careerbrew_vault::lock::acquire_parent(&root.join(cards_path()))?,
+    })
+}
+
 pub fn record(
     root: &Path,
     repo_root: &Path,
@@ -438,6 +452,27 @@ pub fn record(
     met: &[String],
     attempt: Attempt<'_>,
 ) -> Result<Value> {
+    record_locked(
+        lock_schedule(root)?,
+        repo_root,
+        plugin_knowledge,
+        plugin_rubrics,
+        item_id,
+        met,
+        attempt,
+    )
+}
+
+pub fn record_locked(
+    schedule: LockedSchedule<'_>,
+    repo_root: &Path,
+    plugin_knowledge: &Resources,
+    plugin_rubrics: &Resources,
+    item_id: &str,
+    met: &[String],
+    attempt: Attempt<'_>,
+) -> Result<Value> {
+    let root = schedule.root;
     let Attempt {
         seconds,
         at,
@@ -476,8 +511,6 @@ pub fn record(
     }
     let score = careerbrew_projects::python_round(met_set.len() as f64 / ids.len() as f64, 3);
     let rating = fsrs::score_to_rating(score);
-    // Match Python's directory lock across the atomic schedule replacement.
-    let schedule = careerbrew_vault::lock::acquire_parent(&root.join(cards_path()))?;
     let mut cards = cards(root)?;
     let initial;
     let old = match cards.get(item_id) {
